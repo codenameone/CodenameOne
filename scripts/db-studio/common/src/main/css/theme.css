@@ -1,0 +1,464 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+/*
+ * The studio sits on the platform's own desktop theme (desktop.themeMode=native), as the
+ * Code Visualizer does. Only what the platform has no UIID for is styled here: the pane
+ * titles, the finding rows, the matrix cells and the status bar. Severity colors are read
+ * by the code, not from here, so the diagrams and the list agree.
+ */
+#Constants {
+    includeNativeBool: true;
+    defaultSourceDPIInt: "0";
+    fadeScrollBarBool: false;
+}
+
+Container {
+    --window-bg-color: #F3F3F3;
+    --window-bg-color-dark: #202020;
+    --view-bg-color: #FFFFFF;
+    --view-bg-color-dark: #1C1C1E;
+    --card-bg-color: #FFFFFF;
+    --card-bg-color-dark: #2A2A2C;
+    --control-bg-color: #FBFBFB;
+    --control-bg-color-dark: #2C2C2C;
+    --text-color: #1A1A1A;
+    --text-color-dark: #F2F2F2;
+    --text-secondary-color: #6B6B70;
+    --text-secondary-color-dark: #A0A0A5;
+    --separator-color: #E3E3E6;
+    --separator-color-dark: #3A3A3C;
+    --accent-color: #2F6BFF;
+    --accent-color-dark: #4D86FF;
+}
+
+/* Window frame: a source-list sidebar, a content pane with a header, a status bar. */
+StudioPane {
+    background-color: var(--window-bg-color);
+    padding: 0;
+    margin: 0;
+}
+StudioSidebar {
+    background-color: var(--window-bg-color);
+    border-right: 1px solid var(--separator-color);
+    padding: 1.5mm 0 1.5mm 0;
+}
+StudioContent {
+    background-color: var(--view-bg-color);
+    padding: 0;
+}
+StudioBrand {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    color: var(--text-color);
+    padding: 1.5mm 3mm 2mm 3mm;
+}
+StudioSection {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    color: var(--text-secondary-color);
+    padding: 2.4mm 3mm 0.8mm 3mm;
+    margin: 0;
+}
+StudioNav {
+    color: var(--text-color);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    text-align: left;
+    border-radius: 1.2mm;
+    padding: 1.1mm 2mm 1.1mm 2mm;
+    margin: 0 1.6mm 0 1.6mm;
+}
+StudioNav.pressed {
+    background-color: var(--separator-color);
+}
+StudioNavOn {
+    color: #FFFFFF;
+    background-color: var(--accent-color);
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    text-align: left;
+    border-radius: 1.2mm;
+    padding: 1.1mm 2mm 1.1mm 2mm;
+    margin: 0 1.6mm 0 1.6mm;
+}
+StudioFilter {
+    cn1-derive: TextField;
+    font-size: 2.6mm;
+    margin: 0.5mm 1.6mm 0.5mm 1.6mm;
+}
+StudioHeader {
+    background-color: var(--view-bg-color);
+    border-bottom: 1px solid var(--separator-color);
+    padding: 2mm 3mm 2mm 3mm;
+}
+StudioTitle {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: var(--text-color);
+    font-size: 3.8mm;
+    padding: 0;
+    margin: 0;
+}
+StudioHeading {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: var(--text-color);
+    font-size: 3mm;
+    padding: 3mm 0 1.2mm 0;
+    margin: 0;
+}
+StudioSubtle {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.5mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0;
+}
+StudioBody {
+    background-color: var(--view-bg-color);
+    padding: 1mm 3mm 3mm 3mm;
+}
+StudioTool {
+    color: var(--text-color);
+    background-color: transparent;
+    border: 1px solid var(--separator-color);
+    border-radius: 1.2mm;
+    font-size: 2.6mm;
+    padding: 0.9mm 2.2mm 0.9mm 2.2mm;
+    margin: 0 0 0 1mm;
+}
+StudioTool.pressed {
+    background-color: var(--separator-color);
+}
+StudioToolOn {
+    color: #FFFFFF;
+    background-color: var(--accent-color);
+    border: 1px solid var(--accent-color);
+    border-radius: 1.2mm;
+    font-size: 2.6mm;
+    padding: 0.9mm 2.2mm 0.9mm 2.2mm;
+    margin: 0 0 0 1mm;
+}
+StudioPrimary {
+    color: #FFFFFF;
+    background-color: var(--accent-color);
+    border-radius: 1.2mm;
+    font-family: "native:MainBold";
+    font-size: 2.7mm;
+    padding: 1.1mm 3mm 1.1mm 3mm;
+    margin: 0 1mm 0 0;
+}
+StudioPrimary.disabled {
+    color: #FFFFFF;
+    background-color: #A9BDF0;
+}
+
+/* Summary cards. */
+StudioCard {
+    background-color: var(--card-bg-color);
+    border: 1px solid var(--separator-color);
+    border-radius: 2mm;
+    padding: 2.4mm;
+    margin: 1mm;
+}
+StudioCard.pressed {
+    background-color: var(--control-bg-color);
+}
+StudioStatValue {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    font-size: 7mm;
+    color: var(--text-color);
+    padding: 0;
+    margin: 0;
+}
+StudioStatLabel {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.5mm;
+    padding: 0;
+    margin: 0;
+}
+
+/* Findings. */
+StudioRow {
+    background-color: var(--card-bg-color);
+    border: 1px solid var(--separator-color);
+    border-radius: 1.6mm;
+    padding: 1.8mm 2.2mm 1.8mm 2.2mm;
+    margin: 0 0 1.2mm 0;
+}
+StudioChip {
+    cn1-derive: Label;
+    color: #FFFFFF;
+    font-family: "native:MainBold";
+    font-size: 2.1mm;
+    border-radius: 1mm;
+    padding: 0.4mm 1.4mm 0.4mm 1.4mm;
+    margin: 0 1.4mm 0 0;
+}
+StudioRule {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: var(--text-color);
+    font-size: 2.6mm;
+    padding: 0;
+    margin: 0 1.4mm 0 0;
+}
+StudioSubject {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.5mm;
+    padding: 0;
+    margin: 0;
+}
+StudioMessage {
+    cn1-derive: Label;
+    color: var(--text-color);
+    font-size: 2.8mm;
+    padding: 0.8mm 0 0 0;
+    margin: 0;
+}
+StudioHint {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.5mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0;
+}
+StudioLink {
+    border: none;
+    color: var(--accent-color);
+    background-color: transparent;
+    font-size: 2.5mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0;
+}
+
+/* The entity by engine matrix. */
+StudioCell {
+    cn1-derive: Label;
+    color: #FFFFFF;
+    font-family: "native:MainBold";
+    font-size: 2.2mm;
+    text-align: center;
+    border-radius: 1mm;
+    padding: 0.9mm;
+    margin: 0.4mm;
+}
+StudioHeaderCell {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    text-align: center;
+    padding: 0.9mm;
+    margin: 0.4mm;
+}
+StudioRowName {
+    border: none;
+    color: var(--text-color);
+    background-color: transparent;
+    font-size: 2.6mm;
+    text-align: left;
+    padding: 0.9mm 1mm 0.9mm 0;
+    margin: 0.4mm;
+}
+StudioRowName.pressed {
+    color: var(--accent-color);
+}
+
+StudioNote {
+    background-color: #EEF3FF;
+    color: #12306E;
+    border-left: 0.8mm solid var(--accent-color);
+    font-size: 2.8mm;
+    padding: 1.8mm 2.5mm 1.8mm 2.5mm;
+    margin: 0;
+}
+
+StudioStatusBar {
+    background-color: var(--window-bg-color);
+    border-top: 1px solid var(--separator-color);
+    padding: 0.6mm 3mm 0.6mm 3mm;
+}
+StudioStatusText {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.2mm;
+    padding: 0;
+    margin: 0;
+}
+StudioStatusLink {
+    border: none;
+    color: var(--accent-color);
+    background-color: transparent;
+    font-size: 2.2mm;
+    padding: 0 0 0 2mm;
+    margin: 0;
+}
+StudioMono {
+    cn1-derive: TextArea;
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
+    border: 1px solid var(--separator-color);
+    border-radius: 1.2mm;
+    padding: 1.6mm;
+    margin: 0 0 1.4mm 0;
+}
+
+/* Tables: a plain list view, no grid. */
+Table {
+    border: none;
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+TableHeader {
+    color: var(--text-secondary-color);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.5mm;
+    border-bottom: 1px solid var(--separator-color);
+    padding: 1.2mm 2mm 1.2mm 2mm;
+    margin: 0;
+    text-align: left;
+}
+TableCell {
+    color: var(--text-color);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    border-bottom: 1px solid var(--separator-color);
+    padding: 1.2mm 2mm 1.2mm 2mm;
+    margin: 0;
+    text-align: left;
+}
+
+/* The summary chart; ChartTheme reads the axis, grid and legend colours. */
+Chart {
+    background-color: var(--view-bg-color);
+    color: var(--text-color);
+    font-size: 2.3mm;
+    padding: 1mm;
+}
+ChartAxis {
+    color: var(--text-secondary-color);
+}
+ChartGrid {
+    color: var(--separator-color);
+}
+ChartLegend {
+    color: var(--text-secondary-color);
+}
+
+/* The diagram canvas; NodeGraph reads these UIIDs itself. */
+NodeGraph {
+    background-color: var(--view-bg-color);
+    color: var(--text-color);
+}
+NodeGraphGrid {
+    background-color: var(--view-bg-color);
+    color: var(--separator-color);
+}
+NodeGraphNode {
+    background-color: var(--control-bg-color);
+    color: var(--text-color);
+    font-size: 2.3mm;
+}
+NodeGraphNodeSelected {
+    background-color: var(--control-bg-color);
+    color: var(--accent-color);
+}
+NodeGraphEdge {
+    color: var(--text-secondary-color);
+}
+NodeGraphEdgeLabel {
+    color: var(--text-secondary-color);
+    font-size: 2mm;
+}
+
+@media (prefers-color-scheme: dark) {
+    StudioMapListPane { background-color: var(--window-bg-color-dark); border-right: 1px solid var(--separator-color-dark); }
+    StudioMapList { background-color: var(--window-bg-color-dark); }
+    StudioMapBox { background-color: var(--card-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    StudioMapName { color: var(--text-color-dark); }
+    StudioMapType { color: var(--text-secondary-color-dark); }
+    StudioPane, StudioSidebar, StudioStatusBar { background-color: var(--window-bg-color-dark); }
+    StudioSidebar { border-right: 1px solid var(--separator-color-dark); }
+    StudioStatusBar { border-top: 1px solid var(--separator-color-dark); }
+    StudioContent, StudioBody, NodeGraph, NodeGraphGrid, Chart { background-color: var(--view-bg-color-dark); }
+    Chart { color: var(--text-color-dark); }
+    ChartAxis, ChartLegend { color: var(--text-secondary-color-dark); }
+    ChartGrid { color: var(--separator-color-dark); }
+    StudioHeader { background-color: var(--view-bg-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    StudioBrand, StudioTitle, StudioHeading, StudioStatValue, StudioRule, StudioMessage, StudioNav, StudioTool,
+        StudioRowName, TableCell, NodeGraph { color: var(--text-color-dark); }
+    StudioSection, StudioSubtle, StudioStatusText, StudioHeaderCell, StudioStatLabel, StudioSubject, StudioHint,
+        TableHeader, NodeGraphEdge, NodeGraphEdgeLabel { color: var(--text-secondary-color-dark); }
+    StudioCard, StudioRow { background-color: var(--card-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    StudioTool { border: 1px solid var(--separator-color-dark); }
+    StudioNavOn, StudioToolOn, StudioPrimary { background-color: var(--accent-color-dark); }
+    StudioLink, StudioStatusLink { color: var(--accent-color-dark); }
+    TableHeader, TableCell { border-bottom: 1px solid var(--separator-color-dark); }
+    NodeGraphNode, NodeGraphNodeSelected { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
+    NodeGraphGrid { color: var(--separator-color-dark); }
+    StudioNote { background-color: #1D2A48; color: #DCE6FF; }
+}
+
+/* ORM mapping sheet: the entity list and a box per field and per column. */
+StudioMapListPane {
+    background-color: var(--window-bg-color);
+    border-right: 1px solid var(--separator-color);
+    padding: 1.5mm 0 0 0;
+}
+StudioMapList {
+    padding: 0 0 2mm 0;
+}
+StudioMapBox {
+    background-color: var(--card-bg-color);
+    border: 1px solid var(--separator-color);
+    border-radius: 1.2mm;
+    padding: 1mm 2mm 1mm 2mm;
+    margin: 0.6mm 0 0.6mm 0;
+}
+StudioMapName {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    color: var(--text-color);
+    padding: 0;
+    margin: 0;
+}
+StudioMapType {
+    cn1-derive: Label;
+    font-family: "native:MainRegular";
+    font-size: 2.4mm;
+    color: var(--text-secondary-color);
+    padding: 0;
+    margin: 0;
+}

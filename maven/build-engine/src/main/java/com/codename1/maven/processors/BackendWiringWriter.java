@@ -26,6 +26,7 @@ import com.codename1.maven.annotations.FieldInfo;
 import com.codename1.maven.annotations.MethodInfo;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -52,6 +53,10 @@ final class BackendWiringWriter {
 
     private final BackendBeans model;
     private final BackendSources types;
+
+    /// Websocket path -> its @WebSocketMapping maxMessageBytes, for the routes
+    /// that set one.
+    final Map<String, Long> socketLimits = new LinkedHashMap<String, Long>();
 
     BackendWiringWriter(BackendBeans model) {
         this.model = model;
@@ -786,6 +791,12 @@ final class BackendWiringWriter {
                 }
                 sb.append(reference(p.candidates.get(i)));
             }
+            for (int i = 0; i < p.repositoryTypes.size(); i++) {
+                if (i > 0 || !p.candidates.isEmpty()) {
+                    sb.append(", ");
+                }
+                sb.append(model.repositories.get(p.repositoryTypes.get(i)));
+            }
             return sb.append("})").toString();
         }
         if (p.candidates.isEmpty()) {
@@ -830,6 +841,9 @@ final class BackendWiringWriter {
             case Type.DOUBLE: return wiring + "toDouble(" + expression + ", " + w + ")";
             default:
                 break;
+        }
+        if (t.getSort() == Type.ARRAY) {
+            return wiring + "toStrings(" + expression + ")";
         }
         String n = t.getInternalName();
         if ("java/lang/String".equals(n)) {
@@ -955,8 +969,10 @@ final class BackendWiringWriter {
             BackendBeans.Bean b = model.beanOfClass(e.getValue());
             String ref = reference(b);
             sb.append("        if (").append(ref).append(" != null) {\n");
+            Long limit = socketLimits.get(e.getKey());
             sb.append("            registry.route(").append(BackendSources.quote(e.getKey()))
-              .append(", ").append(ref).append(");\n");
+              .append(", ").append(ref)
+              .append(limit == null ? "" : ", " + limit.longValue() + "L").append(");\n");
             sb.append("            synchronized (this) {\n                active.add(")
               .append(BackendSources.quote(e.getValue())).append(");\n            }\n");
             sb.append("        }\n");

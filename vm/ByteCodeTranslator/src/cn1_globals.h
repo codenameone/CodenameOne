@@ -182,6 +182,12 @@
 #ifndef CN1_GC_SAFEPOINT_WAIT_MAX_US
 #define CN1_GC_SAFEPOINT_WAIT_MAX_US 250000
 #endif
+// How long the collector waits for a RUNNING virtual thread to park or reach a
+// safepoint before giving up on that cycle's sweep (see codenameOneGCMark). A
+// request handler parks on its next I/O or allocation page, well inside this.
+#ifndef CN1_GC_VT_STOP_WAIT_NS
+#define CN1_GC_VT_STOP_WAIT_NS 50000000LL
+#endif
 
 //#define DEBUG_GC_ALLOCATIONS
 
@@ -325,6 +331,9 @@ struct CN1ThreadData {
     pthread_cond_t __codenameOneCondition;
     JAVA_LONG ownerThread;
     int counter;
+    /* Bumped by notify/notifyAll: how a virtual thread napping in Object.wait,
+     * which is not on the condition variable, learns it was notified. */
+    int notifySeq;
 };
 
 struct clazz {
@@ -376,6 +385,14 @@ struct clazz {
     // java.lang.String twins set it: they share String's classId, on purpose, and must
     // still round-trip through the 16-bit header to themselves (cn1InitStringTwin).
     uint16_t cn1HeaderIndex;
+    // True when this class or an ancestor declares a Java finalize(). Native-block
+    // classes (ArrayList, HashMap, StringBuilder...) also carry a finalizerFunction,
+    // to free their storage block, but that reads no other object and runs inline in
+    // the sweep; only a Java finalizer is deferred to the next cycle. Deferring every
+    // dying collection held its whole graph for another cycle: the self-hosted
+    // translator peaked at 650MB against 235MB. Positional after the two fields above,
+    // and only emitted when true, so every other initializer zero-fills it.
+    JAVA_BOOLEAN cn1HasJavaFinalizer;
 #ifdef CN1_ALLOC_CENSUS
     // TRAILING for the same reason as cn1ClazzRegistered above: the generated
     // clazz initializers are positional and never name these, so C zero-fills
@@ -1935,7 +1952,7 @@ extern void cn1GcRememberBlock(JAVA_LONG block);
     do { if(__builtin_expect(gcSatbActive | cn1GcGenBarrier, 0)) { \
              JAVA_OBJECT cn1__nv = (JAVA_OBJECT)(value); \
              if(cn1__nv != JAVA_NULL && !CN1_IS_TAGGED(cn1__nv)) { \
-                 if(gcSatbActive && !CN1_SATB_FRESH_INLINE(cn1__nv)) cn1SatbEnqueue(cn1__nv); \
+                 if(gcSatbActive && !CN1_SATB_FRESH_INLINE(cn1__nv)) CN1_SATB_ENQUEUE(cn1__nv); \
                  if(cn1GcGenBarrier) CN1_GEN_REMEMBER(target, cn1__nv); } } } while(0)
 #endif
 
@@ -1952,7 +1969,7 @@ extern void cn1GcRememberBlock(JAVA_LONG block);
     do { (void)(target); if(__builtin_expect(gcSatbActive, 0)) { \
              JAVA_OBJECT cn1__nv = (JAVA_OBJECT)(value); \
              if(cn1__nv != JAVA_NULL && !CN1_IS_TAGGED(cn1__nv) \
-                && !CN1_SATB_FRESH_INLINE(cn1__nv)) cn1SatbEnqueue(cn1__nv); } } while(0)
+                && !CN1_SATB_FRESH_INLINE(cn1__nv)) CN1_SATB_ENQUEUE(cn1__nv); } } while(0)
 #endif
 
 // ---- Snapshot-at-the-beginning (Yuasa) DELETION write barrier ---------------
@@ -1976,6 +1993,23 @@ extern void cn1GcRememberBlock(JAVA_LONG block);
 // heap ref store), which thread-pausing structurally cannot.
 extern volatile int gcSatbActive;
 extern void cn1SatbEnqueue(JAVA_OBJECT old);
+// The repeat memo of cn1SatbEnqueue (see there), tested at the store before the call.
+// cn1SatbEnqueue tests it too, first thing after its mark-word filter, so this skips
+// exactly the logs it would skip. Out of line, a store loop over a hot constant still
+// paid a call and three acquire loads per store: on AWFY's Sieve, `flags[k] = False`
+// over a list of True, the barrier was over half the main thread while a mark ran.
+#ifndef CN1_SATB_NO_REPEAT_FILTER
+extern __thread JAVA_OBJECT cn1SatbLastRef[2];
+extern __thread int cn1SatbLastEpoch;
+extern _Atomic int bibopGcEpoch;
+#define CN1_SATB_ENQUEUE(o) \
+    do { JAVA_OBJECT cn1__q = (o); \
+         if(!(cn1SatbLastEpoch == atomic_load_explicit(&bibopGcEpoch, memory_order_acquire) \
+              && (cn1__q == cn1SatbLastRef[0] || cn1__q == cn1SatbLastRef[1]))) \
+             cn1SatbEnqueue(cn1__q); } while(0)
+#else
+#define CN1_SATB_ENQUEUE(o) cn1SatbEnqueue(o)
+#endif
 // The bulk trio is DECLARED here and DEFINED unconditionally in cn1_globals.m, because
 // nativeMethods' arraycopy/cloneArray bulk barrier and CN1_REF_LOAD_BEGIN/END call it
 // with no #ifdef around them. Keep it that way: these declarations previously sat inside
@@ -2020,7 +2054,7 @@ extern void cn1SatbBulkQuiesce(void);
     do { if(__builtin_expect(gcSatbActive, 0)) { \
              JAVA_OBJECT cn1__old = *(JAVA_OBJECT volatile*)(fieldAddr); \
              if(cn1__old != JAVA_NULL && !CN1_IS_TAGGED(cn1__old) && !CN1_SATB_FRESH_INLINE(cn1__old)) \
-                 cn1SatbEnqueue(cn1__old); \
+                 CN1_SATB_ENQUEUE(cn1__old); \
          } } while(0)
 #endif
 
@@ -2300,6 +2334,22 @@ struct ThreadLocalData {
     jmp_buf      gcRegisterSnapshot;     // setjmp flushes callee-saved regs -> scanned
     void* volatile gcStackPointerAtPark; // SP-ish low bound captured at the park point
     volatile JAVA_BOOLEAN gcParkCaptured;// a fresh cooperative capture exists this cycle
+    // The capture belongs to a BLOCKING wait (Object.wait, Thread.sleep) that has not
+    // resumed: the thread sits in the kernel and its frames above the capture cannot
+    // change, so the capture stays valid across cycles until the wait returns, and the
+    // collector keeps it instead of demanding a fresh one (cn1GcScanThreadNativeStack).
+    // Without this, every idle pool worker was SIGUSR2-stopped on every cycle: a
+    // server with a worker pool and steady allocation woke every thread once per
+    // cycle and spun it in the stop handler, ~40% of one core with no traffic to speak
+    // of. Cleared, together with gcParkCaptured, before the wait returns to Java,
+    // and by every successful resume (cn1GcTryResumeActive).
+    //   CN1_PARK_STABLE_WAIT   Object.wait / Thread.sleep, in the wait's own frame.
+    //   CN1_PARK_STABLE_NATIVE a native blocking call (CN1_YIELD_THREAD: epoll, poll,
+    //                          read, accept, sqlite...). Kept across cycles only while
+    //                          no virtual thread exists: a carrier switches stacks
+    //                          inside such a window, and the per-cycle reset is what
+    //                          that path was proven with.
+    volatile JAVA_BOOLEAN gcParkStable;
     // signal-stop capture (async-signal-safe: handler only stores + spins).
     // GENERATION HANDSHAKE: request/stopped/release carry a per-thread generation
     // number (monotonic, GC-thread owned counter gcSigStopGen) instead of booleans,
@@ -2434,8 +2484,13 @@ static inline void cn1GcHandshakeBackoff(int* spins) {
 // left the allocating thread asleep in 70% of its samples.
 struct ThreadLocalData;
 extern void cn1GcWaitUnblockedSlow(struct ThreadLocalData* ts);
+/* A virtual thread waits the block out on its own stack, published, so the collector
+ * can claim it while it stays on its host; see cn1VirtualThreadGcStopIfVirtual. */
 #define CN1_GC_WAIT_UNBLOCKED(ts) do { \
         int cn1__gcw = 0; \
+        if(__atomic_load_n(&(ts)->threadBlockedByGC, __ATOMIC_ACQUIRE)) { \
+            cn1VirtualThreadGcStopIfVirtual(); \
+        } \
         while(__atomic_load_n(&(ts)->threadBlockedByGC, __ATOMIC_ACQUIRE)) { \
             if(cn1__gcw++ < 512) { \
                 cn1CpuRelax(); \
@@ -2486,6 +2541,13 @@ static inline JAVA_BOOLEAN cn1GcTryResumeActive(struct ThreadLocalData* ts) {
     if(__builtin_expect(cn1__fault != 0, 0)) {
         cn1GcFaultResumeWait();
         if(cn1__fault == 2) {
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+            if(ts->gcParkStable) {
+                ts->gcParkStable = JAVA_FALSE;
+                __atomic_store_n(&ts->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELAXED);
+                __atomic_thread_fence(__ATOMIC_RELEASE);
+            }
+#endif
             __atomic_store_n(&ts->threadActive, JAVA_TRUE, __ATOMIC_RELAXED);
             __atomic_fetch_add(&ts->gcVerifyResumes, 1, __ATOMIC_SEQ_CST);
             return JAVA_TRUE;
@@ -2503,6 +2565,26 @@ static inline JAVA_BOOLEAN cn1GcTryResumeActive(struct ThreadLocalData* ts) {
     // (AMD EPYC 7763) where master measured 0.47-0.50x, its memory unchanged.
     __atomic_store_n(&ts->threadActive, JAVA_TRUE, __ATOMIC_SEQ_CST);
     if(!__atomic_load_n(&ts->threadBlockedByGC, __ATOMIC_SEQ_CST)) {
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+        // Running again, so a capture kept across cycles (gcParkStable) no longer
+        // describes this thread. The one choke point every resume passes, so no park
+        // site has to remember it.
+        //
+        // The collector decides to keep a stable capture BEFORE it holds the thread,
+        // so this thread can get here, run Java and park again through a plain
+        // threadActive store (several park sites take no capture) while that cycle
+        // still has the old capture in view. The release fence orders the clear
+        // before every later store, that park included, and the collector's acquire
+        // after its wait (codenameOneGCMark) pairs with it: a collector that sees the
+        // thread parked again cannot see the stale capture. Only after a stable park
+        // -- blocking waits and native calls, never the allocation safepoints this
+        // path is hot for -- so the common resume pays nothing.
+        if(ts->gcParkStable) {
+            ts->gcParkStable = JAVA_FALSE;
+            __atomic_store_n(&ts->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELAXED);
+            __atomic_thread_fence(__ATOMIC_RELEASE);
+        }
+#endif
 #ifdef CN1_GC_VERIFY
         __atomic_fetch_add(&ts->gcVerifyResumes, 1, __ATOMIC_SEQ_CST);
 #endif
@@ -3320,6 +3402,9 @@ static inline JAVA_OBJECT cn1BibopFastAllocNoZero(CODENAME_ONE_THREAD_STATE, int
  * the same word, and without it the core speculates that load early and pays for it.
  * Static-method entries and interface thunks DO drop the guard for eager classes; only
  * allocation sites keep it. */
+// Registers a new object of a class with a Java finalize() for the finalizer deferral
+// (cn1_globals.m, cn1GcDeferFinalizers).
+extern void cn1GcFinRegister(JAVA_OBJECT o);
 // Flags the page of a freshly allocated finalizable object (see gcHasFinalizable).
 // CN1_FINALIZABLE_<class> is a translator-emitted 0/1 constant, so for every class without
 // a finalizer this folds away and the allocation path is unchanged.
@@ -3327,9 +3412,13 @@ static inline JAVA_OBJECT cn1BibopFastAllocNoZero(CODENAME_ONE_THREAD_STATE, int
 #define CN1_BIBOP_NOTE_FINALIZABLE(X, o) do { \
     if(CN1_FINALIZABLE_##X && CN1_OBJ_HEAPPOS(o) == CN1_BIBOP_HEAP_POS) { \
         ((CN1BibopPage*)((uintptr_t)(o) & ~((uintptr_t)CN1_BIBOP_PAGE_SIZE - 1)))->gcHasFinalizable = JAVA_TRUE; \
+        if(CN1_OBJ_CLASS(o)->cn1HasJavaFinalizer) cn1GcFinRegister(o); \
     } } while(0)
 #else
-#define CN1_BIBOP_NOTE_FINALIZABLE(X, o) do {} while(0)
+/* No fast sweep, but the finalizer deferral still has to know the object. */
+#define CN1_BIBOP_NOTE_FINALIZABLE(X, o) do { \
+    if(CN1_FINALIZABLE_##X && CN1_OBJ_CLASS(o)->cn1HasJavaFinalizer) cn1GcFinRegister(o); \
+    } while(0)
 #endif
 /* The bump allocation is OUT OF LINE (cn1BibopFastNew), and only the class-init guard
  * stays at the site. The site used to expand cn1BibopFastAlloc -- an always_inline bump,
@@ -3421,7 +3510,14 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
  * looking it up: the same struct getThreadLocalData() answers for the running thread,
  * virtual or not, without its pthread_once, key read and virtual-thread lookup -- which
  * cost as much as sqlite3_step itself on a statement of one row. */
-#define CN1_YIELD_THREAD_TS(ts) do { struct ThreadLocalData* __cn1yts = (ts); CN1_GC_PARK_CAPTURE(__cn1yts); __cn1yts->threadActive = JAVA_FALSE; } while(0)
+#define CN1_PARK_STABLE_WAIT 2
+#define CN1_PARK_STABLE_NATIVE 1
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+#define CN1_GC_PARK_STABLE(ts, kind) do { (ts)->gcParkStable = (kind); } while(0)
+#else
+#define CN1_GC_PARK_STABLE(ts, kind) do { (void)(ts); } while(0)
+#endif
+#define CN1_YIELD_THREAD_TS(ts) do { struct ThreadLocalData* __cn1yts = (ts); CN1_GC_PARK_STABLE(__cn1yts, CN1_PARK_STABLE_NATIVE); CN1_GC_PARK_CAPTURE(__cn1yts); __atomic_store_n(&__cn1yts->threadActive, JAVA_FALSE, __ATOMIC_RELEASE); } while(0)
 #define CN1_YIELD_THREAD CN1_YIELD_THREAD_TS(getThreadLocalData())
 /* The capture is cleared through a macro of its own because gcParkCaptured only
  * EXISTS when conservative roots are compiled in. Referencing it unconditionally
@@ -3429,7 +3525,7 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
  * -- did not build at all, so the one measurement that isolates the conservative
  * scan's cost could not be taken. */
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
-#define CN1_GC_PARK_RELEASE(ts) do { (ts)->gcParkCaptured = JAVA_FALSE; } while(0)
+#define CN1_GC_PARK_RELEASE(ts) do { (ts)->gcParkStable = JAVA_FALSE; __atomic_store_n(&(ts)->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE); } while(0)
 #else
 #define CN1_GC_PARK_RELEASE(ts) do { (void)(ts); } while(0)
 #endif
@@ -5017,7 +5113,7 @@ extern void cn1GcDiscoverReference(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT ref, J
 #define CN1_SATB_DELETE_REF(fieldAddr) \
     do { if(__builtin_expect(gcSatbActive, 0)) { \
              JAVA_OBJECT cn1__old = __atomic_load_n((JAVA_OBJECT*)(fieldAddr), __ATOMIC_RELAXED); \
-             if(cn1__old != JAVA_NULL && !CN1_IS_TAGGED(cn1__old)) cn1SatbEnqueue(cn1__old); \
+             if(cn1__old != JAVA_NULL && !CN1_IS_TAGGED(cn1__old)) CN1_SATB_ENQUEUE(cn1__old); \
          } } while(0)
 #endif
 
@@ -5111,6 +5207,22 @@ extern void cn1GcInstallSignalHandler(void);
 // universal-stop handler.
 extern __thread struct ThreadLocalData* cn1TlsSelf;
 
+// The low bound of a park capture: the STACK POINTER, not the address of the marker
+// local. A local can sit above the frame's spill slots, and a capture kept across
+// cycles (gcParkStable) has to cover every slot the parked frame owns -- a value the
+// compiler spilled below the marker would otherwise be a root nobody scans. Lower is
+// only ever more conservative; the scanner still checks the bound against the stack.
+static inline void* cn1GcParkLowBound(void* marker) {
+    void* sp = marker;
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
+    __asm__ volatile("movq %%rsp, %0" : "=r"(sp));
+    sp = (char*)sp - 128;   // the System V red zone
+#endif
+    return (char*)sp < (char*)marker ? sp : marker;
+}
+
 // Capture a parking mutator's native register file + native-stack low bound so the
 // concurrent GC can conservatively scan [sp, stackBase) for native-stack-held roots.
 // MUST be a macro so setjmp + the SP marker live in the PARKING frame itself: that
@@ -5122,9 +5234,8 @@ extern __thread struct ThreadLocalData* cn1TlsSelf;
 #define CN1_GC_PARK_CAPTURE(ts) do { \
         (void)CN1_TRY_SETJMP((ts)->gcRegisterSnapshot); \
         volatile void* cn1__sp = (void*)&cn1__sp; \
-        (ts)->gcStackPointerAtPark = (void*)cn1__sp; \
-        __atomic_thread_fence(__ATOMIC_RELEASE); \
-        (ts)->gcParkCaptured = JAVA_TRUE; \
+        (ts)->gcStackPointerAtPark = cn1GcParkLowBound((void*)cn1__sp); \
+        __atomic_store_n(&(ts)->gcParkCaptured, JAVA_TRUE, __ATOMIC_RELEASE); \
     } while(0)
 #else
 #define CN1_GC_PARK_CAPTURE(ts) do {} while(0)

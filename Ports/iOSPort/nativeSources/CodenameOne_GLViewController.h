@@ -454,6 +454,18 @@ BOOL cn1_watch_apply_mirrored_surface(NSString *kind, NSData *json,
 #undef CN1_INCLUDE_WEBRTC
 #endif
 
+// CN1_INCLUDE_TAP_TO_PAY gates the com.codename1.payment.terminal.tap native
+// bridge (CN1TapToPay.m over StripeTerminal). IPhoneBuilder uncomments it
+// only when the classpath scanner saw com.codename1.payment.terminal.tap.*;
+// the network terminals beside that package need no native code. Off, the
+// natives still exist and report the feature absent.
+//#define CN1_INCLUDE_TAP_TO_PAY
+
+// StripeTerminal ships iOS device and simulator slices only.
+#if TARGET_OS_TV || TARGET_OS_WATCH || TARGET_OS_OSX || TARGET_OS_MACCATALYST
+#undef CN1_INCLUDE_TAP_TO_PAY
+#endif
+
 // CN1_INCLUDE_VPN gates the com.codename1.vpn native bridge (CN1Vpn.{h,m}:
 // NEVPNManager and the IKEv2/IPsec protocol configuration). Note this is a
 // different thing from the VPN DETECTION in IOSNative.m, which is always

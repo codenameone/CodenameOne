@@ -309,10 +309,10 @@ public final class AttrSite {
             PyInstance i = (PyInstance) o;
             if (getVersion == PyType.version) {
                 PyType t = i.cls;
-                Shape s = i.shape;
+                Shape s = i.shapeRaw();
                 if (gs0 == s && gt0 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     if (gk0 == SLOT) {
-                        return i.slots[gi0];
+                        return i.slotsRaw()[gi0];
                     }
                     if (gk0 == FIELD) {
                         Object v = i.getField(gi0);
@@ -332,7 +332,7 @@ public final class AttrSite {
                 }
                 if (gs1 == s && gt1 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     if (gk1 == SLOT) {
-                        return i.slots[gi1];
+                        return i.slotsRaw()[gi1];
                     }
                     if (gk1 == FIELD) {
                         Object v = i.getField(gi1);
@@ -352,7 +352,7 @@ public final class AttrSite {
                 }
                 if (gs2 == s && gt2 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     if (gk2 == SLOT) {
-                        return i.slots[gi2];
+                        return i.slotsRaw()[gi2];
                     }
                     if (gk2 == FIELD) {
                         Object v = i.getField(gi2);
@@ -372,7 +372,7 @@ public final class AttrSite {
                 }
                 if (gs3 == s && gt3 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     if (gk3 == SLOT) {
-                        return i.slots[gi3];
+                        return i.slotsRaw()[gi3];
                     }
                     if (gk3 == FIELD) {
                         Object v = i.getField(gi3);
@@ -453,7 +453,7 @@ public final class AttrSite {
         if (o instanceof PyInstance) {
             PyInstance i = (PyInstance) o;
             PyType cls = i.cls;
-            Shape shape = i.shape;
+            Shape shape = i.shapeRaw();
             if (missType == cls && missShape == shape && missVersion == PyType.version) { //NOPMD CompareObjectsWithEquals - identity is meant
                 return Py.MISS;
             }
@@ -516,11 +516,11 @@ public final class AttrSite {
     }
 
     private Object getSlow(PyInstance i) {
-        int k = findGetOverflowFirst(i.cls, i.shape);
+        int k = findGetOverflowFirst(i.cls, i.shapeRaw());
         if (k >= 0) {
             int kind = getKinds[k];
             if (kind == SLOT) {
-                return i.slots[getSlots[k]];
+                return i.slotsRaw()[getSlots[k]];
             }
             if (kind == CLASS_ATTR) {
                 return Py.bindAttr(getValues[k], i);
@@ -540,9 +540,9 @@ public final class AttrSite {
     }
 
     private Object fillGet(PyInstance i) {
-        Shape shape = i.shape;
+        Shape shape = i.shapeRaw();
         Object result = i.getAttr(name);
-        if (getVersion != PyType.version || i.shape != shape) { //NOPMD CompareObjectsWithEquals - identity is meant
+        if (getVersion != PyType.version || i.shapeRaw() != shape) { //NOPMD CompareObjectsWithEquals - identity is meant
             // The read ran code (a __getattr__, a property) that changed what
             // the cache would key on; remember nothing.
             return result;
@@ -922,7 +922,7 @@ public final class AttrSite {
             PyInstance i = (PyInstance) o;
             if (getVersion == PyType.version) {
                 PyType t = i.cls;
-                Shape s = i.shape;
+                Shape s = i.shapeRaw();
                 if (gs0 == s && gt0 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     return gf0;
                 }
@@ -936,26 +936,26 @@ public final class AttrSite {
                     return gf3;
                 }
             }
-            int k = findGetOverflowFirst(i.cls, i.shape);
+            int k = findGetOverflowFirst(i.cls, i.shapeRaw());
             if (k >= 0) {
                 return getKinds[k] == CLASS_ATTR && takesReceiver(getValues[k]) ? getValues[k] : null;
             }
             Object clsAttr = i.cls.lookup(name);
             if (i.cls.hasCustomGetattribute() || clsAttr instanceof PyProperty || readsThroughGet(clsAttr)
                     || i.fieldIndex(name) >= 0) {
-                addGet(i.cls, i.shape, NONE, 0, null);
+                addGet(i.cls, i.shapeRaw(), NONE, 0, null);
                 return null;
             }
             int slot = i.shape().indexOf(name);
             if (slot >= 0) {
-                addGet(i.cls, i.shape, SLOT, slot, null);
+                addGet(i.cls, i.shapeRaw(), SLOT, slot, null);
                 return null;
             }
             if (clsAttr != null) {
-                addGet(i.cls, i.shape, CLASS_ATTR, 0, clsAttr);
+                addGet(i.cls, i.shapeRaw(), CLASS_ATTR, 0, clsAttr);
                 return takesReceiver(clsAttr) ? clsAttr : null;
             }
-            addGet(i.cls, i.shape, NONE, 0, null);
+            addGet(i.cls, i.shapeRaw(), NONE, 0, null);
             return null;
         }
         if (o instanceof PyType || o instanceof PyModule || o instanceof PySuper) {

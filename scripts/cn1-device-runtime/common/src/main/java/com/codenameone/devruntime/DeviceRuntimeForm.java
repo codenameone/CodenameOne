@@ -26,7 +26,6 @@ import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
-import com.codename1.ui.Font;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.Toolbar;
@@ -34,7 +33,6 @@ import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.plaf.Style;
 import com.codename1.ui.util.UITimer;
 
 /**
@@ -59,22 +57,13 @@ public class DeviceRuntimeForm extends Form {
         // returns here, so without this the editor was unreachable for good.
         getToolbar().setBackCommand("", Toolbar.BackCommandPolicy.AS_ARROW, e -> IdeForm.showIt());
 
-        heading.getAllStyles().setAlignment(Label.CENTER);
-        heading.getAllStyles().setFont(Font.createSystemFont(
-                Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE));
-        instruction.getTextAllStyles().setAlignment(Label.CENTER);
+        heading.setUIID("RuntimeHeading");
+        instruction.setTextUIID("RuntimeInstruction");
 
         // The command is the thing being copied by eye, so it gets a face that
         // does not make l and 1 the same shape.
-        command.getAllStyles().setAlignment(Label.CENTER);
-        command.getAllStyles().setFont(Font.createSystemFont(
-                Font.FACE_MONOSPACE, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
-        command.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        command.getAllStyles().setPadding(3, 3, 3, 3);
-
-        address.getAllStyles().setAlignment(Label.CENTER);
-        address.getAllStyles().setFont(Font.createSystemFont(
-                Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+        command.setUIID("RuntimeCommand");
+        address.setUIID("RuntimeAddress");
 
         Button find = new Button("Look again");
         find.addActionListener(new ActionListener() {
@@ -111,13 +100,11 @@ public class DeviceRuntimeForm extends Form {
             }
         });
 
-        Container body = new Container(BoxLayout.y());
+        Container body = new Container(BoxLayout.y(), "RuntimeBody");
         body.add(heading);
         body.add(instruction);
         body.add(command);
         body.add(address);
-        body.getAllStyles().setMarginUnit(Style.UNIT_TYPE_DIPS);
-        body.getAllStyles().setMargin(6, 2, 4, 4);
 
         // For someone with no computer to pair -- an App Store reviewer: this
         // app plays the computer and sends a sample through the same pairing,
@@ -128,10 +115,8 @@ public class DeviceRuntimeForm extends Form {
         editor.addActionListener(e -> IdeForm.showIt());
         sourceButton = source;
         stopButton = stop;
-        Container buttons = new Container(BoxLayout.y());
+        Container buttons = new Container(BoxLayout.y(), "RuntimeButtons");
         buttons.add(source).add(stop).add(find).add(sample).add(forget).add(editor);
-        buttons.getAllStyles().setMarginUnit(Style.UNIT_TYPE_DIPS);
-        buttons.getAllStyles().setMargin(2, 3, 4, 4);
         // Otherwise the last button sits under the gesture bar / soft keys and
         // cannot be pressed. Safe area is a property of the container, so the
         // one holding the buttons is what has to opt in.

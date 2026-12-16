@@ -154,8 +154,11 @@ public final class HlslShaderGenerator {
             c.fragNormal = hasNormal && ShaderEmitter.uses(sm, true, "worldNormal");
             c.fragUv = hasTexcoord && ShaderEmitter.uses(sm, true, "uv");
         }
+        // point and spot lights ride in the custom shading slots, which a
+        // built-in material leaves free
+        boolean local = lit && sm == null && environment != null && environment.getLocalLightCount() > 0;
         this.source = build(lit, phong, pbr, textured, hasNormal, hasTexcoord, fog, skyOn,
-                hemi, tone, emissive, shadow, c, depthOnly, ibl, skinned);
+                hemi, tone, emissive, shadow, c, depthOnly, ibl, skinned, local);
     }
 
     // a material's ShaderMaterial and which inputs its fragment graphs read
@@ -240,7 +243,7 @@ public final class HlslShaderGenerator {
                                 boolean hasNormal, boolean hasTexcoord, boolean fog,
                                 boolean sky, boolean hemi, boolean tone, boolean emissive,
                                 boolean shadow, Custom c, boolean depthOnly, boolean ibl,
-                                boolean skinned) {
+                                boolean skinned, boolean local) {
         if (c != null) {
             c.lit = lit;
             c.textured = textured;
@@ -412,6 +415,9 @@ public final class HlslShaderGenerator {
             appendShadowLookup(sb);
         }
 
+        if (local) {
+            GlslShaderGenerator.appendLocalLightFunction(sb, "float3", "float4");
+        }
         // Pixel shader.
         sb.append("float4 ").append(FRAGMENT_FUNCTION).append("(VSOutput input) : SV_Target {\n");
         sb.append("  float4 base = color;\n");
@@ -477,6 +483,10 @@ public final class HlslShaderGenerator {
                     sb.append("    rgb += lightColor.xyz * spec * shade;\n");
                     sb.append("  }\n");
                 }
+            }
+            if (local) {
+                GlslShaderGenerator.appendLocalLightSum(sb, pbr, phong, "cu[", "]", "input.worldPos",
+                        "eye.xyz", "params.x", "float3");
             }
             if (emissive) {
                 sb.append("  rgb += emissiveColor.xyz;\n");

@@ -706,6 +706,10 @@ static CN1TextInputView* cn1TextInputView = nil;
 
 void com_codename1_impl_ios_IOSNative_startTextInput___int_boolean_boolean_boolean_java_lang_String_int_int_int_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT constraint, JAVA_BOOLEAN autoCorrect, JAVA_BOOLEAN autoCapitalize, JAVA_BOOLEAN multiline, JAVA_OBJECT initialText, JAVA_INT selStart, JAVA_INT selEnd, JAVA_INT actionType, JAVA_INT captureId) {
     NSString* startText = initialText != NULL ? toNSString(CN1_THREAD_GET_STATE_PASS_ARG initialText) : @"";
+    // The field's autofill purpose, recorded by IOSNative.setEditingAutofill just before this
+    // call on the same thread; owned here and released by the block.
+    extern NSString *cn1TakeNextAutofillHint(void);
+    NSString *autofillHint = cn1TakeNextAutofillHint();
     dispatch_async(dispatch_get_main_queue(), ^{
         @autoreleasepool {
             if (cn1TextInputView == nil) {
@@ -754,8 +758,15 @@ void com_codename1_impl_ios_IOSNative_startTextInput___int_boolean_boolean_boole
                     kt = UIKeyboardTypeNumberPad;
                 }
             } else {
-                cn1TextInputView.textContentType = nil;
+                // Any other purpose the field declares -- a username, a new password, a postal
+                // code -- through the same table the in-place editor uses. Cleared when it has
+                // none, for the same reason as above.
+                extern NSString *cn1TextContentTypeForAutofillHint(NSString *purpose);
+                cn1TextInputView.textContentType = cn1TextContentTypeForAutofillHint(autofillHint);
             }
+#ifndef CN1_USE_ARC
+            [autofillHint release];
+#endif
             cn1TextInputView.keyboardType = kt;
             cn1TextInputView.secureTextEntry = secure;
             if (secure) {

@@ -3743,6 +3743,206 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-05T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5191317,
+        "url": "https://dev.to/codenameone/open-edit-spell-check-and-present-word-and-powerpoint-files-inside-your-app-1c0o",
+        "syndicated_at": "2026-12-05T14:01:03+00:00"
+      }
+    },
+    "photoshop-sketch-figma-and-rive-in-your-app": {
+      "hashnode": {
+        "url": "https://debugagent.com/open-photoshop-sketch-and-figma-files-in-your-app-and-play-rive-animations",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b14b39bc5cf131b5f43eeb8",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-06T01:01:06+00:00"
+      },
+      "devto": {
+        "id": 5198175,
+        "url": "https://dev.to/codenameone/open-photoshop-sketch-and-figma-files-in-your-app-and-play-rive-animations-dbn",
+        "syndicated_at": "2026-12-06T14:01:01+00:00"
+      }
+    },
+    "sixteen-components-and-charts-you-can-touch": {
+      "hashnode": {
+        "url": "https://debugagent.com/sixteen-new-components-and-charts-you-can-touch",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b16051f5fcdcedd67db9124",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-07T01:01:09+00:00"
+      },
+      "devto": {
+        "id": 5206652,
+        "url": "https://dev.to/codenameone/sixteen-new-components-and-charts-you-can-touch-2mid",
+        "syndicated_at": "2026-12-07T14:30:37+00:00"
+      }
+    },
+    "stop-debuggers-hooks-and-keyloggers": {
+      "hashnode": {
+        "url": "https://debugagent.com/stop-debuggers-hooking-tools-and-keyloggers-before-they-reach-your-users-money",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1690f18203f3552ac50acc",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-08T01:01:24+00:00"
+      },
+      "devto": {
+        "id": 5210305,
+        "url": "https://dev.to/codenameone/stop-debuggers-hooking-tools-and-keyloggers-before-they-reach-your-users-money-3hc5",
+        "syndicated_at": "2026-12-08T02:58:05+00:00"
+      }
+    },
+    "oracle-sql-server-and-your-own-map-server": {
+      "devto": {
+        "id": 5218192,
+        "url": "https://dev.to/codenameone/oracle-sql-server-and-your-own-map-server-from-one-java-backend-4pd8",
+        "syndicated_at": "2026-12-09T00:35:16+00:00"
+      },
+      "hashnode": {
+        "url": "https://debugagent.com/oracle-sql-server-and-your-own-map-server-from-one-java-backend",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b18a81eade78ca11120c502",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-09T01:01:09+00:00"
+      }
+    },
+    "agents-that-freeze-time-and-on-device-ai": {
+      "hashnode": {
+        "url": "https://debugagent.com/let-your-agent-freeze-time-in-the-simulator-and-run-the-phone-s-own-ai-model",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b19f9a0ac4533b94a5858c4",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-10T01:01:11+00:00"
+      },
+      "devto": {
+        "id": 5227831,
+        "url": "https://dev.to/codenameone/let-your-agent-freeze-time-in-the-simulator-and-run-the-phones-own-ai-model-2l4m",
+        "syndicated_at": "2026-12-10T04:12:46+00:00"
+      }
+    },
+    "server-for-1-dollar-per-month": {
+      "hashnode": {
+        "url": "https://debugagent.com/server-for-1-per-month",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1b4b209d1f94bf021454d9",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-11T01:01:10+00:00"
+      },
+      "foojay": {
+        "id": 564,
+        "url": "https://github.com/foojayio/website/pull/564",
+        "pull_request_url": "https://github.com/foojayio/website/pull/564",
+        "status": "submitted",
+        "published": false,
+        "syndicated_at": "2026-12-11T01:01:39+00:00"
+      },
+      "devto": {
+        "id": 5237733,
+        "url": "https://dev.to/codenameone/server-for-1-per-month-1hog",
+        "syndicated_at": "2026-12-11T07:40:09+00:00"
+      }
+    },
+    "read-only-transactions-grpc-and-more": {
+      "hashnode": {
+        "url": "https://debugagent.com/faster-reads-the-build-won-t-let-you-break-and-grpc-for-your-java-backend",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1c9c9b7387d8ee074969a0",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-12T01:01:06+00:00"
+      },
+      "devto": {
+        "id": 5251615,
+        "url": "https://dev.to/codenameone/faster-reads-the-build-wont-let-you-break-and-grpc-for-your-java-backend-j4n",
+        "syndicated_at": "2026-12-13T02:55:19+00:00"
+      }
+    },
+    "build-a-side-scroller-your-server-can-verify": {
+      "hashnode": {
+        "url": "https://debugagent.com/build-a-side-scroller-your-server-can-replay-frame-for-frame",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1dee1e2391dd375fbc0f0a",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-13T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5252325,
+        "url": "https://dev.to/codenameone/build-a-side-scroller-your-server-can-replay-frame-for-frame-fmb",
+        "syndicated_at": "2026-12-13T05:12:20+00:00"
+      }
+    },
+    "turn-figma-sketch-and-html-into-forms": {
+      "hashnode": {
+        "url": "https://debugagent.com/turn-your-figma-sketch-or-html-design-into-working-forms",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1f3f9fd72c7964c4c883e2",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-14T01:01:09+00:00"
+      },
+      "devto": {
+        "id": 5259502,
+        "url": "https://dev.to/codenameone/turn-your-figma-sketch-or-html-design-into-working-forms-3nh6",
+        "syndicated_at": "2026-12-14T06:15:55+00:00"
+      }
+    },
+    "review-ai-generated-code-visually": {
+      "hashnode": {
+        "url": "https://debugagent.com/review-the-30-000-lines-your-agent-wrote-without-reading-them-top-to-bottom",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b20911a20d89c2642966015",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-15T01:01:05+00:00"
+      },
+      "devto": {
+        "id": 5271558,
+        "url": "https://dev.to/codenameone/review-the-30000-lines-your-agent-wrote-without-reading-them-top-to-bottom-3j35",
+        "syndicated_at": "2026-12-15T10:48:01+00:00"
+      }
+    },
+    "launch-a-language-tutoring-app": {
+      "hashnode": {
+        "url": "https://debugagent.com/launch-your-own-language-tutoring-app-with-ai-and-human-teachers",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b21e2a105232bfd6a5b4f83",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-16T01:01:11+00:00"
+      },
+      "devto": {
+        "id": 5280225,
+        "url": "https://dev.to/codenameone/launch-your-own-language-tutoring-app-with-ai-and-human-teachers-2aoi",
+        "syndicated_at": "2026-12-16T07:14:20+00:00"
       }
     }
   }

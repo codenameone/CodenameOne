@@ -1116,8 +1116,7 @@ public final class CommandAnnotationProcessor extends AbstractAnnotationProcesso
         // sources it came from still in the project, so a class left in an
         // output directory by an earlier build is not mistaken for a program.
         if (!modules.isFile() || projectDir == null
-                || !com.codename1.maven.PythonProjectBuilder.isPythonProject(
-                        new File(projectDir, "src/main/python"))
+                || !com.codename1.maven.PythonProjectBuilder.isPythonProject(pythonSourceDir(ctx, projectDir))
                 || !isBackendModule(ctx)) {
             return;
         }
@@ -1149,6 +1148,23 @@ public final class CommandAnnotationProcessor extends AbstractAnnotationProcesso
     /// holding `codenameone_settings.properties`, which a Maven backend or tool
     /// does not have, so there it is null: the module is then found from the
     /// output directory, the first ancestor with a build file.
+    /// The settings key naming a Python source directory other than
+    /// `src/main/python`, relative to the project. The `cn1` command of the
+    /// `codenameone` pip package writes it into the `application.properties` of
+    /// the build it generates, whose Python lives in the project's own `src/`.
+    static final String PYTHON_SOURCE_DIR_SETTING = "codename1.python.sourceDir";
+
+    /// Where the module's Python sources are.
+    static File pythonSourceDir(ProcessorContext ctx, File projectDir) {
+        java.util.Properties settings = ctx.getProjectSettings();
+        String configured = settings == null ? null : settings.getProperty(PYTHON_SOURCE_DIR_SETTING);
+        if (configured == null || configured.trim().isEmpty()) {
+            return new File(projectDir, "src/main/python");
+        }
+        File dir = new File(configured.trim());
+        return dir.isAbsolute() ? dir : new File(projectDir, dir.getPath());
+    }
+
     static File moduleDir(ProcessorContext ctx) {
         if (ctx.getProjectDir() != null) {
             return ctx.getProjectDir();

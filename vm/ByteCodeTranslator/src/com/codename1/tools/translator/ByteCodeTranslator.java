@@ -1152,6 +1152,9 @@ public class ByteCodeTranslator {
             includeFrameworks.add("libsqlite3.0.dylib");
         }
         includeFrameworks.add("Security.framework");
+        // SocketImpl.m's TLS sockets read the kCFStreamProperty SSL keys, which
+        // only CFNetwork defines; Foundation does not re-export them
+        includeFrameworks.add("CFNetwork.framework");
         //includeFrameworks.add("StoreKit.framework");
         // CoreMotion has no macOS implementation -- a Mac has no accelerometer to
         // report -- MessageUI and MediaPlayer are UIKit composers, and

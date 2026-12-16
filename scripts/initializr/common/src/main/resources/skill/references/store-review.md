@@ -14,6 +14,10 @@ tracks the App Review Guidelines as they change. The guideline numbers are
 Apple's. When a check here and the current guideline disagree, the guideline
 wins: re-read it at <https://developer.apple.com/app-store/review/guidelines/>.
 
+
+The listing itself (screenshots, promo images, feature graphic, title, keywords,
+description) is built with `store-launch.md`.
+
 ## How to run the review
 
 0. Run the audit from the project root:

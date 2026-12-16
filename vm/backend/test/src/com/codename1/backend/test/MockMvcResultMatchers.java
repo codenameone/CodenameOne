@@ -57,6 +57,11 @@ public final class MockMvcResultMatchers {
         return new JsonPathResultMatchers(substitute(expression, args));
     }
 
+    /// Spring's `jsonPath(expression, matcher)`: the value there matches.
+    public static ResultMatcher jsonPath(String expression, TextMatcher matcher) {
+        return new JsonPathResultMatchers(expression).value(matcher);
+    }
+
     /// The response redirects to exactly this location.
     public static ResultMatcher redirectedUrl(final String expected) {
         return new ResultMatcher() {

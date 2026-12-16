@@ -150,18 +150,29 @@ class WebAuthnCeremonyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"none-es256", "packed-self-es256", "none-es256-long-credential-id"})
+    @ValueSource(strings = {"none-es256", "packed-self-es256", "none-es256-long-credential-id",
+        "packed-eddsa"})
     @DisplayName("W3C vectors: a registration and the sign-in of the same credential verify")
     void specificationVectors(String name) {
         String[] vector = W3cTestVectors.get(name);
         WebAuthnRelyingPartyOperations ops = operations();
+        if (name.endsWith("eddsa")) {
+            // That vector's attestation is a certificate chain, which is not
+            // verified here (nor by Spring by default); its key and its
+            // sign-in signature are, below.
+            ops.setAllowUnverifiedAttestation(true);
+        }
         PublicKeyCredentialUserEntity user = vectorUser();
         CredentialRecord made = ops.registerCredential(creation(vector, user, "preferred"),
                 attested(vector), "  the vector  ");
         assertArrayEquals(W3cTestVectors.hex(vector[4]), made.getCredentialId());
         assertArrayEquals(user.getId(), made.getUserEntityUserId());
-        assertEquals(CoseKey.ES256, made.getAlgorithm());
+        // EdDSA is a passkey Spring registered too, so one migrated keeps working.
+        assertEquals(name.endsWith("eddsa") ? CoseKey.EDDSA : CoseKey.ES256, made.getAlgorithm());
         assertEquals("the vector", made.getLabel());
+        // The attestation it was registered with is kept, byte for byte.
+        assertArrayEquals(W3cTestVectors.hex(vector[3]), made.getAttestationObject());
+        assertArrayEquals(W3cTestVectors.hex(vector[2]), made.getAttestationClientDataJSON());
         assertEquals(0, made.getSignatureCount());
         // Stored, and found again by its id and by its user.
         assertNotNull(credentials.findByCredentialId(made.getCredentialId()));
@@ -257,7 +268,7 @@ class WebAuthnCeremonyTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"packed-es384,-35", "packed-eddsa,-8"})
+    @CsvSource({"packed-es384,-35"})
     @DisplayName("W3C vectors: a credential of an algorithm this server does not verify is refused, saying which")
     void unsupportedAlgorithm(String name, String algorithm) {
         String[] vector = W3cTestVectors.get(name);
@@ -269,8 +280,8 @@ class WebAuthnCeremonyTest {
                 .registerCredential(creation(vector, user, "preferred"), attested(vector), null)));
         String said = message(() -> ops.registerCredential(creation(vector, user, "preferred"),
                 attested(vector), null));
-        assertTrue(said.contains("COSE algorithm " + algorithm) && said.contains("ES256 (-7)")
-                && said.contains("RS256 (-257)"), said);
+        assertTrue(said.contains("COSE algorithm " + algorithm) && said.contains("EdDSA (-8)")
+                && said.contains("ES256 (-7)") && said.contains("RS256 (-257)"), said);
     }
 
     // ----------------------------------------------- a software authenticator
@@ -348,7 +359,8 @@ class WebAuthnCeremonyTest {
         assertEquals(32, Base64Url.decode((String) user.get("id")).length);
         assertEquals(32, Base64Url.decode((String) creation.get("challenge")).length);
         assertFalse(((String) creation.get("challenge")).contains("="));
-        assertEquals("[{type=public-key, alg=-7}, {type=public-key, alg=-257}]",
+        assertEquals("[{type=public-key, alg=-8}, {type=public-key, alg=-7}, "
+                + "{type=public-key, alg=-257}]",
                 String.valueOf(creation.get("pubKeyCredParams")));
         assertEquals("300000", String.valueOf(creation.get("timeout")));
         assertEquals("[{type=public-key, id=" + Base64Url.encode(authenticator.credentialId)
@@ -443,9 +455,9 @@ class WebAuthnCeremonyTest {
         // Signed by another key than the one it attests.
         assertEquals(WebAuthnException.ATTESTATION_INVALID,
                 registrationRefusal(a -> a.signer = SoftAuthenticator.newKeys(false)));
-        // An algorithm this server does not verify, and a key that is not of
-        // the algorithm it names.
-        assertEquals(WebAuthnException.UNSUPPORTED_ALGORITHM,
+        // A key that is not of the algorithm it names (an EC key labelled
+        // EdDSA or RS256), and an algorithm this server does not verify.
+        assertEquals(WebAuthnException.INVALID_KEY,
                 registrationRefusal(a -> a.coseAlgorithm = Long.valueOf(-8)));
         assertEquals(WebAuthnException.UNSUPPORTED_ALGORITHM,
                 registrationRefusal(a -> a.coseAlgorithm = Long.valueOf(-36)));

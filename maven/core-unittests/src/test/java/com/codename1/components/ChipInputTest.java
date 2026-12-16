@@ -119,4 +119,20 @@ class ChipInputTest extends UITestBase {
         assertTrue(in.getValues().isEmpty());
         assertEquals(2, in.getComponentCount());
     }
+
+    @FormTest
+    void aSuppliedFieldAndChipFactoryAreUsed() {
+        com.codename1.ui.AutoCompleteTextField field =
+                new com.codename1.ui.AutoCompleteTextField("alpha", "beta");
+        ChipInput in = new ChipInput(field) {
+            @Override
+            protected Chip createChip(String value) {
+                return super.createChip(value).setText(value.toUpperCase());
+            }
+        };
+        assertSame(field, in.getTextField());
+        assertTrue(in.addValue("alpha"));
+        assertEquals(Arrays.asList("alpha"), in.getValues(), "the value is kept as entered");
+        assertThrows(IllegalArgumentException.class, () -> new ChipInput(null));
+    }
 }

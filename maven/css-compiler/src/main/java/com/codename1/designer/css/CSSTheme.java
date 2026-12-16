@@ -9744,7 +9744,80 @@ public class CSSTheme {
         }
         if (changed) {
             theme.elements = renamed;
+            inheritLightStyles(theme);
         }
+    }
+
+    /// A rule inside `@media (prefers-color-scheme: dark)` restates only what
+    /// changes in dark mode, as it would in a browser. The runtime layers
+    /// `$DarkX` over `X` key by key, but a border is ONE key computed from
+    /// several properties: `X { border: 1px solid #ccc; border-radius: 2mm }`
+    /// with a dark `X { border: 1px solid #333 }` compiled to a square line
+    /// border, because the dark element alone had no radius. So a dark rule
+    /// (or state) that sets a border and no radius takes the light rule's
+    /// radius. Only the radius: inheriting the whole light rule was tried and
+    /// changed thousands of keys in the shipped native themes, e.g. a light
+    /// `.pressed` colour overriding the dark base colour.
+    private static void inheritLightStyles(CSSTheme theme) {
+        for (Map.Entry<String, Element> e : theme.elements.entrySet()) {
+            String k = e.getKey();
+            if (k == null || !k.startsWith("$Dark")) {
+                continue;
+            }
+            Element light = theme.elements.get(k.substring("$Dark".length()));
+            Element dark = e.getValue();
+            if (light == null || dark == null || light == dark) {
+                continue;
+            }
+            inheritRadius(dark, light, light);
+            inheritRadius(dark.unselected, light.unselected, light);
+            inheritRadius(dark.selected, light.selected, light);
+            inheritRadius(dark.pressed, light.pressed, light);
+            inheritRadius(dark.hover, light.hover, light);
+            inheritRadius(dark.disabled, light.disabled, light);
+        }
+    }
+
+    private static final String[] RADIUS_KEYS = {
+        "cn1-border-top-left-radius-x", "cn1-border-top-right-radius-x",
+        "cn1-border-bottom-left-radius-x", "cn1-border-bottom-right-radius-x",
+        "cn1-border-top-left-radius-y", "cn1-border-top-right-radius-y",
+        "cn1-border-bottom-left-radius-y", "cn1-border-bottom-right-radius-y"
+    };
+
+    private static void inheritRadius(Element dark, Element lightState, Element lightBase) {
+        if (dark == null) {
+            return;
+        }
+        boolean setsBorder = false;
+        for (Object key : dark.style.keySet()) {
+            String n = String.valueOf(key);
+            if (n.startsWith("cn1-border-") && n.contains("-radius-")) {
+                return;
+            }
+            if (n.startsWith("border-") && n.endsWith("-style")) {
+                setsBorder = true;
+            }
+        }
+        if (!setsBorder) {
+            return;
+        }
+        Element from = lightState != null && hasRadius(lightState) ? lightState : lightBase;
+        for (String rk : RADIUS_KEYS) {
+            Object v = from.style.get(rk);
+            if (v != null) {
+                dark.style.put(rk, v);
+            }
+        }
+    }
+
+    private static boolean hasRadius(Element el) {
+        for (String rk : RADIUS_KEYS) {
+            if (el.style.get(rk) != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Finds the next occurrence of `needle` in `css` starting at `fromPos`,

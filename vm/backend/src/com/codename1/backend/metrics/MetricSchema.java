@@ -49,6 +49,10 @@ public final class MetricSchema {
     public static final String DATABASE = "database";
     /// Measured on the JVM only; a packaged native server has no equivalent.
     public static final String JVM = "jvm";
+    /// Measured by the packaged native server only. These describe the path
+    /// blocking local I/O takes off the virtual-thread hosts, which the JVM,
+    /// blocking a platform thread per call, does not have.
+    public static final String NATIVE = "native";
 
     /// A value that only grows while the process runs, and starts again from
     /// zero when it restarts. Rate and increase functions apply.
@@ -105,7 +109,7 @@ public final class MetricSchema {
             return temporality;
         }
 
-        /// [#ALWAYS], [#DATABASE] or [#JVM].
+        /// [#ALWAYS], [#DATABASE], [#JVM] or [#NATIVE].
         public String getAvailability() {
             return availability;
         }
@@ -172,6 +176,24 @@ public final class MetricSchema {
                 new String[] {"cn1.job", "cn1.outcome"}, CUMULATIVE, ALWAYS,
                 "tasks.scheduled.execution",
                 "Duration of scheduled job runs, by job and outcome (success or failure)"));
+        e.add(gauge("cn1.io.uring", "1", INSTANT, NATIVE, null,
+                "1 while local file I/O runs on io_uring, 0 on the thread pool"));
+        e.add(gauge("cn1.io.uring.operations", "{operation}", CUMULATIVE, NATIVE, null,
+                "Local file calls run on io_uring since start"));
+        e.add(gauge("cn1.io.uring.fallbacks", "{operation}", CUMULATIVE, NATIVE, null,
+                "Local file calls since start that went to the thread pool instead of io_uring"));
+        e.add(gauge("cn1.io.pool.operations", "{operation}", CUMULATIVE, NATIVE, null,
+                "Blocking local I/O calls handed to the thread pool since start"));
+        e.add(gauge("cn1.io.pool.threads", "{thread}", INSTANT, NATIVE, null,
+                "Threads in the blocking I/O pool"));
+        e.add(gauge("cn1.io.pool.busy", "{thread}", INSTANT, NATIVE, null,
+                "Blocking I/O pool threads running a call"));
+        e.add(gauge("cn1.io.pool.queued", "{operation}", INSTANT, NATIVE, null,
+                "Blocking I/O calls waiting for a pool thread"));
+        e.add(gauge("cn1.io.pool.waited", "{operation}", CUMULATIVE, NATIVE, null,
+                "Blocking I/O calls since start that found every pool thread taken"));
+        e.add(gauge("cn1.io.pool.wait_time", "ms", CUMULATIVE, NATIVE, null,
+                "Time blocking I/O calls have spent queued for a pool thread, since start"));
         e.add(gauge("process.runtime.memory.used", "By", INSTANT, ALWAYS, "jvm.memory.used",
                 "Heap in use"));
         e.add(gauge("process.runtime.memory.committed", "By", INSTANT, ALWAYS,
@@ -324,6 +346,12 @@ public final class MetricSchema {
     private static String reason(Entry e) {
         if (JVM.equals(e.availability) && !"jvm".equals(runtime())) {
             return "Measured on the JVM only; this runtime has no equivalent.";
+        }
+        if (NATIVE.equals(e.availability)) {
+            return "jvm".equals(runtime())
+                    ? "Measured by the packaged native server only; on the JVM a blocking "
+                            + "call holds a platform thread, so there is no I/O pool."
+                    : "This build keeps blocking I/O on the host; there is no pool.";
         }
         if (DATABASE.equals(e.availability)) {
             return "This server has no database pool.";

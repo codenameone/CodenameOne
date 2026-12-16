@@ -13,3 +13,12 @@ stop at com.codename1.generated.python.py_app$2eutil:6
 scripts/python-backend/build.sh scripts/python-backend/samples/flask-todo ./todo-server
 ./todo-server
 // end::python-interop-bash-003[]
+
+// tag::python-interop-bash-004[]
+pip install codenameone
+cn1 new myapp
+cd myapp
+cn1 run
+cn1 build android
+cn1 build ios --local
+// end::python-interop-bash-004[]

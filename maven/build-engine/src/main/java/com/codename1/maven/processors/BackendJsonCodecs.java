@@ -175,7 +175,47 @@ final class BackendJsonCodecs {
 
     BackendJsonCodecs(ProcessorContext ctx) {
         this.ctx = ctx;
+        // The base file only: it is the one compiled into the server, which checks
+        // its own setting against this at start. A profile file is a different
+        // deployment and must not give one binary codecs its config contradicts.
+        java.util.Properties base = RestControllerAnnotationProcessor.baseApplicationProperties(ctx);
+        String omit = base == null ? null : base.getProperty(OMIT_NULLS_KEY);
+        this.omitNulls = omit != null && "true".equalsIgnoreCase(omit.trim());
+        String iso = base == null ? null : base.getProperty(ISO_DATES_KEY);
+        this.isoDates = iso != null && "true".equalsIgnoreCase(iso.trim());
+        String getters = base == null ? null : base.getProperty(GETTER_PROPERTIES_KEY);
+        this.getterProperties = getters != null && "true".equalsIgnoreCase(getters.trim());
     }
+
+    /// `cn1.json.isoDates=true`: every `Date` is written as Jackson writes it in a
+    /// Spring Boot application, `"2026-10-25T08:30:00.000+00:00"`, rather than as
+    /// milliseconds since the epoch -- the form a port's clients already parse.
+    /// Reading accepts both either way.
+    static final String ISO_DATES_KEY = "cn1.json.isoDates";
+    private final boolean isoDates;
+
+    /// `cn1.json.getterProperties=true`: a public `getX()`/`isX()` with no field
+    /// behind it is written too, as Jackson writes it (`getFullName()` becomes
+    /// `fullName`). Write-only: a body carrying it is ignored, as Jackson ignores a
+    /// property it has no setter or field for. `@JsonIgnore` on the getter, or on
+    /// a field of that name, leaves it out; `@JsonProperty` on it renames it.
+    static final String GETTER_PROPERTIES_KEY = "cn1.json.getterProperties";
+    private final boolean getterProperties;
+
+    /// The writer for a `Date` that carries no format of its own.
+    private String dateWriter() {
+        return isoDates ? ".writeJacksonDate(" : ".writeDate(";
+    }
+
+    /// `cn1.json.omitNulls=true` in the module's application.properties: every
+    /// property and Map value that is null is left out, the whole application over
+    /// -- what `spring.jackson.default-property-inclusion=non_null` does for a
+    /// Spring Boot one, so a port does not mark every class `@JsonOmitNull` by
+    /// hand. Nulls inside a list stay, as they do with Jackson. A build-time
+    /// setting: the codecs are written here, and the runtime refuses to start
+    /// when its configuration disagrees with what the build compiled.
+    static final String OMIT_NULLS_KEY = "cn1.json.omitNulls";
+    private final boolean omitNulls;
 
     private static final String ATTRIBUTE = "cn1.backend.jsonCodecs";
 
@@ -603,7 +643,7 @@ final class BackendJsonCodecs {
             vars.set(i - 1, superVars(chain.get(i), vars.get(i), chain.get(i - 1)));
         }
         String pkg = packageOf(dto.binary);
-        boolean omitAll = cls.getClassAnnotation(JSON_OMIT_NULL) != null;
+        boolean omitAll = omitNulls || cls.getClassAnnotation(JSON_OMIT_NULL) != null;
         Set<String> names = new HashSet<String>();
         // A record's state is its components: private final fields, in
         // declaration order, read through the public accessor of the same name
@@ -715,6 +755,98 @@ final class BackendJsonCodecs {
                 dto.props.add(p);
             }
         }
+        if (getterProperties && !record) {
+            addGetterProperties(dto, chain, vars, omitAll, names);
+        }
+    }
+
+    /// The public getters with no field behind them, under
+    /// [#GETTER_PROPERTIES_KEY]: written, never read. The most derived class is
+    /// scanned first, so an override -- and an `@JsonIgnore` on one -- wins.
+    private void addGetterProperties(Dto dto, List<AnnotatedClass> chain,
+            List<Map<String, String>> vars, boolean omitAll, Set<String> names) {
+        // A field of the name is already a property, or deliberately not one
+        // (@JsonIgnore). A transient field does not hide its getter: Jackson writes
+        // that getter (PROPAGATE_TRANSIENT_MARKER is off by default).
+        Set<String> fields = new HashSet<String>();
+        for (AnnotatedClass c : chain) {
+            for (FieldInfo f : c.getFields()) {
+                if ((f.getAccess() & (Opcodes.ACC_STATIC | Opcodes.ACC_TRANSIENT)) == 0
+                        || f.getAnnotation(JSON_IGNORE) != null) {
+                    fields.add(f.getName());
+                }
+            }
+        }
+        Set<String> seen = new HashSet<String>();
+        for (int level = chain.size() - 1; level >= 0; level--) {
+            AnnotatedClass c = chain.get(level);
+            for (MethodInfo m : c.getMethods()) {
+                if (!m.isPublic() || m.isStatic() || m.isSynthetic()
+                        || (m.getAccess() & Opcodes.ACC_BRIDGE) != 0) {
+                    continue;
+                }
+                String name = m.getName();
+                String desc = m.getDescriptor();
+                if (!desc.startsWith("()") || desc.endsWith(")V")) {
+                    continue;
+                }
+                String implicit;
+                if (name.startsWith("get") && name.length() > 3 && !"getClass".equals(name)) {
+                    implicit = beanName(name.substring(3));
+                } else if (name.startsWith("is") && name.length() > 2 && "()Z".equals(desc)) {
+                    implicit = beanName(name.substring(2));
+                } else {
+                    continue;
+                }
+                if (!seen.add(implicit) || fields.contains(implicit)
+                        || m.getAnnotation(JSON_IGNORE) != null) {
+                    continue;
+                }
+                Prop p = new Prop();
+                AnnotationValues renamed = m.getAnnotation(JSON_PROPERTY);
+                String json = renamed == null ? null : renamed.getString("value");
+                p.json = json == null || json.length() == 0 ? implicit : json;
+                String signature = m.getSignature();
+                String returned = signature == null ? null
+                        : signature.substring(signature.indexOf(')') + 1);
+                if (returned != null && hasTypeVariable(returned)) {
+                    p.type = resolve(returned, vars.get(level));
+                    if (p.type == null) {
+                        dto.problem = "a class whose getter " + name + " returns a type "
+                                + "variable (" + c.getBinaryName() + "), so the build cannot "
+                                + "know what it holds; declare it with its type arguments, or "
+                                + "mark it @JsonIgnore";
+                        return;
+                    }
+                } else {
+                    p.type = RestClientAnnotationProcessor.javaTypeFor(
+                            Type.getReturnType(desc), returned);
+                }
+                p.omitNull = (omitAll || m.getAnnotation(JSON_OMIT_NULL) != null)
+                        && !PRIMITIVES.contains(p.type);
+                p.get = "v." + name + "()";
+                if (!names.add(p.json)) {
+                    dto.problem = "a class whose getter " + name + " is named \"" + p.json
+                            + "\" in JSON, as another member is (" + dto.binary + "); rename "
+                            + "one with @JsonProperty or mark the getter @JsonIgnore";
+                    return;
+                }
+                dto.props.add(p);
+            }
+        }
+    }
+
+    /// The property a getter names, as Jackson's default naming derives it: the
+    /// leading run of capitals lower-cased, so `FullName` is `fullName` and `URL`
+    /// is `url`.
+    static String beanName(String rest) {
+        StringBuilder sb = new StringBuilder(rest.length());
+        int i = 0;
+        while (i < rest.length() && Character.isUpperCase(rest.charAt(i))) {
+            sb.append(Character.toLowerCase(rest.charAt(i)));
+            i++;
+        }
+        return sb.append(rest, i, rest.length()).toString();
     }
 
     private static String findMethod(List<AnnotatedClass> chain, String name, String descriptor) {
@@ -1286,7 +1418,7 @@ final class BackendJsonCodecs {
                   .append(", out, ").append(depth).append(");\n");
                 return;
             case DATE:
-                sb.append(ind).append(CODEC).append(".writeDate(").append(expr)
+                sb.append(ind).append(CODEC).append(dateWriter()).append(expr)
                   .append(", out);\n");
                 return;
             case BYTES: {
@@ -1387,6 +1519,10 @@ final class BackendJsonCodecs {
                   .append(".hasNext();) {\n");
                 sb.append(ind).append("        java.util.Map.Entry ").append(e)
                   .append(" = (java.util.Map.Entry) ").append(it).append(".next();\n");
+                if (omitNulls) {
+                    sb.append(ind).append("        if (").append(e)
+                      .append(".getValue() == null) continue;\n");
+                }
                 sb.append(ind).append("        if (").append(first).append(") {\n");
                 sb.append(ind).append("            ").append(first).append(" = false;\n");
                 sb.append(ind).append("        } else {\n");
@@ -1834,6 +1970,9 @@ final class BackendJsonCodecs {
         sb.append("            for (java.util.Iterator it = ((java.util.Map) v).entrySet().iterator(); "
                 + "it.hasNext();) {\n");
         sb.append("                java.util.Map.Entry e = (java.util.Map.Entry) it.next();\n");
+        if (omitNulls) {
+            sb.append("                if (e.getValue() == null) continue;\n");
+        }
         sb.append("                if (first) {\n");
         sb.append("                    first = false;\n");
         sb.append("                } else {\n");
@@ -1863,7 +2002,7 @@ final class BackendJsonCodecs {
         sb.append("            return;\n");
         sb.append("        }\n");
         sb.append("        if (v instanceof java.util.Date) {\n");
-        sb.append("            ").append(CODEC).append(".writeDate((java.util.Date) v, out);\n");
+        sb.append("            ").append(CODEC).append(dateWriter()).append("(java.util.Date) v, out);\n");
         sb.append("            return;\n");
         sb.append("        }\n");
         sb.append("        if (v instanceof Enum) {\n");
@@ -2008,7 +2147,8 @@ final class BackendJsonCodecs {
         if (p.adapter != null) {
             writeAdapted(sb, p.adapter, get, "depth", ind);
         } else if (p.asString && "java.util.Date".equals(t)) {
-            sb.append(ind).append(CODEC).append(".writeIsoDate(").append(get).append(", out);\n");
+            sb.append(ind).append(CODEC).append(isoDates ? ".writeJacksonDate(" : ".writeIsoDate(")
+              .append(get).append(", out);\n");
         } else if (p.asString && PRIMITIVES.contains(t)) {
             sb.append(ind).append(JSON).append(".writeString(String.valueOf(").append(get)
               .append("), out);\n");

@@ -171,6 +171,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     /// default in getVerticalAlignment() no longer overrides an explicit choice.
     private boolean verticalAlignmentSet;
     private int linesToScroll = 1;
+    private String autofillHint;
     //private int modifierFlag = 0x00000;
     /// Unsupported characters is a string that contains characters that cause issues
     /// when rendering on some problematic fonts. The rendering engine can thus remove them
@@ -586,6 +587,41 @@ public class TextArea extends Component implements ActionSource, TextHolder {
             this.constraint = constraint;
             repaintTextSelection();
         }
+    }
+
+    /// Says what the field holds, so a password manager or the platform's autofill can offer a
+    /// value for it and save the one typed. One of the [AutofillHint] constants -- the W3C
+    /// `autocomplete` tokens -- optionally with [AutofillHint#WEBAUTHN] appended through
+    /// [AutofillHint#withPasskeys(String)].
+    ///
+    /// Without a hint of its own the field takes one from its constraint; see [AutofillHint].
+    ///
+    /// #### Parameters
+    ///
+    /// - `autofillHint`: the hint, or null to derive it from the constraint again
+    public void setAutofillHint(String autofillHint) {
+        String old = this.autofillHint;
+        this.autofillHint = autofillHint;
+        if (old == null ? autofillHint != null : !old.equals(autofillHint)) {
+            repaintTextSelection();
+        }
+    }
+
+    /// What the field holds for autofill: the hint set with [#setAutofillHint(String)], else the
+    /// legacy `cn1$autocomplete` client property, else the hint its constraint implies.
+    ///
+    /// #### Returns
+    ///
+    /// the field's hint, or null when it says nothing autofill can use
+    public String getAutofillHint() {
+        if (autofillHint != null) {
+            return autofillHint;
+        }
+        Object legacy = getClientProperty("cn1$autocomplete");
+        if (legacy != null) {
+            return legacy.toString();
+        }
+        return AutofillHint.fromConstraint(constraint);
     }
 
     /// {@inheritDoc}

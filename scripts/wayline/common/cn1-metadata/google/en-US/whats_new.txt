@@ -1,0 +1,2 @@
+- Hebrew, with screens laid out right to left.
+- Dark theme follows your device.

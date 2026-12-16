@@ -1,0 +1,8 @@
+f f make.<locals>.f renamed_b
+only a None
+A None
+(1,) (5,)
+12 26 13 24
+A None True False
+None make.<locals>.f None ('x', 'y')
+[0, 2, 4] [0, 1, 0] <lambda>

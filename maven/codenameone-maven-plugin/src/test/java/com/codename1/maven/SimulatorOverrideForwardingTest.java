@@ -29,6 +29,7 @@ import java.util.Properties;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 /**
  * A build hint or an entry point overridden on the command line has to survive
@@ -58,6 +59,32 @@ public class SimulatorOverrideForwardingTest {
         // Only the codename1 namespace, the same rule the hint overlay applies.
         assertNull(nested.getProperty("unrelated.property"));
         assertEquals("javase", nested.getProperty("codename1.platform"));
+    }
+
+    /**
+     * A command line that pins Codename One's version pins the nested build's too.
+     * Without it, {@code mvn cn1:run -Dcn1.version=8.0-SNAPSHOT} ran the simulator on
+     * the release the pom names.
+     */
+    @Test
+    public void theNestedBuildKeepsTheCommandLinesCodenameOneVersion() {
+        Properties user = new Properties();
+        user.setProperty("cn1.version", "8.0-SNAPSHOT");
+        user.setProperty("cn1.plugin.version", "8.0-SNAPSHOT");
+        Properties nested = AbstractCN1Mojo.nestedBuildProperties(user);
+        assertEquals("8.0-SNAPSHOT", nested.getProperty("cn1.version"));
+        assertEquals("8.0-SNAPSHOT", nested.getProperty("cn1.plugin.version"));
+    }
+
+    /** No version on the command line: the nested build reads the pom's, as before. */
+    @Test
+    public void withoutAVersionTheNestedBuildReadsThePom() {
+        Properties nested = AbstractCN1Mojo.nestedBuildProperties(new Properties());
+        assertNull(nested.getProperty("cn1.version"));
+        assertNull(nested.getProperty("cn1.plugin.version"));
+        Properties debug = new Properties();
+        AbstractCN1Mojo.forwardVersionProperties(null, debug);
+        assertTrue(debug.isEmpty());
     }
 
     /** ...and this goal IS the javase simulator, whatever the command line says. */

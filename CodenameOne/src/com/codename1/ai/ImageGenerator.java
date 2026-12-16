@@ -125,6 +125,8 @@ public abstract class ImageGenerator {
 
     // --------------------- OpenAI ---------------------
 
+    static final String DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-2.6-flare";
+
     private static final class OpenAiImageGenerator extends ImageGenerator {
         private final String apiKey;
         private final String baseUrl;
@@ -142,11 +144,17 @@ public abstract class ImageGenerator {
             final byte[] body;
             try {
                 Map<String, Object> root = new HashMap<String, Object>();
-                root.put("model", req.getModel() != null ? req.getModel() : "dall-e-3");
+                // dall-e-3 was shut down on 2026-05-12 (OpenAI deprecations page).
+                // GPT image models reject style and response_format and always
+                // answer base64, so those two only go to other models (a
+                // compatible server that still speaks the DALL-E dialect).
+                String model = req.getModel() != null ? req.getModel() : DEFAULT_OPENAI_IMAGE_MODEL;
+                boolean gptImage = model.regionMatches(true, 0, "gpt-image", 0, 9);
+                root.put("model", model);
                 root.put("prompt", req.getPrompt());
                 root.put("n", Integer.valueOf(req.getCount()));
                 root.put("size", req.getSize());
-                if (req.getStyle() != null) {
+                if (req.getStyle() != null && !gptImage) {
                     root.put("style", req.getStyle());
                 }
                 if (req.getQuality() != null) {
@@ -155,7 +163,9 @@ public abstract class ImageGenerator {
                 // b64_json keeps the request self-contained; the
                 // alternative `url` requires a second fetch and
                 // expires after an hour, which is hostile to caching.
-                root.put("response_format", "b64_json");
+                if (!gptImage) {
+                    root.put("response_format", "b64_json");
+                }
                 body = JSONParser.toJson(root).getBytes("UTF-8");
             } catch (IOException ioe) {
                 result.error(ioe);

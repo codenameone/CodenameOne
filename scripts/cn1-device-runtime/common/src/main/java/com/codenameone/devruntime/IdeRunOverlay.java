@@ -25,7 +25,6 @@ package com.codenameone.devruntime;
 import com.codename1.ui.Button;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
-import com.codename1.components.ToastBar;
 import com.codename1.io.Preferences;
 import com.codename1.ui.Form;
 import com.codename1.ui.events.ActionEvent;
@@ -38,10 +37,9 @@ import com.codename1.ui.plaf.Style;
 ///
 /// It says two things a pushed program cannot: that it runs in an
 /// interpreter, so its speed says nothing about the same code compiled, and
-/// how to leave. A long press stops the program and returns to where it was
-/// started from; a short tap explains that. A long press rather than a tap
-/// because the badge sits over the program's own UI, where a stray touch must
-/// not end it.
+/// how to leave. A tap offers to stop the program and return to where it
+/// was started from; it asks first because the badge sits over the program's
+/// own UI, where a stray touch must not end it.
 ///
 /// Its corner and whether it shows at all are settings
 /// ([DeviceRuntimeSettingsForm]). Hidden, the program is still stopped from
@@ -134,7 +132,6 @@ public final class IdeRunOverlay {
                 top ? Component_TOP : Component_BOTTOM));
         // Clear of the notch and the home indicator in every corner.
         layer.setSafeArea(true);
-        final boolean[] longPressed = new boolean[1];
         final Button badge = new Button("Slow interpreted mode");
         Style s = badge.getAllStyles();
         s.setBgColor(0x37474f);
@@ -147,49 +144,47 @@ public final class IdeRunOverlay {
         s.setPadding(1, 1, 3, 3);
         s.setMarginUnit(Style.UNIT_TYPE_DIPS);
         s.setMargin(top ? 2 : 0, top ? 0 : 4, 3, 3);
-        badge.addLongPressListener(new ActionListener() {
-            public void actionPerformed(ActionEvent ev) {
-                longPressed[0] = true;
-                DeviceRuntimeService svc = DeviceRuntimeService.getInstance();
-                // A program the editor started has its source open in the
-                // editor already. A pushed one exists nowhere else on the
-                // device, and stopping it discards its source -- so its user
-                // (and App Review, under 2.5.2) must be offered the source
-                // before the stop, not after.
-                if (svc.isLoadedFromComputer()) {
-                    final Form programForm = com.codename1.ui.CN.getCurrentForm();
-                    com.codename1.ui.Command view = new com.codename1.ui.Command("View and edit source");
-                    com.codename1.ui.Command stop = new com.codename1.ui.Command("Stop the program");
-                    com.codename1.ui.Command cancel = new com.codename1.ui.Command("Keep running");
-                    com.codename1.ui.Command c = com.codename1.ui.Dialog.show("Pushed program",
-                            "This program was sent from a computer. Its source is on this device "
-                            + "only while it runs.", new com.codename1.ui.Command[] {view, stop, cancel});
-                    if (c == view) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
-                        DeviceRuntimeSourceForm.showIt(programForm);
-                        return;
-                    }
-                    if (c != stop) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
-                        return;
-                    }
-                }
-                listener = null;
-                svc.stopProgram();
-            }
-        });
+        // A tap asks rather than stops, so a stray touch on the program's UI
+        // cannot end it. It used to need a long press, which nobody found and
+        // which a Mac's mouse barely does: the program had no visible way out.
         badge.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent ev) {
-                if (longPressed[0]) {
-                    // The release that ends a long press is not a tap; the
-                    // next one is (the program may still be running).
-                    longPressed[0] = false;
-                    return;
-                }
-                ToastBar.showInfoMessage("This program runs in an interpreter, much slower "
-                        + "than when built. Long-press this label to stop it.");
+                askToStop();
             }
         });
         layer.add(badge);
         f.revalidate();
+    }
+
+    /// Offers to stop the running program; a pushed one also offers its
+    /// source first, since stopping it discards the only copy on the device
+    /// (and App Review, under 2.5.2, expects the source to be reachable).
+    private static void askToStop() {
+        DeviceRuntimeService svc = DeviceRuntimeService.getInstance();
+        com.codename1.ui.Command stop = new com.codename1.ui.Command("Stop the program");
+        com.codename1.ui.Command cancel = new com.codename1.ui.Command("Keep running");
+        com.codename1.ui.Command c;
+        if (svc.isLoadedFromComputer()) {
+            final Form programForm = com.codename1.ui.CN.getCurrentForm();
+            com.codename1.ui.Command view = new com.codename1.ui.Command("View and edit source");
+            c = com.codename1.ui.Dialog.show("Pushed program",
+                    "This program was sent from a computer and runs in an interpreter, much slower "
+                    + "than when built. Its source is on this device only while it runs.",
+                    new com.codename1.ui.Command[] {view, stop, cancel});
+            if (c == view) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
+                DeviceRuntimeSourceForm.showIt(programForm);
+                return;
+            }
+        } else {
+            c = com.codename1.ui.Dialog.show("Running program",
+                    "This program runs in an interpreter, much slower than when built.",
+                    new com.codename1.ui.Command[] {stop, cancel});
+        }
+        if (c != stop) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
+            return;
+        }
+        listener = null;
+        svc.stopProgram();
     }
 
     private static final int Component_LEFT = com.codename1.ui.Component.LEFT;

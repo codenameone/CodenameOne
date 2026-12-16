@@ -1,0 +1,9 @@
+5.0 5 [4, 3, 2, 1, 0]
+zzyyxx 3 ['z', 'y', 'x']
+[P<2.5, 1>, P<None, 'a'>]
+P<1, 2> P<'p', [3]>
+B[0.0, 0.25, 0.5, 0.75] 1.5 B[P<1, 2>, 'mixed', None] P<2, 1>
+TypeError Bag.add() missing 1 required positional argument: 'x'
+[1, 3] 3 2
+TypeError Pair.__init__() missing 1 required positional argument: 'b'
+TypeError Chain.push() missing 1 required positional argument: 'value'

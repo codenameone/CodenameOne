@@ -85,6 +85,7 @@ class AiAndSpeechJava025Snippet {
         // Your server keeps the provider key and proxies the calls. The device
         // holds only a short-lived, user-scoped token for your own endpoint, so
         // a stolen one expires and can be revoked for that user alone.
+        String sessionTokenFromServer = "token issued by your server at sign-in";
         SecureStorage store = SecureStorage.getInstance();
         boolean saved = store.set("ai.session.token", sessionTokenFromServer);
 
@@ -98,10 +99,8 @@ class AiAndSpeechJava025Snippet {
             token = sessionTokenFromServer;
         }
         LlmClient client = LlmClient.localOpenAiCompatible(
-                "https://api.example.com/ai/v1", token, "gpt-4o-mini");
+                "https://api.example.com/ai/v1", token, "gpt-6-luna");
         // end::ai-and-speech-java-025[]
     }
-
-    String sessionTokenFromServer = "token";
 
 }

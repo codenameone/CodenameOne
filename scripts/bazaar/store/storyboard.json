@@ -1,0 +1,57 @@
+{
+  "app": "Bazaar",
+  "metadata": "../common/cn1-metadata",
+  "previews": "previews",
+  "style": {
+    "texture": "grain",
+    "bg": ["17123f", "5b4ce0"],
+    "accent": "ffd23f",
+    "panorama": true
+  },
+  "locales": { "en-US": {} },
+  "targets": [
+    { "size": "apple-iphone", "skin": "skins/phone-ios.skin" },
+    { "size": "google-phone", "skin": "skins/phone-android.skin" },
+    { "size": "apple-ipad-landscape", "skin": "skins/tablet-ios.skin" },
+    { "size": "google-tablet-10-landscape", "skin": "skins/tablet-android.skin" }
+  ],
+  "slides": [
+    { "only": ["apple-iphone", "google-phone"], "layout": "bleed",
+      "screen": "../../../docs/developer-guide/img/bazaar-shop-home-phone.png",
+      "caption": { "en-US": "Shop *independent* stores" } },
+    { "only": ["apple-iphone", "google-phone"], "layout": "tilt",
+      "screen": "../../../docs/developer-guide/img/bazaar-shop-cart-phone.png",
+      "caption": { "en-US": "One *cart* per store" } },
+    { "only": ["apple-iphone", "google-phone"], "layout": "duo",
+      "screens": ["../../../docs/developer-guide/img/bazaar-shop-checkout-payment-phone.png",
+                  "../../../docs/developer-guide/img/bazaar-shop-checkout-shipping-phone.png"],
+      "caption": { "en-US": "Check out in *seconds*" } },
+    { "only": ["apple-iphone", "google-phone"], "layout": "perspective",
+      "screen": "../../../docs/developer-guide/img/bazaar-shop-order-phone.png",
+      "caption": { "en-US": "Follow every *order*" } },
+    { "only": ["apple-iphone", "google-phone"], "layout": "single",
+      "screen": "../../../docs/developer-guide/img/bazaar-shop-account-phone.png",
+      "caption": { "en-US": "Your *account*, your way" } },
+
+    { "only": ["apple-ipad-landscape", "google-tablet-10-landscape"], "layout": "perspective",
+      "screen": "../../../docs/developer-guide/img/bazaar-pos-sell-tablet.png",
+      "caption": { "en-US": "Sell in *one* tap" },
+      "subcaption": { "en-US": "A register that keeps working offline" } },
+    { "only": ["apple-ipad-landscape", "google-tablet-10-landscape"], "layout": "single",
+      "screen": "../../../docs/developer-guide/img/bazaar-merchant-dashboard-tablet.png",
+      "caption": { "en-US": "Your *day* at a glance" } },
+    { "only": ["google-tablet-10-landscape"], "layout": "fold-half",
+      "skin": "skins/foldable.skin",
+      "screen": "../../../docs/developer-guide/img/bazaar-merchant-orders-tablet.png",
+      "caption": { "en-US": "Orders on a *foldable*" } },
+    { "only": ["apple-ipad-landscape", "google-tablet-10-landscape"], "layout": "tilt",
+      "screen": "../../../docs/developer-guide/img/bazaar-merchant-inventory-tablet.png",
+      "caption": { "en-US": "Stock that *counts* itself" } }
+  ],
+  "featureGraphic": {
+    "icon": "../common/icon.png",
+    "tagline": { "en-US": "Independent stores, one app" },
+    "screen": "../../../docs/developer-guide/img/bazaar-shop-home-phone.png",
+    "skin": "skins/phone-android.skin"
+  }
+}

@@ -42,7 +42,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class AnimatedModelTest extends UITestBase {
+public class AnimatedModelTest extends UITestBase {
     private static final float EPS = 1e-4f;
 
     static class StubDevice extends GraphicsDevice {
@@ -93,7 +93,7 @@ class AnimatedModelTest extends UITestBase {
 
     /// A two-bone arm: a skinned triangle bound to the second bone, a rigid
     /// prop parented to that bone, and a clip that bends it 90 degrees about z.
-    static byte[] armGltf() {
+    public static byte[] armGltf() {
         byte[] buf = new byte[308];
         putFloats(buf, 0, new float[]{0, 1, 0, 1, 1, 0, 0, 2, 0});
         putFloats(buf, 36, new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0});

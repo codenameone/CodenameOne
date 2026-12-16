@@ -34,6 +34,6 @@ import java.lang.annotation.Target;
 /// left it, and an explicit `null` sets it to `null`.
 @com.codename1.impl.SharedWithBackend
 @Retention(RetentionPolicy.CLASS)
-@Target({ElementType.TYPE, ElementType.FIELD})
+@Target({ElementType.TYPE, ElementType.FIELD, ElementType.METHOD})
 public @interface JsonOmitNull {
 }

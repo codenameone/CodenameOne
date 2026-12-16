@@ -2373,6 +2373,40 @@ public class MvcTemplatesTest {
     }
 
     @Test
+    public void canonicalLinkMayBeDynamic() throws Exception {
+        setup();
+        String declaration = "<!-- cn1:model url java.lang.String -->";
+        template("canonical", declaration + "<link rel=\"canonical\" th:href=\"${url}\">");
+        compile();
+        assertTrue(
+                render("canonical", new Model().addAttribute("url", "https://example.test/pricing"))
+                        .contains("href=\"https://example.test/pricing\""));
+        try {
+            render("canonical", new Model().addAttribute("url", "javascript:alert(1)"));
+            fail("Rendered an unsafe canonical URL");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("Unsafe URL"));
+        }
+        // Only a rel that is canonical alone, and static, qualifies.
+        for (String link :
+                Arrays.asList(
+                        "<link rel=\"canonical stylesheet\" th:href=\"${url}\">",
+                        "<link rel=\"canon\u0131cal\" th:href=\"${url}\">",
+                        "<link rel=\"canonical\u000bstylesheet\" th:href=\"${url}\">",
+                        "<link rel=\"canonical\" th:attr=\"rel=${url},href=${url}\">")) {
+            template("canonical", declaration + link);
+            try {
+                new MvcTemplates(context).sources();
+                fail("Accepted dynamic link resource URL: " + link);
+            } catch (IllegalArgumentException expected) {
+                assertTrue(
+                        expected.getMessage(),
+                        expected.getMessage().contains("Dynamic link resource URLs"));
+            }
+        }
+    }
+
+    @Test
     public void nativeGetSubmitOverridesCannotDiscloseCsrfTokens() throws Exception {
         setup();
         String declaration = "<!-- cn1:model method java.lang.String -->";

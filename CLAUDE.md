@@ -2,6 +2,20 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Finding existing functionality
+
+Before writing a new class, helper, component or tool, or reporting that Codename
+One lacks something, grep
+`scripts/initializr/common/src/main/resources/skill/references/capabilities/`
+(`grep -ri`; the files are small but numerous, never read them all) for the word
+you would use and its synonyms from other stacks. It is generated
+from the sources (`scripts/gen-capability-index.py`) and lists every public core
+type, notable methods, every `cn1:` goal, skill tool and MCP server (BuildCloud is
+`codenameone-cloud`), with Android / iOS / web /
+Flutter / Swing names. When a search there misses something that exists, add the
+words you tried to `scripts/capability-index/aliases.txt` and regenerate; the
+`source-gates.yml` step fails if the committed index is stale.
+
 ## Build System
 
 The project is transitioning from Ant to Maven. **Maven is the preferred build system.**
@@ -166,7 +180,7 @@ build plugins share), `project-model` (the project-layout API),
 `design-import` (the Design Import engine),
 `android-res-compiler` and `android-compat` (the Android compatibility
 runtime), `codenameone-gradle-plugin`, `javac` (the in-tree Java compiler,
-`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer) and `python-transpiler`, plus `python-runtime` in a step of
+`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer), `db-model` (DB Studio's ORM and schema analyzer) and `python-transpiler`, plus `python-runtime` in a step of
 its own on JDK 17 (it compiles at release 17), then enforces the result in
 `.github/scripts/generate-quality-report.py`. `cil-translator` and
 `unity-compat` (the Unity compatibility translator and runtime) are held to the
@@ -185,7 +199,7 @@ it runs only when the Unity tree itself changes, so a change to the core's
   `vm/ByteCodeTranslator/`, `maven/codenameone-maven-plugin/`,
   `maven/build-engine/`, `maven/project-model/`, `maven/design-import/`,
   `maven/android-res-compiler/`, `maven/android-compat/`,
-  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`,
+  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`, `maven/db-model/`,
   `maven/python-transpiler/`, `maven/python-runtime/`,
   `maven/cil-translator/`, `maven/unity-compat/`), scoped to the
   class or method it applies to and with a comment explaining why. Keep the
@@ -200,7 +214,7 @@ To reproduce the SpotBugs gate locally:
 ```bash
 source tools/env.sh   # JDK 8
 cd maven && mvn -B -DskipTests=true -Pcompile-android \
-  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model -am verify
+  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model,db-model -am verify
 mvn -B -DunitTests -DskipTests=true -pl core-unittests verify
 mvn -B -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify
 ```
@@ -1533,9 +1547,9 @@ its README for the numbers and what they do not show.
 A pull request or master push starts `ci.yml` ("CI") and the path-scoped
 workflows of the samples, cn1libs and feature trees; nothing else.
 
-- **Precheck first.** `golden-plan.yml`, `source-gates.yml` and
+- **Precheck first.** `source-gates.yml` and
   `check-workflows.yml` run in parallel on Linux in a few minutes. Every other
-  job of the run `needs:` all three, so a missing golden, a missing
+  job of the run `needs:` both, so a missing
   `package-info.java`, a header, a workflow lint error or a broken gate test
   ends the run before any build starts. A cheap check that keeps failing PRs
   late belongs in `source-gates.yml`.
@@ -1546,7 +1560,7 @@ workflows of the samples, cn1libs and feature trees; nothing else.
   `.github/ci/ci-members.json` and `scripts/ci/select-ci-members.py` applies
   them (`test_select_ci_members.py`). A new heavy workflow is a member: an entry
   there and a job in `ci.yml`. They keep `workflow_dispatch` and their
-  schedules, so golden capture and the nightlies dispatch them as before.
+  schedules, so the nightlies dispatch them as before.
 - **One build per platform family, then the tests.** `scripts-ios.yml` builds
   the iOS and Mac ports once (`_build-ios-port.yml`, `mac_port: true`) and runs
   Metal, watchOS, tvOS, macOS and iOS fidelity as steps of ONE `xcode-27` job
@@ -1562,57 +1576,21 @@ workflows of the samples, cn1libs and feature trees; nothing else.
 - **One run shares its artifacts.** Inside a member `github.workflow` is `CI`, so each member's concurrency group
   starts with its own file name; keep that on a new one.
 - **Check names are `CI / <member> / <job>`.** Branch protection and anything
-  that looks a PR run up by workflow name must use them; `golden-harvest.sh`
-  lists `ci.yml` beside the members for that reason.
+  that looks a PR run up by workflow name must use them.
 
-### Screenshot goldens: capture, harvest, and how to watch them
+### Screenshot goldens come from the run's artifact
 
-A PR that adds or changes a hellocodenameone screenshot test needs a golden per
-platform directory. Nobody renders those by hand; CI does, in two halves:
+A screenshot with no committed golden fails its leg (`missing_expected`,
+`cn1ss_process_and_report`), and every screenshot leg uploads the images that
+had no golden as `cn1ss-capture-<leg>`, each filed at its golden's repository
+path. To add a golden, download that artifact from the failed run and commit
+its files; never render one by hand. Two legs that share a directory (the
+Android JDK legs, the Windows legs) must agree, so take the image from the leg
+the directory is compared against.
 
-- **Golden capture** (`golden-capture.yml`) runs on every PR push. When
-  `scripts/ci/cn1ss-golden-plan.py` finds a missing golden it cancels the
-  PR's other checks, dispatches only the screenshot workflows that own the
-  missing directories (and, on iOS, only the legs whose directory has a gap),
-  sets a pending **"Golden capture"** commit status and posts a
-  github-actions comment on the PR.
-- **Golden harvest** (`golden-harvest.yml`, always master's copy) runs when the
-  last capture run completes, commits the rendered images to the branch and
-  settles the status. The commit restarts CI, which runs normally once nothing
-  is missing.
-
-Watching a PR through this, which is how "it's stuck" gets answered:
-
-1. **Read the "Golden capture" status on the PR head first**
-   (`gh api repos/<repo>/commits/<sha>/statuses`) and the capture runs at that
-   head (`gh run list --commit <sha>`, event `workflow_dispatch`). The PR's own
-   checks are cancelled on purpose while a capture runs; a wall of cancelled
-   checks is not the failure.
-2. **Go to the job level before calling anything stuck.** A run that is
-   `queued` with jobs queued is waiting for a runner -- macOS runners are the
-   scarce ones, and an iOS capture can wait an hour. Say so with the job
-   names and times; do not re-dispatch, which only queues more.
-3. **A job failed with "not acquired by Runner of type hosted"** was dropped
-   by GitHub for capacity. The harvest re-runs those itself (twice,
-   `golden-harvest.sh redo-dropped`) and keeps the status pending; do nothing.
-4. **The harvest's log is the answer to "why didn't it commit X"**: the
-   "Collect, commit and push" step prints every image it added and every one
-   it refused. Read it before guessing. Two legs sharing a directory (the
-   Windows legs) that differ only by anti-aliasing are committed with a
-   generated `.tolerance` sidecar; any larger difference is refused, and that
-   is a real rendering difference to fix in the PR.
-5. **A capture runs the PR branch's own copy of the screenshot workflows.** A
-   capture fix on master reaches a PR only after the branch merges master;
-   the harvest, which runs master's copy, does not need that.
-6. **Runs started with the job token start no `workflow_run`**, so no harvest.
-   Dispatch and re-run captures with `CN1SS_GH_TOKEN`; a hand re-run with your
-   own `gh` login is fine.
-7. **Do not push to the PR while a capture is in flight.** A new head
-   supersedes the capture and its images may be dropped as stale; batch the
-   push until the status settles.
-8. **Watch from a background shell**, never by polling in the conversation:
-   snapshot the head SHA and the "Golden capture" status every few minutes and
-   exit on a change.
+There is no capture or harvest workflow: an earlier golden-capture mode that
+cancelled a PR's checks, dispatched capture runs and committed their images
+was removed because it made CI slower and harder to read.
 
 ### Nightly CI: what runs on a pull request and what does not
 

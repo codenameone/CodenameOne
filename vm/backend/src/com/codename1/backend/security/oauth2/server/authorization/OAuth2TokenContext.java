@@ -32,6 +32,9 @@ public final class OAuth2TokenContext {
     /// [#getTokenType] of an ID token.
     public static final String ID_TOKEN = "id_token";
 
+    /// The authorization attribute [PrincipalAttributes] are stored under.
+    public static final String PRINCIPAL_ATTRIBUTES = "principal_attributes";
+
     private final String tokenType;
     private final RegisteredClient registeredClient;
     private final OAuth2Authorization authorization;
@@ -72,6 +75,22 @@ public final class OAuth2TokenContext {
     /// The user, or for `client_credentials` the client's id.
     public String getPrincipalName() {
         return principalName;
+    }
+
+    /// What the server's [PrincipalAttributes] recorded about the principal when the
+    /// authorization was granted; empty when nothing was, including for a grant with no
+    /// signed-in user (client credentials).
+    public java.util.Map<String, Object> getPrincipalAttributes() {
+        Object stored = authorization == null ? null : authorization.getAttribute(PRINCIPAL_ATTRIBUTES);
+        if (!(stored instanceof java.util.Map)) {
+            return java.util.Collections.emptyMap();
+        }
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+        for (Object o : ((java.util.Map) stored).entrySet()) {
+            java.util.Map.Entry e = (java.util.Map.Entry) o;
+            out.put(String.valueOf(e.getKey()), e.getValue());
+        }
+        return java.util.Collections.unmodifiableMap(out);
     }
 
     /// The `grant_type` of the request the token answers.

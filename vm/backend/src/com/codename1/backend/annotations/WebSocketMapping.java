@@ -60,4 +60,10 @@ import java.lang.annotation.Target;
 public @interface WebSocketMapping {
     /// The path this endpoint serves. One value, or several for aliases.
     String[] value() default {};
+
+    /// The largest message, text or binary, the endpoint accepts; a larger one
+    /// is refused with close code 1009, as Spring's container does past its
+    /// buffer size (8192 by default there). 0, the default, leaves the server's
+    /// own cap (`CN1_WS_MAX_MESSAGE_MB`, 8 MB), which also bounds a larger value.
+    long maxMessageBytes() default 0;
 }

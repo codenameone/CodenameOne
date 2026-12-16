@@ -146,20 +146,85 @@ _MACHO_MAGIC = (
 
 
 def macho_code_size(bundle):
-    """Every Mach-O binary in an Apple bundle, summed.
+    """Machine code in every Mach-O in an Apple bundle: its INSTRUCTION sections.
 
-    NOT just the main executable, and the difference is not small. On iOS a
-    Flutter application's own code is not in the executable at all: `Runner` is
-    a thin launcher of about a tenth of a megabyte, and the Dart AOT image and
-    the engine live in Frameworks/App.framework and Frameworks/Flutter.framework.
-    Sizing only the executable therefore compared our entire runtime against
-    Flutter's stub and reported a 700x loss that did not exist.
+    Every Mach-O, not just the main executable. On iOS a Flutter application's
+    own code is not in the executable at all: `Runner` is a thin launcher, and
+    the Dart AOT image and the engine live in Frameworks/App.framework and
+    Frameworks/Flutter.framework. Sizing only the executable compared our whole
+    runtime against Flutter's stub and reported a 700x loss that did not exist.
 
-    Summing every Mach-O in the bundle needs no per-side special casing: it
-    asks "how many bytes of compiled code does this application ship", which
-    is the same question on both sides however each chooses to lay them out.
+    And only instruction sections, the rule elf_code_size and pe_code_size apply,
+    for the same reason. Whole files counted ParparVM's class tables, string
+    pools and static arrays (__DATA, __TEXT,__const) and the link edit tables as
+    Codename One "code", and a 1.20x lead on Linux read as a 0.99x loss on iOS.
+    A section carrying S_ATTR_PURE_INSTRUCTIONS or S_ATTR_SOME_INSTRUCTIONS
+    (__text, __stubs, ...) is compiled code on both sides and nothing else;
+    Flutter's Dart AOT instructions are in App.framework's __text, and its
+    snapshot data in __const drops out symmetrically with ours.
+
+    A universal binary counts ONE slice (arm64 when present), as the Linux and
+    Windows rows count one architecture.
     """
-    return _sum_by_magic(bundle, lambda head: head[:4] in _MACHO_MAGIC)
+    return _sum_by_magic(bundle, lambda head: head[:4] in _MACHO_MAGIC, _macho_exec_bytes)
+
+
+_S_ATTR_PURE_INSTRUCTIONS = 0x80000000
+_S_ATTR_SOME_INSTRUCTIONS = 0x00000400
+_S_ZEROFILL_TYPES = (0x1, 0xC, 0x12)  # S_ZEROFILL, S_GB_ZEROFILL, S_THREAD_LOCAL_ZEROFILL
+_CPU_TYPE_ARM64 = 0x0100000C
+
+
+def _macho_exec_bytes(data):
+    """Total size of instruction sections of one Mach-O (one slice of a fat one), or None."""
+    import struct
+    magic = data[:4]
+    try:
+        if magic in (b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"):
+            order = ">" if magic == b"\xca\xfe\xba\xbe" else "<"
+            count, = struct.unpack_from(order + "I", data, 4)
+            # Java class files share 0xCAFEBABE; their "count" is a version, which is
+            # far past any real slice count.
+            if count == 0 or count > 32:
+                return None
+            slices = [struct.unpack_from(order + "iiIII", data, 8 + 20 * i) for i in range(count)]
+            chosen = next((sl for sl in slices if sl[0] == _CPU_TYPE_ARM64), slices[0])
+            offset, size = chosen[2], chosen[3]
+            return _macho_exec_bytes(data[offset:offset + size])
+        if magic in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf"):
+            wide, order = True, "<" if magic[0] == 0xCF else ">"
+        elif magic in (b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xce"):
+            wide, order = False, "<" if magic[0] == 0xCE else ">"
+        else:
+            return None
+        ncmds, = struct.unpack_from(order + "I", data, 16)
+        offset = 32 if wide else 28
+        total = 0
+        for _ in range(ncmds):
+            cmd, cmdsize = struct.unpack_from(order + "II", data, offset)
+            if cmdsize < 8:
+                return None
+            if wide and cmd == 0x19:      # LC_SEGMENT_64
+                nsects, = struct.unpack_from(order + "I", data, offset + 64)
+                section, step, size_fmt, flags_at = offset + 72, 80, "Q", 64
+            elif not wide and cmd == 0x1:  # LC_SEGMENT
+                nsects, = struct.unpack_from(order + "I", data, offset + 48)
+                section, step, size_fmt, flags_at = offset + 56, 68, "I", 56
+            else:
+                offset += cmdsize
+                continue
+            for index in range(nsects):
+                base = section + index * step
+                size, = struct.unpack_from(order + size_fmt, data, base + (40 if wide else 36))
+                flags, = struct.unpack_from(order + "I", data, base + flags_at)
+                if (flags & 0xFF) in _S_ZEROFILL_TYPES:
+                    continue
+                if flags & (_S_ATTR_PURE_INSTRUCTIONS | _S_ATTR_SOME_INSTRUCTIONS):
+                    total += size
+            offset += cmdsize
+        return total
+    except struct.error:
+        return None
 
 
 def elf_code_size(tree):

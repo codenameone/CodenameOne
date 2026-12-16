@@ -443,6 +443,34 @@ class ManagedSessionTest {
         } finally { pool.close(); }
     }
 
+    /// What Spring's TestEntityManager.clear() was for: after a bulk UPDATE the
+    /// managed copy is stale; clearing the transaction's session makes the next
+    /// find read the row. Null outside a transaction.
+    @Test void theCurrentSessionClearsStaleManagedCopies(@org.junit.jupiter.api.io.TempDir java.io.File dir) throws Exception {
+        Models.register(new Model());
+        com.codename1.backend.DataSource pool=com.codename1.backend.DataSource.open(new java.io.File(dir,"cur.db").getAbsolutePath(),1,1000,10000);
+        try {
+            final EntityManager em=EntityManager.open(pool);
+            Session setup=em.openSession();
+            final long id;
+            try { setup.createTables();setup.beginTransaction();Record r=new Record();r.name="before";setup.persist(r);setup.commitTransaction();id=r.id; }
+            finally { setup.close(); }
+            final Session injected=new com.codename1.impl.backend.TransactionSession(em);
+            assertNull(com.codename1.backend.Transactions.currentSession());
+            com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,false,-1,
+                    com.codename1.backend.annotations.Isolation.DEFAULT,()->{
+                assertNull(com.codename1.backend.Transactions.currentSession(),"no ORM use yet");
+                assertEquals("before",injected.find(Record.class,id).name);
+                injected.createNativeQuery("UPDATE managed_record SET name='after' WHERE id=:id",Object.class).setParameter("id",id).executeUpdate();
+                assertEquals("before",injected.find(Record.class,id).name,"the managed copy is stale");
+                Session current=com.codename1.backend.Transactions.currentSession();
+                assertNotNull(current);
+                current.clear();
+                assertEquals("after",injected.find(Record.class,id).name);
+                return null; });
+            assertNull(com.codename1.backend.Transactions.currentSession());
+        } finally { pool.close(); }
+    }
     @Test void mergeDoesNotResurrectMissingAssignedVersionedRows() throws Exception {
         for(boolean composite:new boolean[]{false,true}) {
             Database db=Database.open(":memory:");

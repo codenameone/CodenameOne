@@ -1,12 +1,11 @@
-# Files in Ports/Android/src allowed to name a Google Play services, Play Core or
+# Files in Ports/Android/src and Ports/Android/optional allowed to name a Google Play services, Play Core or
 # Firebase type, and how each one stays safe on a device without the service.
 # Read by scripts/check-android-gms-isolation.py; see its docstring.
 #
 # Format: <path or directory/>  <how it is guarded>
 # Every entry must still name such a type, or the gate fails: keep it exact.
 
-Ports/Android/src/com/codename1/impl/android/GoogleServices.java  The proxy itself: everything by reflection, availability checked before any call.
-Ports/Android/src/com/codename1/impl/android/AppReviewSupport.java  isSupported() requires the Play Store (GoogleServices.isPlayStoreInstalled); Play Core reached by reflection.
+Ports/Android/src/com/codename1/impl/android/GoogleServices.java  The proxy itself: Play services and Firebase by reflection, Play Integrity through a registered provider; availability checked before any call.
 Ports/Android/src/com/codename1/impl/android/PlayServices.java  Used only by AndroidLocationPlayServiceManager and GoogleImpl, each guarded below; deleted from builds without Play services location.
 Ports/Android/src/com/codename1/impl/android/PlayServices_12_0_0.java  As PlayServices.java.
 Ports/Android/src/com/codename1/location/AndroidLocationPlayServiceManager.java  Chosen by AndroidImplementation.getLocationManager only when isPlayServicesAvailable; its onResume connects only then too.
@@ -19,3 +18,5 @@ Ports/Android/src/com/codename1/impl/android/ai/  Bundled ML Kit (com.google.mlk
 Ports/Android/src/com/codename1/impl/android/appupdate/  Excluded from the port jar; AndroidGradleBuilder keeps it, with its Play Core dependency, only for apps that use AppUpdates. Without the Play Store the request task fails and AppUpdates reports no update.
 Ports/Android/src/com/codename1/impl/android/wallet/  Excluded from the port jar; kept with play-services-wallet only for apps that use PlatformPay. isReadyToPay goes through the Tasks API, so a device without Play services answers not ready.
 Ports/Android/src/com/codename1/impl/android/cast/  Excluded from the port jar; kept with play-services-cast-framework only for apps that use GoogleCast. CastContext is reached inside catch (Throwable), so without Play services no session ever starts.
+Ports/Android/optional/integrity/  Not in the port sources; copied in with the Play Integrity SDK only for the android.playIntegrity hint. GoogleServices checks isPlayStoreInstalled before any call, and a device without it gets an UnsupportedOperationException.
+Ports/Android/optional/review/  Not in the port sources; copied in with the Play review library only for apps that use the app-review API. AppReviewSupport.isSupported() requires the Play Store, so without it the caller falls back.

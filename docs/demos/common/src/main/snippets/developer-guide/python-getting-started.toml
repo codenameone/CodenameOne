@@ -1,0 +1,6 @@
+# tag::dependencies[]
+[project]
+name = "hello"
+version = "1.0"
+dependencies = ["python-dateutil", "humanize"]
+# end::dependencies[]

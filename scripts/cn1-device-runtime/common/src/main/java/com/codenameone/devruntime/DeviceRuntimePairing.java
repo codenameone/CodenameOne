@@ -134,6 +134,7 @@ public final class DeviceRuntimePairing {
                 Button pairBtn = new Button("Pair");
                 Button denyBtn = new Button("Deny");
                 final boolean[] pairPressed = new boolean[1];
+                final boolean[] denyPressed = new boolean[1];
                 pairBtn.addActionListener(new ActionListener() {
                     public void actionPerformed(ActionEvent e) {
                         pairPressed[0] = true;
@@ -142,6 +143,7 @@ public final class DeviceRuntimePairing {
                 });
                 denyBtn.addActionListener(new ActionListener() {
                     public void actionPerformed(ActionEvent e) {
+                        denyPressed[0] = true;
                         prompt.dispose();
                     }
                 });
@@ -159,7 +161,9 @@ public final class DeviceRuntimePairing {
                 ReviewRecording.answerPairing(prompt, code, pairBtn);
                 prompt.show();
                 if (!pairPressed[0]) {
-                    lastFailure = "you chose Deny on the device";
+                    // Only Deny says Deny; the prompt timing out is nobody's choice.
+                    lastFailure = denyPressed[0] ? "you chose Deny on the device"
+                            : "nobody answered the pairing prompt on the device in time";
                     return;
                 }
                 String typed = code.getText() == null ? "" : code.getText().trim();

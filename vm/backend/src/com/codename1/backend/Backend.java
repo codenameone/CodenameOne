@@ -346,6 +346,33 @@ public final class Backend {
         return chain.dispatchAs(request, authentication);
     }
 
+    /// The template of the controller route `request` would be dispatched to --
+    /// `/api/v2/apps/{id}` -- or null when no controller route takes it, found
+    /// as dispatch finds it and without running anything: no filter, no
+    /// interceptor, no handler. What a gateway judges a call by before making
+    /// it, as Spring's `HandlerMapping.getHandler` lets one; after the call,
+    /// [HttpServer.Response#getMatchedRoute] names the same template.
+    ///
+    /// ```java
+    /// String route = Backend.running().matchRoute(
+    ///         HttpServer.Request.of("DELETE", "/api/v2/apps/7", headers, null));
+    /// ```
+    ///
+    /// Static resources, management endpoints and websocket routes are not
+    /// controller routes and answer null.
+    /// @param request the request that would be made
+    /// @return the route template, or null
+    public String matchRoute(HttpServer.Request request) {
+        if (request == null) {
+            throw new IllegalArgumentException("request is null");
+        }
+        Serving chain = serving;
+        if (chain == null) {
+            throw new IllegalStateException("This server is not serving");
+        }
+        return chain.matchRoute(request);
+    }
+
     /// Answers `request` as the listener would -- sessions, scoped beans, tracing
     /// and metrics included -- on the calling thread, without a socket. A request
     /// no handler answers is a 404, as on the wire.
@@ -770,6 +797,12 @@ public final class Backend {
             }
 
             @Override
+            public void route(String path, WebSocket endpoint, long maxMessageBytes) {
+                registry.route(path, endpoint == null ? null
+                        : new TaskBound(endpoint, tasks, tracer, inFlight), maxMessageBytes);
+            }
+
+            @Override
             public void fallback(final HttpServer.WebSocketHandler router) {
                 registry.fallback(router == null ? null : new HttpServer.WebSocketHandler() {
                     @Override
@@ -987,6 +1020,7 @@ public final class Backend {
     /// builder.
     private static final class Serving implements HttpServer.Handler,
             HttpServer.FallbackDecorator, HttpServer.UpgradeGuard, HttpServer.Forwarding,
+            HttpServer.Dispatching, HttpServer.BodyLimits,
             HttpServer.GrpcHosting, RequestSecurity.Next {
         /// The routes the server answers on its own behalf -- MCP, the OTLP relay,
         /// management -- which keep their own token guards and are tried first.
@@ -1047,6 +1081,21 @@ public final class Backend {
             }
         }
 
+        /// The template of the first route of the chain's routers to take
+        /// `request`, in dispatch order; see [Backend#matchRoute].
+        String matchRoute(HttpServer.Request request) {
+            for (Object route : chain) {
+                if (route instanceof com.codename1.backend.web.RouteMatcher) {
+                    String template = ((com.codename1.backend.web.RouteMatcher) route)
+                            .matchRoute(request);
+                    if (template != null) {
+                        return template;
+                    }
+                }
+            }
+            return null;
+        }
+
         /// The first of the application's routers to take `request`, or null.
         /// What the security layer calls once it lets a request through.
         /// The CORS policy that governs `request`: the `@CrossOrigin` of the route
@@ -1071,8 +1120,37 @@ public final class Backend {
         /// or null when that is off. Set once, before the server starts.
         String errorPath;
 
+        /// The `@RequestBodyLimit` of the controller route `head` is for, from
+        /// the first router that takes it, as dispatch picks; -1 for none.
+        @Override
+        public long bodyLimit(HttpServer.Request head) {
+            for (Object route : chain) {
+                if (route instanceof com.codename1.backend.web.RouteMatcher) {
+                    long limit = ((com.codename1.backend.web.RouteMatcher) route).bodyLimit(head);
+                    if (limit != -2) {
+                        return limit;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        /// [HttpServer.Request#forward]: every handler of the chain, the static
+        /// directories included, on the request already pointed at `path`.
+        @Override
+        public HttpServer.Response forward(HttpServer.Request request, String path) throws Exception {
+            for (HttpServer.Handler handler : chain) {
+                HttpServer.Response response = handler.handle(request);
+                if (response != null) {
+                    return response;
+                }
+            }
+            return null;
+        }
+
         @Override
         public HttpServer.Response route(HttpServer.Request request) throws Exception {
+            request.dispatching = this;
             if (errorPath == null) {
                 return routeChain(request);
             }
@@ -1879,6 +1957,8 @@ public final class Backend {
         private BackendApplication application;
         private MetricReader metricReader;
         private OwnRoute managementRoute;
+        /// Whether the build linked the JavaScript client's CORS proxy; see [#corsProxy].
+        private boolean corsProxy;
         private OwnRoute mcpRoute;
         /// The build's OpenAPI document, when it linked the docs; see [#openApi].
         private String openApiDocument;
@@ -2157,6 +2237,16 @@ public final class Backend {
             return this;
         }
 
+        /// Serves the same-origin proxy the JavaScript client reaches hosts without
+        /// CORS headers through, when the configuration turns it on; see
+        /// [CorsProxyRoute]. Like [#management], the generated entry point calls
+        /// this only for a build that asked, so a server without it links none of
+        /// the route.
+        Builder corsProxy() {
+            this.corsProxy = true;
+            return this;
+        }
+
         /// Serves `document`, the OpenAPI document the build wrote from the route
         /// table, and a Swagger UI page for it, unless the configuration turns them
         /// off; see [com.codename1.impl.backend.OpenApiDocs]. Like [#management],
@@ -2192,6 +2282,18 @@ public final class Backend {
         /// Settings compiled in from the settings annotations, as key and value
         /// pairs: the bottom layer of the configuration, below the properties
         /// files and the environment. The build calls this.
+        private boolean compiledTrue(String key) {
+            if (compiledSettings == null) {
+                return false;
+            }
+            for (int i = 0; i + 1 < compiledSettings.length; i += 2) {
+                if (key.equals(compiledSettings[i])) {
+                    return "true".equalsIgnoreCase(compiledSettings[i + 1].trim());
+                }
+            }
+            return false;
+        }
+
         Builder compiledSettings(String[] keysAndValues) {
             this.compiledSettings = keysAndValues;
             return this;
@@ -2269,7 +2371,19 @@ public final class Backend {
             BuildTimeSettings.require(config, managementRoute != null || testApplication,
                     mcpRoute != null || testApplication,
                     openApiDocument != null || testApplication,
-                    tracer != null || metricReader != null || testApplication);
+                    tracer != null || metricReader != null || testApplication,
+                    corsProxy || testApplication);
+            // The codecs were written for one null policy; Map values follow the
+            // same one at run time, and a configuration that asks for the other
+            // would give one response two policies.
+            boolean omitNulls = config.getBoolean(Json.OMIT_NULLS, false);
+            if (compiledSettings != null && omitNulls != compiledTrue(Json.OMIT_NULLS)) {
+                throw new IllegalStateException(Json.OMIT_NULLS + " is " + omitNulls
+                        + " at run time but the JSON codecs were built with it "
+                        + !omitNulls + ". It is a build-time setting: set it in the "
+                        + "module's application.properties and build again.");
+            }
+            Json.omitNullMapValues = omitNulls;
             // And the other way: a server built to export that is told not to.
             boolean telemetryOff = BuildTimeSettings.leftOut(config,
                     BuildTimeSettings.TELEMETRY);
@@ -2424,6 +2538,21 @@ public final class Backend {
                 // the list, and a catch-all one would otherwise answer
                 // /manage/health or a managed operation's path first.
                 routers.add(relay != null ? 1 : 0, management);
+            }
+            // Ahead of the application's routers too, for the same reason: the
+            // web build's catch-all would otherwise answer cn1-cors-proxy with
+            // index.html.
+            CorsProxyRoute proxyRoute = !corsProxy
+                    || BuildTimeSettings.leftOut(config, BuildTimeSettings.CORS_PROXY) ? null
+                    : CorsProxyRoute.fromConfig(config);
+            if (proxyRoute != null) {
+                routers.add(relay != null ? 1 : 0, proxyRoute);
+                if (proxyRoute.isOpen() && !quiet) {
+                    System.out.println("cn1: the CORS proxy at " + proxyRoute.path()
+                            + " forwards to any public host; set "
+                            + CorsProxyRoute.ALLOWED_TARGETS + " before serving it to the "
+                            + "Internet");
+                }
             }
             // This server's executors, which the threads building and serving
             // it carry; Tasks explains why they are not the process's.
@@ -2712,8 +2841,19 @@ public final class Backend {
                 serving.notFound = notFoundHooks;
                 String errorPath = config.get(Config.ERROR_PATH, "/error");
                 serving.errorPath = errorPath == null || errorPath.length() == 0 ? null : errorPath;
-                server = HttpServer.start(bindHost, listenPort, listenBacklog, workerCount,
-                        serving, context, routes, active != null ? active : Tracing.NONE);
+                HttpServer.configureHttp2StreamParallelism(
+                        config.getInt(Config.HTTP2_STREAM_PARALLELISM, -1));
+                HttpServer.configureHttp2BodyWriters(
+                        config.getInt(Config.HTTP2_BODY_WRITERS, -1));
+                try {
+                    server = HttpServer.start(bindHost, listenPort, listenBacklog, workerCount,
+                            serving, context, routes, active != null ? active : Tracing.NONE);
+                } finally {
+                    // The server captured it as it was made; back to the default so
+                    // a bare HttpServer started later -- or after a failed bind --
+                    // does not inherit this Backend's setting.
+                    HttpServer.configureHttp2StreamParallelism(-1);
+                }
                 bound = true;
             } finally {
                 if (!bound && ownsContext) {

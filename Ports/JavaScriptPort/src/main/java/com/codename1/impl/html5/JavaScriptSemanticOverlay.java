@@ -238,9 +238,65 @@ public final class JavaScriptSemanticOverlay {
             boolean nativeEditing = focusedOwner instanceof TextArea && ((TextArea) focusedOwner).isEditing();
             pendingFocus = null;
             HTMLElement nativeEditor = HTML5Implementation.visibleSelectionEditor(focusedOwner);
-            if (nativeEditor != null) nativeEditor.focus();
-            else if (!nativeEditing) target.focus();
+            if (nativeEditor != null) {
+                nativeEditor.focus();
+            } else if (!nativeEditing && control != null && opensEditorOnFocus(focusedOwner)) {
+                // The application focused an editable field (a dialog's first field, a
+                // requestFocus()) without editing it. Focusing the hidden SET_TEXT control here
+                // took the keyboard away from the real editor: typed text went into an input
+                // with no caret, the first key also reached the canvas and opened the legacy
+                // editor late with that character a second time, and Enter -- which the control
+                // does not handle -- never fired the field's done event. Opening the field's own
+                // editor gives a sighted user a caret and a screen reader a real input, and keeps
+                // one owner for the keyboard. Not on a phone or tablet: there it would raise the
+                // virtual keyboard whenever a form focuses a field.
+                final TextArea field = (TextArea) focusedOwner;
+                com.codename1.ui.Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        // Only on the form that is showing: the focus change can be queued
+                        // behind the field's own dialog closing (Enter fires done, done
+                        // disposes the dialog), and an editor opened for a field whose form is
+                        // gone stays on the page as a stray input nobody can close.
+                        com.codename1.ui.Form form = field.getComponentForm();
+                        if (form != null && form == com.codename1.ui.Display.getInstance().getCurrent()
+                                && field.hasFocus() && !field.isEditing() && field.isEditable()
+                                && field.isEnabled()
+                                // Not while another component edits: a form's initial focus
+                                // lands on its first field, and opening that field's editor
+                                // closed a Picker the application had just opened.
+                                && form.findCurrentlyEditingComponent() == null) {
+                            // startEditing, not startEditingAsync: the async form queues
+                            // the edit once more, and a callback queued ahead of it could
+                            // move focus to another component first; the editor would then
+                            // open on a field that no longer has focus.
+                            field.startEditing();
+                        }
+                    }
+                });
+            } else if (!nativeEditing) {
+                target.focus();
+            }
         }
+    }
+
+    /**
+     * Whether a framework focus change onto {@code owner} should open its editor rather than
+     * move DOM focus to the field's hidden SET_TEXT control. True for an editable, enabled
+     * text component on a desktop browser, other than a NUMERIC one.
+     */
+    static boolean opensEditorOnFocus(Component owner) {
+        if (!(owner instanceof TextArea)) {
+            return false;
+        }
+        TextArea ta = (TextArea) owner;
+        // Not a NUMERIC field: its editor is an input of type=number, which sanitizes model
+        // text such as "1,234" to "" and commits that on blur. Opening it without a user
+        // edit would erase the value; those fields keep the overlay control until clicked.
+        if ((ta.getConstraint() & 0xffff) == TextArea.NUMERIC) {
+            return false;
+        }
+        return ta.isEditable() && ta.isEnabled() && !HTML5Implementation.isPhoneOrTablet_();
     }
 
     /**

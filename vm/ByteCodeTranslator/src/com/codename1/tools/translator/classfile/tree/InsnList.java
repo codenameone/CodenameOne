@@ -66,6 +66,19 @@ public class InsnList {
         cache = null;
     }
 
+    /// Puts a node that belongs to no list at the start of this one.
+    public void addFirst(AbstractInsnNode node) {
+        if (first == null) {
+            last = node;
+        } else {
+            first.previous = node;
+            node.next = first;
+        }
+        first = node;
+        size++;
+        cache = null;
+    }
+
     public AbstractInsnNode[] toArray() {
         AbstractInsnNode[] out = new AbstractInsnNode[size];
         int i = 0;

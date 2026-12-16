@@ -277,6 +277,9 @@ public class WindowsImplementation extends CodenameOneImplementation {
             screenDpi = 96;
         }
         mainLoopInstance = this;
+        // Passkeys over webauthn.dll. Registering costs nothing at startup: the
+        // DLL is loaded the first time WebAuthnClient asks isSupported().
+        com.codename1.io.webauthn.WebAuthnNativeImpl.init();
         // Deferred, not installed here: an application that installs its own theme
         // with setThemeProps -- every Flutter application, and any theme without
         // @includeNativeBool -- resets the table and discards this one before
@@ -3130,6 +3133,23 @@ public class WindowsImplementation extends CodenameOneImplementation {
     @Override
     public int getSocketErrorCode(Object socket) {
         return ((WindowsSocket) socket).getErrorCode();
+    }
+
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return true;
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        return socket instanceof WindowsSocket && ((WindowsSocket) socket).startTls(host);
+    }
+
+    @Override
+    public void setSocketReadTimeout(Object socket, int millis) {
+        if (socket instanceof WindowsSocket) {
+            ((WindowsSocket) socket).setReadTimeout(millis);
+        }
     }
 
     /* ---------------------------------------------------------- websocket */

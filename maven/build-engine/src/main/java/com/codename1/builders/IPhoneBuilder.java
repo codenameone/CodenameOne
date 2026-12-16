@@ -207,6 +207,7 @@ public class IPhoneBuilder extends Executor {
     private boolean usesLocalNotifications;
     private boolean usesPurchaseAPI;
     private boolean usesAppReview;
+    private boolean usesSocketTls;
     private boolean usesWalletApi;
     private boolean usesPlatformPay;
     private boolean usesCryptoAPI;
@@ -1333,6 +1334,10 @@ public class IPhoneBuilder extends Executor {
     // an app for carrying without a working call implementation; labelling
     // somebody else's caller needs neither and gets its own extension.
 
+    /// The entitlement Tap to Pay on iPhone needs, as a build hint.
+    static final String TAP_TO_PAY_ENTITLEMENT =
+            "ios.entitlements.com.apple.developer.proximity-reader.payment.acceptance";
+
     /// Class-name prefixes whose presence in a submitted library counts the
     /// same as presence in the application's own classes.
     ///
@@ -1347,6 +1352,7 @@ public class IPhoneBuilder extends Executor {
         "com/codename1/vpn/profile/",
         "com/codename1/vpn/tunnel/",
         "com/codename1/webrtc/",
+        "com/codename1/payment/terminal/tap/",
     };
 
     /// Folds call and VPN usage found inside submitted libraries into the
@@ -1368,6 +1374,7 @@ public class IPhoneBuilder extends Executor {
         usesManagedVpn |= found.contains("com/codename1/vpn/profile/");
         usesCustomTunnel |= found.contains("com/codename1/vpn/tunnel/");
         usesWebRtc |= found.contains("com/codename1/webrtc/");
+        usesTapToPay |= found.contains("com/codename1/payment/terminal/tap/");
         return found;
     }
 
@@ -1378,6 +1385,12 @@ public class IPhoneBuilder extends Executor {
     /// The app (or a submitted library) references `com.codename1.webrtc`,
     /// which earns `CN1_INCLUDE_WEBRTC` and the WebRTC framework.
     private boolean usesWebRtc;
+
+    /// The app (or a submitted library) references
+    /// `com.codename1.payment.terminal.tap`, which earns
+    /// `CN1_INCLUDE_TAP_TO_PAY`, the Tap to Pay entitlement and the
+    /// StripeTerminal framework. The network terminals beside it earn nothing.
+    private boolean usesTapToPay;
     private boolean usesManagedVpn;
 
     /// Whether the app referenced com.codename1.vpn.tunnel.
@@ -1862,6 +1875,42 @@ public class IPhoneBuilder extends Executor {
         } catch (Exception ex) {
             throw new BuildException("Could not extract " + zip, ex);
         }
+    }
+
+    /// The public APIs that can start TLS on a socket: [com.codename1.io.Socket]
+    /// itself and every core API built on it (SQL clients, mail and messaging, MQTT,
+    /// device links, point-of-sale printers, payment terminals, VPN tunnels and MCP). The scan sees the
+    /// application's references, not the core's, so each such API is listed by its own
+    /// package. `IPhoneBuilderSocketTlsTest` fails when a core class that opens a
+    /// socket sits outside this list.
+    static final String[] SOCKET_TLS_PREFIXES = {
+            "com/codename1/io/Socket",
+            "com/codename1/io/StreamConnection",
+            "com/codename1/io/link/",
+            "com/codename1/io/mqtt/",
+            "com/codename1/mail/",
+            "com/codename1/messaging/",
+            "com/codename1/components/MailComposer",
+            "com/codename1/db/ServerDatabase",
+            "com/codename1/db/MySqlDatabase",
+            "com/codename1/db/PostgresDatabase",
+            "com/codename1/db/OracleDatabase",
+            "com/codename1/db/SqlServerDatabase",
+            "com/codename1/db/ClientSql",
+            "com/codename1/db/sql/",
+            "com/codename1/pos/",
+            "com/codename1/payment/terminal/",
+            "com/codename1/vpn/tunnel/",
+            "com/codename1/mcp/",
+    };
+
+    static boolean reachesSocketTls(String cls) {
+        for (String prefix : SOCKET_TLS_PREFIXES) {
+            if (cls.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String appendFrameworks(String libraries,
@@ -2863,6 +2912,9 @@ public class IPhoneBuilder extends Executor {
                     // App review API (SKStoreReviewController). Gated on actual
                     // usage so StoreKit.framework + the CN1_USE_APPREVIEW native
                     // bridge are only linked when the app references the API.
+                    if (!usesSocketTls && reachesSocketTls(cls)) {
+                        usesSocketTls = true;
+                    }
                     if (!usesAppReview && cls.indexOf("com/codename1/appreview") == 0) {
                         usesAppReview = true;
                     }
@@ -2984,6 +3036,9 @@ public class IPhoneBuilder extends Executor {
                     }
                     if (cls.indexOf("com/codename1/webrtc/") == 0) {
                         usesWebRtc = true;
+                    }
+                    if (cls.indexOf("com/codename1/payment/terminal/tap/") == 0) {
+                        usesTapToPay = true;
                     }
                     if (cls.indexOf("com/codename1/vpn/profile/") == 0) {
                         usesManagedVpn = true;
@@ -3604,6 +3659,15 @@ public class IPhoneBuilder extends Executor {
         try {
             for (File f : buildinRes.listFiles()) {
                 if (f.getName().endsWith(".a")) {
+                    // Xcode 26.6+ refuses an archive whose 64-bit members are not 8-byte
+                    // aligned (old ZBar in the codescan/QR cn1libs); see StaticLibraryAlignment.
+                    try {
+                        if (StaticLibraryAlignment.realignIfNeeded(f, buildinRes.getParentFile(), this)) {
+                            log("Rebuilt " + f.getName() + ": its 64-bit members were not 8-byte aligned, which current Xcode linkers refuse.");
+                        }
+                    } catch (Exception realignError) {
+                        log("WARNING: could not realign " + f.getName() + ", the link may fail: " + realignError);
+                    }
                     if (!validateLC_MIN_VERSION(f)) {
                         log("WARNING: The static library " + f.getName() + " is missing the LC_MIN_VERSION_IPHONEOS run command which is required by the Xcode build tools.  This generally means that it was compiled with an older version of Xcode which didn't include this command.  Unfortunately, Xcode 7 now requires this command to be embedded into all static libraries.  Please recompile this library with Xcode 7 or higher.  If this library has been embedded as part of a cn1lib, you will need to update the cn1lib with the newly compiled static library.  You may also want to look at changing the library to use Cocoapods instead of embedding the static lib directly.");
                         foundImproperStaticLibs = true;
@@ -5064,6 +5128,18 @@ public class IPhoneBuilder extends Executor {
             //
             // Contacts.framework comes with it because the picker hands back
             // CNContact objects the native code then reads.
+            // TLS sockets (SocketImpl.m) use CFNetwork's SSL stream properties; both
+            // are left out of an application that cannot start TLS on a socket.
+            if (usesSocketTls) {
+                try {
+                    replaceInFile(new File(buildinRes, "SocketImpl.h"),
+                            "//#define CN1_INCLUDE_SOCKET_TLS",
+                            "#define CN1_INCLUDE_SOCKET_TLS");
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to enable CN1_INCLUDE_SOCKET_TLS", ex);
+                }
+                addLibs = appendFrameworks(addLibs, "CFNetwork.framework");
+            }
             if (usesContactPicker) {
                 try {
                     replaceInFile(new File(buildinRes, "IOSNative.m"),
@@ -6415,6 +6491,21 @@ public class IPhoneBuilder extends Executor {
                         "com.codename1.webrtc");
             }
 
+            // Tap to Pay: uncomment CN1_INCLUDE_TAP_TO_PAY so CN1TapToPay.m
+            // compiles its real body over StripeTerminal instead of the stubs.
+            // The framework and the usage strings come from the catalog entry;
+            // the define and the entitlement are decided here. Without the
+            // entitlement ProximityReader refuses to read a card, so it is
+            // added unless the project set it -- which also lets a project
+            // still waiting for Apple's grant build with it set to false.
+            if (usesTapToPay) {
+                enableFeatureDefine(buildinRes, "CN1_INCLUDE_TAP_TO_PAY",
+                        "com.codename1.payment.terminal.tap");
+                if (request.getArg(TAP_TO_PAY_ENTITLEMENT, null) == null) {
+                    request.putArgument(TAP_TO_PAY_ENTITLEMENT, "true");
+                }
+            }
+
             if (usesNearbyRanging || usesNearbyTransport
                     || usesNearbyCompanion) {
                 enableNearbyDefine(buildinRes, "CN1_INCLUDE_NEARBY");
@@ -7391,6 +7482,28 @@ public class IPhoneBuilder extends Executor {
                 replaceInFile(pbx, "CLANG_ENABLE_MODULES = NO;", "CLANG_ENABLE_MODULES = YES;");
             } catch (Exception ex) {
                 throw new BuildException("Failed to update infoplist file", ex);
+            }
+
+            // ios.optimizationLevel: the clang level of the optimized configurations.
+            // See XcodeOptimizationLevel; the cloud builder does the same.
+            String optimizationLevel = request.getArg("ios.optimizationLevel", null);
+            if (optimizationLevel != null && optimizationLevel.trim().length() > 0) {
+                optimizationLevel = optimizationLevel.trim();
+                if (!XcodeOptimizationLevel.isValid(optimizationLevel)) {
+                    throw new BuildException("ios.optimizationLevel must be one of 0, 1, 2, 3, s, z or fast, not "
+                            + optimizationLevel);
+                }
+                try {
+                    java.nio.file.Path pbxPath = new File(tmpFile, "dist/" + request.getMainClass()
+                            + ".xcodeproj/project.pbxproj").toPath();
+                    String before = new String(java.nio.file.Files.readAllBytes(pbxPath), "UTF-8");
+                    String after = XcodeOptimizationLevel.apply(before, optimizationLevel);
+                    if (!after.equals(before)) {
+                        java.nio.file.Files.write(pbxPath, after.getBytes("UTF-8"));
+                    }
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to apply ios.optimizationLevel", ex);
+                }
             }
 
             try {

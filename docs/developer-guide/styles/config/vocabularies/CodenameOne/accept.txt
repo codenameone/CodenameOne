@@ -24,3 +24,9 @@ Sepolia
 Xposed
 EdXposed
 Shamiko
+nexo
+Swedbank
+Westpay
+Epson
+Mettler
+Sunmi

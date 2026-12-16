@@ -42,10 +42,12 @@ import java.util.List;
 /// #### Exception handling precedence
 ///
 /// 1. A failure security owns -- [AccessDeniedException] or
-///    [AuthenticationException], CSRF failures included -- and any `Error`
-///    are never offered to a handler. They go straight back to the server and
-///    the security chain, so a broad `@ExceptionHandler(Exception.class)` cannot
-///    turn a refusal into a success.
+///    [AuthenticationException], CSRF failures included -- reaches only an
+///    `@ExceptionHandler` that declares a security type (or a hand-written
+///    [ExceptionResolver], as a Spring `HandlerExceptionResolver` would see it).
+///    Everything else sends it back to the server and the security chain, so a
+///    broad `@ExceptionHandler(Exception.class)` cannot turn a refusal into a
+///    success. An `Error` is never offered to a handler.
 /// 2. The controller's own `@ExceptionHandler` methods; among those that apply,
 ///    the one declaring the closest superclass of what was thrown.
 /// 3. Each `@ControllerAdvice`, in `@Order` order (unordered ones last, by bean
@@ -217,9 +219,10 @@ public final class ControllerHooks implements HttpServer.Handler {
     /// The precedence the class documentation describes.
     private HttpServer.Response resolve(HttpServer.Request request, HandlerMethod handler,
             ExceptionResolver local, Exception err) throws Exception {
-        if (err instanceof AccessDeniedException || err instanceof AuthenticationException) {
-            throw err;
-        }
+        boolean security = err instanceof AccessDeniedException || err instanceof AuthenticationException;
+        // The generated resolvers answer a security failure only from a handler
+        // that declares a security type, so asking them is safe; whatever they
+        // decline goes back to the security chain.
         if (local != null) {
             HttpServer.Response r = local.resolve(request, handler, err);
             if (r != null) {
@@ -232,7 +235,7 @@ public final class ControllerHooks implements HttpServer.Handler {
                 return r;
             }
         }
-        if (err instanceof ValidationException) {
+        if (!security && err instanceof ValidationException) {
             return ((ValidationException) err).toResponse(request);
         }
         throw err;

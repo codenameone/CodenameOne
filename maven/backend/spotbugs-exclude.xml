@@ -204,4 +204,11 @@
         </Or>
         <Bug pattern="DM_CONVERT_CASE" />
     </Match>
+    <!-- The implementation moved to core as com.codename1.io.ByteSink so the
+         shared mail code can use it; this subclass keeps the public name that
+         generated codecs and applications' writeTo methods already import. -->
+    <Match>
+        <Class name="com.codename1.backend.ByteSink" />
+        <Bug pattern="NM_SAME_SIMPLE_NAME_AS_SUPERCLASS" />
+    </Match>
 </FindBugsFilter>

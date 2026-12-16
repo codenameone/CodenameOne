@@ -91,8 +91,8 @@ public final class AndroidDependencyCoordinates {
         INJECTED.put("androidx.car.app:app-projected", "1.4.0");
         INJECTED.put("androidx.collection:collection", "1.5.0");
         INJECTED.put("androidx.concurrent:concurrent-futures", "1.1.0");
-        INJECTED.put("androidx.credentials:credentials", "1.3.0");
-        INJECTED.put("androidx.credentials:credentials-play-services-auth", "1.3.0");
+        INJECTED.put("androidx.credentials:credentials", "1.6.0");
+        INJECTED.put("androidx.credentials:credentials-play-services-auth", "1.6.0");
         INJECTED.put("androidx.health.connect:connect-client", "1.1.0-alpha07");
         INJECTED.put("androidx.legacy:legacy-support-v4", "1.0.0");
         INJECTED.put("androidx.multidex:multidex", "2.0.1");
@@ -100,7 +100,7 @@ public final class AndroidDependencyCoordinates {
         INJECTED.put("androidx.wear.protolayout:protolayout-material", "1.2.1");
         INJECTED.put("androidx.wear.tiles:tiles", "1.4.1");
         INJECTED.put("androidx.wear.watchface:watchface-complications-data-source", "1.2.1");
-        INJECTED.put("androidx.window:window", "1.3.0");
+        INJECTED.put("androidx.window:window-java", "1.3.0");
         INJECTED.put(AmazonBillingFragments.SDK_COORDINATE, AmazonBillingFragments.SDK_VERSION);
         INJECTED.put("com.android.billingclient:billing", PlayBillingVersions.DEFAULT_VERSION);
         INJECTED.put("com.android.support:appcompat-v7", "28.0.0");

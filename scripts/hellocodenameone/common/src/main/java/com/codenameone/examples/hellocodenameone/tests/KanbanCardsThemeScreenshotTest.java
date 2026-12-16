@@ -41,8 +41,7 @@ import com.codename1.ui.layouts.Layout;
 /// and a description that wrap, a column within its limit and one with no
 /// cards, and no row to add a card in.
 public class KanbanCardsThemeScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         // A watch face shows a strip of one column, which checks nothing.

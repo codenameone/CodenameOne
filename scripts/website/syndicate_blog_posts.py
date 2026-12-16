@@ -24,12 +24,13 @@ library available.
 from __future__ import annotations
 
 import argparse
-import base64
 import datetime as dt
+import hashlib
 import json
 import os
 import re
 import sys
+import http.client
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -70,8 +71,12 @@ _MERMAID_BLOCK_RE = re.compile(
     re.DOTALL,
 )
 
-# mermaid.ink renders a diagram to an image from a url-safe-base64 path segment.
-MERMAID_INK_BASE = "https://mermaid.ink/img"
+# Each diagram is syndicated as a PNG we render and host ourselves
+# (rasterize_blog_svgs.py), named by a hash of its source so an edited diagram
+# gets a new file. It used to be a mermaid.ink link: DEV's image proxy fetched
+# one while mermaid.ink failed, cached the failure, and showed "image no longer
+# exists" in place of the diagram for good.
+MERMAID_PNG_DIR = "/blog/mermaid"
 
 DEVTO_TAGS = ["java", "mobile", "android", "ios"]
 
@@ -332,32 +337,41 @@ def insert_blurb(body: str, blurb: str) -> str:
     return "\n".join(lines[:i] + insertion + lines[i:])
 
 
-def mermaid_image_url(diagram: str) -> str:
-    """Build a mermaid.ink PNG URL for a Mermaid ``diagram``.
+def mermaid_png_ref(diagram: str) -> str:
+    """Site-relative path of the PNG rendered for a Mermaid ``diagram``.
 
-    mermaid.ink decodes the path segment as the raw graph source, so url-safe
-    base64 of the UTF-8 diagram is all that is required. ``type=png`` forces PNG
-    (the bare path can fall back to JPEG) and ``bgColor`` keeps it opaque on
-    platforms with dark backgrounds. The default (light) theme matches the
-    website's default Mermaid rendering.
+    ``diagram`` is the block's source as _MERMAID_BLOCK_RE captures it; it is
+    stripped here so the renderer and the syndicator name the same file.
     """
-    encoded = base64.urlsafe_b64encode(diagram.encode("utf-8")).decode("ascii")
-    return f"{MERMAID_INK_BASE}/{encoded}?type=png&bgColor=ffffff"
+    digest = hashlib.sha256(diagram.strip().encode("utf-8")).hexdigest()[:16]
+    return f"{MERMAID_PNG_DIR}/{digest}.png"
+
+
+def mermaid_diagrams(body: str) -> list[str]:
+    """The non-empty diagram sources of every Mermaid block in ``body``."""
+    return [m.group(1).strip() for m in _MERMAID_BLOCK_RE.finditer(body) if m.group(1).strip()]
 
 
 def render_mermaid_as_images(body: str) -> str:
     """Replace Hugo Mermaid shortcode blocks with rendered-image Markdown.
 
     Each ``{{< mermaid >}}...{{< /mermaid >}}`` block becomes a Markdown image
-    pointing at a mermaid.ink-rendered PNG, so syndicated readers see the chart
-    instead of its raw source. The replacement sits between the surrounding
-    blank lines of the original block, so it renders as a standalone image.
+    pointing at the PNG rasterize_blog_svgs.py rendered for it on our own site,
+    so syndicated readers see the chart instead of its raw source. The
+    replacement sits between the surrounding blank lines of the original block,
+    so it renders as a standalone image. A diagram with no PNG refuses the
+    post: publishing a broken image is worse than publishing it a day later,
+    and the blog-prose gate keeps that from reaching master.
     """
     def repl(match: "re.Match[str]") -> str:
         diagram = match.group(1).strip()
         if not diagram:
             return ""
-        return f"![Diagram]({mermaid_image_url(diagram)})"
+        ref = mermaid_png_ref(diagram)
+        if not svg_local_path(ref).exists():
+            raise ValueError(f"no PNG for a Mermaid diagram ({ref}); "
+                             "run scripts/website/rasterize_blog_svgs.py")
+        return f"![Diagram]({ref})"
 
     return _MERMAID_BLOCK_RE.sub(repl, body)
 
@@ -446,16 +460,115 @@ def prefer_png_over_svg(body: str) -> str:
     return _SVG_REF_RE.sub(swap, body)
 
 
-def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: dt.date | None = None) -> str:
+_WEEKLY_PREVIEW_HEADING_RE = re.compile(r"^(#{2,3})[ \t]+Coming This Week[ \t]*$", re.M)
+
+
+def retitle_weekly_preview(body: str) -> str:
+    """The weekly release post previews the coming week under "Coming This
+    Week". A syndicated copy goes out days later, when those posts are already
+    out, so the heading would read wrong there; only the heading line changes,
+    never prose that mentions the phrase."""
+    return _WEEKLY_PREVIEW_HEADING_RE.sub(r"\1 Last Week on the Codename One Blog", body)
+
+
+_WEEKLY_MORE_HEADING_RE = re.compile(r"^(#{2,3})[ \t]+More This Week[ \t]*$", re.M)
+_RELATIVE_TIME_RE = re.compile(r"\b(?:this\s+week|today|tomorrow|next\s+(?:week|friday))\b", re.I)
+
+
+def retitle_weekly_more(body: str) -> str:
+    """The weekly post's "More This Week" section is read days later elsewhere."""
+    return _WEEKLY_MORE_HEADING_RE.sub(r"\1 More From This Release", body)
+
+
+def dateline(post: Post, body: str) -> str:
+    """Prefix the original publication date when the prose uses relative time.
+
+    "This week", "tomorrow" and "next Friday" are written for the day a post
+    goes out on codenameone.com. Syndicated copies appear a week or more
+    later, where those words point at the wrong days; a dateline anchors them
+    without rewriting the author's prose."""
+    if not _RELATIVE_TIME_RE.search(body):
+        return body
+    when = f"{post.date:%B} {post.date.day}, {post.date.year}"
+    line = f"*Originally published on [codenameone.com]({post.canonical_url}) on {when}.*"
+    return f"{line}\n\n{body}"
+
+
+GUIDE_ANCHORS_URL = f"{SITE_BASE_URL}/developer-guide/anchors.json"
+_GUIDE_ANCHOR_LINK_RE = re.compile(r"(\]\(|href=[\"'])(?:https://www\.codenameone\.com)?/developer-guide/#([A-Za-z0-9_.:-]+)")
+_guide_routes_cache: dict[str, str] | None = None
+
+
+def load_guide_routes(strict: bool = False) -> dict[str, str]:
+    """The site's anchor -> chapter map, written by the guide build.
+
+    /developer-guide/#id works on codenameone.com only through a script that
+    reads this map; a reader without it, a crawler, or an editor checking the
+    link lands on the index page. Fetched from the live site because the file
+    is generated, never committed. An empty map leaves every link as written."""
+    global _guide_routes_cache
+    if _guide_routes_cache is None:
+        try:
+            req = urllib.request.Request(GUIDE_ANCHORS_URL, headers={"User-Agent": "CodenameOneBlogSyndicator/1.0"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            _guide_routes_cache = {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+        except (OSError, ValueError, TypeError, http.client.HTTPException) as error:
+            # A truncated body raises IncompleteRead, an HTTPException.
+            if strict:
+                # Foojay's retry must rebuild the bytes already on its branch,
+                # so a submission never goes out with links a later attempt
+                # would resolve differently.
+                raise RuntimeError(f"Developer guide anchor map unavailable: {error}") from error
+            _guide_routes_cache = {}
+    return _guide_routes_cache
+
+
+def resolve_guide_anchors(body: str, routes: dict[str, str]) -> str:
+    def repl(m: "re.Match[str]") -> str:
+        target = routes.get(m.group(2))
+        if not target or not target.startswith("/developer-guide/"):
+            return m.group(0)
+        return f"{m.group(1)}{SITE_BASE_URL}{target}"
+    return _GUIDE_ANCHOR_LINK_RE.sub(repl, body)
+
+
+_NEXT_DAY_TEASER_RE = re.compile(
+    r"[ \t]*\b(?:Tomorrow|Next\s+(?:week|Friday)):\s*\[[^\]]+\]\([^)]+\)\.?[ \t]*$")
+
+
+def drop_next_day_teaser(body: str) -> str:
+    """Drop a closing "Tomorrow: [next post](...)" sentence.
+
+    It points at the day after the post went out on codenameone.com, which
+    a syndicated copy read a week later has long passed. Only the sentence
+    goes, never the paragraph it ends."""
+    lines = body.rstrip("\n").split("\n")
+    lines[-1] = _NEXT_DAY_TEASER_RE.sub("", lines[-1]).rstrip()
+    return "\n".join(lines)
+
+
+def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: dt.date | None = None,
+                           guide_routes: dict[str, str] | None = None, with_dateline: bool = True,
+                           strict_guide_routes: bool = False) -> str:
     body = post.body.strip("\n")
     body = _HUGO_FOOTER_RE.sub("", body)
     body = render_mermaid_as_images(body)
     body = strip_fence_attributes(body)
     body = render_post_links(body, posts or [], today or dt.date.today())
+    body = retitle_weekly_preview(body)
+    body = retitle_weekly_more(body)
     body = _HUGO_SHORTCODE_RE.sub("", body).rstrip()
     body = prefer_png_over_svg(body)
+    if guide_routes is None and _GUIDE_ANCHOR_LINK_RE.search(body):
+        # Only a post that links into the guide pays for the live lookup.
+        guide_routes = load_guide_routes(strict=strict_guide_routes)
+    body = resolve_guide_anchors(body, guide_routes or {})
     body = absolutize_links(body)
+    body = drop_next_day_teaser(body)
     body = insert_blurb(body, CN1_BLURB)
+    if with_dateline:
+        body = dateline(post, body)
     return body
 
 

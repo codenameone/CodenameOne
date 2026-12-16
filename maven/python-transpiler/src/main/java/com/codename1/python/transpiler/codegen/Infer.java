@@ -30,6 +30,7 @@ import com.codename1.python.transpiler.ast.Scope;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -199,7 +200,7 @@ final class Infer {
                 methodsIndexed = fns.size();
             }
             List<Fn> l = methodsByName.get(name);
-            return l == null ? java.util.Collections.<Fn>emptyList() : l;
+            return l == null ? Collections.<Fn>emptyList() : l;
         }        /// `super().m(...)` calls resolved to the one method they run
         /// ([#superTarget]), for the emitter to call directly.
         final Map<Call, Fn> superCalls = new IdentityHashMap<Call, Fn>();
@@ -211,15 +212,18 @@ final class Infer {
         /// (a `__getattr__` that returns): see [Infer#closedName]. Null
         /// until first asked; the set of functions is fixed by then.
         Set<String> defNames;
+        /// Whether a number with a float is a float, whatever the number
+        /// ([#floatWith]); null until computed.
+        Boolean numericClosed;
         /// The `__getattr__`/`__getattribute__` methods that answer a name
         /// with something other than the same name read off another object.
         List<Fn> answering;
         /// The calls typed through a method slot (see [Infer#closedName]):
         /// their value is what the program's methods of the name return.
-        final Set<Call> slotCalls = java.util.Collections.newSetFromMap(new IdentityHashMap<Call, Boolean>());
+        final Set<Call> slotCalls = Collections.newSetFromMap(new IdentityHashMap<Call, Boolean>());
         /// Classes the program constructs, or calls a method on through the
         /// class itself (a classmethod's `cls(...)`): see [#classLive].
-        final Set<Layouts.Cls> constructed = java.util.Collections.newSetFromMap(
+        final Set<Layouts.Cls> constructed = Collections.newSetFromMap(
                 new IdentityHashMap<Layouts.Cls, Boolean>());
         /// The module each compiled class and each typed function is in.
         final Map<Layouts.Cls, Infer> home = new IdentityHashMap<Layouts.Cls, Infer>();
@@ -259,6 +263,10 @@ final class Infer {
         final Map<Call, Ty> siteRet = new HashMap<Call, Ty>();
         /// Calls of a known function that go through its door (`callFn`).
         final Set<Call> doors = new HashSet<Call>();
+        /// Calls of a value that is one of these functions, each taking the
+        /// arguments typed, positionally and with no door: typed code
+        /// enters the one the value holds directly (see `callThrough`).
+        final Map<Call, List<Fn>> through = new HashMap<Call, List<Fn>>();
         final Map<FunctionDef, Fn> generic = new IdentityHashMap<FunctionDef, Fn>();
         /// The compiled functions something in the program reaches: by a
         /// direct call, as a value, or by a name the rest of the program
@@ -269,7 +277,7 @@ final class Infer {
         /// each loose class's methods of the name escape, including a class
         /// loosened later [#loosen].
         final Set<String> anyClassNames = new HashSet<String>();
-        final Set<FunctionDef> reached = java.util.Collections.newSetFromMap(new IdentityHashMap<FunctionDef, Boolean>());
+        final Set<FunctionDef> reached = Collections.newSetFromMap(new IdentityHashMap<FunctionDef, Boolean>());
         /// Every name the Java side of the program may look up in a
         /// module or on an instance: the identifiers among the strings of
         /// the runtime's classes. Null when the runtime was not at hand
@@ -286,13 +294,18 @@ final class Infer {
         /// The classes an instance of which is held somewhere as a value
         /// of no known class, with the classes related to them (see
         /// [Infer#loosen]); and the ones the first set was built from.
-        final Set<Layouts.Cls> loose = java.util.Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
-        final Set<Layouts.Cls> looseRoots = java.util.Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
+        final Set<Layouts.Cls> loose = Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
+        final Set<Layouts.Cls> looseRoots = Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
         /// Classes whose hierarchy [Infer#loosen] made loose.
-        final Set<Layouts.Cls> loosened = java.util.Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
+        final Set<Layouts.Cls> loosened = Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
         /// The modules held somewhere as a value, and whether reached code
         /// can get at any module (`sys.modules`).
-        final Set<Infer> looseModules = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+        final Set<Infer> looseModules = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+        /// Modules bound by an `import` in a function or class body to a
+        /// local the pass cannot resolve ([#localModule]): the code reads
+        /// that module object by fixed names the pass does not attribute to
+        /// it, so all it holds goes where the pass does not follow.
+        final Set<Infer> opaqueModules = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
         boolean allModulesLoose;
         /// Whether reached code reads an attribute by a computed name from
         /// an object of no known class: a method of a loose class, or a
@@ -310,7 +323,7 @@ final class Infer {
         boolean computedOnAny;
         /// The scopes of methods of classes without a compiled layout:
         /// their first parameter is never a compiled instance.
-        final Set<Scope> plainSelf = java.util.Collections.newSetFromMap(new IdentityHashMap<Scope, Boolean>());
+        final Set<Scope> plainSelf = Collections.newSetFromMap(new IdentityHashMap<Scope, Boolean>());
         /// The guarded fields, per class: a store the pass cannot type reaches
         /// them -- a value nothing knows, a receiver of no known class, a
         /// computed name, the generic body of a function -- or a store of a
@@ -319,16 +332,25 @@ final class Infer {
         /// in a typed slot beside an object that replaces it when a value
         /// arrives that does not fit (TypedEmit). Reads of it are guessed.
         final Map<Layouts.Cls, Set<String>> unknownStores = new IdentityHashMap<Layouts.Cls, Set<String>>();
+        /// Stores this round made of a value with no evidence yet
+        /// (Ty#UNSEEN) through a receiver of known class. Such a value is
+        /// usually one a later round types (a constructor whose class was
+        /// not reached yet); guarding the field for it at once would be for
+        /// good, since a guard is never taken back, and the guarded read
+        /// would then feed the very cycle that kept it unseen. So these wait
+        /// for the fixpoint: what is still unseen there guards its field,
+        /// and the pass runs on.
+        final Map<Layouts.Cls, Set<String>> unseenStores = new IdentityHashMap<Layouts.Cls, Set<String>>();
         /// The expressions whose value is a guess: the typed value the pass
         /// gives them holds only while every guessed value they are made of
         /// fits its guess. Typed code keeps such a value as its typed form
         /// beside the object that replaces it, and computes it twice, the
         /// typed way and the generic way, picking by the guesses it read.
-        final Set<Expr> guessedExprs = java.util.Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
+        final Set<Expr> guessedExprs = Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
         /// Locals that may be bound to a guessed value, per function.
         final Map<Fn, Set<String>> guessedLocals = new IdentityHashMap<Fn, Set<String>>();
         /// Functions that may return a guessed value.
-        final Set<Fn> guessedReturns = java.util.Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
+        final Set<Fn> guessedReturns = Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
         /// The parameters a call passed a value of no evidence (Ty#UNSEEN):
         /// one the source says takes several kinds ([#declared]) is then
         /// held as an object, since what that call passes is not known.
@@ -336,7 +358,7 @@ final class Infer {
 
         /// The functions a guarded call passed a value of no known type:
         /// called, though no parameter has a type from it.
-        final Set<Fn> objectArgs = java.util.Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
+        final Set<Fn> objectArgs = Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
         /// Module globals that may be bound to a guessed value, per module.
         final Map<Infer, Set<String>> guessedGlobals = new IdentityHashMap<Infer, Set<String>>();
         /// List, tuple and dict sites whose elements may be guessed values:
@@ -357,7 +379,7 @@ final class Infer {
         /// rest of the sources never run (see [#markLive]). With
         /// `allLive` set (a library build, or no main module) every
         /// module counts.
-        final Set<Infer> live = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+        final Set<Infer> live = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
         boolean allLive = true;
         /// Set when every module of the program is in it ([WholeProgram]):
         /// a store from another module is then walked here like any other
@@ -497,6 +519,11 @@ final class Infer {
         /// Set once the fixpoint holds: the emitters then only read the
         /// result (see [Infer#escape]).
         boolean done;
+        /// Set at the first fixpoint: until then a guessed read of nothing
+        /// yet (a guarded field nothing typed has stored into, a guessed
+        /// result) reads as nothing yet (see [#guessRead]), so a typed store
+        /// a later round reaches still counts.
+        boolean guardsSettled;
         int rounds;
 
         /// Adds a module; every module is added before [#run].
@@ -530,7 +557,7 @@ final class Infer {
                         // into c or a class of that chain
                         // (Layouts#mergeExtras) with its own chain -- typed
                         // code of a merged class runs over c's instances.
-                        Set<Layouts.Cls> above = java.util.Collections.newSetFromMap(
+                        Set<Layouts.Cls> above = Collections.newSetFromMap(
                                 new IdentityHashMap<Layouts.Cls, Boolean>());
                         List<Layouts.Cls> todo = new ArrayList<Layouts.Cls>();
                         for (Layouts.Cls d = c; d != null; d = d.parent) {
@@ -558,7 +585,7 @@ final class Infer {
                 }
             }
             List<Layouts.Cls> l = below.get(k);
-            return l == null ? java.util.Collections.<Layouts.Cls>emptyList() : l;
+            return l == null ? Collections.<Layouts.Cls>emptyList() : l;
         }
 
         /// Plans again every module with a class whose base is a compiled
@@ -571,7 +598,7 @@ final class Infer {
             Map<Layouts, Infer> byLayouts = new IdentityHashMap<Layouts, Infer>();
             List<Infer> pending = new ArrayList<Infer>();
             Map<Infer, Set<String>> excluded = new IdentityHashMap<Infer, Set<String>>();
-            Set<Infer> mixing = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+            Set<Infer> mixing = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
             Set<ClassDef> mixins = foreignMixins(excluded, mixing);
             for (Infer in : modules.values()) {
                 byLayouts.put(in.layouts, in);
@@ -579,7 +606,7 @@ final class Infer {
                     pending.add(in);
                 }
             }
-            Set<Infer> waiting = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+            Set<Infer> waiting = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
             waiting.addAll(pending);
             boolean progress = true;
             while (!pending.isEmpty()) {
@@ -596,7 +623,7 @@ final class Infer {
                         Layouts.Cls k = in.foreignClass(b);
                         Infer h = k == null ? null : byLayouts.get(k.home);
                         return h == null || waiting.contains(h) ? null : k;
-                    }, mine == null ? java.util.Collections.<String>emptySet() : mine, b -> {
+                    }, mine == null ? Collections.<String>emptySet() : mine, b -> {
                         ClassDef m = in.foreignClassDef(b);
                         return m != null && mixins.contains(m) ? m : null;
                     });
@@ -627,7 +654,7 @@ final class Infer {
         /// layout: its subclasses extend it.
         private Set<ClassDef> foreignMixins(Map<Infer, Set<String>> excluded, Set<Infer> mixing) {
             Set<String> superNames = new HashSet<String>();
-            Set<ClassDef> first = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+            Set<ClassDef> first = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
             for (Infer in : modules.values()) {
                 Layouts.superAttrs(in.body, superNames);
                 for (Stmt s : in.body) {
@@ -643,7 +670,7 @@ final class Infer {
                     }
                 }
             }
-            Set<ClassDef> r = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+            Set<ClassDef> r = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
             for (Infer in : modules.values()) {
                 for (Stmt s : in.body) {
                     if (!(s instanceof ClassDef)) {
@@ -737,6 +764,7 @@ final class Infer {
             }
             for (rounds = 0; rounds < 2000; rounds++) {
                 changed = false;
+                unseenStores.clear();
                 for (Infer in : new ArrayList<Infer>(modules.values())) {
                     if (isLive(in)) {
                         in.walkBlock(in.body, null, in.moduleScope);
@@ -770,6 +798,25 @@ final class Infer {
                             in.uncalled();
                         }
                     }
+                }
+                if (!changed) {
+                    // What is still unseen at the fixpoint guards its field
+                    // (see [#unseenStores]).
+                    for (Map.Entry<Layouts.Cls, Set<String>> e : unseenStores.entrySet()) {
+                        Set<String> u = unknownStores.get(e.getKey());
+                        if (u == null) {
+                            u = new HashSet<String>();
+                            unknownStores.put(e.getKey(), u);
+                        }
+                        changed |= u.addAll(e.getValue());
+                    }
+                }
+                if (!changed && !guardsSettled) {
+                    // Every guessed read of nothing yet -- a guarded field, a
+                    // guessed result -- now reads as anything (see
+                    // [#guessRead]); one more fixpoint with that.
+                    guardsSettled = true;
+                    changed = true;
                 }
                 if (!changed) {
                     done = true;
@@ -828,9 +875,16 @@ final class Infer {
     /// than the function's own return type, typed code relabels the result.
     final Map<Call, Ty> siteRet;
     final Set<Call> doors;
+    /// The functions a call of a value enters, typed (Program#through).
+    List<Fn> through(Call c) {
+        return p.through.get(c);
+    }
     /// Globals bound once, by `import math`: calls of its functions on
     /// numbers are typed (see `MATH_FNS`) and run as `PyMath` directly.
     final Set<String> mathNames = new HashSet<String>();
+    /// Globals only `from math import f [as n]` binds, each to the name of
+    /// its [#MATH_FNS] function: called, they run as `math.f` does.
+    final Map<String, String> mathFrom = new HashMap<String, String>();
     /// The globals only `import struct` binds.
     final Set<String> structNames = new HashSet<String>();
     /// Global names bound by `import` to a module of [#NATIVE_RET], to the
@@ -894,7 +948,7 @@ final class Infer {
 
     private final Map<String, Integer> moduleBindings = new HashMap<String, Integer>();
 
-    private final WholeProgram.Module facts;
+    final WholeProgram.Module facts;
 
     /// The plan the module was entered with, before a base in another
     /// module replanned it: what a run again starts from ([Program#fresh]).
@@ -960,7 +1014,13 @@ final class Infer {
                 // `arg` and every `__init__` of the program lost its types.
                 continue;
             }
-            for (int i = f.cls != null ? 1 : 0; i < f.params.length; i++) {
+            if (f.cls != null && f.params.length > 0 && classOrStatic(f.def, f.cls) && !staticDef(f.def, f.cls)
+                    && (f.escapes || f.params[0].k == Ty.K.BOT) && f.params[0].k != Ty.K.OBJECT) {
+                // A classmethod's class, when a caller the pass does not see
+                // may hand it one (see where its Fn is made).
+                f.params[0] = joinInto(f.params[0], Ty.OBJECT);
+            }
+            for (int i = f.cls != null && !staticDef(f.def, f.cls) ? 1 : 0; i < f.params.length; i++) {
                 if (f.params[i].k == Ty.K.BOT) {
                     Ty pin = pin(f, i);
                     f.params[i] = joinInto(f.params[i], seed(f, i, pin));
@@ -1031,8 +1091,10 @@ final class Infer {
             return facts.reachable(n);
         }
         if ("__init__".equals(n)) {
-            // Constructed by whoever can name the class or get at it.
-            if (facts.classValues) {
+            // Constructed by whoever can name the class or get at it. A
+            // classmethod's `cls` is followed by the pass in a closed
+            // program (#classmethods), so there it is no unseen caller.
+            if (facts.classValues || facts.classmethods && !p.closed) {
                 for (Layouts.Cls k : layouts.all().values()) {
                     if (isSelfOrAncestor(f.cls, k) && facts.namedOutside(k.def.name)) {
                         return true;
@@ -1056,7 +1118,43 @@ final class Infer {
             return false;
         }
         // The runtime calls a special method itself, with anything.
-        return n.startsWith("__") || facts.calledByName(n);
+        if (n.startsWith("__")) {
+            return true;
+        }
+        if (!p.closed) {
+            return facts.calledByName(n);
+        }
+        // Closed, the pass follows a method read as a value; what it may
+        // miss is a literal or computed name, and a call by name on a
+        // receiver it does not resolve -- which binds to the method only
+        // with an argument count its parameters take (calls on the method's
+        // own `self` it follows, and are not counted). The runtime's calls
+        // by name bind the same way. Every mention counting entered
+        // Richards' staticmethod `append(packet, queue_head)` for every
+        // `.append(x)` on a list: its generic body, walked with untyped
+        // parameters, stored through `mouse.link` and boxed the `link` of
+        // every class, and with it every queue of the benchmark.
+        if (facts.calledByNameClosed(n)) {
+            return true;
+        }
+        // A call by name the pass walks is followed to every method of the
+        // name a live class has ([#duckCall] for a receiver of no one type,
+        // the resolved method otherwise), so it is no unseen caller: only
+        // code the pass does not walk counts here. Counted by spelling,
+        // `seen.get(k)` on CD's own tree and `v.remove(c)` on a som Vector
+        // entered `_RedBlackTree.get` and `remove`, whose generic bodies
+        // guarded every field of the tree and its vectors.
+        for (Integer a : facts.calledArities(n)) {
+            if (bindsArity(f, a.intValue()) && !p.closed) {
+                return true;
+            }
+        }
+        for (Integer a : RuntimeCalls.arities(n)) {
+            if (a.intValue() < 0 || bindsArity(f, a.intValue())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Walks the body of `f` as its generic version runs it: with
@@ -1113,7 +1211,7 @@ final class Infer {
     /// class or value for good: a call through it is a call of that
     /// function, as direct as one inside its own module.
     private void bindImports() {
-        Set<String> star = moduleScope.hasStarImport ? starBound() : java.util.Collections.<String>emptySet();
+        Set<String> star = moduleScope.hasStarImport ? starBound() : Collections.<String>emptySet();
         if (star == null) {
             // A star import of a module the build cannot see may bind any
             // name again.
@@ -1400,7 +1498,7 @@ final class Infer {
     private final Set<String> pendingPrefixes = new LinkedHashSet<String>();
     /// Whether reached code of this module imports by a computed name.
     private boolean importsByName;
-    private final Set<Object> stringsSeen = java.util.Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+    private final Set<Object> stringsSeen = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
 
     /// What a computed import in this module may name: every string that
     /// is a module's name (absolute, or relative with leading dots), and
@@ -1624,8 +1722,8 @@ final class Infer {
         return null;
     }
 
-    /// The module a local of function scope `sc` names: one bound once in
-    /// the body, by an `import` of a module the program has, and nowhere
+    /// The module a local of function scope `sc` names: one bound in the
+    /// body only by `import`s of one module the program has, and nowhere
     /// else (`import functools as _ft` inside typing_extensions'
     /// `deprecated.__call__`). Null otherwise.
     private Infer localModule(String n, Scope sc) {
@@ -1636,21 +1734,58 @@ final class Infer {
             Fn f = p.fnOf(sc);
             if (f != null) {
                 List<String> bound = new ArrayList<String>();
-                Map<String, Infer> imported = new HashMap<String, Infer>();
+                Map<String, List<Infer>> imports = new HashMap<String, List<Infer>>();
                 for (Stmt s : f.def.body) {
                     boundIn(s, bound);
-                    collectImports(s, imported);
+                    importBindings(s, imports);
                 }
-                for (Map.Entry<String, Infer> en : imported.entrySet()) {
+                for (Map.Entry<String, List<Infer>> en : imports.entrySet()) {
                     String k = en.getKey();
-                    if (bound.indexOf(k) == bound.lastIndexOf(k) && !sc.params.contains(k)
+                    List<Infer> ims = en.getValue();
+                    if (Collections.frequency(bound, k) == ims.size() && sameModule(ims) && !sc.params.contains(k)
                             && !sc.globals.contains(k) && !sc.nonlocals.contains(k) && !rebound(sc, k)) {
-                        m.put(k, en.getValue());
+                        m.put(k, ims.get(0));
                     }
                 }
             }
         }
         return m.get(n);
+    }
+
+    /// Every `import` under `o` (outside nested scopes), by the local name
+    /// it binds: the module it binds, or null for one the program lacks.
+    /// threading's `Thread._bootstrap` imports contextvars in its `try` and
+    /// again in its `finally`; both bind the same module, so the local
+    /// still names it, and `contextvars.Context()` there is a construction
+    /// the pass sees. Counted as two bindings, it was neither, and the
+    /// closed world found no Context ever made.
+    private void importBindings(Object o, Map<String, List<Infer>> out) {
+        if (o instanceof FunctionDef || o instanceof ClassDef || o instanceof Lambda || o instanceof Comp) {
+            return;
+        }
+        if (o instanceof Import) {
+            for (Alias a : ((Import) o).names) {
+                int dot = a.name.indexOf('.');
+                String n = a.asname != null ? a.asname : dot < 0 ? a.name : a.name.substring(0, dot);
+                List<Infer> l = out.get(n);
+                if (l == null) {
+                    l = new ArrayList<Infer>();
+                    out.put(n, l);
+                }
+                l.add(p.modules.get(a.asname != null || dot < 0 ? a.name : n));
+            }
+            return;
+        }
+        children(o, x -> importBindings(x, out));
+    }
+
+    private static boolean sameModule(List<Infer> ims) {
+        for (Infer im : ims) {
+            if (im == null || im != ims.get(0)) { //NOPMD CompareObjectsWithEquals - identity is meant
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Whether a scope nested in `sc` stores into its `n` (`nonlocal n`).
@@ -1661,26 +1796,6 @@ final class Infer {
             }
         }
         return false;
-    }
-
-    /// The modules the `import` statements under `o` bind, by local name,
-    /// outside nested scopes.
-    private void collectImports(Object o, Map<String, Infer> out) {
-        if (o instanceof FunctionDef || o instanceof ClassDef || o instanceof Lambda || o instanceof Comp) {
-            return;
-        }
-        if (o instanceof Import) {
-            for (Alias a : ((Import) o).names) {
-                int dot = a.name.indexOf('.');
-                String n = a.asname != null ? a.asname : dot < 0 ? a.name : a.name.substring(0, dot);
-                Infer im = p.modules.get(a.asname != null || dot < 0 ? a.name : n);
-                if (im != null) {
-                    out.put(n, im);
-                }
-            }
-            return;
-        }
-        children(o, x -> collectImports(x, out));
     }
 
     /// `t` as this module's code holds it. An instance of a class another
@@ -1865,14 +1980,29 @@ final class Infer {
                 // call site binds it directly, so what the decorator or the
                 // lookup does with it changes nothing.
                 if (st instanceof FunctionDef && !fns.containsKey(st) && doorOnly((FunctionDef) st)
-                        && !((FunctionDef) st).args.names().isEmpty()) {
+                        && (!((FunctionDef) st).args.names().isEmpty() || staticDef((FunctionDef) st, k))) {
                     FunctionDef f = (FunctionDef) st;
                     compCells.put(f.scope, compOnlyCells(f));
                     Fn fn = new Fn(f, k);
                     fn.analysisOnly = !k.compiled;
                     // `__new__` takes the class: what each construction
                     // passes it ([#callKnown]).
-                    fn.params[0] = "__new__".equals(f.name) ? Ty.BOT : plainDecorators(f) ? Ty.inst(k, false) : Ty.OBJECT;
+                    // A staticmethod has no receiver: its first parameter is
+                    // an argument like the rest. Taken for the receiver, it
+                    // was OBJECT before any call reached it.
+                    if (fn.params.length > 0) {
+                        // A classmethod takes the class: what each call
+                        // site hands it ([#staticCall]), as `__new__` does.
+                        // Seeded OBJECT, the first class joined into it
+                        // escaped, which loosened the class's whole
+                        // hierarchy (AWFY Richards' `_TaskState.with_running`
+                        // kept every method of its classes behind the
+                        // patched test). A classmethod no direct call
+                        // reaches, or one called through a value, is widened
+                        // to OBJECT once the pass settles ([#uncalled]).
+                        fn.params[0] = "__new__".equals(f.name) || classOrStatic(f, k) ? Ty.BOT
+                                : plainDecorators(f) ? Ty.inst(k, false) : Ty.OBJECT;
+                    }
                     starParams(fn);
                     fns.put(f, fn);
                     p.fns.put(f, fn);
@@ -1906,6 +2036,13 @@ final class Infer {
                 Layouts.Cls k = layouts.all().get(s);
                 if (k != null && stable(((ClassDef) s).name)) {
                     globalClasses.put(((ClassDef) s).name, k);
+                }
+            } else if (s instanceof ImportFrom && "math".equals(((ImportFrom) s).module) && ((ImportFrom) s).level == 0) {
+                for (Alias a : ((ImportFrom) s).names) {
+                    String n = a.asname != null ? a.asname : a.name;
+                    if (MATH_FNS.containsKey(a.name) && stable(n)) {
+                        mathFrom.put(n, a.name);
+                    }
                 }
             } else if (s instanceof Import) {
                 for (Alias a : ((Import) s).names) {
@@ -2016,12 +2153,26 @@ final class Infer {
     /// Whether `c` is a `math` function typed code runs, on the right number
     /// of plain positional arguments.
     boolean isMathCall(Call c, Scope sc) {
-        if (!(c.func instanceof Attribute) || !c.keywords.isEmpty() || anyStarred(c.args)) {
-            return false;
+        return mathFn(c, sc) != null;
+    }
+
+    /// The [#MATH_FNS] function `c` calls -- `math.sqrt(x)`, or `sqrt(x)`
+    /// after `from math import sqrt` -- on the right number of plain
+    /// positional arguments, or null.
+    String mathFn(Call c, Scope sc) {
+        if (!c.keywords.isEmpty() || anyStarred(c.args)) {
+            return null;
         }
-        Attribute a = (Attribute) c.func;
-        Integer n = MATH_FNS.get(a.attr);
-        return n != null && n.intValue() == c.args.size() && isMath(a.value, sc);
+        String f;
+        if (c.func instanceof Attribute && isMath(((Attribute) c.func).value, sc)) {
+            f = ((Attribute) c.func).attr;
+        } else if (c.func instanceof Name && sc.resolve(((Name) c.func).id) == Scope.Binding.GLOBAL) {
+            f = mathFrom.get(((Name) c.func).id);
+        } else {
+            return null;
+        }
+        Integer n = f == null ? null : MATH_FNS.get(f);
+        return n != null && n.intValue() == c.args.size() ? f : null;
     }
 
     /// The return type of expression function `f` called with `args`, or
@@ -2513,6 +2664,23 @@ final class Infer {
         return facts.globalStored(n) && p.dynStored.contains(n);
     }
 
+    /// The literal global `n` holds for the whole run -- a [#constantGlobal]
+    /// whose one binding here is `n = <constant>` -- or null. A read of it
+    /// is the literal: AWFY Richards tested `_TRACING` through the globals
+    /// array on every turn of its scheduler loop.
+    Constant constantValue(String n) {
+        if (!constantGlobal(n)) {
+            return null;
+        }
+        for (Stmt s : body) {
+            if (s instanceof Assign && ((Assign) s).targets.size() == 1 && isName(((Assign) s).targets.get(0), n)) {
+                Expr v = ((Assign) s).value;
+                return v instanceof Constant && ((Constant) v).kind != Constant.Kind.ELLIPSIS && ((Constant) v).kind != Constant.Kind.BYTES ? (Constant) v : null;
+            }
+        }
+        return null;
+    }
+
     boolean constantGlobal(String n) {
         return moduleScope.resolve(n) == Scope.Binding.GLOBAL && constantGlobal(n, 0);
     }
@@ -2982,7 +3150,9 @@ final class Infer {
         if (f.scope.assigned.contains(self) || f.args.vararg != null && f.args.vararg.name.equals(self)) {
             return r;
         }
-        definiteIn(f.body, new InitWalk(k, owner, self, seen), r);
+        InitWalk w = new InitWalk(k, owner, self, seen);
+        w.scope = f.scope;
+        definiteIn(f.body, w, r);
         return r;
     }
 
@@ -3033,6 +3203,8 @@ final class Infer {
         final Layouts.Cls owner;
         final String self;
         final Set<Layouts.Cls> seen;
+        /// The scope of the `__init__` walked: what `super` resolves to there.
+        Scope scope;
 
         InitWalk(Layouts.Cls k, Layouts.Cls owner, String self, Set<Layouts.Cls> seen) {
             this.k = k;
@@ -3138,6 +3310,26 @@ final class Infer {
                     return up.contains(EXTRA) ? InitEnd.STOP : InitEnd.ON;
                 }
             }
+            // `super().__init__(...)`: with one base per class on the whole
+            // chain, the next class after the owner is its compiled parent.
+            // DeltaBlue's _Plan(Vector) left every Vector field untyped.
+            if (c.func instanceof Attribute && "__init__".equals(((Attribute) c.func).attr)
+                    && ((Attribute) c.func).value instanceof Call && c.keywords.isEmpty()) {
+                Call sup = (Call) ((Attribute) c.func).value;
+                Layouts.Cls base = w.owner.parent;
+                boolean clean = base != null && sup.func instanceof Name && "super".equals(((Name) sup.func).id)
+                        && sup.args.isEmpty() && sup.keywords.isEmpty() && w.scope != null
+                        && w.scope.resolve("super") == Scope.Binding.BUILTIN
+                        && singleChain(w.owner);
+                for (int i = 0; i < c.args.size() && clean; i++) {
+                    clean = !(c.args.get(i) instanceof Starred) && observesNothing(c.args.get(i), w, r);
+                }
+                if (clean) {
+                    Set<String> up = initDefinite(base, w.seen);
+                    r.addAll(up);
+                    return up.contains(EXTRA) ? InitEnd.STOP : InitEnd.ON;
+                }
+            }
         }
         if (!(s instanceof Return) && observesNothing(s, w, r)) {
             return InitEnd.ON;
@@ -3224,6 +3416,55 @@ final class Infer {
     /// Whether method `f` of class `c` is decorated with nothing but the
     /// builtin `classmethod` or `staticmethod`: the name must still mean the
     /// builtin where the class body runs, since a module may rebind it.
+    /// The staticmethod a call of `attr` on `k` -- on an instance or on
+    /// the class itself -- runs, when [#classLevel] holds, or null.
+    private Fn staticFn(Layouts.Cls k, String attr) {
+        if (!closedFor(k, attr) || !classLevel(k, attr)) {
+            return null;
+        }
+        FunctionDef d = bodyDef(Layouts.resolver(k, attr), attr);
+        // A classmethod too: the call site hands it the class first.
+        if (d == null || d.isAsync || !classOrStatic(d, Layouts.resolver(k, attr))) {
+            return null;
+        }
+        Fn f = p.fns.get(d);
+        return f == null || f.analysisOnly ? null : f;
+    }
+
+    /// The staticmethod (never a classmethod) a call of `attr` on an
+    /// instance of `k` runs, as [#staticFn] finds it, or null.
+    Fn instanceStatic(Layouts.Cls k, String attr) {
+        Fn f = staticFn(k, attr);
+        return f != null && staticDef(f.def, f.cls) ? f : null;
+    }
+
+    /// A call of staticmethod `f`: its arguments reach its parameters as a
+    /// plain function's do, and the call goes through its door, whose
+    /// guard picks the version that runs. Escaped instead, the parameters
+    /// of every staticmethod were untyped: AWFY's Mandelbrot, all of it
+    /// in `self._mandelbrot(size)`, ran its float loop boxed.
+    private Ty staticCall(Call c, Fn f, List<Ty> args, boolean simple) {
+        callFn(f, args, 0, simple && c.keywords.isEmpty() && !hasStarred(c.args) && binds(f, args.size()), true);
+        doors.add(c);
+        return retOf(f, f.ret);
+    }
+
+    /// Whether a call of method `f` on an instance with `n` positional
+    /// arguments binds to its parameters (a staticmethod takes no receiver,
+    /// a classmethod the class).
+    private static boolean bindsArity(Fn f, int n) {
+        Arguments a = f.def.args;
+        int given = staticDef(f.def, f.cls) ? n : n + 1;
+        int np = a.positional.size();
+        return given <= np ? given >= np - a.defaults.size() : a.vararg != null;
+    }
+
+    /// Whether `f`, of class `c`, is a staticmethod: decorated with the
+    /// builtin `staticmethod` alone.
+    static boolean staticDef(FunctionDef f, Layouts.Cls c) {
+        return classOrStatic(f, c) && "staticmethod".equals(((Name) f.decorators.get(0)).id);
+    }
+
     private static boolean classOrStatic(FunctionDef f, Layouts.Cls c) {
         if (f.decorators.size() != 1 || !(f.decorators.get(0) instanceof Name)) {
             return false;
@@ -3512,18 +3753,23 @@ final class Infer {
                 }
             }
         }
-        if (p.anyRead) {
+        if (p.anyRead || !p.opaqueModules.isEmpty()) {
             // A computed read from a module held as a value finds its
-            // classes and what its globals hold, not only its functions.
+            // classes and what its globals hold, not only its functions;
+            // so does any read of a module bound where the pass cannot
+            // follow it.
             for (Map.Entry<Layouts.Cls, Infer> e : p.home.entrySet()) {
-                if (p.allModulesLoose || p.looseModules.contains(e.getValue())) {
+                if (opaque(e.getValue())) {
                     e.getValue().escapeClass(e.getKey());
                 }
             }
             for (Infer in : p.modules.values()) {
-                if (p.allModulesLoose || p.looseModules.contains(in)) {
+                if (opaque(in)) {
                     for (Ty g : in.globals.values()) {
                         in.escape(g);
+                    }
+                    for (Fn f : in.globalFns.values()) {
+                        in.escapeFn(f);
                     }
                 }
             }
@@ -3540,6 +3786,13 @@ final class Infer {
                 }
             }
         }
+    }
+
+    /// Whether what module `in` holds goes where the pass does not follow:
+    /// it is read by computed names while loose, or bound where the pass
+    /// cannot resolve it ([Program#opaqueModules]).
+    private boolean opaque(Infer in) {
+        return p.anyRead && (p.allModulesLoose || p.looseModules.contains(in)) || p.opaqueModules.contains(in);
     }
 
     /// Whether an instance of compiled class `k` can never hold an
@@ -3931,7 +4184,7 @@ final class Infer {
     /// The uses of a class taken off an object that make nothing with it
     /// -- its name, and a comparison -- and the comparisons of an attribute
     /// dict, which only read it.
-    private final Set<Node> classFacts = java.util.Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+    private final Set<Node> classFacts = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
 
     /// The builtins whose subscription makes a `types.GenericAlias`.
     private static final Set<String> GENERIC_BUILTINS = new HashSet<String>(java.util.Arrays.asList("list", "dict",
@@ -4042,7 +4295,7 @@ final class Infer {
     /// a class's dict guarded every field of every class).
     private Set<Node> readDicts() {
         if (readDicts == null) {
-            Set<Node> r = java.util.Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+            Set<Node> r = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
             if (body != null) {
                 for (Stmt st : body) {
                     findReadDicts(st, r);
@@ -4763,7 +5016,7 @@ final class Infer {
 
     /// Class statics whose value expression is being typed, against a
     /// value that names another class's static naming this one.
-    private final Set<Expr> typingStatic = java.util.Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
+    private final Set<Expr> typingStatic = Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
 
     /// The type of once-bound class attribute value `v` when the inference
     /// knows it from the module's scope: it names nothing of the class body
@@ -4940,6 +5193,7 @@ final class Infer {
             Ty ret = Ty.BOT;
             boolean bound = false;
             boolean door = false;
+            List<Fn> entered = new ArrayList<Fn>();
             for (int i = 0; i < callees.size(); i++) {
                 Fn f = callees.get(i);
                 int from = froms.get(i).intValue();
@@ -4958,6 +5212,7 @@ final class Infer {
                         escape(type(kw.value, fn, sc));
                     }
                     escapeFn(f);
+                    entered = null;
                 } else {
                     List<Ty> args = new ArrayList<Ty>();
                     for (Expr x : given) {
@@ -4968,6 +5223,9 @@ final class Infer {
                         // its guard picks the version that runs.
                         door = true;
                     }
+                    if (entered != null) {
+                        entered.add(f);
+                    }
                 }
                 ret = mix(ret, retOf(f, f.ret));
             }
@@ -4975,6 +5233,11 @@ final class Infer {
                 // Made generically: the bound method's guard picks the
                 // version that runs.
                 doors.add(c);
+                p.through.remove(c);
+            } else if (entered == null) {
+                p.through.remove(c);
+            } else if (c.keywords.isEmpty() && !doors.contains(c) && !entered.isEmpty()) {
+                p.through.put(c, entered);
             }
             return ret;
         }
@@ -5818,7 +6081,7 @@ final class Infer {
         if (c == null) {
             return null;
         }
-        Set<ClassDef> out = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+        Set<ClassDef> out = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
         return ancestors(c, this, out, 0) ? out : null;
     }
 
@@ -5894,7 +6157,7 @@ final class Infer {
     /// Whether `k`'s class derives from `c`, or may: true too when one of
     /// its ancestors is not a class definition this program resolves.
     private boolean derivesFrom(Layouts.Cls k, ClassDef c) {
-        Set<ClassDef> a = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+        Set<ClassDef> a = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
         Infer h = p.home.get(k);
         return h == null || !ancestors(k.def, h, a, 0) || a.contains(c);
     }
@@ -5986,8 +6249,8 @@ final class Infer {
         }
         if (o instanceof Assign || o instanceof AugAssign || o instanceof AnnAssign || o instanceof Node.Delete) {
             List<Expr> targets = o instanceof Assign ? ((Assign) o).targets
-                    : o instanceof AnnAssign ? java.util.Collections.singletonList(((AnnAssign) o).target)
-                    : o instanceof AugAssign ? java.util.Collections.singletonList(((AugAssign) o).target)
+                    : o instanceof AnnAssign ? Collections.singletonList(((AnnAssign) o).target)
+                    : o instanceof AugAssign ? Collections.singletonList(((AugAssign) o).target)
                     : ((Node.Delete) o).targets;
             for (Expr t : targets) {
                 classValue(t, n, hit, true);
@@ -6032,7 +6295,7 @@ final class Infer {
             Call c = (Call) o;
             classValue(c.args.get(0), n, hit, false);
             Expr t = c.args.get(1);
-            List<Expr> ks = t instanceof TupleExpr ? ((TupleExpr) t).elts : java.util.Collections.singletonList(t);
+            List<Expr> ks = t instanceof TupleExpr ? ((TupleExpr) t).elts : Collections.singletonList(t);
             for (Expr x : ks) {
                 if (!(x instanceof Name)) {
                     classValue(x, n, hit, false);
@@ -6075,7 +6338,7 @@ final class Infer {
     /// module outside the program cannot hold one of its classes.
     private boolean starBinds(ImportFrom f, String n) {
         return starFrom == null || starBinds(starFrom, f, n,
-                java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>()));
+                Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>()));
     }
 
     private boolean starBinds(Infer from, ImportFrom f, String n, Set<Infer> seen) {
@@ -6184,7 +6447,7 @@ final class Infer {
             return false;
         }
         ClassDef c = Layouts.classNamed(body, ((Name) k).id);
-        Set<ClassDef> all = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+        Set<ClassDef> all = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
         if (c == null || !ancestors(c, this, all, 0)) {
             return false;
         }
@@ -6214,8 +6477,8 @@ final class Infer {
             return;
         }
         List<Expr> targets = o instanceof Assign ? ((Assign) o).targets
-                : o instanceof AnnAssign ? java.util.Collections.singletonList(((AnnAssign) o).target)
-                : o instanceof AugAssign ? java.util.Collections.singletonList(((AugAssign) o).target)
+                : o instanceof AnnAssign ? Collections.singletonList(((AnnAssign) o).target)
+                : o instanceof AugAssign ? Collections.singletonList(((AugAssign) o).target)
                 : o instanceof Node.Delete ? ((Node.Delete) o).targets : null;
         if (targets != null) {
             for (Expr t : targets) {
@@ -6380,12 +6643,15 @@ final class Infer {
                 // makes this call again.
                 continue;
             }
+            // A staticmethod takes no receiver: the arguments are its
+            // parameters from the first.
+            int self = staticDef(f.def, f.cls) ? 0 : 1;
             List<Ty> args = args0;
             boolean bound = positional;
             if (!positional && kwCall != null && !kwCall.keywords.isEmpty()) {
                 // Keywords bind to this candidate's parameters by name,
                 // as a resolved call's do (see [#staticArgs]).
-                List<Expr> given = staticArgs(kwCall, f.def, 1);
+                List<Expr> given = staticArgs(kwCall, f.def, self);
                 if (given != null) {
                     args = new ArrayList<Ty>();
                     for (Expr e : given) {
@@ -6403,7 +6669,7 @@ final class Infer {
                 ret = mix(ret, retOf(f, f.ret));
             }
             if (positional && f.def.args.vararg == null
-                    && (args.size() + 1 > np || args.size() + 1 < np - f.def.args.defaults.size())) {
+                    && (args.size() + self > np || args.size() + self < np - f.def.args.defaults.size())) {
                 // These arguments cannot bind to this method: a call of it
                 // raises before its body runs, so it is not what the call
                 // reaches.
@@ -6421,7 +6687,7 @@ final class Infer {
                 List<Ty> kept = new ArrayList<Ty>(args.size());
                 for (int i = 0; i < args.size(); i++) {
                     Ty a = args.get(i);
-                    Ty prm = i + 1 < f.params.length ? f.params[i + 1] : null;
+                    Ty prm = i + self < f.params.length ? f.params[i + self] : null;
                     if (prm == null || prm.k == Ty.K.BOT || prm.unseen() || Ty.join(prm, a).equals(prm)) {
                         kept.add(a);
                     } else {
@@ -6433,7 +6699,7 @@ final class Infer {
                 }
                 args = kept;
             }
-            callFn(f, args, 1, bound && binds(f, args.size() + 1), true);
+            callFn(f, args, self, bound && binds(f, args.size() + self), true);
             ret = mix(ret, retOf(f, f.ret));
         }
         return ret;
@@ -6578,7 +6844,20 @@ final class Infer {
             r = mix(r, siteElem.get(s));
         }
         r = loc(r);
-        if (g) {
+        if (g && !shadow && !callableSet(r) && r.k == Ty.K.INST && anyLost(list.sites)) {
+            // A store the pass lost went into these lists: what it saw is a
+            // part of what they hold, not a guess of it. AWFY's som Vector
+            // holds every benchmark's elements; guessed as havlak's
+            // BasicBlock, the lambda CD hands its for_each was typed for
+            // one, its body read `aircraft.call_sign` off a BasicBlock as
+            // unreachable, the Motions it appends were never seen -- which
+            // kept the guess -- and every call missed into generic code.
+            escapeFuncs(r);
+            r = Ty.OBJECT;
+        } else if (g && !exactRead(r, list.sites)) {
+            // Nothing typed in it yet (only None so far): read as it is,
+            // since a guess of nothing is OBJECT, and an OBJECT copied into
+            // another list (a resize loop) loses that one for good.
             r = guessRead(r);
         }
         if (r.wide() && !p.done) {
@@ -6726,8 +7005,14 @@ final class Infer {
             }
             if (v.wide() && !callableSet(v)) {
                 // Not kept: a function it may be is entered from where the
-                // pass no longer follows it.
-                if (p.lostSites.add(Integer.valueOf(site))) {
+                // pass no longer follows it. A store only the generic view
+                // makes (its parameters untyped) is not lost: what typed
+                // code stores is still known, and a read of it is a guess
+                // with the generic way beside it ([#elem0]). Read as OBJECT,
+                // a container whose `append` a generic `acc.append(..)`
+                // elsewhere resolved to by name lost every element type
+                // (AWFY's som Vector, through CD's `_Motion`s).
+                if (!shadow && p.lostSites.add(Integer.valueOf(site))) {
                     p.changed = true;
                 }
                 escapeFuncs(v);
@@ -6896,7 +7181,7 @@ final class Infer {
     /// literals put into those lists, over every function.
     private Set<Expr> privateLiterals() {
         if (p.privateLits == null) {
-            Set<Expr> out = java.util.Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
+            Set<Expr> out = Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
             for (FunctionDef d : p.fns.keySet()) {
                 Set<String> names = new HashSet<String>();
                 for (Stmt s : d.body) {
@@ -7023,12 +7308,13 @@ final class Infer {
     }
 
     private void unify() {
-        // Methods of one name and arity are called through one virtual
-        // signature (TypedEmit), so they share their parameter types.
+        // Methods of one name and arity in one family (Layouts#family) are
+        // called through one virtual signature (TypedEmit), so they share
+        // their parameter types.
         Map<String, List<Fn>> groups = new LinkedHashMap<String, List<Fn>>();
         for (Fn f : fns.values()) {
             if (f.cls != null && !f.def.name.equals("__init__")) {
-                String key = f.def.name + "/" + f.params.length;
+                String key = f.def.name + "/" + f.params.length + "/" + Layouts.family(f.cls);
                 List<Fn> g = groups.get(key);
                 if (g == null) {
                     g = new ArrayList<Fn>();
@@ -7270,7 +7556,7 @@ final class Infer {
         if (k.k != Ty.K.CLS || k.opt || k.sites.length == 0) {
             return null;
         }
-        Set<Layouts.Cls> out = java.util.Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
+        Set<Layouts.Cls> out = Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
         for (Layouts.Cls o : classesOf(k)) {
             // Only what is left is read as a Java class: the classes the
             // test passes need no layout of their own.
@@ -7313,7 +7599,7 @@ final class Infer {
     /// typed every later key, bytes included.
     private Map.Entry<String, Ty> failedBuiltin(String x, Ty cur, Expr kinds, Scope sc) {
         Set<Ty.K> hit = java.util.EnumSet.noneOf(Ty.K.class);
-        for (Expr e : kinds instanceof TupleExpr ? ((TupleExpr) kinds).elts : java.util.Collections.singletonList(kinds)) {
+        for (Expr e : kinds instanceof TupleExpr ? ((TupleExpr) kinds).elts : Collections.singletonList(kinds)) {
             if (!(e instanceof Name) || sc.resolve(((Name) e).id) != Scope.Binding.GLOBAL
                     && sc.resolve(((Name) e).id) != Scope.Binding.BUILTIN
                     || moduleScope.assigned.contains(((Name) e).id)) {
@@ -7421,7 +7707,7 @@ final class Infer {
             // As for a plain operator: an operand nothing reaches yet leaves
             // the result to a later pass, where OBJECT now would stay for good.
             Ty r = v.k == Ty.K.BOT || cur.k == Ty.K.BOT && !(a.target instanceof Name) ? Ty.BOT
-                    : binop(a.op, cur, v, a.value);
+                    : floatWith(a.op, cur, v, binop(a.op, cur, v, a.value));
             if (cur.k == Ty.K.LIST && "+".equals(a.op)) {
                 storeElem(cur, elem(v));
                 r = cur;
@@ -7619,7 +7905,21 @@ final class Infer {
                 for (Alias a : ((Import) s).names) {
                     String n = a.asname != null ? a.asname : a.name;
                     int dot = n.indexOf('.');
-                    storeName(dot < 0 ? n : n.substring(0, dot), Ty.obj("module"), fn, sc);
+                    String local = dot < 0 ? n : n.substring(0, dot);
+                    storeName(local, Ty.obj("module"), fn, sc);
+                    if (sc != moduleScope && localModule(local, sc) == null) { //NOPMD CompareObjectsWithEquals - identity is meant
+                        // Read by names the pass does not attribute to the
+                        // module: all of it, and every package on the way.
+                        for (int d = a.name.indexOf('.'); ; d = a.name.indexOf('.', d + 1)) {
+                            Infer im = p.modules.get(d < 0 ? a.name : a.name.substring(0, d));
+                            if (im != null && p.opaqueModules.add(im)) {
+                                p.changed = true;
+                            }
+                            if (d < 0) {
+                                break;
+                            }
+                        }
+                    }
                 }
             } else {
                 ImportFrom f = (ImportFrom) s;
@@ -7703,6 +8003,11 @@ final class Infer {
         if (t.k == Ty.K.STR && !t.opt) {
             // A str yields one-character strs.
             return Ty.STR;
+        }
+        if (t.k == Ty.K.DICT && !t.opt && t.sites.length > 0 && dictOwner(it, sc) == null) {
+            // A dict yields its keys, as d.keys() does; iterating reads the
+            // dict and lets nothing out of it.
+            return dictKeyOf(t);
         }
         if (t.k == Ty.K.BOT) {
             // Nothing reaches the iterable yet; a later pass decides.
@@ -7895,12 +8200,12 @@ final class Infer {
     /// must be `fn`'s and the name a plain local there.
     static List<String> constStrings(Expr e, Fn fn, Scope sc) {
         if (e instanceof Constant && ((Constant) e).kind == Constant.Kind.STR) {
-            return java.util.Collections.singletonList(((Constant) e).text);
+            return Collections.singletonList(((Constant) e).text);
         }
         if (e instanceof Name && fn != null && sc == fn.def.scope && !fn.names.contains(((Name) e).id) //NOPMD CompareObjectsWithEquals - identity is meant
                 && sc.resolve(((Name) e).id) == Scope.Binding.CELL) {
             String one = cellString(fn.def, ((Name) e).id, e);
-            return one == null ? null : java.util.Collections.singletonList(one);
+            return one == null ? null : Collections.singletonList(one);
         }
         if (!(e instanceof Name) || fn == null || sc != fn.def.scope || fn.names.contains(((Name) e).id) //NOPMD CompareObjectsWithEquals - identity is meant
                 || sc.resolve(((Name) e).id) != Scope.Binding.LOCAL) {
@@ -8054,7 +8359,7 @@ final class Infer {
     private static String setterValue(FunctionDef g, String n) {
         if (!g.decorators.isEmpty() || g.isAsync || !g.args.names().isEmpty() || g.body.size() < 2
                 || !(g.body.get(0) instanceof Node.Global) || !((Node.Global) g.body.get(0)).nonlocal
-                || !((Node.Global) g.body.get(0)).names.equals(java.util.Collections.singletonList(n))) {
+                || !((Node.Global) g.body.get(0)).names.equals(Collections.singletonList(n))) {
             return null;
         }
         String v = null;
@@ -8172,7 +8477,7 @@ final class Infer {
                 if (isName(t, n)) {
                     binds[0]++;
                     r.set(0, a.value instanceof Constant && ((Constant) a.value).kind == Constant.Kind.STR
-                            ? java.util.Collections.singletonList(((Constant) a.value).text) : null);
+                            ? Collections.singletonList(((Constant) a.value).text) : null);
                 } else if (!(t instanceof Name || t instanceof Attribute || t instanceof Subscript)) {
                     // A tuple or starred target binds it too when it names it
                     // (pdfminer's `(_, obj) = parser.nextobject()` does not).
@@ -8442,6 +8747,17 @@ final class Infer {
         // The generic view (shadow) runs the same body with untyped
         // parameters: a value it still knows is one the field really gets.
         boolean slow = recv.k != Ty.K.INST || computing || v.wide();
+        if (slow && !guessSeen && v.unseen() && recv.k == Ty.K.INST && !computing) {
+            Set<String> w = p.unseenStores.get(o);
+            if (w == null) {
+                w = new HashSet<String>();
+                p.unseenStores.put(o, w);
+            }
+            if (m.get(attr) == null) {
+                m.put(attr, null);
+            }
+            return;
+        }
         if (slow || guessSeen) {
             Set<String> u = p.unknownStores.get(o);
             if (u == null) {
@@ -8549,7 +8865,11 @@ final class Infer {
 
     Ty fieldType(Layouts.Cls owner, String attr) {
         Ty t = fields.get(owner).get(attr);
-        if (t == null && !p.done && !guarded(owner, attr)) {
+        if ((t == null || t.k == Ty.K.BOT) && !p.done) {
+            // Guarded or not: no typed store yet is nothing yet. Read as
+            // unseen in an early round, the generic view's store (which
+            // guards it) marked every container the value went into lost
+            // for good (CD's voxel map Entry `value` into `result`).
             // Not stored yet, by any store: nothing so far. A OBJECT given in
             // an early round, before the constructor is walked, would stick.
             return Ty.BOT;
@@ -8606,13 +8926,49 @@ final class Infer {
     /// the one `k` resolves, and every override in a subclass of `k`. Null
     /// when the name may resolve to anything else (a field, a class
     /// attribute that is not a compiled method).
+    /// Every compiled method named `m` of any class of the program: what
+    /// a module's dispatch helper may run for an instance of one of them.
+    List<FunctionDef> everyTypable(String m) {
+        List<FunctionDef> r = new ArrayList<FunctionDef>();
+        for (Layouts.Cls c : p.home.keySet()) {
+            FunctionDef f = c.typable.get(m);
+            if (f != null && !r.contains(f)) {
+                r.add(f);
+            }
+        }
+        return r;
+    }
+
+    /// The join of every value stored into cell `n` of function scope `s`.
+    Ty cellStores(Scope s, String n) {
+        Map<String, Ty> m = p.cells.get(s);
+        return m == null ? null : m.get(n);
+    }
+
     List<FunctionDef> candidates(Layouts.Cls k, String m) {
+        return candidates(k, m, false);
+    }
+
+    /// [#candidates], but past `@abstractmethod` defs no instance runs
+    /// ([#stubsUnreached]) when `pastStubs`. Only typed emission asks for
+    /// that (TypedEmit, a typed virtual call): the pass itself keeps such a
+    /// call's arguments escaping as before, so what it infers elsewhere is
+    /// unchanged.
+    List<FunctionDef> candidates(Layouts.Cls k, String m, boolean pastStubs) {
         Layouts home = p.home.get(k).layouts;
         if (home.fieldOwners.containsKey(m)) {
             return null;
         }
         List<FunctionDef> r = new ArrayList<FunctionDef>();
         Layouts.Cls res = Layouts.resolver(k, m);
+        boolean stubs = false;
+        if (pastStubs && res != null && res.typable.get(m) == null && res.home == home && Layouts.abstractOnly(res.def, m)) { //NOPMD CompareObjectsWithEquals - identity is meant
+            if (!stubsUnreached(k, m)) {
+                return null;
+            }
+            stubs = true;
+            res = null;
+        }
         if (res != null) {
             FunctionDef f = res.typable.get(m);
             if (f == null) {
@@ -8638,7 +8994,7 @@ final class Infer {
                         return null;
                     }
                 }
-                return java.util.Collections.singletonList(f);
+                return Collections.singletonList(f);
             }
             r.add(f);
         }
@@ -8650,6 +9006,11 @@ final class Infer {
                     return null;
                 }
                 FunctionDef f = c.typable.get(m);
+                if (f == null && pastStubs && Layouts.abstractOnly(c.def, m) && (stubs || stubsUnreached(k, m))) {
+                    // An `@abstractmethod` override: no instance runs it.
+                    stubs = true;
+                    continue;
+                }
                 if (f == null) {
                     return null;
                 }
@@ -8659,6 +9020,26 @@ final class Infer {
             }
         }
         return r.isEmpty() ? null : r;
+    }
+
+    /// Whether no instance a call `recv.m(..)` on a `k` can see resolves
+    /// `m` to an `@abstractmethod` def: every class of `k`'s family below
+    /// it that does is never constructed, never let go and never held as a
+    /// class value ([#exactLive]). Such a def is then no candidate of the
+    /// call, and its `pass` body's None joins none of the call's results:
+    /// the overrides are what every instance runs (DeltaBlue's
+    /// `c.execute()` on an `_AbstractConstraint`). The pass widens as it
+    /// learns of constructions, so an answer of true is asked again on
+    /// the next round and only ever turns false.
+    private boolean stubsUnreached(Layouts.Cls k, String m) {
+        for (Layouts.Cls x : selfAndBelow(k)) {
+            Layouts.Cls rx = Layouts.resolver(x, m);
+            if (rx != null && rx.typable.get(m) == null && Layouts.abstractOnly(rx.def, m)
+                    && (exactLive(x) || p.clsId.containsKey(x))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// What `except K as e` binds `e` to: an instance of `K` when `K` is
@@ -8717,6 +9098,17 @@ final class Infer {
         Layouts.Cls k = mod.globalClasses.get(a.attr);
         if (k != null) {
             mod.escapeClass(k);
+        }
+        for (Layouts.Cls c : mod.layouts.all().values()) {
+            // A top-level class of the name the global may still hold when
+            // it is not stable: dateutil's `res.tzoffset = ...` stores
+            // through a parameter, which might be the module, so
+            // `tz.tzoffset` is not stable -- and `tz.tzoffset(None, 60)`
+            // made no instance the pass knew of, so tzoffset's methods
+            // were left out of the build.
+            if (k == null && c.def.name.equals(a.attr) && c.def.scope.parent == mod.moduleScope) { //NOPMD CompareObjectsWithEquals - identity is meant
+                mod.escapeClass(c);
+            }
         }
         Fn f = mod.globalFns.get(a.attr);
         if (f != null) {
@@ -8798,6 +9190,42 @@ final class Infer {
     }
 
     private Map<FunctionDef, Fn> emitFns;
+
+    /// Whether the pass walked `f`'s body: every parameter got a type from
+    /// some call and every local it binds has one. A closure nothing calls
+    /// was never walked, and has no types to lower it with.
+    private static boolean walked(Fn f) {
+        for (Ty t : f.params) {
+            if (t == null || t.k == Ty.K.BOT) {
+                return false;
+            }
+        }
+        for (String n : f.def.scope.assigned) {
+            if (f.def.scope.resolve(n) == Scope.Binding.LOCAL && !f.locals.containsKey(n)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The nested functions given a typed body of their own: a `def`
+    /// inside another function that no call the pass loses can reach, so
+    /// every argument it is called with is in its parameter types (or the
+    /// entry guard sends the call to the generic body). Its captured
+    /// variables are read from the enclosing function's cells.
+    List<Fn> typedNested() {
+        List<Fn> r = new ArrayList<Fn>();
+        for (Fn f : fns.values()) {
+            FunctionDef d = f.def;
+            if (nested(f) && !f.escapes && d.scope.kind == Scope.Kind.FUNCTION && !d.scope.hasYield && !d.isAsync
+                    && d.decorators.isEmpty() && d.args.vararg == null && d.args.kwarg == null
+                    && d.args.kwonly.isEmpty() && d.args.names().size() <= Layouts.MAX_TYPED_PARAMS
+                    && !removed(d) && walked(f)) {
+                r.add(f);
+            }
+        }
+        return r;
+    }
 
     private boolean closedFor(Layouts.Cls k, String attr) {
         return !open.contains(k) || !rejected(k, attr);
@@ -8927,24 +9355,44 @@ final class Infer {
         boolean saved = guessSeen;
         guessSeen = false;
         Ty t = loc(type0(e, fn, sc));
-        boolean g = guessSeen && !construction(e, t, sc);
+        boolean read = guessSeen;
+        Ty generic = null;
+        if (read) {
+            // The generic way of computing it, which runs when a guess
+            // fails: as the generic code does, over values of no known type.
+            // A construction too: its result is the class whatever the
+            // guess was, but the code still constructs it generically when
+            // the guess misses, and the constructor's generic body stores
+            // what it is given (AWFY CD: `_InsertResult(False, None,
+            // old_value)` with `old_value` a guessed str, while the value
+            // was a `_Vector3D`, reached a str-only slot and raised).
+            shadow = true;
+            try {
+                generic = loc(type0(e, fn, sc));
+            } finally {
+                shadow = false;
+            }
+        }
+        // A float the generic way computes too is a float whichever way
+        // ran ([#floatWith]): it is still computed typed while the guess
+        // holds, but what it lands in is typed, not guessed (AWFY CD:
+        // `_voxel_hash` of a guessed position built `_Vector2D(x, y)` from
+        // guessed floats, and the generic constructor guarded both fields).
+        boolean g = read && !construction(e, t, sc);
+        // So is a list repeated by a guessed count (`[None] * SIZE`).
+        boolean sure = g && e instanceof BinOp && (t.k == Ty.K.FLOAT || t.k == Ty.K.LIST
+                && "*".equals(((BinOp) e).op)) && !t.opt && generic != null && generic.equals(t) && numericClosed();
         // An unseen value is no evidence of a slot's type (Ty#UNSEEN), but
         // it is a value the slot really gets: whatever it lands in holds
         // what the other sources say as a guess, guarded, the generic way
         // of computing it taking over when the guess misses.
-        guessSeen = saved || g || t.unseen() && !shadow;
+        guessSeen = saved || g && !sure || t.unseen() && !shadow;
         if (g) {
             p.guessedExprs.add(e);
-            if ((t.k == Ty.K.LIST || t.k == Ty.K.TUPLE || t.k == Ty.K.DICT) && t.sites.length > 0) {
+            // A sure list (`[True] * (2 * n)` of a guessed n) is the list
+            // whichever way ran: its elements are what was stored, no guess.
+            if (!sure && (t.k == Ty.K.LIST || t.k == Ty.K.TUPLE || t.k == Ty.K.DICT) && t.sites.length > 0) {
                 guessSites(t.sites);
-            }
-            // The generic way of computing it, which runs when a guess
-            // fails: as the generic code does, over values of no known type.
-            shadow = true;
-            try {
-                type0(e, fn, sc);
-            } finally {
-                shadow = false;
             }
         }
         return t;
@@ -8977,12 +9425,30 @@ final class Infer {
     /// A guessed value read: the value itself (`t`) in typed code, which
     /// keeps the typed form; nothing known in the generic code.
     private Ty guessRead(Ty t) {
+        if (t != null && t.k == Ty.K.BOT && !p.done && !p.guardsSettled) {
+            // Nothing stored yet ([#fieldType]), on a field the last fixpoint
+            // guarded: the rounds after it may still reach a typed store (a
+            // constructor another module calls from a function only entered
+            // now), so a later round decides. Read as OBJECT it would stick,
+            // since no round narrows a type: Gen.step() returning an int
+            // field of another module's class came out an object, and every
+            // field computed from it too. At the next fixpoint it is OBJECT.
+            return Ty.BOT;
+        }
         // Only a type typed code holds in a slot of its own is a guess:
         // with nothing typed known, or a value of another kind, any value
         // may be there.
         if (callableSet(t)) {
             // Never in a typed slot of its own (see [#loc]): what it may be
             // is what a call through it is followed to.
+            return t;
+        }
+        if (!shadow && t != null && t.unseen()) {
+            // A local only ever given unseen values (AWFY CD's `x = G *
+            // x_div` over an untyped `x_div`) is still no evidence: read as
+            // OBJECT it widened every parameter it reached, and the fields
+            // those stored, which made `x_div` untyped in turn.
+            guessSeen = true;
             return t;
         }
         if (!shadow && guessedDict(t)) {
@@ -9270,6 +9736,7 @@ final class Infer {
                 return Ty.BOT;
             }
             Ty t = realPow(b, l, r) ? Ty.FLOAT : binop(b.op, l, r, b.right);
+            t = floatWith(b.op, l, r, t);
             if (t.wide()) {
                 escape(l);
                 escape(r);
@@ -9599,7 +10066,7 @@ final class Infer {
             Fn g = sc.resolve(n) == Scope.Binding.GLOBAL ? globalFns.get(n) : null;
             // Only a generator's yields are what the loop gets: any other
             // function returns an iterable of its own.
-            return g == null || !yieldsItems(g.def) ? null : java.util.Collections.singletonList(g);
+            return g == null || !yieldsItems(g.def) ? null : Collections.singletonList(g);
         }
         if (it instanceof Call && ((Call) it).func instanceof Attribute) {
             recv = ((Attribute) ((Call) it).func).value;
@@ -9742,6 +10209,14 @@ final class Infer {
             return false;
         }
         String d = ((Name) f.def.decorators.get(0)).id;
+        if (p.closed && "staticmethod".equals(d) && sc.resolve(d) == Scope.Binding.BUILTIN) {
+            // Closed, every call of it is followed whatever else answers
+            // the name: on a known class through its door ([#staticCall]),
+            // on any object to each method of the name ([#duckCall], with
+            // no receiver), read as a value it escapes ([#escapeMethods]),
+            // and the runtime's calls by name enter it ([#entered]).
+            return true;
+        }
         return ("classmethod".equals(d) && sc.resolve(d) == Scope.Binding.BUILTIN || propertyBinding(d, sc))
                 && closedName(f.def.name);
     }
@@ -9849,7 +10324,7 @@ final class Infer {
     /// Generator expressions a typed list's `extend` runs to their end on
     /// the spot (see [#extendedGenerator]): lowered as list comprehensions,
     /// their elements are the list's, not escaped.
-    private final Set<Comp> extendGens = java.util.Collections.newSetFromMap(new IdentityHashMap<Comp, Boolean>());
+    private final Set<Comp> extendGens = Collections.newSetFromMap(new IdentityHashMap<Comp, Boolean>());
 
     /// Whether the emitter lowers `g` as a list comprehension.
     boolean extendsEagerly(Comp g) {
@@ -10150,8 +10625,58 @@ final class Infer {
         escape(r);
         if (r.wide()) {
             escapeMethods(attr);
+            Ty f = anyField(r, attr);
+            if (f != null) {
+                return f;
+            }
         }
         return Ty.UNSEEN;
+    }
+
+    /// Field `attr` read off a receiver of no known type in a closed
+    /// program, as a guess (checked where it is read, computed the generic
+    /// way when it misses): what every live class's field of the name
+    /// holds, when the name is nothing but a field -- no method, class
+    /// attribute or `__getattr__` answer of the program, and nothing the
+    /// runtime or a setattr by name may answer. Null otherwise. AWFY CD
+    /// reads `motion.pos_one` off the elements of som's Vector, which every
+    /// benchmark shares; read as unseen, each such read sent untyped
+    /// arguments through a door, whose generic body stored them and
+    /// guarded every field of the vectors and the tree.
+    private Ty anyField(Ty r, String attr) {
+        if (shadow || !r.wide() || !p.closed || facts == null || facts.javaAnswers(attr)) {
+            return null;
+        }
+        List<Layouts.Cls> owners = p.fieldOwners.get(attr);
+        if (owners == null || owners.isEmpty()) {
+            return null;
+        }
+        for (Layouts.Cls k : p.home.keySet()) {
+            if (Layouts.resolver(k, attr) != null || k.bodyNames.contains(attr)) {
+                return null;
+            }
+        }
+        Ty t = Ty.BOT;
+        for (Layouts.Cls o : owners) {
+            if (!classLive(o)) {
+                continue;
+            }
+            Infer h = p.home.get(o);
+            if (h == null || h.facts == null || h.facts.computedStoreReaches(o.def)) {
+                // A setattr by a computed name may put anything there.
+                return null;
+            }
+            Set<String> u = p.unknownStores.get(o);
+            if (u != null && u.contains(attr)) {
+                // A guarded field holds values its slot type does not say.
+                return null;
+            }
+            t = mix(t, fieldType(o, attr));
+        }
+        if (t.k == Ty.K.BOT || t.unseen() || t.wide() || !guessable(t)) {
+            return null;
+        }
+        return guessRead(t);
     }
 
     /// A float `**` whose answer is real: `binop` cannot see the operands,
@@ -10184,6 +10709,145 @@ final class Infer {
             }
         }
         return false;
+    }
+
+    /// Runtime modules whose values are builtin ones: no operator of theirs
+    /// answers a float with anything but a number or an error.
+    private static final Set<String> NUMBER_SAFE_MODULES = new HashSet<String>(java.util.Arrays.asList(
+            "math", "time", "sys", "random", "abc", "enum", "typing", "functools", "itertools",
+            "collections", "dataclasses", "string", "re", "os", "_cn1op", "_cn1fs", "_cn1collections",
+            "_cn1functools", "_cn1itertools", "_cn1bisect", "_cn1heapq", "_cn1copy", "_cn1re", "_cn1json",
+            "_cn1struct", "_cn1hash"));
+
+    private static final Set<String> NUMERIC_DUNDERS = new HashSet<String>(java.util.Arrays.asList(
+            "__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__",
+            "__floordiv__", "__rfloordiv__", "__mod__", "__rmod__", "__iadd__", "__isub__", "__imul__",
+            "__itruediv__", "__ifloordiv__", "__imod__"));
+
+    /// An arithmetic result the operand types alone do not settle, when one
+    /// operand is a float and the other is of no known type (the generic
+    /// code a failed guess falls back to computes such values): a float, in
+    /// a closed program with no complex numbers, arrays or Java objects and
+    /// no class defining an arithmetic operator. Every other value the
+    /// operand may be (str, list, None, an instance) raises with a float,
+    /// and a number with a float is a float. `%` only with the float on the
+    /// left: a str there formats.
+    private Ty floatWith(String op, Ty l, Ty r, Ty t) {
+        if (!t.wide() && !t.unseen()) {
+            return t;
+        }
+        // `[None] * n` with `n` unknown is a list like the one repeated, or
+        // a TypeError: only an `__rmul__` on `n`'s class could answer
+        // anything else, and a closed program defines none. (An
+        // `__index__` still gives the list.) Exact in the generic view
+        // too, where the store of such a list would otherwise guard the
+        // field and lose its element type: AWFY's som Vector sizes its
+        // storage that way.
+        if ("*".equals(op) && (l.k == Ty.K.LIST && !l.opt && unknownCount(r) || r.k == Ty.K.LIST && !r.opt
+                && unknownCount(l)) && numericClosed()) {
+            return l.k == Ty.K.LIST && !l.opt ? l : r;
+        }
+        if (shadow && p.done) {
+            return t;
+        }
+        boolean lf = l.k == Ty.K.FLOAT && !l.opt;
+        boolean rf = r.k == Ty.K.FLOAT && !r.opt;
+        boolean ok = "+".equals(op) || "-".equals(op) || "*".equals(op) || "/".equals(op) || "//".equals(op)
+                || "%".equals(op) && lf;
+        if (!ok || !(lf && unknownNumber(r) || rf && unknownNumber(l)) || !numericClosed()) {
+            return t;
+        }
+        return Ty.FLOAT;
+    }
+
+    private static boolean unknownCount(Ty t) {
+        return t.wide() || t.unseen() || t.k == Ty.K.INT || t.k == Ty.K.BOOL;
+    }
+
+    private static boolean unknownNumber(Ty t) {
+        return t.wide() || t.unseen() || t.k == Ty.K.FLOAT || t.k == Ty.K.INT || t.k == Ty.K.BOOL;
+    }
+
+    private boolean numericClosed() {
+        if (!p.closed || facts == null) {
+            return false;
+        }
+        if (p.numericClosed == null) {
+            boolean ok = true;
+            for (Infer m : p.modules.values()) {
+                for (String d : NUMERIC_DUNDERS) {
+                    if (m.facts == null || m.facts.javaAnswers(d)) {
+                        ok = false;
+                    }
+                }
+            }
+            for (Fn f : p.fns.values()) {
+                if (f.cls != null && NUMERIC_DUNDERS.contains(f.def.name)) {
+                    ok = false;
+                }
+            }
+            final boolean[] bad = {!ok};
+            for (Infer m : p.modules.values()) {
+                if (m.body != null && !bad[0]) {
+                    for (Stmt st : m.body) {
+                        numericScan(st, bad, p.modules);
+                    }
+                }
+            }
+            p.numericClosed = Boolean.valueOf(!bad[0]);
+        }
+        return p.numericClosed.booleanValue();
+    }
+
+    /// Sets `bad[0]` at anything that may make a complex number or an
+    /// array: a complex literal, `**`, or a mention of complex, cmath,
+    /// pow or numpy.
+    private static void numericScan(Object o, boolean[] bad, Map<String, Infer> modules) {
+        if (bad[0]) {
+            return;
+        }
+        String n = o instanceof Name ? ((Name) o).id : o instanceof Attribute ? ((Attribute) o).attr : null;
+        if (n != null && ("complex".equals(n) || "cmath".equals(n) || "pow".equals(n) || "__pow__".equals(n)
+                || "numpy".equals(n) || "__complex__".equals(n) || importer(n) || "importlib".equals(n)
+                || NUMERIC_DUNDERS.contains(n))) {
+            // An operator may be bound without a def (`__radd__ = f`,
+            // `setattr(A, "__radd__", f)`), and a module imported by a
+            // computed name may be anything.
+            bad[0] = true;
+        } else if (o instanceof Constant && ((Constant) o).kind == Constant.Kind.STR && ((Constant) o).text != null
+                && NUMERIC_DUNDERS.contains(((Constant) o).text)) {
+            bad[0] = true;
+        } else if (o instanceof Constant && ((Constant) o).text != null && (((Constant) o).text.endsWith("j") || ((Constant) o).text.endsWith("J"))
+                && ((Constant) o).kind != Constant.Kind.STR) {
+            bad[0] = true;
+        } else if (o instanceof BinOp && "**".equals(((BinOp) o).op) || o instanceof AugAssign
+                && "**".equals(((AugAssign) o).op)) {
+            bad[0] = true;
+        } else if (o instanceof Import || o instanceof ImportFrom) {
+            List<String> mods = new ArrayList<String>();
+            if (o instanceof ImportFrom) {
+                if (((ImportFrom) o).level == 0) {
+                    // A relative import is of the program's own package.
+                    mods.add(String.valueOf(((ImportFrom) o).module));
+                }
+            } else {
+                for (Alias a : ((Import) o).names) {
+                    mods.add(a.name);
+                }
+            }
+            for (String t : mods) {
+                int dot = t.indexOf('.');
+                String top = dot < 0 ? t : t.substring(0, dot);
+                // `_time` and the like are the runtime halves of the safe ones.
+                if (!modules.containsKey(t) && !NUMBER_SAFE_MODULES.contains(top)
+                        && !(top.startsWith("_") && NUMBER_SAFE_MODULES.contains(top.substring(1)))) {
+                    // A module the build does not compile (pandas, numpy)
+                    // may hand out objects that answer the operators.
+                    bad[0] = true;
+                }
+            }
+        }
+        children(o, x -> numericScan(x, bad, modules));
     }
 
     static Ty binop(String op, Ty l, Ty r, Expr right) {
@@ -10288,13 +10952,18 @@ final class Infer {
         shadowMiss = saved;
         // A call the guard sends to the callee's generic version has that
         // version's result, which the result of a call of a known callee
-        // already joins (see [#retOf]). Anything else is not known.
-        return builtinSig(c, miss && !fnCallee(c, fn, sc) ? Ty.UNSEEN : t, fn, sc);
+        // already joins (see [#retOf]). So does a construction of a known
+        // class: whichever `__init__` runs, the object is of the class (AWFY
+        // Richards: the generic `create_task` built a `_TaskControlBlock`
+        // that read as unknown, which guarded the scheduler's task list,
+        // and every task read through it was a guess). Anything else is
+        // not known.
+        return builtinSig(c, miss && !fnCallee(c, fn, sc) && !construction(c, t, sc) ? Ty.UNSEEN : t, fn, sc);
     }
 
     /// Calls whose result [BuiltinSigs] types: the emitters convert the
     /// generic result to that type.
-    final Set<Call> builtinCalls = java.util.Collections.newSetFromMap(new IdentityHashMap<Call, Boolean>());
+    final Set<Call> builtinCalls = Collections.newSetFromMap(new IdentityHashMap<Call, Boolean>());
 
     /// `t`, the type the pass gave call `c`, or what [BuiltinSigs] says the
     /// Java builtin it calls returns when the pass knew nothing: a function
@@ -10513,6 +11182,22 @@ final class Infer {
             if (t != null) {
                 return t;
             }
+        }
+        // Before a global's call: `from math import sqrt` binds a function
+        // of the stdlib's math module, whose result is not typed.
+        if (isMathCall(c, sc)) {
+            boolean numbers = true;
+            boolean unreached = false;
+            for (Expr x : c.args) {
+                Ty t = type(x, fn, sc);
+                numbers &= (t.k == Ty.K.INT || t.k == Ty.K.FLOAT) && !t.opt;
+                unreached |= t.k == Ty.K.BOT;
+            }
+            // An argument nothing reaches yet leaves the result to a later
+            // round, as an operator's does: OBJECT now stays for good, and
+            // NBody's `distance = sqrt(d_squared)` was boxed from the first
+            // round on.
+            return numbers ? Ty.FLOAT : unreached ? Ty.BOT : Ty.OBJECT;
         }
         if (c.func instanceof Name && sc.resolve(((Name) c.func).id) == Scope.Binding.GLOBAL) {
             String n = ((Name) c.func).id;
@@ -11083,14 +11768,6 @@ final class Infer {
         if (fresh != null) {
             return fresh;
         }
-        if (isMathCall(c, sc)) {
-            boolean numbers = true;
-            for (Expr x : c.args) {
-                Ty t = type(x, fn, sc);
-                numbers &= (t.k == Ty.K.INT || t.k == Ty.K.FLOAT) && !t.opt;
-            }
-            return numbers ? Ty.FLOAT : Ty.OBJECT;
-        }
         if (!c.args.isEmpty() || c.func instanceof Attribute) {
             List<Ty> na = new ArrayList<Ty>();
             for (Expr x : c.args) {
@@ -11198,7 +11875,7 @@ final class Infer {
                     FunctionDef dd = bodyDef(o, a.attr);
                     Ty t = dd == null || !dd.decorators.isEmpty() || dd.isAsync || p.fns.get(dd) == null
                             || Layouts.IMPLICIT_CLASS_LEVEL.contains(a.attr) || o.home.fieldOwners.containsKey(a.attr)
-                            ? null : doorBound(c, java.util.Collections.singletonList(dd), 0, fn, sc);
+                            ? null : doorBound(c, Collections.singletonList(dd), 0, fn, sc);
                     if (t != null) {
                         return t;
                     }
@@ -11225,6 +11902,16 @@ final class Infer {
                     Fn g = !d && p.fnHome.get(f) == this ? null : generic.get(m); //NOPMD CompareObjectsWithEquals - identity is meant
                     return retOf(f, g == null ? f.ret : mix(f.ret, g.ret));
                 }
+                Fn sf = m == null && !open.contains(k) ? staticFn(k, a.attr) : null;
+                if (sf != null) {
+                    if (!staticDef(sf.def, sf.cls)) {
+                        // `datetime.fromtimestamp(t, tz)`: a classmethod
+                        // takes the class first. Escaped instead, the tz it
+                        // was given reached no `fromutc`.
+                        args.add(0, classValue(k));
+                    }
+                    return staticCall(c, sf, args, simple);
+                }
                 for (Ty t : args) {
                     escape(t);
                 }
@@ -11237,7 +11924,28 @@ final class Infer {
                 // `module.name(...)` of a name no direct call resolved: the
                 // value is called as any value is. The module itself is not
                 // passed anywhere, so it does not escape.
-                moduleMember(a, sc);
+                Ty mv = moduleMember(a, sc);
+                if (mv != null && mv.k == Ty.K.CLS && !mv.opt && mv.sites.length > 0) {
+                    // `tz.tzoffset("IST", 19800)`: a class of a module of the
+                    // program, constructed as a class named here would be.
+                    // Read as an opaque value, nothing made one, the class
+                    // was dead and its methods left out of the build.
+                    return constructAny(c, mv, fn, sc, simple);
+                }
+                if (mv != null && callables(mv.nonNone(), new ArrayList<Fn>(), new ArrayList<Integer>())) {
+                    // A global bound once to functions or bound methods
+                    // (random's `randint = _inst.randint`): each runs, as
+                    // through any other value. Its type was read and dropped,
+                    // so `random.randint(1, 6)` ran a method nothing reached.
+                    Ty t = callThrough(c, mv, fn, sc);
+                    if (t != null) {
+                        return t;
+                    }
+                }
+                if (mv != null) {
+                    // Called where the pass does not follow it.
+                    escapeFuncs(mv);
+                }
                 for (Expr x : c.args) {
                     escape(x instanceof Starred ? type(((Starred) x).value, fn, sc) : type(x, fn, sc));
                 }
@@ -11379,7 +12087,7 @@ final class Infer {
                 // method under a second name: each function it is runs,
                 // bound to the instance.
                 Ty v = Layouts.resolver(r.cls, a.attr) == null || classAttr(r.cls, a.attr)
-                        ? attrsNamed(r.cls, java.util.Collections.singletonList(a.attr), null) : null;
+                        ? attrsNamed(r.cls, Collections.singletonList(a.attr), null) : null;
                 if (v != null && v.k == Ty.K.BOT) {
                     return Ty.BOT;
                 }
@@ -11409,7 +12117,15 @@ final class Infer {
                 // `self.match_function(element)`: a function held in a
                 // field. The call gets the field's value, not the
                 // instance, so only the value and the arguments escape.
-                escape(attrType(r, a.attr));
+                Ty held = attrType(r, a.attr);
+                if (held.k == Ty.K.CLS && !held.opt && held.sites.length > 0) {
+                    // `self.suite()`: classes the field is known to hold,
+                    // constructed as a call of a local holding them is.
+                    // Escaped, AWFY's harness lost the type of every
+                    // benchmark it ran, and with it their arguments.
+                    return constructAny(c, held, fn, sc, simple);
+                }
+                escape(held);
                 for (Ty t : args) {
                     escape(t);
                 }
@@ -11421,6 +12137,13 @@ final class Infer {
                 // escape. bs4's `self._make_match_rules(...)` in
                 // SoupStrainer.__init__ made every field of SoupStrainer
                 // untyped.
+                Fn sf = staticFn(r.cls, a.attr);
+                if (sf != null) {
+                    if (!staticDef(sf.def, sf.cls)) {
+                        args.add(0, classValue(r.cls));
+                    }
+                    return staticCall(c, sf, args, simple);
+                }
                 for (Ty t : args) {
                     escape(t);
                 }
@@ -11579,7 +12302,8 @@ final class Infer {
                 // where OBJECT now would stay OBJECT for good.
                 return Ty.BOT;
             }
-            if (simple && "ord".equals(n) && args.size() == 1 && args.get(0).k == Ty.K.STR && !args.get(0).opt) {
+            if (simple && "ord".equals(n) && args.size() == 1 && args.get(0).k == Ty.K.STR) {
+                // An optional str too: None raises TypeError, so an answer is an int.
                 return Ty.INT;
             }
             if (simple && "abs".equals(n) && args.size() == 1 && !args.get(0).opt
@@ -11793,7 +12517,13 @@ final class Infer {
                     t = Layouts.resolver(m.cls, name) == null ? Ty.BOT : null;
                     for (FunctionDef d : cand) {
                         Fn f = p.fns.get(d);
-                        callFn(f, args, 1, false, true);
+                        // The arguments reach each method's parameters as
+                        // for one class: the call goes through the doors,
+                        // whose guards pick the version that runs. Escaped
+                        // instead, a registry of classes (`pick(name)()`)
+                        // untyped every method it called, and AWFY's
+                        // Mandelbrot ran its float loop boxed.
+                        callFn(f, args, 1, simple && binds(f, args.size() + 1), true);
                         Fn g = generic.get(d);
                         t = mix(t, retOf(f, g == null ? f.ret : mix(f.ret, g.ret)));
                     }
@@ -12560,6 +13290,7 @@ final class Infer {
         List<String> out = new ArrayList<String>();
         out.addAll(reflective);
         refusals(body, out);
+        rebinds(body, false, out);
         for (Map.Entry<ClassDef, String> r : layouts.refused.entrySet()) {
             if (protocol(r.getKey())) {
                 // A typing protocol: instantiating one raises, so no
@@ -12577,6 +13308,53 @@ final class Infer {
             out.add(moduleName + ":" + r.getKey().line + " class " + r.getKey().name + " has no layout: " + why);
         }
         return out;
+    }
+
+    /// Names whose store the runtime does not honour: an object's class is
+    /// fixed when it is made, and a function's defaults are bound into its
+    /// signature. Storing one would be silently ignored, so it is refused.
+    private static final Set<String> FIXED_ATTRS = new HashSet<String>(java.util.Arrays.asList(
+            "__class__", "__defaults__", "__kwdefaults__"));
+
+    /// Every store to a [#FIXED_ATTRS] name: an assignment target, or
+    /// setattr with that literal name. `target` is whether `o` is a target.
+    private void rebinds(Object o, boolean target, List<String> out) {
+        if (o == null) {
+            return;
+        }
+        if (target && o instanceof Attribute && FIXED_ATTRS.contains(((Attribute) o).attr)) {
+            out.add(moduleName + ":" + ((Node) o).line + " assignment to " + ((Attribute) o).attr
+                    + ", which is fixed once the object is made; build a new object instead");
+        } else if (o instanceof Call && ((Call) o).func instanceof Name
+                && ("setattr".equals(((Name) ((Call) o).func).id) || "delattr".equals(((Name) ((Call) o).func).id))
+                && ((Call) o).args.size() >= 2 && ((Call) o).args.get(1) instanceof Constant
+                && ((Constant) ((Call) o).args.get(1)).kind == Constant.Kind.STR
+                && FIXED_ATTRS.contains(((Constant) ((Call) o).args.get(1)).text)) {
+            out.add(moduleName + ":" + ((Node) o).line + " " + ((Name) ((Call) o).func).id + " of "
+                    + ((Constant) ((Call) o).args.get(1)).text + ", which is fixed once the object is made");
+        }
+        if (o instanceof Assign) {
+            for (Expr t : ((Assign) o).targets) {
+                rebinds(t, true, out);
+            }
+            rebinds(((Assign) o).value, false, out);
+            return;
+        }
+        if (o instanceof AugAssign || o instanceof AnnAssign) {
+            rebinds(o instanceof AugAssign ? ((AugAssign) o).target : ((AnnAssign) o).target, true, out);
+            rebinds(o instanceof AugAssign ? ((AugAssign) o).value : ((AnnAssign) o).value, false, out);
+            return;
+        }
+        if (o instanceof Delete) {
+            for (Expr t : ((Delete) o).targets) {
+                rebinds(t, true, out);
+            }
+            return;
+        }
+        // Inside a tuple or list target the elements are targets too; an
+        // attribute's receiver or a subscript is read, not stored.
+        boolean keep = target && (o instanceof TupleExpr || o instanceof ListExpr || o instanceof Starred);
+        children(o, x -> rebinds(x, keep, out));
     }
 
     /// The refusals a lowering marked on the tree (Node#refusal).
@@ -12812,3 +13590,16 @@ final class Infer {
         return b.toString();
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,150 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.dbstudio;
+
+import com.codename1.io.JSONParser;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Reads the parsed JSON answers of a `ModelService` without casts that could fail:
+/// `JSONParser` hands back maps, lists, strings, booleans and doubles, and every
+/// accessor checks the type before it converts.
+final class Data {
+    private Data() {
+    }
+
+    /// Parses one answer. A top-level array is under `root`, as `JSONParser` puts it;
+    /// a malformed answer becomes an object with an `error` member.
+    static Map<String, Object> parse(String json) {
+        try {
+            Map<String, Object> m = JSONParser.parseJSON(json);
+            if (m != null) {
+                return m;
+            }
+        } catch (IOException e) {
+            return error(e.getMessage());
+        }
+        return error("empty answer");
+    }
+
+    static Map<String, Object> error(String message) {
+        Map<String, Object> m = new HashMap<String, Object>();
+        m.put("error", message == null ? "failed" : message);
+        return m;
+    }
+
+    static String error(Map<String, Object> answer) {
+        Object e = answer == null ? null : answer.get("error");
+        return e instanceof String ? (String) e : null;
+    }
+
+    static String s(Map<String, Object> m, String key) {
+        Object v = m == null ? null : m.get(key);
+        if (v instanceof String) {
+            return (String) v;
+        }
+        return v == null ? null : String.valueOf(v);
+    }
+
+    static String s(Map<String, Object> m, String key, String def) {
+        String v = s(m, key);
+        return v == null ? def : v;
+    }
+
+    static int i(Map<String, Object> m, String key, int def) {
+        Object v = m == null ? null : m.get(key);
+        if (v instanceof Number) {
+            return ((Number) v).intValue();
+        }
+        if (v instanceof String) {
+            try {
+                return Integer.parseInt((String) v);
+            } catch (NumberFormatException e) {
+                return def;
+            }
+        }
+        return def;
+    }
+
+    static boolean b(Map<String, Object> m, String key) {
+        Object v = m == null ? null : m.get(key);
+        return Boolean.TRUE.equals(v) || "true".equals(v);
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> map(Object v) {
+        return v instanceof Map ? (Map<String, Object>) v : null;
+    }
+
+    static Map<String, Object> map(Map<String, Object> m, String key) {
+        return map(m == null ? null : m.get(key));
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<Object> list(Object v) {
+        return v instanceof List ? (List<Object>) v : new ArrayList<Object>();
+    }
+
+    static List<Object> list(Map<String, Object> m, String key) {
+        return list(m == null ? null : m.get(key));
+    }
+
+    static List<Map<String, Object>> maps(Map<String, Object> m, String key) {
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        for (Object o : list(m, key)) {
+            Map<String, Object> e = map(o);
+            if (e != null) {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    static List<String> strings(Map<String, Object> m, String key) {
+        List<String> out = new ArrayList<String>();
+        for (Object o : list(m, key)) {
+            out.add(o == null ? "" : String.valueOf(o));
+        }
+        return out;
+    }
+
+    /// The part after the last dot: `com.example.Customer` is `Customer`.
+    static String simple(String name) {
+        int dot = name == null ? -1 : name.lastIndexOf('.');
+        return dot < 0 ? name : name.substring(dot + 1);
+    }
+
+    /// ASCII lower case; String.toLowerCase is locale sensitive.
+    static String asciiLower(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            b.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return b.toString();
+    }
+}

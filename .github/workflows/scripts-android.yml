@@ -7,11 +7,6 @@ name: Test Android build scripts
   #   gh workflow run <file> --ref <branch>
   workflow_dispatch:
     inputs:
-      cn1ss_capture:
-        description: Golden capture only (golden-capture.yml) - the tests without goldens, for the log; the full suite runs
-        required: false
-        default: ''
-        type: string
   schedule:
     - cron: '5 1 * * *'
   # Pull requests and master pushes reach this workflow through ci.yml,
@@ -29,12 +24,6 @@ jobs:
     name: Build Android ${{ matrix.name }}
     strategy:
       fail-fast: false
-      # A golden capture runs the Default leg alone. All three legs share
-      # scripts/android/screenshots, so the other two only cost runners and
-      # gave the harvest a second rendering to disagree with (#6250 was held
-      # by a JDK 21 nav-bar band). The normal run after the harvest's commit
-      # still checks every leg against the new goldens.
-      #
       # The JDK 21 leg also runs the suite on an AOSP image WITHOUT Google
       # apps, the device GrapheneOS, CalyxOS, /e/OS and LineageOS users have:
       # every test that touches Play services has to fall back or skip there
@@ -45,8 +34,7 @@ jobs:
       # references apply unchanged, and fails the leg if it never takes.
       matrix:
         include: >-
-          ${{ fromJSON(inputs.cn1ss_capture && '[{"name":"Default: 8","id":"default"}]' ||
-          '[{"name":"Default: 8","id":"default"},
+          ${{ fromJSON('[{"name":"Default: 8","id":"default"},
             {"name":"JDK 17","id":"jdk17","java_version":"17"},
             {"name":"JDK 21","id":"jdk21","java_version":"21","emulator_target":"default",
              "emulator_setup":"scripts/ci/android-gesture-nav.sh"}]') }}
@@ -193,11 +181,8 @@ jobs:
           # from maven/target/cn1-binaries, which this job never stages.
           python3 scripts/check-android-api-removals.py --require-all
 
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       - name: Build Hello Codename One Android app
         id: build-android-app
@@ -233,18 +218,17 @@ jobs:
       # workspace and built the Android port a second time. The fidelity app
       # renders each component as the CN1 widget AND the native widget in this
       # same emulator and diffs the two; the committed baseline is the ratchet
-      # floor (re-anchor locally with FIDELITY_UPDATE_BASELINE=1). Not in a
-      # golden capture, and after the screenshot suite so it cannot change what
+      # floor (re-anchor locally with FIDELITY_UPDATE_BASELINE=1). After the screenshot suite so it cannot change what
       # that suite rendered.
       - name: Regenerate native themes from CSS (fidelity)
-        if: ${{ !cancelled() && matrix.id == 'default' && inputs.cn1ss_capture == '' }}
+        if: ${{ !cancelled() && matrix.id == 'default' }}
         # The fidelity app bundles a committed .res; theme.css is the source of
         # truth. Recompile here so a stale committed copy can never silently
         # render an old theme (the cause of phantom "regressions").
         run: ./scripts/build-native-themes.sh
       - name: Build fidelity app (Android)
         id: fidelity_build
-        if: ${{ !cancelled() && matrix.id == 'default' && inputs.cn1ss_capture == '' }}
+        if: ${{ !cancelled() && matrix.id == 'default' }}
         run: |
           mkdir -p ~/.codenameone
           cp maven/UpdateCodenameOne.jar ~/.codenameone/
@@ -369,7 +353,7 @@ jobs:
           retention-days: 14
           compression-level: 6
 
-      - name: Upload golden capture
+      - name: Upload screenshots that have no golden
         if: always()
         uses: actions/upload-artifact@v7
         with:

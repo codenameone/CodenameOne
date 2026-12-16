@@ -23,8 +23,8 @@
 package com.codename1.impl.html5;
 
 import com.codename1.io.webauthn.WebAuthnClient;
+import com.codename1.io.webauthn.WebAuthnConditionalNative;
 import com.codename1.io.webauthn.WebAuthnException;
-import com.codename1.io.webauthn.WebAuthnNative;
 
 import java.io.UnsupportedEncodingException;
 
@@ -38,7 +38,7 @@ import java.io.UnsupportedEncodingException;
 /// the page's own origin, so a server accepts these only when it lists that origin.
 ///
 /// Installed by [HTML5Implementation#init(Object)].
-final class HTML5WebAuthn implements WebAuthnNative {
+final class HTML5WebAuthn implements WebAuthnConditionalNative {
     /// The answer's first byte: the credential follows as UTF-8 JSON.
     private static final int OK = 0;
     /// The user dismissed the browser's sheet, or the browser refused without saying more.
@@ -63,6 +63,39 @@ final class HTML5WebAuthn implements WebAuthnNative {
     @Override
     public String getPasskey(String requestOptionsJson) throws WebAuthnException {
         return answer(nativeCeremony("get", requestOptionsJson));
+    }
+
+    @Override
+    public boolean isConditionalSupported() {
+        return nativeConditionalSupported();
+    }
+
+    /// The browser's own `mediation: "conditional"` request. It lists the passkeys on the
+    /// editor input while the field being edited has `webauthn` in its `autocomplete`, which
+    /// `HTML5Implementation` writes for a field hinted `AutofillHint.withPasskeys`.
+    @Override
+    public String getPasskeyConditional(int requestId, String requestOptionsJson) throws WebAuthnException {
+        return answer(nativeConditional(requestId, requestOptionsJson));
+    }
+
+    @Override
+    public void cancelConditional(int requestId) {
+        nativeAbortConditional(requestId);
+    }
+
+    /// Hands a sign-in to the browser's password manager, for `Display#commitAutofill()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the account name
+    ///
+    /// - `password`: the password
+    ///
+    /// #### Returns
+    ///
+    /// true when the browser accepted it
+    static boolean storePassword(String id, String password) {
+        return nativeStorePassword(id, password);
     }
 
     /// The credential JSON, null for a dismissed sheet (the caller's NotAllowedError), or the
@@ -95,6 +128,21 @@ final class HTML5WebAuthn implements WebAuthnNative {
 
     /// Whether the page has `navigator.credentials` and `PublicKeyCredential`.
     static native boolean nativeSupported();
+
+    /// Whether the browser offers passkeys in an input's suggestions
+    /// (`PublicKeyCredential.isConditionalMediationAvailable()`).
+    static native boolean nativeConditionalSupported();
+
+    /// Starts a conditional request numbered `requestId`; answers like `nativeCeremony`.
+    static native byte[] nativeConditional(int requestId, String options);
+
+    /// Aborts the conditional request numbered `requestId`, and keeps a request with that number
+    /// or a smaller one that has not started yet from starting.
+    static native boolean nativeAbortConditional(int requestId);
+
+    /// `navigator.credentials.store(new PasswordCredential(...))`; false where the browser has no
+    /// `PasswordCredential`.
+    static native boolean nativeStorePassword(String id, String password);
 
     /// Runs `navigator.credentials.<op>` (`create` or `get`) with the options JSON. The first
     /// byte of the answer is [#OK], [#CANCELLED] or [#FAILED].

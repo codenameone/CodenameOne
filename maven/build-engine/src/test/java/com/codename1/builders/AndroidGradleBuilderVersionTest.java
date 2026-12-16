@@ -487,4 +487,39 @@ class AndroidGradleBuilderVersionTest {
         newlined.setVersion("1.0\n2.0");
         assertThrows(BuildException.class, () -> AndroidGradleBuilder.gradleVersionName(newlined));
     }
+
+    @Test
+    void credentialsSixAndLaterRaiseTheMinimumSdk() {
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23("1.6.0"));
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23("1.7.0-alpha01"));
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23("2.0.0"));
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23("latest"));
+        assertFalse(AndroidGradleBuilder.credentialsNeedsSdk23("1.5.0"));
+        assertFalse(AndroidGradleBuilder.credentialsNeedsSdk23("1.3.0"));
+    }
+
+    @Test
+    void handDeclaredCredentialsDecideTheSdkFloor() {
+        String dep = "implementation 'androidx.credentials:credentials:1.5.0'\n"
+                + "implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'";
+        assertEquals("1.5.0", AndroidGradleBuilder.selectedCredentialsVersion(dep, "1.6.0"));
+        assertFalse(AndroidGradleBuilder.credentialsNeedsSdk23(
+                AndroidGradleBuilder.selectedCredentialsVersion(dep, "1.6.0")));
+        assertEquals("1.6.0", AndroidGradleBuilder.selectedCredentialsVersion(
+                dep + " androidx.credentials:credentials:1.6.0", "1.5.0"));
+        assertEquals("1.6.0", AndroidGradleBuilder.selectedCredentialsVersion("", "1.6.0"));
+        String dynamic = dep + " androidx.credentials:credentials:1.+";
+        assertEquals("1.+", AndroidGradleBuilder.selectedCredentialsVersion(dynamic, "1.5.0"));
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23(
+                AndroidGradleBuilder.selectedCredentialsVersion(dynamic, "1.5.0")));
+    }
+
+    @Test
+    void credentialsOlderThanTheRestoreClassesAreRaised() {
+        assertEquals("1.5.0", AndroidGradleBuilder.credentialsVersion("1.3.0"));
+        assertEquals("1.5.0", AndroidGradleBuilder.credentialsVersion("1.4.0-rc01"));
+        assertEquals("1.5.0", AndroidGradleBuilder.credentialsVersion("1.5.0"));
+        assertEquals("1.6.0", AndroidGradleBuilder.credentialsVersion("1.6.0"));
+        assertEquals("latest", AndroidGradleBuilder.credentialsVersion("latest"));
+    }
 }

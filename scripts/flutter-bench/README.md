@@ -116,6 +116,10 @@ result, and several were caught only after being measured the wrong way first.
   `Runner` is a thin launcher and the Dart image lives in
   `Frameworks/App.framework`. Sizing the executable alone compared our whole
   runtime against their stub and reported a loss that did not exist.
+  Within each Mach-O only the instruction sections count (`__text`, the
+  stubs), the rule the ELF and PE rows already used: whole files counted
+  ParparVM's class tables and string pools as code, and a lead on Linux read
+  as a loss on iOS. A universal binary counts its arm64 slice.
 
 - **Assets are staged from Flutter's own bundle.** Staging the whole
   `flutter_gallery_assets` package ships files Flutter tree-shakes away, which

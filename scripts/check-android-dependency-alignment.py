@@ -99,13 +99,71 @@ repositories {
     maven { url 'https://repo.codenameone.com/maven2' }
 }
 
+// AGP's own rules for the JVM environment attribute: a plain JVM library
+// (kotlin-stdlib, kotlinx-coroutines) declares standard-jvm and is still
+// usable on Android, while a multiplatform library offering both variants
+// must resolve to its Android one.
+def jvmEnvironment = Attribute.of("org.gradle.jvm.environment", String)
+class AndroidAcceptsJvm implements AttributeCompatibilityRule<String> {
+    void execute(CompatibilityCheckDetails<String> details) {
+        if (details.consumerValue == "android" && details.producerValue == "standard-jvm") {
+            details.compatible()
+        }
+    }
+}
+class PreferAndroid implements AttributeDisambiguationRule<String> {
+    void execute(MultipleCandidatesDetails<String> details) {
+        if (details.candidateValues.contains("android")) {
+            details.closestMatch("android")
+        }
+    }
+}
+dependencies.attributesSchema.attribute(jvmEnvironment) {
+    compatibilityRules.add(AndroidAcceptsJvm)
+    disambiguationRules.add(PreferAndroid)
+}
+
+// The same for the Kotlin plugin's platform attribute, which androidx.lifecycle
+// 2.8 uses to tell its Android variant from its desktop one.
+def kotlinPlatform = Attribute.of("org.jetbrains.kotlin.platform.type", String)
+class AndroidJvmAcceptsJvm implements AttributeCompatibilityRule<String> {
+    void execute(CompatibilityCheckDetails<String> details) {
+        if (details.consumerValue == "androidJvm" && details.producerValue == "jvm") {
+            details.compatible()
+        }
+    }
+}
+class PreferAndroidJvm implements AttributeDisambiguationRule<String> {
+    void execute(MultipleCandidatesDetails<String> details) {
+        if (details.candidateValues.contains("androidJvm")) {
+            details.closestMatch("androidJvm")
+        }
+    }
+}
+dependencies.attributesSchema.attribute(kotlinPlatform) {
+    compatibilityRules.add(AndroidJvmAcceptsJvm)
+    disambiguationRules.add(PreferAndroidJvm)
+}
+
 def groups = new File(projectDir, "groups.txt").readLines().findAll { it.trim() }
 groups.eachWithIndex { line, index ->
     def parts = line.split("\t")
     def conf = configurations.create("g" + index) {
         transitive = true
         canBeConsumed = false
-        attributes { attribute(Attribute.of("org.gradle.usage", String), "java-runtime") }
+        // jvm.environment=android picks the Android variant of a Kotlin
+        // Multiplatform library (androidx.room 2.7, which Stripe Terminal
+        // needs); without it the Android and JVM variants both match
+        // java-runtime and Gradle resolves neither. The schema rules above
+        // keep plain JVM libraries resolving.
+        attributes {
+            attribute(Attribute.of("org.gradle.usage", String), "java-runtime")
+            attribute(jvmEnvironment, "android")
+            attribute(kotlinPlatform, "androidJvm")
+            // A multiplatform module's sources variant matches everything
+            // else asked for; AGP asks for the library itself.
+            attribute(Attribute.of("org.gradle.category", String), "library")
+        }
     }
     parts[1].split(" ").each { dependencies.add(conf.name, it) }
 }

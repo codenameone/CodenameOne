@@ -108,7 +108,15 @@ public class HttpSessionSecurityContextRepository implements SecurityContextRepo
         }
         HttpSession session = request.getSession(allowSessionCreation);
         if (session != null) {
-            session.setAttribute(SPRING_SECURITY_CONTEXT_KEY, toMap(authentication));
+            // Only a CHANGED context is written, as Spring's repository does. Setting
+            // the same value marks the session dirty, and on the database store
+            // that was a write and a version bump on every authenticated request:
+            // concurrent requests on one session then raced the optimistic save
+            // until one gave up with a 500 ("other requests kept changing it").
+            Object stored = toMap(authentication);
+            if (!stored.equals(session.getAttribute(SPRING_SECURITY_CONTEXT_KEY))) {
+                session.setAttribute(SPRING_SECURITY_CONTEXT_KEY, stored);
+            }
         }
     }
 

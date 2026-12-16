@@ -74,6 +74,12 @@ xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null 2>&1 || xcrun simctl boot "$SI
 MVN_ARGS=()
 [ -n "${SETTINGS_LOCAL:-}" ] && MVN_ARGS+=(-s "$SETTINGS_LOCAL")
 [ -n "${M2_LOCAL:-}" ] && MVN_ARGS+=(-Dmaven.repo.local="$M2_LOCAL")
+# The app's pom pins a released Codename One for the store build. This loop is
+# for iterating on THIS checkout, which the refresh below installs as the
+# snapshot, so build against that -- otherwise the app translates with the
+# released port and every framework edit here is silently ignored.
+CN1_LOCAL_VERSION="$(sed -n 's:.*<version>\(.*-SNAPSHOT\)</version>.*:\1:p' "$ROOT/maven/pom.xml" | head -1)"
+MVN_ARGS+=(-Dcn1.version="$CN1_LOCAL_VERSION" -Dcn1.plugin.version="$CN1_LOCAL_VERSION")
 
 SRC_DIR="$APP/ios/target/cn1-device-runtime-ios-1.0-SNAPSHOT-ios-source"
 

@@ -1,0 +1,12 @@
+0 [] [] [] () b'' []
+1 [None] [1, 2] [1.5] ('a', 'b') b'xy' []
+2 [None, None] [1, 2, 1, 2] [1.5, 1.5] ('a', 'b', 'a', 'b') b'xyxy' []
+3 [None, None, None] [1, 2, 1, 2, 1, 2] [1.5, 1.5, 1.5] ('a', 'b', 'a', 'b', 'a', 'b') b'xyxyxy' []
+5 [None, None, None, None, None] [1, 2, 1, 2, 1, 2, 1, 2, 1, 2] [1.5, 1.5, 1.5, 1.5, 1.5] ('a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b') b'xyxyxyxyxy' []
+7 [None, None, None, None, None, None, None] [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2] [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5] ('a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b') b'xyxyxyxyxyxyxy' []
+8 [None, None, None, None, None, None, None, None] [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2] [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5] ('a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b') b'xyxyxyxyxyxyxyxy' []
+13 [None, None, None, None, None, None, None, None, None, None, None, None, None] [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2] [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5] ('a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b') b'xyxyxyxyxyxyxyxyxyxyxyxyxy' []
+-2 [] [] [] () b'' []
+5000 5000
+[[0, 1], [0, 1], [0, 1]] True
+[7, 'q', 7, 'q', 7, 'q'] (1, 1) 1000 2000

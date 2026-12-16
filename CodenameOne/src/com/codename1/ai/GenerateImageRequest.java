@@ -78,6 +78,11 @@ public final class GenerateImageRequest {
         return style;
     }
 
+    /// Only for models that still take a style, such as a compatible server
+    /// speaking the DALL-E dialect. OpenAI's GPT image models (the default)
+    /// do not accept one, so [ImageGenerator#openai(String)] leaves it out
+    /// for them.
+    ///
     /// @param style provider-specific rendering style, or {@code null}
     /// @return this request
     public GenerateImageRequest setStyle(String style) {
@@ -90,6 +95,10 @@ public final class GenerateImageRequest {
         return quality;
     }
 
+    /// OpenAI's GPT image models take `auto` (their default), `low`,
+    /// `medium` or `high`; the retired DALL-E values `standard` and `hd`
+    /// are rejected.
+    ///
     /// @param quality provider-specific quality tier, or {@code null}
     /// @return this request
     public GenerateImageRequest setQuality(String quality) {

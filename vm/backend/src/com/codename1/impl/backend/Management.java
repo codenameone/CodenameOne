@@ -319,6 +319,7 @@ public final class Management implements HttpServer.Handler {
                 db.put("idle", Integer.valueOf(backend.getDataSource().getIdleCount()));
                 out.put("database", db);
             }
+            io(out);
             keyValue(out);
             mail(out);
         } else {
@@ -327,6 +328,29 @@ public final class Management implements HttpServer.Handler {
             out.put("status", "STARTING");
         }
         return request.respondJson(up ? 200 : 503, out);
+    }
+
+    /// Where blocking local I/O runs, on a runtime that moves it off the hosts:
+    /// `io_uring`, or the thread pool and how loaded it is. Reported, not judged,
+    /// like the key/value store: a saturated pool is slow, not down, and a 503
+    /// would take every replica out together. The figures are the
+    /// `cn1.io.*` gauges, here so that a health check shows the path without a
+    /// metrics token.
+    private static void io(Map out) {
+        double uring = RuntimeGauges.ioStat(RuntimeGauges.IO_URING);
+        if (Double.isNaN(uring)) {
+            return;
+        }
+        Map io = new LinkedHashMap();
+        io.put("path", uring > 0 ? "io_uring" : "thread pool");
+        io.put("poolThreads", ioCount(RuntimeGauges.IO_POOL_THREADS));
+        io.put("poolBusy", ioCount(RuntimeGauges.IO_POOL_BUSY));
+        io.put("poolQueued", ioCount(RuntimeGauges.IO_POOL_QUEUED));
+        out.put("io", io);
+    }
+
+    private static Long ioCount(int which) {
+        return Long.valueOf((long) RuntimeGauges.ioStat(which));
     }
 
     /// The shared key/value store's reachability, when `cn1.kv.url` names one.

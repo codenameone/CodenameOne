@@ -50,14 +50,8 @@ import java.util.List;
 public class ArtModel {
     private ArtDocument document;
     private final List<ArtListener> listeners = new ArrayList<ArtListener>();
-    private final List<GroupNode> undo = new ArrayList<GroupNode>();
-    private final List<GroupNode> redo = new ArrayList<GroupNode>();
-    // the edit state each undo and redo entry restores, parallel to the two stacks
-    private final List<Integer> undoStates = new ArrayList<Integer>();
-    private final List<Integer> redoStates = new ArrayList<Integer>();
-    // the comments beside each snapshot: they live on the document, not in the node tree
-    private final List<List<ArtComment>> undoComments = new ArrayList<List<ArtComment>>();
-    private final List<List<ArtComment>> redoComments = new ArrayList<List<ArtComment>>();
+    private final List<Snapshot> undo = new ArrayList<Snapshot>();
+    private final List<Snapshot> redo = new ArrayList<Snapshot>();
     private int editState;
     private int editStateCounter;
     // set while undo or redo notifies, which restores a state rather than making one
@@ -112,11 +106,7 @@ public class ArtModel {
         groupSaved = false;
         document = doc;
         undo.clear();
-        undoStates.clear();
-        undoComments.clear();
         redo.clear();
-        redoStates.clear();
-        redoComments.clear();
         selection.clear();
         assignIds(doc.getRoot());
         fire(true);
@@ -223,17 +213,11 @@ public class ArtModel {
             }
             groupSaved = true;
         }
-        undo.add((GroupNode) document.getRoot().snapshot());
-        undoStates.add(Integer.valueOf(editState));
-        undoComments.add(document.getComments());
+        undo.add(new Snapshot((GroupNode) document.getRoot().snapshot(), document, editState));
         while (undo.size() > undoLimit) {
             undo.remove(0);
-            undoStates.remove(0);
-            undoComments.remove(0);
         }
         redo.clear();
-        redoStates.clear();
-        redoComments.clear();
     }
 
     /// Starts a group of changes that undo as one.
@@ -242,6 +226,11 @@ public class ArtModel {
             groupSaved = false;
         }
         groupDepth++;
+    }
+
+    /// True while a group started by `beginGroup` is open.
+    public boolean isGroupOpen() {
+        return groupDepth > 0;
     }
 
     /// Ends a group started by `beginGroup`.
@@ -312,12 +301,8 @@ public class ArtModel {
         // An open group would otherwise swallow every later change.
         groupDepth = 0;
         groupSaved = false;
-        redo.add(document.getRoot());
-        redoStates.add(Integer.valueOf(editState));
-        redoComments.add(document.getComments());
-        document.setComments(undoComments.remove(undoComments.size() - 1));
-        document.setRoot(undo.remove(undo.size() - 1));
-        restore(undoStates.remove(undoStates.size() - 1).intValue());
+        redo.add(new Snapshot(document.getRoot(), document, editState));
+        restore(undo.remove(undo.size() - 1).restore(document));
         return true;
     }
 
@@ -329,12 +314,8 @@ public class ArtModel {
         // An open group would otherwise swallow every later change.
         groupDepth = 0;
         groupSaved = false;
-        undo.add(document.getRoot());
-        undoStates.add(Integer.valueOf(editState));
-        undoComments.add(document.getComments());
-        document.setComments(redoComments.remove(redoComments.size() - 1));
-        document.setRoot(redo.remove(redo.size() - 1));
-        restore(redoStates.remove(redoStates.size() - 1).intValue());
+        undo.add(new Snapshot(document.getRoot(), document, editState));
+        restore(redo.remove(redo.size() - 1).restore(document));
         return true;
     }
 
@@ -875,5 +856,31 @@ public class ArtModel {
         t.getRuns().clear();
         t.getRuns().add(first);
         fire(true);
+    }
+
+    /// A saved tree with the document size it had, so a crop or resize undoes too.
+    // One undo or redo entry: the node tree, the page size, the comments (they live on
+    // the document, not in the tree) and the edit state the entry restores.
+    private static final class Snapshot {
+        private final GroupNode root;
+        private final double width;
+        private final double height;
+        private final List<ArtComment> comments;
+        private final int editState;
+
+        Snapshot(GroupNode root, ArtDocument doc, int editState) {
+            this.root = root;
+            this.width = doc.getWidth();
+            this.height = doc.getHeight();
+            this.comments = doc.getComments();
+            this.editState = editState;
+        }
+
+        int restore(ArtDocument doc) {
+            doc.setComments(comments);
+            doc.setRoot(root);
+            doc.setSize(width, height);
+            return editState;
+        }
     }
 }

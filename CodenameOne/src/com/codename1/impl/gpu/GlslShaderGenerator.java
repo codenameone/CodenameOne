@@ -236,8 +236,10 @@ public final class GlslShaderGenerator {
             f.vertSun = ShaderEmitter.uses(sm, false, "sunDir") || ShaderEmitter.uses(sm, false, "sunColor");
             f.time = ShaderEmitter.uses(sm, "time");
         }
+        f.local = f.lit && sm == null && environment != null && environment.getLocalLightCount() > 0;
         if (depthOnly) {
             f.depthOnly = true;
+            f.local = false;
             f.lit = false;
             f.phong = false;
             f.pbr = false;
@@ -281,6 +283,7 @@ public final class GlslShaderGenerator {
         boolean shadow;
         boolean emissive;
         boolean sky;
+        boolean local;
         ShaderMaterial shader;
         boolean hasNormal;
         boolean hasTexcoord;
@@ -538,7 +541,7 @@ public final class GlslShaderGenerator {
         boolean world = f.world();
         StringBuilder sb = new StringBuilder();
         // custom graphs (noise, waves) need the precision world space math does
-        sb.append(f.shadow || f.shader != null || f.depthOnly ? HIGHP : "precision mediump float;\n");
+        sb.append(f.shadow || f.shader != null || f.depthOnly || f.local ? HIGHP : "precision mediump float;\n");
         if (f.depthOnly) {
             sb.append(PACK);
         }
@@ -624,6 +627,10 @@ public final class GlslShaderGenerator {
             sb.append("uniform vec4 u_sun;\n");
             appendSkyNoise(sb);
         }
+        if (f.local) {
+            sb.append("uniform vec4 u_cu[16];\n");
+            appendLocalLightFunction(sb, "vec3", "vec4");
+        }
         if (f.toneMap) {
             // Narkowicz's fit of the ACES filmic curve
             sb.append("vec3 aces(vec3 x) {\n");
@@ -683,6 +690,9 @@ public final class GlslShaderGenerator {
                     sb.append("  }\n");
                 }
             }
+            if (f.local) {
+                appendLocalLightSum(sb, f.pbr, f.phong, "u_cu[", "]", "v_worldPos", "u_eye", "u_shininess", "vec3");
+            }
             if (f.emissive) {
                 sb.append("  rgb += u_emissive;\n");
             }
@@ -705,6 +715,93 @@ public final class GlslShaderGenerator {
         sb.append("  gl_FragColor = vec4(rgb, base.a);\n");
         sb.append("}\n");
         return sb.toString();
+    }
+
+    /// Emits `cn1Local`, the shading of one point or spot light packed by
+    /// `Environment.packLocalLights`: three.js's punctual light falloff and
+    /// cone, a Lambert term and a Blinn-Phong highlight. The vector type
+    /// names are the dialect's, so GLSL, Metal and HLSL share one body.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sb`: the shader being written
+    ///
+    /// - `v3`: the 3 component vector type
+    ///
+    /// - `v4`: the 4 component vector type
+    public static void appendLocalLightFunction(StringBuilder sb, String v3, String v4) {
+        sb.append(v3).append(" cn1Local(").append(v4).append(" a, ").append(v4).append(" b, ")
+                .append(v4).append(" c, ").append(v4).append(" d, ").append(v3).append(" wp, ").append(v3)
+                .append(" n, ").append(v3).append(" v, ").append(v3).append(" albedo, float shin, float specK) {\n");
+        sb.append("  ").append(v3).append(" lv = a.xyz - wp;\n");
+        sb.append("  float dist = max(length(lv), 0.0001);\n");
+        sb.append("  lv = lv / dist;\n");
+        sb.append("  float ndl = max(dot(n, lv), 0.0);\n");
+        sb.append("  float att = 1.0 / max(pow(dist, b.w), 0.01);\n");
+        sb.append("  if (a.w > 0.0) {\n");
+        sb.append("    float r = clamp(1.0 - pow(dist / a.w, 4.0), 0.0, 1.0);\n");
+        sb.append("    att = att * r * r;\n");
+        sb.append("  }\n");
+        sb.append("  att = att * smoothstep(c.w, d.x, dot(-lv, c.xyz));\n");
+        sb.append("  ").append(v3).append(" h = normalize(lv + v);\n");
+        sb.append("  float sp = ndl > 0.0 ? pow(max(dot(n, h), 0.0), shin) * specK : 0.0;\n");
+        sb.append("  return b.xyz * (att * ndl) * albedo + b.xyz * (att * sp);\n");
+        sb.append("}\n");
+    }
+
+    /// Emits the sum of every local light slot into `rgb`; see
+    /// `appendLocalLightFunction`. The slots are unrolled, which every
+    /// dialect's oldest profile accepts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sb`: the shader being written
+    ///
+    /// - `pbr`: whether the material is metallic/roughness; `metallic` and
+    ///   `rough` must then be in scope
+    ///
+    /// - `phong`: whether the material has a highlight of its own shininess
+    ///
+    /// - `open`: what precedes a slot index, such as `u_cu[`
+    ///
+    /// - `close`: what follows it
+    ///
+    /// - `worldPos`: the world position expression
+    ///
+    /// - `eye`: the eye position expression
+    ///
+    /// - `shininess`: the shininess expression of a phong material
+    ///
+    /// - `v3`: the 3 component vector type
+    public static void appendLocalLightSum(StringBuilder sb, boolean pbr, boolean phong, String open, String close,
+            String worldPos, String eye, String shininess, String v3) {
+        sb.append("  ").append(v3).append(" lview = normalize(").append(eye).append(" - ").append(worldPos)
+                .append(");\n");
+        String albedo;
+        String shin;
+        String specK;
+        if (pbr) {
+            albedo = "base.rgb * (1.0 - metallic)";
+            shin = "max(2.0 / max(rough * rough * rough * rough, 0.0001) - 2.0, 1.0)";
+            specK = "(1.0 - rough) * (0.04 + 0.96 * metallic)";
+        } else if (phong) {
+            albedo = "base.rgb";
+            shin = shininess;
+            specK = "1.0";
+        } else {
+            albedo = "base.rgb";
+            shin = "1.0";
+            specK = "0.0";
+        }
+        for (int i = 0; i < 4; i++) {
+            int s0 = i * 4;
+            sb.append("  rgb += cn1Local(").append(open).append(s0).append(close).append(", ")
+                    .append(open).append(s0 + 1).append(close).append(", ")
+                    .append(open).append(s0 + 2).append(close).append(", ")
+                    .append(open).append(s0 + 3).append(close).append(", ")
+                    .append(worldPos).append(", n, lview, ").append(albedo).append(", ").append(shin)
+                    .append(", ").append(specK).append(");\n");
+        }
     }
 
     // Prints every fragment hook as temporaries at the top of main, after the

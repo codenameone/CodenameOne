@@ -118,6 +118,11 @@ public final class FirebaseAuth {
         Preferences.delete(PREF_REFRESH);
         Preferences.delete(PREF_UID);
         Preferences.delete(PREF_EXPIRES);
+        // A signed-out user must not be signed back in on their next device.
+        // Runs after the session is gone, so a Server needing it cannot revoke
+        // here; the device key still goes. Apps that revoke call signedOut()
+        // and wait before signing out (documented with the wrapper table).
+        com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(false);
     }
 
     /// Email + password sign-in via Identity Toolkit's
@@ -537,6 +542,10 @@ public final class FirebaseAuth {
                                                 final String contentType,
                                                 final boolean refreshFlow) {
         final AsyncResource<FirebaseUser> out = new AsyncResource<FirebaseUser>();
+        // Only a refresh of a stored session can be overtaken by signOut(); an
+        // explicit refresh(token) with nothing stored is persisted as before.
+        final boolean refreshesStoredSession = refreshFlow
+                && Preferences.get(PREF_REFRESH, (String) null) != null;
         if (apiKey == null) {
             out.error(new IllegalStateException(
                     "FirebaseAuth.withApiKey(\"...\") must be called first"));
@@ -563,6 +572,13 @@ public final class FirebaseAuth {
                         }
                     }
                     out.error(new IOException(message));
+                    return;
+                }
+                // A refresh answered after signOut() must not bring the session
+                // (and the restore key) back.
+                if (refreshesStoredSession
+                        && Preferences.get(PREF_REFRESH, (String) null) == null) {
+                    out.error(new IOException("Signed out while refreshing"));
                     return;
                 }
                 FirebaseUser u = new FirebaseUser(parsed, refreshFlow);
@@ -604,6 +620,9 @@ public final class FirebaseAuth {
         if (u.getExpiresAt() != null) {
             Preferences.set(PREF_EXPIRES, u.getExpiresAt().getTime());
         }
+        // Zero-tap sign-in restoration: a no-op unless the app set a
+        // RestoreCredentials server, and cheap once this install has its key.
+        com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true, u.getUid());
     }
 
     private static String toJson(Map<String, String> m) {

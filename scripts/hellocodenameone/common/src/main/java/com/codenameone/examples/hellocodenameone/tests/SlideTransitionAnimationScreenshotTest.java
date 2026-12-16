@@ -32,8 +32,7 @@ import com.codename1.ui.Graphics;
 /// The push transition from the shapes slide to the charts slide, then the zoom into the
 /// diagrams, painted by `SlideAnimation` at six points of progress.
 public class SlideTransitionAnimationScreenshotTest extends AbstractAnimationScreenshotTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     private Presentation deck;
     private SlideRenderer renderer;
 

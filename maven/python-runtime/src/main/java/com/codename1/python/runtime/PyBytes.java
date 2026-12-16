@@ -253,9 +253,7 @@ public final class PyBytes extends PyObject {
         }
         long n = Math.max(0, Py.asLong(o));
         byte[] r = new byte[(int) (value.length * n)];
-        for (int i = 0; i < n; i++) {
-            System.arraycopy(value, 0, r, i * value.length, value.length);
-        }
+        PyList.repeat(value, r, value.length, r.length);
         return new PyBytes(r);
     }
 

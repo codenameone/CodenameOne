@@ -1,0 +1,136 @@
+[[plaza-users-guide]]
+== Plaza: A social network you configure without code
+
+Plaza is a social network whose shape is a setting. The same application can be a microblog, where people follow each other one way and like and repost short posts; a friends feed, where both sides agree to a connection and posts reach only friends; a pin board of images in a masonry grid; or a forum of titled threads voted up and down. An administrator picks one of those as a starting point and changes any part of it from the app, and every client follows within seconds. Nobody writes code or deploys anything to change what kind of network it is.
+
+It's also a study in serving a large audience from small hardware. Almost every response Plaza gives is one a content delivery network (CDN) can keep, so a busy network costs the server little more than a quiet one. <<plaza-implementors-guide>> explains how.
+
+Plaza is a template in the Initializr, and an ordinary Codename One project with a Codename One Backend in the same Maven build: an app for Android, iOS, the desktop and the web, and a server compiled to a native binary.
+
+=== Trying it
+
+Start the server from the project directory with the development profile. It creates a SQLite database with demonstration accounts and posts:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-server,indent=0]
+----
+
+Then run the app in the simulator:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-simulator,indent=0]
+----
+
+The development data signs in as `admin@plaza.example` (the administrator), `moderator@plaza.example` and the members `member@plaza.example` and `member2@plaza.example`, each with the password `plaza-demo`, and fills the feed with posts by a dozen more.
+
+=== Getting in
+
+image::img/plaza-welcome.png["The Plaza welcome screen with buttons to sign in, to create an account and to set the server address",scaledwidth=40%]
+
+A new account gives a name, an e-mail address, a mobile number and a password, and confirms the number with a code. A development server sends no text message and shows the code on screen instead.
+
+image::img/plaza-register.png["The form for a new account with fields for name, e-mail, mobile number and password",scaledwidth=40%]
+
+When the network requires approval for new accounts, a moderator lets each one in before it can post.
+
+=== The feed
+
+image::img/plaza-feed-latest.png["The microblog feed: a level badge with a progress bar, a live notice that someone reposted the member's post, and a photo post with tags, a reaction bar and the first answers under it",scaledwidth=40%]
+
+What the feed shows depends on the network's settings:
+
+* *Ordering.* Latest is newest first. Hot ranks posts by their score, decayed by age. Top ranks the best posts of a recent window.
+* *Layout.* A list, cards, a grid of images or a masonry board.
+* *Reactions.* A single like, a set of reactions to choose from, or up and down votes with a score.
+* *Comments.* Off, flat, or threaded to a set depth.
+* *Reposts and saves*, each on or off.
+
+Tapping a post opens it with all its answers and a field to write one. When comments are threaded, each answer has a Reply button while the network allows another level, and replies are indented under what they answer.
+
+image::img/plaza-post.png["A post opened on its own screen, with its photo and reactions above a list of answers and a field to write an answer",scaledwidth=40%]
+
+The pencil button writes a post. The composer offers the network's post types: a short text, a photo with a caption, a short video, a link, a titled thread. Each type declares which parts it has and which are required, and a type can be limited to staff, which is what an announcement is. A post can be public, for followers only or for friends only, when the network lets its author choose.
+
+image::img/plaza-compose.png["The composer for a short post: a text field with a character count, a link, tags, buttons to add pictures from the gallery or the camera, a video and the Post button",scaledwidth=40%]
+
+==== Levels and live activity
+
+Every act earns experience points: posting, answering, reacting, and being reacted to. The bar at the top of the feed shows the member's level and the distance to the next, and a level up flashes it gold. When someone reacts to, answers or reposts a member's post, a notice slides in under the bar for a few seconds with the points it brought.
+
+On a development server the demonstration members are awake: while somebody has the app open, they like, answer and repost that person's newest posts every few seconds. A demo therefore shows what a busy network feels like without a second phone. A production profile turns this off.
+
+==== Foldable and wide screens
+
+On a tablet, or a foldable phone opened flat, the feed keeps its width and a second pane opens beside it. It lists the live activity as it arrives, and tapping a post or a notice opens that conversation there instead of on a new screen. *Back to live activity* returns the pane to the list. Half folded, the app keeps the same two panes, one on each side of the hinge.
+
+image::img/plaza-fold-activity.png["A foldable phone opened flat with the feed on the left and a Live activity pane on the right listing answers and reposts with the points each brought",scaledwidth=70%]
+
+image::img/plaza-fold-conversation.png["The same foldable with a post and its answers open in the right pane beside the feed",scaledwidth=70%]
+
+image::img/plaza-fold-half.png["A foldable phone half folded with the feed on one side of the hinge and a conversation on the other",scaledwidth=50%]
+
+The bell lists notifications: a reaction, an answer, a repost, a new follower, a request to connect. Tapping one opens the post or the person it's about. The menu leads to the member's profile and circle, people, groups, saved posts and settings.
+
+image::img/plaza-notifications.png["The notifications list with answers and reposts from several members, each with how long ago it happened",scaledwidth=40%]
+
+==== People and groups
+
+How people connect is also a setting. In a network of followers, following is one way and needs no answer. In a network of friends, a request waits until the other side accepts, and posts marked for friends reach only those who did. In an open network everyone sees everything and nobody follows anyone. An account can be private, which hides its posts from people who don't follow it.
+
+The People screen lists the people a member follows and finds others by name. Typing a word that starts with `#` searches posts by tag instead.
+
+image::img/plaza-people.png["The People screen with a search field and a You follow section listing three members with their bios",scaledwidth=40%]
+
+A profile shows the counts of posts, followers and following, the badges earned so far and the member's posts. The *See the circle* button opens a graph of who follows whom around the member; tapping a face opens that profile.
+
+image::img/plaza-profile.png["A member's profile with counts of posts, followers and following, a shelf of earned badges, and buttons to see the circle and edit the profile",scaledwidth=40%]
+
+image::img/plaza-circle.png["The circle: the member in the middle of a graph of the people they follow and who follow them, joined by arrows",scaledwidth=40%]
+
+Groups, when the network has them, gather posts by topic. The network names them: boards on a pin board, spaces in a forum. Members join and leave a group from its list, and anyone the network allows can start a new one.
+
+image::img/plaza-boards.png["The Boards screen with two boards, each with its member count and description, and buttons to join or leave",scaledwidth=40%]
+
+=== The presets
+
+The same data looks different under each preset. The microblog above is a list of short posts with likes and reposts. A pin board shows pictures in a masonry grid, two or more columns of tiles packed by height:
+
+image::img/plaza-pinboard.png["The pin board: picture tiles of different heights in two columns, each with its author, a short caption and a like and save bar",scaledwidth=40%]
+
+A forum ranks posts with up and down votes, and its answers form threads:
+
+image::img/plaza-forum.png["The forum preset in green: Latest and Hot tabs over a post with up and down votes and a score",scaledwidth=40%]
+
+image::img/plaza-forum-thread.png["A forum post's answers as speech bubbles, each with its age and Reply and Delete links",scaledwidth=40%]
+
+=== The web version
+
+The same server also publishes the network as an ordinary website, at `/web`, for people who don't install the app. It reads the published settings, so it shows the network's name, colours, corner rounding, layout and reactions, and switches to a dark look when the device prefers one. A visitor can read the latest and hot posts, a post with its comments, a profile, a tag and a group. After signing in with the same email and password as in the app, a member can react, repost, save, comment and follow from the page. Every button works without JavaScript; with it, only the part of the page that changed is replaced, and more posts load while scrolling down.
+
+=== Moderation
+
+Any member can report a post, choosing one of the network's reasons. Enough reports hide a post until a moderator decides; the network sets how many. Moderators see the open reports in the menu, and hide or restore each post, or dismiss the report, giving a reason that's kept with the account's history. A list of banned words keeps posts that contain them from being published, and a rate limit caps how many posts an account makes in an hour.
+
+image::img/plaza-reports.png["The Reports screen with nothing to review",scaledwidth=40%]
+
+=== The administrator
+
+image::img/plaza-admin-dashboard.png["The administrator's dashboard: a flagged account, counts of users, posts and reactions, and a chart of posts over the last 14 days",scaledwidth=40%]
+
+The administrator's console has the dashboard, accounts, moderation history and the network designer.
+
+==== Designing the network
+
+image::img/plaza-admin-network.png["The network designer: the four presets to start from and the identity section with the network's name, tagline and primary colour",scaledwidth=40%]
+
+The network designer starts from a preset -- Microblog, Friends, Pin board or Forum -- and edits every part of it: the name and colors, the post types and their parts, how people connect, the reactions, comments, ordering and layout, the visibility choices and moderation. Preview shows sample posts the way the draft would draw them; on a wide screen the preview stays beside the editor. Nothing changes for anybody until Publish, which makes the draft the network's next version. Every running app hears about the new version on its live channel and redraws.
+
+=== Settings
+
+image::img/plaza-settings-dark.png["The settings screen in the dark theme with choices of language and theme and a switch for a private account",scaledwidth=40%]
+
+Each account chooses its language (English, Spanish, French, German or Hebrew, which lays the app out right to left), a light, dark or system theme, and whether the account is private. The choices are kept with the account, so they follow it to another device.
+
+image::img/plaza-hebrew.png["The feed in Hebrew, laid out right to left: the menu on the right, the level bar filling from the right and the post's avatar on the right of its author",scaledwidth=40%]

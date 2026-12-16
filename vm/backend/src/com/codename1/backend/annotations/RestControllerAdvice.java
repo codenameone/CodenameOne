@@ -44,4 +44,14 @@ public @interface RestControllerAdvice {
     /// Limits the advice to controllers in these packages and their
     /// subpackages; empty for every controller.
     String[] basePackages() default {};
+
+    /// Spring's type-safe basePackages: the packages of these classes.
+    Class<?>[] basePackageClasses() default {};
+
+    /// Only controllers assignable to one of these types (a subclass, or an
+    /// implementation of an interface), resolved at build time.
+    Class<?>[] assignableTypes() default {};
+
+    /// Only controllers annotated with one of these annotations.
+    Class<? extends java.lang.annotation.Annotation>[] annotations() default {};
 }

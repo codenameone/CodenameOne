@@ -308,6 +308,21 @@ http.csrf(csrf -> csrf.ignoringRequestMatchers(
 // end::backend-security-webauthn-csrf[]
     }
 
+    public static void restoreKeys(HttpSecurity http) {
+// tag::backend-security-webauthn-restore[]
+http.csrf(csrf -> csrf.ignoringRequestMatchers(
+                AntPathRequestMatcher.antMatcher("POST", "/webauthn/**"),
+                AntPathRequestMatcher.antMatcher("POST", "/login/webauthn"),
+                AntPathRequestMatcher.antMatcher("POST", "/login/webauthn/restore"),
+                AntPathRequestMatcher.antMatcher("DELETE", "/webauthn/restore/register/*")))
+    .webAuthn(passkeys -> passkeys
+            .rpId("example.com")
+            .allowedOrigins("https://example.com",
+                    "android:apk-key-hash:Zm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9")
+            .restoreCredentials());
+// end::backend-security-webauthn-restore[]
+    }
+
     public static void audience(HttpSecurity http) {
 // tag::backend-security-authserver-audience[]
 http.authorizationServer(as -> as.settings(AuthorizationServerSettings.builder()

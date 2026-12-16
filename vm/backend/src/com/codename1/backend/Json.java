@@ -50,6 +50,13 @@ public final class Json {
     }
 
     /// Parses a JSON object. Throws IOException on anything malformed.
+    /// `cn1.json.omitNulls`: a Map entry whose value is null is not written, as
+    /// Jackson leaves it out under `default-property-inclusion=non_null`. Set by
+    /// the server at start from the setting the build compiled its codecs with.
+    static volatile boolean omitNullMapValues; // NOPMD AvoidUsingVolatile - set once at startup, read by every request thread
+
+    static final String OMIT_NULLS = "cn1.json.omitNulls";
+
     public static Map parseObject(String json) throws IOException {
         Object value = parse(json);
         if (!(value instanceof Map)) {
@@ -333,6 +340,9 @@ public final class Json {
             boolean first = true;
             while (it.hasNext()) {
                 Map.Entry entry = (Map.Entry) it.next();
+                if (omitNullMapValues && entry.getValue() == null) {
+                    continue;
+                }
                 Object key = entry.getKey();
                 if (!first) {
                     out.put(',');
@@ -501,6 +511,9 @@ public final class Json {
             Iterator it = map.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry entry = (Map.Entry) it.next();
+                if (omitNullMapValues && entry.getValue() == null) {
+                    continue;
+                }
                 if (!first) {
                     out.append(',');
                 }

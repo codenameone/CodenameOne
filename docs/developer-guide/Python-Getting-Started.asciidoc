@@ -1,0 +1,249 @@
+[[python-getting-started]]
+== Getting started with Python
+
+Codename One builds Python programs into native software. One project, written in Python, becomes:
+
+Mobile apps:: iOS and Android applications, from the same source, with no interpreter inside.
+Desktop apps:: Native macOS, Windows and Linux executables that start in milliseconds.
+Web apps:: The same app running in the browser.
+Embedded devices:: An application on a Raspberry Pi or another Linux board, with or without a display.
+Servers:: A Flask or FastAPI application compiled into one native executable.
+Command-line tools:: An `argparse` program compiled into one native executable.
+
+Every module is compiled ahead of time, first to Java and then to native code for each platform. Nothing interprets Python at run time, so the program starts as fast as native code, runs typed numeric code at Java speed, and ships as one file with nothing to install beside it. The <<_writing_applications_and_backends_in_python,Python>> chapter covers what's supported, how to call the Codename One and Java APIs, and how the result performs.
+
+You never touch Java, Maven or Gradle for this. The `codenameone` package on PyPI installs a `cn1` command, and a project is an ordinary `pyproject.toml` with your modules in `src`.
+
+=== Installing
+
+You need Python 3.9 or newer, nothing else:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=install,indent=0]
+----
+
+Install it in a virtual environment, with `pipx`, or with `uv tool install codenameone`; `cn1` doesn't mind which. The first build downloads a JDK (Eclipse Temurin 25) and Gradle into `~/.codenameone/python`, checking each against its vendor's published checksum. Nothing is installed system-wide, and `JAVA_HOME` is neither read nor changed. `CN1_HOME` moves that cache, and `CN1_JAVA_HOME` points `cn1` at a JDK 17 or newer of your own. `cn1 doctor` shows the JDK, the Gradle and the project `cn1` uses.
+
+=== Your first app
+
+`cn1 new` creates a project:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=new-app,indent=0]
+----
+
+The project holds:
+
+[cols="1,3",options="header"]
+|===
+| Path | Holds
+| `pyproject.toml` | The `[project]` name, version and `dependencies`, and a `[tool.codenameone]` table.
+| `src/main.py` | The module that runs when the app starts; the rest of your modules sit beside it.
+| `css/theme.css` | The theme. `cn1 run` reloads it in the simulator as you save it.
+| `java` | Java classes your Python imports, optional, and the stubs for C extension modules.
+| `assets` | Images, fonts and data files packaged with the app, optional.
+| `icon.png` | The app icon.
+|===
+
+`pyproject.toml` is standard, with the Codename One settings in a table of their own:
+
+[source,toml]
+----
+include::../../tools/python-cli/codenameone/templates/new/pyproject.toml.txt[]
+----
+
+`package` is the Java package of the app ID, which the stores use to tell your app apart. Set it once, before the first release. `display-name` is the name under the icon and `main` is the module that runs at start-up. `version` pins the Codename One release; by default it's the one the `cn1` package came with. Build hints go in `[tool.codenameone.hints]` without their `codename1.arg.` prefix, and any other `codenameone_settings.properties` key, such as a signing certificate, in `[tool.codenameone.settings]`.
+
+The app is a form with a text field and two buttons:
+
+[source,python]
+----
+include::../../tools/python-cli/codenameone/templates/new/src/main.py.txt[]
+----
+
+The user interface is the Codename One API itself, imported from Java: `java.com.codename1.ui` is the `com.codename1.ui` package. A Python function passed where the API takes a listener becomes that listener. Everything the rest of this guide describes, from layouts and components to themes, storage and networking, is available the same way.
+
+=== Running in the simulator
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=run,indent=0]
+----
+
+The first run takes a minute or two while the JDK, Gradle and Codename One download; later ones start in seconds. The simulator shows the app on a phone skin. Its *Skins* menu switches between phones, tablets and desktop windows. Edit `css/theme.css` while it runs and the app restyles as you save. A change to the Python takes effect on the next `cn1 run`.
+
+A stack trace names your Python files and lines, never the generated Java:
+
+----
+com.codename1.python.runtime.PyException: ValueError: bad 6
+	at com.codename1.generated.python.py_app$2eutil.M_L1_Thing_boom(util.py:7)
+	at com.codename1.generated.python.py_main.exec(main.py:10)
+----
+
+=== Debugging
+
+`--debug` starts the app suspended, waiting for a Java debugger on port 5005:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=debug,indent=0]
+----
+
+Breakpoints are set by Python line number. Each module is a class named `com.codename1.generated.python.py_<module>`, and every class maps its lines back to the `.py` file. With `jdb`, from a second terminal:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=jdb,indent=0]
+----
+
+IntelliJ IDEA and VS Code attach the same way, with a *Remote JVM Debug* or *Attach* configuration on `localhost:5005`.
+
+=== Packages from PyPI
+
+List the packages your program uses in `dependencies`, as for any Python project:
+
+[source,toml]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.toml[tag=dependencies,indent=0]
+----
+
+The next build after the list changes downloads them into `python-packages`, and `python.lock` there pins the versions. Commit the lock file. `cn1 install` downloads them without building:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=dependencies,indent=0]
+----
+
+Packages Codename One already provides, such as `six`, `idna` and `numpy`, aren't downloaded. A package with C extensions works when its compiled modules have a Java replacement; <<python-c-extensions,C extensions>> lists those provided and shows how to write one.
+
+=== Building for devices
+
+`cn1 build` takes the platform. These builds run on the Codename One build cloud, which signs the app and returns an installable file, so you need neither a Mac nor the Android SDK:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-mobile,indent=0]
+----
+
+The first cloud build signs you in to your Codename One account, in the browser; https://www.codenameone.com/build-server.html[a free account] is enough. `cn1` returns once the build is sent, and the build, then the file to install, appear at https://cloud.codenameone.com/secure/index.html[the build server]. An Android build with no keystore of yours is signed with a temporary debug certificate: fine for testing on a device, but not for the Play Store.
+
+`--local` builds on your own machine instead: an Android Studio project, an Xcode project on a Mac, or the web app:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-local,indent=0]
+----
+
+The desktop builds are native executables, with no JVM:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-desktop,indent=0]
+----
+
+A build hint for a single build goes on the command line, with `-P` and its full name:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=hints,indent=0]
+----
+
+=== Embedded devices
+
+An app for an embedded Linux board builds on your machine. `cn1 device` builds it, installs it on the board over SSH as a service and follows its log:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-embedded,indent=0]
+----
+
+A board of another architecture, an arm64 board from an x86 laptop say, needs a cross-compiler; install https://ziglang.org/download/[zig] and put it on the `PATH`. The <<_embedded_linux_devices,Embedded Linux>> chapter lists the boards, the displays and the hardware APIs. A device with no display runs a server, described next.
+
+=== Servers
+
+`--kind server` creates a Flask application instead of an app:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=new-server,indent=0]
+----
+
+[source,python]
+----
+include::../../tools/python-cli/codenameone/templates/server/src/main.py.txt[]
+----
+
+`cn1 run` serves it from a JVM on `http://localhost:8080`, with the debugger available through `--debug` as for an app. `cn1 build` compiles it into one native executable in `dist`, named after the project, with no JVM or Python to install beside it:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-server,indent=0]
+----
+
+The executable is built for the machine you build on; build on Linux for a Linux server. It links the system's OpenSSL and nghttp2, so building on Linux needs their headers (`libssl-dev`, `libnghttp2-dev` and `clang` on Debian and Ubuntu), and the server that runs it needs the libraries (`libssl3` and `libnghttp2-14`), as <<deployment,Deployment>> describes. FastAPI applications work the same way. The same file still runs under CPython, so with Flask installed there (`pip install flask`), `python src/main.py` works during development too. The <<_writing_applications_and_backends_in_python,Python>> chapter lists the supported Flask and FastAPI features, and the <<_server_side_backend,server-side backend>> chapter the runtime underneath.
+
+=== Command-line tools
+
+`--kind cli` creates an `argparse` program. What follows `--` is its command line:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=new-cli,indent=0]
+----
+
+[source,python]
+----
+include::../../tools/python-cli/codenameone/templates/cli/src/main.py.txt[]
+----
+
+`cn1 build` compiles it into a native executable in `dist`, which starts in milliseconds. It's built and linked as a server is, with the same libraries on Linux:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-cli,indent=0]
+----
+
+The exit status is the one CPython would give: the value passed to `sys.exit`, 1 for an uncaught exception and 2 for a command line `argparse` rejects. <<command-line-applications,Command-line applications>> covers the terminal API.
+
+=== Testing
+
+Tests of your program's logic run under CPython with `pytest`. The command-line template has some in `tests`:
+
+[source,python]
+----
+include::../../tools/python-cli/codenameone/templates/cli/tests/test_main.py.txt[]
+----
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=test,indent=0]
+----
+
+Code that imports the Codename One API runs only in a Codename One build, so keep the logic you test in modules of its own, as the app's `greeting` function could be.
+
+=== Commands
+
+[cols="2,3",options="header"]
+|===
+| Command | Does
+| `cn1 new NAME [--kind app\|server\|cli]` | Creates a project.
+| `cn1 run [--debug]` | Runs an app in the simulator, or a server or command on the JVM.
+| `cn1 build TARGET [--local] [--release]` | Builds an app for `android`, `ios`, `web`, `mac`, `windows` or `linux`.
+| `cn1 build` | Builds a server or command as a native executable in `dist`.
+| `cn1 device --board BOARD --host HOST` | Builds an app for an embedded board and runs it there.
+| `cn1 install` | Downloads the packages in `dependencies`.
+| `cn1 css` | Compiles the theme.
+| `cn1 doctor` | Shows the JDK, Gradle and project `cn1` uses.
+| `cn1 upgrade` | Updates the JDK to its current build.
+| `cn1 clean` | Removes the generated build in `.cn1`.
+| `cn1 gradle TASK...` | Runs a task of the generated Gradle build.
+|===
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=maintenance,indent=0]
+----
+
+`cn1` generates a Gradle build in `.cn1` from `pyproject.toml` and runs the Codename One Gradle plugin, so everything in the <<gradle-project-workflow,Gradle>> chapter applies, through `cn1 gradle`. `.cn1` is generated; keep it out of version control, as the project's `.gitignore` does.

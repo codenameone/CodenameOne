@@ -1,0 +1,7 @@
+[False, True, False, True, False, True, False]
+['s', 's', 's', 4]
+['s', 's', 3.5]
+[1, None, None, None]
+IndexError 3 list assignment index out of range
+[True, True, True]
+['aa', 'bb', 'cc']

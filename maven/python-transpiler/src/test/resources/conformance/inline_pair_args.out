@@ -1,0 +1,18 @@
+[True, False, True, False]
+[True, False, True, True]
+[False, False, False, False]
+index
+True
+True
+True
+['patched', 'patched', 'patched', 'patched']
+index
+0
+3
+3
+[True, False, True, False]
+[True, False, True, True]
+index
+free
+free
+index

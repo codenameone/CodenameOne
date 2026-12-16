@@ -198,6 +198,12 @@ void cn1_win_resume_thread(void* handle);
 int cn1_win_zone_offset_millis(const char* zoneId, long long millis, int* offsetOut,
                                int* dstOut, int* rawOut);
 
+/* java.net.InetAddress lookup: calls add once per IPv4 (len 4) or IPv6 (len 16)
+   address of host. Lives in cn1_win_compat.c because it needs winsock2.h, whose
+   struct timeval collides with this header's. */
+void cn1_win_resolve(const char* host, void (*add)(void* ctx, const unsigned char* addr, int len),
+                     void* ctx);
+
 /* --- opening a file by a UTF-8 path ---
    fopen on Windows reads its argument in the ANSI code page and stops at
    MAX_PATH (260) characters, so a UTF-8 path with a non-ASCII name, or any

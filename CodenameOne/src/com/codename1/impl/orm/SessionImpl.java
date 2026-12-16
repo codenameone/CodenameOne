@@ -48,7 +48,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     private final SqlAccess sql;
     private final Map<String, EntityModel<?>> models;
     private final Map<Key, Object> identities = new LinkedHashMap<Key, Object>();
-    private final IdentityHashMap<Object, Entry> entries = new IdentityHashMap<Object, Entry>();
+    // In the order entities joined the session, which is the order their rows are
+    // inserted. An IdentityHashMap flushed in hash order, so a row whose foreign key is a
+    // plain column (no relationship for the ORM to order by) could be inserted before the
+    // row it names: push_delivery ahead of the push_payload saved first, a 1452 on every
+    // send. Hibernate inserts in persist order; so does this.
+    private final EntryMap entries = new EntryMap();
     // A record cannot carry woven state, so the session keeps it here: the lazy
     // state of each managed record, keyed by the instance that currently stands
     // for its row, and the copy each replaced record became. A related record
@@ -876,6 +881,11 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             throw new PersistenceException("Entity already belongs to another session");
         }
         EntityModel<T> model = model((Class<T>) entity.getClass());
+        // @PrePersist runs here, as JPA providers run it: inside persist(), before the
+        // key is read or generated, so a callback may assign the key, and a callback
+        // that refuses the row throws to the caller of save() -- not later, from
+        // whichever flush or commit happens to write it, past the caller's catch.
+        model.lifecycle(entity, 0);
         int id = model.idIndex();
         Object value = model.identifier(entity);
         if (model.generation() != 0) {
@@ -901,6 +911,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         Entry e = new Entry(model, entity, null);
         e.fresh = true;
         e.initialId = value instanceof byte[] ? ((byte[]) value).clone() : value;
+        e.prePersisted = true;
         if (!model.attributes()[id].generated) {
             claim(model, entity);
         }
@@ -3969,7 +3980,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         inserted.add(entry);
         EntityModel model = entry.model;
         Attribute[] attrs = model.attributes();
-        model.lifecycle(entry.entity, 0);
+        if (!entry.prePersisted) {
+            model.lifecycle(entry.entity, 0);
+        }
         cascadePersist(entry);
         resolveTargets(entry);
         // After @PrePersist, before the required-column check the tenant column is part of.
@@ -4600,6 +4613,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         boolean fresh;
         boolean removed;
         boolean inserting;
+        /// Its @PrePersist already ran, in persist(); the INSERT does not run it again.
+        boolean prePersisted;
         boolean[] deferredForeignKeys;
         boolean deleting;
         List[] collections;
@@ -4628,6 +4643,66 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         @Override
         public boolean equals(Object o) {
             return o instanceof Key && type.equals(((Key) o).type) && same(id, ((Key) o).id);
+        }
+    }
+
+    /// The managed entities by identity, iterated in the order they were added.
+    private static final class EntryMap {
+        private final LinkedHashMap<Same, Entry> map = new LinkedHashMap<Same, Entry>();
+
+        Entry get(Object entity) {
+            return map.get(new Same(entity));
+        }
+
+        boolean containsKey(Object entity) {
+            return map.containsKey(new Same(entity));
+        }
+
+        Entry put(Object entity, Entry entry) {
+            return map.put(new Same(entity), entry);
+        }
+
+        Entry remove(Object entity) {
+            return map.remove(new Same(entity));
+        }
+
+        int size() {
+            return map.size();
+        }
+
+        void clear() {
+            map.clear();
+        }
+
+        java.util.Collection<Entry> values() {
+            return map.values();
+        }
+
+        List<Object> keySet() {
+            List<Object> out = new ArrayList<Object>(map.size());
+            for (Same key : map.keySet()) {
+                out.add(key.value);
+            }
+            return out;
+        }
+    }
+
+    /// An object compared by identity, as IdentityHashMap compares its keys.
+    private static final class Same {
+        final Object value;
+
+        Same(Object value) {
+            this.value = value;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(value);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Same && ((Same) other).value == value; // NOPMD CompareObjectsWithEquals - identity is the point of Same
         }
     }
 }

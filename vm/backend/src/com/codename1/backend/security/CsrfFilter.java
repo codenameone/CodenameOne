@@ -68,6 +68,18 @@ public final class CsrfFilter implements SecurityFilter {
         return deferred instanceof Deferred ? ((Deferred) deferred).get() : null;
     }
 
+    /// The name the CSRF token of `request` is sent under, or null when the
+    /// request is under no chain or its chain has CSRF protection off. Unlike
+    /// [#getToken(HttpServer.Request)] this never makes or stores a token: a page
+    /// that only needs the name -- an `hx-get` link keeping the token out of its
+    /// query -- must not start a session, or a visitor's page that a shared cache
+    /// keeps would carry a `Set-Cookie`.
+    public static String getParameterName(HttpServer.Request request) {
+        SecurityExchange exchange = SecurityExchange.of(request);
+        Object deferred = exchange == null ? null : exchange.getAttribute(ATTRIBUTE);
+        return deferred instanceof Deferred ? ((Deferred) deferred).parameterName() : null;
+    }
+
     /// Replaces the token when a user signs in, as the session id is replaced:
     /// a token an attacker saw before sign-in is worthless after it.
     static void rotate(HttpServer.Request request) {
@@ -132,6 +144,18 @@ public final class CsrfFilter implements SecurityFilter {
 
         Deferred(HttpServer.Request request) {
             this.request = request;
+        }
+
+        /// The token's parameter name, without making or storing a token:
+        /// generating one is free of side effects, saving it is what starts a
+        /// session or sets a cookie.
+        String parameterName() {
+            if (masked != null) {
+                return masked.getParameterName();
+            }
+            CsrfToken known = stored();
+            return known != null ? known.getParameterName()
+                    : repository.generateToken(request).getParameterName();
         }
 
         /// The token the client is expected to send, or null when it has none.

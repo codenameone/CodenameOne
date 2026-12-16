@@ -397,6 +397,19 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <!-- One in-memory mail server for the core and backend mail tests. -->
+                        <id>add-mail-test-support</id>
+                        <phase>generate-test-sources</phase>
+                        <goals>
+                            <goal>add-test-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${project.basedir}/../mail-test-support</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>attach-parparvm-sources</id>
                         <phase>package</phase>
                         <goals>

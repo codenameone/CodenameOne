@@ -380,6 +380,21 @@ JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_shellOpen___java_lang_Stri
 JAVA_VOID com_codename1_impl_windows_WindowsNative_showNotification___java_lang_String_java_lang_String_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT id, JAVA_OBJECT title, JAVA_OBJECT body) {
 }
 
+/* cn1_windows_webauthn.c */
+JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_webauthnAvailable___R_boolean(CODENAME_ONE_THREAD_STATE) {
+    return 0;
+}
+
+/* cn1_windows_webauthn.c */
+JAVA_OBJECT com_codename1_impl_windows_WindowsNative_webauthnGetAssertion___java_lang_String_byte_1ARRAY_byte_1ARRAY_int_1ARRAY_int_int_int_1ARRAY_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT rpId, JAVA_OBJECT clientData, JAVA_OBJECT allowIds, JAVA_OBJECT allowLens, JAVA_INT userVerification, JAVA_INT timeoutMs, JAVA_OBJECT out) {
+    return 0;
+}
+
+/* cn1_windows_webauthn.c */
+JAVA_OBJECT com_codename1_impl_windows_WindowsNative_webauthnMakeCredential___java_lang_String_java_lang_String_byte_1ARRAY_java_lang_String_java_lang_String_byte_1ARRAY_int_1ARRAY_byte_1ARRAY_int_1ARRAY_int_int_int_int_int_int_1ARRAY_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT rpId, JAVA_OBJECT rpName, JAVA_OBJECT userId, JAVA_OBJECT userName, JAVA_OBJECT userDisplayName, JAVA_OBJECT clientData, JAVA_OBJECT algs, JAVA_OBJECT excludeIds, JAVA_OBJECT excludeLens, JAVA_INT attachment, JAVA_INT residentKey, JAVA_INT userVerification, JAVA_INT attestation, JAVA_INT timeoutMs, JAVA_OBJECT out) {
+    return 0;
+}
+
 /* cn1_windows_widgets.cpp */
 JAVA_LONG com_codename1_impl_windows_WindowsNative_widgetCreate___int_int_R_long(CODENAME_ONE_THREAD_STATE, JAVA_INT w, JAVA_INT h) {
     return 0;

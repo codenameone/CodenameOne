@@ -665,6 +665,15 @@ final class BuildHintsIos {
                         + "the whole API. Calls outside the list fail with NoSuchMethodError. "
                         + "Ignored when ios.interpHost=true, which binds everything."));
 
+        h.add(new Hint("ios.optimizationLevel")
+                .group(HintGroup.IOS)
+                .type(HintType.STRING)
+                .platform("ios")
+                .doc("The clang optimization level of the release build: 0, 1, 2, 3, s, z or fast. "
+                        + "Debug builds stay unoptimized. Set z for an app whose executable is too "
+                        + "large, such as the device runtime: the code is smaller and somewhat "
+                        + "slower."));
+
         h.add(new Hint("ios.featureScanExclude")
                 .group(HintGroup.IOS)
                 .type(HintType.STRING)

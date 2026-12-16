@@ -41,6 +41,12 @@ public final class JwtAuthenticationToken extends AbstractAuthenticationToken {
     private final Jwt jwt;
     private final String name;
 
+    /// Named after the token's subject, with no authorities, as Spring's
+    /// one-argument constructor.
+    public JwtAuthenticationToken(Jwt jwt) {
+        this(jwt, java.util.Collections.<GrantedAuthority>emptyList());
+    }
+
     /// Named after the token's subject.
     public JwtAuthenticationToken(Jwt jwt, Collection<? extends GrantedAuthority> authorities) {
         this(jwt, authorities, jwt.getSubject());

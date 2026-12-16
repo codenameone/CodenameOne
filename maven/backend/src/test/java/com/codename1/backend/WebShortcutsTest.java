@@ -88,6 +88,14 @@ class WebShortcutsTest {
             assertEquals(302, c.getResponseCode());
             assertEquals("/docs/index.html", c.getHeaderField("Location"));
             assertEquals(204, open(port, "/favicon.ico").getResponseCode());
+            // A POST to a file that exists is refused; to one nothing serves (a removed
+            // endpoint, under a root mount) it is 404 as for GET, not 405.
+            c = open(port, "/s/only.txt");
+            c.setRequestMethod("POST");
+            assertEquals(405, c.getResponseCode());
+            c = open(port, "/s/none.txt");
+            c.setRequestMethod("POST");
+            assertEquals(404, c.getResponseCode());
         } finally {
             b.stop();
         }

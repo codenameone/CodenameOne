@@ -263,10 +263,13 @@ public final class JdkGapChecks {
             Bulk.pThrown("badV6DottedHead", UnknownHostException.class,
                     () -> InetAddress.getByName("[1.2.3.4::]"));
         });
-        Bulk.cn1Only("JdkGap.inetAddressDoesNotResolveNames", () -> {
+        // Host names go to the platform resolver now (getaddrinfo). The check
+        // needs no network: a .invalid name is guaranteed never to resolve
+        // (RFC 6761), and localhost is answered locally.
+        Bulk.cn1Only("JdkGap.inetAddressResolvesNamesThroughThePlatform", () -> {
             Bulk.expectEquals("UnknownHostException",
-                    Bulk.thrown(UnknownHostException.class, () -> InetAddress.getByName("example.com")),
-                    "a host name is not resolved");
+                    Bulk.thrown(UnknownHostException.class, () -> InetAddress.getByName("no-such-host.invalid")),
+                    "a name that cannot exist is not resolved");
             Bulk.expect(InetAddress.getByName("localhost").isLoopbackAddress(), "localhost is the loopback");
         });
     }

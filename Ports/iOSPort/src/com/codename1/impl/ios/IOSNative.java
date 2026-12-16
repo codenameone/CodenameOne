@@ -83,6 +83,12 @@ public class IOSNative {
     native void updateTextInputState(String text, int selStart, int selEnd, int caretX, int caretY, int caretW, int caretH, int seq, int captureId);
     native void setTextInputBounds(int x, int y, int w, int h);
     native void stopTextInput();
+    /// What the next natively edited field holds for autofill (an AutofillHint purpose token)
+    /// and, for a sign-in field, its partner's purpose and text. Read by editStringAt and
+    /// startTextInput on the same thread.
+    native void setEditingAutofill(String hint, String companionHint, String companionText, int session);
+    /// Display.commitAutofill(): offers to save the sign-in through iOS Passwords.
+    native void commitAutofillCredentials(String user, String password, boolean newPassword);
     native void resizeNativeTextView(int x, int y, int w, int h, int padTop, int padRight, int padBottom, int padLeft);
     native void flushBuffer(long peer, int x, int y, int width, int height);
     native void flushBufferForReadback(int x, int y, int width, int height);
@@ -1195,6 +1201,15 @@ public class IOSNative {
     public native String webauthnCreate(String optionsJson);
     public native String webauthnGet(String optionsJson);
 
+    // ---- WebAuthn conditional mediation (passkey autofill), CN1WebAuthn.m ----
+    // iOS 16+ only; false / not_supported on macOS, tvOS and watchOS.
+    public native boolean webauthnConditionalSupported();
+    // Blocks until the user picks a passkey from the QuickType bar; null when
+    // cancelled (webauthnCancelConditional or a newer conditional request).
+    // requestId: WebAuthnClient's request number; a cancel ends only its own.
+    public native String webauthnGetConditional(int requestId, String optionsJson);
+    public native void webauthnCancelConditional(int requestId);
+
 
     
     public native boolean isAsyncEditMode();
@@ -1215,6 +1230,7 @@ public class IOSNative {
     public native int getSocketErrorCode(long socket);
     public native int getSocketAvailableInput(long socket);
     public native byte[] readFromSocketStream(long socket);
+    public native boolean startSocketTls(long socket, String host);
     public native void writeToSocketStream(long socket, byte[] data);
     public native void writeToSocketStream(long socket, byte[] data, int offset, int len);
 

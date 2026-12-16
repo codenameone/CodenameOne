@@ -37,8 +37,7 @@ import com.codename1.ui.layouts.Layout;
 /// tagged and badged cards and a selected one, so every themed Kanban UIID
 /// shows up in one capture per appearance.
 public class KanbanBoardThemeScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         // A watch face shows a strip of one column, which checks nothing.

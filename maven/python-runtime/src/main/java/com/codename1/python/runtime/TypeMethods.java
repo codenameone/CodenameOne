@@ -803,8 +803,8 @@ final class TypeMethods {
     /// An instance of a str subclass joins as the str it carries, as in CPython
     /// (bs4's NavigableString is one).
     private static Object joinItem(Object v) {
-        if (v instanceof PyInstance && ((PyInstance) v).base instanceof String) {
-            return ((PyInstance) v).base;
+        if (v instanceof PyInstance && ((PyInstance) v).baseValue() instanceof String) {
+            return ((PyInstance) v).baseValue();
         }
         return v;
     }
@@ -823,7 +823,7 @@ final class TypeMethods {
             if (only instanceof String) {
                 return (String) only;
             }
-            if (n > 0 && (l.ints != null || l.floats != null)) {
+            if (n > 0 && (l.ints != null || l.floats != null || l.bools != null)) {
                 // Unboxed numbers: the first item is already the error.
                 joinPart(l.get(0), 0);
             }
@@ -847,8 +847,8 @@ final class TypeMethods {
             Object v = src[i];
             if (v instanceof String) {
                 parts[i] = (String) v;
-            } else if (v instanceof PyInstance && ((PyInstance) v).base instanceof String) {
-                parts[i] = (String) ((PyInstance) v).base;
+            } else if (v instanceof PyInstance && ((PyInstance) v).baseValue() instanceof String) {
+                parts[i] = (String) ((PyInstance) v).baseValue();
             } else {
                 parts[i] = joinPart(v, i);
             }

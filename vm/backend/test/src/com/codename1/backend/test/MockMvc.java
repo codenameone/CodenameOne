@@ -82,6 +82,11 @@ public final class MockMvc {
         }
     }
 
+    /// The peer every request comes from, as Spring's MockMvc reports 127.0.0.1: an
+    /// application keying a rate limit or a trusted-proxy check on the client address
+    /// otherwise saw none, and put every test request in one bucket.
+    private static final byte[] LOOPBACK = {127, 0, 0, 1};
+
     private ResultActions send(MockRequestBuilder request) throws Exception {
         MockRequestBuilder.Built built = request.build();
         BackendAccess access = BackendAccess.get();
@@ -90,7 +95,7 @@ public final class MockMvc {
         // what a real request gets (GreetingApiTest.unknownRoutesAreNotFound in the
         // developer guide's demos covers it).
         HttpServer.Response response = backend == null ? route(built)
-                : access.dispatch(backend, built.method, built.target, built.headers, built.body);
+                : access.dispatchFrom(backend, LOOPBACK, built.method, built.target, built.headers, built.body);
         int status = access.status(response);
         // No body where the HTTP writers send none -- a HEAD, a 1xx, 204, 205 or
         // 304 -- so a test cannot assert on content no client ever receives.

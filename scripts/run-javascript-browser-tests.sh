@@ -40,6 +40,11 @@ SERVE_DIR="$WORK_DIR/served"
 BUNDLE_DIR="$WORK_DIR/bundle"
 URL_FILE="$WORK_DIR/url.txt"
 LOG_FILE="$WORK_DIR/browser.log"
+PROXY_HITS_FILE="$WORK_DIR/cors-proxy-hits.txt"
+CROSS_ORIGIN_URL_FILE="$WORK_DIR/cross-origin-url.txt"
+# Served under a context path, as a WAR is in Tomcat, so anything resolved
+# against the server root rather than the page (the CORS proxy above all) 404s.
+BASE_PATH="/myapp/"
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-${GITHUB_WORKSPACE:-$REPO_ROOT}/artifacts/javascript-browser-tests}"
 
 # cn1ss WebSocket screenshot server. The browser app runs on this host, so it
@@ -149,10 +154,43 @@ else:
 path.write_text(text, encoding="utf-8")
 PY
 
+# The CORS proxy URL, written exactly as a real build writes it. This bundle is
+# produced by running the translator directly
+# (build-javascript-port-hellocodenameone.sh), so it never passes through
+# JavaScriptProxyPackager, which is what adds cn1-cors-proxy-config.js and its
+# script tag to a cn1:build / cloud build. Reproduce that step here -- the same
+# file, the same assignment (JavaScriptProxyPackager.DEFAULT_PROXY_ASSIGNMENT),
+# the same placement -- rather than setting the variable some other way, so
+# CorsProxyRoutingTest proves what a deployed app does. Keep the two in step.
+python3 - "$SERVE_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+app = Path(sys.argv[1])
+name = "cn1-cors-proxy-config.js"
+(app / name).write_text(
+    "window.cn1CORSProxyURL=new URL('cn1-cors-proxy?_target=',document.baseURI).href;\n",
+    encoding="utf-8")
+index = app / "index.html"
+html = index.read_text(encoding="utf-8")
+script = '<script src="' + name + '"></script>\n'
+if script not in html:
+    lower = html.lower()
+    placeholder = html.find("//INJECT-DEFAULT-PROXY")
+    before = -1 if placeholder < 0 else lower.rfind("<script", 0, placeholder)
+    if before < 0:
+        before = lower.find("</head>")
+    html = script + html if before < 0 else html[:before] + script + html[before:]
+    index.write_text(html, encoding="utf-8")
+PY
+
 python3 "$SCRIPT_DIR/javascript_browser_harness.py" \
   --serve-dir "$SERVE_DIR" \
   --log-file "$LOG_FILE" \
   --url-file "$URL_FILE" \
+  --base-path "$BASE_PATH" \
+  --proxy-hits-file "$PROXY_HITS_FILE" \
+  --cross-origin-url-file "$CROSS_ORIGIN_URL_FILE" \
   >"$ARTIFACTS_DIR/browser-harness-url.txt" 2>"$ARTIFACTS_DIR/browser-harness-stderr.log" &
 SERVER_PID=$!
 
@@ -167,6 +205,9 @@ if [ ! -s "$URL_FILE" ]; then
 fi
 
 URL="$(cat "$URL_FILE")"
+# CorsProxyRoutingTest reads its CORS-less cross-origin target from here.
+CROSS_ORIGIN_URL="$(cat "$CROSS_ORIGIN_URL_FILE")"
+URL="${URL}?cn1CorsProbe=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$CROSS_ORIGIN_URL")"
 EXTRA_QUERY="${CN1_JS_URL_QUERY:-}"
 if [ -n "$EXTRA_QUERY" ]; then
   EXTRA_QUERY="${EXTRA_QUERY#\?}"
@@ -272,5 +313,22 @@ rjb_log "Top blocker: $(cat "$ARTIFACTS_DIR/top-blocker.txt" 2>/dev/null || echo
 # so goldens can be (re)seeded from a faithful CI render via `gh run download`.
 mkdir -p "$ARTIFACTS_DIR/delivered" && cp -f "$CN1SS_WS_DIR"/*.png "$ARTIFACTS_DIR/delivered/" 2>/dev/null || true
 rjb_log "Copied $(ls "$ARTIFACTS_DIR/delivered"/*.png 2>/dev/null | wc -l | tr -d ' ') delivered screenshot(s) to artifacts/delivered"
+
+# CorsProxyRoutingTest fails in the app when it cannot read the cross-origin
+# body; this is the other half: the request must also have reached the page's
+# own proxy, not been answered some other way.
+# A run that selects other tests (CN1_JS_URL_QUERY=cn1ssTest=FillRect) never
+# runs CorsProxyRoutingTest, so it is held to this only when that test ran.
+cp -f "$PROXY_HITS_FILE" "$ARTIFACTS_DIR/cors-proxy-hits.txt" 2>/dev/null || true
+CORS_TEST_SELECTED=1
+case "${CN1_JS_URL_QUERY:-}" in
+  *cn1ssTest=*) case "$CN1_JS_URL_QUERY" in *CorsProxyRoutingTest*) ;; *) CORS_TEST_SELECTED=0 ;; esac ;;
+esac
+if [ "$CORS_TEST_SELECTED" = 1 ] && ! grep -qF " 200 $CROSS_ORIGIN_URL" "$PROXY_HITS_FILE" 2>/dev/null; then
+  rjb_log "ERROR: no request for $CROSS_ORIGIN_URL reached ${BASE_PATH}cn1-cors-proxy" >&2
+  rjb_log "The app's cross-origin ConnectionRequest was not routed through the CORS proxy." >&2
+  exit 7
+fi
+rjb_log "CORS proxy hit recorded: $(grep -F "$CROSS_ORIGIN_URL" "$PROXY_HITS_FILE" | head -1)"
 
 "$SCRIPT_DIR/run-javascript-screenshot-tests.sh" "$LOG_FILE" "$REFERENCE_DIR"

@@ -34,8 +34,7 @@ import com.codename1.ui.layouts.Layout;
 /// The three sample slides -- shapes and fills, four charts, diagrams and a table -- painted by
 /// `SlideRenderer`, stacked to fill the screen.
 public class SlideCapabilitiesScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

@@ -93,7 +93,8 @@ def build(kernel, work, args):
     gen = os.path.join(work, kernel, "gen")
     cls = os.path.join(work, kernel, "classes")
     os.makedirs(src)
-    for f in (kernel + ".py", "_harness.py"):
+    # The kernel and every _-prefixed helper module it may import.
+    for f in [kernel + ".py"] + sorted(h for h in os.listdir(KERNELS_DIR) if h.startswith("_") and h.endswith(".py")):
         shutil.copy(os.path.join(KERNELS_DIR, f), src)
     java = os.path.join(args.java_home, "bin", "java")
     javac = os.path.join(args.java_home, "bin", "javac")

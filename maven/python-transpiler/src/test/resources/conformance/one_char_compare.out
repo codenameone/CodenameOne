@@ -1,0 +1,8 @@
+asbsqbaXssé😀
+'a' [True, True, False, False]
+'ab' [False, False, True, False]
+'' [False, False, True, False]
+'\n' [False, False, True, True]
+'A' [False, False, True, False]
+'a' [True, True, False, False]
+True

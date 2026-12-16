@@ -144,8 +144,14 @@ public final class PythonPackageResolver {
     /// `src/main/python-packages`, writing stubs for compiled modules under
     /// `src/main/java`.
     public Result resolve(List<String> requirements, File commonDir) throws BuildException {
-        File target = new File(commonDir, "src/main/" + PACKAGES_DIR);
-        File javaDir = new File(commonDir, "src/main/java");
+        return resolve(requirements, new File(commonDir, "src/main/" + PACKAGES_DIR),
+                new File(commonDir, "src/main/java"));
+    }
+
+    /// Resolves `requirements` (PEP 508 lines) into `target`, the
+    /// `python-packages` directory beside the Python sources, writing stubs for
+    /// compiled modules under `javaDir`.
+    public Result resolve(List<String> requirements, File target, File javaDir) throws BuildException {
         Map<String, Pinned> locked = readLock(new File(target, LOCK));
         Result result = new Result();
         Map<String, Pinned> chosen = new LinkedHashMap<String, Pinned>();

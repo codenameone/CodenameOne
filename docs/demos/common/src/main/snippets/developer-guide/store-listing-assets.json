@@ -1,0 +1,26 @@
+// Generated from docs/developer-guide source blocks. Edit the guide snippets here, not inline.
+
+// tag::store-listing-assets-json-001[]
+{
+  "app": "Bazaar",
+  "metadata": "../common/cn1-metadata",
+  "style": { "bg": ["17123f", "5b4ce0"], "accent": "ffd23f", "panorama": true },
+  "locales": { "en-US": {} },
+  "targets": [
+    { "size": "apple-iphone", "skin": "skins/phone-ios.skin" },
+    { "size": "google-phone", "skin": "skins/phone-android.skin" },
+    { "size": "google-tablet-10-landscape", "skin": "skins/tablet-android.skin" }
+  ],
+  "slides": [
+    { "only": ["apple-iphone", "google-phone"], "layout": "bleed",
+      "screen": "shots/home-phone.png",
+      "caption": { "en-US": "Shop *independent* stores" } },
+    { "only": ["google-tablet-10-landscape"], "layout": "fold-half",
+      "skin": "skins/foldable.skin", "screen": "shots/orders-tablet.png",
+      "caption": { "en-US": "Orders on a *foldable*" } }
+  ],
+  "featureGraphic": { "icon": "../common/icon.png",
+                      "tagline": { "en-US": "Independent stores, one app" },
+                      "screen": "shots/home-phone.png" }
+}
+// end::store-listing-assets-json-001[]

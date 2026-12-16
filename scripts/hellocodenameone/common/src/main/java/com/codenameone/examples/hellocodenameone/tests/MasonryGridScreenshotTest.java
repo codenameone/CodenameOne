@@ -33,8 +33,7 @@ import com.codename1.ui.layouts.Layout;
 /// `MasonryLayout` packing tiles of different heights into two columns, each
 /// placed under the shorter column, in light and dark.
 public class MasonryGridScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

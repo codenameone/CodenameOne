@@ -123,6 +123,23 @@ extern CN1View *editingComponent;
 // NOTE: This handler WILL NOT WORK while using the debugger
 static void SignalHandler(int sig)
 {
+    if ([NSThread isMainThread]) {
+        // The main thread runs UIKit and the Metal renderer, not Java: a fault
+        // there is a native bug with no Java handler that could catch an NPE.
+        // throwException found none and returned, the faulting instruction ran
+        // again, and the app spun forever logging "We had a signal 11" -- a
+        // stalled suite and a log flood that took down the CI runner (a stale
+        // MTLTexture in CN1MetalGlyphAtlas on tvOS). Restore the default action
+        // so the retried instruction ends the process with a real crash report.
+        // SIGPIPE is not a fault -- a write to a closed socket returns EPIPE once
+        // it is handled -- and its default action kills the process silently,
+        // which ended a whole tvOS suite with no report; leave it handled.
+        if (sig != SIGPIPE) {
+            NSLog(@"Native fault on the main thread: signal %d", sig);
+            signal(sig, SIG_DFL);
+        }
+        return;
+    }
     if (sig == 11) {
         // We received an EXEC_BAD_ACCESS.  This generally happens if we try to use an object
         // that is null, so let's convert it into a null pointer exception.

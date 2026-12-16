@@ -135,6 +135,9 @@ public abstract class ScrollSurface extends Component {
     private static final int NONE = 0;
     private static final int PAN = 1;
     private static final int EDIT = 2;
+    /// A pan along an axis this surface cannot scroll: the drag is the
+    /// enclosing scrollable's, the way a plain component hands it on.
+    private static final int PARENT = 3;
     private static final int DOUBLE_TAP_MS = 350;
 
     // An unbounded fling has nowhere to stop but where friction stops it.
@@ -978,12 +981,29 @@ public abstract class ScrollSurface extends Component {
             }
             EditTrigger trigger = dragEdits ? EditTrigger.DRAG : EditTrigger.HANDLE_DRAG;
             gesture = editStarted(pressX, pressY, trigger) ? EDIT : PAN;
+            if (gesture == PAN && cannotPan(lx - pressX, ly - pressY)) {
+                gesture = PARENT;
+            }
             if (gesture == EDIT) {
                 liftSince = currentTime();
                 requestAnimation();
             }
         }
-        if (gesture == EDIT) {
+        if (gesture == PARENT) {
+            Container parent = getParent();
+            if (parent != null && !(parent instanceof TopLevelContainer)) {
+                parent.pointerDragged(x, y);
+            }
+            Container root = TopLevelSupport.rootOf(this);
+            Component owner = root != null ? root.getDraggedComponent() : null;
+            if (owner != null && owner != this) { //NOPMD CompareObjectsWithEquals - identity
+                // The scrollable took the drag: the form sends it the rest and
+                // the release, never this surface. End the press here, or it
+                // stays "pressed" and ignores hover from then on.
+                pressed = false;
+                gesture = NONE;
+            }
+        } else if (gesture == EDIT) {
             lastX = lx;
             lastY = ly;
             editMoved(lx, ly);
@@ -1036,7 +1056,13 @@ public abstract class ScrollSurface extends Component {
         gesture = NONE;
         boolean rest = still;
         still = false;
-        if (g == EDIT) {
+        if (g == PARENT) {
+            // The enclosing scrollable ends its drag (and flings) itself.
+            Container parent = getParent();
+            if (parent != null && !(parent instanceof TopLevelContainer)) {
+                parent.pointerReleased(x, y);
+            }
+        } else if (g == EDIT) {
             editEnded(true);
             repaint();
         } else if (g == PAN) {
@@ -1057,6 +1083,18 @@ public abstract class ScrollSurface extends Component {
             lastTapY = ly;
             tapped(lx, ly, twice);
         }
+    }
+
+    /// True when a drag of `dx`, `dy` runs mainly along an axis whose bounded
+    /// content already fits, so panning here would move nothing.
+    private boolean cannotPan(int dx, int dy) {
+        if (!bounded) {
+            return false;
+        }
+        if (Math.abs(dy) >= Math.abs(dx)) {
+            return getMaxOffsetY() == 0;
+        }
+        return getMaxOffsetX() == 0;
     }
 
     private void fling() {

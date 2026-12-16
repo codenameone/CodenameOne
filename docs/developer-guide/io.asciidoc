@@ -739,8 +739,13 @@ unencrypted. The five-argument constructors connect that way; the seven-argument
 `sslMode`, which must be `disable`, and refuse every other mode rather than downgrade it. Reach
 the server over a network you trust, or through a tunnel.
 * *Timeouts*. The timeout limits connecting and each wait for the server after it, so a query whose
-reply takes longer fails. Pass 0 to wait as long as the server takes. A direct connection from a phone to a
-production database is a poor design: put an API server between them.
+reply takes longer fails. Pass 0 to wait as long as the server takes.
+* *The credentials ship with the app*. Whatever username and password the app connects with can be
+read out of the installed app by anyone who has it. Connect directly only where every user of the
+app may hold that login anyway: a desktop administration tool, or an internal or field app on a
+network you control or a VPN. Give each user their own database account with only the rights the
+app needs, and never expose the database port to the internet. An app for the public talks to an
+API server, such as a Codename One backend, and only the server holds the database login.
 
 
 === Network manager & connection request
@@ -1693,6 +1698,35 @@ This simple example allows you to create a server and a client assuming the devi
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/IoJava149Snippet.java[tag=io-java-149,indent=0]
 ----
+
+==== Encrypted sockets
+
+`Socket.isTlsSupported()` reports whether this platform can encrypt a socket. It's true on Android, iOS, tvOS, macOS, Windows (desktop and Xbox), Linux, and in the simulator and desktop builds. It's false in two places:
+
+* The browser, which has no raw sockets.
+* watchOS, where Apple allows low-level networking only to audio streaming and VoIP apps. A watch app reaches mail and chat services over HTTP, or through the paired phone.
+
+On Linux the first secure connection loads OpenSSL (`libssl.so.3`, or `libssl.so.1.1` on older distributions). A system without it fails that connection with a message saying so.
+
+`Socket.connectSecure(host, port, callback)` works like `connect`, but it completes a TLS handshake before the callback receives its streams. The server certificate is checked against the platform trust store and must name `host`. Use it for ports that start encrypted, such as 993, 995, and 465.
+
+Many protocols start in plaintext and switch to TLS when the server agrees to `STARTTLS`. To upgrade such a connection, call `startTls(host)` on the `SocketConnection` right after reading the server's reply. The streams you already hold keep working and are encrypted from then on.
+
+Protocol code is easier to write as blocking calls. `Socket.open(host, port, timeout, secure)` runs on the calling thread and returns a `StreamConnection` with `read`, `write`, `startTls`, `setReadTimeout` and `close`. Never call it on the EDT. The same interface backs the Codename One backend's own connections, so protocol code written against it runs on a device and on the server alike:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/TlsSocketSnippets.java[tag=tls-socket-starttls,indent=0]
+----
+
+For a connection that's encrypted from the first byte, pass `true` instead:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/TlsSocketSnippets.java[tag=tls-socket-implicit,indent=0]
+----
+
+IMPORTANT: Read the reply to `STARTTLS` exactly up to its line end. `startTls` refuses to start, and closes the connection, if more bytes arrived after the reply. Those bytes were sent in plaintext before the handshake, and an attacker can use them to inject commands into the encrypted session.
 
 === Properties
 

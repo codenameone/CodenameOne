@@ -61,6 +61,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -771,6 +772,37 @@ class AuthorizationServerTest {
             refused(token(server, "grant_type", "authorization_code", "client_id", "app", "code",
                     query(back.header("Location")).get("code"), "redirect_uri",
                     "http://127.0.0.1:1/cb", "code_verifier", verifier), 400, "invalid_grant");
+        }
+    }
+
+    @Test
+    @DisplayName("a redirect validator widens the check (localhost on any port), never past a fragment")
+    void redirectUriValidator() throws Exception {
+        String localhost = "http://localhost:53712/cb";
+        // The built-in check refuses localhost, as Spring's does.
+        try (SecuredServer server = start()) {
+            refused(server.get(authorizeUrl("app", localhost, "openid", OAuth2Parameters.random(32),
+                    "s", null), "Accept", "text/html"), 400, "invalid_request");
+        }
+        com.codename1.backend.security.oauth2.server.authorization.RedirectUriValidator widened =
+                (client, uri) -> com.codename1.backend.security.oauth2.server.authorization
+                        .RedirectUriValidator.DEFAULT.isAllowed(client, uri)
+                        || ("app".equals(client.getClientId()) && uri.startsWith("http://localhost:")
+                                && uri.endsWith("/cb"));
+        try (SecuredServer server = start(as -> as.redirectUriValidator(widened))) {
+            String verifier = OAuth2Parameters.random(32);
+            Reply back = authorize(server, authorizeUrl("app", localhost, "openid", verifier, "s",
+                    null));
+            assertEquals(302, back.status, back.toString());
+            assertTrue(back.header("Location").startsWith(localhost + "?code="));
+            // The registered addresses still work through DEFAULT.
+            assertEquals(302, authorize(server, authorizeUrl("app", "http://127.0.0.1:9/cb", "openid",
+                    OAuth2Parameters.random(32), "s", null)).status);
+            // Another client is not widened, and a fragment is refused first.
+            refused(server.get(authorizeUrl("web", localhost, "openid", verifier, "s", null),
+                    "Accept", "text/html"), 400, "invalid_request");
+            refused(server.get(authorizeUrl("app", localhost + "#f", "openid", verifier, "s",
+                    null), "Accept", "text/html"), 400, "invalid_request");
         }
     }
 
@@ -1529,6 +1561,51 @@ class AuthorizationServerTest {
             assertEquals("authorization_code", access.getClaimAsString("grant"));
             assertEquals("acme", OAuth2Testing.verify((String) tokens.get("id_token"), jwks)
                     .getClaimAsString("tenant"));
+        }
+    }
+
+    @Test
+    @DisplayName("principal attributes recorded at the grant reach the customizer on every refresh")
+    void principalAttributes() throws Exception {
+        final List<Object> seen = new ArrayList<Object>();
+        try (SecuredServer server = start(as -> as
+                .principalAttributes(authentication -> {
+                    Map<String, Object> recorded = new LinkedHashMap<String, Object>();
+                    recorded.put("sub", "sub-of-" + authentication.getName());
+                    recorded.put("tags", Arrays.asList("a", "b"));
+                    return recorded;
+                })
+                .tokenCustomizer(context -> {
+                    if (OAuth2TokenContext.ACCESS_TOKEN.equals(context.getTokenType())) {
+                        seen.add(context.getPrincipalAttributes().get("sub"));
+                        context.getClaims().claim("our_sub", context.getPrincipalAttributes().get("sub"));
+                    }
+                }))) {
+            String verifier = OAuth2Parameters.random(32);
+            Map tokens = json(token(server, "grant_type", "authorization_code", "client_id", "app",
+                    "code", code(server, "app", APP_REDIRECT, "openid", verifier), "redirect_uri",
+                    APP_REDIRECT, "code_verifier", verifier));
+            String jwks = server.get("/oauth2/jwks").body;
+            assertEquals("sub-of-ada", OAuth2Testing.verify((String) tokens.get("access_token"), jwks)
+                    .getClaimAsString("our_sub"));
+            Map renewed = json(token(server, "grant_type", "refresh_token", "client_id", "app",
+                    "refresh_token", (String) tokens.get("refresh_token")));
+            assertEquals("sub-of-ada", OAuth2Testing.verify((String) renewed.get("access_token"), jwks)
+                    .getClaimAsString("our_sub"));
+            assertEquals(Arrays.asList("sub-of-ada", "sub-of-ada"), seen);
+        }
+        // Without a mapper the customizer sees an empty map, never null.
+        final List<Object> empty = new ArrayList<Object>();
+        try (SecuredServer server = start(as -> as.tokenCustomizer(context ->
+                empty.add(context.getPrincipalAttributes())))) {
+            String verifier = OAuth2Parameters.random(32);
+            json(token(server, "grant_type", "authorization_code", "client_id", "app",
+                    "code", code(server, "app", APP_REDIRECT, "openid", verifier), "redirect_uri",
+                    APP_REDIRECT, "code_verifier", verifier));
+            assertFalse(empty.isEmpty());
+            for (Object one : empty) {
+                assertEquals(Collections.emptyMap(), one);
+            }
         }
     }
 }

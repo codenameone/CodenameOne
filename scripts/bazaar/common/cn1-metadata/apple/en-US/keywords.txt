@@ -1,0 +1,1 @@
+boutique,market,order,cart,checkout,register,pos,inventory,merchant,gift,handmade

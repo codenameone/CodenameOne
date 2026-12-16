@@ -56,6 +56,23 @@ public final class Model {
             }
             return token;
         }
+
+        String parameterName() {
+            if (resolved) {
+                return token == null ? null : token.getParameterName();
+            }
+            return SecuritySupport.csrfParameterName(request);
+        }
+    }
+
+    /// The name of the CSRF parameter, or null when there is no token. Asking
+    /// for the name never makes the token, so it starts no session.
+    public String csrfParameterName() {
+        Object value = values.get("_csrf");
+        if (value instanceof DeferredCsrf) {
+            return ((DeferredCsrf) value).parameterName();
+        }
+        return value instanceof CsrfToken ? ((CsrfToken) value).getParameterName() : null;
     }
 
     public Model addAttribute(String name, Object value) {

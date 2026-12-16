@@ -64,6 +64,9 @@ public final class WebSocketSession {
     private final int fd;
     private final long tlsSession;
     private final WebSocket endpoint;
+    /// The largest message this session reassembles before refusing it with
+    /// 1009: the server cap, or its route's smaller limit, set before any read.
+    long messageLimit = HttpServer.MAX_WS_MESSAGE_BYTES;
     private final String path;
     private final String query;
     private final Map handshakeHeaders;
@@ -371,6 +374,22 @@ public final class WebSocketSession {
 
     // ------------------------------------------------------------- the read side
 
+    private boolean finishClaimed;
+
+    /// Set by a pool-mode server: reads never wait on the peer (see fill).
+    boolean pooledReads;
+
+    /// True for exactly one caller: the one that delivers onClose. A parked
+    /// pool-mode session can be reached by its reader, the idle sweep and
+    /// shutdown, and onClose must run once.
+    synchronized boolean claimFinish() {
+        if (finishClaimed) {
+            return false;
+        }
+        finishClaimed = true;
+        return true;
+    }
+
     /// True once this session is finished and the descriptor should be dropped.
     boolean isFinished() {
         return finished;
@@ -449,7 +468,18 @@ public final class WebSocketSession {
             inEnd -= inStart;
             inStart = 0;
         }
-        int read = HttpServer.readFrom(fd, tlsSession, in, inEnd, in.length - inEnd);
+        int read;
+        if (pooledReads && tlsSession != 0) {
+            // Pool mode: half a TLS record must not hold the worker until the
+            // socket timeout. Nothing decryptable yet reads as "no progress";
+            // the caller's quiet check then parks the session in the reactor.
+            read = Tls.readNow(tlsSession, in, inEnd, in.length - inEnd);
+            if (read == Tls.WOULD_BLOCK) {
+                return true;
+            }
+        } else {
+            read = HttpServer.readFrom(fd, tlsSession, in, inEnd, in.length - inEnd);
+        }
         if (read <= 0) {
             return false;
         }
@@ -578,7 +608,7 @@ public final class WebSocketSession {
 
         if (!WebSocketFrames.isControl(opcode)) {
             long total = messageLength + length;
-            if (total > server.getMaxWebSocketMessageBytes()) {
+            if (total > messageLimit) {
                 return fail(WebSocketFrames.CLOSE_TOO_BIG, "message larger than the configured limit");
             }
         }

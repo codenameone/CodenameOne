@@ -911,9 +911,17 @@ final class BackendTestGenerator {
               .append("        com.codename1.impl.backend.test.DynamicProperties registry =\n")
               .append("                new com.codename1.impl.backend.test.DynamicProperties(")
               .append(array(spec.properties)).append(");\n");
+            // A @DynamicPropertySource method may declare checked exceptions, as
+            // Spring allows (it invokes it reflectively and rethrows them wrapped);
+            // catching Exception is legal even when none of them declares one.
+            sb.append("        try {\n");
             for (String call : spec.dynamicProperties) {
-                sb.append("        ").append(call).append("(registry);\n");
+                sb.append("            ").append(call).append("(registry);\n");
             }
+            sb.append("        } catch (RuntimeException e) {\n            throw e;\n")
+              .append("        } catch (Exception e) {\n")
+              .append("            throw new IllegalStateException(\"@DynamicPropertySource failed: \" + e, e);\n")
+              .append("        }\n");
             sb.append("        return registry.toArray();\n    }\n\n");
         }
         sb.append("    public String profile() {\n        return ").append(quote(spec.profile))

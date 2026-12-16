@@ -155,6 +155,7 @@ CN1_SERVER_ADDRESS=127.0.0.1
 CN1_SERVER_FORWARDHEADERS=true
 CN1_SERVER_TRUSTEDPROXIES=127.0.0.1
 CN1_SESSION_SECURE=true
+# A secret of your own per app: openssl rand -hex 32
 CN1_MANAGEMENT_TOKEN=CHANGE-ME
 // end::deploy-shared-env[]
 

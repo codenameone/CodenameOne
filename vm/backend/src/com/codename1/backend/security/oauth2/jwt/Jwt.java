@@ -63,6 +63,55 @@ public final class Jwt {
         this.claims = Collections.unmodifiableMap(new LinkedHashMap<String, Object>(claims));
     }
 
+    /// Starts a token built by hand, as Spring's `Jwt.withTokenValue`: for tests
+    /// and for tokens an application assembles itself.
+    ///
+    /// ```java
+    /// Jwt jwt = Jwt.withTokenValue("t").header("alg", "none")
+    ///         .subject("user-1").claim("email", "a@example.com").build();
+    /// ```
+    public static Builder withTokenValue(String tokenValue) {
+        return new Builder(tokenValue);
+    }
+
+    /// What [#withTokenValue] returns.
+    public static final class Builder {
+        private final String tokenValue;
+        private final Map<String, Object> headers = new LinkedHashMap<String, Object>();
+        private final Map<String, Object> claims = new LinkedHashMap<String, Object>();
+
+        Builder(String tokenValue) {
+            this.tokenValue = tokenValue;
+        }
+
+        /// Adds a JOSE header.
+        public Builder header(String name, Object value) {
+            headers.put(name, value);
+            return this;
+        }
+
+        /// Adds a claim.
+        public Builder claim(String name, Object value) {
+            claims.put(name, value);
+            return this;
+        }
+
+        /// The `sub` claim.
+        public Builder subject(String subject) {
+            return claim("sub", subject);
+        }
+
+        /// The `iss` claim.
+        public Builder issuer(String issuer) {
+            return claim("iss", issuer);
+        }
+
+        /// The token; the same checks as the constructor.
+        public Jwt build() {
+            return new Jwt(tokenValue, headers, claims);
+        }
+    }
+
     /// The token as it travels: three base64url parts joined by dots.
     public String getTokenValue() {
         return tokenValue;

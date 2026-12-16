@@ -113,6 +113,15 @@ public final class Config {
     public static final String TLS_CERTIFICATE = "cn1.server.tls.certificate";
     /// The private key for [#TLS_CERTIFICATE].
     public static final String TLS_KEY = "cn1.server.tls.key";
+    /// How many streams of one HTTP/2 connection are served at the same time;
+    /// further streams wait for one of them to be answered. 32 unless set, and
+    /// in pool mode never more than half of [#SERVER_WORKERS].
+    public static final String HTTP2_STREAM_PARALLELISM = "cn1.http2.stream.parallelism";
+    /// How many HTTP/2 streamed response bodies (event streams, chunked
+    /// downloads) may be written at the same time across the whole process
+    /// with a thread pool, each on a thread of its own. 256 unless set; a
+    /// stream past it is reset and the client may retry it.
+    public static final String HTTP2_BODY_WRITERS = "cn1.http2.body.writers";
     /// Whether to offer HTTP/2 through ALPN when TLS is terminated here.
     public static final String TLS_HTTP2 = "cn1.server.tls.http2";
     /// Whether TLS clients are asked for a certificate: `none` (the default),

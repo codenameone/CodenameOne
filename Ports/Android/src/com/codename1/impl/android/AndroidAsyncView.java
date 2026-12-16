@@ -577,6 +577,22 @@ public class AndroidAsyncView extends ViewGroup implements CodenameOneSurface {
         return v != null ? v : super.getAutofillValue();
     }
 
+    /// The hinted fields of the current form, as virtual children of this view; see
+    /// `AndroidAutofill`. This is what lets a password manager see a username and its password
+    /// together although both are drawn on this one view.
+    @Override
+    public void onProvideAutofillVirtualStructure(android.view.ViewStructure structure, int flags) {
+        super.onProvideAutofillVirtualStructure(structure, flags);
+        AndroidAutofill.provideVirtualStructure(this, structure);
+    }
+
+    @Override
+    public void autofill(android.util.SparseArray<android.view.autofill.AutofillValue> values) {
+        if (!AndroidAutofill.autofill(values)) {
+            super.autofill(values);
+        }
+    }
+
     @Override
     public boolean onCheckIsTextEditor() {
         if (AndroidImplementation.hasActiveInputClient()) {

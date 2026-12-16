@@ -218,7 +218,7 @@ public final class PythonProjectImporter {
 
     /// The requirements of `[project] dependencies` and `requirements.txt`
     /// as PEP 508 lines, comments and pip options left out.
-    static List<String> requirementSpecs(String pyproject, String requirementsTxt) {
+    public static List<String> requirementSpecs(String pyproject, String requirementsTxt) {
         List<String> out = new ArrayList<String>();
         if (pyproject != null) {
             String project = section(pyproject, "project");

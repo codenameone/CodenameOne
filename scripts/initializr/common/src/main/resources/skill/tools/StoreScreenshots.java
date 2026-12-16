@@ -43,6 +43,12 @@ import javax.imageio.ImageIO;
 /// java tools/StoreScreenshots.java --sizes
 /// ```
 ///
+/// For framed promo images -- the screen inside a real device skin (phone,
+/// tablet, foldable), turned in 3D, several devices per image, highlighted
+/// caption words, a storyboard rendered for every locale -- and the Play feature
+/// graphic, use `tools/PromoImage.java` (see `references/store-launch.md`).
+/// This tool stays the quick path: flat screens at every size.
+///
 /// Capture the inputs with `java tools/Sim.java screenshot shots/1.png` (simulator)
 /// or `java tools/Sim.java device-screenshot ios shots/1.png` (an iPhone Pro Max
 /// simulator gives the sharpest result), one per screen, in the order the store
@@ -76,7 +82,8 @@ public class StoreScreenshots {
             new Slot("apple", "APP_IPHONE_67", 1290, 2796, false, "iPhone 6.7\"/6.9\", required"),
             new Slot("apple", "APP_IPAD_PRO_3GEN_129", 2048, 2732, true, "iPad 12.9\"/13\", required if the app runs on iPad"),
             new Slot("google", "phoneScreenshots", 1080, 1920, false, "Phone, 2 to 8 required"),
-            new Slot("google", "tenInchScreenshots", 1600, 2560, true, "10\" tablet, needed for tablet listing"));
+            new Slot("google", "tenInchScreenshots", 1600, 2560, true, "10\" tablet, needed for tablet listing"),
+            new Slot("google", "featureGraphic", 1024, 500, true, "Play feature graphic, required (make it with PromoImage.java)"));
 
     public static void main(String[] args) throws Exception {
         String in = null, out = null, captions = null, store = "all";
@@ -128,7 +135,8 @@ public class StoreScreenshots {
                 : Files.readAllLines(Paths.get(captions), StandardCharsets.UTF_8);
         int written = 0;
         for (Slot slot : SLOTS) {
-            if (!store.equals("all") && !store.equals(slot.store()) || slot.ipad() && !ipad) {
+            if (!store.equals("all") && !store.equals(slot.store()) || slot.ipad() && !ipad
+                    || slot.displayType().equals("featureGraphic")) {
                 continue;
             }
             Path dir = Paths.get(out, slot.store(), slot.displayType());

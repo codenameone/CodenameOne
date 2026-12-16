@@ -381,6 +381,20 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         });
     }
 
+    /// Ends the platform autofill session for the form, reporting its fields' final values first
+    /// so a password manager offers to save what was submitted. Android 8 (API 26) and newer.
+    @Override
+    public void commitAutofill(com.codename1.ui.Form form) {
+        AndroidAutofill.finish(form, true);
+    }
+
+    /// Cancels the platform autofill session, so nothing typed into the form is offered for
+    /// saving. Android 8 (API 26) and newer.
+    @Override
+    public void cancelAutofill(com.codename1.ui.Form form) {
+        AndroidAutofill.finish(form, false);
+    }
+
     static com.codename1.ui.TextInputConfig currentInputConfig() {
         return activeInputConfig;
     }
@@ -402,24 +416,25 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         return activeInputClient != null;
     }
 
-    /// The Android autofill hint for a one-time code, spelled out rather than referenced as
-    /// `View.AUTOFILL_HINT_SMS_OTP` because the constant is newer than the SDK this port
-    /// compiles against. The string is the contract: it is what an autofill service matches on.
-    private static final String AUTOFILL_HINT_SMS_OTP = "smsOTPCode";
-
     /// What the platform may fill into the currently bound field, or null when it is not a field
     /// the platform can fill.
     ///
-    /// Only the one-time code is offered. The rendering surface is a single view standing in for
-    /// whichever field is being edited, so claiming a hint puts the whole surface forward as that
-    /// kind of field -- true only while the code field holds the session, which is why the hint is
-    /// applied when a session starts and dropped when it ends.
+    /// The field's own autofill hint, mapped by `AndroidAutofill#androidHints(String)`. The
+    /// rendering surface is a single view standing in for whichever field is being edited, so
+    /// claiming a hint puts the whole surface forward as that kind of field -- true only while that
+    /// field holds the session, which is why the hint is applied when a session starts and dropped
+    /// when it ends.
+    /// The client whose hints the surface carries right now. UI thread only: set together with the
+    /// hints in `updateEditorAutofill`, so a fill arriving there belongs to this client and to no
+    /// other, even when the EDT has already bound the next field.
+    private static com.codename1.ui.TextInputClient advertisedAutofillClient;
+
     private static String[] editorAutofillHints() {
         com.codename1.ui.TextInputConfig cfg = activeInputConfig;
-        if (cfg != null && (cfg.getConstraint() & com.codename1.ui.TextArea.ONE_TIME_CODE) != 0) {
-            return new String[]{AUTOFILL_HINT_SMS_OTP};
+        if (cfg == null) {
+            return null;
         }
-        return null;
+        return AndroidAutofill.androidHints(cfg.getAutofillHint());
     }
 
     /// Puts the surface forward as an autofillable field, or withdraws it, to match the field the
@@ -437,15 +452,21 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         android.view.autofill.AutofillManager afm =
                 (android.view.autofill.AutofillManager) v.getContext()
                         .getSystemService(android.view.autofill.AutofillManager.class);
-        String[] hints = sessionActive ? editorAutofillHints() : null;
+        com.codename1.ui.TextInputClient client = activeInputClient;
+        String[] hints = sessionActive && client != null ? editorAutofillHints() : null;
         if (hints == null) {
-            v.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+            advertisedAutofillClient = null;
             v.setAutofillHints((String[]) null);
+            // still important while the surface describes the form's hinted fields as virtual
+            // children (AndroidAutofill); a leaf view marked unimportant is dropped from the
+            // structure together with them
+            AndroidAutofill.updateSurfaceImportance(v);
             if (afm != null) {
                 afm.notifyViewExited(v);
             }
             return;
         }
+        advertisedAutofillClient = client;
         v.setAutofillHints(hints);
         v.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_YES);
         if (afm != null) {
@@ -477,7 +498,8 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         // else. A fill delivered in that gap would otherwise land a code in whatever the user
         // tapped into. Asking what the CURRENT session advertises closes it: the answer is
         // read from the same field the identity check below uses.
-        if (editorAutofillHints() == null) {
+        if (editorAutofillHints() == null || client != advertisedAutofillClient) {
+            // The value answers the field the surface advertised, which is not the one bound now.
             return false;
         }
         com.codename1.ui.Display.getInstance().callSerially(
@@ -667,6 +689,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     @Override
     public Object startTextInput(com.codename1.ui.TextInputClient client, com.codename1.ui.TextInputConfig config) {
+        AndroidAutofill.refresh(getCurrentForm());
         activeInputClient = client;
         activeInputConfig = config;
         activeInputState = client.getEditingState();
@@ -1843,6 +1866,10 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             setActivity(null);
             setContext((Context)m);
         }
+        // Standard Play Integrity requests answer fast only once the token provider is
+        // prepared; doing it now keeps the warm-up off the first protected action.
+        GoogleServices.prewarmStandardIntegrity(getContext());
+        registerTrimCallback(getContext());
         // The nearby bridge is cached for the life of the process while
         // Android recreates the activity freely -- a configuration change,
         // or "Don't keep activities". An association chooser opened by the
@@ -5641,7 +5668,96 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
      * @inheritDoc
      */
     public Object createSoftWeakRef(Object o) {
-        return new SoftReference(o);
+        SoftReference ref = new SoftReference(o);
+        // Only cache VALUES are tracked. Core also uses soft references as handles
+        // to objects that are alive elsewhere (JavascriptContext's JS objects,
+        // MigLayout's link and grid registries); clear() empties a reference even
+        // while its object is strongly held, so clearing those would break them
+        // while freeing nothing. Images, bitmaps and pixel/encoded arrays are what
+        // the caches hold and what every holder rebuilds. Weakly keyed: once the
+        // cache drops the reference the entry goes too.
+        if (o instanceof com.codename1.ui.Image || o instanceof Bitmap
+                || o instanceof int[] || o instanceof byte[]) {
+            LIVE_SOFT_REFS.put(ref, Boolean.TRUE);
+        }
+        return ref;
+    }
+
+    /**
+     * Every soft reference this port handed out, so {@link #trimCaches()} can
+     * clear them. ART clears a SoftReference only when the heap is close to
+     * exhausted, so without this a backgrounded app kept every decoded bitmap
+     * behind an EncodedImage, every scaled copy and every cached mask until it
+     * was killed. Google Play measures exactly that memory (P90 anonymous RSS
+     * and bitmap memory of background and cached processes), and the iOS port
+     * drops the equivalent map when it enters the background. Synchronized
+     * because caches are created on the EDT and on worker threads alike.
+     */
+    private static final Map<SoftReference, Boolean> LIVE_SOFT_REFS =
+            Collections.synchronizedMap(new java.util.WeakHashMap<SoftReference, Boolean>());
+
+    // Set once the application-context trim callback is registered.
+    private static final java.util.concurrent.atomic.AtomicBoolean TRIM_CALLBACK_REGISTERED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Registers {@link #trimCaches()} on the APPLICATION context, once per process.
+     * An activity callback stops arriving once the activity is destroyed, yet a
+     * cached process with no activity is exactly the state Google Play samples,
+     * and a service-only process never has an activity at all.
+     */
+    private static void registerTrimCallback(Context ctx) {
+        if (ctx == null || !TRIM_CALLBACK_REGISTERED.compareAndSet(false, true)) {
+            return;
+        }
+        Context app = ctx.getApplicationContext();
+        if (app == null) {
+            // A context built before attachBaseContext has no application yet.
+            app = ctx;
+        }
+        app.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+            @Override
+            public void onTrimMemory(int level) {
+                // UI_HIDDEN (20) is the app leaving the foreground; every higher
+                // level means the process is a reclaim candidate. The RUNNING_*
+                // levels (below 20) arrive while visible and are left alone.
+                if (level >= TRIM_MEMORY_UI_HIDDEN) {
+                    trimCaches();
+                }
+            }
+
+            @Override
+            public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+                // Nothing to trim on a configuration change.
+            }
+
+            @Override
+            public void onLowMemory() {
+                // Arrives while visible too; clearing every image cache then
+                // re-decodes what is on screen. Background trimming covers it.
+            }
+        });
+    }
+
+    /**
+     * Releases every image cache that rebuilds on demand. Called when the UI is
+     * no longer visible (onTrimMemory at TRIM_MEMORY_UI_HIDDEN or above). Images
+     * the application holds directly stay alive; only the cache references are
+     * emptied, and every holder of one rebuilds its value when it answers null.
+     */
+    static void trimCaches() {
+        SoftReference[] refs;
+        synchronized (LIVE_SOFT_REFS) {
+            refs = LIVE_SOFT_REFS.keySet().toArray(new SoftReference[0]);
+            LIVE_SOFT_REFS.clear();
+        }
+        for (SoftReference r : refs) {
+            if (r != null) {
+                r.clear();
+            }
+        }
+        // No System.gc(): the cleared bitmaps are unreachable now, and ART's own
+        // background collection reclaims them (and their native pixel memory).
     }
 
     /**
@@ -14721,6 +14837,28 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         Log.d(Display.getInstance().getProperty("AppName", "CodenameOne"), content);
     }
 
+    /// Writes a Codename One log entry to logcat at the matching priority, so
+    /// warnings and errors survive a logcat filtered above debug (the default in
+    /// many tools and on release devices).
+    @Override
+    public void systemOut(String content, int level) {
+        String tag = Display.getInstance().getProperty("AppName", "CodenameOne");
+        switch (level) {
+            case com.codename1.io.Log.ERROR:
+                Log.e(tag, content);
+                break;
+            case com.codename1.io.Log.WARNING:
+                Log.w(tag, content);
+                break;
+            case com.codename1.io.Log.INFO:
+                Log.i(tag, content);
+                break;
+            default:
+                Log.d(tag, content);
+                break;
+        }
+    }
+
 
     /**
      * Indicates whether this is a Google certified device which means that it
@@ -16342,6 +16480,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             stopEditing(true);
         }
         super.setCurrentForm(f);
+        AndroidAutofill.formShown(f);
         if (isNativeTitle() &&  !(f instanceof Dialog)) {
             getActivity().runOnUiThread(new SetCurrentFormImpl(getActivity(), f));
         }
@@ -16747,6 +16886,46 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                     ? (com.codename1.webrtc.spi.WebRtcBridge) instance : null;
         }
         return webRtcBridge;
+    }
+
+    private com.codename1.payment.terminal.spi.TapToPayBridge tapToPayBridge;
+    private com.codename1.impl.android.pos.AndroidPosBridge posBridge;
+
+    @Override
+    public synchronized com.codename1.pos.spi.PosBridge getPosBridge() {
+        if (posBridge == null) {
+            posBridge = new com.codename1.impl.android.pos.AndroidPosBridge(getContext());
+        }
+        return posBridge;
+    }
+
+    private boolean tapToPayLoaded;
+
+    /// The Tap to Pay bridge, loaded by name from
+    /// `com.codename1.impl.android.taptopay`. Every build has that class: a
+    /// stub answering unsupported, which the builder replaces with the Stripe
+    /// Terminal implementation only for an app that referenced
+    /// `com.codename1.payment.terminal.tap`. Reached by name all the same, so
+    /// this file never names the class the builder swaps.
+    @Override
+    public synchronized com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        if (!tapToPayLoaded) {
+            tapToPayLoaded = true;
+            Object instance = null;
+            try {
+                Class<?> clazz = Class.forName(
+                        "com.codename1.impl.android.taptopay.AndroidTapToPay");
+                instance = clazz.getConstructor(android.content.Context.class)
+                        .newInstance(getContext());
+            } catch (Throwable t) {
+                // Expected: the package was not bundled.
+                instance = null;
+            }
+            // Tested rather than cast, so a mismatched class stays inert.
+            tapToPayBridge = instance instanceof com.codename1.payment.terminal.spi.TapToPayBridge
+                    ? (com.codename1.payment.terminal.spi.TapToPayBridge) instance : null;
+        }
+        return tapToPayBridge;
     }
 
     private com.codename1.impl.android.call.AndroidCallBridge callBridge;
@@ -17449,6 +17628,49 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         InputStream is;
         OutputStream os;
 
+        /// Wraps the connected socket in TLS (implicit TLS or STARTTLS),
+        /// verifying the certificate chain and that it names `host`.
+        public boolean startTls(String host) {
+            if(socketInstance == null) {
+                errorMessage = "Not connected";
+                return false;
+            }
+            try {
+                javax.net.ssl.SSLSocketFactory f = (javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault();
+                javax.net.ssl.SSLSocket ssl = (javax.net.ssl.SSLSocket) f.createSocket(socketInstance, host, socketInstance.getPort(), true);
+                ssl.setSoTimeout(socketInstance.getSoTimeout());
+                ssl.startHandshake();
+                // SSLParameters.setEndpointIdentificationAlgorithm needs API 24;
+                // the platform verifier does the same host check on every level.
+                if(!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.getSession())) {
+                    try {
+                        ssl.close();
+                    } catch(IOException ignored) {
+                    }
+                    socketInstance = null;
+                    errorMessage = "TLS certificate does not match " + host;
+                    return false;
+                }
+                socketInstance = ssl;
+                is = null;
+                os = null;
+                return true;
+            } catch(IOException err) {
+                errorMessage = err.toString();
+                return false;
+            }
+        }
+
+        public void setReadTimeout(int millis) {
+            try {
+                if(socketInstance != null) {
+                    socketInstance.setSoTimeout(millis);
+                }
+            } catch(IOException err) {
+                errorMessage = err.toString();
+            }
+        }
+
         public boolean connect(String param, int param1, int connectTimeout) {
             try {
                 socketInstance = new java.net.Socket();
@@ -17510,6 +17732,9 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                     return arr;
                 }
                 return shrink(arr, size);
+            } catch(java.net.SocketTimeoutException timeout) {
+                // setSocketReadTimeout: no data yet, the socket is still good
+                return new byte[0];
             } catch(IOException err) {
                 err.printStackTrace();
                 errorMessage = err.toString();
@@ -17755,6 +17980,21 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     @Override
     public int getSocketAvailableInput(Object socket) {
         return ((SocketImpl)socket).getAvailableInput();
+    }
+
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return true;
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        return ((SocketImpl)socket).startTls(host);
+    }
+
+    @Override
+    public void setSocketReadTimeout(Object socket, int millis) {
+        ((SocketImpl)socket).setReadTimeout(millis);
     }
 
     @Override
@@ -19082,8 +19322,28 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     @Override
     public AsyncResource<String> requestIntegrityToken(final String nonce) {
-        final AsyncResource<String> result = new AsyncResource<String>();
+        final AsyncResource<String> result = logIntegrityFailure(new AsyncResource<String>());
         GoogleServices.requestIntegrityToken(getContext(), nonce, result);
+        return result;
+    }
+
+    @Override
+    public AsyncResource<String> requestStandardIntegrityToken(final String requestHash) {
+        final AsyncResource<String> result = logIntegrityFailure(new AsyncResource<String>());
+        GoogleServices.requestStandardIntegrityToken(getContext(), requestHash, result);
+        return result;
+    }
+
+    /// Logs a failed integrity request. A caller that registers only `ready` never
+    /// hears about a failure (SDK not bundled, R8 renamed a class the port reflects
+    /// on, Play rejected the nonce), and the request then looks as if it never
+    /// answered, with nothing in logcat to say why.
+    private static AsyncResource<String> logIntegrityFailure(AsyncResource<String> result) {
+        result.except(new SuccessCallback<Throwable>() {
+            public void onSucess(Throwable err) {
+                com.codename1.io.Log.e(err);
+            }
+        });
         return result;
     }
 

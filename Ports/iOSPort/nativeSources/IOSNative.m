@@ -1790,6 +1790,34 @@ NSString* toNSString(JAVA_OBJECT str) {
 }
 #endif
 
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH
+extern void cn1SetEditingAutofill(NSString *hint, NSString *companionHint, NSString *companionText, int session);
+extern void cn1CommitAutofillCredentials(NSString *user, NSString *password, BOOL newPassword);
+#endif
+
+void com_codename1_impl_ios_IOSNative_setEditingAutofill___java_lang_String_java_lang_String_java_lang_String_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT hint, JAVA_OBJECT companionHint, JAVA_OBJECT companionText, JAVA_INT session) {
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH
+    POOL_BEGIN();
+    cn1SetEditingAutofill(hint == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG hint),
+                          companionHint == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG companionHint),
+                          companionText == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG companionText),
+                          session);
+    POOL_END();
+#endif
+}
+
+void com_codename1_impl_ios_IOSNative_commitAutofillCredentials___java_lang_String_java_lang_String_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT user, JAVA_OBJECT password, JAVA_BOOLEAN newPassword) {
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH
+    if (user == JAVA_NULL || password == JAVA_NULL) {
+        return;
+    }
+    POOL_BEGIN();
+    cn1CommitAutofillCredentials(toNSString(CN1_THREAD_STATE_PASS_ARG user),
+                                 toNSString(CN1_THREAD_STATE_PASS_ARG password), newPassword != 0);
+    POOL_END();
+#endif
+}
+
 void com_codename1_impl_ios_IOSNative_editStringAt___int_int_int_int_long_boolean_int_int_int_java_lang_String_boolean_int_long_int_int_int_int_java_lang_String_int_boolean_boolean_int_int_boolean(CN1_THREAD_STATE_MULTI_ARG
                                                                                                                                                                          JAVA_OBJECT instanceObject, JAVA_INT n1, JAVA_INT n2, JAVA_INT n3, JAVA_INT n4, JAVA_LONG n5, JAVA_BOOLEAN n6, JAVA_INT n7,
                                                                                                                                                                          JAVA_INT n8, JAVA_INT n9, JAVA_OBJECT n10, JAVA_BOOLEAN forceSlide,
@@ -17031,6 +17059,14 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getSocketAvailableInput___long(CN1_THR
     return b;
 }
 
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_startSocketTls___long_java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG socket, JAVA_OBJECT host) {
+    POOL_BEGIN();
+    SocketImpl* impl = (BRIDGE_CAST SocketImpl*)((void *)socket);
+    JAVA_BOOLEAN b = [impl startTls:toNSString(CN1_THREAD_STATE_PASS_ARG host)];
+    POOL_END();
+    return b;
+}
+
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_readFromSocketStream___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG socket) {
     POOL_BEGIN();
     SocketImpl* impl = (BRIDGE_CAST SocketImpl*)((void *)socket);
@@ -25223,7 +25259,12 @@ void com_codename1_impl_ios_IOSFeatureNative_requestPermissionNative___int(CN1_T
                     cn1PermissionLocationManager = [[CLLocationManager alloc] init];
                 }
                 if (kind == 4) {
-                    [cn1PermissionLocationManager requestAlwaysAuthorization];
+                    // Never name requestAlwaysAuthorization directly: a binary that
+                    // references it needs NSLocationAlwaysAndWhenInUseUsageDescription
+                    // or App Store Connect rejects the upload (ITMS-90683).
+                    // IPhoneBuilder points this macro at it only for an app with the
+                    // location background mode, the one case that sets that string.
+                    [cn1PermissionLocationManager CN1_REQUEST_LOCATION_AUTH];
                 } else {
                     [cn1PermissionLocationManager requestWhenInUseAuthorization];
                 }

@@ -2704,6 +2704,33 @@ public final class Display extends CN1Constants {
         transitionDelay = transitionD;
     }
 
+    /// Tells the platform that the current form was submitted successfully -- the sign-in was
+    /// accepted, the account was created, the address was used -- so a password manager can
+    /// offer to save what was typed into the form's hinted fields (see
+    /// `TextArea#setAutofillHint(String)`).
+    ///
+    /// Call it after the server has accepted the values, never before: a platform that saves a
+    /// password the server rejected offers the wrong one next time. Android commits its autofill
+    /// session, iOS offers to save the username and password through its Passwords app, and a
+    /// browser stores the credential where it supports the Credential Management API. Elsewhere it
+    /// does nothing.
+    public void commitAutofill() {
+        Form f = getCurrent();
+        if (f != null) {
+            impl.commitAutofill(f);
+        }
+    }
+
+    /// Tells the platform that the current form was abandoned, so nothing typed into it is
+    /// offered for saving. A form that is simply left needs no call; this is for a sign-in that
+    /// failed and will not be retried with the same values.
+    public void cancelAutofill() {
+        Form f = getCurrent();
+        if (f != null) {
+            impl.cancelAutofill(f);
+        }
+    }
+
     /// Fires the native in place text editing logic, normally you wouldn't invoke this API directly and instead
     /// use an API like `com.codename1.ui.TextArea#startEditingAsync()`, `com.codename1.ui.TextArea#startEditing()`
     /// or `com.codename1.ui.Form#setEditOnShow(com.codename1.ui.TextArea)`.
@@ -6974,6 +7001,11 @@ public final class Display extends CN1Constants {
     /// delivered `com.codename1.ui.events.ActionEvent` has the type `PostureChange`; query the new
     /// posture from `com.codename1.ui.DevicePosture#getInstance()`.
     ///
+    /// The current form already responds to these changes by itself, laying out again or
+    /// animating as its layouts ask (see `com.codename1.ui.layouts.Layout#getFoldBehavior()` and
+    /// `com.codename1.ui.Form#onFoldChanged(FoldState)`), so a listener is only needed for
+    /// changes a layout cannot express.
+    ///
     /// #### Parameters
     ///
     /// - `l`: the listener to add
@@ -7106,6 +7138,28 @@ public final class Display extends CN1Constants {
     /// the WebRTC bridge, or null
     public com.codename1.webrtc.spi.WebRtcBridge getWebRtcBridge() {
         return impl.getWebRtcBridge();
+    }
+
+    /// Returns the platform bridge used by the smart-POS peripherals in `com.codename1.pos` and by
+    /// `com.codename1.payment.terminal.intent.IntentPaymentTerminal`, or null when unsupported.
+    /// Internal -- application code uses those classes rather than this bridge directly.
+    ///
+    /// #### Returns
+    ///
+    /// the POS bridge, or null
+    public com.codename1.pos.spi.PosBridge getPosBridge() {
+        return impl.getPosBridge();
+    }
+
+    /// Returns the platform bridge used by `com.codename1.payment.terminal.tap.TapToPay` to read
+    /// a card with the device, or null when unsupported. Internal -- application code uses
+    /// `TapToPay` rather than this bridge directly.
+    ///
+    /// #### Returns
+    ///
+    /// the Tap to Pay bridge, or null
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        return impl.getTapToPayBridge();
     }
 
     /// Returns the platform bridge used by the `com.codename1.vpn` API to manage VPN
@@ -9821,6 +9875,20 @@ public final class Display extends CN1Constants {
     /// nonce. See `com.codename1.security.DeviceIntegrity#requestIntegrityToken(String)`.
     public AsyncResource<String> requestIntegrityToken(String nonce) {
         return impl.requestIntegrityToken(nonce);
+    }
+
+    /// Requests a Play Integrity token through the Standard request flow. See
+    /// `com.codename1.security.DeviceIntegrity#requestStandardIntegrityToken(String)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestHash`: a digest of the action being protected
+    ///
+    /// #### Returns
+    ///
+    /// an `AsyncResource` completing with the token or an error
+    public AsyncResource<String> requestStandardIntegrityToken(String requestHash) {
+        return impl.requestStandardIntegrityToken(requestHash);
     }
 
     /// Returns true if device-attestation (Play Integrity / App Attest) is supported and bundled.

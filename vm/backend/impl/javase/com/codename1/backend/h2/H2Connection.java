@@ -369,6 +369,17 @@ public final class H2Connection {
         }
     }
 
+    /// Resets a stream with REFUSED_STREAM: the request was not processed and the
+    /// peer may send it again.
+    ///
+    /// @param id the stream
+    public void refuse(int id) {
+        Stream s = stream(id);
+        if (s != null) {
+            rst(s, REFUSED_STREAM);
+        }
+    }
+
     /// Bytes queued on a stream and not yet framed; -1 once it is reset or gone.
     ///
     /// @param id the stream

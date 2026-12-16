@@ -152,6 +152,8 @@ Nothing is hard-coded into Java. To re-edit, run `mvn cn1:gamebuilder` again —
 `create-game-scene` generated the companion class. The part between the `DO NOT EDIT` markers loads the `.game` resource **and wires every object you named in the editor to a field** — because you named the player `player`, the editor generated a `player` field and even seeded `lives` from its property. The constructor and `onUpdate` are yours:
 
 ```java
+import com.codename1.gaming.Sprite;
+
 public class CoffeeRun extends GameSceneView {
     public CoffeeRun(AssetCatalog catalog) {
         super(loadLevel(), catalog);   // realizes the level into a Scene of Sprites

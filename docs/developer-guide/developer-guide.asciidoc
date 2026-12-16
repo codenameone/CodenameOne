@@ -51,6 +51,8 @@ include::Maven-Project-Workflow.asciidoc[]
 
 include::Gradle-Project-Workflow.asciidoc[]
 
+include::Python-Getting-Started.asciidoc[]
+
 = Core concepts
 
 include::The-EDT---Event-Dispatch-Thread.asciidoc[]
@@ -123,6 +125,8 @@ include::Processes.asciidoc[]
 
 include::Network-Connectivity.asciidoc[]
 
+include::Messaging.asciidoc[]
+
 include::Annotation-JSON-XML-Mapping.asciidoc[]
 
 include::Annotation-Component-Binding.asciidoc[]
@@ -187,6 +191,10 @@ include::Savor-Users-Guide.asciidoc[]
 
 include::Savor-Implementors-Guide.asciidoc[]
 
+include::Plaza-Users-Guide.asciidoc[]
+
+include::Plaza-Implementors-Guide.asciidoc[]
+
 include::Bazaar-Users-Guide.asciidoc[]
 
 include::Bazaar-Implementors-Guide.asciidoc[]
@@ -205,6 +213,8 @@ include::Splat-Implementors-Guide.asciidoc[]
 include::Papercut-Implementors-Guide.asciidoc[]
 
 include::Ledge-Implementors-Guide.asciidoc[]
+
+include::Tells-Implementors-Guide.asciidoc[]
 
 include::Brickyard-Implementors-Guide.asciidoc[]
 
@@ -292,7 +302,11 @@ include::Miscellaneous-Features.asciidoc[]
 
 include::Ai-And-Speech.asciidoc[]
 
+include::Agentic-Media-Editing.asciidoc[]
+
 include::MCP-Headless-API.asciidoc[]
+
+include::BuildCloud-Console.asciidoc[]
 
 include::BuildCloud-MCP.asciidoc[]
 
@@ -317,6 +331,8 @@ include::Phone-Number-Verification.asciidoc[]
 include::Commerce.asciidoc[]
 
 include::Monetization.asciidoc[]
+
+include::Card-Terminals.asciidoc[]
 
 include::Advertising.asciidoc[]
 
@@ -347,6 +363,8 @@ include::Build-Hints.asciidoc[]
 include::signing.asciidoc[]
 
 include::App-Store-Submission.asciidoc[]
+
+include::Store-Listing-Assets.asciidoc[]
 
 = Platform guides
 

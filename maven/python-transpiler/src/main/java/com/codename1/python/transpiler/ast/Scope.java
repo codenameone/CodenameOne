@@ -56,6 +56,19 @@ public final class Scope {
     public final String name;
     public final Set<String> assigned = new LinkedHashSet<String>();
     public final Set<String> params = new LinkedHashSet<String>();
+    /// How many binding sites each name has in this scope (see #bound).
+    public final java.util.Map<String, Integer> bindings = new java.util.HashMap<String, Integer>();
+    /// The def this function scope is the body of; null for any other.
+    public Node.FunctionDef def;
+    /// Cache for codegen's once-bound cell test: name to answer.
+    public final java.util.Map<String, Boolean> onceCache = new java.util.HashMap<String, Boolean>();
+
+    /// Records a binding site of `n` in this scope.
+    public void bound(String n) {
+        assigned.add(n);
+        Integer c = bindings.get(n);
+        bindings.put(n, c == null ? 1 : c + 1);
+    }
     public final Set<String> globals = new LinkedHashSet<String>();
     public final Set<String> nonlocals = new LinkedHashSet<String>();
     public final Set<String> used = new LinkedHashSet<String>();

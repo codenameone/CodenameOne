@@ -143,6 +143,10 @@ public final class IOSMetalShaderGenerator {
         f.hasNormal = hasNormal;
         f.hasTexcoord = hasTexcoord;
         f.skinned = GlslShaderGenerator.isSkinned(material, format);
+        // point and spot lights ride in the custom shading slots, which a
+        // built-in material leaves free
+        f.local = f.lit && !depthOnly && material.getEffectiveShader() == null && environment != null
+                && environment.getLocalLightCount() > 0;
         if (depthOnly) {
             f.depthOnly = true;
             f.lit = false;
@@ -177,6 +181,7 @@ public final class IOSMetalShaderGenerator {
         boolean ibl;
         boolean emissive;
         boolean sky;
+        boolean local;
         boolean shadow;
         boolean hasNormal;
         boolean hasTexcoord;
@@ -420,6 +425,9 @@ public final class IOSMetalShaderGenerator {
             sb.append("  float l0 = floor(lv);\n");
             sb.append("  return mix(envAt(m, d, l0), envAt(m, d, min(l0 + 1.0, 4.0)), lv - l0);\n}\n");
         }
+        if (f.local) {
+            GlslShaderGenerator.appendLocalLightFunction(sb, "float3", "float4");
+        }
         // Fragment function.
         sb.append(f.depthOnly ? "fragment void " : "fragment float4 ").append(FRAGMENT_FUNCTION).append("(\n");
         sb.append("    CN1VertexOut in [[stage_in]],\n");
@@ -502,6 +510,10 @@ public final class IOSMetalShaderGenerator {
                     sb.append("    rgb += u.lightColor.xyz * spec * shade;\n");
                     sb.append("  }\n");
                 }
+            }
+            if (f.local) {
+                GlslShaderGenerator.appendLocalLightSum(sb, f.pbr, f.phong, "u.cu[", "]", "in.worldPos",
+                        "u.eye.xyz", "u.shininess", "float3");
             }
             if (f.emissive) {
                 sb.append("  rgb += u.emissive.xyz;\n");

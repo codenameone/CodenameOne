@@ -7117,6 +7117,14 @@ bindNative(["cn1_java_io_File_getTotalSpaceImpl_java_lang_String_R_long",
   cn1Fs();
   return _LfromNumber(0);
 });
+// No working directory in a browser: user.dir stays null.
+bindNative(["cn1_java_lang_System_workingDirectoryImpl_R_java_lang_String"], function() {
+  return null;
+});
+// A browser has no name resolver: null makes InetAddress throw UnknownHostException.
+bindNative(["cn1_java_net_InetAddress_resolveImpl_java_lang_String_R_byte_1ARRAY"], function(name) {
+  return null;
+});
 bindNative(["cn1_java_io_FileInputStream_openImpl_java_lang_String_R_long"], function(name) {
   const data = cn1Fs().read(cn1FsPath(name));
   if (!data) {

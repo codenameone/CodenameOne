@@ -66,19 +66,7 @@ public class AndroidCameraThreadingHarness {
         delayProvider = false;
         delayedBinding = null;
         binds = unbinds = liveBindings = loggedErrors = 0;
-        clsProcessCameraProvider = Provider.class;
-        clsCameraSelector = Selector.class;
-        clsCameraSelectorBuilder = Selector.Builder.class;
-        clsPreview = PreviewUseCase.class;
-        clsPreviewBuilder = PreviewUseCase.Builder.class;
-        clsImageCaptureBuilder = Capture.Builder.class;
-        clsImageAnalysisBuilder = Analysis.Builder.class;
-        clsPreviewView = PreviewView.class;
-        clsUseCase = UseCase.class;
-        clsLifecycleOwner = LifecycleOwner.class;
-        clsProcessLifecycleOwner = ProcessLifecycleOwner.class;
-        frontLensFacing = 0;
-        backLensFacing = 1;
+        backend = new TestBackend();
     }
 
     private static AndroidCameraThreadingHarness openCamera() throws Exception {
@@ -315,6 +303,50 @@ public class AndroidCameraThreadingHarness {
     }
 
     public static void shutdown() { ui.shutdownNow(); }
+
+    /// The production backend's methods these paths call; TestBackend runs them on the
+    /// doubles below, which enforce CameraX's main-thread contract.
+    public interface CameraXBackend {
+        Object createSelector(boolean front);
+        Object createPreview();
+        Object createImageCapture();
+        Object createImageAnalysis(int width, int height);
+        Object requestProvider(Context context, Runnable listener, Executor executor);
+        Object getProvider(Object future) throws Exception;
+        View createPreviewView(Context context, Object preview);
+        Object bind(Object provider, Object selector, Object[] useCases);
+        void unbind(Object provider, Object[] useCases);
+        void stopRecording(Object recording);
+    }
+    private static UseCase[] useCases(Object[] cases) {
+        UseCase[] out = new UseCase[cases.length];
+        for (int i = 0; i < cases.length; i++) out[i] = (UseCase) cases[i];
+        return out;
+    }
+    static class TestBackend implements CameraXBackend {
+        public Object createSelector(boolean front) { return new Selector.Builder().requireLensFacing(front ? 0 : 1).build(); }
+        public Object createPreview() { return new PreviewUseCase.Builder().build(); }
+        public Object createImageCapture() { return new Capture.Builder().build(); }
+        public Object createImageAnalysis(int width, int height) {
+            return new Analysis.Builder().setTargetResolution(new android.util.Size(width, height)).build();
+        }
+        public Object requestProvider(Context context, Runnable listener, Executor executor) {
+            ProviderFuture future = Provider.getInstance(context);
+            future.addListener(listener, executor);
+            return future;
+        }
+        public Object getProvider(Object future) { return ((ProviderFuture) future).get(); }
+        public View createPreviewView(Context context, Object preview) {
+            PreviewView view = new PreviewView(context);
+            ((PreviewUseCase) preview).setSurfaceProvider(view.getSurfaceProvider());
+            return view;
+        }
+        public Object bind(Object provider, Object selector, Object[] cases) {
+            return ((Provider) provider).bindToLifecycle(ProcessLifecycleOwner.get(), (Selector) selector, useCases(cases));
+        }
+        public void unbind(Object provider, Object[] cases) { ((Provider) provider).unbind(useCases(cases)); }
+        public void stopRecording(Object recording) {}
+    }
 
     public static class Context {
         public Context getApplicationContext() { return this; }

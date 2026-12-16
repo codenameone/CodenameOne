@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete your account - {{APP_NAME}}</title>
+<!-- Template from the Codename One agent skill (templates/store-pages). Replace every
+     {{PLACEHOLDER}}, delete sections that do not apply, and have the result reviewed:
+     this is a starting point, not legal advice. -->
+<style>
+  :root { color-scheme: light dark; --fg: #1a1a1a; --bg: #ffffff; --muted: #5b6270; --accent: {{ACCENT}}; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececf1; --bg: #121317; --muted: #a3a9b6; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 4px; }
+  h2 { font-size: 1.15em; margin: 2em 0 0.4em; }
+  .meta { color: var(--muted); margin: 0 0 2em; }
+  a { color: var(--accent); }
+  li { margin: 0.3em 0; }
+  .card { border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent); border-radius: 12px; padding: 16px 20px; margin: 1.5em 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Delete your {{APP_NAME}} account</h1>
+<p class="meta">{{APP_NAME}} by {{DEVELOPER}}</p>
+
+<!-- Google Play requires this page for any app that lets users create an account. It
+     must name the app and developer as in the listing, explain the steps, and say what
+     is deleted and what is kept, and for how long. Apple requires deletion inside the
+     app itself (store-review.md, section D); keep both paths. -->
+
+<h2>In the app</h2>
+<ol>
+  <li>Open {{APP_NAME}} and sign in.</li>
+  <li>Go to {{DELETE_PATH_IN_APP}}.</li>
+  <li>Confirm. Your account is deleted right away.</li>
+</ol>
+
+<h2>Without the app</h2>
+<p>Write to <a href="mailto:{{CONTACT_EMAIL}}?subject=Delete%20my%20account">{{CONTACT_EMAIL}}</a>
+from the address on your account, with the subject "Delete my account". We delete it within
+{{DELETE_DAYS}} days and confirm by email.</p>
+
+<h2>What is deleted</h2>
+<ul>
+  {{DELETED_ITEMS}}
+  <!-- e.g. <li>Your profile, saved places and payment methods.</li> -->
+</ul>
+
+<h2>What we keep, and for how long</h2>
+<ul>
+  {{KEPT_ITEMS}}
+  <!-- e.g. <li>Receipts, for 7 years, because tax law requires it.</li> Remove the section if nothing is kept. -->
+</ul>
+</main>
+</body>
+</html>

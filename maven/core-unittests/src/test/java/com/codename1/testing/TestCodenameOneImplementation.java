@@ -171,6 +171,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private LocationManager locationManager;
     private com.codename1.bluetooth.Bluetooth bluetooth;
     private com.codename1.webrtc.spi.WebRtcBridge webRtcBridge;
+    private com.codename1.payment.terminal.spi.TapToPayBridge tapToPayBridge;
     private com.codename1.health.Health health;
     private L10NManager localizationManager;
     private ImageIO imageIO;
@@ -266,6 +267,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private int nativePickerTypeSupportedIndex = 0;
     private boolean socketAvailable = true;
     private boolean serverSocketAvailable;
+    private boolean socketTlsAvailable;
     private String appHomePath = "file://app/";
     private String hostOrIp;
     private int openGalleryCallCount;
@@ -1528,6 +1530,10 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         this.socketAvailable = socketAvailable;
     }
 
+    public void setSocketTlsAvailable(boolean socketTlsAvailable) {
+        this.socketTlsAvailable = socketTlsAvailable;
+    }
+
     public void setServerSocketAvailable(boolean serverSocketAvailable) {
         this.serverSocketAvailable = serverSocketAvailable;
     }
@@ -1600,8 +1606,56 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         super.repaint(cmp);
     }
 
+    private boolean foldable;
+    private int devicePosture = com.codename1.ui.DevicePosture.POSTURE_UNKNOWN;
+    private int foldOrientation = com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE;
+    private Rectangle foldBounds;
+
+    /// Makes this implementation report a fold. A null `bounds` clears it back to a device that
+    /// does not fold.
+    public void setFold(int posture, int orientation, Rectangle bounds) {
+        foldable = bounds != null;
+        devicePosture = posture;
+        foldOrientation = orientation;
+        foldBounds = bounds;
+    }
+
+    @Override
+    public boolean isFoldable() {
+        return foldable;
+    }
+
+    @Override
+    public int getDevicePosture() {
+        return devicePosture;
+    }
+
+    @Override
+    public int getFoldOrientation() {
+        return foldOrientation;
+    }
+
+    @Override
+    public boolean isPostureSeparating() {
+        return foldBounds != null;
+    }
+
+    @Override
+    public Rectangle getFoldBounds(Rectangle rect) {
+        if (foldBounds == null) {
+            return null;
+        }
+        if (rect == null) {
+            rect = new Rectangle();
+        }
+        rect.setBounds(foldBounds.getX(), foldBounds.getY(), foldBounds.getWidth(), foldBounds.getHeight());
+        return rect;
+    }
+
     public void reset() {
         dipScale = 1f;
+        setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
+                com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE, null);
         shapeSupported = false;
         drawCalls = null;
         drawnStrings = null;
@@ -1685,6 +1739,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         locationManager = null;
         bluetooth = null;
         webRtcBridge = null;
+        tapToPayBridge = null;
         health = null;
         localizationManager = null;
         imageIO = null;
@@ -1730,6 +1785,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         nativePickerTypeSupported = null;
         socketAvailable = true;
         serverSocketAvailable = false;
+        socketTlsAvailable = false;
         loopbackSupportedOnlyOnFirstQuery = false;
         stoppedListeners.clear();
         loopbackQueried = false;
@@ -1875,6 +1931,16 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     @Override
     public com.codename1.webrtc.spi.WebRtcBridge getWebRtcBridge() {
         return webRtcBridge;
+    }
+
+    @Override
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        return tapToPayBridge;
+    }
+
+    /** Scripts the bridge {@link #getTapToPayBridge()} returns; cleared by {@link #reset()}. */
+    public void setTapToPayBridge(com.codename1.payment.terminal.spi.TapToPayBridge bridge) {
+        this.tapToPayBridge = bridge;
     }
 
     /** Scripts the bridge {@link #getWebRtcBridge()} returns; cleared by {@link #reset()}. */
@@ -3933,6 +3999,23 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
             return ((TestSocket) socket).read();
         }
         return null;
+    }
+
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return socketTlsAvailable;
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        return socket instanceof TestSocket && ((TestSocket) socket).startTls(host);
+    }
+
+    @Override
+    public void setSocketReadTimeout(Object socket, int millis) {
+        if (socket instanceof TestSocket) {
+            ((TestSocket) socket).readTimeout = millis;
+        }
     }
 
     @Override
@@ -6533,6 +6616,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         private boolean connected;
         private int errorCode = -1;
         private String errorMessage;
+        private String tlsHost;
+        private String tlsFailure;
+        int readTimeout;
 
         public TestSocket(String host, int port) {
             this.host = host;
@@ -6604,6 +6690,29 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
         public int getErrorCode() {
             return errorCode;
+        }
+
+        /// Makes the next TLS handshake fail with `message`.
+        public void failTls(String message) {
+            tlsFailure = message;
+        }
+
+        boolean startTls(String host) {
+            if (tlsFailure != null) {
+                errorMessage = tlsFailure;
+                return false;
+            }
+            tlsHost = host;
+            return true;
+        }
+
+        /// The host TLS was started for, or null while the socket is plaintext.
+        public String getTlsHost() {
+            return tlsHost;
+        }
+
+        public int getReadTimeout() {
+            return readTimeout;
         }
 
         public String getErrorMessage() {

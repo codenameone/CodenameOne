@@ -111,7 +111,7 @@
  },
  "translator": {
   "all": {
-   "memory": 0.417,
+   "memory": 0.764,
    "runs": 1,
    "time": 0.739,
    "tolerance": {

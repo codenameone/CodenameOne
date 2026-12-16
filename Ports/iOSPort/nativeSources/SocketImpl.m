@@ -64,39 +64,39 @@ static void _resume() {
     [outputStream setDelegate:self];
     [inputStream scheduleInRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
     [outputStream scheduleInRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
-    SocketImpl* _self = self;
-    if (timeout > 0) {
-         dispatch_async(dispatch_get_main_queue(), ^{
-            NSTimer *timer = [NSTimer scheduledTimerWithTimeInterval:timeout/1000.0
-                    target:[NSBlockOperation blockOperationWithBlock:^{
-                        if (!connected && inputStream != NULL) {
-                            [_self disconnect];
-                            errorMessage = @"Connect timeout";
-                            errorCode = -1;
-                        }
-                    }]
-                    selector:@selector(main)
-                    userInfo:nil
-                    repeats:NO
-            ];
-         });
-        
-    }
+    // The timeout is a deadline checked by this thread, never a timer on
+    // another one. A main-queue timer used to call disconnect, which released
+    // both streams while this loop was still asking them for streamStatus: a
+    // use-after-free inside CFNetwork (_CFStreamGetStatus -> CFGetTypeID,
+    // EXC_BREAKPOINT). Codename One Instant redials every few seconds while
+    // no desktop listens, and lost that race within minutes. Only the thread
+    // that created the streams touches or releases them here.
     if (inputStream != nil) {
         [inputStream open];
     }
     if (outputStream != nil) {
         [outputStream open];
     }
-    while (outputStream != nil && [outputStream streamStatus] == NSStreamStatusOpening) {
+    NSTimeInterval deadline = timeout > 0
+            ? [NSDate timeIntervalSinceReferenceDate] + timeout / 1000.0 : 0;
+    BOOL timedOut = NO;
+    while (outputStream != nil && inputStream != nil
+            && ([outputStream streamStatus] == NSStreamStatusOpening
+                || [inputStream streamStatus] == NSStreamStatusOpening)) {
+        if (deadline > 0 && [NSDate timeIntervalSinceReferenceDate] >= deadline) {
+            timedOut = YES;
+            break;
+        }
         _yield();
         usleep(100000);
         _resume();
     }
-    while (inputStream != nil && [inputStream streamStatus] == NSStreamStatusOpening) {
-        _yield();
-        usleep(100000);
-        _resume();
+    if (timedOut) {
+        [self disconnect];
+        errorMessage = @"Connect timeout";
+        errorCode = -1;
+        connected = NO;
+        return NO;
     }
     if (outputStream == nil || inputStream == nil || [self isInputShutdown] || [self isOutputShutdown]) {
         connected = NO;
@@ -105,6 +105,102 @@ static void _resume() {
     }
     return connected;
 }
+
+-(BOOL)startTls:(NSString*)host{
+    if (rawFd >= 0 || inputStream == nil || outputStream == nil) {
+        errorMessage = @"TLS is only available on connected client sockets";
+        return NO;
+    }
+    // Setting the SSL settings on streams that are already open is CFNetwork's
+    // STARTTLS: everything written or read from here on goes through TLS. The
+    // peer name turns on host name validation; the chain is checked against the
+    // system trust store because kCFStreamSSLValidatesCertificateChain defaults on.
+    // The handshake then runs on its own, and this waits for its outcome so a
+    // rejected certificate is this call's NO with a reason, as on every other
+    // port, rather than a bare error on the first read. Polling the streams
+    // drives it; no run loop needs to spin. Done means the output stream has
+    // space AND a peer trust exists: space alone can be reported before the
+    // server has answered.
+#if TARGET_OS_WATCH
+    // watchOS has no CFNetwork SSL stream properties; isTlsSupported() is
+    // false there, so this is only reached by a caller that did not ask.
+    errorMessage = @"TLS sockets are not supported on watchOS";
+    return NO;
+#elif !defined(CN1_INCLUDE_SOCKET_TLS)
+    // The builder compiles TLS in when the application references an API that
+    // can start it (see CN1_INCLUDE_SOCKET_TLS in SocketImpl.h); this one
+    // references none.
+    errorMessage = @"TLS sockets were not compiled into this application";
+    return NO;
+#else
+    NSDictionary *settings = [NSDictionary dictionaryWithObjectsAndKeys:
+            host, (BRIDGE_CAST NSString *)kCFStreamSSLPeerName,
+            nil];
+    BOOL inOk = CFReadStreamSetProperty((BRIDGE_CAST CFReadStreamRef)inputStream,
+            kCFStreamPropertySSLSettings, (BRIDGE_CAST CFTypeRef)settings);
+    BOOL outOk = CFWriteStreamSetProperty((BRIDGE_CAST CFWriteStreamRef)outputStream,
+            kCFStreamPropertySSLSettings, (BRIDGE_CAST CFTypeRef)settings);
+    if (!inOk || !outOk) {
+        errorMessage = @"Failed to start TLS";
+        return NO;
+    }
+    NSTimeInterval deadline = [NSDate timeIntervalSinceReferenceDate] + 30;
+    for (;;) {
+        NSStreamStatus os = [outputStream streamStatus];
+        NSStreamStatus is = [inputStream streamStatus];
+        if (os == NSStreamStatusError || is == NSStreamStatusError
+                || os == NSStreamStatusClosed || is == NSStreamStatusClosed
+                || os == NSStreamStatusAtEnd || is == NSStreamStatusAtEnd) {
+            NSError *e = [outputStream streamError];
+            if (e == nil) {
+                e = [inputStream streamError];
+            }
+            errorMessage = [SocketImpl tlsErrorText:e];
+            errorCode = e == nil ? -1 : (int)[e code];
+            return NO;
+        }
+        if ([outputStream hasSpaceAvailable]) {
+            CFTypeRef trust = CFWriteStreamCopyProperty((BRIDGE_CAST CFWriteStreamRef)outputStream,
+                    kCFStreamPropertySSLPeerTrust);
+            if (trust != NULL) {
+                CFRelease(trust);
+                return YES;
+            }
+        }
+        if ([NSDate timeIntervalSinceReferenceDate] >= deadline) {
+            errorMessage = @"TLS handshake timed out";
+            errorCode = -1;
+            return NO;
+        }
+        _yield();
+        usleep(10000);
+        _resume();
+    }
+#endif
+}
+
+#if defined(CN1_INCLUDE_SOCKET_TLS) && !TARGET_OS_WATCH
+// Secure Transport's status codes for the failures a user can act on; CFNetwork
+// reports them as the stream error's code with no useful description.
++(NSString*)tlsErrorText:(NSError*)e {
+    if (e == nil) {
+        return @"TLS handshake failed: connection closed";
+    }
+    switch ([e code]) {
+        case -9807: return @"TLS certificate rejected: the certificate is not valid for this host (expired, self-signed, untrusted or issued to another name)";
+        case -9808: return @"TLS certificate rejected: bad certificate";
+        case -9812: return @"TLS certificate rejected: unknown root certificate";
+        case -9813: return @"TLS certificate rejected: no root certificate";
+        case -9814: return @"TLS certificate rejected: the certificate has expired";
+        case -9815: return @"TLS certificate rejected: the certificate is not yet valid";
+        case -9843: return @"TLS certificate rejected: the certificate does not match the host name";
+        // Literals only: the port has no ARC, and an autoreleased string kept
+        // in errorMessage would be freed before the Java side reads it. The
+        // status itself is in errorCode.
+        default: return @"TLS handshake failed";
+    }
+}
+#endif
 
 -(BOOL)isInputShutdown{
     errorMessage = NULL;

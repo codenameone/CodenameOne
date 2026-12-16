@@ -1,0 +1,1711 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+/*
+ * The whole look of the app.
+ *
+ * COLOURS AND SHAPE -- change these and nothing else to re-skin the app. Every
+ * rule below takes its colours from here; none names a colour of its own. Each
+ * colour has a second value for dark mode, used by the block at the end of the
+ * file.
+ */
+#Constants {
+    includeNativeBool: true;
+    defaultSourceDPIInt: "0";
+    /* ONE TYPE SCALE, in millimetres as a phone draws them: 2.1 caption,
+       2.5 secondary, 2.75 body, 2.9 control, 3.5 heading, 4.4 title, 7 display.
+       A desktop draws a millimetre in far fewer pixels and is read from
+       further away, so every size is a quarter larger there. */
+    device-desktop-font-scale: "1.25";
+    /* Screens change quickly: nothing waits for an animation. */
+    transitionSpeedInt: "200";
+    /* The switch, sized from the Switch style's font. */
+    switchThumbScaleY: "1.5";
+    switchTrackScaleY: "1.8";
+    switchTrackScaleX: "3.1";
+    switchThumbInsetMM: "0.35";
+    switchTrackOffOutlineWidthMM: "0";
+    switchTrackOnOutlineWidthMM: "0";
+    switchThumbWidthScale: "1.0";
+    --brand: #1f5eff;
+    --brand-pressed: #1747c4;
+    --brand-contrast: #ffffff;
+    --surface: #ffffff;
+    --surface-alt: #f3f4f7;
+    --surface-press: #e6e9ee;
+    --text: #12161c;
+    --text-muted: #667085;
+    --line: #e6e8ed;
+    --line-strong: #cfd4dc;
+    --success: #12805c;
+    --warning: #b25e09;
+    --danger: #c5292a;
+    /* The pale ground a selected card and a badge sit on. */
+    --brand-tint: #edf2ff;
+    --success-tint: #e4f4ed;
+    --warning-tint: #fcf0df;
+    --danger-tint: #fcebeb;
+
+    --brand-dark: #6d93ff;
+    --brand-pressed-dark: #4f78ee;
+    --brand-contrast-dark: #0b1020;
+    --surface-dark: #12161c;
+    --surface-alt-dark: #1c222b;
+    --surface-press-dark: #2a313c;
+    --text-dark: #f2f4f7;
+    --text-muted-dark: #98a2b3;
+    --line-dark: #2a313c;
+    --line-strong-dark: #3b4452;
+    --success-dark: #47c79a;
+    --warning-dark: #f0a24b;
+    --danger-dark: #ff7a7a;
+    --brand-tint-dark: #1a2440;
+    --success-tint-dark: #15302a;
+    --warning-tint-dark: #33270f;
+    --danger-tint-dark: #3a1f22;
+
+    /* ONE RADIUS for anything card- or button-shaped, a smaller one for what
+       sits inside a card, and a raised panel's. */
+    --radius: 2.4mm;
+    --radius-small: 1.5mm;
+
+    /* What floats: the shadow under it, and the corners of a raised panel. */
+    --shadow: #101828;
+    --radius-sheet: 4.4mm;
+}
+
+/* ---------------------------------------------------------------- surfaces */
+
+PzForm {
+    background-color: var(--surface);
+    padding: 0;
+    margin: 0;
+}
+
+PzPage {
+    background-color: var(--surface);
+    padding: 3mm 3.6mm 4mm 3.6mm;
+    margin: 0;
+}
+
+/* The coloured top of the welcome screen. */
+PzHero {
+    background-color: var(--brand);
+    padding: 14mm 4.4mm 8mm 4.4mm;
+    margin: 0;
+}
+
+PzHeroTitle {
+    color: var(--brand-contrast);
+    font-family: "native:MainBold";
+    font-size: 7mm;
+    padding: 2.4mm 0 0.8mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzHeroText {
+    color: var(--brand-contrast);
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzHeroIcon {
+    color: var(--brand-contrast);
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+/* The panel that rises from the bottom of a screen. */
+PzCard {
+    background-color: var(--surface);
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    padding: 3.6mm 3.6mm 4mm 3.6mm;
+    margin: 0;
+}
+
+/* A panel set in the page with a gap around it. */
+PzPanel {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    padding: 2.8mm 3mm 2.8mm 3mm;
+    margin: 1.2mm 0 1.2mm 0;
+}
+
+
+/* -------------------------------------------------------------------- text */
+
+PzTitle {
+    color: var(--text);
+    font-family: "native:MainBold";
+    font-size: 4.4mm;
+    padding: 0.6mm 0 1mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzHeading {
+    color: var(--text);
+    font-family: "native:MainBold";
+    font-size: 3.5mm;
+    padding: 0.4mm 0 0.4mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzText {
+    color: var(--text);
+    font-family: "native:MainRegular";
+    font-size: 2.75mm;
+    padding: 0.4mm 0 0.4mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzMuted {
+    color: var(--text-muted);
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 0.4mm 0 0.4mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzLabel {
+    color: var(--text-muted);
+    font-family: "native:MainBold";
+    font-size: 2.1mm;
+    padding: 2.6mm 0 1mm 0.3mm;
+    margin: 0;
+    background-color: transparent;
+}
+
+
+
+PzError {
+    color: var(--danger);
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 1mm 0 1mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzNotice {
+    color: var(--text);
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 2.4mm 3mm 2.4mm 3mm;
+    margin: 2mm 0 1mm 0;
+}
+
+/* ----------------------------------------------------------------- buttons */
+
+PzPrimary {
+    color: var(--brand-contrast);
+    background-color: var(--brand);
+    border-radius: var(--radius);
+    font-family: "native:MainBold";
+    font-size: 2.9mm;
+    text-align: center;
+    padding: 2.75mm 4mm 2.75mm 4mm;
+    margin: 1.6mm 0 0.8mm 0;
+}
+
+PzPrimary.pressed {
+    background-color: var(--brand-pressed);
+}
+
+PzPrimary.disabled {
+    color: var(--text-muted);
+    background-color: var(--surface-press);
+}
+
+PzSecondary {
+    color: var(--text);
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    font-family: "native:MainBold";
+    font-size: 2.9mm;
+    text-align: center;
+    padding: 2.75mm 4mm 2.75mm 4mm;
+    margin: 1.6mm 0 0.8mm 0;
+}
+
+PzSecondary.pressed {
+    background-color: var(--surface-press);
+}
+
+PzDanger {
+    color: var(--danger);
+    background-color: var(--danger-tint);
+    border-radius: var(--radius);
+    font-family: "native:MainBold";
+    font-size: 2.9mm;
+    text-align: center;
+    padding: 2.75mm 4mm 2.75mm 4mm;
+    margin: 1.6mm 0 0.8mm 0;
+}
+
+PzDanger.pressed {
+    background-color: var(--surface-press);
+}
+
+PzLink {
+    color: var(--brand);
+    background-color: transparent;
+    border-radius: var(--radius);
+    font-family: "native:MainBold";
+    font-size: 2.75mm;
+    text-align: center;
+    padding: 2.4mm 2mm 2.4mm 2mm;
+    margin: 0;
+}
+
+PzSecondary.disabled, PzDanger.disabled, PzLink.disabled {
+    color: var(--line-strong);
+}
+
+PzLink.pressed {
+    color: var(--brand-pressed);
+    background-color: var(--brand-tint);
+}
+
+/* The round buttons that float over the feed. */
+PzMapButton {
+    color: var(--text);
+    background: cn1-round-border;
+    background-color: var(--surface);
+    cn1-box-shadow-spread: 0.5mm;
+    cn1-box-shadow-blur: 1.6mm;
+    cn1-box-shadow-h: 0.5;
+    cn1-box-shadow-v: 0.7;
+    cn1-box-shadow-color: var(--shadow);
+    padding: 2.4mm;
+    margin: 1.2mm 2.4mm 1.2mm 2.4mm;
+}
+
+PzMapButton.pressed {
+    background-color: var(--surface-alt);
+}
+
+/* The same button on a bar: flat, because nothing on a bar floats. */
+PzBarButton {
+    color: var(--text);
+    background: cn1-round-border;
+    background-color: var(--surface);
+    padding: 2.4mm;
+    margin: 0.6mm 0.6mm 0.6mm 1.2mm;
+}
+
+PzBarButton.pressed {
+    background-color: var(--surface-alt);
+}
+
+
+
+/* ------------------------------------------------------------------ fields */
+
+PzField {
+    color: var(--text);
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
+    padding: 2.7mm 3mm 2.7mm 3mm;
+    margin: 0;
+}
+
+/* The field being typed in says so. */
+PzField.selected {
+    background-color: var(--brand-tint);
+}
+
+PzField.disabled {
+    color: var(--text-muted);
+}
+
+PzFieldHint {
+    color: var(--text-muted);
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
+    padding: 2.7mm 3mm 2.7mm 3mm;
+    margin: 0;
+    background-color: transparent;
+}
+
+/* ------------------------------------------------------------------- lists */
+
+PzRow {
+    background-color: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 2.6mm 0 2.6mm 0;
+    margin: 0;
+}
+
+PzRow.pressed {
+    background-color: var(--surface-alt);
+}
+
+PzRowIcon {
+    color: var(--text-muted);
+    padding: 0 3mm 0 0.4mm;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzRowTitle {
+    color: var(--text);
+    font-family: "native:MainBold";
+    font-size: 2.75mm;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzRowDetail {
+    color: var(--text-muted);
+    font-family: "native:MainRegular";
+    font-size: 2.4mm;
+    padding: 0.3mm 0 0 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+
+/* ------------------------------------------------------------------ badges */
+
+PzBadge {
+    color: var(--text-muted);
+    background: cn1-pill-border;
+    background-color: var(--surface-alt);
+    font-family: "native:MainBold";
+    font-size: 2.05mm;
+    padding: 0.7mm 2mm 0.7mm 2mm;
+    margin: 0 0 0 2mm;
+}
+
+PzBadgeGood {
+    cn1-derive: PzBadge;
+    color: var(--success);
+    background-color: var(--success-tint);
+}
+
+PzBadgeWarn {
+    cn1-derive: PzBadge;
+    color: var(--warning);
+    background-color: var(--warning-tint);
+}
+
+PzBadgeBad {
+    cn1-derive: PzBadge;
+    color: var(--danger);
+    background-color: var(--danger-tint);
+}
+
+/* ------------------------------------------------------------------- admin */
+
+PzStat {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    padding: 2.6mm 2.6mm 2.6mm 2.6mm;
+    margin: 0.8mm;
+}
+
+PzStatValue {
+    color: var(--text);
+    font-family: "native:MainBold";
+    font-size: 3.9mm;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzStatLabel {
+    color: var(--text-muted);
+    font-family: "native:MainRegular";
+    font-size: 2.3mm;
+    padding: 0.3mm 0 0 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+/* --------------------------------------------------------------- title bar */
+
+/* The strip the clock and the battery are drawn over. */
+StatusBar {
+    background-color: var(--surface);
+    padding: 0;
+    margin: 0;
+}
+
+Toolbar {
+    background-color: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 0.6mm 0 0.6mm 0;
+    margin: 0;
+}
+
+Title {
+    color: var(--text);
+    font-family: "native:MainBold";
+    font-size: 3.05mm;
+    background-color: transparent;
+}
+
+TitleCommand {
+    color: var(--text);
+    background-color: transparent;
+}
+
+BackCommand {
+    color: var(--text);
+    background-color: transparent;
+}
+
+/* The switch: the thumb is the colour, the track the background. */
+Switch {
+    color: #ffffff;
+    background-color: var(--line-strong);
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 0.6mm 0 0.6mm 2mm;
+    margin: 0;
+}
+
+Switch.selected {
+    color: #ffffff;
+    background-color: var(--brand);
+}
+
+Switch.disabled {
+    color: var(--surface-alt);
+    background-color: var(--line);
+}
+
+/* ------------------------------------------------------------------- chips */
+
+/* One short fact, in a pill. */
+PzChip {
+    color: var(--text);
+    background: cn1-pill-border;
+    background-color: var(--surface);
+    cn1-box-shadow-spread: 0.4mm;
+    cn1-box-shadow-blur: 1.4mm;
+    cn1-box-shadow-h: 0.5;
+    cn1-box-shadow-v: 0.7;
+    cn1-box-shadow-color: var(--shadow);
+    font-family: "native:MainBold";
+    font-size: 2.4mm;
+    padding: 1.4mm 3mm 1.4mm 2.6mm;
+    margin: 1.2mm 2mm 1mm 2mm;
+}
+
+/* ------------------------------------------------------ records and charts */
+
+/* A list that fills a screen: rows from edge to edge, each with the page's
+   margin inside it. */
+PzList {
+    background-color: var(--surface);
+    padding: 0 3.6mm 3.2mm 3.6mm;
+    margin: 0;
+}
+/* One line of a receipt: what, and how much. */
+PzFact {
+    background-color: transparent;
+    padding: 1.1mm 0 1.1mm 0;
+    margin: 0;
+}
+PzFactLabel {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    text-align: left;
+    padding: 0;
+    margin: 0;
+}
+PzFactValue {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    text-align: right;
+    padding: 0 0 0 3mm;
+    margin: 0;
+}
+/* The line the others add up to. */
+/* The one thing a screen is about, said large at its top. */
+PzBanner {
+    background-color: transparent;
+    padding: 5mm 3mm 3mm 3mm;
+    margin: 0;
+}
+PzBannerIcon {
+    color: var(--brand);
+    background: cn1-round-border;
+    background-color: var(--brand-tint);
+    padding: 3.4mm;
+    margin: 0 0 2.4mm 0;
+}
+PzBannerIconBad {
+    cn1-derive: PzBannerIcon;
+    color: var(--danger);
+    background-color: var(--danger-tint);
+}
+PzBannerTitle {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.5mm;
+    text-align: center;
+    padding: 0.4mm 0 0.4mm 0;
+    margin: 0;
+}
+PzBannerText {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    text-align: center;
+    padding: 0.4mm 2mm 0.4mm 2mm;
+    margin: 0;
+}
+/* The amount a receipt is for. */
+/* A group of rows under one heading. */
+PzGroup {
+    background-color: transparent;
+    padding: 0;
+    margin: 0 0 0.8mm 0;
+}
+/* A chart or a breakdown, boxed with its title. */
+PzTile {
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 3mm 3mm 3mm 3mm;
+    margin: 0.8mm 0.8mm 1.6mm 0.8mm;
+}
+/* A bar chart: the colour is the bars'. */
+PzChart {
+    color: var(--brand);
+    background-color: transparent;
+    padding: 1.6mm 0 0 0;
+    margin: 0;
+}
+PzChartPeak {
+    color: var(--brand-pressed);
+    background-color: transparent;
+}
+PzChartGrid {
+    color: var(--line);
+    background-color: transparent;
+}
+PzChartAxis {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2mm;
+    padding: 0.8mm 0 0 0;
+    margin: 0;
+}
+/* The number a chart adds up to, over the chart. */
+PzChartValue {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 4.2mm;
+    text-align: left;
+    padding: 0;
+    margin: 0;
+}
+/* A share along a track: the colour is the share, the background the track. */
+PzMeter {
+    color: var(--brand);
+    background-color: transparent;
+    padding: 0.8mm 0 1.6mm 0;
+    margin: 0;
+}
+/* Something waiting for the admin, at the top of the dashboard. */
+PzAlert {
+    color: var(--warning);
+    background-color: var(--warning-tint);
+    border-radius: var(--radius);
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+    text-align: left;
+    padding: 2.6mm 3mm 2.6mm 3mm;
+    margin: 0.8mm;
+}
+PzAlert.pressed {
+    background-color: var(--surface-press);
+}
+
+/* -------------------------------------------------------------- side by side */
+
+/* Two fields side by side: the space between them is theirs. */
+PzPairLeft {
+    background-color: transparent;
+    padding: 0 1.2mm 0 0;
+    margin: 0;
+}
+PzPairRight {
+    background-color: transparent;
+    padding: 0 0 0 1.2mm;
+    margin: 0;
+}
+
+
+/* ---------------------------------------------------------------- the menu */
+
+/* Dimmed by the colour's own alpha. `opacity` would not do it: a style's
+   opacity fades what a component draws over its background, and the
+   background itself is filled at the background's transparency -- so an opaque
+   black with an opacity is still a black screen. */
+PzScrim {
+    background-color: rgba(0, 0, 0, 0.45);
+    padding: 0;
+    margin: 0;
+}
+
+PzMenu {
+    background-color: var(--surface);
+    padding: 0;
+    margin: 0;
+}
+
+PzMenuTop {
+    background-color: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 5mm 4mm 3.6mm 4mm;
+    margin: 0;
+}
+
+PzMenuName {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.5mm;
+    text-align: left;
+    padding: 0;
+    margin: 0;
+}
+
+PzMenuDetail {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.4mm;
+    text-align: left;
+    padding: 0.2mm 0 0 0;
+    margin: 0;
+}
+
+/* Which of the three apps this is. */
+PzModeBadge {
+    color: var(--brand);
+    background: cn1-pill-border;
+    background-color: var(--brand-tint);
+    font-family: "native:MainBold";
+    font-size: 2.1mm;
+    text-align: center;
+    padding: 0.8mm 2.4mm 0.8mm 2.4mm;
+    margin: 2.4mm 0 0 0;
+}
+
+PzMenuLabel {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.1mm;
+    text-align: left;
+    padding: 3.6mm 4mm 1mm 4mm;
+    margin: 0;
+}
+
+PzMenuItem {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
+    text-align: left;
+    padding: 2.6mm 4mm 2.6mm 4mm;
+    margin: 0;
+}
+
+PzMenuItem.pressed {
+    background-color: var(--surface-alt);
+}
+
+PzMenuBottom {
+    background-color: transparent;
+    border-top: 1px solid var(--line);
+    padding: 0.8mm 0 1.6mm 0;
+    margin: 0;
+}
+
+/* The top of a home screen: the menu, and what this is. */
+PzHomeBar {
+    background-color: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 0.4mm 1.2mm 1.4mm 1.2mm;
+    margin: 0;
+}
+
+/* The first row of it: menu, the network's name, the bell. */
+PzHomeTitle {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+PzHomeBrand {
+    color: var(--brand);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.8mm;
+    text-align: center;
+    padding: 0;
+    margin: 0;
+}
+
+/* The count drawn on the bell. */
+PzUnread {
+    color: #ffffff;
+    background: cn1-pill-border;
+    background-color: var(--danger);
+    font-family: "native:MainBold";
+    font-size: 1.9mm;
+    text-align: center;
+    padding: 0.2mm 0.8mm 0.2mm 0.8mm;
+    margin: 0;
+}
+
+/* The feeds under the title: a compact pill of choices. */
+PzFeedTabs {
+    cn1-derive: PzSegments;
+    margin: 0;
+}
+
+/* The 3D medals on a profile. */
+PzBadgeShelf {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    padding: 2mm 1mm 2mm 1mm;
+    margin: 2mm 0 2mm 0;
+}
+
+PzBadgeTitle {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    padding: 0 0 0 2mm;
+    margin: 0;
+}
+
+PzBadgeName {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 1.9mm;
+    text-align: center;
+    padding: 0;
+    margin: 0;
+}
+
+PzBadgeNameLocked {
+    cn1-derive: PzBadgeName;
+    color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------- settings */
+
+PzSection {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.1mm;
+    text-align: left;
+    padding: 5mm 0 0.8mm 0;
+    margin: 0;
+}
+
+/* A few options side by side, one of them chosen. */
+PzSegments {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    padding: 0.5mm;
+    margin: 0.8mm 0 1.6mm 0;
+}
+
+PzSegment {
+    color: var(--text-muted);
+    background-color: transparent;
+    border-radius: 1.9mm;
+    font-family: "native:MainBold";
+    font-size: 2.5mm;
+    text-align: center;
+    padding: 2mm 0.8mm 2mm 0.8mm;
+    margin: 0.3mm;
+}
+
+PzSegment.selected {
+    color: var(--text);
+    background-color: var(--surface);
+}
+
+/* A toggle that is on wears the pressed style, so the two say the same. */
+PzSegment.pressed {
+    color: var(--text);
+    background-color: var(--surface);
+}
+
+
+PzSegment.disabled {
+    color: var(--line-strong);
+}
+
+/* The outline of rows that are on their way: the colour is the bars'. */
+PzSkeleton {
+    color: var(--surface-alt);
+    background-color: transparent;
+    padding: 1mm 0 0 0;
+    margin: 0;
+}
+
+/* "Pull to refresh", over a list being pulled. */
+PullToRefresh {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.3mm;
+    text-align: center;
+    padding: 1.6mm;
+    margin: 0;
+}
+
+/* What the app says in passing, over the foot of the screen. */
+ToastBar {
+    background-color: var(--text);
+    border-radius: var(--radius);
+    padding: 2.4mm 3mm 2.4mm 3mm;
+    margin: 2.4mm 3.6mm 3.2mm 3.6mm;
+}
+
+ToastBarMessage {
+    color: var(--surface);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 0;
+    margin: 0;
+}
+
+/* ------------------------------------------------- the admin console, wide */
+
+/* On a tablet on its side, a desktop or a browser the console is three
+   columns: where to go, a list, and what was picked from it. */
+PzSide {
+    background-color: var(--surface-alt);
+    border-right: 1px solid var(--line);
+    padding: 2.4mm 1.6mm 2.4mm 1.6mm;
+    margin: 0;
+}
+
+PzSideName {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.05mm;
+    padding: 0.8mm 2.4mm 0 2.4mm;
+    margin: 0;
+}
+
+PzSideDetail {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.3mm;
+    padding: 0 2.4mm 2.4mm 2.4mm;
+    margin: 0;
+}
+
+PzSideLabel {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.15mm;
+    padding: 3.2mm 2.4mm 0.8mm 2.4mm;
+    margin: 0;
+}
+
+PzSideItem {
+    color: var(--text);
+    background-color: transparent;
+    border-radius: var(--radius-small);
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    text-align: left;
+    padding: 1.9mm 2.4mm 1.9mm 2.4mm;
+    margin: 0.2mm 0 0.2mm 0;
+}
+
+PzSideItem.pressed {
+    background-color: var(--line);
+}
+
+PzSidePicked {
+    cn1-derive: PzSideItem;
+    color: var(--brand-contrast);
+    background-color: var(--brand);
+    font-family: "native:MainBold";
+}
+
+PzMaster {
+    background-color: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 0;
+    margin: 0;
+}
+
+PzPaneBar {
+    background-color: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 1.2mm 4mm 1.2mm 4mm;
+    margin: 0;
+}
+
+PzPaneTitle {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.5mm;
+    padding: 1.6mm 0 1.6mm 0;
+    margin: 0;
+}
+
+/* The row of a list whose detail is open beside it. */
+PzRowPicked {
+    cn1-derive: PzRow;
+    background-color: var(--surface-alt);
+}
+
+/*
+ * THE DESKTOP'S OWN LOOK. On macOS, Windows and Linux, and in a desktop
+ * browser, the platform's theme is under this one (the nativeTheme=native build
+ * hint), and the admin console wears it: Layouts.dress() gives each component
+ * the PzDesk twin of its style. A twin derives from the platform's control
+ * where there is one -- a button, a field, a segmented control, a group box --
+ * and takes its colours from the palette every desktop theme declares, so the
+ * same rules are Aqua on a Mac, Fluent on Windows and Adwaita on Linux. Nothing
+ * here names the brand; the accent is the platform's.
+ *
+ * The values in PzDeskPalette are only what the compiler needs to resolve
+ * var(): each use is bound to the name, and the installed theme's own value
+ * replaces it when the app runs. They are declared outside #Constants so that
+ * they are not exported over the theme's.
+ */
+PzDeskPalette {
+    --window-bg-color: #ececec;
+    --window-bg-color-dark: #1e1e1e;
+    --view-bg-color: #ffffff;
+    --view-bg-color-dark: #1e1e1e;
+    --control-bg-color: #ffffff;
+    --control-bg-color-dark: #2c2c2c;
+    --headerbar-bg-color: #e8e8e8;
+    --headerbar-bg-color-dark: #2a2a2a;
+    --text-color: #1a1a1a;
+    --text-color-dark: #ffffff;
+    --text-secondary-color: #5d5d5d;
+    --text-secondary-color-dark: #c0c0c0;
+    --separator-color: #d8d8d8;
+    --separator-color-dark: #3a3a3a;
+    --accent-color: #007aff;
+    --accent-color-dark: #0a84ff;
+    --accent-fg-color: #ffffff;
+    --accent-fg-color-dark: #ffffff;
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+PzDeskForm { background-color: var(--window-bg-color); padding: 0; margin: 0; }
+PzDeskPage { background-color: var(--window-bg-color); padding: 3mm 5mm 4mm 5mm; margin: 0; }
+PzDeskList { background-color: var(--view-bg-color); padding: 0 3mm 2mm 3mm; margin: 0; }
+PzDeskMaster { background-color: var(--view-bg-color); border-right: 1px solid #c6c6c8; padding: 0; margin: 0; }
+PzDeskHomeBar { background-color: var(--headerbar-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 4mm 1mm 0; margin: 0; }
+PzDeskPaneBar { background-color: var(--window-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 5mm 1mm 5mm; margin: 0; }
+PzDeskPaneTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 1.6mm 0 1.6mm 0; margin: 0; }
+/* The platform button's own font drew "Back" at half the size of the bar. */
+PzDeskBarButton { cn1-derive: Button; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 1.2mm; margin: 0 2mm 0 0; }
+
+PzDeskSide { background-color: var(--headerbar-bg-color); border-right: 1px solid #c6c6c8; padding: 2.5mm 2mm 2.5mm 2mm; margin: 0; }
+PzDeskSideName { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; padding: 1mm 2.6mm 0 2.6mm; margin: 0; }
+PzDeskSideDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.25mm; padding: 0 2.6mm 2mm 2.6mm; margin: 0; }
+PzDeskSideLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.15mm; padding: 3mm 2.6mm 1mm 2.6mm; margin: 0; }
+PzDeskSideItem { color: var(--text-color); background-color: transparent; border-radius: 1.4mm; font-family: "native:MainRegular"; font-size: 2.65mm; text-align: left; padding: 1.6mm 2.6mm 1.6mm 2.6mm; margin: 0.2mm 0 0.2mm 0; }
+PzDeskSideItem.pressed { background-color: var(--separator-color); }
+PzDeskSidePicked { cn1-derive: PzDeskSideItem; color: var(--accent-fg-color); background-color: var(--accent-color); }
+
+PzDeskPrimary { cn1-derive: RaisedButton; text-align: center; margin: 2mm 0 1mm 0; }
+PzDeskSecondary { cn1-derive: Button; text-align: center; margin: 1.5mm 0 1mm 0; }
+PzDeskDanger { cn1-derive: Button; color: var(--danger); text-align: center; margin: 1.5mm 0 1mm 0; }
+PzDeskLink { cn1-derive: Link; padding: 1.6mm 0 1.6mm 0; }
+PzDeskField { cn1-derive: TextField; margin: 0; }
+PzDeskFieldHint { cn1-derive: TextHint; }
+/* Something waiting is the one thing on the console that is not the
+   platform's grey: it wears the warning tint the phone's does. */
+PzDeskAlert { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
+PzDeskAlert.pressed { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
+
+PzDeskRow { background-color: transparent; border-bottom: 1px solid #d8d8d8; padding: 2mm 1mm 2mm 1mm; margin: 0; }
+PzDeskRow.pressed { background-color: var(--separator-color); }
+PzDeskRowPicked { background-color: var(--separator-color); border-bottom: 1px solid #d8d8d8; border-radius: 1.4mm; padding: 2mm 1mm 2mm 1mm; margin: 0; }
+PzDeskRowIcon { color: var(--text-secondary-color); background-color: transparent; padding: 0 2.6mm 0 0; margin: 0; }
+PzDeskRowTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.7mm; padding: 0; margin: 0; }
+PzDeskRowDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.4mm 0 0 0; margin: 0; }
+
+PzDeskSection { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.8mm; text-align: left; padding: 4mm 0 1.2mm 0; margin: 0; }
+PzDeskTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 0 0 2mm 0; margin: 0; }
+PzDeskHeading { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 0; margin: 0; }
+PzDeskText { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.65mm; padding: 1mm 0 1mm 0; margin: 0; }
+PzDeskMuted { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 0.5mm 0 0.5mm 0; margin: 0; }
+PzDeskLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 2.4mm 0 0.8mm 0; margin: 0; }
+PzDeskError { color: var(--danger); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 1mm 0 1mm 0; margin: 0; }
+PzDeskNotice { cn1-derive: GroupBox; color: var(--text-color); font-family: "native:MainRegular"; font-size: 2.55mm; padding: 2.4mm; margin: 2mm 0 1mm 0; }
+PzDeskPanel { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1mm 0 1mm 0; }
+PzDeskFact { background-color: transparent; padding: 1.2mm 0 1.2mm 0; margin: 0; }
+PzDeskFactLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; padding: 0; margin: 0; }
+PzDeskFactValue { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; text-align: right; padding: 0; margin: 0; }
+PzDeskBannerIcon { color: var(--text-secondary-color); background-color: transparent; padding: 6mm 0 2mm 0; margin: 0; }
+PzDeskBannerTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.05mm; text-align: center; padding: 0; margin: 0; }
+PzDeskBannerText { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; text-align: center; padding: 1mm 0 0 0; margin: 0; }
+
+/* The numbers and the charts have no control on any desktop: they keep their
+   shape, in a group box, in the platform's colours. */
+PzDeskTile { cn1-derive: GroupBox; padding: 3mm 3.4mm 3mm 3.4mm; margin: 1.2mm; }
+PzDeskStat { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1.2mm; }
+PzDeskStatValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0; margin: 0; }
+PzDeskStatLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.6mm 0 0 0; margin: 0; }
+PzDeskChartValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0.6mm 0 0 0; margin: 0; }
+PzDeskChartAxis { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.1mm; padding: 0.6mm 0 0 0; margin: 0; }
+
+
+/*
+ * DARK MODE. The same rules, with the second value of each colour. A rule added
+ * above that names a colour needs its line here.
+ */
+/* ---- The feed: posts as the network's settings lay them out. ---- */
+PzPost {
+    background-color: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 3.4mm 1mm 2mm 1mm;
+    margin: 0;
+}
+
+/* A gap on every side, so cards in a column or side by side never touch,
+   and room inside so no line runs to the card's edge. */
+PzPostCard {
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 3.2mm 3.6mm 2mm 3.6mm;
+    margin: 1.4mm 1.2mm 2.2mm 1.2mm;
+}
+
+PzPostTitle {
+    color: var(--text);
+    font-family: "native:MainBold";
+    font-size: 3.5mm;
+    padding: 1.2mm 0 0.4mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzTile {
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1.8mm 2mm 1mm 2mm;
+    margin: 1mm 0.8mm 1.6mm 0.8mm;
+}
+PzTileName {
+    color: var(--text);
+    font-family: "native:MainBold";
+    font-size: 2.2mm;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+}
+PzTileMeta {
+    color: var(--text-muted);
+    font-family: "native:MainRegular";
+    font-size: 1.9mm;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+}
+PzTileText {
+    color: var(--text);
+    font-family: "native:MainRegular";
+    font-size: 2.2mm;
+    padding: 0.8mm 0 0.4mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+PzPostText {
+    color: var(--text);
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
+    padding: 0.8mm 0 0.8mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+PzPostBar {
+    background-color: transparent;
+    padding: 0;
+    margin: 0.6mm 0 0 0;
+}
+
+PzPostAction {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 1.6mm 2.4mm 1.6mm 0.4mm;
+    margin: 0;
+}
+
+PzPostAction.pressed {
+    color: var(--brand);
+    background-color: transparent;
+}
+
+/* The same metrics as PzPostAction: only the colour changes, so a tap never
+   moves the buttons beside it. */
+PzPostActionOn {
+    color: var(--brand);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 1.6mm 2.4mm 1.6mm 0.4mm;
+    margin: 0;
+}
+
+PzSheetRow {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 3mm;
+    text-align: center;
+    padding: 2.6mm 2mm 2.6mm 2mm;
+    margin: 0;
+    border-bottom: 1px solid var(--line);
+}
+
+PzSheetRow.pressed {
+    background-color: var(--surface-alt);
+}
+
+PzSheetCancel {
+    color: var(--brand);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3mm;
+    text-align: center;
+    padding: 2.6mm 2mm 2.6mm 2mm;
+    margin: 1mm 0 0 0;
+}
+
+PzPostScore {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+    padding: 1.6mm 1mm 1.6mm 1mm;
+    margin: 0;
+}
+
+PzTag {
+    color: var(--brand);
+    background-color: var(--brand-tint);
+    border-radius: var(--radius-small);
+    font-family: "native:MainBold";
+    font-size: 2.5mm;
+    padding: 1mm 2mm 1mm 2mm;
+    margin: 0.6mm 1mm 0.6mm 0;
+}
+
+PzPostLink {
+    color: var(--brand);
+    background-color: var(--surface-alt);
+    border-radius: var(--radius-small);
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    text-align: left;
+    padding: 1.6mm 2.4mm 1.6mm 2.4mm;
+    margin: 0.8mm 0 0.8mm 0;
+}
+
+PzMedia {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius-small);
+    padding: 0;
+    margin: 1mm 0 1mm 0;
+}
+
+PzPlay {
+    color: var(--brand);
+    background-color: var(--surface-alt);
+    border-radius: var(--radius-small);
+    font-family: "native:MainBold";
+    font-size: 2.9mm;
+    text-align: center;
+    padding: 5mm;
+    margin: 1mm 0 1mm 0;
+}
+
+PzGridCell {
+    background-color: var(--surface-alt);
+    padding: 0;
+    margin: 0.4mm;
+}
+
+PzThumbText {
+    color: var(--text);
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 2mm;
+    margin: 0;
+    background-color: var(--surface-alt);
+}
+
+PzComment {
+    background-color: transparent;
+    padding: 1.4mm 0 0.6mm 0;
+    margin: 0;
+}
+
+/* A reply, set in under its parent with a line down its side. */
+PzThread {
+    background-color: transparent;
+    border-left: 0.5mm solid var(--line);
+    padding: 0 0 0 2.4mm;
+    margin: 0 0 0 3.6mm;
+}
+
+/* Live activity and the level bar (the home screen's second pane). */
+PzXp {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.2mm;
+    padding: 0.6mm 2mm 0.8mm 2mm;
+    margin: 0;
+}
+
+PzSide {
+    background-color: var(--surface-alt);
+    border-left: 1px solid var(--line);
+    padding: 0;
+    margin: 0;
+}
+
+PzActivity {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+PzActivityHead {
+    background-color: transparent;
+    padding: 3mm 3mm 1.5mm 3mm;
+    margin: 0;
+}
+
+PzActivityTitle {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.4mm;
+    padding: 0;
+    margin: 0;
+}
+
+PzActivityScore {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-size: 2.3mm;
+    padding: 0.8mm 0 0 0;
+    margin: 0;
+}
+
+PzActivityRow {
+    background-color: var(--surface);
+    border-radius: var(--radius);
+    padding: 2mm 2.4mm 2mm 2.4mm;
+    margin: 0.8mm 2.4mm 0.8mm 2.4mm;
+}
+
+PzActivityChip {
+    background: cn1-pill-border;
+    background-color: var(--surface);
+    padding: 1.6mm 3mm 1.6mm 1.6mm;
+    margin: 0 4mm 1.2mm 4mm;
+}
+
+PzActivityBadge {
+    color: #ffffff;
+    background: cn1-pill-border;
+    background-color: #e11d48;
+    padding: 0.3mm;
+    margin: 0;
+}
+
+PzActivityText {
+    color: var(--text);
+    background-color: transparent;
+    font-size: 2.6mm;
+    padding: 0 1.6mm 0 2mm;
+    margin: 0;
+}
+
+PzActivityXp {
+    color: #16a34a;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    padding: 0.4mm 0 0 2mm;
+    margin: 0;
+}
+
+PzBubble {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    padding: 1.8mm 2.8mm 2mm 2.8mm;
+    margin: 0;
+}
+
+PzBubbleName {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+    padding: 0;
+    margin: 0;
+}
+
+PzBubbleText {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0;
+}
+
+PzBubbleActions {
+    background-color: transparent;
+    padding: 0 0 0 2mm;
+    margin: 0;
+}
+
+PzBubbleMeta {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.3mm;
+    padding: 1mm 2.4mm 1mm 0;
+    margin: 0;
+}
+
+PzBubbleLink {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    padding: 1mm 2.4mm 1mm 0;
+    margin: 0;
+}
+
+PzBubbleLink.pressed {
+    color: var(--brand);
+    background-color: transparent;
+}
+
+PzReposted {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.4mm;
+    padding: 0 0 1.6mm 0;
+    margin: 0;
+}
+
+/* The conversation under a post in a feed. */
+PzTalk {
+    background-color: transparent;
+    border-top: 1px solid var(--line);
+    padding: 1.6mm 0 0.4mm 0;
+    margin: 0.6mm 0 0 0;
+}
+
+PzSnippet {
+    background-color: transparent;
+    padding: 0.4mm 0 0.4mm 0;
+    margin: 0;
+}
+
+PzSnippetName {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+    padding: 0 1.4mm 0 0;
+    margin: 0;
+}
+
+PzSnippetText {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    padding: 0;
+    margin: 0;
+}
+
+PzTalkMore {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    text-align: left;
+    padding: 0.8mm 0 0.8mm 0;
+    margin: 0;
+}
+
+PzTalkField {
+    color: var(--text-muted);
+    background-color: var(--surface-alt);
+    border-radius: 4mm;
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    text-align: left;
+    padding: 1.6mm 3mm 1.6mm 3mm;
+    margin: 1mm 0 0.6mm 1.4mm;
+}
+
+
+@media (prefers-color-scheme: dark) {
+    PzForm { background-color: var(--surface-dark); }
+    PzPage { background-color: var(--surface-dark); }
+    PzHero { background-color: var(--brand-dark); }
+    PzHeroTitle { color: var(--brand-contrast-dark); }
+    PzHeroText { color: var(--brand-contrast-dark); }
+    PzHeroIcon { color: var(--brand-contrast-dark); }
+    PzCard { background-color: var(--surface-dark); }
+    PzPanel { background-color: var(--surface-alt-dark); }
+    PzTitle { color: var(--text-dark); }
+    PzHeading { color: var(--text-dark); }
+    PzText { color: var(--text-dark); }
+    PzMuted { color: var(--text-muted-dark); }
+    PzLabel { color: var(--text-muted-dark); }
+    PzError { color: var(--danger-dark); }
+    PzNotice { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzPrimary { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    PzPrimary.pressed { background-color: var(--brand-pressed-dark); }
+    PzPrimary.disabled { color: var(--text-muted-dark); background-color: var(--surface-press-dark); }
+    PzSecondary { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzSecondary.pressed { background-color: var(--surface-press-dark); }
+    PzDanger { color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    PzDanger.pressed { background-color: var(--surface-press-dark); }
+    PzLink { color: var(--brand-dark); }
+    PzLink.pressed { color: var(--brand-pressed-dark); background-color: var(--brand-tint-dark); }
+    PzMapButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
+    PzMapButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
+    PzBarButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
+    PzBarButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
+    PzField { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzFieldHint { color: var(--text-muted-dark); }
+    PzRow { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzRow.pressed { background-color: var(--surface-alt-dark); }
+    PzRowIcon { color: var(--text-muted-dark); }
+    PzRowTitle { color: var(--text-dark); }
+    PzRowDetail { color: var(--text-muted-dark); }
+    PzBadge { background: cn1-pill-border; color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
+    PzBadgeGood { background: cn1-pill-border; color: var(--success-dark); background-color: var(--success-tint-dark); }
+    PzBadgeWarn { background: cn1-pill-border; color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    PzBadgeBad { background: cn1-pill-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    PzStat { background-color: var(--surface-alt-dark); }
+    PzStatValue { color: var(--text-dark); }
+    PzStatLabel { color: var(--text-muted-dark); }
+    StatusBar { background-color: var(--surface-dark); }
+    Toolbar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    Title { color: var(--text-dark); }
+    TitleCommand { color: var(--text-dark); }
+    BackCommand { color: var(--text-dark); }
+    PzChip { background: cn1-pill-border; color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzMenu { background-color: var(--surface-dark); }
+    PzMenuTop { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzMenuName { color: var(--text-dark); }
+    PzMenuDetail { color: var(--text-muted-dark); }
+    PzModeBadge { background: cn1-pill-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    PzMenuLabel { color: var(--text-muted-dark); }
+    PzMenuItem { color: var(--text-dark); }
+    PzMenuItem.pressed { background-color: var(--surface-alt-dark); }
+    PzMenuBottom { border-top: 1px solid var(--line-dark); }
+    PzHomeBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzHomeBrand { color: var(--brand-dark); }
+    PzBadgeShelf { background-color: var(--surface-alt-dark); }
+    PzBadgeTitle { color: var(--text-dark); }
+    PzBadgeName { color: var(--text-dark); }
+    PzBadgeNameLocked { color: var(--text-muted-dark); }
+    PzUnread { background-color: var(--danger-dark); }
+    PzSection { color: var(--text-dark); }
+    PzSegments { background-color: var(--surface-alt-dark); }
+    PzSegment { color: var(--text-muted-dark); }
+    PzSegment.selected { color: var(--text-dark); background-color: var(--surface-press-dark); }
+    PzSegment.pressed { color: var(--text-dark); background-color: var(--surface-press-dark); }
+    PzList { background-color: var(--surface-dark); }
+    PzFactLabel { color: var(--text-muted-dark); }
+    PzFactValue { color: var(--text-dark); }
+    PzBannerIcon { background: cn1-round-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    PzBannerIconBad { background: cn1-round-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    PzBannerTitle { color: var(--text-dark); }
+    PzBannerText { color: var(--text-muted-dark); }
+    PzTile { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    PzChart { color: var(--brand-dark); }
+    PzChartPeak { color: var(--brand-pressed-dark); }
+    PzChartGrid { color: var(--line-dark); }
+    PzChartAxis { color: var(--text-muted-dark); }
+    PzChartValue { color: var(--text-dark); }
+    PzMeter { color: var(--brand-dark); }
+    PzAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    PzAlert.pressed { background-color: var(--surface-press-dark); }
+    PzSide { background-color: var(--surface-alt-dark); border-right: 1px solid var(--line-dark); }
+    PzSideName { color: var(--text-dark); }
+    PzSideDetail { color: var(--text-muted-dark); }
+    PzSideLabel { color: var(--text-muted-dark); }
+    PzSideItem { color: var(--text-dark); }
+    PzSideItem.pressed { background-color: var(--line-dark); }
+    PzSidePicked { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    PzMaster { background-color: var(--surface-dark); border-right: 1px solid var(--line-dark); }
+    PzPaneBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzPaneTitle { color: var(--text-dark); }
+    PzRowPicked { background-color: var(--surface-alt-dark); }
+    PzSecondary.disabled, PzDanger.disabled, PzLink.disabled { color: var(--line-strong-dark); }
+    PzField.selected { background-color: var(--brand-tint-dark); }
+    PzField.disabled { color: var(--text-muted-dark); }
+    Switch { color: #ffffff; background-color: var(--line-strong-dark); }
+    Switch.selected { color: #ffffff; background-color: var(--brand-dark); }
+    Switch.disabled { color: var(--text-muted-dark); background-color: var(--line-dark); }
+    PzSegment.disabled { color: var(--line-strong-dark); }
+    PzSkeleton { color: var(--surface-alt-dark); }
+    PullToRefresh { color: var(--text-muted-dark); }
+    ToastBar { background-color: var(--text-dark); }
+    ToastBarMessage { color: var(--surface-dark); }
+    PzDeskForm { background-color: var(--window-bg-color-dark); }
+    PzDeskPage { background-color: var(--window-bg-color-dark); }
+    PzDeskList { background-color: var(--view-bg-color-dark); }
+    PzDeskMaster { background-color: var(--view-bg-color-dark); border-right: 1px solid #3a3a3a; }
+    PzDeskHomeBar { background-color: var(--headerbar-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
+    PzDeskPaneBar { background-color: var(--window-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
+    PzDeskPaneTitle { color: var(--text-color-dark); }
+    PzDeskSide { background-color: var(--headerbar-bg-color-dark); border-right: 1px solid #3a3a3a; }
+    PzDeskSideName { color: var(--text-color-dark); }
+    PzDeskSideDetail { color: var(--text-secondary-color-dark); }
+    PzDeskSideLabel { color: var(--text-secondary-color-dark); }
+    PzDeskSideItem { color: var(--text-color-dark); }
+    PzDeskSideItem.pressed { background-color: var(--separator-color-dark); }
+    PzDeskSidePicked { color: var(--accent-fg-color-dark); background-color: var(--accent-color-dark); }
+    PzDeskDanger { color: var(--danger-dark); }
+    PzDeskRow { border-bottom: 1px solid #3a3a3a; }
+    PzDeskRow.pressed { background-color: var(--separator-color-dark); }
+    PzDeskRowPicked { background-color: var(--separator-color-dark); border-bottom: 1px solid #3a3a3a; }
+    PzDeskAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    PzDeskAlert.pressed { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    PzDeskRowIcon { color: var(--text-secondary-color-dark); }
+    PzDeskRowTitle { color: var(--text-color-dark); }
+    PzDeskRowDetail { color: var(--text-secondary-color-dark); }
+    PzDeskSection { color: var(--text-color-dark); }
+    PzDeskTitle { color: var(--text-color-dark); }
+    PzDeskHeading { color: var(--text-color-dark); }
+    PzDeskText { color: var(--text-color-dark); }
+    PzDeskMuted { color: var(--text-secondary-color-dark); }
+    PzDeskLabel { color: var(--text-secondary-color-dark); }
+    PzDeskError { color: var(--danger-dark); }
+    PzDeskNotice { color: var(--text-color-dark); }
+    PzDeskFactLabel { color: var(--text-secondary-color-dark); }
+    PzDeskFactValue { color: var(--text-color-dark); }
+    PzDeskBannerIcon { color: var(--text-secondary-color-dark); }
+    PzDeskBannerTitle { color: var(--text-color-dark); }
+    PzDeskBannerText { color: var(--text-secondary-color-dark); }
+    PzDeskStatValue { color: var(--text-color-dark); }
+    PzDeskStatLabel { color: var(--text-secondary-color-dark); }
+    PzDeskChartValue { color: var(--text-color-dark); }
+    PzDeskChartAxis { color: var(--text-secondary-color-dark); }
+    PzPost { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzPostCard { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    PzPostTitle { color: var(--text-dark); }
+    PzPostText { color: var(--text-dark); }
+    PzTile { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    PzTileText { color: var(--text-dark); }
+    PzTileName { color: var(--text-dark); }
+    PzTileMeta { color: var(--text-muted-dark); }
+    PzPostAction { color: var(--text-muted-dark); }
+    PzPostAction.pressed { color: var(--brand-dark); }
+    PzPostActionOn { color: var(--brand-dark); }
+    PzPostScore { color: var(--text-dark); }
+    PzSheetRow { color: var(--text-dark); border-bottom: 1px solid var(--line-dark); }
+    PzSheetRow.pressed { background-color: var(--surface-alt-dark); }
+    PzSheetCancel { color: var(--brand-dark); }
+    PzTag { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    PzPostLink { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
+    PzMedia { background-color: var(--surface-alt-dark); }
+    PzPlay { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
+    PzGridCell { background-color: var(--surface-alt-dark); }
+    PzThumbText { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzThread { border-left: 0.5mm solid var(--line-dark); }
+    PzXp { color: var(--text-dark); }
+    PzSide { background-color: var(--surface-alt-dark); border-left: 1px solid var(--line-dark); }
+    PzActivityTitle { color: var(--text-dark); }
+    PzActivityScore { color: var(--text-muted-dark); }
+    PzActivityRow { background-color: var(--surface-dark); }
+    PzActivityChip { background: cn1-pill-border; background-color: var(--surface-dark); }
+    PzActivityText { color: var(--text-dark); }
+    PzBubble { background-color: var(--surface-alt-dark); }
+    PzBubbleName { color: var(--text-dark); }
+    PzBubbleText { color: var(--text-dark); }
+    PzBubbleMeta { color: var(--text-muted-dark); }
+    PzBubbleLink { color: var(--text-muted-dark); }
+    PzBubbleLink.pressed { color: var(--brand-dark); }
+    PzReposted { color: var(--text-muted-dark); }
+    PzTalk { border-top: 1px solid var(--line-dark); }
+    PzSnippetName { color: var(--text-dark); }
+    PzSnippetText { color: var(--text-dark); }
+    PzTalkMore { color: var(--text-muted-dark); }
+    PzTalkField { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
+}

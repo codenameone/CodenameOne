@@ -117,6 +117,10 @@ public abstract class BackendAccess {
     /// Serves the management endpoints when the configuration turns them on.
     public abstract void management(Backend.Builder builder);
 
+    /// Serves the JavaScript client's CORS proxy when the configuration turns it
+    /// on. The only call that names it.
+    public abstract void corsProxy(Backend.Builder builder);
+
     /// Serves `document`, the OpenAPI document the build wrote, and a Swagger UI
     /// page for it; see [OpenApiDocs]. The only call that names them.
     public abstract void openApi(Backend.Builder builder, String document);
@@ -171,6 +175,13 @@ public abstract class BackendAccess {
                                                  java.util.Map headers, byte[] body)
             throws Exception;
 
+    /// [#dispatch] as though the request arrived from `peer` (a raw IPv4 or IPv6
+    /// address), which [HttpServer.Request#getRemoteAddress] then reports; null is
+    /// no connection, as [#dispatch] has. MockMvc passes loopback, as Spring's does.
+    public abstract HttpServer.Response dispatchFrom(Backend backend, byte[] peer, String method,
+                                                     String target, java.util.Map headers, byte[] body)
+            throws Exception;
+
     // ------------------------------------------------- requests and sessions
 
     /// The response's status, headers and body, with deferred JSON serialized.
@@ -208,6 +219,15 @@ public abstract class BackendAccess {
 
     /// The session's session-scoped beans, grown to `count` slots.
     public abstract Object[] sessionBeans(HttpSession session, int count);
+
+    /// Gives a request built outside a server `backend`'s sessions, as the
+    /// server does on arrival, so code under test can call getSession on it.
+    public abstract void attachSessions(Backend backend, HttpServer.Request request);
+
+    /// Stores the session a request attached by [#attachSessions] used, as the
+    /// server does when it answers. Returns the `name=value` cookie that names
+    /// it, or null when the request did not create or rotate one.
+    public abstract String finishSessions(Backend backend, HttpServer.Request request);
 
     /// Sleeps until `deadlineMillis`, yielding a virtual thread rather than its host.
     public abstract void napUntil(long deadlineMillis);

@@ -43,6 +43,20 @@
       ]
     },
     {
+      "test": "TabsThemeScreenshotTest",
+      "reason": "A bottom tab bar is a phone and tablet pattern. On the round watch screen the glass tab bar has no room to lay out its tabs, so there is no meaningful baseline to capture.",
+      "platform_support": "Tabs has no watchOS-specific restriction; watch apps navigate with swipeable pages rather than a tab bar.",
+      "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "tabs-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
       "test": "LoadingPlaceholdersScreenshotTest",
       "reason": "The loading placeholders baseline is a phone-sized screen of skeletons, carousel and empty state. The watch form factor has no comparable layout to capture.",
       "platform_support": "Skeleton, Carousel, PageIndicator and EmptyState have no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",

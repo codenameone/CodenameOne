@@ -20,6 +20,7 @@ package com.codename1.maven;
 
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Execute;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -48,8 +49,12 @@ import java.util.List;
 /// which is resolved at the plugin's own version when the goal runs rather
 /// than declared as a dependency, so a project that never pushes downloads
 /// nothing for it.
+// process-classes, not compile: cn1:process-annotations is bound there, and a
+// push of merely compiled classes carried no REST clients, mappers or routes,
+// so the program failed on the device at its first RestClients.create.
 @Mojo(name = "push", requiresDependencyResolution = ResolutionScope.COMPILE,
         defaultPhase = LifecyclePhase.NONE)
+@Execute(phase = LifecyclePhase.PROCESS_CLASSES)
 public class DevicePushMojo extends AbstractCN1Mojo {
     static final String TOOL_ARTIFACT = "codenameone-parparvm";
     static final String TOOL_CLASS = "com.codename1.tools.translator.DevicePush";
@@ -122,7 +127,17 @@ public class DevicePushMojo extends AbstractCN1Mojo {
     }
 
     private boolean hasApplicationSources() {
-        for (Object root : project.getCompileSourceRoots()) {
+        return hasApplicationSources(project.getBasedir(), project.getCompileSourceRoots());
+    }
+
+    static boolean hasApplicationSources(File basedir, List<?> compileSourceRoots) {
+        // The application module carries codenameone_settings.properties; a
+        // library module beside it (a multi-module project's `shared`) has
+        // src/main sources too, and pushing it failed with "no entry point".
+        if (!new File(basedir, "codenameone_settings.properties").isFile()) {
+            return false;
+        }
+        for (Object root : compileSourceRoots) {
             File dir = new File(String.valueOf(root));
             if (dir.isDirectory() && dir.getPath().replace('\\', '/').contains("/src/main/")) {
                 return true;

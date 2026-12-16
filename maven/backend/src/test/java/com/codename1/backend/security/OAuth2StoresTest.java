@@ -463,6 +463,10 @@ class OAuth2StoresTest {
         attributes.put("redirect_uri", "com.acme.app:/cb");
         attributes.put("auth_time", Long.valueOf(1700000000L));
         attributes.put("authorities", Arrays.asList("ROLE_USER", "ROLE_ADMIN"));
+        Map<String, Object> principal = new LinkedHashMap<String, Object>();
+        principal.put("sub", "sub-ada");
+        principal.put("kind", "local");
+        attributes.put("principal_attributes", principal);
         return new OAuth2Authorization(id, "client-1", "ada", "authorization_code",
                 Arrays.asList("openid", "orders:read"), status, attributes, 1000L, expiresAt);
     }
@@ -538,6 +542,9 @@ class OAuth2StoresTest {
         assertEquals("[openid, orders:read]", read.getScopes().toString());
         assertEquals(Arrays.asList("ROLE_USER", "ROLE_ADMIN"), read.getAttribute("authorities"));
         assertEquals(1700000000L, ((Number) read.getAttribute("auth_time")).longValue());
+        // What PrincipalAttributes recorded comes back as the map it was.
+        assertEquals("sub-ada", ((Map) read.getAttribute("principal_attributes")).get("sub"));
+        assertEquals("local", ((Map) read.getAttribute("principal_attributes")).get("kind"));
         assertEquals(1000L, read.getCreatedAt());
         service.save(read.withExpiresAt(9000L));
         assertEquals(9000L, service.findById("g1").getExpiresAt());

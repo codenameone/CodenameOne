@@ -47,8 +47,7 @@ import java.util.List;
 /// picture floating at the right with text wrapping around it, a hanging indent, and a
 /// continuous section set in two balanced columns before one column resumes.
 public class DocumentPagesScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

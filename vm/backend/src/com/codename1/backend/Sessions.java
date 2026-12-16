@@ -1213,6 +1213,9 @@ final class Sessions {
             }
             String from = prefix + (previousId != null ? previousId : session.getId());
             for (int attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+                if (attempt > 0) {
+                    Db.saveBackoff(attempt - 1); // collided: see Db.save
+                }
                 byte[] raw = kv.get(from);
                 Map doc = decode(raw);
                 if (doc == null) {
@@ -1316,7 +1319,7 @@ final class Sessions {
         private static final long TOUCH_INTERVAL = 60000L;
         private final DataSource pool;
         private final String namespace;
-        private boolean ready;
+        private volatile boolean ready; //NOPMD AvoidUsingVolatile - read without the monitor, see prepare
 
         /// A store in the empty namespace.
         public Db(DataSource pool) {
@@ -1334,7 +1337,15 @@ final class Sessions {
             return namespace;
         }
 
-        private synchronized void prepare() throws IOException {
+        /// NOT synchronized. Every store call comes through here, and the first one
+        /// runs DDL: under a monitor that round trip pinned the virtual thread (it
+        /// cannot park while holding one), stalling its host and queueing every
+        /// other caller behind the lock during the first session lookup after boot.
+        /// A one-off cost, but avoidable: the statement is idempotent (IF NOT
+        /// EXISTS), so two threads racing here both run it harmlessly, and `ready`
+        /// is volatile so later calls read it without a lock. Instance-scoped on
+        /// purpose -- it means "the table exists in THIS store's database".
+        private void prepare() throws IOException {
             if (ready) {
                 return;
             }
@@ -1475,7 +1486,10 @@ final class Sessions {
                     return;
                 }
                 // Another request saved between the read and the write: read its
-                // result and apply this request's changes to that instead.
+                // result and apply this request's changes to that instead -- after a
+                // short random pause, so requests that collided do not retry in
+                // lockstep and collide again every round.
+                saveBackoff(attempt);
             }
             throw new IOException("Session changes could not be saved: other requests "
                     + "kept changing it (" + SAVE_ATTEMPTS + " attempts)");
@@ -1592,6 +1606,16 @@ final class Sessions {
         /// How stale the stored last use may get: a minute, or a quarter of the
         /// timeout when that is shorter. A fixed minute let a ten-second session
         /// used every five seconds expire, because its reads were never written.
+        /// Up to 2^(attempt+1) ms, random: under a virtual thread this parks.
+        static void saveBackoff(int attempt) {
+            long bound = 2L << Math.min(attempt, 6);
+            try {
+                Thread.sleep(1 + (long) (Math.random() * bound));
+            } catch (InterruptedException err) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
         static long touchInterval(int maxInactiveSeconds) {
             if (maxInactiveSeconds <= 0) {
                 return TOUCH_INTERVAL;

@@ -29,12 +29,7 @@ public class Cn1Capture {
         Process maven = new ProcessBuilder(command).redirectInput(ProcessBuilder.Redirect.INHERIT).start();
         new File(args[1]).createNewFile();
         File logFile = new File(args[0]);
-        OutputStream log;
-        try {
-            log = new FileOutputStream(logFile, true);
-        } catch (IOException noLog) {
-            log = null; // no copy, no reason; the build itself is unaffected
-        }
+        OutputStream log = openLog(logFile);
         Thread out = copy(maven.getInputStream(), System.out, log);
         Thread err = copy(maven.getErrorStream(), System.err, log);
         int code = maven.waitFor();
@@ -53,6 +48,31 @@ public class Cn1Capture {
         System.out.flush();
         System.err.flush();
         System.exit(code);
+    }
+
+    /**
+     * Opens the copy, retrying for up to two seconds. On Windows a virus
+     * scanner or the search indexer briefly holds a file it has just seen in
+     * %TEMP% open without sharing, and the open then fails with a sharing
+     * violation. One such failure lost the copy, and the build was reported
+     * as build_failed instead of what its output said (the launcher test's
+     * reason table caught it on one zip of dozens). Maven is already running
+     * and its output waits in the pipe, so nothing is lost by waiting.
+     */
+    private static OutputStream openLog(File logFile) {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try {
+                return new FileOutputStream(logFile, true);
+            } catch (IOException busy) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException stop) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        return null; // no copy, no reason; the build itself is unaffected
     }
 
     private static Thread copy(InputStream from, OutputStream console, OutputStream log) {

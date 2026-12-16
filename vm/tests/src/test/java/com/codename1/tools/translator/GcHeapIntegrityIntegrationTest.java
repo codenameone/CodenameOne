@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -104,6 +105,143 @@ class GcHeapIntegrityIntegrationTest {
      * leave a dangling reference depends on the interleaving, and on a CI runner it never
      * did.</p>
      */
+    /**
+     * A finalizer never reads an object the same sweep reclaimed (cn1GcDeferFinalizers).
+     *
+     * <p>The collector used to run finalize() inline in the sweep, after that sweep could
+     * already have recycled what the finalizer reads: Socket's stream finalizer read its
+     * native handle out of a reclaimed Long and froze an iOS app with the GC thread spinning
+     * in objc_msgSend. FinalizerReachApp's Holders die together with the Payloads they alone
+     * reference and check them in finalize(); the verifier poisons reclaimed slots, so a
+     * finalizer that reads one counts it BAD. The run with deferral must finalize with no
+     * BAD read and nothing finalized twice; the run with the pre-fix behaviour restored
+     * (CN1_GC_FAULT=inlinefinalize) must report BAD reads, or this half proves nothing.</p>
+     */
+    @Test
+    void aFinalizerNeverReadsAnObjectTheSameSweepReclaimed() throws Exception {
+        Parser.cleanup();
+
+        List<Path> tempDirs = new ArrayList<>();
+        try {
+            VerifiedBuild built = buildVerified(tempDirs, "FinalizerReachApp");
+
+            Run deferred = run(built.executable, built.buildDir, new HashMap<String, String>());
+            String line = extractLine(deferred.output, "FINALIZED=");
+            assertEquals(0, deferred.exit, "Deferred run failed. Output: " + tail(deferred.output));
+            assertTrue(line.startsWith("FINALIZED="), "No summary. Output: " + tail(deferred.output));
+            assertTrue(counter(line, "FINALIZED=") > 1000,
+                    "Too few finalizers ran for the check to mean anything: " + line);
+            assertEquals(0, counter(line, "BAD="), "A finalizer read reclaimed memory: " + line);
+            assertEquals(0, counter(line, "TWICE="), "An object was finalized twice: " + line);
+            assertFalse(deferred.output.contains("FINALIZE-UNSCHEDULED"),
+                    "A sweep freed a finalizable object the mark had not scheduled. Output: "
+                    + tail(deferred.output));
+
+            System.out.println("[finalizer-reach] deferred: " + line);
+            // Whether the inline sweep reaches a Payload before its Holder depends on page
+            // order, so one faulted run can miss; it gets a few chances to show the defect.
+            Map<String, String> fault = new HashMap<String, String>();
+            fault.put("CN1_GC_FAULT", "inlinefinalize");
+            fault.put("CN1_GC_VERIFY_SOFT", "1");
+            boolean caught = false;
+            StringBuilder seen = new StringBuilder();
+            for (int attempt = 0; attempt < 5 && !caught; attempt++) {
+                Run inline = run(built.executable, built.buildDir, fault);
+                assertTrue(inline.output.contains("[GC-FAULT] finalizers run inline"),
+                        "The inline-finalize fault did not engage. Output: " + tail(inline.output));
+                String faulted = extractLine(inline.output, "FINALIZED=");
+                System.out.println("[finalizer-reach] inline #" + attempt + ": " + faulted);
+                seen.append("exit ").append(inline.exit).append(": ").append(faulted).append('\n');
+                // A memory fault is the defect showing too: the finalizer dereferenced
+                // poison. Only that kind of death counts -- any other missing summary (a
+                // timeout, an unrelated abort) would let this half pass having seen nothing.
+                // The JDK reports a signal death as 128 + signal: SIGBUS 10 on macOS
+                // (7 on Linux), SIGSEGV 11.
+                boolean memoryFault = inline.exit == 128 + 10 || inline.exit == 128 + 7
+                        || inline.exit == 128 + 11;
+                caught = faulted.startsWith("FINALIZED=") ? counter(faulted, "BAD=") > 0
+                        : memoryFault;
+            }
+            assertTrue(caught, "With finalizers inline again the check saw no reclaimed read in "
+                    + "five runs, so it cannot catch the defect:\n" + seen);
+        } finally {
+            for (Path dir : tempDirs) {
+                deleteRecursively(dir);
+            }
+        }
+    }
+
+    /**
+     * <p>Deferred finalization under the collector's own cycles: three threads allocate
+     * finalizable objects with no explicit collection, so minor, major and concurrent
+     * cycles all free them. A finalizer must never run on an object its thread still
+     * uses (LIVE), never find what it reaches reclaimed (BAD), and every finalizable
+     * object a sweep frees must have been scheduled by the mark first -- the verifier
+     * build prints FINALIZE-UNSCHEDULED for any finalizer run at the free.</p>
+     */
+    @Test
+    void finalizersRunOnlyOnUnreachableObjectsUnderAllocationPressure() throws Exception {
+        runFinalizerLive(false, new HashMap<String, String>());
+    }
+
+    /**
+     * The same workload with a 2ms safepoint bound, so one worker's compute-only stretches
+     * are force-stopped by signal over and over. A force-stopped thread is released as soon
+     * as its roots are captured and allocates through the rest of the mark; the deferral
+     * must judge what it allocated by the sweep's own rule, or it finalizes objects the
+     * sweep keeps. Not under CN1_GC_HYBRID_FORCE: its stop-the-world phases never reached
+     * the escalation here, which made the run vacuous -- hence the force-stop assertion.
+     */
+    @Test
+    void finalizersRunOnlyOnUnreachableObjectsWithForceStoppedThreads() throws Exception {
+        runFinalizerLive(true, new HashMap<String, String>(), "-DCN1_GC_SAFEPOINT_WAIT_MAX_US=2000");
+    }
+
+    private void runFinalizerLive(boolean requireForceStop, Map<String, String> env, String... defines) throws Exception {
+        Parser.cleanup();
+
+        List<Path> tempDirs = new ArrayList<>();
+        try {
+            VerifiedBuild built = buildVerified(tempDirs, "FinalizerLiveApp", defines);
+            for (int attempt = 0; attempt < 3; attempt++) {
+                Run r = run(built.executable, built.buildDir, new HashMap<String, String>(env));
+                String line = extractLine(r.output, "FINALIZED=");
+                System.out.println("[finalizer-live] #" + attempt + ": " + line);
+                assertEquals(0, r.exit, "Run failed. Output: " + tail(r.output));
+                assertTrue(line.startsWith("FINALIZED="), "No summary. Output: " + tail(r.output));
+                assertFalse(r.output.contains("FINALIZE-UNSCHEDULED"),
+                        "A sweep freed a finalizable object the mark had not scheduled. Output: "
+                        + tail(r.output));
+                assertTrue(counter(line, "FINALIZED=") > 10000,
+                        "Too few finalizers ran for the check to mean anything: " + line);
+                assertEquals(0, counter(line, "LIVE="), "A finalizer ran on a live object: " + line);
+                assertEquals(0, counter(line, "BAD="), "A finalizer read reclaimed memory: " + line);
+                if (requireForceStop) {
+                    // Without a force-stop this run proves nothing the other test does not.
+                    assertTrue(r.output.contains("force-stopped"),
+                            "No thread was force-stopped, so the check is vacuous. Output: " + tail(r.output));
+                }
+            }
+        } finally {
+            for (Path dir : tempDirs) {
+                deleteRecursively(dir);
+            }
+        }
+    }
+
+    private static long counter(String line, String key) {
+        int at = line.indexOf(key);
+        if (at < 0) {
+            return -1;
+        }
+        int start = at + key.length();
+        int end = start;
+        while (end < line.length() && (Character.isDigit(line.charAt(end)) || line.charAt(end) == '-')) {
+            end++;
+        }
+        return Long.parseLong(line.substring(start, end));
+    }
+
     @Test
     void aThreadHeldByAStopTheWorldCycleNeverRunsThroughAResume() throws Exception {
         Parser.cleanup();
@@ -198,7 +336,7 @@ class GcHeapIntegrityIntegrationTest {
     }
 
     /** Compiles, runs on the JVM, translates and builds {@code appName} with -DCN1_GC_VERIFY. */
-    private VerifiedBuild buildVerified(List<Path> tempDirs, String appName) throws Exception {
+    private VerifiedBuild buildVerified(List<Path> tempDirs, String appName, String... extraDefines) throws Exception {
         Path sourceDir = Files.createTempDirectory("gc-verify-sources");
         Path classesDir = Files.createTempDirectory("gc-verify-classes");
         Path javaApiDir = Files.createTempDirectory("gc-verify-javaapi");
@@ -266,14 +404,22 @@ class GcHeapIntegrityIntegrationTest {
                 "-DCMAKE_BUILD_TYPE=Release",
                 "-DCMAKE_C_COMPILER=clang",
                 "-DCMAKE_OBJC_COMPILER=clang",
-                CompilerHelper.cFlagsArg("-DCN1_GC_VERIFY"),
-                CompilerHelper.objcFlagsArg("-DCN1_GC_VERIFY")
+                CompilerHelper.cFlagsArg(verifyFlags(extraDefines)),
+                CompilerHelper.objcFlagsArg(verifyFlags(extraDefines))
         ), distDir);
         CleanTargetIntegrationTest.runCommand(Arrays.asList("cmake", "--build", buildDir.toString()), distDir);
 
         Path executable = buildDir.resolve(appName);
         assertTrue(Files.exists(executable), "ParparVM build should produce a runnable executable");
         return new VerifiedBuild(executable, buildDir, javaResult);
+    }
+
+    private static String verifyFlags(String... extraDefines) {
+        StringBuilder sb = new StringBuilder("-DCN1_GC_VERIFY");
+        for (String d : extraDefines) {
+            sb.append(' ').append(d);
+        }
+        return sb.toString();
     }
 
     private void runGate(List<Path> tempDirs) throws Exception {

@@ -39,6 +39,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /// The typed half of a closed program: a second, statically typed Java
 /// method for every function `Infer` typed whose body this class can lower.
@@ -98,6 +100,9 @@ final class TypedEmit {
         /// str, the long index and the count, all plain or free of effects
         /// (see [#compareOp]); or null.
         String[] charAt;
+        /// The temporary this value is stored into as it is read, when it
+        /// is a chained comparison's middle operand `(t = x)`; or null.
+        String spill;
         /// A value with a typed form valid only while a test holds: `gg`,
         /// a Java test free of side effects; `gview`, the typed form, which
         /// holds the value while `gg` is true; `ga`, the value as an object,
@@ -320,7 +325,7 @@ final class TypedEmit {
     /// field, so reads around it may move across it.
     private final Set<Infer.Fn> pure = new HashSet<Infer.Fn>();
     private static final Set<String> PURE_BUILTINS = new HashSet<String>(Arrays.asList("len", "float", "abs",
-            "int", "bool", "range", "min", "max"));
+            "int", "bool", "range", "min", "max", "ord", "chr"));
     /// Every call in the statement being emitted is of a pure function.
     private boolean stmtPure;
     /// How many enclosing operands run only conditionally (`and`, `or`, an
@@ -552,7 +557,7 @@ final class TypedEmit {
         for (Infer.Fn f : in.emitFns().values()) {
             byScope.put(f.def.scope, f);
             if (f.cls != null && !f.def.name.equals("__init__") && !in.removed(f.def)) {
-                String key = f.def.name + "/" + (f.params.length - 1);
+                String key = groupKey(f.def.name, f.params.length - 1, f.cls);
                 List<Infer.Fn> g = groups.get(key);
                 if (g == null) {
                     g = new ArrayList<Infer.Fn>();
@@ -562,6 +567,10 @@ final class TypedEmit {
             }
         }
         Set<Infer.Fn> ok = new LinkedHashSet<Infer.Fn>(in.emitFns().values());
+        for (Infer.Fn f : in.typedNested()) {
+            byScope.put(f.def.scope, f);
+            ok.add(f);
+        }
         for (Infer.Fn f : in.emitFns().values()) {
             // Nothing reaches it: there is no body to type, and no types
             // its calls and stores were held to.
@@ -582,7 +591,7 @@ final class TypedEmit {
                     continue;
                 }
                 try {
-                    bodies.put(f, function(f));
+                    bodies.put(f, function(f) + reuseExtras);
                     deps.put(f, calls);
                     gdeps.put(f, callsGroups);
                 } catch (Unsupported u) {
@@ -723,20 +732,46 @@ final class TypedEmit {
     /// versions; the function whose long version could not be emitted, or
     /// null.
     private Infer.Fn emitLong(Set<Infer.Fn> ok) {
-        slow.setLength(0);
-        slowCount = 0;
-        longBodies.clear();
-        for (Infer.Fn f : longParams.keySet()) {
-            try {
-                longBodies.put(f, function(f, true));
-            } catch (Unsupported u) {
-                return f;
+        // A call site inlines its callee's twin (see inlineTwin) whichever
+        // of the two is emitted first: a site reads this pass's twin when
+        // the callee came before it, the previous pass's otherwise. When a
+        // twin a site saw is not the one this pass ends with -- a callee
+        // emitted after its caller in the first pass to see it -- the pass
+        // runs again over the finished table. Twins depend on the callee
+        // alone, so the second pass reproduces the table and settles.
+        for (int pass = 0;; pass++) {
+            knownTwins.clear();
+            knownTwins.putAll(scalarTwins);
+            scalarTwins.clear();
+            twinsSeen.clear();
+            slow.setLength(0);
+            slowCount = 0;
+            longBodies.clear();
+            for (Infer.Fn f : longParams.keySet()) {
+                try {
+                    longBodies.put(f, function(f, true) + reuseExtras);
+                } catch (Unsupported u) {
+                    return f;
+                }
+            }
+            for (Infer.Fn f : ok) {
+                bodies.put(f, function(f) + reuseExtras);
+            }
+            if (pass > 0 || twinsSettled()) {
+                return null;
             }
         }
-        for (Infer.Fn f : ok) {
-            bodies.put(f, function(f));
+    }
+
+    /// Whether every twin a call site of this pass looked up (or found
+    /// missing) is the one the pass ended with.
+    private boolean twinsSettled() {
+        for (Map.Entry<Infer.Fn, String[]> e : twinsSeen.entrySet()) {
+            if (!Arrays.equals(e.getValue(), scalarTwins.get(e.getKey()))) {
+                return false;
+            }
         }
-        return null;
+        return true;
     }
 
     private static boolean sameSeeds(Map<Infer.Fn, IntRanges.Iv[]> a, Map<Infer.Fn, IntRanges.Iv[]> b) {
@@ -799,6 +834,99 @@ final class TypedEmit {
         return n;
     }
 
+    /// The entry of [SelfScalarFast]'s twin into typed method `f`, whose
+    /// header `b` holds, when `f` is a plain method of `self` alone (`off`
+    /// rules out the signatures with more on entry) of the twin's shape.
+    /// The [SelfScalarFast] twin of each typed method that has one: its
+    /// source, its self parameter and the forwarder to the full body; read
+    /// by [#inlineTwin] at a call site emitted after the method in this pass.
+    private final Map<Infer.Fn, String[]> scalarTwins = new HashMap<Infer.Fn, String[]>();
+
+    /// The twins of the previous emission pass, for a call site emitted
+    /// before its callee in this one.
+    private final Map<Infer.Fn, String[]> knownTwins = new HashMap<Infer.Fn, String[]>();
+
+    /// The twin each call site of this pass inlined (null: none), held
+    /// against the finished table by [#twinsSettled].
+    private final Map<Infer.Fn, String[]> twinsSeen = new HashMap<Infer.Fn, String[]>();
+
+    private void selfScalarTwin(Infer.Fn f, boolean off, StringBuilder b) {
+        boolean bool = f.ret.k == Ty.K.BOOL && !f.ret.opt;
+        if (off || f.cls == null || f.names.size() != 1 || !f.def.decorators.isEmpty() || mayReadUnbound(f)
+                || f.params[0].k != Ty.K.INST || f.params[0].opt || f.params[0].cls.frozenStores()
+                || !bool && f.ret.k != Ty.K.NONE || typed.get(f) == null) {
+            return;
+        }
+        final Layouts.Cls k = f.params[0].cls;
+        SelfScalarFast.Ctx ctx = new SelfScalarFast.Ctx() {
+            @Override
+            public boolean plainIntField(String attr) {
+                Layouts.Cls o = Infer.fieldOwner(k, attr);
+                Ty t = o == null ? null : typedField(o, attr);
+                return t != null && t.k == Ty.K.INT && !guardedField(o, attr) && !openField(o, attr)
+                        && !o.frozenStores();
+            }
+
+            @Override
+            public boolean builtin(String n) {
+                return binding(n) == Scope.Binding.BUILTIN && !em.moduleScopeHasStarImport();
+            }
+
+            @Override
+            public char localKind(String n) {
+                Ty t = f.locals.get(n);
+                if (t == null || t.opt || binding(n) != Scope.Binding.LOCAL) {
+                    return 0;
+                }
+                return t.k == Ty.K.INT ? 'l' : t.k == Ty.K.BOOL ? 'z' : 0;
+            }
+        };
+        String name = typed.get(f) + "$q";
+        String self = var(f.names.get(0));
+        String twin = SelfScalarFast.emit(ctx, name, jt(f.params[0]), f.names.get(0), self, f.def.body, bool);
+        if (twin == null) {
+            return;
+        }
+        slow.append(twin);
+        scalarTwins.put(f, new String[] {twin, self, typed.get(f) + "$S"});
+        // The typed method becomes a small entry -- the twin, then the full
+        // body as a method of its own -- so the C compiler can inline the
+        // entry into a hot caller: one call (the twin's) per call, not two
+        // through a frame sized for the whole body.
+        String full = typed.get(f) + "$s";
+        // The entry reaches the full body through a one-line forwarder in a
+        // nested class of its own. ParparVM writes one C file per class, so
+        // clang cannot inline the forwarder -- nor the full body behind it --
+        // into the entry: inlined, the whole slow path made the entry save and
+        // restore six callee-saved register pairs on every call, fast path
+        // included (Bounce). The extra call is paid on the bail path only.
+        String fwd = typed.get(f) + "$S";
+        slow.append("    static final class ").append(fwd).append(" {\n        static ").append(retJ(f))
+                .append(" s(").append(jt(f.params[0])).append(" a) {\n            ")
+                .append("return ").append(full).append("(a);\n        }\n    }\n");
+        if (bool) {
+            b.append("        int q = ").append(name).append('(').append(self)
+                    .append(");\n        return q >= 0 ? q != 0 : ").append(fwd).append(".s(").append(self)
+                    .append(");\n    }\n    static ");
+        } else {
+            b.append("        if (").append(name).append('(').append(self).append(") < 0) {\n            ")
+                    .append(fwd).append(".s(").append(self).append(");\n        }\n        return Py.NONE;\n    }\n")
+                    .append("    static ");
+        }
+        b.append(retJ(f)).append(' ').append(full).append('(').append(jt(f.params[0])).append(' ').append(self).append(") {\n");
+    }
+
+    /// Whether a local of `f` may be read before it is assigned (a read of
+    /// a global or a builtin is in DefAssign's unsafe set too).
+    private boolean mayReadUnbound(Infer.Fn f) {
+        for (Name x : da.unsafe) {
+            if (f.locals.containsKey(x.id) && !f.names.contains(x.id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Field `f` of `k` read on `recv`, an expression of `k`'s Java class,
     /// as an object, or null when the field is not held typed.
     String foreignGet(Layouts.Cls k, String f, String recv) {
@@ -814,6 +942,28 @@ final class TypedEmit {
             return pairE(recv + ".t_" + m, recv + ".b_" + m, t, present(k, f, recv + ".b_" + m, recv)).c;
         }
         return box(new E(recv + ".t_" + m, t));
+    }
+
+    /// Statements storing `v`, an object, into typed field `f` of `k` on
+    /// `recv` (an identifier of `k`'s Java class), or null when the field is
+    /// not held typed or the store needs more than the pair. For a generic
+    /// store helper (`s_` in Emitter): Richards' `packet.identity = ...` on
+    /// a packet held as Object went through the store site, by name.
+    String foreignSet(Layouts.Cls k, String f, String recv, String v) {
+        Ty t = typedField(k, f);
+        if (t == null || k.frozenStores()) {
+            return null;
+        }
+        String m = Emitter.mangle(f);
+        StringBuilder b = new StringBuilder();
+        if (t.k != Ty.K.INT) {
+            // An instance-typed pair would convert through a u_ unboxer, and those
+            // are emitted with the bodies that use them, before this helper is
+            // written (and per module, while `k` may be another module's).
+            return null;
+        }
+        storePair(recv + ".t_" + m, recv + ".b_" + m, new E(v, Ty.OBJECT), b, 4);
+        return b.toString();
     }
 
     /// Typed fields no constructor is known to set (see Infer#openable):
@@ -908,16 +1058,33 @@ final class TypedEmit {
             case BOOL:
                 // A constant needs no call: `return True` in bs4's match
                 // rules boxed through Py.bool on every return.
-                return "true".equals(e.c) ? "Py.TRUE" : "false".equals(e.c) ? "Py.FALSE" : "Py.bool(" + e.c + ")";
+                if ("true".equals(e.c) || "false".equals(e.c)) {
+                    return "true".equals(e.c) ? "Py.TRUE" : "Py.FALSE";
+                }
+                // A plain boolean picks the constant in place: ParparVM
+                // inlines no call, and Py.bool was a twentieth of Queens'
+                // stores of a bool parameter.
+                return plain(e.c) ? "(" + e.c + " ? Py.TRUE : Py.FALSE)" : "Py.bool(" + e.c + ")";
             case FLOAT:
                 return "Py.of(" + e.c + ")";
             case STR:
             case INST:
             case LIST:
+                if (e.t.opt && pureRead(e.c)) {
+                    return "(" + e.c + " != null ? (Object) " + e.c + " : Py.NONE)";
+                }
                 return e.t.opt ? "Typed.box(" + e.c + ")" : e.c;
             default:
                 return e.c;
         }
+    }
+
+    /// Whether `c` is a local or a chain of field reads: free of effects,
+    /// so an inline test may read it twice instead of calling a helper.
+    /// (Another thread may store between the two reads of a field; the
+    /// second then sees its value, as a later statement would.)
+    private static boolean pureRead(String c) {
+        return c.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
     }
 
     /// Guarded `e` as an object where its test is false: a pair's object
@@ -929,13 +1096,20 @@ final class TypedEmit {
     /// Loop source `e`, a list, as a PyList: a guarded pair is typed as an
     /// object and holds its list type beside it (see [#pairE]).
     private String listOf(E e) {
-        return e.gview != null ? conv(e, e.gt) : e.t.k == Ty.K.LIST ? e.c : unbox(box(e), e.t);
+        // A field the inference types a list may be read through its object
+        // fallback (an unset field): the lowering is OBJECT then, and the
+        // value is checked into a list here rather than handed on as one.
+        return e.gview != null ? conv(e, e.gt) : e.t.k == Ty.K.LIST ? e.c
+                : e.t.k == Ty.K.OBJECT ? "Typed.asList(" + box(e) + ")" : unbox(box(e), e.t);
     }
 
     /// `c`, an object the inference proved to be of type `to`, as `to`.
     String unbox(String c, Ty to) {
         switch (to.k) {
             case BOOL:
+                if (pureRead(c)) {
+                    return "(" + c + " == Py.TRUE || " + c + " != Py.FALSE && Typed.asBool(" + c + "))";
+                }
                 return "Typed.asBool(" + c + ")";
             case FLOAT:
                 return "Typed.asFloat(" + c + ")";
@@ -945,6 +1119,13 @@ final class TypedEmit {
                 return "Typed.asList(" + c + ")";
             case INST:
                 unboxers.add(to.cls);
+                if (pureRead(c)) {
+                    // The instance itself in place; the unboxer (None, a
+                    // mismatch) only off that path. ParparVM inlines no
+                    // call, and the unboxers were a tenth of Richards.
+                    return "(" + c + " instanceof " + clsJ(to.cls) + " ? (" + clsJ(to.cls) + ") " + c + " : "
+                            + unboxerName(to.cls) + "(" + c + "))";
+                }
                 return unboxerName(to.cls) + "(" + c + ")";
             default:
                 return c;
@@ -1054,6 +1235,48 @@ final class TypedEmit {
     /// something stores into.
     private Set<String> trueCells = new TreeSet<String>();
 
+    /// The [#trueCells] bound once (Emitter#onceCell) to a value the
+    /// analysis proves is an instance or a list, never None: held as that
+    /// type in the final local closures read as the object it is.
+    private final Map<String, Ty> onceTyped = new HashMap<String, Ty>();
+
+    /// The [#trueCells] only the function itself binds, each by a plain
+    /// `name = value` statement, to values the analysis proves are an
+    /// instance or a list: the function keeps the value in a typed Java
+    /// local beside the cell (`h_` + its name), and reads that wherever the
+    /// name is bound for certain. The closures read the cell, which holds
+    /// the same object, since nothing else stores into it. Read from the
+    /// cell, DeltaBlue's `todo` and `unsatisfied` called every method of
+    /// theirs through the attribute site.
+    private final Map<String, Ty> ownerTyped = new HashMap<String, Ty>();
+
+    /// The type of cell `n` of function scope `owner` when only `owner`
+    /// binds it, each time by a plain `name = value` statement, to values
+    /// the analysis proves are an instance or a list (see [#ownerTyped]);
+    /// else null. Bound, the cell then holds a value of that type, so a
+    /// closure reads it as one.
+    private Ty ownerCellType(Scope owner, String n) {
+        if (owner == null || owner.def == null || owner.deleted.contains(n) || Infer.paramCells(owner.def).contains(n)
+                || Emitter.boundCell(owner, n) || nonlocalBelow(owner, n)) {
+            return null;
+        }
+        Ty lt = in.cellStores(owner, n);
+        if (lt == null || lt.opt || lt.k != Ty.K.INST && lt.k != Ty.K.LIST || lt.sites != null && in.guessedSite(lt)) {
+            return null;
+        }
+        return simplyAssigned(owner.def.body).contains(n) ? lt : null;
+    }
+
+    /// Whether a scope below `s` declares `n` nonlocal.
+    private static boolean nonlocalBelow(Scope s, String n) {
+        for (Scope c : s.children) {
+            if (c.nonlocals.contains(n) || nonlocalBelow(c, n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Whether [#var] answers the cell of a [#trueCells] name: not while
     /// the signature and the parameters copied into cells are written.
     private boolean cellsLive;
@@ -1072,8 +1295,103 @@ final class TypedEmit {
                 || b == Scope.Binding.FREE && sc.owner(n) == cur.def.scope; //NOPMD CompareObjectsWithEquals - identity is meant
     }
 
+    /// The cells of enclosing functions that nested function `f` reads,
+    /// by Python name, each to the Java name its owner holds it under: the
+    /// typed body takes each as a parameter of that same name, which the
+    /// entry guard (inside the function object, where the owner's cell is
+    /// in scope) passes on.
+    Map<String, String> freeCells(Infer.Fn f) {
+        Map<String, String> r = new TreeMap<String, String>();
+        if (!f.analysisOnly) {
+            return r;
+        }
+        freeCells(f.def.scope, f.def.scope, r);
+        return r;
+    }
+
+    /// The Java type of each cell [#freeCells] names, by its Java name.
+    private final Map<String, String> cellTypes = new HashMap<String, String>();
+
+    private void freeCells(Scope s, Scope fn, Map<String, String> r) {
+        for (String n : s.used) {
+            if (s.resolve(n) == Scope.Binding.FREE) {
+                Scope o = s.owner(n);
+                if (o != null && o != fn && !isWithin(o, fn) //NOPMD CompareObjectsWithEquals - identity is meant
+                        && (o.kind == Scope.Kind.FUNCTION || o.kind == Scope.Kind.LAMBDA)) {
+                    r.put(n, em.cellName(o, n));
+                    cellTypes.put(em.cellName(o, n), Emitter.cellType(o, n));
+                }
+            }
+        }
+        for (Scope c : s.children) {
+            freeCells(c, fn, r);
+        }
+    }
+
+    /// The captured variables of nested function `f` it may take as typed
+    /// values, by Python name: a parameter of the enclosing function that
+    /// nothing rebinds ([Emitter#boundCell]) holds one object for as long as
+    /// the closure can run, so its entry guard checks the class once and
+    /// passes the value, as the method guards check `self`.
+    Map<String, Ty> snapFree(Infer.Fn f) {
+        Map<String, Ty> r = new TreeMap<String, Ty>();
+        for (String n : freeCells(f).keySet()) {
+            if (!f.def.scope.used.contains(n) || f.def.scope.resolve(n) != Scope.Binding.FREE) {
+                continue;
+            }
+            Scope o = f.def.scope.owner(n);
+            if (!Emitter.boundCell(o, n)) {
+                continue;
+            }
+            for (Infer.Fn g : in.fns.values()) {
+                if (g.def.scope == o) { //NOPMD CompareObjectsWithEquals - identity is meant
+                    int i = g.names.indexOf(n);
+                    Ty t = i < 0 || i >= g.params.length ? null : g.params[i];
+                    if (t == null && Emitter.onceCell(o, n)) {
+                        // A local bound once, before any closure exists to
+                        // read it: what that one store put there, checked
+                        // where the call is made as a parameter's is.
+                        // CD's `result = Vector()` read by `each`, whose
+                        // appends went generic and widened every element.
+                        t = in.cellStores(o, n);
+                        if (t != null && t.sites != null && in.guessedSite(t)) {
+                            t = null;
+                        }
+                    }
+                    if (t != null && t.k == Ty.K.INST && !t.opt && t.cls != null) {
+                        r.put(n, t);
+                    }
+                    break;
+                }
+            }
+        }
+        return r;
+    }
+
+    private static boolean isWithin(Scope s, Scope outer) {
+        for (Scope c = s; c != null; c = c.parent) {
+            if (c == outer) { //NOPMD CompareObjectsWithEquals - identity is meant
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Cell of an enclosing function that the nested function being
+    /// lowered reads `n` from, or null.
+    private String outerCell(String n) {
+        if (!cur.analysisOnly || compVar(n) != null || sc.resolve(n) != Scope.Binding.FREE) {
+            return null;
+        }
+        Scope o = sc.owner(n);
+        if (o == null || isWithin(o, cur.def.scope)) {
+            return null;
+        }
+        return freeCells(cur).get(n);
+    }
+
     private String cellRef(String n) {
-        return em.cellName(cur.def.scope, n) + "[0]";
+        return em.cellRead(cur.def.scope, n);
     }
 
     private String var(String n) {
@@ -1227,7 +1545,8 @@ final class TypedEmit {
             return Ty.OBJECT;
         }
         if (trueCells.contains(n)) {
-            return Ty.OBJECT;
+            Ty ot = onceTyped.get(n);
+            return ot != null ? ot : Ty.OBJECT;
         }
         Ty t = cur.locals.get(n);
         return t == null ? Ty.BOT : t;
@@ -1292,6 +1611,9 @@ final class TypedEmit {
         }
         boolean generator = f.def.scope.hasYield;
         cellsLive = false;
+        reused.clear();
+        reusedCode.clear();
+        reuseExtras.setLength(0);
         trueCells = new TreeSet<String>(f.def.scope.cells);
         trueCells.removeAll(Infer.compOnlyCells(f.def));
         fallbackStores = null;
@@ -1304,7 +1626,17 @@ final class TypedEmit {
                 trueCells.add(n);
             }
         }
+        onceTyped.clear();
+        ownerTyped.clear();
         for (String n : trueCells) {
+            Ty lt = in.cellStores(f.def.scope, n);
+            boolean typedStores = lt != null && !lt.opt && (lt.k == Ty.K.INST || lt.k == Ty.K.LIST)
+                    && (lt.sites == null || !in.guessedSite(lt));
+            if (typedStores && Emitter.onceCell(f.def.scope, n)) {
+                onceTyped.put(n, lt);
+            } else if (typedStores && f.names.indexOf(n) < 0 && ownerCellType(f.def.scope, n) != null) {
+                ownerTyped.put(n, lt);
+            }
             // Shared with a closure: an Object in a cell, never a Java local.
             f.locals.remove(n);
             longLocals.remove(n);
@@ -1415,6 +1747,14 @@ final class TypedEmit {
                         .append(" = null;\n        }\n");
             }
         }
+        for (String cell : freeCells(f).values()) {
+            b.append(b.charAt(b.length() - 1) == '(' ? "" : ", ").append("final ").append(cellTypes.get(cell))
+                    .append(' ').append(cell);
+        }
+        for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
+            b.append(b.charAt(b.length() - 1) == '(' ? "" : ", ").append(jt(e.getValue())).append(" s_")
+                    .append(Emitter.mangle(e.getKey()));
+        }
         b.append(") {\n").append(norm).append(rebound);
         if (generator && (rebound.length() > 0 || !paramAlias.isEmpty())) {
             throw new Unsupported("generator parameter rebound");
@@ -1444,6 +1784,8 @@ final class TypedEmit {
             b.append("        if (").append(test).append(") {\n            return ").append(longName(f)).append('(')
                     .append(pass).append(");\n        }\n");
         }
+        selfScalarTwin(f, lp != null || dl != null || generator || asLong || norm.length() > 0 || rebound.length() > 0
+                || !trueCells.isEmpty(), b);
         // A generator's locals live across suspensions: from here on the
         // declarations become fields of the generator object.
         int declAt = b.length();
@@ -1486,8 +1828,12 @@ final class TypedEmit {
             } else {
                 v = box(new E(var(n), lt == null ? Ty.OBJECT : lt));
             }
-            b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
-                    .append("};\n");
+            if (Emitter.boundCell(f.def.scope, n)) {
+                b.append("        final Object ").append(em.cellName(f.def.scope, n)).append(" = ").append(v).append(";\n");
+            } else {
+                b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
+                        .append("};\n");
+            }
         }
         cellsLive = false;
         for (String n : trueCells) {
@@ -1505,8 +1851,19 @@ final class TypedEmit {
                     v = box(new E(var(n), f.params[pi]));
                 }
             }
-            b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
-                    .append("};\n");
+            if (Emitter.onceCell(f.def.scope, n)) {
+                continue; // declared at its one store (Emitter#onceCell)
+            }
+            if (Emitter.boundCell(f.def.scope, n)) {
+                b.append("        final Object ").append(em.cellName(f.def.scope, n)).append(" = ").append(v).append(";\n");
+            } else {
+                b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
+                        .append("};\n");
+            }
+            Ty ht = ownerTyped.get(n);
+            if (ht != null) {
+                b.append("        ").append(jt(ht)).append(" h_").append(Emitter.mangle(n)).append(" = null;\n");
+            }
         }
         cellsLive = true;
         temps = new StringBuilder();
@@ -1530,8 +1887,49 @@ final class TypedEmit {
                 throw new Unsupported("falls off the end returning " + f.ret);
             }
         }
+        localSingletons(b, at);
         b.append("    }\n");
         return b.toString();
+    }
+
+    private static final Pattern SINGLETON_READ = Pattern.compile("(?<![\\w.$])Py\\.(TRUE|FALSE)(?![\\w$])");
+
+    /// A body that compares against `Py.TRUE` or `Py.FALSE` more than once
+    /// reads each into a local at its start. ParparVM guards every static
+    /// read with an acquire load of the owning class's initialized flag
+    /// (`ByteCodeClass`, needed on arm64), and that load was a tenth of
+    /// AWFY Queens' `get_row_column`; a local is a register.
+    private static void localSingletons(StringBuilder b, int at) {
+        String body = b.substring(at);
+        Matcher m = SINGLETON_READ.matcher(body);
+        int t = 0;
+        int f = 0;
+        while (m.find()) {
+            if ("TRUE".equals(m.group(1))) {
+                t++;
+            } else {
+                f++;
+            }
+        }
+        if (t < 2 && f < 2) {
+            return;
+        }
+        StringBuilder out = new StringBuilder();
+        if (t >= 2) {
+            out.append("        final Object $pyT = Py.TRUE;\n");
+        }
+        if (f >= 2) {
+            out.append("        final Object $pyF = Py.FALSE;\n");
+        }
+        m.reset();
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            boolean isT = "TRUE".equals(m.group(1));
+            m.appendReplacement(sb, isT ? (t >= 2 ? "\\$pyT" : "Py.TRUE") : (f >= 2 ? "\\$pyF" : "Py.FALSE"));
+        }
+        m.appendTail(sb);
+        b.setLength(at);
+        b.append(out).append(sb);
     }
 
     /// Whether the body being emitted is a generator's step (see `generator`).
@@ -1772,11 +2170,25 @@ final class TypedEmit {
             if (fallback == null) {
                 fallback = em.fallbackFrame(sc);
             }
-            String fn = names == null ? null : em.genericDef(fallback, sc, d, names);
+            em.reuseNext = names != null && reusable(d);
+            em.reuseOut = reuseExtras;
+            String fn;
+            try {
+                fn = names == null ? null : em.genericDef(fallback, sc, d, names);
+            } finally {
+                em.reuseNext = false;
+                em.reuseOut = null;
+            }
             if (fn == null) {
                 throw new Unsupported("nested def");
             }
+            int reuseK = em.lastReuse;
+            em.lastReuse = -1;
             store(new Name(d.name), new E(fn, Ty.OBJECT), b, ind);
+            if (reuseK >= 0) {
+                reused.put(d.name, Integer.valueOf(reuseK));
+                reusedCode.put(var(d.name), Integer.valueOf(reuseK));
+            }
             return false;
         }
         if (s instanceof ClassDef) {
@@ -2186,6 +2598,12 @@ final class TypedEmit {
             indent(b, ind);
             if (v instanceof Call && e.c.matches("[A-Za-z_][A-Za-z0-9_.<>]*\\(.*\\)")) {
                 b.append(e.c).append(";\n");
+            } else if (e.t != null && !e.t.opt && (e.t.k == Ty.K.BOOL || e.t.k == Ty.K.FLOAT) && e.pk == null
+                    && e.gview == null) {
+                // A primitive result thrown away: held in a local nothing
+                // reads, never boxed (Py.bool) and passed to Typed.drop.
+                b.append(e.t.k == Ty.K.BOOL ? "boolean " : "double ").append(fresh()).append(" = ").append(e.c)
+                        .append(";\n");
             } else {
                 b.append("Typed.drop(").append(box(e)).append(");\n");
             }
@@ -2258,7 +2676,18 @@ final class TypedEmit {
                 }
                 return false;
             }
-            E v = expr(a.value);
+            // Python evaluates the value before anything of a single target
+            // that is a local or an attribute of one, so the value is the
+            // statement's only effect until the store: its arithmetic may be
+            // hoisted over calls that are not pure (`self._x = r.next() %
+            // 500`, Bounce's Ball), as a `return` is (see `top`).
+            // Arithmetic only: an `and`/`or` hoisted that way is held as
+            // an object (see the BoolOp lowering).
+            Expr t0 = a.targets.size() == 1 && arith(a.value) ? a.targets.get(0) : null;
+            boolean whole = t0 instanceof Name && binding(((Name) t0).id) == Scope.Binding.LOCAL
+                    || t0 instanceof Attribute && ((Attribute) t0).value instanceof Name
+                    && binding(((Name) ((Attribute) t0).value).id) == Scope.Binding.LOCAL;
+            E v = whole ? top(a.value) : expr(a.value);
             if (a.targets.size() > 1) {
                 String t = fresh();
                 indent(b, ind);
@@ -2312,7 +2741,7 @@ final class TypedEmit {
                     returnInt(e, b, ind);
                 }
             } else {
-                b.append("return ").append(conv(expr(v), cur.ret)).append(";\n");
+                b.append("return ").append(conv(top(v), cur.ret)).append(";\n");
             }
             return true;
         }
@@ -2383,6 +2812,7 @@ final class TypedEmit {
                     stmtPure = savedPure;
                 }
             }
+            List<String> hk = hoistLists(forever ? null : w.test, w.body, b, ind);
             indent(b, ind);
             if (head != null && head.length() > 0) {
                 b.append("while (true) {\n").append(head);
@@ -2401,6 +2831,7 @@ final class TypedEmit {
                 block(w.body, b, ind + 1);
             } finally {
                 loopLabels.pop();
+                unhoist(hk);
             }
             nonNull = inv;
             if (!Infer.hasBreak(w.body)) {
@@ -2853,6 +3284,9 @@ final class TypedEmit {
         String s = fresh();
         String p = fresh();
         String q = fresh();
+        Stmt[] view = vt.k == Ty.K.STR ? viewBody(f, tn) : null;
+        String wa = view != null ? fresh() : null;
+        String wb = view != null ? fresh() : null;
         indent(b, ind);
         b.append("{\n");
         indent(b, ind + 1);
@@ -2866,9 +3300,16 @@ final class TypedEmit {
             indent(b, ind + 2);
             b.append("int ").append(q).append(" = Typed.wordEnd(").append(s).append(", ").append(p).append(");\n");
             indent(b, ind + 2);
-            b.append(var(tn)).append(" = ").append(s).append(".substring(").append(p).append(", ").append(q)
-                    .append(");\n");
-            clearOver(tn, b, ind + 2);
+            if (view != null) {
+                indent(b, ind + 2);
+                b.append("int ").append(wa).append(" = ").append(p).append(", ").append(wb).append(" = ").append(q)
+                        .append(";\n");
+            } else {
+                indent(b, ind + 2);
+                b.append(var(tn)).append(" = ").append(s).append(".substring(").append(p).append(", ").append(q)
+                        .append(");\n");
+                clearOver(tn, b, ind + 2);
+            }
             indent(b, ind + 2);
             b.append(p).append(" = ").append(q).append(";\n");
         } else {
@@ -2883,12 +3324,25 @@ final class TypedEmit {
             b.append("int ").append(q).append(" = ").append(s).append(".indexOf(").append(sep).append(", ").append(p)
                     .append(");\n");
             indent(b, ind + 2);
-            b.append(var(tn)).append(" = ").append(q).append(" < 0 ? ").append(s).append(".substring(").append(p)
-                    .append(") : ").append(s).append(".substring(").append(p).append(", ").append(q).append(");\n");
-            clearOver(tn, b, ind + 2);
+            if (view != null) {
+                b.append("int ").append(wa).append(" = ").append(p).append(", ").append(wb).append(" = ").append(q)
+                        .append(" < 0 ? ").append(s).append(".length() : ").append(q).append(";\n");
+            } else {
+                b.append(var(tn)).append(" = ").append(q).append(" < 0 ? ").append(s).append(".substring(").append(p)
+                        .append(") : ").append(s).append(".substring(").append(p).append(", ").append(q).append(");\n");
+                clearOver(tn, b, ind + 2);
+            }
             indent(b, ind + 2);
             b.append(p).append(" = ").append(q).append(" < 0 ? -1 : ").append(q).append(" + ").append(sep)
                     .append(".length();\n");
+        }
+        if (view != null) {
+            viewCount(view, tn, s, wa, wb, b, ind + 2);
+            indent(b, ind + 1);
+            b.append("}\n");
+            indent(b, ind);
+            b.append("}\n");
+            return true;
         }
         Set<String> inBody = assigned(f.body);
         if (!inBody.contains(tn)) {
@@ -2902,6 +3356,256 @@ final class TypedEmit {
         indent(b, ind);
         b.append("}\n");
         return true;
+    }
+
+    /// The body of a split loop over words `tn` that only counts them, the
+    /// word-count idiom: `[k = K;] d[k] = d.get(k, c) + e`, where `K` is `w`,
+    /// `w.upper()`, `w.lower()` or a conditional between those on `len(w)`
+    /// against an int constant, and `d` a dict local. Then no word is made a
+    /// str: the count finds its key as a slice of the string being split
+    /// ([Typed#dictCountRegion]). `{key assignment or null, count}`, or null
+    /// when the body is anything else or `w` or `k` is read anywhere else.
+    private Stmt[] viewBody(For f, String tn) {
+        if (!f.orelse.isEmpty() || f.body.isEmpty() || f.body.size() > 2 || !plainLocal(tn)) {
+            return null;
+        }
+        Assign key = null;
+        String k = tn;
+        if (f.body.size() == 2) {
+            if (!(f.body.get(0) instanceof Assign)) {
+                return null;
+            }
+            key = (Assign) f.body.get(0);
+            if (key.targets.size() != 1 || !(key.targets.get(0) instanceof Name)) {
+                return null;
+            }
+            k = ((Name) key.targets.get(0)).id;
+            if (k.equals(tn) || !plainLocal(k) || modeOf(key.value, tn) == null) {
+                return null;
+            }
+        }
+        Stmt last = f.body.get(f.body.size() - 1);
+        if (!(last instanceof Assign) || countDict((Assign) last, k) == null) {
+            return null;
+        }
+        // Neither name may be read or stored anywhere else in the function:
+        // after the loop they would hold nothing.
+        int inLoop = nameCount(f.body, tn) + nameCount(f.target, tn);
+        if (nameCount(cur.def.body, tn) != inLoop) {
+            return null;
+        }
+        if (key != null && nameCount(cur.def.body, k) != nameCount(f.body, k)) {
+            return null;
+        }
+        return new Stmt[] {key, last};
+    }
+
+    private boolean plainLocal(String n) {
+        return binding(n) == Scope.Binding.LOCAL && !trueCell(n) && compVar(n) == null && !longLocals.contains(n)
+                && !accLocals.contains(n) && !guessLocal(n) && !trueCells.contains(n);
+    }
+
+    private static int nameCount(Object o, String n) {
+        if (o instanceof Name) {
+            return ((Name) o).id.equals(n) ? 1 : 0;
+        }
+        int[] c = {0};
+        Infer.children(o, x -> c[0] += nameCount(x, n));
+        return c[0];
+    }
+
+    /// The Java int a split-loop key expression maps word `tn` by (-1 none,
+    /// 0 lower, 1 upper, as [Typed#mapCase] numbers them), as an expression
+    /// over [#viewLen]; null when `e` is not such a key.
+    private String modeOf(Expr e, String tn) {
+        if (e instanceof Name) {
+            return ((Name) e).id.equals(tn) ? "-1" : null;
+        }
+        if (e instanceof Call) {
+            Call c = (Call) e;
+            if (c.func instanceof Attribute && c.args.isEmpty() && c.keywords.isEmpty()
+                    && ((Attribute) c.func).value instanceof Name && ((Name) ((Attribute) c.func).value).id.equals(tn)) {
+                String a = ((Attribute) c.func).attr;
+                return "upper".equals(a) ? "1" : "lower".equals(a) ? "0" : null;
+            }
+            return null;
+        }
+        if (e instanceof IfExp) {
+            IfExp x = (IfExp) e;
+            String t = lenTest(x.test, tn);
+            String y = modeOf(x.body, tn);
+            String n = modeOf(x.orelse, tn);
+            return t == null || y == null || n == null ? null : "(" + t + " ? " + y + " : " + n + ")";
+        }
+        return null;
+    }
+
+    /// `len(tn) <op> <int constant>` as Java over [#viewLen]; null otherwise.
+    private String lenTest(Expr e, String tn) {
+        if (!(e instanceof Compare) || ((Compare) e).ops.size() != 1) {
+            return null;
+        }
+        Compare c = (Compare) e;
+        String op = c.ops.get(0);
+        Long v = intConstant(c.comparators.get(0));
+        if (v == null || !("<".equals(op) || "<=".equals(op) || ">".equals(op) || ">=".equals(op)
+                || "==".equals(op) || "!=".equals(op))) {
+            return null;
+        }
+        if (!(c.left instanceof Call)) {
+            return null;
+        }
+        Call l = (Call) c.left;
+        if (!(l.func instanceof Name) || !"len".equals(((Name) l.func).id) || l.args.size() != 1 || !l.keywords.isEmpty()
+                || !(l.args.get(0) instanceof Name) || !((Name) l.args.get(0)).id.equals(tn)
+                || sc.resolve("len") != Scope.Binding.BUILTIN || em.moduleScopeHasStarImport()) {
+            return null;
+        }
+        return "$LEN " + op + " " + v + "L";
+    }
+
+    /// The dict local of `d[k] = d.get(k, c) + e` (int constants c and e),
+    /// or null when `a` is not that statement.
+    private String countDict(Assign a, String k) {
+        if (a.targets.size() != 1 || !(a.targets.get(0) instanceof Subscript) || !(a.value instanceof BinOp)) {
+            return null;
+        }
+        Subscript t = (Subscript) a.targets.get(0);
+        BinOp op = (BinOp) a.value;
+        if (!"+".equals(op.op) || !(t.value instanceof Name) || !(t.index instanceof Name)
+                || !((Name) t.index).id.equals(k) || !(op.left instanceof Call) || intConstant(op.right) == null) {
+            return null;
+        }
+        Call c = (Call) op.left;
+        if (!(c.func instanceof Attribute) || !"get".equals(((Attribute) c.func).attr)
+                || !(((Attribute) c.func).value instanceof Name) || c.args.size() != 2 || !c.keywords.isEmpty()
+                || !(c.args.get(0) instanceof Name) || !((Name) c.args.get(0)).id.equals(k)
+                || intConstant(c.args.get(1)) == null) {
+            return null;
+        }
+        String d = ((Name) t.value).id;
+        if (!d.equals(((Name) ((Attribute) c.func).value).id) || binding(d) != Scope.Binding.LOCAL) {
+            return null;
+        }
+        Ty dt = localType(d);
+        return dt.k == Ty.K.DICT && !dt.opt ? d : null;
+    }
+
+    /// The counting body [#viewBody] accepted, over the word `s[wa:wb]`.
+    private void viewCount(Stmt[] v, String tn, String s, String wa, String wb, StringBuilder b, int ind) {
+        String mode = v[0] == null ? "-1"
+                : modeOf(((Assign) v[0]).value, tn).replace("$LEN", "Typed.slenRegion(" + s + ", " + wa + ", " + wb + ")");
+        Assign a = (Assign) v[1];
+        Subscript t = (Subscript) a.targets.get(0);
+        BinOp op = (BinOp) a.value;
+        Call c = (Call) op.left;
+        indent(b, ind);
+        b.append("Typed.dictCountRegion(").append(expr(t.value).c).append(", ").append(s).append(", ").append(wa)
+                .append(", ").append(wb).append(", ").append(mode).append(", ").append(box(expr(c.args.get(1))))
+                .append(", ").append(box(expr(op.right))).append(");\n");
+    }
+
+    /// `for k in d`, `d.keys()`, `d.values()` or `d.items()` (into two
+    /// names) over a dict local: a walk of the dict's own entry arrays, no
+    /// iterator, view or pair made. The size is checked before each step,
+    /// where CPython's iterator checks it, so a store that grows or shrinks
+    /// the dict raises as there; the arrays are re-read each step, since a
+    /// store may replace them.
+    private final Map<String, String[]> dictAt = new HashMap<String, String[]>();
+
+    private boolean dictLoop(For f, StringBuilder b, int ind) {
+        if (!f.orelse.isEmpty() || inGen) {
+            return false;
+        }
+        int kind = 0;
+        Expr dx = f.iter;
+        if (f.iter instanceof Call) {
+            Call c = (Call) f.iter;
+            if (!(c.func instanceof Attribute) || !c.args.isEmpty() || !c.keywords.isEmpty()) {
+                return false;
+            }
+            String a = ((Attribute) c.func).attr;
+            kind = "keys".equals(a) ? 0 : "values".equals(a) ? 1 : "items".equals(a) ? 2 : -1;
+            if (kind < 0) {
+                return false;
+            }
+            dx = ((Attribute) c.func).value;
+        }
+        if (!(dx instanceof Name) || binding(((Name) dx).id) != Scope.Binding.LOCAL || trueCell(((Name) dx).id)) {
+            return false;
+        }
+        Ty dt = localType(((Name) dx).id);
+        if (dt.k != Ty.K.DICT || dt.opt || dt.sites.length == 0) {
+            return false;
+        }
+        List<Expr> targets = new ArrayList<Expr>();
+        if (kind == 2) {
+            if (!(f.target instanceof TupleExpr) || ((TupleExpr) f.target).elts.size() != 2) {
+                return false;
+            }
+            targets.addAll(((TupleExpr) f.target).elts);
+        } else {
+            targets.add(f.target);
+        }
+        for (Expr t : targets) {
+            if (!(t instanceof Name) || binding(((Name) t).id) != Scope.Binding.LOCAL) {
+                return false;
+            }
+        }
+        Set<String> inBody = assigned(f.body);
+        nonNull.removeAll(inBody);
+        shadow.keySet().removeAll(inBody);
+        forgetPaths();
+        for (Expr t : targets) {
+            nonNull.remove(((Name) t).id);
+        }
+        String d = fresh();
+        String n = fresh();
+        String i = fresh();
+        indent(b, ind);
+        b.append("{\n");
+        indent(b, ind + 1);
+        b.append("PyDict ").append(d).append(" = (PyDict) ").append(expr(dx).c).append(";\n");
+        indent(b, ind + 1);
+        b.append("int ").append(n).append(" = ").append(d).append(".walkStart();\n");
+        indent(b, ind + 1);
+        String c = fresh();
+        b.append("for (int ").append(i).append(" = 0, ").append(c).append(" = 0; (").append(i).append(" = ").append(d)
+                .append(".walkNext(").append(i).append(", ").append(n).append(", ").append(c).append(")) >= 0; ")
+                .append(i).append("++, ").append(c).append("++) {\n");
+        String key = d + ".keys[" + i + "]";
+        String val = d + ".walkValue(" + i + ")";
+        if (kind == 2) {
+            store(targets.get(0), new E(key, Ty.OBJECT), b, ind + 2);
+            store(targets.get(1), new E(val, Ty.OBJECT), b, ind + 2);
+        } else {
+            store(targets.get(0), new E(kind == 1 ? val : key, Ty.OBJECT), b, ind + 2);
+        }
+        String atKey = kind == 1 ? null : ((Name) dx).id + "\0" + ((Name) targets.get(0)).id;
+        String[] prev = atKey == null ? null : dictAt.put(atKey, new String[] {d, i});
+        block(f.body, b, ind + 2);
+        if (atKey != null) {
+            if (prev != null) {
+                dictAt.put(atKey, prev);
+            } else {
+                dictAt.remove(atKey);
+            }
+        }
+        indent(b, ind + 1);
+        b.append("}\n");
+        indent(b, ind);
+        b.append("}\n");
+        return true;
+    }
+
+    /// The loop [#dictLoop] is walking for `d[k]`, when `d` is its dict and
+    /// `k` its key name: `{dict variable, entry index}`, else null. Used only
+    /// through PyDict.getAt/setAt, which check the entry still holds `k`.
+    private String[] dictAtOf(Subscript s) {
+        if (dictAt.isEmpty() || !(s.value instanceof Name) || !(s.index instanceof Name)) {
+            return null;
+        }
+        return dictAt.get(((Name) s.value).id + "\0" + ((Name) s.index).id);
     }
 
     /// Whether every read of `n` in `o` is the argument of the builtin `ord`.
@@ -2945,6 +3649,9 @@ final class TypedEmit {
 
     private void forLoop(For f, StringBuilder b, int ind) {
         if (indexedLoop(f, b, ind)) {
+            return;
+        }
+        if (dictLoop(f, b, ind)) {
             return;
         }
         if (!(f.target instanceof Name) || binding(((Name) f.target).id) != Scope.Binding.LOCAL) {
@@ -2996,6 +3703,7 @@ final class TypedEmit {
             b.append("long ").append(s0).append(" = ").append(start).append(";\n");
             indent(b, ind + 1);
             b.append("long ").append(e).append(" = ").append(stop).append(";\n");
+            List<String> hk = hoistLists(null, f.body, b, ind + 1);
             indent(b, ind + 1);
             b.append("for (long ").append(i).append(" = ").append(s0).append("; ").append(i)
                     .append(step > 0 ? " < " : " > ").append(e).append("; ").append(i).append(" += ").append(step)
@@ -3015,7 +3723,11 @@ final class TypedEmit {
             if (counter) {
                 shadow.put(tn, i);
             }
-            block(f.body, b, ind + 2);
+            try {
+                block(f.body, b, ind + 2);
+            } finally {
+                unhoist(hk);
+            }
             shadow.remove(tn);
             indent(b, ind + 1);
             b.append("}\n");
@@ -3104,12 +3816,26 @@ final class TypedEmit {
         indent(b, ind + 1);
         b.append("PyList ").append(l).append(" = Typed.iterable(").append(listOf(it)).append(");\n");
         indent(b, ind + 1);
-        b.append("for (int ").append(k).append(" = 0; ").append(k).append(" < ").append(l).append(".size(); ")
+        b.append("for (int ").append(k).append(" = 0; ").append(k).append(" < ").append(l).append(".size; ")
                 .append(k).append("++) {\n");
         indent(b, ind + 2);
-        E item = el.k != Ty.K.INT && in.guessedSite(it.t) ? guessedElem(l + ".get(" + k + ")", el, b, ind + 2)
+        String got = l + ".get(" + k + ")";
+        if (el.k == Ty.K.INST && !in.guessedSite(it.t)) {
+            // The item read from the array in place and held, so the
+            // instance test of the unboxer reads it in place too: ParparVM
+            // inlines no call, and get and the unboxer were a fifth of
+            // Bounce's loop over its balls.
+            String x = fresh();
+            b.append("Object ").append(x).append(" = ").append(l).append(".ints == null && ").append(l)
+                    .append(".floats == null && ").append(l).append(".bools == null ? ").append(l).append(".items[")
+                    .append(k).append("] : ").append(got)
+                    .append(";\n");
+            indent(b, ind + 2);
+            got = x;
+        }
+        E item = el.k != Ty.K.INT && in.guessedSite(it.t) ? guessedElem(got, el, b, ind + 2)
                 : el.k == Ty.K.FLOAT ? new E("Typed.atF(" + l + ", " + k + ")", Ty.FLOAT)
-                : new E(unbox(l + ".get(" + k + ")", el), el);
+                : new E(unbox(got, el), el);
         if (vt.k == Ty.K.INT && !longLocals.contains(((Name) f.target).id)) {
             storePair(v, big(((Name) f.target).id), item, b, ind + 2);
         } else if (vt.k == Ty.K.INT) {
@@ -3156,13 +3882,13 @@ final class TypedEmit {
             }
         }
         for (int i = 0; i < lists; i++) {
-            Ty lt = in.type(c.args.get(i), cur, sc);
+            Ty lt = in.type(c.args.get(i), tyFn(), sc);
             if (lt.k != Ty.K.LIST || lt.opt || in.guessed(c.args.get(i))) {
                 return false;
             }
         }
         if (en && c.args.size() == 2) {
-            Ty st = in.type(c.args.get(1), cur, sc);
+            Ty st = in.type(c.args.get(1), tyFn(), sc);
             if (st.k != Ty.K.INT || st.opt) {
                 return false;
             }
@@ -3224,7 +3950,7 @@ final class TypedEmit {
         for (int i = 0; i < lists; i++) {
             Ty el = els[i];
             String l = ls[i];
-            Ty at = in.type(c.args.get(i), cur, sc);
+            Ty at = in.type(c.args.get(i), tyFn(), sc);
             E item = el.k != Ty.K.INT && in.guessedSite(at) ? guessedElem(l + ".get(" + k + ")", el, b, ind + 2)
                     : el.k == Ty.K.FLOAT ? new E("Typed.atF(" + l + ", " + k + ")", Ty.FLOAT)
                     : new E(unbox(l + ".get(" + k + ")", el), el);
@@ -3487,7 +4213,7 @@ final class TypedEmit {
             shadow.keySet().removeAll(vars.keySet());
         }
         forgetPaths();
-        return new E(r, c.kind == Comp.Kind.LIST ? in.type(c, cur, sc) : Ty.OBJECT);
+        return new E(r, c.kind == Comp.Kind.LIST ? in.type(c, tyFn(), sc) : Ty.OBJECT);
     }
 
     /// `any(e for x in xs if c)` and `all(...)`: the loop run ahead of the
@@ -3740,6 +4466,23 @@ final class TypedEmit {
     private void store(Expr t, E v, StringBuilder b, int ind) {
         if (t instanceof Name && trueCell(((Name) t).id)) {
             indent(b, ind);
+            Ty ot = onceTyped.get(((Name) t).id);
+            if (ot != null) {
+                b.append("final ").append(jt(ot)).append(' ').append(cellRef(((Name) t).id)).append(" = ")
+                        .append(conv(v, ot)).append(";\n");
+                return;
+            }
+            Ty ht = ownerTyped.get(((Name) t).id);
+            if (ht != null && sc == cur.def.scope) { //NOPMD CompareObjectsWithEquals - identity is meant
+                String h = "h_" + Emitter.mangle(((Name) t).id);
+                b.append(h).append(" = ").append(conv(v, ht)).append(";\n");
+                indent(b, ind);
+                b.append(cellRef(((Name) t).id)).append(" = ").append(h).append(";\n");
+                return;
+            }
+            if (Emitter.onceCell(cur.def.scope, ((Name) t).id)) {
+                b.append("final Object ");
+            }
             b.append(cellRef(((Name) t).id)).append(" = ").append(box(v)).append(";\n");
             return;
         }
@@ -3791,6 +4534,10 @@ final class TypedEmit {
         if (t instanceof Attribute) {
             Attribute a = (Attribute) t;
             E r = expr(a.value);
+            if (!fieldStore(r, a.attr) && subclassStore(r, a.attr, v, b, ind)) {
+                forgetAttr(a.attr);
+                return;
+            }
             if (!fieldStore(r, a.attr)) {
                 // Not a field this build keeps in a Java field: the generic
                 // store, rather than giving up the whole typed function.
@@ -3871,6 +4618,12 @@ final class TypedEmit {
                     b.append("Typed.dset(").append(box(l)).append(", ").append(k).append(", ").append(box(v)).append(");\n");
                     return;
                 }
+                String[] at = l.t.k == Ty.K.DICT ? dictAtOf(s) : null;
+                if (at != null) {
+                    b.append("PyDict.setAt(").append(box(l)).append(", ").append(at[0]).append(", ").append(at[1])
+                            .append(", ").append(box(i)).append(", ").append(box(v)).append(");\n");
+                    return;
+                }
                 b.append("Py.setitem(").append(box(l)).append(", ").append(box(i)).append(", ").append(box(v))
                         .append(");\n");
                 return;
@@ -3884,40 +4637,113 @@ final class TypedEmit {
             Ty el = in.elem(l.t);
             indent(b, ind);
             String[] ix = index(i);
-            if (el.k == Ty.K.INT && ix != null && plain(l.c)) {
+            boolean fieldList = el.k == Ty.K.INT && ix != null && !plain(l.c) && i.pk == null && rereadable(l, ix);
+            if (el.k == Ty.K.INT && ix != null && (plain(l.c) || fieldList)) {
+                // A list in a field too (Permute's `self._v[i] = self._v[j]`),
+                // read again as the read path reads it, and tested for an
+                // unset field.
                 String[] vp = parts(v);
-                b.append("if (").append(ix[1]).append(inRange(l, ix[0])).append(" && ").append(l.c)
+                String[] g = boundsGuard(l, "ints", "int", ix[0], b, ind);
+                b.append("if (").append(ix[1]).append(plain(l.c) || l.t.opt ? "" : l.c + " != null && ")
+                        .append(inRange(l, ix[0])).append(" && ").append(l.c)
                         .append(".ints != null").append("null".equals(vp[1]) ? "" : " && " + vp[1] + " == null")
-                        .append(" && (int) ").append(vp[0]).append(" == ").append(vp[0]).append(") {\n");
+                        .append(" && (int) ").append(vp[0]).append(" == ").append(vp[0]).append(g[0]).append(") {\n");
                 indent(b, ind + 1);
-                b.append(l.c).append(".ints[(int) ").append(ix[0]).append("] = (int) ").append(vp[0]).append(";\n");
+                b.append(g[1]).append(" = (int) ").append(vp[0]).append(";\n");
                 indent(b, ind);
                 b.append("} else {\n");
                 indent(b, ind + 1);
                 b.append("h_set(").append(l.c).append(", ").append(box(i)).append(", ").append(box(v)).append(");\n");
+                dropHoistedBools(l, b, ind + 1);
                 indent(b, ind);
                 b.append("}\n");
                 return;
             }
-            if (i.lc != null && plain(l.c)) {
-                String in = inRange(l, i.lc);
+            if (ix != null && i.pk == null && rereadable(l, ix)) {
+                // A pair index too (see the subscript read); a list in a
+                // field (`self._storage[self._last_idx] = elem`), read after
+                // the value as Python reads it, and tested for an unset field.
+                String in = ix[1] + (plain(l.c) || l.t.opt ? "" : l.c + " != null && ") + inRange(l, ix[0]);
                 if (el.k == Ty.K.FLOAT) {
-                    b.append("if (").append(in).append(" && ").append(l.c).append(".floats != null) {\n");
+                    String[] g = boundsGuard(l, "floats", "double", ix[0], b, ind);
+                    b.append("if (").append(in).append(" && ").append(l.c).append(".floats != null").append(g[0])
+                            .append(") {\n");
                     indent(b, ind + 1);
-                    b.append(l.c).append(".floats[(int) ").append(i.lc).append("] = ").append(conv(v, el)).append(";\n");
+                    b.append(g[1]).append(" = ").append(conv(v, el)).append(";\n");
                 } else {
-                    b.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ").append(l.c)
-                            .append(".floats == null) {\n");
-                    indent(b, ind + 1);
-                    b.append(l.c).append(".items[(int) ").append(i.lc).append("] = ").append(box(v)).append(";\n");
+                    // The boxed value first, into a local: the translator's proof
+                    // walks back from a store to its array and index and stops at
+                    // a branch, which boxing a pair (`c == null ? valueOf(l) : c`)
+                    // is. The slow path boxes it too.
+                    String bv = box(v);
+                    if (!plain(bv) && !literal(bv) && !bv.startsWith("Py.")) {
+                        String bt = fresh();
+                        b.append("final Object ").append(bt).append(" = ").append(bv).append(";\n");
+                        indent(b, ind);
+                        bv = bt;
+                    }
+                    String[] h = hoisted.get(l.c);
+                    // A bool into a list of bools held as bytes ([True] * n):
+                    // a byte store, which needs no write barrier (AWFY's
+                    // Sieve). Anything else into it takes the slow path,
+                    // which turns the list into objects.
+                    boolean bb = el.k == Ty.K.BOOL && v.t.k == Ty.K.BOOL && !v.t.opt && v.gview == null;
+                    if (bb) {
+                        String byteV = "true".equals(v.c) ? "(byte) 1" : "false".equals(v.c) ? "(byte) 0"
+                                : plain(v.c) ? "(byte) (" + v.c + " ? 1 : 0)"
+                                : "(byte) (" + bv + " == Py.TRUE ? 1 : 0)";
+                        if (h != null) {
+                            String k = fresh();
+                            b.append("final int ").append(k).append(" = (int) ").append(ix[0]).append(";\n");
+                            indent(b, ind);
+                            b.append("if (").append(ix[1]).append(ix[0]).append(" >= 0 && ").append(ix[0]).append(" < ")
+                                    .append(h[3]).append(" && ").append(k).append(" >= 0 && ").append(k).append(" < ")
+                                    .append(h[2]).append(".length) {\n");
+                            indent(b, ind + 1);
+                            b.append(h[2]).append("[").append(k).append("] = ").append(byteV).append(";\n");
+                        } else {
+                            String[] bg = boundsGuard(l, "bools", "byte", ix[0], b, ind);
+                            b.append("if (").append(in).append(" && ").append(bg[1].substring(0, bg[1].indexOf('[')))
+                                    .append(" != null").append(bg[0]).append(") {\n");
+                            indent(b, ind + 1);
+                            b.append(bg[1]).append(" = ").append(byteV).append(";\n");
+                        }
+                        indent(b, ind);
+                        b.append("} else {\n");
+                        indent(b, ind);
+                    }
+                    if (h != null) {
+                        // The array and its length read before the loop (see `hoistLists`).
+                        // It still ends in the guard ParparVM's translator proves an
+                        // access by (`k >= 0 && k < a.length`, see boundsGuard).
+                        String k = fresh();
+                        b.append("final int ").append(k).append(" = (int) ").append(ix[0]).append(";\n");
+                        indent(b, ind);
+                        b.append("if (").append(ix[1]).append(ix[0]).append(" >= 0 && ").append(ix[0]).append(" < ")
+                                .append(h[1]).append(" && ").append(k).append(" >= 0 && ").append(k).append(" < ")
+                                .append(h[0]).append(".length) {\n");
+                        indent(b, ind + 1);
+                        b.append(h[0]).append("[").append(k).append("] = ").append(bv).append(";\n");
+                    } else {
+                        String[] g = boundsGuard(l, "items", "Object", ix[0], b, ind);
+                        b.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ").append(l.c)
+                                .append(".floats == null").append(g[0]).append(") {\n");
+                        indent(b, ind + 1);
+                        b.append(g[1]).append(" = ").append(bv).append(";\n");
+                    }
                 }
                 indent(b, ind);
                 b.append("} else {\n");
                 indent(b, ind + 1);
                 b.append(el.k == Ty.K.FLOAT ? "h_setF(" : "h_set(").append(l.c).append(", ").append(box(i))
                         .append(", ").append(el.k == Ty.K.FLOAT ? conv(v, el) : box(v)).append(");\n");
+                dropHoistedBools(l, b, ind + 1);
                 indent(b, ind);
                 b.append("}\n");
+                if (el.k == Ty.K.BOOL && v.t.k == Ty.K.BOOL && !v.t.opt && v.gview == null) {
+                    indent(b, ind);
+                    b.append("}\n");
+                }
                 return;
             }
             if (el.k == Ty.K.FLOAT) {
@@ -3927,6 +4753,7 @@ final class TypedEmit {
                 b.append("h_set(").append(l.c).append(", ").append(box(i)).append(", ").append(box(v))
                         .append(");\n");
             }
+            dropHoistedBools(l, b, ind);
             return;
         }
         if (t instanceof TupleExpr || t instanceof ListExpr) {
@@ -3976,13 +4803,91 @@ final class TypedEmit {
         throw new Unsupported("store target " + t.getClass().getSimpleName());
     }
 
+    /// `r.attr = v` for a field only classes below the receiver's declare,
+    /// the store [#subclassRead] is the read of: into the typed slot of each
+    /// declaring class, the generic store for anything else. False, writing
+    /// nothing, when it cannot be written so.
+    private boolean subclassStore(E r, String attr, E v0, StringBuilder b, int ind) {
+        if (r.t.k != Ty.K.INST || r.t.opt || !plain(r.c) || Infer.fieldOwner(r.t.cls, attr) != null) {
+            return false;
+        }
+        List<Layouts.Cls> owners = em.guardOwners(attr);
+        if (!javaSubclasses(owners, r.t.cls)) {
+            return false;
+        }
+        Ty st = null;
+        for (Layouts.Cls o : owners) {
+            Ty ot = typedField(o, attr);
+            if (ot == null || o.frozenStores() || guardedField(o, attr) || st != null && !st.equals(ot)) {
+                return false;
+            }
+            st = ot;
+        }
+        boolean isInt = st.k == Ty.K.INT;
+        if (isInt ? v0.t.k != Ty.K.INT || v0.t.opt : v0.t.wide() || v0.t.k != st.k && !(v0.t.k == Ty.K.NONE && st.opt)) {
+            return false;
+        }
+        E v = v0;
+        if (isInt && !(v.ll != null || v.lc != null && plain(v.lc) || plain(v.c))) {
+            String tv = fresh();
+            String tb = fresh();
+            indent(b, ind);
+            b.append("long ").append(tv).append(" = 0L;\n");
+            indent(b, ind);
+            b.append("Object ").append(tb).append(" = null;\n");
+            indent(b, ind);
+            storePair(tv, tb, v, b, ind);
+            v = dual(tv, tb);
+        } else if (!isInt && !plain(v.c)) {
+            String tv = fresh();
+            indent(b, ind);
+            b.append(jt(v.t)).append(' ').append(tv).append(" = ").append(v.c).append(";\n");
+            v = new E(tv, v.t);
+        }
+        String m = Emitter.mangle(attr);
+        for (int i = 0; i < owners.size(); i++) {
+            Layouts.Cls o = owners.get(i);
+            String x = "((" + o.ref + ") " + r.c + ")";
+            indent(b, ind);
+            b.append(i == 0 ? "" : "} else ").append("if (").append(r.c).append(" instanceof ").append(o.ref).append(") {\n");
+            indent(b, ind + 1);
+            if (isInt) {
+                storePair(x + ".t_" + m, x + ".b_" + m, v, b, ind + 1);
+            } else {
+                b.append(x).append(".t_").append(m).append(" = ").append(conv(v, st)).append(";\n");
+            }
+        }
+        indent(b, ind);
+        b.append("} else {\n");
+        indent(b, ind + 1);
+        b.append(em.guardedSet(attr, "(Object) " + r.c, box(v))).append('\n');
+        indent(b, ind);
+        b.append("}\n");
+        return true;
+    }
+
+    /// `o = v` for the object half of a pair: a field's store only when it
+    /// changes. Every store of a reference field goes through the
+    /// collector's barrier (cn1SetRefFieldSlow), and the object half is
+    /// null before and after nearly every store -- Bounce's
+    /// `self._x += self._x_vel` paid it twice per ball per step. `v` is a
+    /// plain name or null, so reading it twice is free.
+    private static void overStore(String o, String v, StringBuilder b) {
+        if (o.indexOf('.') >= 0 && ("null".equals(v) || v.matches("[A-Za-z_$][A-Za-z0-9_$]*"))) {
+            b.append("if (").append(o).append(" != ").append(v).append(") ").append(o).append(" = ").append(v)
+                    .append(";\n");
+        } else {
+            b.append(o).append(" = ").append(v).append(";\n");
+        }
+    }
+
     /// `l`/`o = v` for an int pair, the line already indented: the object
     /// half holds no `Long`.
     private void storePair(String l, String o, E v, StringBuilder b, int ind) {
         if (v.lc != null) {
             b.append(l).append(" = ").append(v.lc).append(";\n");
             indent(b, ind);
-            b.append(o).append(" = null;\n");
+            overStore(o, "null", b);
             return;
         }
         if (v.ll != null) {
@@ -3990,7 +4895,28 @@ final class TypedEmit {
                 b.append(l).append(" = ").append(v.ll).append(";\n");
                 indent(b, ind);
             }
-            b.append(o).append(" = ").append(v.bg).append(";\n");
+            overStore(o, v.bg, b);
+            return;
+        }
+        if (v.gview != null && v.go == null && v.gview.t.k == Ty.K.INT && v.gview.lc != null && v.gview.pk == null) {
+            // A guarded view ([#split]; Bounce's `self._x_vel = -abs(...)`):
+            // the long under its test, the object version only past it.
+            // Boxed whole, the view allocated a Long per store for every
+            // value outside the small cache, to unbox it on the next line.
+            b.append("if (").append(v.gg).append(") {\n");
+            indent(b, ind + 1);
+            b.append(l).append(" = ").append(v.gview.lc).append(";\n");
+            if (!(" && " + v.gg + " && ").contains(" && " + o + " == null && ")) {
+                // Unless the test just read the object half null.
+                indent(b, ind + 1);
+                overStore(o, "null", b);
+            }
+            indent(b, ind);
+            b.append("} else {\n");
+            indent(b, ind + 1);
+            storePair(l, o, new E(v.ga, Ty.OBJECT), b, ind + 1);
+            indent(b, ind);
+            b.append("}\n");
             return;
         }
         String t = fresh();
@@ -4000,13 +4926,58 @@ final class TypedEmit {
         indent(b, ind + 1);
         b.append(l).append(" = ((Long) ").append(t).append(").longValue();\n");
         indent(b, ind + 1);
-        b.append(o).append(" = null;\n");
+        overStore(o, "null", b);
         indent(b, ind);
         b.append("} else {\n");
         indent(b, ind + 1);
         b.append(o).append(" = ").append(t).append(";\n");
         indent(b, ind);
         b.append("}\n");
+    }
+
+    /// `o`, the whole value of a statement (see [#top]), as statements in
+    /// `pre`: each operand after the first is evaluated in a block of its
+    /// own, entered while the operands before it decide nothing. There each
+    /// is the whole of what runs, so its arithmetic is hoisted onto longs
+    /// like a statement's; inside the Java `&&` it would run generic, the
+    /// shape of `return self.cols[r] and self.up[c + r]`.
+    private E boolOpInPre(BoolOp o) {
+        boolean bools = true;
+        for (Expr v : o.values) {
+            // An inlined body's operands are typed in its own function.
+            Ty t = in.type(v, tyFn(), sc);
+            bools &= t != null && !t.opt && t.k == Ty.K.BOOL;
+        }
+        String t = fresh();
+        int ind = preInd;
+        indent(pre, ind);
+        pre.append(bools ? "boolean " : "Object ").append(t).append(";\n");
+        Expr saved = hoistTop;
+        try {
+            for (int i = 0; i < o.values.size(); i++) {
+                Expr v = o.values.get(i);
+                if (i > 0) {
+                    indent(pre, preInd);
+                    String held = bools ? t : "Py.isTrue(" + t + ")";
+                    pre.append("if (").append(o.isAnd ? held : "!" + held).append(") {\n");
+                    preInd++;
+                }
+                hoistTop = v;
+                E x = expr(v);
+                indent(pre, preInd);
+                // A bool lowered as an object (a split comparison) is
+                // held by its truth, which is its value.
+                pre.append(t).append(" = ").append(!bools ? box(x) : x.t.k == Ty.K.BOOL ? x.c : test(x)).append(";\n");
+            }
+        } finally {
+            hoistTop = saved;
+            while (preInd > ind) {
+                preInd--;
+                indent(pre, preInd);
+                pre.append("}\n");
+            }
+        }
+        return new E(t, bools ? Ty.BOOL : Ty.OBJECT);
     }
 
     /// `e`, the whole value of a statement that does nothing else with an
@@ -4120,6 +5091,19 @@ final class TypedEmit {
             return;
         }
         if (t instanceof Name && longLocals.contains(((Name) t).id)) {
+            if (("+".equals(a.op) || "-".equals(a.op)) && compVar(((Name) t).id) == null
+                    && (a.value instanceof Name || a.value instanceof Constant)) {
+                E tv = expr(t);
+                E av = expr(a.value);
+                if (tv.lc != null && av.t.k == Ty.K.INT && !av.t.opt && av.lc != null && av.pk == null) {
+                    // IntRanges proved every value the local holds fits a
+                    // long, and this sum is one of them: it cannot overflow.
+                    indent(b, ind);
+                    b.append(var(((Name) t).id)).append(" = ").append(tv.lc).append(' ').append(a.op)
+                            .append(" (").append(av.lc).append(");\n");
+                    return;
+                }
+            }
             store(t, top(new BinOp(t, a.op, a.value)), b, ind);
             return;
         }
@@ -4400,14 +5384,19 @@ final class TypedEmit {
     /// above zero: Python's remainder, never an overflow, and an int.
     private E modConstant(BinOp b) {
         Long k = intConstant(b.right);
-        Ty lt = in.type(b.left, cur, sc);
+        Ty lt = in.type(b.left, tyFn(), sc);
         if (lt == null || lt.opt || lt.k != Ty.K.INT) {
+            return null;
+        }
+        if (b == hoistTop && !stmtPure && pre != null && condDepth == 0 && b.left instanceof Call) { //NOPMD CompareObjectsWithEquals - identity is meant
+            // An impure call on the left reaches a pair only as a leaf of
+            // the hoisted arithmetic (#hoistInt); here it came back boxed.
             return null;
         }
         if (k == null || k <= 0 || k > Integer.MAX_VALUE) {
             // `x % y` of two ints held as longs: the remainder is smaller
             // than `y`, so it is a long too; a zero `y` raises.
-            Ty rt = in.type(b.right, cur, sc);
+            Ty rt = in.type(b.right, tyFn(), sc);
             if (k != null || rt == null || rt.opt || rt.k != Ty.K.INT) {
                 return null;
             }
@@ -4445,14 +5434,14 @@ final class TypedEmit {
         if (b.right instanceof TupleExpr) {
             vals = ((TupleExpr) b.right).elts;
         } else {
-            Ty rt = in.type(b.right, cur, sc);
+            Ty rt = in.type(b.right, tyFn(), sc);
             if (rt == null || rt.opt || rt.k != Ty.K.STR && rt.k != Ty.K.INT) {
                 return null;
             }
             vals = java.util.Collections.singletonList(b.right);
         }
         for (Expr v : vals) {
-            Ty vt = v instanceof Starred ? null : in.type(v, cur, sc);
+            Ty vt = v instanceof Starred ? null : in.type(v, tyFn(), sc);
             if (vt == null || vt.opt || vt.k != Ty.K.STR && vt.k != Ty.K.INT) {
                 return null;
             }
@@ -4480,7 +5469,10 @@ final class TypedEmit {
             if (v.t.k == Ty.K.STR && !v.t.opt && k == 's') {
                 parts.add(v.c);
             } else if (v.t.k == Ty.K.INT && !v.t.opt && v.lc != null && v.pk == null) {
-                parts.add("Long.toString(" + v.lc + ")");
+                // The long joins the concatenation as it is: its digits go
+                // straight into the builder, no string of their own. The
+                // chain always starts with a string, so + never adds.
+                parts.add("(" + v.lc + ")");
             } else {
                 parts.add("Py.pconv('" + k + "', " + box(v) + ")");
             }
@@ -4955,8 +5947,8 @@ final class TypedEmit {
         if (!r.t.opt) {
             return r.c;
         }
-        if (plain(r.c)) {
-            // Inline: the throwing path is the only call.
+        if (pureRead(r.c)) {
+            // Inline: the throwing path is the only call (see #pureRead).
             return "(" + r.c + " != null ? " + r.c + " : Typed.<" + jt(r.t) + ">nzf(" + Emitter.javaString(attr)
                     + "))";
         }
@@ -5008,6 +6000,13 @@ final class TypedEmit {
         }
         if (plain(recv)) {
             return dual(recv + ".t_" + m, recv + ".b_" + m);
+        }
+        if (r.t.opt && plain(r.c) && pureRead(r.c)) {
+            // A local that may be None: the boxed half is read first, through
+            // the check that raises AttributeError, so the typed half reads a
+            // receiver known to be there. Through the boxing helper,
+            // `t += c.out` on a guessed element boxed every read.
+            return dual(r.c + ".t_" + m, recv + ".b_" + m);
         }
         fieldBoxers.add(o.ref + " " + m);
         return new E("fb_" + boxerId(o.ref) + "_" + m + "(" + recv + ")", Ty.INT);
@@ -5215,6 +6214,21 @@ final class TypedEmit {
         if (!splittable(e) || leafSubst.containsKey(e) || inlineArgs != null && !inlined.isEmpty()) {
             return trial;
         }
+        // An operand lowered twice to the same code that put nothing before
+        // the statement -- `a / b` lowers `a` for its zero-tested division
+        // and again for the call that handles a zero -- is one operand.
+        List<Kid> once = new ArrayList<Kid>(ks.size());
+        Map<Expr, Kid> firstKid = new IdentityHashMap<Expr, Kid>();
+        for (Kid k : ks) {
+            Kid f = firstKid.get(k.x);
+            if (f == null) {
+                firstKid.put(k.x, k);
+                once.add(k);
+            } else if (f.end != f.s || k.end != k.s || !f.v.c.equals(k.v.c) || f.cd != k.cd) {
+                return trial;
+            }
+        }
+        ks = once;
         boolean any = false;
         boolean stable = true;
         boolean ok = true;
@@ -5738,8 +6752,12 @@ final class TypedEmit {
                 // `SoupStrainer.includes_everything` in every match).
                 calls.add(pg);
                 E got = result(pg, typed.get(pg) + "(" + r.c + ")");
-                return new E("(" + r.c + ".cls.patched ? " + em.attrSite(a.attr) + ".get(" + r.c + ") : " + box(got) + ")",
+                return new E("(" + Layouts.patchedTest(pg.cls, a.attr, r.c) + " ? " + em.attrSite(a.attr) + ".get(" + r.c + ") : " + box(got) + ")",
                         Ty.OBJECT);
+            }
+            E below = fo == null && !r.t.opt && plain(r.c) ? subclassRead(r, a) : null;
+            if (below != null) {
+                return below;
             }
             if (fo == null || typedField(fo, a.attr) == null && !in.definitelySet(fo, a.attr)) {
                 // Not a field the class declares, or one that may be unset: the
@@ -5760,6 +6778,15 @@ final class TypedEmit {
         }
         if (e instanceof BinOp) {
             BinOp b = (BinOp) e;
+            Expr rep1 = Emitter.repeatedElement(b);
+            if (rep1 != null) {
+                // `[x] * n` makes the product alone (Py.repeat1), never the
+                // one-element list it repeats.
+                Ty pt = in.type(e, tyFn(), sc);
+                String args = "(" + box(expr(rep1)) + ", " + box(expr(b.right)) + ")";
+                return pt != null && pt.k == Ty.K.LIST ? new E("Py.repeatList" + args, Ty.list(pt.sites, false))
+                        : new E("Py.repeat1" + args, Ty.OBJECT);
+            }
             E pc = percentConcat(b);
             if (pc != null) {
                 return pc;
@@ -5773,7 +6800,7 @@ final class TypedEmit {
                 return new E(sb.append(')').toString(), Ty.STR);
             }
             if ("%".equals(b.op) && b.left instanceof Constant && !(b.right instanceof TupleExpr)) {
-                Ty rt = in.type(b.right, cur, sc);
+                Ty rt = in.type(b.right, tyFn(), sc);
                 if (rt != null && !rt.opt && (rt.k == Ty.K.STR || rt.k == Ty.K.INT || rt.k == Ty.K.FLOAT)) {
                     String one = em.percentHead((Constant) b.left, 1);
                     if (one != null) {
@@ -5817,6 +6844,18 @@ final class TypedEmit {
             if (o.t.k == Ty.K.INT || o.t.k == Ty.K.BOOL) {
                 switch (u.op) {
                     case "-":
+                        if (o.lc != null && o.lc.startsWith("Math.abs(") && o.lc.endsWith(")")
+                                && (plain(o.lc.substring(9, o.lc.length() - 1)) || pureRead(o.lc.substring(9, o.lc.length() - 1)))) {
+                            // The long abs of a long that is not MIN_VALUE
+                            // (the only view abs makes, see "abs"): its
+                            // negation cannot overflow.
+                            String l = "(-" + o.lc + ")";
+                            return new E("Long.valueOf" + l, Ty.INT, l);
+                        }
+                        if (o.lc != null && (plain(o.lc) || pureRead(o.lc))) {
+                            return new E("(" + o.lc + " != Long.MIN_VALUE ? (Object) Long.valueOf(-" + o.lc + ") : Py.neg("
+                                    + box(o) + "))", Ty.INT);
+                        }
                         return new E("Py.neg(" + box(o) + ")", Ty.INT);
                     case "~":
                         return new E("Py.invert(" + box(o) + ")", Ty.INT);
@@ -5828,6 +6867,9 @@ final class TypedEmit {
             }
             String f = "-".equals(u.op) ? "neg" : "~".equals(u.op) ? "invert" : "pos";
             return new E("Py." + f + "(" + box(o) + ")", Ty.OBJECT);
+        }
+        if (e instanceof BoolOp && pre != null && condDepth == 0 && e == hoistTop) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return boolOpInPre((BoolOp) e);
         }
         if (e instanceof BoolOp) {
             BoolOp o = (BoolOp) e;
@@ -5920,6 +6962,10 @@ final class TypedEmit {
             E l = expr(s.value);
             E i = expr(s.index);
             if (l.t.k == Ty.K.DICT) {
+                String[] at = dictAtOf(s);
+                if (at != null) {
+                    return dictRead("PyDict.getAt(" + l.c + ", " + at[0] + ", " + at[1] + ", " + box(i) + ")", l.t);
+                }
                 return dictRead("Typed.dgetv(" + l.c + ", " + box(i) + ")", l.t);
             }
             if (l.t.k == Ty.K.BYTES && (i.t.k == Ty.K.INT || i.t.k == Ty.K.BOOL)) {
@@ -5961,7 +7007,12 @@ final class TypedEmit {
                 throw new Unsupported("element of nothing");
             }
             if (el.k != Ty.K.INT && in.guessedSite(l.t)) {
-                return guessedElem("h_get(" + l.c + ", " + box(i) + ")", el, null, 0);
+                // An index held as a long is read unboxed: boxing it made a
+                // Long per element past 127 (som Vector's for_each).
+                String[] gx = index(i);
+                String gs = i.lc != null && i.pk == null ? "Typed.at(" + l.c + ", " + i.lc + ")"
+                        : "h_get(" + l.c + ", " + box(i) + ")";
+                return guessedElem(gx != null && i.pk == null && rereadable(l, gx) ? inlineAt(l, gx, gs) : gs, el, null, 0);
             }
             String slow = el.k == Ty.K.FLOAT ? "h_getF(" + l.c + ", " + box(i) + ")" : "h_get(" + l.c + ", " + box(i) + ")";
             String fast = slow;
@@ -5975,10 +7026,11 @@ final class TypedEmit {
                 indent(pre, preInd);
                 pre.append("Object ").append(rb).append(" = null;\n");
                 indent(pre, preInd);
+                String[] g = boundsGuard(l, "ints", "int", ix[0], pre, preInd);
                 pre.append("if (").append(ix[1]).append(inRange(l, ix[0])).append(" && ").append(l.c)
-                        .append(".ints != null) {\n");
+                        .append(".ints != null").append(g[0]).append(") {\n");
                 indent(pre, preInd + 1);
-                pre.append(r).append(" = ").append(l.c).append(".ints[(int) ").append(ix[0]).append("];\n");
+                pre.append(r).append(" = ").append(g[1]).append(";\n");
                 indent(pre, preInd);
                 pre.append("} else {\n");
                 indent(pre, preInd + 1);
@@ -5989,24 +7041,51 @@ final class TypedEmit {
                 pre.append("}\n");
                 return dual(r, rb);
             }
-            if (i.lc != null && plain(l.c) && pre != null && stmtPure && condDepth == 0) {
+            if (ix != null && plain(l.c) && pre != null && stmtPure && condDepth == 0) {
                 // Read into a local before the statement: no call in it can
                 // change the list, and a Java local, unlike an operand of a
-                // conditional expression, stays out of ParparVM's stack.
+                // conditional expression, stays out of ParparVM's stack. An
+                // index held as a pair (`k - 1` checked for overflow) reads
+                // the array too: boxing it allocated a Long per access above
+                // 127 on ParparVM, AWFY's Sieve's whole loop.
                 String r = fresh();
-                String in = inRange(l, i.lc);
+                String in = ix[1] + inRange(l, ix[0]);
+                // A bool element is read straight into a Java boolean: the
+                // byte held for [True] * n becomes `b != 0`, never a
+                // singleton tested again (AWFY Queens' get_row_column).
+                String rz = el.k == Ty.K.BOOL ? fresh() : null;
+                if (rz != null) {
+                    indent(pre, preInd);
+                    pre.append("boolean ").append(rz).append(";\n");
+                }
                 indent(pre, preInd);
                 pre.append(el.k == Ty.K.FLOAT ? "double " : "Object ").append(r).append(";\n");
                 indent(pre, preInd);
                 if (el.k == Ty.K.FLOAT) {
-                    pre.append("if (").append(in).append(" && ").append(l.c).append(".floats != null) {\n");
+                    String[] g = boundsGuard(l, "floats", "double", ix[0], pre, preInd);
+                    pre.append("if (").append(in).append(" && ").append(l.c).append(".floats != null").append(g[0])
+                            .append(") {\n");
                     indent(pre, preInd + 1);
-                    pre.append(r).append(" = ").append(l.c).append(".floats[(int) ").append(i.lc).append("];\n");
+                    pre.append(r).append(" = ").append(g[1]).append(";\n");
                 } else {
+                    if (el.k == Ty.K.BOOL) {
+                        // A list of bools held as bytes ([True] * n): the
+                        // byte read in place, to a singleton (AWFY's Sieve).
+                        String[] bg = boundsGuard(l, "bools", "byte", ix[0], pre, preInd);
+                        pre.append("if (").append(in).append(" && ").append(bg[1].substring(0, bg[1].indexOf('[')))
+                                .append(" != null").append(bg[0]).append(") {\n");
+                        indent(pre, preInd + 1);
+                        pre.append(rz).append(" = ").append(bg[1]).append(" != 0;\n");
+                        indent(pre, preInd);
+                        pre.append("} else {\n");
+                        preInd++;
+                        indent(pre, preInd);
+                    }
+                    String[] g = boundsGuard(l, "items", "Object", ix[0], pre, preInd);
                     pre.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ")
-                            .append(l.c).append(".floats == null) {\n");
+                            .append(l.c).append(".floats == null").append(g[0]).append(") {\n");
                     indent(pre, preInd + 1);
-                    pre.append(r).append(" = ").append(l.c).append(".items[(int) ").append(i.lc).append("];\n");
+                    pre.append(r).append(" = ").append(g[1]).append(";\n");
                 }
                 indent(pre, preInd);
                 pre.append("} else {\n");
@@ -6014,16 +7093,24 @@ final class TypedEmit {
                 pre.append(r).append(" = ").append(slow).append(";\n");
                 indent(pre, preInd);
                 pre.append("}\n");
+                if (el.k == Ty.K.BOOL) {
+                    // Off the byte path the element is tested here, into
+                    // the boolean the byte path wrote directly.
+                    indent(pre, preInd);
+                    pre.append(rz).append(" = ").append(unbox(r, el)).append(";\n");
+                    preInd--;
+                    indent(pre, preInd);
+                    pre.append("}\n");
+                    return new E(rz, el);
+                }
                 return el.k == Ty.K.FLOAT ? new E(r, el) : new E(unbox(r, el), el);
             }
-            if (i.lc != null && plain(l.c)) {
+            if (ix != null && i.pk == null && rereadable(l, ix)) {
                 // The common case inline, no call: ParparVM inlines none.
-                String in = inRange(l, i.lc);
+                String in = ix[1] + inRange(l, ix[0]);
                 fast = el.k == Ty.K.FLOAT
-                        ? "(" + in + " && " + l.c + ".floats != null ? " + l.c + ".floats[(int) " + i.lc + "] : " + slow + ")"
-                        : "(" + in + " ? (" + l.c + ".ints != null ? (Object) Long.valueOf(" + l.c + ".ints[(int) " + i.lc
-                        + "]) : " + l.c + ".floats == null ? " + l.c + ".items[(int) " + i.lc + "] : " + slow + ") : "
-                        + slow + ")";
+                        ? "(" + in + " && " + l.c + ".floats != null ? " + l.c + ".floats[(int) " + ix[0] + "] : " + slow + ")"
+                        : inlineAt(l, ix, slow);
             } else if (i.lc != null && i.pk == null && el.k != Ty.K.FLOAT) {
                 // A list named by a call: one helper, the index unboxed.
                 fast = "Typed.at(" + l.c + ", " + i.lc + ")";
@@ -6171,6 +7258,14 @@ final class TypedEmit {
     /// each to its argument already in a local; read by `name` while `sc` is
     /// that lambda's scope.
     private Map<String, E> inlineArgs;
+    /// The function an [#inlineReturnStmt] body belongs to; or null.
+    private Infer.Fn inlineFn;
+
+    /// The function whose facts type an expression: an inlined body's own
+    /// while it is lowered in its caller.
+    private Infer.Fn tyFn() {
+        return inlineArgs != null && inlineFn != null ? inlineFn : cur;
+    }
     private Scope inlineScope;
 
     /// `(lambda x, y: body)(a, b)` as `body`, in this function: the arguments
@@ -6206,6 +7301,531 @@ final class TypedEmit {
         }
     }
 
+    /// `self.m()` of a method whose body is only `return <expr>` over
+    /// `self`'s attributes (Richards' `is_task_holding_or_waiting`) as that
+    /// expression over the receiver, behind the same patched-class test
+    /// the bridge makes: ParparVM inlines no call, and a three-field
+    /// predicate cost more in its call than in its body. Null when the body
+    /// is anything else, or the receiver cannot be read twice.
+    private E inlineReturn(Infer.Fn f, E recv, E call, List<E> args, Call c) {
+        FunctionDef d = f.def;
+        List<Stmt> body = d.body;
+        int at = body.size() == 2 && body.get(0) instanceof ExprStmt
+                && ((ExprStmt) body.get(0)).value instanceof Constant ? 1 : 0;
+        if (body.size() != at + 1 || !(body.get(at) instanceof Return) || ((Return) body.get(at)).value == null
+                || !d.decorators.isEmpty() || d.isAsync || d.args.positional.size() != 1 + args.size()
+                || !d.args.defaults.isEmpty()
+                || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()
+                || inlineArgs != null || call.t.k != Ty.K.BOOL || call.t.opt) {
+            return null;
+        }
+        Expr v = ((Return) body.get(at)).value;
+        String self = d.args.positional.get(0).name;
+        Set<String> names = new HashSet<String>();
+        names.add(self);
+        boolean anyPair = false;
+        for (int i = 0; i < args.size(); i++) {
+            // An argument already in a local or a constant: the patched
+            // branch passes it again, so it must read the same twice.
+            // An int pair, or an int boxed from a plain long (Queens'
+            // `get_row_column(r, c)`), reads its plain names again as well.
+            E x = args.get(i);
+            boolean pair = x.ll != null && x.bg != null && plain(x.ll) && plain(x.bg)
+                    || x.lc != null && plain(x.lc) && ("Long.valueOf(" + x.lc + ")").equals(x.c);
+            if (!plain(x.c) && !literal(x.c) && !pair || x.pk != null) {
+                return null;
+            }
+            anyPair |= pair;
+            names.add(d.args.positional.get(i + 1).name);
+        }
+        if (!selfExpr(v, names) || d.scope.cells.contains(self)) {
+            return null;
+        }
+        if (plain(recv.c)) {
+            E st = inlineReturnStmt(f, v, self, recv, call, args, c);
+            if (st != null) {
+                return st;
+            }
+        }
+        if (anyPair) {
+            return null;
+        }
+        E rv = recv;
+        if (!plain(rv.c)) {
+            if (pre == null || !stmtPure || condDepth != 0) {
+                return null;
+            }
+            rv = spillTo(rv, pre, preInd);
+        }
+        Map<String, E> map = new HashMap<String, E>();
+        map.put(self, rv);
+        for (int i = 0; i < args.size(); i++) {
+            map.put(d.args.positional.get(i + 1).name, args.get(i));
+        }
+        Scope saved = sc;
+        sc = d.scope;
+        inlineArgs = map;
+        inlineScope = d.scope;
+        E body0;
+        try {
+            body0 = expr(v);
+        } finally {
+            sc = saved;
+            inlineArgs = null;
+            inlineScope = null;
+        }
+        if (body0.t.k != Ty.K.BOOL) {
+            // A comparison left to the runtime: the call it was is as cheap.
+            return null;
+        }
+        String patched = call.c.replace("(" + recv.c, "(" + rv.c);
+        return new E("(" + Layouts.patchedTest(f.cls, f.def.name, rv.c) + " ? " + patched + " : " + conv(body0, call.t) + ")", call.t);
+    }
+
+    /// [#inlineReturn] as statements before the one the call is the first
+    /// evaluation of: the body is lowered into its own branch, taken while
+    /// the class is not patched and every int pair argument holds a long,
+    /// so nothing of the body (a subscript that would raise) runs for a
+    /// patched class, and the int arguments are plain longs in it (Queens'
+    /// `get_row_column(r, c)`). Null when the call is not the statement's
+    /// first evaluation or the body is not typed as a bool.
+    private E inlineReturnStmt(Infer.Fn f, Expr v, String self, E recv, E call, List<E> args, Call c) {
+        boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1 && ((Assign) curStmt).targets.get(0) instanceof Name;
+        if (pre == null || !stmtPure || condDepth != 0 || !first) {
+            return null;
+        }
+        FunctionDef d = f.def;
+        StringBuilder guard = new StringBuilder(Layouts.patchedTest(f.cls, f.def.name, recv.c));
+        Map<String, E> map = new HashMap<String, E>();
+        map.put(self, recv);
+        for (int i = 0; i < args.size(); i++) {
+            E x = args.get(i);
+            E y = x;
+            if (x.ll != null && x.bg != null && plain(x.ll) && plain(x.bg)) {
+                guard.append(" || ").append(x.bg).append(" != null");
+                y = new E("Long.valueOf(" + x.ll + ")", Ty.INT, x.ll);
+            }
+            map.put(d.args.positional.get(i + 1).name, y);
+        }
+        StringBuilder savedPre = pre;
+        int savedInd = preInd;
+        Scope saved = sc;
+        StringBuilder body = new StringBuilder();
+        pre = body;
+        preInd = savedInd + 1;
+        sc = d.scope;
+        inlineArgs = map;
+        inlineScope = d.scope;
+        Expr savedTop = hoistTop;
+        // The body is its own statement: an `and` of subscripts runs its
+        // later operands in blocks of their own, typed (see #boolOpInPre).
+        hoistTop = v;
+        inlineFn = f;
+        E body0;
+        try {
+            body0 = expr(v);
+        } finally {
+            inlineFn = null;
+            hoistTop = savedTop;
+            sc = saved;
+            inlineArgs = null;
+            inlineScope = null;
+            pre = savedPre;
+            preInd = savedInd;
+        }
+        if (body0.t.k != Ty.K.BOOL) {
+            return null;
+        }
+        String res = fresh();
+        indent(pre, preInd);
+        pre.append(jt(call.t)).append(' ').append(res).append(";\n");
+        indent(pre, preInd);
+        pre.append("if (").append(guard).append(") {\n");
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(call.c).append(";\n");
+        indent(pre, preInd);
+        pre.append("} else {\n").append(body);
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(conv(body0, call.t)).append(";\n");
+        indent(pre, preInd);
+        pre.append("}\n");
+        return new E(res, call.t);
+    }
+
+    /// `recv.m()` of a method with a [SelfScalarFast] twin (Bounce's
+    /// `ball.bounce()`) as the twin's body in place, behind the patched
+    /// test the bridge makes; when the twin bails, the full body runs
+    /// through its forwarder, as the typed method's own entry does. ParparVM
+    /// inlines no call, and the twin's two frames (entry and twin) cost
+    /// about as much as its few field updates. Null when the call is not
+    /// its statement's first evaluation or the method has no twin.
+    private E inlineTwin(Infer.Fn f, String recv, E call, Call c) {
+        String[] tw = scalarTwins.containsKey(f) ? scalarTwins.get(f) : knownTwins.get(f);
+        twinsSeen.put(f, tw);
+        boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1 && ((Assign) curStmt).targets.get(0) instanceof Name;
+        boolean bool = call.t.k == Ty.K.BOOL && !call.t.opt;
+        if (tw == null || pre == null || condDepth != 0 || inlineArgs != null || !first
+                || !bool && call.t.k != Ty.K.NONE || tw[0].length() > 4000) {
+            return null;
+        }
+        String rv = fresh();
+        String q = fresh();
+        String res = fresh();
+        indent(pre, preInd);
+        pre.append(jt(f.params[0])).append(' ').append(rv).append(" = ").append(recv).append(";\n");
+        indent(pre, preInd);
+        pre.append(jt(call.t)).append(' ').append(res).append(";\n");
+        indent(pre, preInd);
+        String patched = call.c.replace("(" + recv, "(" + rv);
+        pre.append("if (").append(Layouts.patchedTest(f.cls, f.def.name, rv)).append(") {\n");
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(patched).append(";\n");
+        indent(pre, preInd);
+        pre.append("} else {\n");
+        indent(pre, preInd + 1);
+        pre.append("int ").append(q).append(" = -1;\n");
+        pre.append(SelfScalarFast.inlineAt(tw[0], tw[1], rv, q, q + "_b", "_" + q));
+        indent(pre, preInd + 1);
+        if (bool) {
+            pre.append(res).append(" = ").append(q).append(" >= 0 ? ").append(q).append(" != 0 : ")
+                    .append(tw[2]).append(".s(").append(rv).append(");\n");
+        } else {
+            pre.append(res).append(" = Py.NONE;\n");
+            indent(pre, preInd + 1);
+            pre.append("if (").append(q).append(" < 0) {\n");
+            indent(pre, preInd + 2);
+            pre.append(tw[2]).append(".s(").append(rv).append(");\n");
+            indent(pre, preInd + 1);
+            pre.append("}\n");
+        }
+        indent(pre, preInd);
+        pre.append("}\n");
+        return new E(res, call.t);
+    }
+
+    /// `recv.m(args)` as a statement of its own, for a method of a few
+    /// stores into `self`'s fields and their items (Queens'
+    /// `set_row_column(r, c, v)`): the callee's statements lowered before
+    /// it, typed in the callee, behind the test [#inlineReturnStmt] makes.
+    /// Each store is lowered as the callee lowers it, so what it raises and
+    /// what it leaves visible are the same; only the frame differs. Null
+    /// when the body is anything else, or a store cannot be lowered here.
+    private E inlineBlock(Infer.Fn f, E recv, List<E> args, E call, Call c) {
+        FunctionDef d = f.def;
+        // The call is the whole statement and its arguments are plain, so
+        // nothing of the statement runs before or after the body.
+        if (pre == null || condDepth != 0 || inlineArgs != null || f == cur //NOPMD CompareObjectsWithEquals - identity is meant
+                || !(curStmt instanceof ExprStmt) || ((ExprStmt) curStmt).value != c //NOPMD CompareObjectsWithEquals - identity is meant
+                || !plain(recv.c) || recv.t.k != Ty.K.INST || !d.decorators.isEmpty() || d.isAsync
+                || d.args.positional.size() != args.size() + 1 || !d.args.defaults.isEmpty()
+                || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()) {
+            // The answer is dropped: the body below answers None anyway.
+            return null;
+        }
+        String self = d.args.positional.get(0).name;
+        if (!d.scope.cells.isEmpty()) {
+            return null;
+        }
+        Set<String> names = new HashSet<String>();
+        names.add(self);
+        StringBuilder guard = new StringBuilder(Layouts.patchedTest(f.cls, f.def.name, recv.c));
+        Map<String, E> map = new HashMap<String, E>();
+        map.put(self, recv);
+        for (int i = 0; i < args.size(); i++) {
+            E x = args.get(i);
+            E y = x;
+            if (x.pk != null) {
+                return null;
+            }
+            if (x.ll != null && x.bg != null && plain(x.ll) && plain(x.bg)) {
+                guard.append(" || ").append(x.bg).append(" != null");
+                y = new E("Long.valueOf(" + x.ll + ")", Ty.INT, x.ll);
+            } else if (!plain(x.c) && !literal(x.c)
+                    && !(x.lc != null && plain(x.lc) && ("Long.valueOf(" + x.lc + ")").equals(x.c))) {
+                return null;
+            }
+            String p = d.args.positional.get(i + 1).name;
+            names.add(p);
+            map.put(p, y);
+        }
+        List<Stmt> body = d.body;
+        int from = !body.isEmpty() && body.get(0) instanceof ExprStmt && ((ExprStmt) body.get(0)).value instanceof Constant ? 1 : 0;
+        int to = body.size();
+        if (to > from && body.get(to - 1) instanceof Return) {
+            Expr v = ((Return) body.get(to - 1)).value;
+            if (v != null && !(v instanceof Constant && ((Constant) v).kind == Constant.Kind.NONE)) {
+                return null;
+            }
+            to--;
+        }
+        if (to - from < 2 || to - from > 4) {
+            // One store is #inlineStores' or not worth a block.
+            return null;
+        }
+        for (int i = from; i < to; i++) {
+            if (!(body.get(i) instanceof Assign)) {
+                return null;
+            }
+            Assign as = (Assign) body.get(i);
+            if (as.targets.size() != 1 || !selfExpr(as.value, names)) {
+                return null;
+            }
+            Expr t = as.targets.get(0);
+            Expr fld = t instanceof Subscript ? ((Subscript) t).value : t;
+            if (!(fld instanceof Attribute) || !(((Attribute) fld).value instanceof Name)
+                    || !self.equals(((Name) ((Attribute) fld).value).id)
+                    || t instanceof Subscript && !selfExpr(((Subscript) t).index, names)) {
+                return null;
+            }
+        }
+        StringBuilder savedPre = pre;
+        int savedInd = preInd;
+        Scope saved = sc;
+        Stmt savedStmt = curStmt;
+        boolean savedPure = stmtPure;
+        Expr savedTop = hoistTop;
+        StringBuilder out = new StringBuilder();
+        sc = d.scope;
+        inlineArgs = map;
+        inlineScope = d.scope;
+        inlineFn = f;
+        try {
+            for (int i = from; i < to; i++) {
+                Stmt st = body.get(i);
+                StringBuilder sb = new StringBuilder();
+                pre = new StringBuilder();
+                preInd = savedInd + 1;
+                curStmt = st;
+                stmtPure = callsArePure(st);
+                hoistTop = null;
+                stmt0(st, sb, savedInd + 1);
+                out.append(pre).append(sb);
+            }
+        } catch (Unsupported u) {
+            return null;
+        } finally {
+            inlineFn = null;
+            inlineArgs = null;
+            inlineScope = null;
+            sc = saved;
+            pre = savedPre;
+            preInd = savedInd;
+            curStmt = savedStmt;
+            stmtPure = savedPure;
+            hoistTop = savedTop;
+        }
+        indent(pre, preInd);
+        pre.append("if (").append(guard).append(") {\n");
+        indent(pre, preInd + 1);
+        pre.append("Typed.drop(").append(call.c).append(");\n");
+        indent(pre, preInd);
+        pre.append("} else {\n").append(out);
+        indent(pre, preInd);
+        pre.append("}\n");
+        return new E("Py.NONE", Ty.NONE);
+    }
+
+    /// `recv.m(args)` for a method that only stores constants and its own
+    /// parameters into fields of `self` (Richards' `TaskState.running()`,
+    /// `set_task_holding(v)`), optionally answering `self`: the stores
+    /// written before the statement, behind the patched test the bridge
+    /// makes. A call per state change was most of what was left in
+    /// Richards' scheduler loop, every field already typed.
+    private E inlineStores(Infer.Fn f, E recv, List<E> args, E call, Call c) {
+        FunctionDef d = f.def;
+        // The call is the statement's first evaluation: the whole of it, or
+        // all a `return` or a store into a local evaluates.
+        boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1 && ((Assign) curStmt).targets.get(0) instanceof Name;
+        if (pre == null || !first || condDepth != 0 || !d.decorators.isEmpty() || d.isAsync
+                || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()
+                || d.args.positional.size() != args.size() + 1 || inlineArgs != null
+                || recv.t.k != Ty.K.INST || !plainArgs(joinC(args))) {
+            return null;
+        }
+        String self = d.args.positional.get(0).name;
+        if (d.scope.cells.contains(self)) {
+            return null;
+        }
+        Map<String, E> params = new HashMap<String, E>();
+        for (int i = 0; i < args.size(); i++) {
+            params.put(d.args.positional.get(i + 1).name, args.get(i));
+        }
+        List<Stmt> body = d.body;
+        int from = !body.isEmpty() && body.get(0) instanceof ExprStmt && ((ExprStmt) body.get(0)).value instanceof Constant ? 1 : 0;
+        int to = body.size();
+        boolean retSelf = false;
+        if (to > from && body.get(to - 1) instanceof Return) {
+            Expr v = ((Return) body.get(to - 1)).value;
+            if (v instanceof Name && self.equals(((Name) v).id)) {
+                retSelf = true;
+            } else if (v != null && !(v instanceof Constant && ((Constant) v).kind == Constant.Kind.NONE)) {
+                return null;
+            }
+            to--;
+        }
+        if (to <= from || to - from > 4) {
+            return null;
+        }
+        List<String[]> stores = new ArrayList<String[]>();
+        for (int i = from; i < to; i++) {
+            if (!(body.get(i) instanceof Assign)) {
+                return null;
+            }
+            Assign as = (Assign) body.get(i);
+            Expr v = as.value;
+            for (Expr t : as.targets) {
+                if (!(t instanceof Attribute) || !(((Attribute) t).value instanceof Name)
+                        || !self.equals(((Name) ((Attribute) t).value).id)) {
+                    return null;
+                }
+                String attr = ((Attribute) t).attr;
+                if (!fieldStore(recv, attr)) {
+                    return null;
+                }
+                Ty ft = typedField(owner(recv, attr), attr);
+                if (ft == null) {
+                    return null;
+                }
+                String val;
+                if (v instanceof Constant && ((Constant) v).kind == Constant.Kind.TRUE && ft.k == Ty.K.BOOL && !ft.opt) {
+                    val = "true";
+                } else if (v instanceof Constant && ((Constant) v).kind == Constant.Kind.FALSE && ft.k == Ty.K.BOOL && !ft.opt) {
+                    val = "false";
+                } else if (v instanceof Constant && ((Constant) v).kind == Constant.Kind.NONE && ft.opt
+                        && !"boolean".equals(jt(ft)) && ft.k != Ty.K.INT && ft.k != Ty.K.FLOAT) {
+                    val = "null";
+                } else if (v instanceof Name && params.containsKey(((Name) v).id)) {
+                    E pv = params.get(((Name) v).id);
+                    if (ft.k == Ty.K.INT || ft.k == Ty.K.FLOAT || !jt(ft).equals(jt(pv.t)) || pv.t.opt && !ft.opt) {
+                        return null;
+                    }
+                    val = pv.c;
+                } else {
+                    return null;
+                }
+                stores.add(new String[] {attr, val});
+            }
+        }
+        if (retSelf ? call.t.k != Ty.K.INST : !call.t.equals(Ty.NONE) && call.t.k != Ty.K.NONE) {
+            return null;
+        }
+        E rv = recv;
+        if (!plain(rv.c)) {
+            rv = spillTo(rv, pre, preInd);
+        }
+        String patched = call.c.replace("(" + recv.c, "(" + rv.c);
+        String res = retSelf ? fresh() : null;
+        if (res != null) {
+            indent(pre, preInd);
+            pre.append(jt(call.t)).append(' ').append(res).append(";\n");
+        }
+        indent(pre, preInd);
+        pre.append("if (").append(Layouts.patchedTest(f.cls, f.def.name, rv.c)).append(") {\n");
+        indent(pre, preInd + 1);
+        pre.append(res != null ? res + " = " + patched : "Typed.drop(" + patched + ")").append(";\n");
+        indent(pre, preInd);
+        pre.append("} else {\n");
+        for (String[] st : stores) {
+            indent(pre, preInd + 1);
+            pre.append(rv.c).append(".t_").append(Emitter.mangle(st[0])).append(" = ").append(st[1]).append(";\n");
+        }
+        if (res != null) {
+            indent(pre, preInd + 1);
+            pre.append(res).append(" = ").append(rv.c).append(";\n");
+        }
+        indent(pre, preInd);
+        pre.append("}\n");
+        return res != null ? new E(res, call.t) : new E("Py.NONE", Ty.NONE);
+    }
+
+    /// Whether an argument list is only locals and literals, so that
+    /// writing it in two branches evaluates nothing twice.
+    private static String joinC(List<E> args) {
+        StringBuilder b = new StringBuilder();
+        for (E e : args) {
+            b.append(b.length() == 0 ? "" : ", ").append(e.c);
+        }
+        return b.toString();
+    }
+
+    /// Whether call `c` is the whole value of the statement being lowered:
+    /// an expression statement, a test, a return or a single assignment's
+    /// right-hand side, so nothing of the statement runs before it.
+    private boolean wholeValue(Call c) {
+        return curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1;
+    }
+
+    private static boolean plainArgs(String al) {
+        return al.isEmpty() || al.matches("[\\w$.\"', -]*") && !al.contains("(");
+    }
+
+    /// Whether `e` reads only attributes of `self`, constants and the
+    /// logic and comparison operators over them.
+    private static boolean selfExpr(Expr e, Set<String> names) {
+        if (e instanceof Constant) {
+            return true;
+        }
+        if (e instanceof Name) {
+            // A parameter (not self alone: it reads as the receiver).
+            return names.contains(((Name) e).id) && names.size() > 1;
+        }
+        if (e instanceof Attribute) {
+            Expr o = ((Attribute) e).value;
+            return o instanceof Name && names.contains(((Name) o).id);
+        }
+        if (e instanceof Subscript) {
+            // `self.cols[r]`: a field's item by a parameter or constant.
+            Subscript x = (Subscript) e;
+            return x.value instanceof Attribute && selfExpr(x.value, names) && selfExpr(x.index, names);
+        }
+        if (e instanceof BinOp) {
+            String op = ((BinOp) e).op;
+            return ("+".equals(op) || "-".equals(op)) && selfExpr(((BinOp) e).left, names)
+                    && selfExpr(((BinOp) e).right, names);
+        }
+        if (e instanceof UnaryOp) {
+            return "not".equals(((UnaryOp) e).op) && selfExpr(((UnaryOp) e).operand, names);
+        }
+        if (e instanceof BoolOp) {
+            for (Expr x : ((BoolOp) e).values) {
+                if (!selfExpr(x, names)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (e instanceof Compare) {
+            // Any comparison: one the runtime would answer makes the body
+            // something other than a bool, and the call stays.
+            Compare c = (Compare) e;
+            if (!selfExpr(c.left, names)) {
+                return false;
+            }
+            for (Expr x : c.comparators) {
+                if (!selfExpr(x, names)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
     /// Parameters read as they arrived until the body's first statement
     /// rebinds them (`function`).
     private final Map<String, E> paramAlias = new HashMap<String, E>();
@@ -6216,7 +7836,35 @@ final class TypedEmit {
             return inlineArgs.get(n);
         }
         if (trueCell(n)) {
+            Ty ot = onceTyped.get(n);
+            if (ot != null) {
+                return new E(cellRef(n), ot);
+            }
+            Ty ht = ownerTyped.get(n);
+            if (ht != null && sc == cur.def.scope && da.safe.contains(nm)) { //NOPMD CompareObjectsWithEquals - identity is meant
+                return new E("h_" + Emitter.mangle(n), ht);
+            }
             return new E("Typed.local(" + cellRef(n) + ", " + Emitter.javaString(n) + ")", Ty.OBJECT);
+        }
+        String oc = outerCell(n);
+        Ty snap = oc == null ? null : snapFree(cur).get(n);
+        if (snap != null) {
+            return new E("s_" + Emitter.mangle(n), snap);
+        }
+        Ty oct = oc == null ? null : ownerCellType(sc.owner(n), n);
+        if (oct != null) {
+            // Only its function binds it, always to a value of this type:
+            // bound, the cell holds one (see #ownerCellType).
+            // The unbound cell's NameError is the only call, so the read may
+            // be made again where a receiver is read in each arm.
+            return new E("((" + jt(oct) + ") " + (Emitter.boundCell(sc.owner(n), n) ? oc
+                    : "(" + oc + "[0] != null ? " + oc + "[0] : lf(" + oc + "[0], " + Emitter.javaString(n) + "))") + ")", oct);
+        }
+        if (oc != null) {
+            // Read when the call runs, as a closure reads its cell: NameError
+            // while the enclosing function has not bound it (Emitter's lf).
+            return new E(Emitter.boundCell(sc.owner(n), n) ? oc
+                    : "lf(" + oc + "[0], " + Emitter.javaString(n) + ")", Ty.OBJECT);
         }
         switch (binding(n)) {
             case LOCAL: {
@@ -6305,6 +7953,10 @@ final class TypedEmit {
                     // it escape, so nothing assumes its every caller.
                     return new E("g(" + em.slot(n) + ")", Ty.OBJECT);
                 }
+                Constant cv = in.constantValue(n);
+                if (cv != null) {
+                    return expr1(cv);
+                }
                 Ty t = in.globals.get(n);
                 if (t == null || t.k == Ty.K.BOT) {
                     // No type known (bound only through globals(), a star
@@ -6371,6 +8023,10 @@ final class TypedEmit {
             "                if (n != null) {",
             "                    return Long.valueOf(n[(int) k]);",
             "                }",
+            "                byte[] bl = l.bools;",
+            "                if (bl != null) {",
+            "                    return bl[(int) k] != 0 ? Py.TRUE : Py.FALSE;",
+            "                }",
             "                if (l.floats == null) {",
             "                    return l.items[(int) k];",
             "                }",
@@ -6392,8 +8048,15 @@ final class TypedEmit {
             "        if (l != null && i instanceof Long && l.ints == null && l.floats == null) {",
             "            long k = ((Long) i).longValue();",
             "            if (k >= 0 && k < l.size) {",
-            "                l.items[(int) k] = v;",
-            "                return;",
+            "                byte[] bl = l.bools;",
+            "                if (bl == null) {",
+            "                    l.items[(int) k] = v;",
+            "                    return;",
+            "                }",
+            "                if (v == Py.TRUE || v == Py.FALSE) {",
+            "                    bl[(int) k] = (byte) (v == Py.TRUE ? 1 : 0);",
+            "                    return;",
+            "                }",
             "            }",
             "        }",
             "        Typed.set(l, i, v);",
@@ -6604,6 +8267,11 @@ final class TypedEmit {
 
     /// `v` in plain Java locals, so it may be read twice: declared in `pre`.
     private E spill(E v) {
+        if (v.t.k == Ty.K.STR && !v.t.opt && strLiteral(v.c)) {
+            // A literal may be read twice as it is; a copy hid it from the
+            // comparisons that compare against a literal in place.
+            return v;
+        }
         if (v.gr != null && v.gr.indexOf('.') < 0 || v.ll != null || plain(v.c) && v.lc == null || v.lc != null && (plain(v.lc) || literal(v.lc))) {
             return v;
         }
@@ -6616,8 +8284,70 @@ final class TypedEmit {
         return spillTo(v, pre, preInd);
     }
 
+    /// Whether `c` is one Java str literal: quoted, with no unescaped quote
+    /// inside.
+    private static boolean strLiteral(String c) {
+        if (c.length() < 2 || c.charAt(0) != '"' || c.charAt(c.length() - 1) != '"') {
+            return false;
+        }
+        for (int i = 1; i < c.length() - 1; i++) {
+            char x = c.charAt(i);
+            if (x == '\\') {
+                i++;
+            } else if (x == '"') {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// `v` copied into fresh Java locals declared in `into`.
     private E spillTo(E v, StringBuilder into, int ind) {
+        if (v.gview != null && v.go == null && v.gview.t.k == Ty.K.INT && v.gview.pk == null
+                && (v.gview.lc != null || v.gview.ll != null)) {
+            // Two versions' int: a pair, whose object half holds the generic
+            // version's value (any object, a Long too) or the typed field's
+            // replacement. Copied to one object, `t += c.out` over a guessed
+            // `c` left the long arithmetic for the boxed helper.
+            E w = v.gview;
+            String r = fresh();
+            String o = fresh();
+            indent(into, ind);
+            into.append("long ").append(r).append(" = 0L;\n");
+            indent(into, ind);
+            into.append("Object ").append(o).append(";\n");
+            indent(into, ind);
+            into.append("if (").append(v.gg).append(") {\n");
+            indent(into, ind + 1);
+            if (w.lc != null) {
+                into.append(r).append(" = ").append(w.lc).append(";\n");
+                indent(into, ind + 1);
+                into.append(o).append(" = null;\n");
+            } else {
+                into.append(o).append(" = ").append(w.bg).append(";\n");
+                indent(into, ind + 1);
+                into.append("if (").append(o).append(" == null) {\n");
+                indent(into, ind + 2);
+                into.append(r).append(" = ").append(w.ll).append(";\n");
+                indent(into, ind + 1);
+                into.append("}\n");
+            }
+            indent(into, ind);
+            into.append("} else {\n");
+            indent(into, ind + 1);
+            into.append(o).append(" = ").append(v.ga).append(";\n");
+            indent(into, ind + 1);
+            into.append("if (").append(o).append(" instanceof Long) {\n");
+            indent(into, ind + 2);
+            into.append(r).append(" = ((Long) ").append(o).append(").longValue();\n");
+            indent(into, ind + 2);
+            into.append(o).append(" = null;\n");
+            indent(into, ind + 1);
+            into.append("}\n");
+            indent(into, ind);
+            into.append("}\n");
+            return dual(r, o);
+        }
         if (v.gview != null && v.go == null && v.gview.t.k != Ty.K.INT && !"Object".equals(jt(v.gview.t))) {
             // Two versions' value: a pair again, the test made once.
             Ty t = v.gview.t;
@@ -6640,10 +8370,12 @@ final class TypedEmit {
             return pairE(r, o, t);
         }
         if (v.gr != null) {
-            if (v.gr.indexOf('.') < 0) {
-                return v;
-            }
-            // A field's pair: a copy, which nothing evaluated later changes.
+            // A pair -- a field's or a local's -- copied, which nothing
+            // evaluated later changes. A local's too: the caller spills
+            // because what follows may store into it, and `lo, hi = hi, lo`
+            // over two guessed locals stored hi into lo, then read lo's
+            // object slot back for hi (AWFY CD's _is_in_voxel lost every
+            // voxel a falling aircraft crossed).
             String r = fresh();
             String o = fresh();
             indent(into, ind);
@@ -6979,7 +8711,7 @@ final class TypedEmit {
     /// fast path inline, so the common case costs no call into the runtime.
     private final Set<String> intHelpers = new TreeSet<String>();
 
-    private static final Set<String> INT_HELPED = new HashSet<String>(Arrays.asList("add", "sub", "mul", "and", "or",
+    private static final Set<String> INT_HELPED = new HashSet<String>(Arrays.asList("add", "sub", "mul", "mod", "and", "or",
             "xor", "rshift", "lt", "le", "gt", "ge", "eq"));
 
     /// `f` (a `Py` operation, or a comparison) of two boxed ints.
@@ -7026,6 +8758,13 @@ final class TypedEmit {
                 o.append("            if (((x + 0x80000000L) | (y + 0x80000000L)) >>> 32 == 0) {\n")
                         .append("                return Long.valueOf(x * y);\n            }\n");
                 break;
+            case "mod":
+                // Python's remainder takes the divisor's sign; a zero divisor
+                // goes to the runtime, which raises ZeroDivisionError.
+                o.append("            if (y != 0L) {\n                long m = x % y;\n")
+                        .append("                return Long.valueOf(m != 0L && (m ^ y) < 0L ? m + y : m);\n")
+                        .append("            }\n");
+                break;
             case "and":
                 o.append("            return Long.valueOf(x & y);\n");
                 break;
@@ -7066,7 +8805,7 @@ final class TypedEmit {
         }
         ops.add(0, x);
         for (Expr o : ops) {
-            Ty t = in.type(o, cur, sc);
+            Ty t = in.type(o, tyFn(), sc);
             if (t.k != Ty.K.STR || t.opt) {
                 return null;
             }
@@ -7074,7 +8813,10 @@ final class TypedEmit {
         StringBuilder sb = new StringBuilder();
         int cap = 0;
         for (Expr o : ops) {
-            if (o instanceof Call && ((Call) o).func instanceof Name && "str".equals(((Name) ((Call) o).func).id)
+            // A leaf hoistInt already evaluated is read as it stands:
+            // lowering str(x) from x again ran x a second time.
+            if (!leafSubst.containsKey(o) && o instanceof Call && ((Call) o).func instanceof Name
+                    && "str".equals(((Name) ((Call) o).func).id)
                     && ((Call) o).args.size() == 1 && ((Call) o).keywords.isEmpty()
                     && !(((Call) o).args.get(0) instanceof Starred)
                     && sc.resolve("str") == Scope.Binding.BUILTIN) {
@@ -7235,6 +8977,7 @@ final class TypedEmit {
                     }
                     String t = exprTemp(jt(right.t));
                     use = new E("(" + t + " = " + right.c + ")", right.t);
+                    use.spill = t;
                     next = new E(t, right.t);
                 }
                 E e = compareOp(c.ops.get(i), left, use, rn);
@@ -7355,8 +9098,54 @@ final class TypedEmit {
                 String s = "Typed.charIs(" + l.charAt[0] + ", " + l.charAt[1] + ", " + l.charAt[2] + ", " + ch + ")";
                 return new E("==".equals(op) ? s : "!" + s, Ty.BOOL);
             }
-            String s = l.c + ".equals(" + r.c + ")";
+            String one = oneCharEq(l, r);
+            String s = one != null ? one : l.c + ".equals(" + r.c + ")";
             return new E("==".equals(op) ? s : "!" + s, Ty.BOOL);
+        }
+        if (l.t.k == Ty.K.STR && r.t.k == Ty.K.STR && ("==".equals(op) || "!=".equals(op))
+                && (!l.t.opt || !r.t.opt && (literal(r.c) || plain(l.c) || pureRead(l.c)))) {
+            // One side may be None, which equals no str: the other side's
+            // equals answers it. The sides swap only when that reorders
+            // nothing (a constant, or a side read without effect).
+            String one = oneCharEq(l, r);
+            String s = one != null ? one : !l.t.opt ? l.c + ".equals(" + r.c + ")" : r.c + ".equals(" + l.c + ")";
+            return new E("==".equals(op) ? s : "!" + s, Ty.BOOL);
+        }
+        if (l.t.k == Ty.K.STR && r.t.k == Ty.K.STR && ORDERS_AND_EQ.contains(op) && !"==".equals(op) && !"!=".equals(op)
+                && (lowLiteral(l.c) && (!r.t.opt || plain(r.c) || pureRead(r.c) || r.spill != null)
+                        || lowLiteral(r.c) && (!l.t.opt || plain(l.c) || pureRead(l.c) || l.spill != null))) {
+            // Against a literal of chars below the surrogates, UTF-16 order
+            // is code point order. A None side raises as Python does,
+            // through the generic comparison. A side spilled into a
+            // temporary (the middle of a chain) is tested as it is stored
+            // and read from the temporary after.
+            // lo: the side compared against the literal is the left one.
+            boolean lo = !lowLiteral(l.c);
+            String side = lo ? l.c : r.c;
+            String held = lo ? l.spill : r.spill;
+            String v = held != null ? held : side;
+            String lc = lo ? v : l.c;
+            String rc = lo ? r.c : v;
+            String cmp = "(" + lc + ".compareTo(" + rc + ") " + op + " 0)";
+            String one = lowLiteral(l.c) ? oneChar(l.c) : oneChar(r.c);
+            if (one != null && (held != null || plain(side) || pureRead(side))) {
+                // Against one char: the order from the first char and the
+                // length, through the VM's inline length and charAt rather
+                // than a compareTo call. k is the other side against it.
+                String x = lowLiteral(l.c) ? rc : lc;
+                String k = "(" + x + ".length() == 0 ? -1 : " + x + ".charAt(0) != " + one + " ? " + x + ".charAt(0) - " + one
+                        + " : " + x + ".length() - 1)";
+                cmp = lowLiteral(l.c) ? "(0 " + op + " " + k + ")" : "(" + k + " " + op + " 0)";
+            }
+            if (lo ? l.t.opt : r.t.opt) {
+                cmp = "(" + side + " != null ? " + cmp + " : Py." + pyCmp(op) + "Bool(" + (lo ? box(new E(v, l.t)) : box(l))
+                        + ", " + (lo ? box(r) : box(new E(v, r.t))) + "))";
+            } else if (held != null) {
+                // A str that is never None: the store into the temporary is
+                // the test, and every read after is of the temporary.
+                cmp = "(" + side + " != null && " + cmp + ")";
+            }
+            return new E(cmp, Ty.BOOL);
         }
         if (l.t.k == Ty.K.INST && r.t.k == Ty.K.INST && ("==".equals(op) || "!=".equals(op))
                 && !customCompare(l.t.cls) && !customCompare(r.t.cls)) {
@@ -7410,6 +9199,46 @@ final class TypedEmit {
 
     /// The Java char literal for a str literal `c` of one plain ASCII
     /// printable char (no quote or backslash to escape), or null.
+    /// `x == "c"` for a one-char literal on either side and a str `x` read
+    /// without effect: its length and its one char compared in place.
+    /// `String.equals` against the literal tests identity, class, length and
+    /// both stores before it reaches the char, and a str made by indexing is
+    /// never the literal's own object, so a lexer's chain of such tests
+    /// (`c == " " or c == "\t" or ...`) paid all of that for each one. A
+    /// None `x` (an optional side) equals no str.
+    private static String oneCharEq(E l, E r) {
+        String ch = oneCharAny(r.c);
+        E x = l;
+        if (ch == null) {
+            ch = oneCharAny(l.c);
+            x = r;
+        }
+        if (ch == null || !(plain(x.c) || pureRead(x.c))) {
+            return null;
+        }
+        return "(" + (x.t.opt ? x.c + " != null && " : "") + x.c + ".length() == 1 && " + x.c + ".charAt(0) == "
+                + ch + ")";
+    }
+
+    /// A Java str literal of one char that is not half of a surrogate pair,
+    /// as a Java char literal: oneChar's set plus the common escapes.
+    private static String oneCharAny(String c) {
+        String k = oneChar(c);
+        if (k != null) {
+            return k;
+        }
+        if (c.length() == 4 && c.charAt(0) == '"' && c.charAt(1) == '\\' && c.charAt(3) == '"') {
+            char e = c.charAt(2);
+            if (e == 'n' || e == 't' || e == 'r' || e == '\\' || e == '"') {
+                return "'\\" + e + "'";
+            }
+        }
+        if ("\"'\"".equals(c)) {
+            return "'\\''";
+        }
+        return null;
+    }
+
     private static String oneChar(String c) {
         if (c.length() == 3 && c.charAt(0) == '"' && c.charAt(2) == '"') {
             char x = c.charAt(1);
@@ -7418,6 +9247,21 @@ final class TypedEmit {
             }
         }
         return null;
+    }
+
+    /// Whether `c` is a str literal every char of which is plain printable
+    /// ASCII (oneChar's set, any length).
+    private static boolean lowLiteral(String c) {
+        if (c.length() < 2 || c.charAt(0) != '"' || c.charAt(c.length() - 1) != '"') {
+            return false;
+        }
+        for (int i = 1; i < c.length() - 1; i++) {
+            char x = c.charAt(i);
+            if (x < 32 || x >= 127 || x == '"' || x == '\\') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static final Set<String> ORDERS_AND_EQ = new HashSet<String>(Arrays.asList("<", "<=", ">", ">=", "==", "!="));
@@ -7602,6 +9446,211 @@ final class TypedEmit {
         return null;
     }
 
+    /// Whether list `l` and index `ix` (see [#index]) may be read more than
+    /// once, nothing running between the reads: Java locals and literals,
+    /// and a list in a chain of fields (`self._storage`).
+    private static boolean rereadable(E l, String[] ix) {
+        return (plain(l.c) || pureRead(l.c)) && (plain(ix[0]) || literal(ix[0]) || pureRead(ix[0]));
+    }
+
+    /// `l[ix]` of an object list, its common case inline: a call of
+    /// `Typed.at` per element was a tenth of a loop over a Vector's storage.
+    private static String inlineAt(E l, String[] ix, String slow) {
+        // A field may still be unset where its type says it never is None
+        // (read in __init__ before its store): that goes the slow way too.
+        String nn = plain(l.c) || l.t.opt ? "" : l.c + " != null && ";
+        return "(" + ix[1] + nn + inRange(l, ix[0]) + " ? (" + l.c + ".ints != null ? (Object) Long.valueOf(" + l.c
+                + ".ints[(int) " + ix[0] + "]) : " + l.c + ".floats == null && " + l.c + ".bools == null ? " + l.c
+                + ".items[(int) " + ix[0] + "] : "
+                + slow + ") : " + slow + ")";
+    }
+
+    /// Hoists list `l`'s array `field` (of Java type `arr`) and index `lc`
+    /// into locals, the line already indented, and answers {the guard to end
+    /// the access's condition with, the element}. ParparVM's translator drops
+    /// the bounds check and the call to the checked element setter only for
+    /// an access it proves in range, and the proof it makes for a single
+    /// access is the shape javac gives `k >= 0 && k < a.length` on two
+    /// locals: the condition must END with that guard. `size <= length`, so
+    /// it never fails where the size test passed. The array is read before
+    /// the tests that make it the live one (`ints == null`); its length is
+    /// read only after them.
+    /// Lists whose object array a loop reads once, before it starts: Java
+    /// name of the list to {array local, usable length local}. Stores
+    /// `l[i] = v` inside then test `0 <= i < length` alone instead of
+    /// reloading `items`, `size`, `ints` and `floats` per iteration, which
+    /// an object store into the array keeps the C compiler from hoisting
+    /// (AWFY's Sieve). The length is 0 when the list is held as ints or
+    /// floats, so every store takes the slow path, which may convert it.
+    private final Map<String, String[]> hoisted = new HashMap<String, String[]>();
+
+    /// Hoists, for the loop `test`/`body` about to be emitted at `ind`, the
+    /// arrays of the local object lists it stores into by index, and
+    /// answers the keys it added to [#hoisted]. Only a loop that cannot run
+    /// Python code qualifies: no call, attribute, container display that
+    /// hashes, import or nested function; every name a local int, float,
+    /// bool, str or such a list; a list only ever a store target, indexed by
+    /// an int and never assigned or extended. Nothing can then append to,
+    /// shrink or convert the list while the loop runs: the GIL changes
+    /// threads only where a program waits ([com.codename1.python.runtime.Gil]),
+    /// which takes a call. Reads are left out on purpose: an element's type
+    /// may be a guess (`Infer#elem`), and testing or comparing one that is
+    /// not would call its `__bool__` or `__eq__`.
+    private List<String> hoistLists(Expr test, List<Stmt> body, StringBuilder b, int ind) {
+        Set<String> lists = new LinkedHashSet<String>();
+        boolean[] ok = {true};
+        if (test != null) {
+            hoistScan(test, false, lists, ok);
+        }
+        hoistScan(body, false, lists, ok);
+        List<String> r = new ArrayList<String>();
+        if (!ok[0]) {
+            return r;
+        }
+        for (String n : lists) {
+            String c = var(n);
+            if (!plain(c) || hoisted.containsKey(c)) {
+                continue;
+            }
+            String a = fresh();
+            String k = fresh();
+            indent(b, ind);
+            b.append("final Object[] ").append(a).append(" = ").append(c).append(".items;\n");
+            indent(b, ind);
+            b.append("final int ").append(k).append(" = ").append(c).append(".ints == null && ").append(c)
+                    .append(".floats == null && ").append(c).append(".bools == null ? ").append(c).append(".size : 0;\n");
+            String ba = fresh();
+            String bk = fresh();
+            indent(b, ind);
+            b.append("final byte[] ").append(ba).append(" = ").append(c).append(".bools;\n");
+            indent(b, ind);
+            b.append("int ").append(bk).append(" = ").append(ba).append(" != null ? ").append(c)
+                    .append(".size : 0;\n");
+            hoisted.put(c, new String[] {a, k, ba, bk});
+            r.add(c);
+        }
+        return r;
+    }
+
+    /// After a slow store into a list whose arrays [#hoistLists] read: the
+    /// store may have turned it into objects, and the hoisted bytes are then
+    /// no longer its items, so later stores leave the byte fast path.
+    private void dropHoistedBools(E l, StringBuilder b, int ind) {
+        String[] h = hoisted.get(l.c);
+        if (h != null) {
+            indent(b, ind);
+            b.append(h[3]).append(" = 0;\n");
+        }
+    }
+
+    private void unhoist(List<String> keys) {
+        for (String k : keys) {
+            hoisted.remove(k);
+        }
+    }
+
+    /// Whether local `n` holds a value no operation of a loop can call
+    /// Python code through (see [#hoistLists]).
+    private boolean hoistScalar(String n) {
+        if (trueCells.contains(n) || compVar(n) != null) {
+            return false;
+        }
+        Ty t = localType(n);
+        return !t.opt && (t.k == Ty.K.INT || t.k == Ty.K.FLOAT || t.k == Ty.K.BOOL || t.k == Ty.K.STR);
+    }
+
+    private boolean hoistList(String n) {
+        if (trueCells.contains(n) || compVar(n) != null) {
+            return false;
+        }
+        Ty t = localType(n);
+        if (t.k != Ty.K.LIST || t.opt) {
+            return false;
+        }
+        Ty el = in.elem(t);
+        return el.k != Ty.K.INT && el.k != Ty.K.FLOAT;
+    }
+
+    private void hoistScan(Object o, boolean store, Set<String> lists, boolean[] ok) {
+        if (!ok[0] || o == null) {
+            return;
+        }
+        if (o instanceof List) {
+            for (Object x : (List<?>) o) {
+                hoistScan(x, false, lists, ok);
+            }
+            return;
+        }
+        if (o instanceof Name) {
+            String n = ((Name) o).id;
+            if (!hoistScalar(n)) {
+                ok[0] = false;
+            }
+            return;
+        }
+        if (o instanceof Constant || o instanceof String) {
+            // A String is an operator of a Compare.
+            return;
+        }
+        if (o instanceof Subscript) {
+            Subscript s = (Subscript) o;
+            if (store && s.value instanceof Name && hoistList(((Name) s.value).id)
+                    && !(s.index instanceof Slice)) {
+                lists.add(((Name) s.value).id);
+                hoistScan(s.index, false, lists, ok);
+                return;
+            }
+            if (!store && s.value instanceof Name && hoistScalar(((Name) s.value).id)
+                    && localType(((Name) s.value).id).k == Ty.K.STR && !(s.index instanceof Slice)) {
+                hoistScan(s.index, false, lists, ok);
+                return;
+            }
+            ok[0] = false;
+            return;
+        }
+        if (o instanceof Assign) {
+            Assign a = (Assign) o;
+            for (Expr t : a.targets) {
+                if (!(t instanceof Name || t instanceof Subscript)) {
+                    ok[0] = false;
+                    return;
+                }
+                hoistScan(t, true, lists, ok);
+            }
+            hoistScan(a.value, false, lists, ok);
+            return;
+        }
+        if (o instanceof AugAssign) {
+            AugAssign a = (AugAssign) o;
+            if (!(a.target instanceof Name)) {
+                ok[0] = false;
+                return;
+            }
+            hoistScan(a.target, true, lists, ok);
+            hoistScan(a.value, false, lists, ok);
+            return;
+        }
+        if (o instanceof BinOp || o instanceof UnaryOp || o instanceof BoolOp || o instanceof Compare
+                || o instanceof IfExp || o instanceof If || o instanceof While || o instanceof ExprStmt
+                || o instanceof Break || o instanceof Continue || o instanceof Pass) {
+            Infer.children(o, x -> hoistScan(x, false, lists, ok));
+            return;
+        }
+        ok[0] = false;
+    }
+
+    private String[] boundsGuard(E l, String field, String arr, String lc, StringBuilder b, int ind) {
+        String a = fresh();
+        String k = fresh();
+        String read = plain(l.c) && !l.t.opt ? l.c + "." + field
+                : "(" + l.c + " != null ? " + l.c + "." + field + " : null)";
+        b.append("final ").append(arr).append("[] ").append(a).append(" = ").append(read).append(";\n");
+        indent(b, ind);
+        b.append("final int ").append(k).append(" = (int) ").append(lc).append(";\n");
+        indent(b, ind);
+        return new String[] {" && " + k + " >= 0 && " + k + " < " + a + ".length", a + "[" + k + "]"};
+    }
+
     /// `0 <= lc < size` of list `l` (and `l` not None).
     private static String inRange(E l, String lc) {
         String r = lc + " >= 0 && " + lc + " < " + l.c + ".size";
@@ -7618,8 +9667,16 @@ final class TypedEmit {
     }
 
     private E result(Infer.Fn f, String call) {
+        return result(f, call, null);
+    }
+
+    /// As above for call `node`, which may also move before the statement
+    /// when it is a leaf of hoisted arithmetic that may run impure calls
+    /// (see `collectLeaves`).
+    private E result(Infer.Fn f, String call, Call node) {
         if (f.ret.k == Ty.K.INT) {
-            if (pre != null && stmtPure && condDepth == 0) {
+            if (pre != null && condDepth == 0
+                    && (stmtPure || node != null && node == pushLeaf && leafImpureOk)) { //NOPMD CompareObjectsWithEquals - identity is meant
                 // Into a pair before the statement (see the subscript read).
                 String r = fresh();
                 String rb = fresh();
@@ -7714,7 +9771,15 @@ final class TypedEmit {
             eagerGens.add(extended);
         }
         E r = call0(c);
-        if (pre != null && stmtPure && condDepth == 0 && (r.t.k == Ty.K.FLOAT || r.t.k == Ty.K.BOOL)) {
+        boolean guessed = false;
+        for (int i = 0; kids != null && i < kids.size(); i++) {
+            guessed |= kids.get(i).v.gview != null;
+        }
+        // Not where an operand is guessed: #split lowers this call twice,
+        // typed and generic, and refuses a call that put its own result
+        // before the statement. `self.cur.ok()` over a guarded field went
+        // through dispatch for that (AWFY Richards' scheduler loop).
+        if (pre != null && stmtPure && condDepth == 0 && !guessed && (r.t.k == Ty.K.FLOAT || r.t.k == Ty.K.BOOL)) {
             // A pure call's result into a local, in evaluation order (see
             // the subscript read).
             String t = fresh();
@@ -7880,6 +9945,46 @@ final class TypedEmit {
             Layouts.Cls o = Layouts.resolver(scalars.get(n).k, ((Attribute) c.func).attr);
             return scalarRead(n, getterField(in.emitFns().get(o.typable.get(((Attribute) c.func).attr))));
         }
+        if (in.isMathCall(c, sc)) {
+            String fn = in.mathFn(c, sc);
+            List<E> xs = new ArrayList<E>();
+            StringBuilder guard = new StringBuilder();
+            for (Expr a : c.args) {
+                E x = expr(a);
+                if (x.gview != null && x.gstable && !x.gview.t.opt
+                        && (x.gview.t.k == Ty.K.INT || x.gview.t.k == Ty.K.FLOAT)) {
+                    // A guessed number (a pair): typed while its test holds.
+                    guard.append(guard.length() == 0 ? "" : " && ").append(x.gg);
+                } else if (x.t.opt || x.t.k != Ty.K.INT && x.t.k != Ty.K.FLOAT) {
+                    throw new Unsupported("math of " + x.t);
+                }
+                xs.add(x);
+            }
+            if (guard.length() > 0) {
+                // Otherwise the call as generic code makes it. Every one of
+                // these functions answers a float or raises, so the result
+                // is a float either way: NBody's `sqrt(d_squared)` of a
+                // guessed float ran boxed, and so did all that followed it.
+                StringBuilder typed = new StringBuilder("PyMath.").append(fn).append('(');
+                StringBuilder generic = new StringBuilder("Typed.asFloat(Py.call(").append(box(expr(c.func)));
+                for (int i = 0; i < xs.size(); i++) {
+                    E x = xs.get(i);
+                    typed.append(i == 0 ? "" : ", ").append(toD(x.gview != null && x.gstable ? x.gview : x));
+                    generic.append(", ").append(x.gview != null && x.gstable ? x.ga : box(x));
+                }
+                return new E("(" + guard + " ? " + typed + ") : " + generic + ")))", Ty.FLOAT);
+            }
+            StringBuilder sb = new StringBuilder("PyMath.").append(fn).append('(');
+            List<String> ds = new ArrayList<String>();
+            for (int i = 0; i < c.args.size(); i++) {
+                E x = xs.get(i);
+                ds.add(toD(x));
+                sb.append(i == 0 ? "" : ", ").append(ds.get(i));
+            }
+            sb.append(')');
+            String in0 = inlineMath(fn, ds);
+            return new E(in0 != null ? "(" + in0 + " : " + sb + ")" : sb.toString(), Ty.FLOAT);
+        }
         if (c.func instanceof Name) {
             String n = ((Name) c.func).id;
             Scope.Binding b = binding(n);
@@ -7889,7 +9994,7 @@ final class TypedEmit {
                     // An argument is not known to be what a parameter's
                     // annotation names (Infer.callFn): the function object
                     // is called, and its guard picks the version to run.
-                    Ty rt = in.type(c, cur, sc);
+                    Ty rt = in.type(c, tyFn(), sc);
                     String g = genericCall("g(" + em.slot(n) + ")", c).c;
                     if (rt.k != Ty.K.INT && in.guessed(c)) {
                         return guessedElem(g, rt, null, 0);
@@ -7916,6 +10021,12 @@ final class TypedEmit {
                     return site == null || site.k == r.t.k ? r : relabel(r, site);
                 }
                 Layouts.Cls k = in.emitClass(n);
+                if (k == null) {
+                    E fc = foreignConstruct(c);
+                    if (fc != null) {
+                        return fc;
+                    }
+                }
                 if (k != null && (in.doors.contains(c) || substObject(c)) && in.newMethod(k) == null && !k.callConstructed()
                         && !initFits(k, c)) {
                     // An argument the typed __init__ cannot be sure of
@@ -7926,8 +10037,30 @@ final class TypedEmit {
                 if (k != null) {
                     Layouts.Cls io = Layouts.resolver(k, "__init__");
                     FunctionDef ii = io == null ? null : io.typable.get("__init__");
-                    return construct(k, c.keywords.isEmpty() && (ii == null || ii.args.kwonly.isEmpty()) ? args(c)
-                            : args(c, ii, 1));
+                    if ((!c.keywords.isEmpty() || ii != null && !ii.args.kwonly.isEmpty())
+                            && (k.callConstructed() || in.newMethod(k) != null)) {
+                        // The class itself is called (#construct) with the
+                        // arguments as written: bound into __init__'s order,
+                        // a keyword or a keyword-only default would arrive
+                        // as one more positional argument.
+                        return genericCall("g(" + em.slot(n) + ")", c);
+                    }
+                    int mark = pre == null ? -1 : pre.length();
+                    boolean positional = c.keywords.isEmpty() && (ii == null || ii.args.kwonly.isEmpty());
+                    List<E> ca = positional ? args(c) : args(c, ii, 1);
+                    if (positional && lostGuess(ii == null ? null : in.anyFn(ii), c, ca)) {
+                        // A guessed argument that came out as an object (no
+                        // split to type it here): handed to the typed
+                        // __init__ it would be converted unchecked, and raise
+                        // where the guess was wrong. Constructed as generic
+                        // code constructs it, __init__'s guard picks.
+                        if ((pre == null ? -1 : pre.length()) != mark) {
+                            throw new Unsupported("guessed constructor argument after hoisting");
+                        }
+                        return new E(unbox(genericCall("g(" + em.slot(n) + ")", c).c, Ty.inst(k, false)),
+                                Ty.inst(k, false));
+                    }
+                    return construct(k, ca);
                 }
             }
             if (b == Scope.Binding.BUILTIN && !em.moduleScopeHasStarImport() && "list".equals(n)
@@ -7990,30 +10123,27 @@ final class TypedEmit {
                 if (fixed == null && LOWERED_BUILTINS.contains(n)) {
                     // What Infer#builtinValue answers for it, over values the
                     // runtime orders and adds as primitives.
-                    Ty rt = in.type(c, cur, sc);
+                    Ty rt = in.type(c, tyFn(), sc);
                     fixed = rt.wide() || rt.k == Ty.K.BOT || rt.opt ? null : rt;
                 }
                 return fixed == null ? g : new E(unbox(g.c, fixed), fixed);
             }
             // Any other callable a name holds: a class without a layout,
             // an imported function, a parameter.
-            return genericCall(box(name((Name) c.func)), c);
-        }
-        if (in.isMathCall(c, sc)) {
-            String fn = ((Attribute) c.func).attr;
-            StringBuilder sb = new StringBuilder("PyMath.").append(fn).append('(');
-            List<String> ds = new ArrayList<String>();
-            for (int i = 0; i < c.args.size(); i++) {
-                E x = expr(c.args.get(i));
-                if (x.t.opt || x.t.k != Ty.K.INT && x.t.k != Ty.K.FLOAT) {
-                    throw new Unsupported("math of " + x.t);
+            if (in.through(c) != null && c.keywords.isEmpty() && !Infer.hasStarred(c.args)) {
+                // Arguments evaluated once, for whichever way the call goes.
+                List<E> as = args(c);
+                StringBuilder ba = new StringBuilder();
+                for (E x : as) {
+                    ba.append(", ").append(box(x));
                 }
-                ds.add(toD(x));
-                sb.append(i == 0 ? "" : ", ").append(ds.get(i));
+                E th = throughCall(c, box(name((Name) c.func)), as, t -> "Py.call(" + t + ba + ")");
+                if (th != null) {
+                    return th;
+                }
+                return new E("Py.call(" + box(name((Name) c.func)) + ba + ")", Ty.OBJECT);
             }
-            sb.append(')');
-            String in0 = inlineMath(fn, ds);
-            return new E(in0 != null ? "(" + in0 + " : " + sb + ")" : sb.toString(), Ty.FLOAT);
+            return genericCall(box(name((Name) c.func)), c);
         }
         if (c.func instanceof Attribute) {
             Ty nr = in.nativeCalls.get(c);
@@ -8152,11 +10282,25 @@ final class TypedEmit {
                 }
                 return slotResult(c, siteCall(r, a.attr, args));
             }
-            if ((in.doors.contains(c) || substObject(c)) && !methodDoorFits(r.t.cls, a.attr, c)) {
+            Infer.Fn sm = !r.t.opt && plain(r.c) ? in.instanceStatic(r.t.cls, a.attr) : null;
+            if (sm != null && typed.get(sm) != null && doorFits(sm, c, 0)) {
+                // A staticmethod called on an instance (Richards'
+                // `self.append(packet, self.device_in)`): the receiver only
+                // names the class, and the arguments are what the typed
+                // version takes. Through the attribute site it bound the
+                // function anew on every call.
+                calls.add(sm);
+                return result(sm, typed.get(sm) + "(" + argList(sm, 0, args) + ")");
+            }
+            // A callable held in a field (no method by the name) is no
+            // method door: the function object checks its own arguments,
+            // and the field is read and called below.
+            if ((in.doors.contains(c) || substObject(c)) && in.candidates(r.t.cls, a.attr) != null
+                    && !methodDoorFits(r.t.cls, a.attr, c)) {
                 // An argument nothing knows (Infer.callFn): the method is
                 // called as generic code calls it, and its guard picks the
                 // version to run.
-                Ty rt = in.type(c, cur, sc);
+                Ty rt = in.type(c, tyFn(), sc);
                 E id = inlineDoor(r, a, c, args, rt);
                 if (id != null) {
                     return id;
@@ -8172,22 +10316,53 @@ final class TypedEmit {
                         : new E(unbox(g, rt), rt);
             }
             List<FunctionDef> cand = in.candidates(r.t.cls, a.attr);
-            E xc = cand != null && cand.size() == 1 ? foreignCall(r, a.attr, cand.get(0), args) : null;
+            if (cand == null && c.keywords.isEmpty() && !Infer.hasStarred(c.args) && localRoot(r.t.cls)) {
+                cand = pastStubs(r.t.cls, a.attr, args);
+            }
+            E xc = cand != null && cand.size() == 1 ? foreignCall(r, a.attr, cand.get(0), args, readOnly(a.value), c) : null;
             if (xc != null) {
                 return xc;
             }
-            if (cand == null || !localRoot(r.t.cls)) {
+            Layouts.Cls res = cand == null ? null : Layouts.resolver(r.t.cls, a.attr);
+            boolean single = cand != null && cand.size() == 1 && res != null
+                    && res.typable.get(a.attr) == cand.get(0) //NOPMD CompareObjectsWithEquals - identity is meant
+                    && in.emitFns().get(cand.get(0)) != null;
+            if (cand == null || !localRoot(r.t.cls) && !single) {
                 // A class whose compiled base is another module's has no
                 // typed virtual methods of this module's: called as the
                 // generic code calls it, the rest of the expression typed.
+                // One method every instance runs needs no virtual method,
+                // and is called below as under a root of this module: every
+                // AWFY benchmark subclasses another module's Benchmark, and
+                // each of its `self.m(..)` calls went through the inline
+                // cache, its arguments boxed.
                 if (!c.keywords.isEmpty() || Infer.hasStarred(c.args)) {
                     throw new Unsupported("method " + a.attr);
+                }
+                Layouts.Cls fo = cand == null ? Infer.fieldOwner(r.t.cls, a.attr) : null;
+                if (fo != null && typedField(fo, a.attr) == null && args.size() <= 3 && !r.t.opt && plain(r.c)) {
+                    // A field holding a callable (Richards' `self._function(...)` in
+                    // run_task): read as the field and called, the site only when it
+                    // is unset -- what the generic body does (AttrSite.callF2). Through
+                    // the site alone every call looked the name up by string.
+                    StringBuilder fa = new StringBuilder();
+                    for (E x : args) {
+                        fa.append(", ").append(box(x));
+                    }
+                    String site = em.attrSite(a.attr);
+                    String fr = r.c;
+                    E th = throughCall(c, r.c + ".f_" + Emitter.mangle(a.attr), args,
+                            t -> site + ".callF" + args.size() + "(" + t + ", " + fr + fa + ")");
+                    if (th != null) {
+                        return th;
+                    }
+                    return slotResult(c, new E(site + ".callF" + args.size() + "(" + r.c + ".f_"
+                            + Emitter.mangle(a.attr) + ", " + r.c + fa + ")", Ty.OBJECT));
                 }
                 return slotResult(c, siteCall(r, a.attr, args));
             }
             String recv = nz(r, a.attr);
-            Layouts.Cls res = Layouts.resolver(r.t.cls, a.attr);
-            if (cand.size() == 1 && res != null && res.typable.get(a.attr) == cand.get(0)) { //NOPMD CompareObjectsWithEquals - identity is meant
+            if (single) {
                 // Not the getter's field in place of the call: a class built at
                 // run time may override the getter (PyType.borrowLayout), which
                 // the bridge asks about first.
@@ -8196,9 +10371,55 @@ final class TypedEmit {
                 bridged.add(f);
                 patchedSite(f.def.name);
                 String al = argList(f, 1, args);
-                return result(f, "pt_" + typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                String[] gb = giveBack(c, cand.get(0), args);
+                String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], args);
+                E call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                E inl = gb == null && c.keywords.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call, args, c) : null;
+                if (inl == null && gb == null) {
+                    inl = inlineStores(f, new E(recv, r.t.nonNone()), args, call, c);
+                }
+                if (inl == null && gb == null && c.keywords.isEmpty()) {
+                    inl = inlineBlock(f, new E(recv, r.t.nonNone()), args, call, c);
+                }
+                if (inl == null && gb == null && c.keywords.isEmpty() && args.isEmpty()) {
+                    inl = inlineTwin(f, recv, call, c);
+                }
+                if (inl != null) {
+                    return inl;
+                }
+                if (gb == null && !plain(recv) && args.isEmpty() && pre != null && condDepth == 0
+                        && wholeValue(c)) {
+                    // A receiver read from a field (Richards'
+                    // `self._current_task.run_task()`): put in a local, so the
+                    // patched test below reads it once and the common path is
+                    // the direct call, not the bridge. Only when the call is
+                    // the statement's whole value and takes no arguments:
+                    // nothing of the statement is then evaluated before the
+                    // receiver, so moving its read ahead changes no order.
+                    String t = fresh();
+                    indent(pre, preInd);
+                    pre.append(jt(r.t.nonNone())).append(' ').append(t).append(" = ").append(recv).append(";\n");
+                    recv = t;
+                    call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                }
+                if (gb == null && (plain(recv) || plain(r.c) && recv.startsWith("(" + r.c + " != null ? " + r.c + " : Typed.<")) && plainArgs(al)) {
+                    // A nullable local's null test (see #nz) is free of
+                    // effects, so it may be read twice: once for the
+                    // patched test, once for the call.
+                    // The bridge's patched test here, so the common path
+                    // is one call, not two (ParparVM inlines neither).
+                    E direct = result(f, typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                    E flow = c.keywords.isEmpty() && plain(recv) ? inlineFlow(f, recv, al, call, direct, c) : null;
+                    if (flow != null) {
+                        return flow;
+                    }
+                    if (direct.t.equals(call.t)) {
+                        return new E("(" + Layouts.patchedTest(f.cls, f.def.name, recv) + " ? " + call.c + " : " + direct.c + ")", call.t);
+                    }
+                }
+                return call;
             }
-            String key = a.attr + "/" + args.size();
+            String key = groupKey(a.attr, args.size(), r.t.cls);
             List<Infer.Fn> g = groups.get(key);
             if (g == null) {
                 throw new Unsupported("no group " + key);
@@ -8212,9 +10433,49 @@ final class TypedEmit {
             patchedSite(a.attr);
             Infer.Fn f = g.get(0);
             String al = argList(f, 1, args);
-            return result(f, recv + ".tv_" + Emitter.mangle(a.attr) + "_" + args.size() + "(" + al + ")");
+            String tvc = recv + "." + tvName(key) + "(" + al + ")";
+            String[] gb = giveBackAll(c, cand, args);
+            String rj = retJ(f);
+            if (gb != null && ("Object".equals(rj) || "double".equals(rj) || "boolean".equals(rj))) {
+                // The function this call borrowed goes back to its site once
+                // the method ran, as the dispatch helper of a generic call
+                // gives it back: through the virtual method it was made anew
+                // on every call (DeltaBlue's `satisfy` and `inputs_do`).
+                tvc = "KF" + gb[0] + "(" + tvc + ", " + gb[1] + ")";
+            }
+            return result(f, tvc);
         }
         return genericCall(box(expr(c.func)), c);
+    }
+
+    /// The methods a call `recv.m(args)` on a `k` runs when every def of
+    /// `m` an instance could otherwise resolve is an `@abstractmethod` no
+    /// instance reaches (Infer#candidates): the overrides, each of this
+    /// module's group of `m`, each taking every argument as it is lowered
+    /// (an object parameter, or the argument's own type), so the typed
+    /// virtual call converts nothing the pass did not prove. Null when not.
+    private List<FunctionDef> pastStubs(Layouts.Cls k, String m, List<E> args) {
+        List<FunctionDef> cand = in.candidates(k, m, true);
+        if (cand == null || cand.size() < 2) {
+            return null;
+        }
+        List<Infer.Fn> g = groups.get(groupKey(m, args.size(), k));
+        if (g == null) {
+            return null;
+        }
+        for (FunctionDef d : cand) {
+            Infer.Fn f = in.emitFns().get(d);
+            if (f == null || !g.contains(f) || f.params.length != args.size() + 1) {
+                return null;
+            }
+            for (int i = 0; i < args.size(); i++) {
+                Ty p = f.params[i + 1];
+                if (!p.isObject() && !p.equals(args.get(i).t)) {
+                    return null;
+                }
+            }
+        }
+        return cand;
     }
 
     /// The guard and the `Math` call of `math.fn(ds)` when its domain can be
@@ -8262,7 +10523,7 @@ final class TypedEmit {
         if (!g.t.wide() || !in.builtinCalls.contains(c)) {
             return g;
         }
-        Ty rt = in.type(c, cur, sc);
+        Ty rt = in.type(c, tyFn(), sc);
         if (rt.wide() || rt.k == Ty.K.BOT) {
             return g;
         }
@@ -8273,7 +10534,7 @@ final class TypedEmit {
         if (!in.slotCall(c)) {
             return g;
         }
-        Ty rt = in.type(c, cur, sc);
+        Ty rt = in.type(c, tyFn(), sc);
         if (rt.wide() || rt.k == Ty.K.BOT) {
             return g;
         }
@@ -8292,7 +10553,8 @@ final class TypedEmit {
             }
             String d = em.dispatchCall(attr, args.size(), box(r), da.toString());
             if (d != null) {
-                return new E(d, Ty.OBJECT);
+                String g = giveBackDispatch(attr, args);
+                return new E(g == null ? d : g + d.substring(d.indexOf('(')), Ty.OBJECT);
             }
         }
         String site = em.attrSite(attr);
@@ -8327,12 +10589,106 @@ final class TypedEmit {
         return o != null && in.definitelySet(o, attr) ? attr : null;
     }
 
+    /// Whether every class of `owners` is a Java subclass of `base`, so a
+    /// receiver typed as `base` may be cast to each.
+    private static boolean javaSubclasses(List<Layouts.Cls> owners, Layouts.Cls base) {
+        if (owners == null || owners.isEmpty()) {
+            return false;
+        }
+        for (Layouts.Cls k : owners) {
+            Layouts.Cls c = k;
+            while (c != null && c != base) { //NOPMD CompareObjectsWithEquals - identity is meant
+                c = c.parent;
+            }
+            if (c == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// A field only classes below the receiver's declare, read typed
+    /// (AWFY Richards' `data_record.count`, the parameter typed as the base
+    /// of four record classes): tested against each declaring class before
+    /// the statement, each held in a typed slot the program never guards;
+    /// the generic read, with its AttributeError, for anything else. As an
+    /// object read every `count + 1` boxed, and the generic store of it
+    /// went through the attribute site. Null when it cannot be written so.
+    private E subclassRead(E r, Attribute a) {
+        if (pre == null || !stmtPure || condDepth != 0) {
+            return null;
+        }
+        List<Layouts.Cls> owners = em.guardOwners(a.attr);
+        if (!javaSubclasses(owners, r.t.cls)) {
+            return null;
+        }
+        Ty t = in.type(a, tyFn(), sc);
+        if (t == null || t.wide() || t.k == Ty.K.BOT || in.guessed(a)) {
+            return null;
+        }
+        for (Layouts.Cls o : owners) {
+            Ty st = typedField(o, a.attr);
+            if (st == null || guardedField(o, a.attr) || !st.equals(t)) {
+                return null;
+            }
+        }
+        String m = Emitter.mangle(a.attr);
+        boolean isInt = t.k == Ty.K.INT;
+        String tv = fresh();
+        String tb = isInt ? fresh() : null;
+        indent(pre, preInd);
+        if (isInt) {
+            pre.append("long ").append(tv).append(" = 0L;\n");
+            indent(pre, preInd);
+            pre.append("Object ").append(tb).append(" = null;\n");
+        } else {
+            pre.append(jt(t)).append(' ').append(tv).append(";\n");
+        }
+        for (int i = 0; i < owners.size(); i++) {
+            Layouts.Cls o = owners.get(i);
+            String x = "((" + o.ref + ") " + r.c + ")";
+            indent(pre, preInd);
+            pre.append(i == 0 ? "" : "} else ").append("if (").append(r.c).append(" instanceof ").append(o.ref).append(") {\n");
+            indent(pre, preInd + 1);
+            pre.append(tv).append(" = ").append(x).append(".t_").append(m).append(";\n");
+            if (isInt) {
+                indent(pre, preInd + 1);
+                pre.append(tb).append(" = ").append(x).append(".b_").append(m).append(";\n");
+            }
+        }
+        indent(pre, preInd);
+        pre.append("} else {\n");
+        indent(pre, preInd + 1);
+        if (isInt) {
+            pre.append(tb).append(" = ").append(em.attrSite(a.attr)).append(".get(").append(r.c).append(");\n");
+            indent(pre, preInd + 1);
+            pre.append("if (").append(tb).append(" instanceof Long) {\n");
+            indent(pre, preInd + 2);
+            pre.append(tv).append(" = ((Long) ").append(tb).append(").longValue();\n");
+            indent(pre, preInd + 2);
+            pre.append(tb).append(" = null;\n");
+            indent(pre, preInd + 1);
+            pre.append("}\n");
+        } else {
+            pre.append(tv).append(" = ").append(unbox(em.attrSite(a.attr) + ".get(" + r.c + ")", t)).append(";\n");
+        }
+        indent(pre, preInd);
+        pre.append("}\n");
+        return isInt ? dual(tv, tb) : new E(tv, t);
+    }
+
     /// `r.attr` read generically: behind the program's field guard when
     /// `r` is held as a plain Object (`Emitter.guardedGet`), else the site.
     private String attrGet(E r, String attr) {
         if (r.t.wide()) {
             String s = shadowGet(r.c, attr);
             return s != null ? s : em.guardedGet(attr, box(r));
+        }
+        if (r.t.k == Ty.K.INST && Infer.fieldOwner(r.t.cls, attr) == null && javaSubclasses(em.guardOwners(attr), r.t.cls)) {
+            // A field of a subclass read through the base (Richards'
+            // data_record, joined over four record classes): tested against
+            // each class declaring it, the site only for the rest.
+            return em.guardedGet(attr, box(r));
         }
         return em.attrSite(attr) + ".get(" + box(r) + ")";
     }
@@ -8356,12 +10712,23 @@ final class TypedEmit {
             // through the guard, never a checked conversion that raises
             // where the guess was wrong. yaml's `_analyze_scalar(node.value)`
             // converted a str to a list.
-            if (!p.wide() && (!p.equals(in.type(c.args.get(i), cur, sc)) || objectSubst(c.args.get(i))
-                    || in.guessed(c.args.get(i)))) {
+            if (!p.wide() && (!p.equals(in.type(c.args.get(i), tyFn(), sc)) || objectSubst(c.args.get(i))
+                    || in.guessed(c.args.get(i)) && !checkedSubst(c.args.get(i)))) {
                 return false;
             }
         }
         return true;
+    }
+
+    /// Whether the version of an expression being written holds guess `x`
+    /// as the typed half of a split over it (see [#split]): there its check
+    /// has passed, and it is of the type it was guessed to be. DeltaBlue's
+    /// `self._constraints_consuming(v, recalc)` went through the attribute
+    /// site in both halves, and handed its closure to code that kept it, so
+    /// the closure was made anew every loop.
+    private boolean checkedSubst(Expr x) {
+        E s = leafSubst.get(x);
+        return s != null && !s.t.wide() && !s.t.isObject();
     }
 
     /// Whether the version of an expression being written holds `x` as an
@@ -8383,6 +10750,24 @@ final class TypedEmit {
         }
         for (Keyword kw : c.keywords) {
             if (objectSubst(kw.value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Whether an argument of `c` that Infer read as a guess was lowered as
+    /// an object where `f`'s parameter is held typed: the typed version
+    /// would take it by an unchecked conversion.
+    private boolean lostGuess(Infer.Fn f, Call c, List<E> lowered) {
+        if (f == null || lowered.size() != c.args.size()) {
+            return false;
+        }
+        for (int i = 0; i < c.args.size() && 1 + i < f.params.length; i++) {
+            Ty pt = f.params[1 + i];
+            E a = lowered.get(i);
+            if (!pt.wide() && pt.k != Ty.K.BOT && pt.k != Ty.K.INT && a.t.wide() && a.gview == null
+                    && in.guessed(c.args.get(i))) {
                 return true;
             }
         }
@@ -8451,7 +10836,14 @@ final class TypedEmit {
         calls.add(f);
         bridged.add(f);
         patchedSite(f.def.name);
-        E t = result(f, "pt_" + typed.get(f) + "(" + r.c + (typedArgs.isEmpty() ? "" : ", " + argList(f, 1, typedArgs)) + ")");
+        String tc = "pt_" + typed.get(f) + "(" + r.c + (typedArgs.isEmpty() ? "" : ", " + argList(f, 1, typedArgs)) + ")";
+        // A guessed return taken apart (result -> guessedElem) evaluates the
+        // call in statements before this one, ahead of the test: the typed
+        // method would run, its arguments unboxed unchecked, when they do
+        // not fit (AWFY CD: the red-black tree's `get` handed a _CallSign
+        // key to the typed _find_node of _Vector2D keys). Under the test it
+        // stays an object.
+        E t = f.guessRet != null ? new E(tc, Ty.OBJECT) : result(f, tc);
         String g = siteCall(r, a.attr, args).c;
         String both = "(" + cond + " ? " + box(t) + " : " + g + ")";
         return rt.wide() || rt.k == Ty.K.BOT || rt.isObject() ? new E(both, rt.k == Ty.K.BOT ? Ty.OBJECT : rt)
@@ -8488,6 +10880,82 @@ final class TypedEmit {
         return true;
     }
 
+    /// Constructor helpers for classes of other modules (see
+    /// [#foreignConstruct]): the helper's name, then the class, the typed
+    /// `__init__` and the emitter of the module that defines it.
+    private final Map<String, Object[]> foreignCtors = new TreeMap<String, Object[]>();
+
+    /// `K(args)` where `K` is a class compiled in another module, with an
+    /// `__init__` of its own module: a helper of this module that makes the
+    /// object and runs that module's typed `__init__`, decided when the
+    /// members are written ([#members]), when it is known whether that
+    /// module kept its typed copy. Through the generic call, every
+    /// `Vector()` of AWFY's benchmarks (the class is in `som`) bound its
+    /// arguments by name and ran the generic `__init__`. Null when the call
+    /// is not of that form.
+    private E foreignConstruct(Call c) {
+        Layouts.Cls k = in.emitCalledClass(c.func, sc);
+        if (k == null || k.home == in.layouts || k.builtin != null || k.callConstructed() || in.newMethod(k) != null //NOPMD CompareObjectsWithEquals - identity is meant
+                || !c.keywords.isEmpty() || Infer.hasStarred(c.args) || in.doors.contains(c) || substObject(c)) {
+            return null;
+        }
+        Layouts.Cls o = Layouts.resolver(k, "__init__");
+        if (o == null || o.home != k.home || o.typed == null) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return null;
+        }
+        FunctionDef init = o.typable.get("__init__");
+        Infer.Fn f = init == null || !init.args.kwonly.isEmpty() || init.args.vararg != null ? null : in.anyFn(init);
+        if (f == null || c.args.size() + 1 > f.params.length) {
+            return null;
+        }
+        int mark = pre == null ? -1 : pre.length();
+        List<E> ca = args(c);
+        if (lostGuess(f, c, ca)) {
+            if ((pre == null ? -1 : pre.length()) != mark) {
+                throw new Unsupported("guessed constructor argument after hoisting");
+            }
+            return null;
+        }
+        String al = argList(f, 1, ca);
+        String name = "nx_" + boxerId(clsJ(k));
+        foreignCtors.put(name, new Object[] {k, f, o.typed});
+        return new E(name + "(" + al + ")", Ty.inst(k, false));
+    }
+
+    /// The helpers of [#foreignConstruct].
+    private String foreignCtorHelpers() {
+        StringBuilder o = new StringBuilder();
+        for (Map.Entry<String, Object[]> e : foreignCtors.entrySet()) {
+            Layouts.Cls k = (Layouts.Cls) e.getValue()[0];
+            Infer.Fn f = (Infer.Fn) e.getValue()[1];
+            TypedEmit home = (TypedEmit) e.getValue()[2];
+            String kj = clsJ(k);
+            String mod = kj.substring(0, kj.lastIndexOf('.'));
+            StringBuilder sig = new StringBuilder();
+            StringBuilder pass = new StringBuilder();
+            StringBuilder boxed = new StringBuilder();
+            for (int i = 1; i < f.params.length; i++) {
+                sig.append(i == 1 ? "" : ", ").append(param(f.params[i], "a" + i, "b" + i));
+                pass.append(", a").append(i).append(f.params[i].k == Ty.K.INT ? ", b" + i : "");
+                boxed.append(", ").append(f.params[i].k == Ty.K.INT ? "(b" + i + " != null ? b" + i
+                        + " : Long.valueOf(a" + i + "))" : box(new E("a" + i, f.params[i])));
+            }
+            String tn = home.typed.get(f);
+            o.append("    static ").append(kj).append(' ').append(e.getKey()).append('(').append(sig).append(") {\n");
+            if (tn == null) {
+                // That module wrote no typed __init__: the class is called.
+                o.append("        return (").append(kj).append(") Py.call(").append(mod).append('.').append(k.typeVar)
+                        .append(boxed).append(");\n");
+            } else {
+                o.append("        ").append(kj).append(" o = new ").append(kj).append('(').append(mod).append('.')
+                        .append(k.typeVar).append(");\n        ").append(mod).append('.').append(tn).append("(o")
+                        .append(pass).append(");\n        return o;\n");
+            }
+            o.append("    }\n");
+        }
+        return o.toString();
+    }
+
     /// Calls of other modules' typed methods, by marker (see [#foreignCall]).
     private final Map<String, String[]> foreign = new HashMap<String, String[]>();
     private final Map<String, Infer.Fn> foreignFn = new HashMap<String, Infer.Fn>();
@@ -8504,7 +10972,248 @@ final class TypedEmit {
     /// is a marker until [#members] writes it, else the generic call it
     /// stands for -- its result held as the typed copy returns it, which
     /// the generic body returns too for the same arguments.
-    private E foreignCall(E r, String attr, FunctionDef m, List<E> args) {
+    /// Nested defs of the function being lowered made as a borrowed
+    /// instance (Emitter#reuseSite), by name: a call that only calls the
+    /// function gives it back.
+    private final Map<String, Integer> reused = new HashMap<String, Integer>();
+    /// The same, by the Java code that reads the local.
+    private final Map<String, Integer> reusedCode = new HashMap<String, Integer>();
+    /// The classes and methods of those sites, which go with the typed
+    /// body that made them: dropped with it when it falls back.
+    private final StringBuilder reuseExtras = new StringBuilder(); //NOPMD AvoidStringBufferField - per-function output
+
+    /// Whether nested def `d` can be one instance per site, lent to each
+    /// evaluation: its name is bound once, by this def, and read once, as
+    /// a positional argument of a method call -- nothing else can hold the
+    /// function, so the call is the only place it can escape, and the
+    /// typed branch of that call gives it back when the method only calls
+    /// it ([#callOnly]). Its decorators, defaults, docstring and
+    /// annotations would be per evaluation, and a generator outlives the
+    /// call.
+    private boolean reusable(FunctionDef d) {
+        Scope s = cur.def.scope;
+        String n = d.name;
+        Arguments a = d.args;
+        if (!d.decorators.isEmpty() || !a.defaults.isEmpty() || a.vararg != null || a.kwarg != null
+                || !a.kwonly.isEmpty() || d.isAsync || d.scope.hasYield || d.returns != null
+                || !d.body.isEmpty() && d.body.get(0) instanceof ExprStmt
+                        && ((ExprStmt) d.body.get(0)).value instanceof Constant
+                || s.cells.contains(n) || s.globals.contains(n) || s.nonlocals.contains(n)
+                || s.deleted.contains(n) || !Integer.valueOf(1).equals(s.bindings.get(n))) {
+            return false;
+        }
+        for (Arg x : a.positional) {
+            if (x.annotation != null) {
+                return false;
+            }
+        }
+        int[] uses = new int[2];
+        argUses(cur.def.body, n, false, uses);
+        return uses[0] == 1 && uses[1] == 1;
+    }
+
+    /// Counts loads of `n` in `o` (uses[0]) and those that are a plain
+    /// positional argument of a method call (uses[1]), outside nested scopes.
+    private static void argUses(Object o, String n, boolean asArg, int[] uses) {
+        if (o instanceof Name) {
+            if (n.equals(((Name) o).id)) {
+                uses[0]++;
+                if (asArg) {
+                    uses[1]++;
+                }
+            }
+            return;
+        }
+        if (o instanceof Lambda || o instanceof ClassDef || o instanceof Comp) {
+            return;
+        }
+        if (o instanceof FunctionDef) {
+            FunctionDef f = (FunctionDef) o;
+            argUses(f.decorators, n, false, uses);
+            argUses(f.args.defaults, n, false, uses);
+            argUses(f.args.kwDefaults, n, false, uses);
+            return;
+        }
+        if (o instanceof Call) {
+            Call c = (Call) o;
+            argUses(c.func, n, false, uses);
+            boolean method = c.func instanceof Attribute;
+            for (Expr x : c.args) {
+                argUses(x, n, method && x instanceof Name, uses);
+            }
+            for (Keyword k : c.keywords) {
+                argUses(k.value, n, false, uses);
+            }
+            return;
+        }
+        Infer.children(o, x -> argUses(x, n, false, uses));
+    }
+
+    /// Whether method `m` only calls its parameter `i` (after self): never
+    /// stores, returns, passes on, captures or rebinds it, and nothing in
+    /// it reaches its frame's locals -- so a function handed there is free
+    /// again once the call returns.
+    private static boolean callOnly(FunctionDef m, int i) {
+        Arguments a = m.args;
+        if (i + 1 >= a.positional.size() || m.isAsync || m.scope.hasYield || !m.decorators.isEmpty()) {
+            return false;
+        }
+        String p = a.positional.get(i + 1).name;
+        Scope s = m.scope;
+        if (s.cells.contains(p) || s.deleted.contains(p) || s.globals.contains(p) || s.nonlocals.contains(p)
+                || s.bindings.containsKey(p) && s.bindings.get(p).intValue() > (s.params.contains(p) ? 1 : 0)) {
+            return false;
+        }
+        boolean[] ok = {true};
+        callOnlyScan(m.body, p, ok);
+        return ok[0];
+    }
+
+    private static void callOnlyScan(Object o, String p, boolean[] ok) {
+        if (!ok[0]) {
+            return;
+        }
+        if (o instanceof Name) {
+            String id = ((Name) o).id;
+            if (p.equals(id) || "locals".equals(id) || "vars".equals(id) || "eval".equals(id) || "exec".equals(id)) {
+                ok[0] = false;
+            }
+            return;
+        }
+        if (o instanceof Call && ((Call) o).func instanceof Name && p.equals(((Name) ((Call) o).func).id)) {
+            Call c = (Call) o;
+            callOnlyScan(c.args, p, ok);
+            for (Keyword k : c.keywords) {
+                callOnlyScan(k.value, p, ok);
+            }
+            return;
+        }
+        Infer.children(o, x -> callOnlyScan(x, p, ok));
+    }
+
+    /// The give-back of a function borrowed by `c` (see [#reused]) when
+    /// `m`, the method the typed branch runs, only calls it: {site, the
+    /// argument's Java code}, else null.
+    private String[] giveBack(Call c, FunctionDef m, List<E> args) {
+        if (reused.isEmpty() || m == null) {
+            return null;
+        }
+        for (int i = 0; i < c.args.size() && i < args.size(); i++) {
+            Expr x = c.args.get(i);
+            Integer k = x instanceof Name ? reused.get(((Name) x).id) : null;
+            if (k != null && callOnly(m, i)) {
+                return new String[] {k.toString(), args.get(i).c};
+            }
+        }
+        return null;
+    }
+
+    /// [#giveBack] for a call that may run any of `cand`: the give-back
+    /// when every one of them only calls the borrowed function, else null.
+    private String[] giveBackAll(Call c, List<FunctionDef> cand, List<E> args) {
+        String[] r = null;
+        for (FunctionDef m : cand) {
+            String[] x = giveBack(c, m, args);
+            if (x == null || r != null && !r[0].equals(x[0])) {
+                return null;
+            }
+            r = x;
+        }
+        return r;
+    }
+
+    /// A module dispatch helper for `attr` that gives back the borrowed
+    /// function among `args` (see [#reused]) after a compiled method ran,
+    /// when every compiled method of the name in the program only calls
+    /// it; the helper's name, else null. The generic path -- a patched
+    /// class, an object of no compiled class -- gives nothing back.
+    private String giveBackDispatch(String attr, List<E> args) {
+        if (reusedCode.isEmpty() || args.size() > 3) {
+            return null;
+        }
+        for (int i = 0; i < args.size(); i++) {
+            Integer k = reusedCode.get(args.get(i).c);
+            if (k == null) {
+                continue;
+            }
+            List<FunctionDef> all = in.everyTypable(attr);
+            boolean ok = !all.isEmpty();
+            for (FunctionDef m : all) {
+                ok &= callOnly(m, i);
+            }
+            if (!ok) {
+                return null;
+            }
+            int n = args.size();
+            String h = "cg_" + Emitter.mangle(attr) + "_" + n + "_" + k;
+            StringBuilder ps = new StringBuilder();
+            StringBuilder as = new StringBuilder();
+            for (int j = 0; j < n; j++) {
+                ps.append(", Object a").append(j);
+                as.append(j == 0 ? "" : ", ").append('a').append(j);
+            }
+            if (reuseExtras.indexOf(" " + h + "(") < 0) {
+                reuseExtras.append("    private static Object ").append(h).append("(Object o").append(ps)
+                        .append(", AttrSite s) {\n        if (o instanceof LB) {\n            Object r = ((LB) o).m_")
+                        .append(Emitter.mangle(attr)).append('(').append(as).append(");\n")
+                        .append("            if (r != null) {\n                return KF").append(k).append("(r, a").append(i)
+                        .append(");\n            }\n        }\n        return s.call").append(n).append("(o")
+                        .append(n == 0 ? "" : ", " + as).append(");\n    }\n");
+            }
+            return h; //NOPMD AvoidBranchingStatementAsLastInLoop - the first borrowed argument decides
+        }
+        return null;
+    }
+
+    /// The bridge to typed method `f` (see [#members]' pt_) that gives
+    /// back borrowed function site `k`, the argument of `c` that is that
+    /// local, once the typed method returned; written beside the borrowing
+    /// body. The patched fallback gives nothing back.
+    private String bridgeGivingBack(Infer.Fn f, String k, List<E> args) {
+        int at = -1;
+        for (int i = 0; i < args.size(); i++) {
+            if (Integer.valueOf(k).equals(reusedCode.get(args.get(i).c))) {
+                at = i + 1;
+                break;
+            }
+        }
+        String h = "ptg_" + typed.get(f) + "_" + k;
+        if (at < 0) {
+            return "pt_" + typed.get(f);
+        }
+        if (reuseExtras.indexOf(" " + h + "(") < 0) {
+            StringBuilder sig = new StringBuilder(f.cls.javaName + " a0");
+            StringBuilder pass = new StringBuilder("a0");
+            for (int i = 1; i < f.params.length; i++) {
+                sig.append(", ").append(param(f.params[i], "a" + i, "b" + i));
+                pass.append(", a").append(i).append(f.params[i].k == Ty.K.INT ? ", b" + i : "");
+            }
+            reuseExtras.append("    static ").append(retJ(f)).append(' ').append(h).append('(').append(sig).append(") {\n");
+            for (String line : patchedFallback(f, "a0").split("\n")) {
+                reuseExtras.append("        ").append(line).append('\n');
+            }
+            reuseExtras.append("        return KF").append(k).append('(').append(typed.get(f)).append('(').append(pass)
+                    .append("), a").append(at).append(");\n    }\n");
+        }
+        return h;
+    }
+
+    private E foreignCall(E r, String attr, FunctionDef m, List<E> args, boolean readRecv, Call call) {
+        if (r.t.opt && r.t.k == Ty.K.INST && (plain(r.c) || readRecv && r.c.matches("[\\w$.]+")) && plainArgs(joinC(args))) {
+            // None or an instance: None goes the generic way, which raises
+            // the AttributeError, the instance the typed one. Refused, a
+            // field read off a tree node (`e.value.size()`, CD) called
+            // every method of what it held through the attribute site.
+            E in1 = foreignCall(new E(r.c, r.t.nonNone()), attr, m, args, readRecv, call);
+            if (in1 == null) {
+                return null;
+            }
+            String gn = siteCall(new E("Py.NONE", Ty.OBJECT), attr, args).c;
+            Ty rt = in1.t;
+            // An int result is carried as its boxed form (Typed.unret).
+            String none = rt.k == Ty.K.INT || "Object".equals(jt(rt)) ? gn : unbox(gn, rt);
+            return new E("(" + r.c + " == null ? " + none + " : " + in1.c + ")", rt);
+        }
         Layouts.Cls res = Layouts.resolver(r.t.cls, attr);
         Infer.Fn f = in.anyFn(m);
         if (res == null || res.home == in.layouts || res.typed == null || f == null || f.guessRet != null //NOPMD CompareObjectsWithEquals - identity is meant
@@ -8512,7 +11221,12 @@ final class TypedEmit {
             return null;
         }
         String recv = r.c;
-        if (!plain(recv)) {
+        // A receiver read from locals and typed fields (`v.constraints`)
+        // is read again in each arm: nothing runs between the reads. Where
+        // the read went through an attribute site, a property may run, so
+        // that is held in a temporary as any other expression is.
+        boolean reread = readRecv && recv.indexOf(".get(") < 0 && recv.indexOf(".call") < 0;
+        if (!plain(recv) && !reread) {
             if (pre == null || !stmtPure || condDepth != 0) {
                 return null;
             }
@@ -8528,10 +11242,11 @@ final class TypedEmit {
         String fb = rt.k == Ty.K.INT ? "Typed.retObj(" + g + ")" : "Object".equals(jt(rt)) ? g : unbox(g, rt);
         String id = "XC" + (foreignIds++) + "_";
         String cls = res.ref.substring(0, res.ref.lastIndexOf('.'));
-        foreign.put(id, new String[] {recv, cls, al, fb});
+        String[] gb = giveBack(call, m, args);
+        foreign.put(id, gb == null ? new String[] {recv, cls, al, fb} : new String[] {recv, cls, al, fb, gb[0], gb[1]});
         foreignFn.put(id, f);
         foreignHome.put(id, res.typed);
-        return result(f, "/*" + id + "*/" + fb + "/*" + id + "*/");
+        return result(f, "/*" + id + "*/" + fb + "/*" + id + "*/", call);
     }
 
     /// `b` with every marker of [#foreignCall] written: the direct call
@@ -8560,8 +11275,18 @@ final class TypedEmit {
                 o.append(fb);
             } else {
                 String al = resolveForeign(x[2]);
-                o.append('(').append(x[0]).append(".cls.patched ? ").append(fb).append(" : ").append(x[1]).append('.')
-                        .append(name).append('(').append(x[0]).append(al.isEmpty() ? "" : ", " + al).append("))");
+                Infer.Fn xf = foreignFn.get(id);
+                o.append('(').append(Layouts.patchedTest(xf.cls, xf.def.name, x[0])).append(" ? ").append(fb).append(" : ");
+                if (x.length > 4) {
+                    // The function this call borrowed goes back to its site.
+                    o.append("KF").append(x[4]).append('(');
+                }
+                o.append(x[1]).append('.').append(name).append('(').append(x[0]).append(al.isEmpty() ? "" : ", " + al)
+                        .append(')');
+                if (x.length > 4) {
+                    o.append(", ").append(x[5]).append(')');
+                }
+                o.append(')');
             }
             i = end + close.length();
         }
@@ -9374,7 +12099,11 @@ final class TypedEmit {
                     a.set(0, heldList(a.get(0)));
                     // The list read through a call stays in the long: every use
                     // of a length reads it once.
-                    String l = "Typed.llen(" + a.get(0).c + ")";
+                    String lc = a.get(0).c;
+                    // A local or a field read again: the size inline, the call
+                    // (which raises for None) only for a missing list.
+                    String l = plain(lc) || pureRead(lc) ? "(" + lc + " != null ? (long) " + lc + ".size : Typed.llen(" + lc
+                            + "))" : "Typed.llen(" + lc + ")";
                     return small(new E("Long.valueOf(" + l + ")", Ty.INT, l));
                 }
                 if (a.size() == 1 && a.get(0).t.k == Ty.K.STR && !a.get(0).t.opt) {
@@ -9419,8 +12148,13 @@ final class TypedEmit {
                 }
                 break;
             case "ord":
-                if (a.size() == 1 && a.get(0).t.k == Ty.K.STR && !a.get(0).t.opt) {
-                    return new E("Typed.ord(" + a.get(0).c + ")", Ty.INT);
+                if (a.size() == 1 && a.get(0).t.k == Ty.K.STR) {
+                    String x = a.get(0).c;
+                    // One char read in place; the call (pair, longer, None)
+                    // only for what that does not cover.
+                    String l = plain(x) || pureRead(x) ? "(" + x + " != null && " + x + ".length() == 1 ? (long) " + x
+                            + ".charAt(0) : Typed.lord(" + x + "))" : "Typed.lord(" + x + ")";
+                    return small(new E("Long.valueOf(" + l + ")", Ty.INT, l));
                 }
                 break;
             case "abs":
@@ -9428,7 +12162,20 @@ final class TypedEmit {
                     return new E("Math.abs(" + a.get(0).c + ")", Ty.FLOAT);
                 }
                 if (a.size() == 1 && a.get(0).t.k == Ty.K.INT) {
-                    return new E("Typed.abs(" + a.get(0).c + ")", Ty.INT);
+                    E x = a.get(0);
+                    if (x.ll != null && x.bg != null && (plain(x.ll) || pureRead(x.ll)) && (plain(x.bg) || pureRead(x.bg))) {
+                        // An int pair (a field, say): a long while its object
+                        // is null and it is not the one long abs overflows,
+                        // the view [#split] lowers what is computed from it
+                        // over -- Bounce's -abs(self._x_vel) stored back.
+                        E r = new E("Typed.abs(" + x.c + ")", Ty.OBJECT);
+                        r.gg = x.bg + " == null && " + x.ll + " != Long.MIN_VALUE";
+                        r.gview = new E("Long.valueOf(Math.abs(" + x.ll + "))", Ty.INT, "Math.abs(" + x.ll + ")");
+                        r.ga = r.c;
+                        r.gstable = plain(x.ll) && plain(x.bg);
+                        return r;
+                    }
+                    return new E("Typed.abs(" + x.c + ")", Ty.INT);
                 }
                 break;
             default:
@@ -9496,7 +12243,7 @@ final class TypedEmit {
             return null;
         }
         Expr n = l == b.left ? b.right : b.left; //NOPMD CompareObjectsWithEquals - identity is meant
-        Ty t = in.type(n, cur, sc);
+        Ty t = in.type(n, tyFn(), sc);
         return t.k == Ty.K.INT && !t.opt ? n : null;
     }
 
@@ -9707,6 +12454,15 @@ final class TypedEmit {
             }
             args.append(i == 0 ? "" : ", ").append(arg);
         }
+        Map<String, String> fc = freeCells(f);
+        for (String cell : fc.values()) {
+            args.append(args.length() == 0 ? "" : ", ").append(cell);
+        }
+        for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
+            String v = fc.get(e.getKey());
+            test.append(test.length() == 0 ? "" : " && ").append(v).append(" instanceof ").append(clsJ(e.getValue().cls));
+            args.append(args.length() == 0 ? "" : ", ").append(unbox(v, e.getValue()));
+        }
         String call = f.ret.k == Ty.K.INT ? "Typed.unret(" + typed.get(f) + "(" + args + "))"
                 : box(new E(typed.get(f) + "(" + args + ")", f.ret));
         if (test.length() == 0) {
@@ -9880,17 +12636,23 @@ final class TypedEmit {
     }
 
     String fieldSetCase(Layouts.Cls k, String f, String v) {
+        return fieldSetCase(k, f, v, "");
+    }
+
+    /// The same store on another object: `r` prefixes each field name
+    /// (`"h."`), empty inside the class.
+    String fieldSetCase(Layouts.Cls k, String f, String v, String r) {
         Ty t = typedField(k, f);
         if (guardedField(k, f) && t.k != Ty.K.INT) {
             StringBuilder b = new StringBuilder();
-            fitInto(v, t, "t_" + Emitter.mangle(f), "b_" + Emitter.mangle(f), b, 5);
+            fitInto(v, t, r + "t_" + Emitter.mangle(f), r + "b_" + Emitter.mangle(f), b, 5);
             return b.toString().trim();
         }
         if (t.k == Ty.K.INT) {
             String m = Emitter.mangle(f);
-            return "if (" + v + " instanceof Long) {\n                        t_" + m + " = ((Long) " + v
-                    + ").longValue();\n                        b_" + m + " = null;\n                    } else {\n"
-                    + "                        b_" + m + " = " + v + ";\n                    }";
+            return "if (" + v + " instanceof Long) {\n                        " + r + "t_" + m + " = ((Long) " + v
+                    + ").longValue();\n                        " + r + "b_" + m + " = null;\n                    } else {\n"
+                    + "                        " + r + "b_" + m + " = " + v + ";\n                    }";
         }
         return "t_" + Emitter.mangle(f) + " = " + unbox(v, t) + ";";
     }
@@ -9969,7 +12731,7 @@ final class TypedEmit {
         indent(b, ind + 1);
         b.append(slot).append(" = ").append(unbox(v, t)).append(";\n");
         indent(b, ind + 1);
-        b.append(over).append(" = null;\n");
+        overStore(over, "null", b);
         indent(b, ind);
         b.append("} else {\n");
         indent(b, ind + 1);
@@ -10113,6 +12875,15 @@ final class TypedEmit {
         if (plain(recv)) {
             return pairE(recv + ".t_" + m, recv + ".b_" + m, t, present(o, attr, recv + ".b_" + m, recv));
         }
+        if (temps != null) {
+            // In line through a temporary: ParparVM inlines no call, and the
+            // helper was the costliest read in Richards' scheduler loop.
+            String tv = exprTemp(o.ref);
+            String ib = present(o, attr, tv + ".b_" + m, tv);
+            Ty it = t.orNone().k == t.k ? t.orNone() : t.nonNone();
+            return new E("((" + tv + " = " + recv + ").b_" + m + " != null ? " + (ib != null ? ib : tv + ".b_" + m)
+                    + " : " + box(new E(tv + ".t_" + m, it)) + ")", Ty.OBJECT);
+        }
         String ob = present(o, attr, "o.b_" + m, "o");
         // The typed half is never None (None lives in the object half), but
         // sites with and without None share the helper. orNone() keeps a
@@ -10178,7 +12949,7 @@ final class TypedEmit {
         if (site == null) {
             // Only a method some typed call reaches has a bridge or a slot
             // that is called; its site was taken when that call was lowered.
-            return "if (" + self + ".cls.patched) {\n    throw Py.runtimeError(\"unreachable\");\n}";
+            return "if (" + Layouts.patchedTest(f.cls, f.def.name, self) + ") {\n    throw Py.runtimeError(\"unreachable\");\n}";
         }
         String call = ar <= 13 ? site + ".call" + ar + "(" + self + a + ")"
                 : site + ".callN(" + self + ", new Object[] {null" + a + "})";
@@ -10190,7 +12961,29 @@ final class TypedEmit {
         } else {
             r = unbox(call, f.ret);
         }
-        return "if (" + self + ".cls.patched) {\n    return " + r + ";\n}";
+        return "if (" + Layouts.patchedTest(f.cls, f.def.name, self) + ") {\n    return " + r + ";\n}";
+    }
+
+    /// The group of methods `name` of `arity` arguments in the family of
+    /// class `k` (Layouts#family).
+    private static String groupKey(String name, int arity, Layouts.Cls k) {
+        return name + "/" + arity + "/" + Layouts.family(k);
+    }
+
+    /// Families seen, numbered in order: the suffix of their `tv_` names.
+    private final Map<String, Integer> families = new HashMap<String, Integer>();
+
+    /// The virtual method of group `key`.
+    private String tvName(String key) {
+        int a = key.indexOf('/');
+        int b = key.indexOf('/', a + 1);
+        String fam = key.substring(b + 1);
+        Integer n = families.get(fam);
+        if (n == null) {
+            n = families.size();
+            families.put(fam, n);
+        }
+        return "tv_" + Emitter.mangle(key.substring(0, a)) + "_" + key.substring(a + 1, b) + "_" + n;
     }
 
     /// Members of layout class `k` (`tv_` overrides) and of the base `LB`
@@ -10208,7 +13001,7 @@ final class TypedEmit {
                 sig.append(i == 1 ? "" : ", ").append(param(any.params[i], "a" + i, "b" + i));
                 pass.append(", a").append(i).append(any.params[i].k == Ty.K.INT ? ", b" + i : "");
             }
-            String head = "        " + retJ(any) + " tv_" + Emitter.mangle(name) + "_" + ar + "(" + sig + ") {\n";
+            String head = "        " + retJ(any) + " " + tvName(key) + "(" + sig + ") {\n";
             if (k == null) {
                 o.append(head).append("            throw Py.attributeError(\"'\" + cls.name + \"' object has no attribute ")
                         .append(Emitter.javaString(name).replace("\"", "'")).append("\");\n        }\n");
@@ -10231,16 +13024,493 @@ final class TypedEmit {
         return o.toString();
     }
 
+    // ---- calls of a value holding one of known closures -----------------
+
+    /// The interface a closure's body implements to be entered typed, by
+    /// signature, and the abstract body class implementing it with the
+    /// fixed-arity body: `TB_<n>`.
+    private final Map<String, Integer> entrySigs = new LinkedHashMap<String, Integer>();
+    /// The entry interface each closure's body implements, by its typed fn.
+    private final Map<Infer.Fn, Integer> entryOf = new HashMap<Infer.Fn, Integer>();
+
+    /// The Java parameter list of `f`'s typed entry, or null when it has
+    /// none: an int answer is a long and its box, which no entry carries.
+    private static String entryParams(Infer.Fn f) {
+        if (f.ret.k == Ty.K.INT || f.guessRet != null || f.def.scope.hasYield || f.def.isAsync) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < f.params.length; i++) {
+            Ty t = f.params[i];
+            sb.append(i == 0 ? "" : ", ");
+            if (t.k == Ty.K.INT) {
+                sb.append("long q").append(i).append(", Object qb").append(i);
+            } else {
+                sb.append(jt(t)).append(" q").append(i);
+            }
+        }
+        return sb.toString();
+    }
+
+    /// A call `c` of a value the pass knows to be one of `fs`, each of this
+    /// module and each taking the arguments typed (Infer#through): the
+    /// value's body entered directly when it is one made for that, through
+    /// `generic` (an object, reading the value from `t`) when not. Null
+    /// when the functions do not share one typed signature.
+    private E throughCall(Call c, String value, List<E> args, java.util.function.UnaryOperator<String> generic) {
+        List<Infer.Fn> fs = in.through(c);
+        if (fs == null || fs.isEmpty()) {
+            return null;
+        }
+        Infer.Fn f0 = fs.get(0);
+        String ps = typed.containsKey(f0) && f0.analysisOnly ? entryParams(f0) : null;
+        if (ps == null || args.size() != f0.params.length) {
+            return null;
+        }
+        String rj = retJ(f0);
+        for (Infer.Fn f : fs) {
+            if (!typed.containsKey(f) || !f.analysisOnly || !ps.equals(entryParams(f)) || !rj.equals(retJ(f))
+                    || !f.ret.equals(f0.ret)) {
+                return null;
+            }
+        }
+        String sig = rj + "(" + ps + ")";
+        Integer n = entrySigs.get(sig);
+        if (n == null) {
+            n = Integer.valueOf(entrySigs.size());
+            entrySigs.put(sig, n);
+        }
+        for (Infer.Fn f : fs) {
+            Integer had = entryOf.get(f);
+            if (had != null && !had.equals(n)) {
+                return null;
+            }
+        }
+        for (Infer.Fn f : fs) {
+            // No dependency on f staying typed: a closure dropped to generic
+            // gets a plain body, the test below fails and the call goes the
+            // generic way.
+            entryOf.put(f, n);
+        }
+        StringBuilder al = new StringBuilder();
+        for (int i = 0; i < args.size(); i++) {
+            al.append(i == 0 ? "" : ", ").append(arg(args.get(i), f0.params[i]));
+        }
+        String t = exprTemp("Object");
+        // A class test and a virtual call, not an interface: only TB_n
+        // bodies ever declare the entry, and ParparVM's interface dispatch
+        // looks a row up per call where a virtual call reads the vtable.
+        String ti = "TB_" + n;
+        String direct = "((" + ti + ") ((PyFunction) " + t + ").entry).t(" + al + ")";
+        String g = generic.apply(t);
+        Ty rt = f0.ret.k == Ty.K.BOT ? Ty.OBJECT : f0.ret;
+        String other = rt.isObject() ? g : unbox(g, rt);
+        return new E("((" + t + " = " + value + ") instanceof PyFunction && ((PyFunction) " + t + ").entry instanceof "
+                + ti + " ? " + direct + " : " + other + ")", rt);
+    }
+
+    /// The body class closure `f`'s anonymous body extends instead of
+    /// `PyFunction.BodyN`, or null: one implementing the entry interface a
+    /// call through a value holding it tests for (see [#throughCall]).
+    String entryBodyClass(Infer.Fn f) {
+        Integer n = f == null ? null : entryOf.get(f);
+        return n == null || !typed.containsKey(f) ? null : "TB_" + n;
+    }
+
+    /// The entry method of `f`'s body (see [#entryBodyClass]): the typed
+    /// version entered with the arguments as they are, after the captured
+    /// variables it takes typed are checked; the generic body otherwise.
+    String entryMethod(Infer.Fn f) {
+        StringBuilder test = new StringBuilder();
+        StringBuilder args = new StringBuilder();
+        StringBuilder boxed = new StringBuilder();
+        for (int i = 0; i < f.params.length; i++) {
+            Ty t = f.params[i];
+            args.append(i == 0 ? "" : ", ").append(t.k == Ty.K.INT ? "q" + i + ", qb" + i : "q" + i);
+            boxed.append(i == 0 ? "" : ", ").append(t.k == Ty.K.INT ? box(dual("q" + i, "qb" + i)) : box(new E("q" + i, t)));
+        }
+        Map<String, String> fc = freeCells(f);
+        for (String cell : fc.values()) {
+            args.append(args.length() == 0 ? "" : ", ").append(cell);
+        }
+        for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
+            String v = fc.get(e.getKey());
+            test.append(test.length() == 0 ? "" : " && ").append(v).append(" instanceof ").append(clsJ(e.getValue().cls));
+            args.append(args.length() == 0 ? "" : ", ").append(unbox(v, e.getValue()));
+        }
+        String rj = retJ(f);
+        Ty rt = f.ret.k == Ty.K.BOT ? Ty.OBJECT : f.ret;
+        String fallback = "run(" + boxed + ")";
+        StringBuilder o = new StringBuilder();
+        o.append("public ").append(rj).append(" t(").append(entryParams(f)).append(") {\n");
+        String call = typed.get(f) + "(" + args + ")";
+        if (test.length() > 0) {
+            o.append("    if (").append(test).append(") {\n        return ").append(call).append(";\n    }\n");
+            o.append("    return ").append(rt.isObject() ? fallback : unbox(fallback, rt)).append(";\n");
+        } else {
+            o.append("    return ").append(call).append(";\n");
+        }
+        o.append("}\n");
+        return o.toString();
+    }
+
+    /// The entry interfaces and body classes [#throughCall] named.
+    private String entryDecls() {
+        StringBuilder o = new StringBuilder();
+        for (Map.Entry<String, Integer> e : entrySigs.entrySet()) {
+            String sig = e.getKey();
+            int p = sig.indexOf('(');
+            String ps = sig.substring(p + 1, sig.length() - 1);
+            int arity = ps.isEmpty() ? 0 : ps.split(", ").length;
+            for (String x : ps.split(", ")) {
+                if (x.startsWith("Object qb")) {
+                    arity--;
+                }
+            }
+            // The closure is its own body (PyFunction.FnN): one object per evaluation.
+            o.append("    abstract static class TB_").append(e.getValue()).append(" extends PyFunction.Fn").append(arity)
+                    .append(" {\n        TB_").append(e.getValue())
+                    .append("(PyFunction.Sig s, Object[] d, Object[] kd) {\n")
+                    .append("            super(s, d, kd);\n        }\n        public abstract ")
+                    .append(sig.substring(0, p)).append(" t(").append(ps).append(");\n    }\n");
+        }
+        return o.toString();
+    }
+
+    /// Call sites [#inlineFlow] marked, by number: the callee's typed name,
+    /// the declared type of the result, the result's local, then the Java
+    /// arguments, receiver first.
+    private final Map<Integer, String[]> flowSites = new HashMap<Integer, String[]>();
+    private static final Pattern FLOW_MARK = Pattern.compile("(?m)^([ ]*)\\w+ = \\w+\\(.*\\); //@cn1flow:(\\d+)$");
+    /// A Java local declaration in a lowered body: its type, then its name.
+    private static final Pattern JAVA_DECL = Pattern.compile(
+            "(?:^|[\\s(;{,])(?:final\\s+)?([A-Za-z_$][\\w.$]*(?:<[\\w.$<>,? ]*>)?(?:\\[\\])*)\\s+([A-Za-z_$][\\w$]*)\\s*(?==[^=]|;|,|\\))");
+    private static final Pattern JAVA_LABEL = Pattern.compile("(?m)^\\s*([A-Za-z_$][\\w$]*):\\s*(?:\\{|for|while|do)");
+    private static final Pattern ANON_CLASS = Pattern.compile("new [\\w.]+\\([^;]*\\)\\s*\\{");
+    private static final Set<String> JAVA_WORDS = new HashSet<String>(Arrays.asList("true", "false", "null", "new",
+            "return", "instanceof", "else", "this", "super", "class", "throw", "case", "default", "if", "while", "for"));
+
+    /// `recv.m(args)` of a small method WITH control flow (an `if` and its
+    /// early returns: Richards' `run_task`, called once per scheduler step)
+    /// as the method's own typed body in place, behind the patched test the
+    /// bridge makes. The site is written as the direct call, marked; when the
+    /// module's members are assembled, [#spliceFlows] replaces it with the
+    /// callee's finished Java body, its locals renamed and each `return` an
+    /// assignment and a break out of a labeled block. The body is the one
+    /// the callee was lowered to, so what it raises, stores and answers is
+    /// the same; only the frame (ParparVM inlines no call) is gone. Null
+    /// when the method has a loop, a `try`, a closure or more than a few
+    /// statements, or the call is not its statement's first evaluation.
+    private E inlineFlow(Infer.Fn f, String recv, String al, E call, E direct, Call c) {
+        FunctionDef d = f.def;
+        boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1 && flowTarget(((Assign) curStmt).targets.get(0));
+        String raw = typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")";
+        if (pre == null || condDepth != 0 || inlineArgs != null || !first || f == cur || inGen //NOPMD CompareObjectsWithEquals - identity is meant
+                || !d.decorators.isEmpty() || d.isAsync || d.scope.hasYield || !d.scope.cells.isEmpty()
+                || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()
+                || !raw.equals(direct.c) || !direct.t.equals(call.t) || call.t.k == Ty.K.INT) {
+            return null;
+        }
+        List<String> jargs = new ArrayList<String>();
+        jargs.add(recv);
+        if (!al.isEmpty()) {
+            for (String a : al.split(",", -1)) {
+                String x = a.trim();
+                if (!plain(x) && !literal(x)) {
+                    return null;
+                }
+                jargs.add(x);
+            }
+        }
+        int[] count = new int[1];
+        boolean[] hasIf = new boolean[1];
+        if (!flowBody(d.body, count, hasIf) || !hasIf[0] || count[0] > 12) {
+            return null;
+        }
+        int id = flowSites.size() + 1;
+        String res = fresh();
+        String[] site = new String[3 + jargs.size()];
+        site[0] = typed.get(f);
+        site[1] = jt(call.t);
+        site[2] = res;
+        for (int i = 0; i < jargs.size(); i++) {
+            site[3 + i] = jargs.get(i);
+        }
+        flowSites.put(id, site);
+        indent(pre, preInd);
+        pre.append(jt(call.t)).append(' ').append(res).append(";\n");
+        indent(pre, preInd);
+        pre.append("if (").append(Layouts.patchedTest(f.cls, d.name, recv)).append(") {\n");
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(call.c).append(";\n");
+        indent(pre, preInd);
+        pre.append("} else {\n");
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(raw).append("; //@cn1flow:").append(id).append('\n');
+        indent(pre, preInd);
+        pre.append("}\n");
+        return new E(res, call.t);
+    }
+
+    /// Whether a store into `t` evaluates nothing before its value does: a
+    /// name, or an attribute of a name (Richards' `self._current_task =
+    /// task.run_task()`), whose object Python reads after the value.
+    private static boolean flowTarget(Expr t) {
+        return t instanceof Name || t instanceof Attribute && ((Attribute) t).value instanceof Name;
+    }
+
+    /// Whether `body` holds only stores, expression statements, raises,
+    /// returns and `if`s, and no closure, comprehension, walrus or yield;
+    /// counting its statements and noting an `if`.
+    private static boolean flowBody(List<Stmt> body, int[] count, boolean[] hasIf) {
+        for (Stmt s : body) {
+            count[0]++;
+            if (s instanceof If) {
+                hasIf[0] = true;
+                If i = (If) s;
+                if (!flowExpr(i.test) || !flowBody(i.body, count, hasIf) || !flowBody(i.orelse, count, hasIf)) {
+                    return false;
+                }
+            } else if (s instanceof Assign || s instanceof AugAssign || s instanceof ExprStmt || s instanceof Return
+                    || s instanceof Pass || s instanceof Raise) {
+                if (!flowExpr(s)) {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Whether `o` holds no closure, comprehension, walrus, yield or
+    /// statement that opens a scope or a loop.
+    private static boolean flowExpr(Object o) {
+        boolean[] ok = {true};
+        Infer.Visit[] v = new Infer.Visit[1];
+        v[0] = x -> {
+            if (x instanceof Lambda || x instanceof Comp || x instanceof NamedExpr || x instanceof Yield
+                    || x instanceof Await || x instanceof Stmt && !(x instanceof Assign || x instanceof AugAssign
+                    || x instanceof ExprStmt || x instanceof Return || x instanceof Raise || x instanceof Pass)) {
+                ok[0] = false;
+            } else if (ok[0]) {
+                Infer.children(x, v[0]);
+            }
+        };
+        if (o instanceof Stmt) {
+            Infer.children(o, v[0]);
+        } else {
+            v[0].on(o);
+        }
+        return ok[0];
+    }
+
+    /// Body `b` with every site [#inlineFlow] marked replaced by its callee's
+    /// body from `byName` (as lowered, before any splice of its own). A site
+    /// whose callee is not a typed method of this module, or whose text is
+    /// not one this can rename with certainty, keeps its direct call.
+    private String spliceFlows(String b, Map<String, String> byName) {
+        if (b.indexOf("//@cn1flow:") < 0) {
+            return b;
+        }
+        Matcher m = FLOW_MARK.matcher(b);
+        StringBuilder out = new StringBuilder();
+        int last = 0;
+        while (m.find()) {
+            String[] site = flowSites.get(Integer.valueOf(m.group(2)));
+            String body = site == null ? null : byName.get(site[0]);
+            String rep = body == null ? null : flowText(body, site, m.group(1), m.group(2));
+            out.append(b, last, rep == null ? m.end() : m.start());
+            if (rep != null) {
+                out.append(rep);
+            }
+            last = m.end();
+        }
+        return out.append(b, last, b.length()).toString();
+    }
+
+    /// Callee method text `method` as statements assigning `site`'s result,
+    /// indented by `ind`; null when it cannot be renamed with certainty.
+    private static String flowText(String method, String[] site, String ind, String id) {
+        String head = "    static " + site[1] + " " + site[0] + "(";
+        int end = method.indexOf("\n    }\n");
+        int open = method.indexOf(") {\n");
+        if (!method.startsWith(head) || end < 0 || open < 0 || open > end || end > 6000) {
+            return null;
+        }
+        String params = method.substring(head.length(), open);
+        String text = method.substring(open + 4, end + 1);
+        if (params.contains("<") || text.contains("->") || text.contains("//@cn1flow:")
+                || ANON_CLASS.matcher(text).find()) {
+            return null;
+        }
+        String[] ps = params.isEmpty() ? new String[0] : params.split(", ");
+        if (ps.length != site.length - 3) {
+            return null;
+        }
+        String sfx = "_f" + id;
+        Map<String, String> ren = new HashMap<String, String>();
+        StringBuilder decl = new StringBuilder();
+        for (int i = 0; i < ps.length; i++) {
+            int sp = ps[i].lastIndexOf(' ');
+            if (sp < 0) {
+                return null;
+            }
+            String n = ps[i].substring(sp + 1);
+            ren.put(n, n + sfx);
+            decl.append(ind).append("    ").append(ps[i], 0, sp).append(' ').append(n).append(sfx).append(" = ")
+                    .append(site[3 + i]).append(";\n");
+        }
+        String code = stripStrings(text);
+        Matcher dm = JAVA_DECL.matcher(code);
+        while (dm.find()) {
+            if (!JAVA_WORDS.contains(dm.group(1)) && !JAVA_WORDS.contains(dm.group(2))) {
+                ren.put(dm.group(2), dm.group(2) + sfx);
+            }
+        }
+        Matcher lm = JAVA_LABEL.matcher(code);
+        while (lm.find()) {
+            ren.put(lm.group(1), lm.group(1) + sfx);
+        }
+        String label = "flow" + sfx;
+        String inner = ind + "    ";
+        StringBuilder o = new StringBuilder();
+        o.append(ind).append(label).append(": {\n").append(decl);
+        String body;
+        try {
+            body = rename(text, ren, site[2], label);
+        } catch (IllegalStateException e) {
+            return null;
+        }
+        for (String line : body.split("\n", -1)) {
+            if (line.isEmpty()) {
+                continue;
+            }
+            o.append(line.startsWith("        ") ? inner + line.substring(8) : line).append('\n');
+        }
+        return o.append(ind).append('}').toString();
+    }
+
+    /// Java text `t` with the locals in `ren` renamed (never a member after a
+    /// dot, never inside a literal), and each `return x;` written as
+    /// `{ res = x; break label; }`; null when a return cannot be delimited.
+    private static String rename(String t, Map<String, String> ren, String res, String label) {
+        StringBuilder o = new StringBuilder();
+        int i = 0;
+        int n = t.length();
+        while (i < n) {
+            char ch = t.charAt(i);
+            if (ch == '"' || ch == '\'') {
+                int j = literalEnd(t, i);
+                o.append(t, i, j);
+                i = j;
+            } else if (Character.isJavaIdentifierStart(ch) || Character.isDigit(ch)) {
+                int j = i;
+                while (j < n && Character.isJavaIdentifierPart(t.charAt(j))) {
+                    j++;
+                }
+                String w = t.substring(i, j);
+                boolean member = Character.isDigit(ch) || i > 0 && t.charAt(i - 1) == '.';
+                if ("return".equals(w) && !member && label != null) {
+                    int k = statementEnd(t, j);
+                    String v = k < 0 ? "" : t.substring(j, k).trim();
+                    if (v.isEmpty()) {
+                        throw new IllegalStateException("return in " + t);
+                    }
+                    o.append("{ ").append(res).append(" = ").append(rename(v, ren, null, null)).append("; break ")
+                            .append(label).append("; }");
+                    i = k + 1;
+                    continue;
+                }
+                String r = member ? null : ren.get(w);
+                o.append(r != null ? r : w);
+                i = j;
+            } else {
+                o.append(ch);
+                i++;
+            }
+        }
+        return o.toString();
+    }
+
+    /// The index after the string or char literal opening at `at`.
+    private static int literalEnd(String t, int at) {
+        char q = t.charAt(at);
+        int j = at + 1;
+        while (j < t.length() && t.charAt(j) != q) {
+            j += t.charAt(j) == '\\' ? 2 : 1;
+        }
+        return Math.min(j + 1, t.length());
+    }
+
+    /// Index of the `;` ending the statement from `at`, outside literals
+    /// and brackets; -1 if there is none.
+    private static int statementEnd(String t, int at) {
+        int depth = 0;
+        int i = at;
+        while (i < t.length()) {
+            char ch = t.charAt(i);
+            if (ch == '"' || ch == '\'') {
+                i = literalEnd(t, i);
+                continue;
+            }
+            if (ch == '(' || ch == '[' || ch == '{') {
+                depth++;
+            } else if (ch == ')' || ch == ']' || ch == '}') {
+                depth--;
+                if (depth < 0) {
+                    return -1;
+                }
+            } else if (ch == ';' && depth == 0) {
+                return i;
+            }
+            i++;
+        }
+        return -1;
+    }
+
+    /// `t` with the contents of its string and char literals blanked.
+    private static String stripStrings(String t) {
+        StringBuilder o = new StringBuilder(t.length());
+        int i = 0;
+        while (i < t.length()) {
+            char ch = t.charAt(i);
+            if (ch == '"' || ch == '\'') {
+                int j = literalEnd(t, i);
+                o.append(ch);
+                for (int k = i + 1; k < j - 1; k++) {
+                    o.append(' ');
+                }
+                o.append(ch);
+                i = j;
+            } else {
+                o.append(ch);
+                i++;
+            }
+        }
+        return o.toString();
+    }
+
     /// The typed methods and their helpers, as static members of the
     /// module class.
     String members() {
         StringBuilder o = new StringBuilder();
+        o.append(entryDecls());
+        Map<String, String> byName = new HashMap<String, String>();
+        for (Map.Entry<Infer.Fn, String> e : bodies.entrySet()) {
+            byName.put(typed.get(e.getKey()), resolveForeign(e.getValue()));
+        }
         for (String b : bodies.values()) {
-            o.append(resolveForeign(b));
+            o.append(spliceFlows(resolveForeign(b), byName));
         }
         for (String b : longBodies.values()) {
-            o.append(resolveForeign(b));
+            o.append(spliceFlows(resolveForeign(b), byName));
         }
+        o.append(foreignCtorHelpers());
         for (Layouts.Cls k : constructors) {
             Layouts.Cls ow = Layouts.resolver(k, "__init__");
             Infer.Fn f = in.emitFns().get(ow.typable.get("__init__"));

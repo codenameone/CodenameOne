@@ -22,6 +22,7 @@
  */
 package com.codename1.backend.mail;
 
+import com.codename1.mail.MailTransport;
 import com.codename1.impl.backend.WireBuffer;
 
 /// Writes each mail to the log and sends nothing: `cn1.mail.url=log:`, for

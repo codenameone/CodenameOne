@@ -393,6 +393,18 @@ there is nothing next to the binary.
 | `cn1.server.tls.http2`
 | Whether a TLS server offers HTTP/2 through ALPN. True by default.
 
+| `cn1.http2.stream.parallelism`
+| How many streams of one HTTP/2 connection are served at the same time, 32 by
+  default. The next stream starts when one of them has been answered. With a
+  thread pool it's never more than half of `cn1.server.workers`, so one
+  connection can't take every worker.
+
+| `cn1.http2.body.writers`
+| How many streamed HTTP/2 response bodies, such as event streams, can be
+  written at the same time across the process when the server runs a thread
+  pool, 256 by default. Each one takes a thread of its own. The server resets a
+  stream past the limit, and the client can retry it.
+
 | `cn1.server.forwardHeaders`, `cn1.server.trustedProxies`
 | Whether `X-Forwarded-For` and `X-Forwarded-Proto` are believed, and from
   which proxies. Off by default; see <<backend-security-proxies>>.

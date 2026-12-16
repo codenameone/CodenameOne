@@ -62,7 +62,7 @@ public final class ScopeBuilder {
     }
 
     private void bind(String n) {
-        cur.assigned.add(n);
+        cur.bound(n);
     }
 
     private Scope push(Scope.Kind k, String name) {
@@ -96,6 +96,7 @@ public final class ScopeBuilder {
             argDefaults(f.args);
             bind(f.name);
             f.scope = push(Scope.Kind.FUNCTION, f.name);
+            f.scope.def = f;
             params(f.args);
             stmts(f.body);
             pop();
@@ -487,9 +488,9 @@ public final class ScopeBuilder {
             }
         }
         if (t.kind == Scope.Kind.MODULE || t.globals.contains(id)) {
-            t.module().assigned.add(id);
+            t.module().bound(id);
         } else if (!t.nonlocals.contains(id)) {
-            t.assigned.add(id);
+            t.bound(id);
         }
     }
 

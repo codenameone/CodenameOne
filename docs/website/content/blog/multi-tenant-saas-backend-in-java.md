@@ -121,6 +121,7 @@ Enterprise buyers don't ask whether you support single sign-on. They ask which i
 ```properties
 cn1.security.saml2.relyingparty.registration.okta.assertingparty.metadata-uri=https://corp.okta.com/app/abc123/sso/saml/metadata
 cn1.security.saml2.relyingparty.registration.okta.entity-id=https://app.example.com/saml2/service-provider-metadata/okta
+cn1.security.saml2.relyingparty.registration.okta.acs.location=https://app.example.com/login/saml2/sso/okta
 cn1.security.saml2.cookie-secret=${SAML_COOKIE_SECRET}
 ```
 

@@ -125,6 +125,7 @@ reports `TYPE_TOUCH`, and a Windows pen reports `TYPE_STYLUS`, so the same drawi
 runs on a touch laptop as on a phone. `Display.getInstance().isTouchScreenDevice()` is true on those
 machines.
 
+[[foldable-devices]]
 === Foldable devices and posture
 
 Foldable and dual screen devices (Galaxy Fold, Galaxy Flip, Pixel Fold, Surface Duo) change shape
@@ -149,6 +150,49 @@ React to fold changes with a posture listener:
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/DeviceInputAndFormFactorsJava006Snippet.java[tag=device-input-and-form-factors-java-006,indent=0]
 ----
+
+==== Fold-aware layouts
+
+Most screens don't need a listener at all. A form follows the fold by itself: when the device
+folds, unfolds or changes posture it asks the layouts it contains how to respond, through
+`Layout.getFoldBehavior()`:
+
+* `FOLD_IGNORE` - the default for every existing layout; nothing happens, as before.
+* `FOLD_REVALIDATE` - the form lays itself out again in one step.
+* `FOLD_ANIMATE` - the form animates its components from where they were to the new layout.
+  With reduced motion turned on in the system settings the form revalidates instead.
+
+The strongest answer in the form wins, so one fold-aware container is enough to animate the screen.
+Two layouts answer `FOLD_ANIMATE` out of the box.
+
+`FoldLayout` holds a `PRIMARY` and a `SECONDARY` pane. Across a vertical hinge (a book foldable or
+a dual screen device) it puts one pane on each side, leaving the hinge empty. Across a horizontal
+hinge (a flip phone half opened, or table-top posture) the primary pane goes above the hinge and the
+secondary below. With no separating fold the fallback you choose applies: the primary pane alone
+(`FALLBACK_PRIMARY_ONLY`, where the secondary collapses at the trailing edge and slides in when the
+device opens), the panes stacked (`FALLBACK_STACK`), or side by side (`FALLBACK_SPLIT`):
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/DeviceInputAndFormFactorsJava007Snippet.java[tag=device-input-and-form-factors-java-007,indent=0]
+----
+
+`FoldAvoidingLayout` wraps any layout you already have. The wrapped layout arranges the container
+as usual, then each half of the container is fitted to the screen area on its own side of the
+hinge, so nothing is drawn under the crease. A grid with an even number of columns (or rows, for a
+horizontal hinge) splits cleanly into the two halves. Override `Form.onFoldChanged(FoldState)` to
+change content for the new posture; it runs before the form lays itself out again:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/DeviceInputAndFormFactorsJava008Snippet.java[tag=device-input-and-form-factors-java-008,indent=0]
+----
+
+A layout reads the hinge through `FoldState`, a snapshot of the fold relative to the container
+being laid out. `Layout.setFoldState(FoldState)` fixes the fold a layout uses instead of the live
+device: a preview of the unfolded screen, or a large tablet that should split its content as if it
+had a hinge. Your own layout can do the same as these two: answer `FOLD_ANIMATE` from
+`getFoldBehavior()` and read `getFoldState(parent)` in `layoutContainer`.
 
 To exercise this in the desktop simulator, use the *Simulate -> Foldable* menu: enable foldable
 mode, then pick a posture (flat, half-opened or closed), the fold orientation (vertical or
@@ -179,6 +223,14 @@ To record without any window on screen, start the simulator hidden: `mvn cn1:age
 -Dcn1.agent.hidden=true` (Gradle: `./gradlew cn1Agent -Pcn1.agent.hidden=true`), or set
 `CN1_SIMULATOR_HIDDEN=1` in the environment. It renders exactly as it does with a window,
 so screenshots, recordings and the MCP tools all work while you keep using the machine.
+
+To run the app in another language, add `-Dcn1.agent.locale=he` (Gradle: `-Pcn1.agent.locale=he`)
+with any language tag, such as `he_IL` or `pt-BR`. That run also starts with empty app storage, as
+on a fresh install, so a language the app saved in its own settings can't override the one you
+asked for. The run keeps that storage in a directory of its own and deletes it when it ends; your
+simulator storage in `~/.cn1` isn't touched. Add `-Dcn1.agent.freshStorage=false` to run in the
+language with your existing storage instead. <<store-listing-assets>> uses this to capture store
+screenshots in every language an app ships.
 
 Every skin-framed recording is staged: a 16:9 backdrop with the device centered at one constant
 size, so folding, moving to the cover display and rotating never rescale it. To script your own

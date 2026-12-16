@@ -1,0 +1,11 @@
+from main import main
+
+
+def test_greets_twice(capsys):
+    assert main(["World", "--count", "2"]) == 0
+    assert capsys.readouterr().out == "Hello, World\nHello, World\n"
+
+
+def test_loud(capsys):
+    main(["World", "--loud"])
+    assert capsys.readouterr().out == "HELLO, WORLD\n"

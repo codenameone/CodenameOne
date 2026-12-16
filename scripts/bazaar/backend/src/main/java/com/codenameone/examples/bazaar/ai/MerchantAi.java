@@ -52,7 +52,7 @@ import java.util.Map;
 /// # never in the app
 /// bazaar.ai.key=...
 /// # each provider has a default
-/// bazaar.ai.model=gpt-4o-mini
+/// bazaar.ai.model=gpt-6-luna
 /// # for "url": any compatible server
 /// bazaar.ai.url=http://localhost:11434/v1
 /// ```
@@ -124,12 +124,13 @@ public class MerchantAi {
         }
         String p = provider == null ? "" : provider.trim();
         if ("anthropic".equalsIgnoreCase(p)) {
-            return "claude-haiku-4-5";
+            return "claude-haiku-5-5";
         }
         if ("gemini".equalsIgnoreCase(p)) {
-            return "gemini-2.5-flash";
+            return "gemini-3.5-flash-lite";
         }
-        return "gpt-4o-mini";
+        // gpt-4o-mini shuts down on 2027-01-14 (issue #6409).
+        return "gpt-6-luna";
     }
 
     /// Answers one completion request for the store, as JSON.
@@ -168,9 +169,19 @@ public class MerchantAi {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("model", modelName());
         out.put("messages", messages);
-        out.put("max_tokens", MAX_TOKENS);
+        // OpenAI's GPT-6 models reject max_tokens, and gpt-6-luna calls
+        // tools only with reasoning_effort none; other providers keep the
+        // older dialect.
+        String b = base();
+        String m = modelName();
+        boolean openAi = (b != null && b.regionMatches(true, 0, "https://api.openai.com/", 0, 23))
+                || m.regionMatches(true, 0, "gpt-6", 0, 5);
+        out.put(openAi ? "max_completion_tokens" : "max_tokens", MAX_TOKENS);
         if (!tools.isEmpty()) {
             out.put("tools", tools);
+            if (m.regionMatches(true, 0, "gpt-6-luna", 0, 10)) {
+                out.put("reasoning_effort", "none");
+            }
         }
         List headers = new ArrayList();
         headers.add("Authorization: Bearer " + key);

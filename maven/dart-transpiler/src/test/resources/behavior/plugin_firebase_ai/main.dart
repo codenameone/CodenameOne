@@ -23,7 +23,7 @@ Future<void> main() async {
   print(jsonEncode(Content('user', [TextPart('a'), InlineDataPart('image/png', Uint8List.fromList([1, 2, 3]))]).toJson()));
 
   final model = ai.generativeModel(
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3.6-flash',
       generationConfig: config,
       safetySettings: [SafetySetting(HarmCategory.harassment, HarmBlockThreshold.low)],
       systemInstruction: Content.text('be brief'));

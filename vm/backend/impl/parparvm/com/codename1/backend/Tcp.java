@@ -27,7 +27,7 @@ import java.io.IOException;
 /// Blocking TCP client socket for server-side (clean-target) binaries. Deliberately
 /// not com.codename1.io.Socket: that routes through CodenameOneImplementation, which
 /// a translated server binary does not have.
-public final class Tcp {
+public final class Tcp implements com.codename1.io.StreamConnection {
     private long handle;
     /// An OpenSSL session once startTls has run; 0 while the socket is plaintext.
     private long tls;
@@ -72,6 +72,7 @@ public final class Tcp {
     /// ask to start TLS mid-conversation, so a connect-time flag could not express
     /// it. Calling it immediately after connect gives the ordinary secure-connect
     /// behaviour.
+    @Override
     public void startTls(String host) throws IOException {
         startTls(host, null);
     }
@@ -268,6 +269,7 @@ public final class Tcp {
     }
 
     /// Whether this connection is encrypted.
+    @Override
     public boolean isSecure() {
         return tls != 0;
     }
@@ -341,6 +343,7 @@ public final class Tcp {
     ///
     /// Claimed like any other operation, so a close() during it cannot hand the
     /// descriptor number to somebody else while setsockopt is looking at it.
+    @Override
     public void setReadTimeout(int millis) throws IOException {
         if (millis < 0) {
             throw new IllegalArgumentException("read timeout must not be negative: "
@@ -359,6 +362,7 @@ public final class Tcp {
     }
 
     /// Reads up to length bytes. Returns -1 at end of stream, matching InputStream.
+    @Override
     public int read(byte[] buffer, int offset, int length) throws IOException {
         checkOpen();
         checkRange(buffer, offset, length);
@@ -386,6 +390,7 @@ public final class Tcp {
         return n;
     }
 
+    @Override
     public void write(byte[] buffer, int offset, int length) throws IOException {
         checkOpen();
         checkRange(buffer, offset, length);
@@ -427,6 +432,7 @@ public final class Tcp {
     ///
     /// close() still returns at once either way. It has to: the thread it is
     /// cancelling may be one that never comes back.
+    @Override
     public void close() {
         long closeNow = 0;
         long shutDownNow = 0;

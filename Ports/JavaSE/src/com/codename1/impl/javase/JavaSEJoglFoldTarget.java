@@ -98,10 +98,27 @@ final class JavaSEJoglFoldTarget implements FoldRenderer.Target {
     }
 
     public synchronized BufferedImage render(int width, int height, FoldRenderer.Painter painter) {
-        if (width != lastW || height != lastH) {
+        boolean resized = width != lastW || height != lastH;
+        if (resized) {
             drawable.setSurfaceSize(width, height);
             lastW = width;
             lastH = height;
+        }
+        if (resized) {
+            // The framebuffer is rebuilt by the resize, and the first frames
+            // drawn into it ran without a working depth attachment: the panel
+            // painted last won, which is the swinging half's back, so the
+            // first frames of a fold showed the dark cover where the screen
+            // should be and the recording jumped when depth came back. One
+            // frame drawn and thrown away settles the new framebuffer.
+            pending = painter;
+            try {
+                drawable.display();
+            } catch (RuntimeException ignored) {
+                // The real frame below reports anything that matters.
+            } finally {
+                pending = null;
+            }
         }
         pending = painter;
         failure = null;

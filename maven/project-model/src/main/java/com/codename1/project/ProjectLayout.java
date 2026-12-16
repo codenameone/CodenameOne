@@ -64,6 +64,7 @@ public final class ProjectLayout {
     private final List<File> sourceRootOverride;
     private final DirectorySource buildDirSource;
     private final String gradlePath;
+    private final File cssDirOverride;
 
     /// Supplies a directory when asked, for one a build tool can move after the
     /// layout is made. A plain interface rather than a JDK functional one: this
@@ -75,11 +76,12 @@ public final class ProjectLayout {
 
     ProjectLayout(BuildSystem buildSystem, ProjectKind kind, File rootDir, File projectDir,
                   List<File> sourceRootOverride) {
-        this(buildSystem, kind, rootDir, projectDir, sourceRootOverride, null, null);
+        this(buildSystem, kind, rootDir, projectDir, sourceRootOverride, null, null, null);
     }
 
     private ProjectLayout(BuildSystem buildSystem, ProjectKind kind, File rootDir, File projectDir,
-                          List<File> sourceRootOverride, DirectorySource buildDirSource, String gradlePath) {
+                          List<File> sourceRootOverride, DirectorySource buildDirSource, String gradlePath,
+                          File cssDirOverride) {
         if (buildSystem == null || kind == null || rootDir == null || projectDir == null) {
             throw new IllegalArgumentException("buildSystem, kind, rootDir and projectDir are required");
         }
@@ -91,13 +93,15 @@ public final class ProjectLayout {
                 ? null : Collections.unmodifiableList(new ArrayList<File>(sourceRootOverride));
         this.buildDirSource = buildDirSource;
         this.gradlePath = gradlePath;
+        this.cssDirOverride = cssDirOverride == null ? null : cssDirOverride.getAbsoluteFile();
     }
 
     /// A copy of this layout whose Gradle project path (`:app`) is `path`, which
     /// a build can decouple from the directory (`project(":app").projectDir =
     /// file("clients/mobile")`); [#gradleTaskPath(String)] then uses it.
     public ProjectLayout withGradlePath(String path) {
-        return new ProjectLayout(buildSystem, kind, rootDir, projectDir, sourceRootOverride, buildDirSource, path);
+        return new ProjectLayout(buildSystem, kind, rootDir, projectDir, sourceRootOverride, buildDirSource, path,
+                cssDirOverride);
     }
 
     /// A copy of this layout whose [buildDir()] -- and everything under it:
@@ -106,7 +110,8 @@ public final class ProjectLayout {
     /// so after a plugin has made its layout; a source that reads Gradle's own
     /// setting follows it.
     public ProjectLayout withBuildDir(DirectorySource source) {
-        return new ProjectLayout(buildSystem, kind, rootDir, projectDir, sourceRootOverride, source, gradlePath);
+        return new ProjectLayout(buildSystem, kind, rootDir, projectDir, sourceRootOverride, source, gradlePath,
+                cssDirOverride);
     }
 
     /// [#withBuildDir(DirectorySource)] with a directory already known.
@@ -128,13 +133,25 @@ public final class ProjectLayout {
         }
     }
 
+    /// A copy of this layout whose [cssDir()] is `dir` -- and with it
+    /// [themeCss()] and [l10nDir()], which sit in and beside it. A Gradle build
+    /// sets it with the `codename1.cssDir` property; the `cn1` command of the
+    /// `codenameone` pip package does, so a Python project keeps its theme in
+    /// `css/` beside its modules and the simulator reloads that file as it is
+    /// edited. Null restores the default.
+    public ProjectLayout withCssDir(File dir) {
+        return new ProjectLayout(buildSystem, kind, rootDir, projectDir, sourceRootOverride, buildDirSource,
+                gradlePath, dir);
+    }
+
     /// A copy of this layout whose [sourceRoots()] are exactly `roots`.
     ///
     /// A build tool knows the source roots it RESOLVED (a Maven profile can
     /// add one, a Gradle build script can move one) and a tool reading the
     /// directory tree cannot, so the resolved list wins wherever it is known.
     public ProjectLayout withSourceRoots(List<File> roots) {
-        return new ProjectLayout(buildSystem, kind, rootDir, projectDir, roots, buildDirSource, gradlePath);
+        return new ProjectLayout(buildSystem, kind, rootDir, projectDir, roots, buildDirSource, gradlePath,
+                cssDirOverride);
     }
 
     /// The build tool.
@@ -227,6 +244,9 @@ public final class ProjectLayout {
 
     /// The CSS directory.
     public File cssDir() {
+        if (cssDirOverride != null) {
+            return cssDirOverride;
+        }
         if (isAnt()) {
             return new File(projectDir, "css");
         }
@@ -603,7 +623,7 @@ public final class ProjectLayout {
         ProjectLayout other = (ProjectLayout) o;
         return buildSystem == other.buildSystem && kind == other.kind
                 && rootDir.equals(other.rootDir) && projectDir.equals(other.projectDir)
-                && sourceRoots().equals(other.sourceRoots());
+                && sourceRoots().equals(other.sourceRoots()) && cssDir().equals(other.cssDir());
     }
 
     @Override

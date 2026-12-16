@@ -138,6 +138,23 @@ public class SpanLabel extends Container implements IconHolder, TextHolder {
         }
     }
 
+    /// A refresh without merging replaces every style with the theme's, which
+    /// also drops the margin and padding this label strips from its own
+    /// wrappers and the gap it sets on the icon. An empty icon then took the
+    /// theme's default margin, so the text moved right by it -- the whole
+    /// screen shifted the moment an app switched to dark mode. Re-apply them
+    /// after the children are refreshed.
+    @Override
+    public void refreshTheme(boolean merge) {
+        super.refreshTheme(merge);
+        iconWrapper.getAllStyles().stripMarginAndPadding();
+        Container textParent = text.getParent();
+        if (textParent != null && textParent != this) { //NOPMD CompareObjectsWithEquals
+            textParent.getAllStyles().stripMarginAndPadding();
+        }
+        updateGap();
+    }
+
     @Override
     protected void initLaf(UIManager uim) {
         if (uim == getUIManager() && isInitialized()) { //NOPMD CompareObjectsWithEquals

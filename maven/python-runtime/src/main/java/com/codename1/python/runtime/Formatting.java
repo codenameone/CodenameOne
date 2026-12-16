@@ -126,9 +126,9 @@ final class Formatting {
             if (spec.length() == 0) {
                 return Py.toStr(v);
             }
-            if (((PyInstance) v).base != null) {
+            if (((PyInstance) v).baseValue() != null) {
                 // A subclass of a builtin formats as its value.
-                v = ((PyInstance) v).base;
+                v = ((PyInstance) v).baseValue();
             }
         }
         if (spec.length() == 0) {
@@ -674,10 +674,10 @@ final class Formatting {
         PyDict mapping = null;
         if (args instanceof PyTuple) {
             items = ((PyTuple) args).arr();
-        } else if (args instanceof PyInstance && ((PyInstance) args).base instanceof PyTuple) {
+        } else if (args instanceof PyInstance && ((PyInstance) args).baseValue() instanceof PyTuple) {
             // An instance of a tuple subclass (a namedtuple) is itself the argument tuple,
             // as in CPython: its items fill the conversions, never its repr.
-            items = ((PyTuple) ((PyInstance) args).base).arr();
+            items = ((PyTuple) ((PyInstance) args).baseValue()).arr();
         } else {
             items = new Object[] {args};
             if (args instanceof PyDict) {
@@ -798,9 +798,9 @@ final class Formatting {
                 value = items[ai++];
             }
             if (conv != 's' && conv != 'r' && conv != 'a' && value instanceof PyInstance
-                    && ((PyInstance) value).base != null) {
+                    && ((PyInstance) value).baseValue() != null) {
                 // A number conversion formats a subclass's value (an IntEnum).
-                value = ((PyInstance) value).base;
+                value = ((PyInstance) value).baseValue();
             }
             String flags = spec.toString();
             String align = left ? "<" : "";

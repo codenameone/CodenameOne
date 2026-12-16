@@ -41,7 +41,10 @@ import java.util.Map;
 /// `/v1/chat/completions` + `/v1/embeddings` shape.
 class OpenAiClient extends LlmClient {
     private final String apiKey;
-    private String defaultModel = "gpt-4o-mini";
+    // gpt-4o-mini shuts down on 2027-01-14 (OpenAI deprecations page,
+    // issue #6409); gpt-6-luna is the replacement OpenAI recommends.
+    static final String OPENAI_DEFAULT_MODEL = "gpt-6-luna";
+    private String defaultModel = OPENAI_DEFAULT_MODEL;
 
     OpenAiClient(String apiKey, String baseUrl) {
         super(baseUrl);
@@ -370,10 +373,29 @@ class OpenAiClient extends LlmClient {
         return base + path;
     }
 
+    private boolean isOfficialOpenAi() {
+        String u = getBaseUrl();
+        String host = "https://api.openai.com/";
+        return u != null && u.regionMatches(true, 0, host, 0, host.length());
+    }
+
+    // GPT-6 family IDs. They reach us through api.openai.com, but also
+    // through a proxy or gateway with its own base URL, so the model name
+    // is checked as well as the endpoint.
+    private static boolean isGpt6(String model) {
+        return model != null && model.regionMatches(true, 0, "gpt-6", 0, 5);
+    }
+
+    private static boolean isGpt6Luna(String model) {
+        return model != null && model.regionMatches(true, 0, OPENAI_DEFAULT_MODEL, 0,
+                OPENAI_DEFAULT_MODEL.length());
+    }
+
     @SuppressWarnings("unchecked")
     private byte[] buildChatBody(ChatRequest req, boolean stream) throws IOException {
         Map<String, Object> root = new HashMap<String, Object>();
-        root.put("model", req.getModel() != null ? req.getModel() : defaultModel);
+        String model = req.getModel() != null ? req.getModel() : defaultModel;
+        root.put("model", model);
         root.put("messages", encodeMessages(req));
         root.put("stream", stream ? Boolean.TRUE : Boolean.FALSE);
         if (stream) {
@@ -387,7 +409,12 @@ class OpenAiClient extends LlmClient {
             root.put("temperature", req.getTemperature());
         }
         if (req.getMaxTokens() != null) {
-            root.put("max_tokens", req.getMaxTokens());
+            // OpenAI's current models reject the deprecated max_tokens and
+            // take max_completion_tokens. The compatible servers this class
+            // also drives (Ollama, vLLM, llama.cpp, Gemini) do not all know
+            // the new name, so they keep max_tokens.
+            root.put(isOfficialOpenAi() || isGpt6(model) ? "max_completion_tokens" : "max_tokens",
+                    req.getMaxTokens());
         }
         if (req.getTopP() != null) {
             root.put("top_p", req.getTopP());
@@ -402,6 +429,13 @@ class OpenAiClient extends LlmClient {
             Map<String, Object> rf = new HashMap<String, Object>();
             rf.put("type", "json_object");
             root.put("response_format", rf);
+        }
+        // gpt-6-luna "supports function calling only with reasoning_effort
+        // set to none" on Chat Completions (its model page), and #6409
+        // reports a 400 for a temperature other than 1 at its default effort.
+        // ChatRequest has no reasoning setting, so either one asks for none.
+        if (isGpt6Luna(model) && (!req.getTools().isEmpty() || req.getTemperature() != null)) {
+            root.put("reasoning_effort", "none");
         }
         if (!req.getTools().isEmpty()) {
             root.put("tools", encodeTools(req.getTools()));

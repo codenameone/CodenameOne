@@ -25,8 +25,10 @@ package com.codename1.io.webauthn;
 
 /// Service-provider interface that [WebAuthnClient] uses to dispatch a passkey
 /// ceremony through the OS's public-key credential API
-/// (`ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16+,
-/// `androidx.credentials.CredentialManager` on Android API 28+).
+/// (`ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16+ and
+/// macOS, `androidx.credentials.CredentialManager` on Android API 28+,
+/// `navigator.credentials` in the browser, `webauthn.dll` on native Windows,
+/// and a test authenticator in the simulator).
 ///
 /// The platform port supplies an implementation named
 /// `com.codename1.io.webauthn.WebAuthnNativeImpl`; [WebAuthnClient] loads it

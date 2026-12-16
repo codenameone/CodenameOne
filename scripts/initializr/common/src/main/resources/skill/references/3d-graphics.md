@@ -2,6 +2,8 @@
 
 `com.codename1.gpu` is a portable, **engine-managed-shader** 3D graphics surface. The headline: **you never write shader source.** You describe geometry (`Mesh` + `VertexFormat`) and surface appearance (`Material`) declaratively, and the engine generates the right shader for each platform (GLSL on OpenGL ES / WebGL, Metal Shading Language on iOS). The GPU surface is hosted by `RenderView`, an ordinary CN1 `Component`.
 
+> **Start with the scene layer.** For a 3D scene -- objects, lights, a camera, orbit controls, glTF models, animation, picking -- use `com.codename1.gpu.scene`, which has three.js names and runs on this engine: see `references/threejs-to-cn1.md`. Drop to the `Renderer` API below only for custom drawing the scene layer does not cover.
+
 Use this for product viewers, data visualizations, custom 3D scenes, AR-style overlays — anything needing real GPU geometry. For 2D sprite games, prefer `com.codename1.gaming` (see `references/games.md`), which is built on top of this.
 
 ## The render loop

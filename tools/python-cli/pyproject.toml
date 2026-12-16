@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codenameone"
+version = "8.0.dev0"
+description = "Build native iOS, Android, desktop and web apps from a Python project with Codename One"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "GPL-2.0-only WITH Classpath-exception-2.0" }
+dependencies = ["tomli>=1.1; python_version < '3.11'"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development :: Build Tools",
+]
+
+[project.urls]
+Homepage = "https://www.codenameone.com/"
+Source = "https://github.com/codenameone/CodenameOne"
+
+[project.scripts]
+cn1 = "codenameone.cli:main"
+
+[tool.setuptools]
+packages = ["codenameone"]
+# A copy of the repository's LICENSE: the GPL asks that it travel with the code.
+license-files = ["LICENSE"]
+
+[tool.setuptools.package-data]
+codenameone = ["templates/icon.png", "templates/*/*", "templates/*/**/*"]

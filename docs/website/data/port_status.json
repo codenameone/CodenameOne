@@ -184,6 +184,18 @@
       ]
     },
     {
+      "id": "fold-layout",
+      "category": "Animation and navigation",
+      "name": "Fold-aware layouts",
+      "description": "Checks layouts adapting with animation as a book, table-top or flip foldable changes posture.",
+      "tests": [
+        "FoldAvoidingGridScreenshotTest",
+        "FoldBookOpenScreenshotTest",
+        "FoldFlipGridScreenshotTest",
+        "FoldTableTopScreenshotTest"
+      ]
+    },
+    {
       "id": "layout-animation",
       "category": "Animation and navigation",
       "name": "Animated layout changes",
@@ -261,11 +273,12 @@
       "id": "graphics-text-images",
       "category": "2D graphics",
       "name": "Text and image drawing",
-      "description": "Checks text decoration, glyph rendering, TrueType fonts loaded from bytes, image rectangles, and tiled images.",
+      "description": "Checks text decoration, glyph rendering (including glyphs hundreds of pixels tall), TrueType fonts loaded from bytes, image rectangles, and tiled images.",
       "tests": [
         "DrawImage",
         "DrawString",
         "DrawStringDecorated",
+        "LargeGlyphScreenshotTest",
         "TileImage",
         "TrueTypeFontFromDataTest"
       ]
@@ -759,6 +772,16 @@
       ]
     },
     {
+      "id": "gpu-scene",
+      "category": "Media and graphics",
+      "name": "three.js-style scene graph",
+      "description": "Checks the com.codename1.gpu.scene layer: stock geometries, PBR materials, instancing, points, fog, shadows and bloom in one scene; sky background, environment reflections, extrusion, toon shading, helpers and the transform gizmo in another.",
+      "tests": [
+        "GpuSceneGalleryScreenshotTest",
+        "GpuSceneToolsScreenshotTest"
+      ]
+    },
+    {
       "id": "gpu-shaders",
       "category": "Media and graphics",
       "name": "GPU shaders and effects",
@@ -862,6 +885,15 @@
       "description": "ISO 4217 currencies through java.util.Currency, and amounts formatted in any currency for the user's locale.",
       "tests": [
         "CurrencyApiTest"
+      ]
+    },
+    {
+      "id": "web-cors-proxy",
+      "category": "Application runtime",
+      "name": "CORS proxy for cross-origin requests in the browser",
+      "description": "A ConnectionRequest to another origin that sends no CORS headers reaches it through the cn1-cors-proxy beside the page, with the proxy URL written the way a JavaScript build writes it and the page served under a context path.",
+      "tests": [
+        "CorsProxyRoutingTest"
       ]
     },
     {
@@ -1162,6 +1194,9 @@
     }
   ],
   "test_scopes": {
+    "CorsProxyRoutingTest": [
+      "javascript"
+    ],
     "NativeModalRotationTest": [
       "ios-metal"
     ],
@@ -1302,6 +1337,22 @@
     {
       "pattern": "AnimateUnlayoutScreenshotTest",
       "test": "AnimateUnlayoutScreenshotTest"
+    },
+    {
+      "pattern": "FoldAvoidingGridScreenshotTest",
+      "test": "FoldAvoidingGridScreenshotTest"
+    },
+    {
+      "pattern": "FoldBookOpenScreenshotTest",
+      "test": "FoldBookOpenScreenshotTest"
+    },
+    {
+      "pattern": "FoldFlipGridScreenshotTest",
+      "test": "FoldFlipGridScreenshotTest"
+    },
+    {
+      "pattern": "FoldTableTopScreenshotTest",
+      "test": "FoldTableTopScreenshotTest"
     },
     {
       "pattern": "SmoothScrollScreenshotTest",
@@ -1932,6 +1983,10 @@
       "test": "AppReviewDialogScreenshotTest"
     },
     {
+      "pattern": "LargeGlyph",
+      "test": "LargeGlyphScreenshotTest"
+    },
+    {
       "pattern": "FloatingActionButtonTheme_*",
       "test": "FloatingActionButtonThemeScreenshotTest"
     },
@@ -2018,6 +2073,14 @@
     {
       "pattern": "Gpu3DModel",
       "test": "Gpu3DModelScreenshotTest"
+    },
+    {
+      "pattern": "GpuSceneGallery",
+      "test": "GpuSceneGalleryScreenshotTest"
+    },
+    {
+      "pattern": "GpuSceneTools",
+      "test": "GpuSceneToolsScreenshotTest"
     },
     {
       "pattern": "Gpu3DAnimation",

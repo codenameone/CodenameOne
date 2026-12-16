@@ -126,6 +126,11 @@ abstract class BlockingWait implements Runnable {
     }
 
     private void block() throws InterruptedException {
+        JdkHost host = JdkHost.get();
+        if (host.napsCurrentThread()) {
+            napUntilReady(host);
+            return;
+        }
         synchronized (monitor) {
             while (!ready()) {
                 if (deadline == FOREVER) {
@@ -138,6 +143,33 @@ abstract class BlockingWait implements Runnable {
                     monitor.wait(left);
                 }
             }
+        }
+    }
+
+    /// The wait of a thread that must not block its OS thread (see
+    /// JdkHost.napsCurrentThread): Object.wait would park the host every other
+    /// virtual thread runs on. So it looks, naps outside the monitor, and looks
+    /// again -- 1 ms growing to 20, as AsyncTask.get does. A wake-up can be up to
+    /// one nap late; nothing else changes. ready() is still read under the
+    /// monitor, the deadline still ends it, and an interrupt still ends it with
+    /// InterruptedException, the status cleared.
+    private void napUntilReady(JdkHost host) throws InterruptedException {
+        long nap = 1;
+        while (true) {
+            synchronized (monitor) {
+                if (ready()) {
+                    return;
+                }
+            }
+            if (Thread.interrupted()) {
+                throw new InterruptedException();
+            }
+            long left = deadline == FOREVER ? nap : deadline - now();
+            if (left <= 0) {
+                return;
+            }
+            host.napUntil(System.currentTimeMillis() + Math.min(nap, left));
+            nap = Math.min(20, nap * 2);
         }
     }
 }

@@ -116,7 +116,7 @@ final class RegexMatch extends PyObject {
             return string;
         }
         if (string instanceof PyInstance) {
-            Object base = ((PyInstance) string).base;
+            Object base = ((PyInstance) string).baseValue();
             if (base instanceof String || base instanceof PyBytes) {
                 return base;
             }

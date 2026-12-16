@@ -32,6 +32,20 @@ public final class HeaderResultMatchers {
         return stringMatcher(name, expected);
     }
 
+    /// The header's first value matches `matcher`.
+    public ResultMatcher string(String name, TextMatcher matcher) {
+        return textMatcher(name, matcher);
+    }
+
+    private static ResultMatcher textMatcher(final String name, final TextMatcher matcher) {
+        return new ResultMatcher() {
+            @Override
+            public void match(MvcResult result) {
+                TextMatcher.check("Response header '" + name + "'", matcher, result.getResponse().getHeader(name));
+            }
+        };
+    }
+
     /// The header's first value is this number.
     public ResultMatcher longValue(String name, long expected) {
         return longValueMatcher(name, expected);

@@ -47,7 +47,7 @@ import java.util.Map;
 public final class JdbcUserCredentialRepository implements UserCredentialRepository {
     private static final String COLUMNS = "credential_id, user_id, algorithm, public_key, "
             + "sign_count, uv_initialized, backup_eligible, backup_state, transports, label, "
-            + "created_at, last_used";
+            + "created_at, last_used, attestation_object, attestation_client_data_json";
 
     private final DataSource dataSource;
 
@@ -84,10 +84,12 @@ public final class JdbcUserCredentialRepository implements UserCredentialReposit
             Base64Url.encode(record.getPublicKey()), Long.valueOf(record.getSignatureCount()),
             flag(record.isUvInitialized()), flag(record.isBackupEligible()),
             flag(record.isBackupState()), transports.toString(), record.getLabel(),
-            Long.valueOf(record.getCreated()), Long.valueOf(record.getLastUsed())};
+            Long.valueOf(record.getCreated()), Long.valueOf(record.getLastUsed()),
+            optional(record.getAttestationObject()),
+            optional(record.getAttestationClientDataJSON())};
         try {
             dataSource.execute("INSERT INTO " + SecuritySchema.table("cn1_webauthn_credential") + " (credential_key, " + COLUMNS
-                    + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values);
+                    + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values);
             return true;
         } catch (IOException refused) {
             // The key refused the row, when a credential with this id is there:
@@ -201,7 +203,22 @@ public final class JdbcUserCredentialRepository implements UserCredentialReposit
                 .backupEligible(number(row, "backup_eligible") != 0)
                 .backupState(number(row, "backup_state") != 0).transports(transports)
                 .label(label instanceof String ? (String) label : "")
-                .created(number(row, "created_at")).lastUsed(number(row, "last_used")).build();
+                .created(number(row, "created_at")).lastUsed(number(row, "last_used"))
+                .attestationObject(optionalBytes(row, "attestation_object"))
+                .attestationClientDataJSON(optionalBytes(row, "attestation_client_data_json"))
+                .build();
+    }
+
+    /// Base64url of `value`, or null: rows made before version 15 of the
+    /// schema, and records made without an attestation, have none.
+    private static String optional(byte[] value) {
+        return value == null ? null : Base64Url.encode(value);
+    }
+
+    private static byte[] optionalBytes(Map row, String column) {
+        Object value = row.get(column);
+        return value instanceof String && ((String) value).length() > 0
+                ? Base64Url.decode((String) value) : null;
     }
 
     private static byte[] bytes(Map row, String column) throws IOException {

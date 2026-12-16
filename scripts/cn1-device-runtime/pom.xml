@@ -20,8 +20,8 @@
     <module>common</module>
   </modules>
   <properties>
-    <cn1.plugin.version>8.0-SNAPSHOT</cn1.plugin.version>
-    <cn1.version>8.0-SNAPSHOT</cn1.version>
+    <cn1.plugin.version>7.0.287</cn1.plugin.version>
+    <cn1.version>7.0.287</cn1.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <java.version>17</java.version>
     <java-tests.version>17</java-tests.version>
@@ -109,8 +109,22 @@
       </plugin>
     </plugins>
   </build>
-  <repositories/>
-  <pluginRepositories/>
+  <repositories>
+    <repository>
+      <id>codenameone</id>
+      <url>https://repo.codenameone.com/maven2</url>
+      <releases><enabled>true</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>codenameone-plugins</id>
+      <url>https://repo.codenameone.com/maven2</url>
+      <releases><enabled>true</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </pluginRepository>
+  </pluginRepositories>
   <profiles>
     <profile>
       <id>javascript</id>

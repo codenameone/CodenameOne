@@ -784,6 +784,45 @@ ChatBubbleSystem {
     margin: 0.5mm 0;
 }
 ChatBubbleText { cn1-derive: Label; background-color: transparent; padding: 0; margin: 0; }
+ChatBubbleMeta { background-color: transparent; color: #5d5d5d; padding: 0.5mm 0 0 0; margin: 0; font-size: 2mm; text-align: right; }
+ChatBubbleReactions { background-color: transparent; padding: 0.5mm 0 0 0; margin: 0; }
+ChatReaction { cn1-derive: Label; background-color: #ebebeb; color: #5d5d5d; padding: 0.3mm 1.5mm; margin: 0 0.5mm 0 0; border-radius: 2mm; font-size: 2.2mm; }
+ChatReactionMine { cn1-derive: ChatReaction; background-color: #c7e0f4; }
+ConversationList { background-color: transparent; padding: 0; margin: 0; }
+ConversationRow { background-color: transparent; padding: 2mm 3mm 2mm 3mm; margin: 0; border-bottom: 1px solid #e5e5e5; }
+ConversationTitle { background-color: transparent; color: #1a1a1a; padding: 0 0 0 2mm; margin: 0; font-size: 3mm; text-align: left; border: none; }
+ConversationTitleUnread { cn1-derive: ConversationTitle; font-weight: bold; }
+ConversationPreview { background-color: transparent; color: #5d5d5d; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
+ConversationTime { background-color: transparent; color: #5d5d5d; padding: 0; margin: 0; font-size: 2mm; text-align: right; }
+ConversationUnread { background-color: var(--accent-color, #0067c0); color: #ffffff; padding: 0.3mm 1.2mm 0.3mm 1.2mm; margin: 0.5mm 0 0 0; font-size: 2mm; font-weight: bold; text-align: center; border-radius: 2mm; }
+ChatDaySeparator { cn1-derive: Label; background-color: transparent; color: #5d5d5d; padding: 2mm 0 1mm 0; margin: 0; font-size: 2.2mm; text-align: center; }
+ChatSenderName { cn1-derive: Label; background-color: transparent; color: #5d5d5d; padding: 1mm 0 0 2mm; margin: 0; font-size: 2.2mm; font-weight: bold; }
+ChatRowContinued { background-color: transparent; padding: 0; margin: 0; }
+ChatBubbleQuote { cn1-derive: Label; background-color: transparent; color: #5d5d5d; padding: 0 0 1mm 0; margin: 0; font-size: 2.2mm; font-style: italic; }
+ChatBubbleAttachments { background-color: transparent; padding: 0; margin: 0; }
+ChatAttachment { cn1-derive: Button; background-color: transparent; color: #0067c0; padding: 1mm 0 1mm 0; margin: 0; font-size: 2.5mm; text-align: left; border: none; }
+ChatAttachmentImage { cn1-derive: Button; background-color: transparent; padding: 0; margin: 0 0 1mm 0; border: none; }
+MailReader { background-color: transparent; padding: 0; margin: 0; }
+MailHeader { background-color: transparent; padding: 3mm; margin: 0; border-bottom: 1px solid #e5e5e5; }
+MailSubject { background-color: transparent; color: #1a1a1a; padding: 0 0 2mm 0; margin: 0; font-size: 4mm; font-weight: bold; }
+MailFrom { background-color: transparent; color: #1a1a1a; padding: 0 0 0 2mm; margin: 0; font-size: 3mm; font-weight: bold; }
+MailRecipients { background-color: transparent; color: #5d5d5d; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
+MailDate { background-color: transparent; color: #5d5d5d; padding: 0; margin: 0; font-size: 2.5mm; text-align: right; }
+MailBody { background-color: transparent; color: #1a1a1a; padding: 3mm; margin: 0; font-size: 3mm; }
+MailAttachment { background-color: transparent; color: var(--accent-color, #0067c0); padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 2.5mm; border: 1px solid #e5e5e5; border-radius: 2mm; }
+MailActions { background-color: transparent; padding: 1mm 0 1mm 0; margin: 0; border-top: 1px solid #e5e5e5; }
+MailAction { background-color: transparent; color: var(--accent-color, #0067c0); padding: 1mm; margin: 0; font-size: 2.5mm; text-align: center; }
+ConversationSwipeAction { background-color: var(--accent-color, #0067c0); color: #ffffff; padding: 2mm 4mm 2mm 4mm; margin: 0; font-size: 2.5mm; text-align: center; }
+MailComposer { background-color: transparent; padding: 0; margin: 0; }
+MailComposerLabel { background-color: transparent; color: #5d5d5d; padding: 2mm 1mm 2mm 3mm; margin: 0; font-size: 2.5mm; }
+MailComposerField { background-color: transparent; color: #1a1a1a; padding: 2mm; margin: 0; font-size: 3mm; border: none; }
+MailComposerBody { background-color: transparent; color: #1a1a1a; padding: 3mm; margin: 0; font-size: 3mm; border: none; }
+MailComposerSend { background-color: var(--accent-color, #0067c0); color: #ffffff; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 3mm; font-weight: bold; border-radius: 5mm; }
+MailComposerRow { background-color: transparent; padding: 0 2mm 0 0; margin: 0; border-bottom: 1px solid #e5e5e5; }
+MailComposerHeader { background-color: transparent; padding: 0; margin: 0; }
+MailComposerBar { background-color: transparent; padding: 1mm; margin: 0; border-top: 1px solid #e5e5e5; }
+MailComposerTool { background-color: transparent; color: #5d5d5d; padding: 1mm; margin: 0; font-size: 3mm; }
+ChipError { background-color: #fde7e9; color: #b3261e; padding: 1mm 1.5mm 1mm 3mm; margin: 0.8mm; font-size: 2.5mm; border-radius: 3mm; }
 ChatTypingIndicator { background-color: transparent; color: #5d5d5d; padding: 1mm 3mm; margin: 0; }
 ChatInput { background-color: var(--window-bg-color, #f3f3f3); padding: 1mm 2mm; margin: 0; }
 ChatInputField { cn1-derive: TextField; background-color: #fbfbfb; padding: 2mm 3mm; margin: 0.5mm; }
@@ -983,6 +1022,39 @@ RightSideCommand.hover { color: var(--text-color, #1a1a1a); background-color: #e
     ChatBubbleSystem { background-color: transparent; color: #9b9b9b; }
     ChatBubbleText { cn1-derive: Label; background-color: transparent; color: var(--text-color-dark, #ffffff); }
     ChatTypingIndicator { background-color: transparent; color: #9b9b9b; }
+    ChatBubbleMeta { color: #9b9b9b; }
+    ChatReaction { background-color: #3a3a3c; color: #9b9b9b; }
+    ChatReactionMine { background-color: #4a4458; }
+    ConversationRow { border-bottom: 1px solid #3d3d3d; }
+    ConversationTitle { color: #ffffff; }
+    ConversationPreview { color: #9b9b9b; }
+    ConversationTime { color: #9b9b9b; }
+    ConversationUnread { background-color: #4cc2ff; color: #000000; }
+    ChatDaySeparator { color: #9b9b9b; }
+    ChatSenderName { color: #9b9b9b; }
+    ChatBubbleQuote { color: #9b9b9b; }
+    ChatAttachment { color: #4cc2ff; }
+    MailHeader { border-bottom: 1px solid #3d3d3d; }
+    MailSubject { color: #ffffff; }
+    MailFrom { color: #ffffff; }
+    MailRecipients { color: #9b9b9b; }
+    MailDate { color: #9b9b9b; }
+    MailBody { color: #ffffff; }
+    MailAttachment { border: 1px solid #3d3d3d; border-radius: 2mm; }
+    /* cn1-derive flattens against the light parent, so each of these needs a dark entry of its own. */
+    ConversationTitleUnread { cn1-derive: ConversationTitle; font-weight: bold; }
+    ChatAttachmentImage { cn1-derive: Button; background-color: transparent; padding: 0; margin: 0 0 1mm 0; border: none; }
+    MailAction { background-color: transparent; color: var(--accent-color, #0067c0); padding: 1mm; margin: 0; font-size: 2.5mm; text-align: center; }
+    ConversationSwipeAction { background-color: var(--accent-color, #0067c0); color: #ffffff; padding: 2mm 4mm 2mm 4mm; margin: 0; font-size: 2.5mm; text-align: center; }
+    MailComposerSend { background-color: var(--accent-color, #0067c0); color: #ffffff; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 3mm; font-weight: bold; border-radius: 5mm; }
+    MailComposerLabel { color: #9b9b9b; }
+    MailComposerField { color: #ffffff; }
+    MailComposerRow { border-bottom: 1px solid #3d3d3d; }
+    MailComposerBar { border-top: 1px solid #3d3d3d; }
+    MailComposerTool { color: #9b9b9b; }
+    MailActions { border-top: 1px solid #3d3d3d; }
+    ChipError { background-color: #601410; color: #f2b8b5; }
+    MailComposerBody { color: #ffffff; }
     ChatInput { background-color: var(--window-bg-color-dark, #202020); }
     ChatInputField { cn1-derive: TextField; background-color: #2b2b2b; color: var(--text-color-dark, #ffffff); }
     /* The derives are REPEATED here, not inherited. cn1-derive is flattened against the

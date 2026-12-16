@@ -43,8 +43,29 @@ public class GcResumeWindowApp {
 
     static Object[] sink = new Object[16];
     static long checksum;
+    static final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+    static long crossings;
 
     public static void main(String[] args) throws Exception {
+        // A second thread that does nothing but cross a resume, so a cycle's block is
+        // raised inside a widened window on most cycles and the clean half of the
+        // test is known to have exercised the handshake. The main thread alone used
+        // to get there because the collector signal-stopped it in every sleep, which
+        // woke it into the window mid-cycle; a parked thread is no longer signalled,
+        // and a Linux arm64 runner then caught no block at all.
+        Thread crosser = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    while (!done.get()) {
+                        Thread.sleep(0);
+                        crossings++;
+                    }
+                } catch (InterruptedException ignored) {
+                    // Ends the loop; nothing to report.
+                }
+            }
+        });
+        crosser.start();
         for (int r = 0; r < 6000; r++) {
             Thread.sleep(0);
             for (int i = 0; i < 4000; i++) {
@@ -57,11 +78,14 @@ public class GcResumeWindowApp {
                 System.gc();
             }
         }
+        done.set(true);
+        crosser.join();
         for (int i = 0; i < 16; i++) {
             Filler f = (Filler) sink[i];
             checksum += f.a + f.b + f.c + f.d;
         }
         System.out.println("RESULT=" + checksum);
+        System.out.println("[CROSSINGS] " + crossings);
         System.out.println("GC_RESUME_WINDOW_APP_DONE");
     }
 }

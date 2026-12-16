@@ -35,6 +35,7 @@ import java.io.OutputStream;
 public final class LinuxSocket {
     private volatile long handle;
     private volatile int errorCode = -1;
+    private volatile String errorText;
 
     /** Takes ownership of an accepted socket token. */
     LinuxSocket(long acceptedHandle) {
@@ -66,6 +67,10 @@ public final class LinuxSocket {
             close();
             return null;
         }
+        if (read == 0) {
+            // The read timeout passed; the SPI's answer for that is an empty array.
+            return new byte[0];
+        }
         if (read == buffer.length) {
             return buffer;
         }
@@ -82,11 +87,26 @@ public final class LinuxSocket {
         }
     }
 
+    /** Upgrades to TLS in place; see CodenameOneImplementation.startSocketTls. */
+    public boolean startTls(String host) {
+        return handle != 0 && LinuxNative.socketStartTls(handle, host);
+    }
+
+    public void setReadTimeout(int millis) {
+        if (handle != 0) {
+            LinuxNative.socketSetReadTimeout(handle, millis);
+        }
+    }
+
     public int getErrorCode() {
         return handle == 0 ? errorCode : LinuxNative.socketErrorCode(handle);
     }
 
     public String getErrorMessage() {
+        String text = handle == 0 ? errorText : LinuxNative.socketErrorMessage(handle);
+        if (text != null) {
+            return text;
+        }
         int code = getErrorCode();
         return code <= 0 ? null : "Socket error " + code;
     }
@@ -94,6 +114,7 @@ public final class LinuxSocket {
     public void close() {
         if (handle != 0) {
             errorCode = LinuxNative.socketErrorCode(handle);
+            errorText = LinuxNative.socketErrorMessage(handle);
             LinuxNative.socketClose(handle);
             handle = 0;
         }
@@ -144,23 +165,24 @@ public final class LinuxSocket {
             if (buffer != null && pos < len) {
                 return true;
             }
-            if (handle == 0) {
-                return false;
-            }
             byte[] chunk = new byte[8192];
-            int n = LinuxNative.socketRead(handle, chunk, 0, chunk.length);
-            if (n < 0) {
-                LinuxSocket.this.close();
-                return false;
+            while (true) {
+                if (handle == 0) {
+                    return false;
+                }
+                int n = LinuxNative.socketRead(handle, chunk, 0, chunk.length);
+                if (n < 0) {
+                    LinuxSocket.this.close();
+                    return false;
+                }
+                if (n > 0) {
+                    buffer = chunk;
+                    pos = 0;
+                    len = n;
+                    return true;
+                }
+                // 0 is a read timeout passing with the socket still open: wait again.
             }
-            if (n == 0) {
-                // Avoid a busy spin if the native ever returns 0 without EOF.
-                return fill();
-            }
-            buffer = chunk;
-            pos = 0;
-            len = n;
-            return true;
         }
     }
 

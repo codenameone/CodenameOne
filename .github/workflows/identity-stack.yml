@@ -26,6 +26,7 @@ on:
   # Shared code (core, ports, builders, backend) reaches it through the nightly.
   workflow_dispatch: {}
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [ master ]
     paths:
       - 'CodenameOne/src/com/codename1/io/oidc/**'
@@ -55,17 +56,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   linux-tests:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true }}
     name: Core tests, plugin & Android compile, sample javac
     runs-on: ubuntu-24.04
     # Same container the main PR workflow uses; it ships JDK 8/17/21 and
@@ -193,8 +185,7 @@ jobs:
           test -f target/sample-check/com/codename1/samples/UniversalSignInDemo.class
 
   sample-secrets:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true }}
     name: Scan demo sample for accidental credentials
     runs-on: ubuntu-24.04
     # 10 rather than 3. The scan itself is one grep over ten paths and takes
@@ -261,8 +252,7 @@ jobs:
           echo "No credential leaks detected."
 
   macos-clang:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true }}
     name: Clang syntax check for iOS native sources
     runs-on: xcode-27
     timeout-minutes: 10
@@ -309,6 +299,10 @@ jobs:
           #define CN1_THREAD_STATE_PASS_SINGLE_ARG threadStateData
           #define CN1_THREAD_GET_STATE_PASS_ARG threadStateData,
           #define CN1_THREAD_GET_STATE_PASS_SINGLE_ARG threadStateData
+          // CN1WebAuthn.m parks the calling thread while it waits on the
+          // main queue; the real cn1_globals.h marks it inactive for the GC.
+          #define CN1_YIELD_THREAD
+          #define CN1_RESUME_THREAD
           EOF
           # Identity sources are copied into the watch companion too. Compile
           # the actual SDK variants so unavailable presentation APIs fail here.

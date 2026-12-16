@@ -69,7 +69,7 @@ public final class JavaScriptPortBootstrap implements Runnable {
     public static String proxifyUrl(Display display, String url) {
         String doNotProxyList = display.getProperty("javascript.noProxyForDomains", "");
         boolean useProxyForSameDomain = "true".equals(display.getProperty("javascript.useProxyForSameDomain", "false"));
-        String proxyURL = ((JSOImplementations.WindowExt)Window.current()).getCorsProxyURL();
+        String proxyURL = ((JSOImplementations.WindowExt)Window.current()).getCn1CORSProxyURL();
         proxyURL = display.getProperty("javascript.proxy.url", proxyURL);
         return JavaScriptRuntimeFacade.proxifyUrl(url, doNotProxyList, useProxyForSameDomain, urlIsSameDomain(url), proxyURL, new JavaScriptRuntimeFacade.UrlEncoder() {
             @Override

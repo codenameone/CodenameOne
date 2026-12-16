@@ -131,9 +131,10 @@ metrics whether anything exports them or not.
 The metrics the server records about itself have a published schema. Their names,
 units and attributes are stable, so a dashboard or an alert written against them
 keeps working when the server is upgraded, and it works the same against a server
-running on the JVM and a packaged native one. Each metric has one of three
-availabilities: *always*, *database* (when the server has a database pool), or
-*JVM* (the packaged server has no equivalent).
+running on the JVM and a packaged native one. Each metric has one of four
+availabilities: *always*, *database* (when the server has a database pool),
+*JVM* (the packaged server has no equivalent), or *native* (only the packaged
+server has it).
 
 [cols="3,2,3,1,3", options="header"]
 |===
@@ -288,6 +289,60 @@ availabilities: *always*, *database* (when the server has a database pool), or
 | 
 | JVM
 | `jvm.gc.pause` (total)
+
+| `cn1.io.uring`
+| gauge, 1 or 0
+| 
+| native
+| 
+
+| `cn1.io.uring.operations`
+| gauge, cumulative
+| 
+| native
+| 
+
+| `cn1.io.uring.fallbacks`
+| gauge, cumulative
+| 
+| native
+| 
+
+| `cn1.io.pool.operations`
+| gauge, cumulative
+| 
+| native
+| 
+
+| `cn1.io.pool.threads`
+| gauge
+| 
+| native
+| 
+
+| `cn1.io.pool.busy`
+| gauge
+| 
+| native
+| 
+
+| `cn1.io.pool.queued`
+| gauge
+| 
+| native
+| 
+
+| `cn1.io.pool.waited`
+| gauge, cumulative
+| 
+| native
+| 
+
+| `cn1.io.pool.wait_time`
+| gauge, cumulative, ms
+| 
+| native
+| 
 |===
 
 The route attribute is the template -- `GET /notes/{id}` is recorded as
@@ -299,13 +354,53 @@ recorded with status 500.
 runtime (`jvm` or `native`) and, for each metric, its kind, unit, attributes,
 temporality, Micrometer name and whether this server measures it.
 
+[[backend-blocking-io]]
+==== Blocking local I/O
+
+A packaged server runs every request on a virtual thread, and a virtual thread
+that blocks in a file read or a slow SQLite query would stall every other virtual
+thread on its host. Blocking local I/O therefore leaves the host. On Linux, file opens,
+reads and writes go through `io_uring`, and everything else runs on a small pool
+of threads. Where the kernel or a container's system call filter refuses `io_uring`,
+as the default profiles of Docker and Podman do, everything runs on the pool.
+`CN1_BACKEND_IO_THREADS` sizes the pool; the default is four.
+
+The `cn1.io.*` metrics say which path a server is on and whether the pool keeps
+up:
+
+* `cn1.io.uring` is 1 while `io_uring` serves file calls and 0 on the pool. It
+drops to 0 if `io_uring` is refused after start, and the server logs that too.
+* `cn1.io.uring.operations` counts the file calls a ring ran, and
+`cn1.io.uring.fallbacks` the ones that went to the pool instead: a host whose
+ring couldn't be set up, an operation the kernel's ring doesn't support, or a
+full queue. On Linux, fallbacks that keep rising while `cn1.io.uring` reads 1
+mean `io_uring` is only partly in use. While it reads 0, every file call is a
+fallback, so the counter only repeats what the gauge already says. `cn1.io.pool.operations` counts everything
+the pool ran, SQLite queries included, which never go through a ring.
+* `cn1.io.pool.queued` above zero means calls are waiting for a pool thread, and
+`cn1.io.pool.busy` equal to `cn1.io.pool.threads` means every thread is taken.
+* `cn1.io.pool.waited` counts calls that found no idle thread, and
+`cn1.io.pool.wait_time` is the total time calls spent queued. Their rates give the
+average wait: `rate(cn1_io_pool_wait_time[5m]) / rate(cn1_io_pool_operations[5m])`
+in milliseconds per call. A rising average is the signal to raise
+`CN1_BACKEND_IO_THREADS`.
+
+When a call waits a second or more for a pool thread, the server also logs a
+`blocking I/O pool saturated` warning that names the setting. It repeats at most once a minute, for as long as
+the pool stays saturated. The health body carries the path and the pool's load
+under `io`, so a health check shows them without a management token. The last
+`local file I/O:` line in the log always names the path the server is on.
+
+On the JVM a blocking call holds a platform thread, not a shared host, so there
+is no pool, and these metrics are absent.
+
 ==== An unmeasured metric is absent, not zero
 
 A metric a server can't measure isn't reported as `0`. Its instrument isn't registered, or reads
 no value, so it's absent from the JSON view, the Prometheus scrape and the OTLP
 export, and `/manage/schema` lists it with `"available": false` and the reason.
-On a packaged server that means the JVM-only rows above; on a server with no
-database it means the pool rows. A gauge whose source can't be read at collection
+On a packaged server that means the JVM-only rows above; on the JVM it means the
+native rows; on a server with no database it means the database pool rows. A gauge whose source can't be read at collection
 time is likewise left out rather than written as zero. An alert on "thread count is
 0" therefore never fires on a native server by accident: query the series' absence
 instead, or read the schema.

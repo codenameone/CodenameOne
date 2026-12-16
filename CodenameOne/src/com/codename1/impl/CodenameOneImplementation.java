@@ -775,6 +775,26 @@ public abstract class CodenameOneImplementation {
         }
     }
 
+    /// Tells the platform's autofill that the current form was submitted successfully, so it can
+    /// offer to save what was typed into its credential and address fields. The default does
+    /// nothing; see `com.codename1.ui.Display#commitAutofill()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form that was submitted
+    public void commitAutofill(Form form) {
+    }
+
+    /// Tells the platform's autofill that the current form was abandoned, so nothing typed into it
+    /// is offered for saving. The default does nothing; see
+    /// `com.codename1.ui.Display#cancelAutofill()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form that was abandoned
+    public void cancelAutofill(Form form) {
+    }
+
     public String getAppArg() {
         return appArg;
     }
@@ -7415,6 +7435,29 @@ public abstract class CodenameOneImplementation {
         return null;
     }
 
+    /// Returns the platform bridge used by the smart-POS peripherals in `com.codename1.pos`
+    /// (Sunmi printer, broadcast scanners) and by
+    /// `com.codename1.payment.terminal.intent.IntentPaymentTerminal`. The default answers
+    /// `null`, which those classes read as unsupported.
+    ///
+    /// #### Returns
+    ///
+    /// the POS bridge, or null when unsupported
+    public com.codename1.pos.spi.PosBridge getPosBridge() {
+        return null;
+    }
+
+    /// Returns the platform bridge used by `com.codename1.payment.terminal.tap.TapToPay`: the
+    /// Stripe Terminal SDK on a device, or the simulator's simulated phone. The default answers
+    /// `null`, which `TapToPay.isSupported()` reads as unsupported.
+    ///
+    /// #### Returns
+    ///
+    /// the Tap to Pay bridge, or null when unsupported
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        return null;
+    }
+
     /// Returns the platform bridge used by the `com.codename1.vpn` API to install and control VPN
     /// configurations. Ports supporting VPN management override this; the default answers `null`.
     ///
@@ -8773,6 +8816,17 @@ public abstract class CodenameOneImplementation {
     /// - `content`
     public void systemOut(String content) {
         System.out.println(content);
+    }
+
+    /// System print of a log entry at a level, for ports whose console has levels
+    /// of its own. The default ignores the level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `content`: the text
+    /// - `level`: one of `Log.DEBUG`, `Log.INFO`, `Log.WARNING`, `Log.ERROR`
+    public void systemOut(String content, int level) {
+        systemOut(content);
     }
 
     /// Logs the creation of a stream
@@ -12371,6 +12425,46 @@ public abstract class CodenameOneImplementation {
         writeToSocketStream(socket, arr);
     }
 
+    /// True if [#startSocketTls(Object, String)] is implemented by this port.
+    ///
+    /// #### Returns
+    ///
+    /// false by default
+    public boolean isSocketTlsAvailable() {
+        return false;
+    }
+
+    /// Upgrades a connected client socket to TLS in place, verifying the
+    /// server certificate against the platform trust store and `host`. After
+    /// it returns true every read and write on the socket is encrypted. On
+    /// failure the port records the reason for [#getSocketErrorMessage(Object)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `socket`: a socket returned by [#connectSocket(String, int, int)]
+    ///
+    /// - `host`: the name the server certificate must match
+    ///
+    /// #### Returns
+    ///
+    /// true if the handshake was started (or completed) successfully
+    public boolean startSocketTls(Object socket, String host) {
+        return false;
+    }
+
+    /// Bounds how long [#readFromSocketStream(Object)] may block. When the time
+    /// passes with no data the port returns an empty array (not null, which
+    /// means the stream ended) and the socket stays usable. Ports whose read
+    /// never blocks may ignore it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `socket`: the socket
+    ///
+    /// - `millis`: the timeout, 0 for none
+    public void setSocketReadTimeout(Object socket, int millis) {
+    }
+
     private void mkdirs(FileSystemStorage fs, String path) {
         int lastPos = path.lastIndexOf('/');
         if (lastPos >= 0) {
@@ -13435,6 +13529,24 @@ public abstract class CodenameOneImplementation {
         result.error(new UnsupportedOperationException(
                 "Device integrity attestation is not supported on this platform. On Android enable the "
                 + "android.playIntegrity build hint, on iOS enable the ios.appAttest build hint."));
+        return result;
+    }
+
+    /// Requests a Google Play Integrity token through the Standard request flow, bound to the given
+    /// request hash. Only Android implements it; everywhere else the result completes with an error.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestHash`: a digest of the action being protected, bound into the verdict
+    ///
+    /// #### Returns
+    ///
+    /// an `AsyncResource` that completes with the opaque integrity token, or with an error
+    public AsyncResource<String> requestStandardIntegrityToken(String requestHash) {
+        AsyncResource<String> result = new AsyncResource<String>();
+        result.error(new UnsupportedOperationException(
+                "Standard Play Integrity requests are only supported on Android, with the "
+                + "android.playIntegrity and android.playIntegrity.cloudProjectNumber build hints."));
         return result;
     }
 

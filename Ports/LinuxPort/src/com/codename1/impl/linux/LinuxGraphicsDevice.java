@@ -381,6 +381,10 @@ class LinuxGraphicsDevice extends GraphicsDevice {
         for (int i = n; i < ShaderMaterial.MAX_UNIFORMS * 4; i++) {
             uniforms[o + i] = 0f;
         }
+        // a built-in material's point and spot lights ride in the same slots
+        if (sm == null && getEnvironment().getLocalLightCount() > 0) {
+            getEnvironment().packLocalLights(uniforms, o);
+        }
         if (!material.isSkinned()) {
             return UNIFORM_FLOATS;
         }

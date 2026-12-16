@@ -59,11 +59,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -79,37 +74,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /// end-user app's `build.gradle` automatically by
 /// `AiDependencyTable` (entry "com/codename1/camera/").
 ///
-/// Because the Codename One Android port itself does not have CameraX on
-/// its compile classpath, all CameraX calls go through reflection. This
-/// matches the existing pattern in `com.codename1.io.oidc.OidcBrowserNativeImpl`
-/// and `com.codename1.io.webauthn.WebAuthnNativeImpl`.
+/// The port itself does not have CameraX on its compile classpath, so every
+/// CameraX call goes through [CameraXBackend], implemented in the
+/// `camerax` package that the builder keeps, and the generated stub registers
+/// ([#setBackend(CameraXBackend)]), only when the app bundles CameraX.
 ///
 /// @hidden
 public class AndroidCameraImpl extends CameraImpl {
 
     private static final String TAG = "AndroidCameraImpl";
 
-    // Reflectively-loaded CameraX class references. Resolved lazily because
-    // they may not be present at port load time -- only the end-user app
-    // build pulls them in via Gradle.
-    private static volatile boolean cxResolved;
-    private static Class<?> clsProcessCameraProvider;
-    private static Class<?> clsCameraSelector;
-    private static Class<?> clsCameraSelectorBuilder;
-    private static Class<?> clsPreview;
-    private static Class<?> clsPreviewBuilder;
-    private static Class<?> clsImageCapture;
-    private static Class<?> clsImageCaptureBuilder;
-    private static Class<?> clsImageAnalysis;
-    private static Class<?> clsImageAnalysisBuilder;
-    private static Class<?> clsImageAnalysisAnalyzer;
-    private static Class<?> clsUseCase;
-    private static Class<?> clsCameraXProxy;
-    private static Class<?> clsPreviewView;
-    private static Class<?> clsProcessLifecycleOwner;
-    private static Class<?> clsLifecycleOwner;
-    private static Object frontLensFacing;
-    private static Object backLensFacing;
+    // The CameraX calls, registered by the generated stub when the app bundles
+    // CameraX; null means CameraX is absent.
+    private static volatile CameraXBackend backend;
 
     private final Activity activity;
     private Object cameraProvider;
@@ -161,39 +138,17 @@ public class AndroidCameraImpl extends CameraImpl {
         this.activity = activity;
     }
 
-    // --------------------------------------------------------------------
-    // Reflection setup
-    // --------------------------------------------------------------------
+    /// Installs the CameraX calls. Called by the generated stub.
+    ///
+    /// #### Parameters
+    ///
+    /// - `b`: the backend, or null for none
+    public static void setBackend(CameraXBackend b) {
+        backend = b;
+    }
 
-    private static synchronized boolean ensureCameraXResolved() {
-        if (cxResolved) {
-            return clsProcessCameraProvider != null;
-        }
-        cxResolved = true;
-        try {
-            clsProcessCameraProvider = Class.forName("androidx.camera.lifecycle.ProcessCameraProvider");
-            clsCameraSelector = Class.forName("androidx.camera.core.CameraSelector");
-            clsCameraSelectorBuilder = Class.forName("androidx.camera.core.CameraSelector$Builder");
-            clsPreview = Class.forName("androidx.camera.core.Preview");
-            clsPreviewBuilder = Class.forName("androidx.camera.core.Preview$Builder");
-            clsImageCapture = Class.forName("androidx.camera.core.ImageCapture");
-            clsImageCaptureBuilder = Class.forName("androidx.camera.core.ImageCapture$Builder");
-            clsImageAnalysis = Class.forName("androidx.camera.core.ImageAnalysis");
-            clsImageAnalysisBuilder = Class.forName("androidx.camera.core.ImageAnalysis$Builder");
-            clsImageAnalysisAnalyzer = Class.forName("androidx.camera.core.ImageAnalysis$Analyzer");
-            clsUseCase = Class.forName("androidx.camera.core.UseCase");
-            clsPreviewView = Class.forName("androidx.camera.view.PreviewView");
-            clsProcessLifecycleOwner = Class.forName("androidx.lifecycle.ProcessLifecycleOwner");
-            clsLifecycleOwner = Class.forName("androidx.lifecycle.LifecycleOwner");
-
-            frontLensFacing = clsCameraSelector.getField("LENS_FACING_FRONT").get(null);
-            backLensFacing = clsCameraSelector.getField("LENS_FACING_BACK").get(null);
-            return true;
-        } catch (Throwable t) {
-            Log.w(TAG, "CameraX classes not present on classpath: " + t.getMessage());
-            clsProcessCameraProvider = null;
-            return false;
-        }
+    private static boolean ensureCameraXResolved() {
+        return backend != null;
     }
 
     // --------------------------------------------------------------------
@@ -352,46 +307,30 @@ public class AndroidCameraImpl extends CameraImpl {
         cameraExecutor = Executors.newSingleThreadExecutor();
 
         try {
+            final CameraXBackend cx = backend;
             // Build a CameraSelector for our facing.
-            Object selectorBuilder = clsCameraSelectorBuilder.getConstructor().newInstance();
-            clsCameraSelectorBuilder.getMethod("requireLensFacing", int.class)
-                    .invoke(selectorBuilder, isFrontFacing ? frontLensFacing : backLensFacing);
-            Object selector = clsCameraSelectorBuilder.getMethod("build").invoke(selectorBuilder);
+            Object selector = cx.createSelector(isFrontFacing);
             cameraSelector = selector;
 
-            // Preview
-            Object previewBuilder = clsPreviewBuilder.getConstructor().newInstance();
-            preview = clsPreviewBuilder.getMethod("build").invoke(previewBuilder);
+            preview = cx.createPreview();
+            imageCapture = cx.createImageCapture();
 
-            // ImageCapture
-            Object icBuilder = clsImageCaptureBuilder.getConstructor().newInstance();
-            imageCapture = clsImageCaptureBuilder.getMethod("build").invoke(icBuilder);
-
-            // ImageAnalysis (only built if we need frame delivery)
-            Object iaBuilder = clsImageAnalysisBuilder.getConstructor().newInstance();
-            clsImageAnalysisBuilder.getMethod("setTargetResolution",
-                    Class.forName("android.util.Size"))
-                    .invoke(iaBuilder, analysisTargetSize(options));
-            // STRATEGY_KEEP_ONLY_LATEST = 0 in CameraX
-            try {
-                clsImageAnalysisBuilder.getMethod("setBackpressureStrategy", int.class)
-                        .invoke(iaBuilder, 0);
-            } catch (Throwable ignored) { /* old CameraX */ }
-            imageAnalysis = clsImageAnalysisBuilder.getMethod("build").invoke(iaBuilder);
+            // ImageAnalysis, keeping only the latest frame.
+            android.util.Size target = analysisTargetSize(options);
+            imageAnalysis = cx.createImageAnalysis(target.getWidth(), target.getHeight());
 
             installFrameAnalyzer();
 
             // Get the singleton ProcessCameraProvider asynchronously and bind.
             final Object cameraSelectorFinal = selector;
-            Method getInstance = clsProcessCameraProvider.getMethod("getInstance", Context.class);
-            final Object futureProvider = getInstance.invoke(null, activity.getApplicationContext());
-            // ListenableFuture#addListener(Runnable, Executor)
-            Method addListener = futureProvider.getClass()
-                    .getMethod("addListener", Runnable.class, Executor.class);
             final IOException[] openErr = new IOException[1];
             final Object lock = new Object();
             final boolean[] done = new boolean[1];
-            addListener.invoke(futureProvider, new Runnable() {
+            final Object[] futureProvider = new Object[1];
+            // The listener reads the future under the lock, so it cannot see the
+            // slot before this assignment even when the future is already done.
+            synchronized (lock) {
+            futureProvider[0] = cx.requestProvider(activity.getApplicationContext(), new Runnable() {
                 @Override public void run() {
                     try {
                         if (closed) {
@@ -402,18 +341,13 @@ public class AndroidCameraImpl extends CameraImpl {
                         // Attach the provider before binding, so the camera cannot start
                         // opening with a Preview that has no surface provider.
                         preparePreview();
-                        cameraProvider = futureProvider.getClass().getMethod("get").invoke(futureProvider);
-                        Object lifecycleOwner = clsProcessLifecycleOwner
-                                .getMethod("get").invoke(null);
-                        // bindToLifecycle(LifecycleOwner, CameraSelector, UseCase[])
-                        Method bind = clsProcessCameraProvider.getMethod("bindToLifecycle",
-                                clsLifecycleOwner, clsCameraSelector,
-                                java.lang.reflect.Array.newInstance(clsUseCase, 0).getClass());
-                        Object useCases = java.lang.reflect.Array.newInstance(clsUseCase, 3);
-                        java.lang.reflect.Array.set(useCases, 0, preview);
-                        java.lang.reflect.Array.set(useCases, 1, imageCapture);
-                        java.lang.reflect.Array.set(useCases, 2, imageAnalysis);
-                        camera = bind.invoke(cameraProvider, lifecycleOwner, cameraSelectorFinal, useCases);
+                        Object future;
+                        synchronized (lock) {
+                            future = futureProvider[0];
+                        }
+                        cameraProvider = cx.getProvider(future);
+                        camera = cx.bind(cameraProvider, cameraSelectorFinal,
+                                new Object[] { preview, imageCapture, imageAnalysis });
                         float fx = pendingFocusX;
                         float fy = pendingFocusY;
                         pendingFocusX = Float.NaN;
@@ -427,6 +361,7 @@ public class AndroidCameraImpl extends CameraImpl {
                     }
                 }
             }, mainExecutor());
+            }
 
             // Wait up to 5s for binding.
             synchronized (lock) {
@@ -449,14 +384,7 @@ public class AndroidCameraImpl extends CameraImpl {
     // Called only by the main-executor binding callback. Keep the native View
     // setup here, but create the CN1 peer on the calling (CN1 EDT) thread.
     private void preparePreview() throws Exception {
-        Constructor<?> ctor = clsPreviewView.getConstructor(Context.class);
-        previewView = (View) ctor.newInstance(activity);
-        Object surfaceProvider = clsPreviewView.getMethod("getSurfaceProvider")
-                .invoke(previewView);
-        Class<?> surfaceProviderCls = Class.forName(
-                "androidx.camera.core.Preview$SurfaceProvider");
-        clsPreview.getMethod("setSurfaceProvider", surfaceProviderCls)
-                .invoke(preview, surfaceProvider);
+        previewView = backend.createPreviewView(activity, preview);
     }
 
     @Override
@@ -478,33 +406,15 @@ public class AndroidCameraImpl extends CameraImpl {
             result.error(new IllegalStateException("Camera session is paused"));
             return;
         }
-        // CameraX's in-memory OnImageCapturedCallback is an abstract class
-        // that java.lang.reflect.Proxy can't subclass. Use the to-file
-        // takePicture(OutputFileOptions, Executor, OnImageSavedCallback)
-        // overload instead -- OnImageSavedCallback is an interface, so Proxy
-        // works. We read the resulting JPEG back into memory before
-        // resolving the AsyncResource.
+        // The to-file takePicture overload; the JPEG is read back into memory
+        // before the AsyncResource resolves.
         try {
             final String filePath = opts.getFilePath() != null
                     ? opts.getFilePath()
                     : tempPhotoPath();
             final File outputFile = new File(absolutePath(filePath));
-            Class<?> ofoBuilderCls = Class.forName(
-                    "androidx.camera.core.ImageCapture$OutputFileOptions$Builder");
-            Constructor<?> ofoCtor = ofoBuilderCls.getConstructor(File.class);
-            Object ofoBuilder = ofoCtor.newInstance(outputFile);
-            Object outputFileOptions = ofoBuilderCls.getMethod("build").invoke(ofoBuilder);
-
-            Class<?> savedCbCls = Class.forName(
-                    "androidx.camera.core.ImageCapture$OnImageSavedCallback");
-            Object savedCb = Proxy.newProxyInstance(savedCbCls.getClassLoader(),
-                    new Class<?>[] { savedCbCls },
+            backend.takePicture(imageCapture, outputFile, cameraExecutor,
                     new ImageSavedHandler(outputFile, filePath, result));
-
-            Class<?> ofoCls = Class.forName(
-                    "androidx.camera.core.ImageCapture$OutputFileOptions");
-            clsImageCapture.getMethod("takePicture", ofoCls, Executor.class, savedCbCls)
-                    .invoke(imageCapture, outputFileOptions, cameraExecutor, savedCb);
         } catch (Throwable t) {
             result.error(t);
         }
@@ -513,7 +423,7 @@ public class AndroidCameraImpl extends CameraImpl {
     /// Static inner class so SpotBugs doesn't flag it as SIC_INNER_SHOULD_BE_STATIC_ANON
     /// (and so we don't pin the AndroidCameraImpl instance for the duration of
     /// a slow shutter / write).
-    private static final class ImageSavedHandler implements InvocationHandler {
+    private static final class ImageSavedHandler implements CameraXBackend.PhotoCallback {
         private final File outputFile;
         private final String filePath;
         private final AsyncResource<CapturedPhoto> result;
@@ -524,31 +434,25 @@ public class AndroidCameraImpl extends CameraImpl {
             this.result = result;
         }
 
-        @Override public Object invoke(Object p, Method m, Object[] a) {
-            String n = m.getName();
-            if ("onImageSaved".equals(n)) {
-                Display.getInstance().callSerially(new Runnable() {
-                    @Override public void run() {
-                        try {
-                            byte[] bytes = readAll(outputFile);
-                            int[] wh = readJpegSize(bytes);
-                            result.complete(new CapturedPhoto(
-                                    bytes, filePath, wh[0], wh[1]));
-                        } catch (Throwable t) {
-                            result.error(t);
-                        }
+        @Override public void onSaved() {
+            Display.getInstance().callSerially(new Runnable() {
+                @Override public void run() {
+                    try {
+                        byte[] bytes = readAll(outputFile);
+                        int[] wh = readJpegSize(bytes);
+                        result.complete(new CapturedPhoto(
+                                bytes, filePath, wh[0], wh[1]));
+                    } catch (Throwable t) {
+                        result.error(t);
                     }
-                });
-                return null;
-            }
-            if ("onError".equals(n)) {
-                final Throwable t = (Throwable) a[0];
-                Display.getInstance().callSerially(new Runnable() {
-                    @Override public void run() { result.error(t); }
-                });
-                return null;
-            }
-            return null;
+                }
+            });
+        }
+
+        @Override public void onError(final Throwable t) {
+            Display.getInstance().callSerially(new Runnable() {
+                @Override public void run() { result.error(t); }
+            });
         }
     }
 
@@ -587,21 +491,9 @@ public class AndroidCameraImpl extends CameraImpl {
             throw new IOException("Could not create " + parent);
         }
         try {
-            final Class<?> clsRecorderBuilder = Class.forName("androidx.camera.video.Recorder$Builder");
-            final Class<?> clsVideoOutput = Class.forName("androidx.camera.video.VideoOutput");
-            final Class<?> clsVideoCapture = Class.forName("androidx.camera.video.VideoCapture");
-            final Class<?> clsFileOutputOptionsBuilder = Class.forName("androidx.camera.video.FileOutputOptions$Builder");
-            final Class<?> clsFileOutputOptions = Class.forName("androidx.camera.video.FileOutputOptions");
-            final Class<?> clsPendingRecording = Class.forName("androidx.camera.video.PendingRecording");
-            final Class<?> clsConsumer = Class.forName("androidx.core.util.Consumer");
-
-            final Object recorder = clsRecorderBuilder.getMethod("build")
-                    .invoke(clsRecorderBuilder.getConstructor().newInstance());
-            final Object vc = clsVideoCapture.getMethod("withOutput", clsVideoOutput).invoke(null, recorder);
-            Object foBuilder = clsFileOutputOptionsBuilder.getConstructor(File.class).newInstance(outputFile);
-            final Object fileOptions = clsFileOutputOptionsBuilder.getMethod("build").invoke(foBuilder);
-            final Object listener = Proxy.newProxyInstance(clsConsumer.getClassLoader(),
-                    new Class<?>[] { clsConsumer }, new RecordEventHandler(this, filePath));
+            final CameraXBackend cx = backend;
+            final Object vc = cx.createVideoCapture();
+            final RecordEventHandler listener = new RecordEventHandler(this, filePath);
 
             runOnMainAndWait(new MainTask() {
                 @Override public void run() throws Exception {
@@ -619,14 +511,8 @@ public class AndroidCameraImpl extends CameraImpl {
                         }
                     }
                     videoCapture = vc;
-                    Object pending = recorder.getClass().getMethod("prepareRecording",
-                            Context.class, clsFileOutputOptions)
-                            .invoke(recorder, activity.getApplicationContext(), fileOptions);
-                    if (audio) {
-                        pending = clsPendingRecording.getMethod("withAudioEnabled").invoke(pending);
-                    }
-                    Object rec = clsPendingRecording.getMethod("start", Executor.class, clsConsumer)
-                            .invoke(pending, mainExecutor(), listener);
+                    Object rec = cx.startRecording(vc, activity.getApplicationContext(), outputFile,
+                            audio, mainExecutor(), listener);
                     synchronized (recordingLock) {
                         recording = rec;
                         recordingPath = filePath;
@@ -636,8 +522,7 @@ public class AndroidCameraImpl extends CameraImpl {
         } catch (IOException e) {
             throw e;
         } catch (Throwable t) {
-            Throwable cause = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;
-            throw new IOException("Could not start video recording: " + cause, cause);
+            throw new IOException("Could not start video recording: " + t, t);
         }
     }
 
@@ -673,7 +558,7 @@ public class AndroidCameraImpl extends CameraImpl {
             return;
         }
         try {
-            rec.getClass().getMethod("stop").invoke(rec);
+            backend.stopRecording(rec);
         } catch (Throwable t) {
             synchronized (recordingLock) {
                 pendingStop = null;
@@ -684,7 +569,7 @@ public class AndroidCameraImpl extends CameraImpl {
 
     /// Called on the Android main thread with every VideoRecordEvent; only the
     /// Finalize event matters -- it is the one that says the file is complete.
-    private static final class RecordEventHandler implements InvocationHandler {
+    private static final class RecordEventHandler implements CameraXBackend.RecordingCallback {
         private final AndroidCameraImpl owner;
         private final String path;
 
@@ -693,41 +578,16 @@ public class AndroidCameraImpl extends CameraImpl {
             this.path = path;
         }
 
-        @Override public Object invoke(Object p, Method m, Object[] a) {
-            if ("accept".equals(m.getName()) && a != null && a.length == 1 && a[0] != null) {
-                Object event = a[0];
-                if (event.getClass().getName().endsWith("VideoRecordEvent$Finalize")) {
-                    Throwable failure = null;
-                    try {
-                        boolean hasError = ((Boolean) event.getClass().getMethod("hasError").invoke(event)).booleanValue();
-                        if (hasError) {
-                            int code = ((Integer) event.getClass().getMethod("getError").invoke(event)).intValue();
-                            Object cause = event.getClass().getMethod("getCause").invoke(event);
-                            // ERROR_SOURCE_INACTIVE (4) still writes a usable file when
-                            // the camera was released mid-recording; every other code
-                            // means the file is missing or truncated.
-                            if (code != 4) {
-                                failure = new IOException("Video recording failed (CameraX error " + code + ")"
-                                        + (cause instanceof Throwable ? ": " + ((Throwable) cause).getMessage() : ""));
-                            }
-                        }
-                    } catch (Throwable t) {
-                        failure = t;
-                    }
-                    owner.onRecordingFinalized(path, failure);
-                }
-                return null;
+        @Override public void onFinalized(int code, Throwable cause) {
+            Throwable failure = null;
+            // ERROR_SOURCE_INACTIVE (4) still writes a usable file when the
+            // camera was released mid-recording; every other code means the
+            // file is missing or truncated.
+            if (code != 0 && code != 4) {
+                failure = new IOException("Video recording failed (CameraX error " + code + ")"
+                        + (cause != null ? ": " + cause.getMessage() : ""));
             }
-            if ("hashCode".equals(m.getName())) {
-                return Integer.valueOf(System.identityHashCode(p));
-            }
-            if ("equals".equals(m.getName())) {
-                return Boolean.valueOf(a != null && a.length == 1 && a[0] == p);
-            }
-            if ("toString".equals(m.getName())) {
-                return "RecordEventHandler";
-            }
-            return null;
+            owner.onRecordingFinalized(path, failure);
         }
     }
 
@@ -875,8 +735,7 @@ public class AndroidCameraImpl extends CameraImpl {
             }
         }
         if (err[0] != null) {
-            Throwable cause = err[0] instanceof InvocationTargetException && err[0].getCause() != null
-                    ? err[0].getCause() : err[0];
+            Throwable cause = err[0];
             if (cause instanceof IOException) {
                 throw (IOException) cause;
             }
@@ -889,14 +748,7 @@ public class AndroidCameraImpl extends CameraImpl {
         if (cameraProvider == null) {
             throw new IOException("Camera not opened");
         }
-        Object lifecycleOwner = clsProcessLifecycleOwner.getMethod("get").invoke(null);
-        Object useCases = java.lang.reflect.Array.newInstance(clsUseCase, cases.length);
-        for (int i = 0; i < cases.length; i++) {
-            java.lang.reflect.Array.set(useCases, i, cases[i]);
-        }
-        Method bind = clsProcessCameraProvider.getMethod("bindToLifecycle",
-                clsLifecycleOwner, clsCameraSelector, useCases.getClass());
-        camera = bind.invoke(cameraProvider, lifecycleOwner, cameraSelector, useCases);
+        camera = backend.bind(cameraProvider, cameraSelector, cases);
     }
 
     // Main thread only.
@@ -910,14 +762,14 @@ public class AndroidCameraImpl extends CameraImpl {
                 n++;
             }
         }
-        Object useCases = java.lang.reflect.Array.newInstance(clsUseCase, n);
+        Object[] useCases = new Object[n];
         int j = 0;
         for (int i = 0; i < cases.length; i++) {
             if (cases[i] != null) {
-                java.lang.reflect.Array.set(useCases, j++, cases[i]);
+                useCases[j++] = cases[i];
             }
         }
-        clsProcessCameraProvider.getMethod("unbind", useCases.getClass()).invoke(cameraProvider, useCases);
+        backend.unbind(cameraProvider, useCases);
     }
 
     @Override
@@ -930,19 +782,11 @@ public class AndroidCameraImpl extends CameraImpl {
     private void installFrameAnalyzer() {
         if (imageAnalysis == null) return;
         try {
-            Object analyzer = Proxy.newProxyInstance(
-                    clsImageAnalysisAnalyzer.getClassLoader(),
-                    new Class<?>[] { clsImageAnalysisAnalyzer },
-                    new InvocationHandler() {
-                        @Override public Object invoke(Object p, Method m, Object[] a) {
-                            if ("analyze".equals(m.getName())) {
-                                onImageProxy(a[0]);
-                            }
-                            return null;
-                        }
-                    });
-            clsImageAnalysis.getMethod("setAnalyzer", Executor.class, clsImageAnalysisAnalyzer)
-                    .invoke(imageAnalysis, cameraExecutor, analyzer);
+            backend.setAnalyzer(imageAnalysis, cameraExecutor, new CameraXBackend.FrameAnalyzer() {
+                @Override public void analyze(Object frame) {
+                    onImageProxy(frame);
+                }
+            });
         } catch (Throwable t) {
             Log.w(TAG, "Could not install frame analyzer: " + t.getMessage());
         }
@@ -966,9 +810,8 @@ public class AndroidCameraImpl extends CameraImpl {
             }
             CameraFrame frame;
             try {
-                Image img = (Image) imageProxy.getClass().getMethod("getImage").invoke(imageProxy);
-                Object imageInfo = imageProxy.getClass().getMethod("getImageInfo").invoke(imageProxy);
-                int rotation = (Integer) imageInfo.getClass().getMethod("getRotationDegrees").invoke(imageInfo);
+                Image img = backend.frameImage(imageProxy);
+                int rotation = backend.frameRotation(imageProxy);
                 frame = img == null ? null : createFrame(img, rotation, now, frameFormat, nv21Buffer);
                 if (frame != null && frame.getRawBytes() != null) {
                     nv21Buffer = frame.getRawBytes();
@@ -1028,9 +871,10 @@ public class AndroidCameraImpl extends CameraImpl {
     }
 
     private static void closeImageProxy(Object imageProxy) {
-        try {
-            imageProxy.getClass().getMethod("close").invoke(imageProxy);
-        } catch (Throwable ignored) { }
+        CameraXBackend b = backend;
+        if (b != null) {
+            b.closeFrame(imageProxy);
+        }
     }
 
     private static CameraFrame createFrame(Image image, int rotation, long timestamp,
@@ -1084,15 +928,15 @@ public class AndroidCameraImpl extends CameraImpl {
                 int code = mode == FlashMode.ON ? 1
                         : mode == FlashMode.AUTO ? 0
                         : 2;
-                clsImageCapture.getMethod("setFlashMode", int.class).invoke(imageCapture, code);
+                backend.setFlashMode(imageCapture, code);
             } catch (Throwable t) {
                 Log.w(TAG, "Could not set flash mode: " + t);
             }
         }
         try {
-            Object cameraControl = cameraControl();
-            if (cameraControl != null) {
-                cameraControlMethod("enableTorch", boolean.class).invoke(cameraControl, torch);
+            Object cam = camera;
+            if (cam != null) {
+                backend.enableTorch(cam, torch);
             }
         } catch (Throwable t) {
             Log.w(TAG, "Could not switch torch: " + t);
@@ -1102,29 +946,15 @@ public class AndroidCameraImpl extends CameraImpl {
     @Override
     public void setZoom(float ratio) {
         try {
-            Object cameraControl = cameraControl();
-            if (cameraControl != null) {
-                cameraControlMethod("setZoomRatio", float.class).invoke(cameraControl, ratio);
+            Object cam = camera;
+            if (cam != null) {
+                backend.setZoomRatio(cam, ratio);
             }
         } catch (Throwable t) {
             Log.w(TAG, "Could not set zoom: " + t);
         }
     }
 
-    // The bound camera and its control are instances of CameraX classes that
-    // are not public, and Method#invoke refuses a public method reached through
-    // a non-public class. Resolve both methods on the public interfaces.
-    private Object cameraControl() throws Exception {
-        if (camera == null) {
-            return null;
-        }
-        return Class.forName("androidx.camera.core.Camera")
-                .getMethod("getCameraControl").invoke(camera);
-    }
-
-    private static Method cameraControlMethod(String name, Class<?> argument) throws Exception {
-        return Class.forName("androidx.camera.core.CameraControl").getMethod(name, argument);
-    }
 
     @Override
     public void focus(float xNorm, float yNorm) {
@@ -1149,34 +979,15 @@ public class AndroidCameraImpl extends CameraImpl {
                     if (closed || paused || camera == null) {
                         return;
                     }
-                    Class<?> clsFactory = Class.forName("androidx.camera.core.MeteringPointFactory");
-                    Object factory = null;
+                    View laidOut = null;
                     float px = x;
                     float py = y;
                     if (previewView != null && previewView.getWidth() > 0 && previewView.getHeight() > 0) {
-                        factory = clsPreviewView.getMethod("getMeteringPointFactory").invoke(previewView);
+                        laidOut = previewView;
                         px = x * previewView.getWidth();
                         py = y * previewView.getHeight();
                     }
-                    if (factory == null) {
-                        factory = Class.forName("androidx.camera.core.SurfaceOrientedMeteringPointFactory")
-                                .getConstructor(float.class, float.class)
-                                .newInstance(Float.valueOf(1f), Float.valueOf(1f));
-                    }
-                    Object point = clsFactory.getMethod("createPoint", float.class, float.class)
-                            .invoke(factory, Float.valueOf(px), Float.valueOf(py));
-                    Class<?> clsPoint = Class.forName("androidx.camera.core.MeteringPoint");
-                    Class<?> clsBuilder = Class.forName("androidx.camera.core.FocusMeteringAction$Builder");
-                    // The one-argument builder meters AF, AE and AWB at the point
-                    // and lets CameraX return to continuous focus after 5 s.
-                    Object builder = clsBuilder.getConstructor(clsPoint).newInstance(point);
-                    Object action = clsBuilder.getMethod("build").invoke(builder);
-                    Object cameraControl = cameraControl();
-                    if (cameraControl != null) {
-                        cameraControlMethod("startFocusAndMetering",
-                                Class.forName("androidx.camera.core.FocusMeteringAction"))
-                                .invoke(cameraControl, action);
-                    }
+                    backend.focus(camera, laidOut, px, py);
                 } catch (Throwable t) {
                     Log.w(TAG, "Could not focus: " + t);
                 }
@@ -1202,7 +1013,7 @@ public class AndroidCameraImpl extends CameraImpl {
         }
         if (rec != null) {
             try {
-                rec.getClass().getMethod("stop").invoke(rec);
+                backend.stopRecording(rec);
             } catch (Throwable t) {
                 Log.w(TAG, "Could not stop the recording on pause: " + t);
             }
@@ -1255,7 +1066,7 @@ public class AndroidCameraImpl extends CameraImpl {
         if (rec != null) {
             // Finalizes the file; a pending stopVideoRecording still gets it.
             try {
-                rec.getClass().getMethod("stop").invoke(rec);
+                backend.stopRecording(rec);
             } catch (Throwable t) {
                 Log.w(TAG, "Could not stop the recording on close: " + t);
             }

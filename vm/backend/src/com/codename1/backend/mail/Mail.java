@@ -22,6 +22,12 @@
  */
 package com.codename1.backend.mail;
 
+import com.codename1.mail.Address;
+import com.codename1.mail.HtmlText;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MimeMessage;
+import com.codename1.mail.MimePart;
+import com.codename1.mail.MimeWriter;
 import com.codename1.backend.mvc.Model;
 import com.codename1.impl.backend.MailRuntime;
 import com.codename1.impl.backend.WireBuffer;
@@ -51,7 +57,7 @@ import java.util.List;
 /// a client that shows text. The body is always UTF-8.
 public final class Mail {
     private static final Address[] NONE = new Address[0];
-    private static final Part[] NO_PARTS = new Part[0];
+    private static final MimePart[] NO_PARTS = new MimePart[0];
     private static final String[] RESERVED = {
         "From", "To", "Cc", "Bcc", "Reply-To", "Subject", "Date", "Message-ID", "MIME-Version",
         "Content-Type", "Content-Transfer-Encoding", "Content-Disposition", "Content-ID",
@@ -68,29 +74,14 @@ public final class Mail {
     final String html;
     final String view;
     final Model model;
-    final Part[] attachments;
-    final Part[] inlines;
+    final MimePart[] attachments;
+    final MimePart[] inlines;
     /// Name, value, name, value.
     final String[] headers;
 
-    /// An attachment or an inline part.
-    static final class Part {
-        final String name;
-        final String type;
-        final byte[] data;
-        final String contentId;
-
-        Part(String name, String type, byte[] data, String contentId) {
-            this.name = name;
-            this.type = type;
-            this.data = data;
-            this.contentId = contentId;
-        }
-    }
-
     private Mail(Address from, Address replyTo, Address[] to, Address[] cc, Address[] bcc,
                  String subject, String text, String html, String view, Model model,
-                 Part[] attachments, Part[] inlines, String[] headers) {
+                 MimePart[] attachments, MimePart[] inlines, String[] headers) {
         this.from = from;
         this.replyTo = replyTo;
         this.to = to;
@@ -135,8 +126,8 @@ public final class Mail {
         private String html;
         private String view;
         private Model model;
-        private final List<Part> attachments = new ArrayList<Part>();
-        private final List<Part> inlines = new ArrayList<Part>();
+        private final List<MimePart> attachments = new ArrayList<MimePart>();
+        private final List<MimePart> inlines = new ArrayList<MimePart>();
         private final List<String> headers = new ArrayList<String>();
 
         Builder() {
@@ -218,13 +209,13 @@ public final class Mail {
         ///   `application/octet-stream`
         /// - `data`: its content, which the mail keeps and does not copy
         public Builder attach(String name, String type, byte[] data) {
-            attachments.add(new Part(name, type, data, null));
+            attachments.add(new MimePart(name, type, data, null));
             return this;
         }
 
         /// Embeds an image the HTML body shows with `<img src="cid:contentId">`.
         public Builder inline(String contentId, String type, byte[] data) {
-            inlines.add(new Part(null, type, data, contentId));
+            inlines.add(new MimePart(null, type, data, contentId));
             return this;
         }
 
@@ -257,19 +248,19 @@ public final class Mail {
                 throw new IllegalArgumentException("An inline part needs an HTML body to "
                         + "show it");
             }
-            Part[] files = new Part[attachments.size()];
+            MimePart[] files = new MimePart[attachments.size()];
             for (int i = 0; i < files.length; i++) {
-                Part p = attachments.get(i);
-                if (p.name == null || p.name.trim().length() == 0) {
+                MimePart p = attachments.get(i);
+                if (p.getName() == null || p.getName().trim().length() == 0) {
                     throw new IllegalArgumentException("An attachment needs a file name");
                 }
-                if (p.name.length() > 255) {
+                if (p.getName().length() > 255) {
                     throw new IllegalArgumentException("An attachment's file name is longer "
                             + "than 255 characters");
                 }
                 int encoded = 0;
-                for (int c = 0; c < p.name.length(); c++) {
-                    char ch = p.name.charAt(c);
+                for (int c = 0; c < p.getName().length(); c++) {
+                    char ch = p.getName().charAt(c);
                     boolean plain = ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z'
                             || ch >= '0' && ch <= '9' || ch == '.' || ch == '-' || ch == '_';
                     encoded += plain ? 1 : ch < 0x80 ? 3 : ch < 0x800 ? 6 : 9;
@@ -281,23 +272,23 @@ public final class Mail {
                     throw new IllegalArgumentException("An attachment's file name is too "
                             + "long once encoded; shorten it to about a hundred characters");
                 }
-                checkLine("An attachment's file name", p.name);
-                files[i] = new Part(p.name, checkType(p.type), checkData(p.data), null);
+                checkLine("An attachment's file name", p.getName());
+                files[i] = new MimePart(p.getName(), checkType(p.getType()), checkData(p.getData()), null);
             }
-            Part[] embedded = new Part[inlines.size()];
+            MimePart[] embedded = new MimePart[inlines.size()];
             for (int i = 0; i < embedded.length; i++) {
-                Part p = inlines.get(i);
-                if (p.contentId == null || p.contentId.length() == 0) {
+                MimePart p = inlines.get(i);
+                if (p.getContentId() == null || p.getContentId().length() == 0) {
                     throw new IllegalArgumentException("An inline part needs a content id");
                 }
-                for (int c = 0; c < p.contentId.length(); c++) {
-                    char ch = p.contentId.charAt(c);
+                for (int c = 0; c < p.getContentId().length(); c++) {
+                    char ch = p.getContentId().charAt(c);
                     if (ch <= ' ' || ch > 126 || ch == '<' || ch == '>') {
                         throw new IllegalArgumentException("An inline part's content id may "
                                 + "hold only visible ASCII characters other than < and >");
                     }
                 }
-                embedded[i] = new Part(null, checkType(p.type), checkData(p.data), p.contentId);
+                embedded[i] = new MimePart(null, checkType(p.getType()), checkData(p.getData()), p.getContentId());
             }
             String[] extra = new String[headers.size()];
             for (int i = 0; i < extra.length; i += 2) {
@@ -448,8 +439,8 @@ public final class Mail {
 
     private static void collect(List<String> out, Address[] list) {
         for (Address a : list) {
-            if (!out.contains(a.spec)) {
-                out.add(a.spec);
+            if (!out.contains(a.getSpec())) {
+                out.add(a.getSpec());
             }
         }
     }
@@ -457,12 +448,12 @@ public final class Mail {
     /// Whether every address is ASCII; a mail with one that is not can only
     /// go through a server that offers SMTPUTF8.
     boolean isAsciiEnvelope() {
-        return (from == null || from.ascii) && ascii(to) && ascii(cc) && ascii(bcc);
+        return (from == null || from.isAscii()) && ascii(to) && ascii(cc) && ascii(bcc);
     }
 
     private static boolean ascii(Address[] list) {
         for (Address a : list) {
-            if (!a.ascii) {
+            if (!a.isAscii()) {
                 return false;
             }
         }
@@ -472,7 +463,7 @@ public final class Mail {
     private static List<String> specs(Address[] list) {
         List<String> out = new ArrayList<String>(list.length);
         for (Address a : list) {
-            out.add(a.spec);
+            out.add(a.getSpec());
         }
         return Collections.unmodifiableList(out);
     }
@@ -522,17 +513,17 @@ public final class Mail {
     /// The file names of the attachments, in order.
     public List<String> getAttachmentNames() {
         List<String> out = new ArrayList<String>(attachments.length);
-        for (Part p : attachments) {
-            out.add(p.name);
+        for (MimePart p : attachments) {
+            out.add(p.getName());
         }
         return Collections.unmodifiableList(out);
     }
 
     /// The content of the attachment called `name`, or null.
     public byte[] getAttachment(String name) {
-        for (Part p : attachments) {
-            if (p.name.equals(name)) {
-                return p.data;
+        for (MimePart p : attachments) {
+            if (p.getName().equals(name)) {
+                return p.getData();
             }
         }
         return null;
@@ -547,5 +538,12 @@ public final class Mail {
             }
         }
         return null;
+    }
+
+    /// The content as the shared MIME writer takes it. The mail must be
+    /// resolved: it has a sender and no template left to render.
+    MimeMessage toMime() {
+        return new MimeMessage(from, replyTo, to, cc, subject, text, html, attachments, inlines,
+                headers);
     }
 }

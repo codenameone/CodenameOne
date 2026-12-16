@@ -84,8 +84,14 @@ public final class DefaultOAuth2AuthorizationRequestResolver
         if (!path.startsWith(baseUri) || path.indexOf('/', baseUri.length()) >= 0) {
             return null;
         }
-        ClientRegistration registration = registrations.findByRegistrationId(
-                path.substring(baseUri.length()));
+        return resolve(request, path.substring(baseUri.length()));
+    }
+
+    @Override
+    public OAuth2AuthorizationRequest resolve(HttpServer.Request request,
+                                              String clientRegistrationId) {
+        ClientRegistration registration = clientRegistrationId == null ? null
+                : registrations.findByRegistrationId(clientRegistrationId);
         if (registration == null) {
             return null;
         }

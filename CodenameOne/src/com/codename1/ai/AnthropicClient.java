@@ -42,7 +42,9 @@ class AnthropicClient extends OpenAiClient {
 
     AnthropicClient(String apiKey, String baseUrl) {
         super(apiKey, baseUrl);
-        setDefaultModel("claude-sonnet-4-5");
+        // claude-sonnet-4-5 was retired on 2026-11-30 (Anthropic model
+        // deprecations page); claude-sonnet-5-5 is its replacement.
+        setDefaultModel("claude-sonnet-5-5");
     }
 
     @Override

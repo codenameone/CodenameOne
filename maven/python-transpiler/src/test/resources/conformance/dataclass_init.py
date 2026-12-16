@@ -85,8 +85,7 @@ class Key:
 k = Key("a")
 keys = {k: 1, Key("b", 2): 2}
 print(k, k.rank + 1, keys[Key("a")], Key("b", 2) in keys, k == Key("a", 1))
-n = "ra" + "nk"
-for act in (lambda: setattr(k, n, 5), lambda: delattr(k, n), lambda: setattr(k, "x" + "y", 1)):
+for act in (lambda: setattr(k, "rank", 5), lambda: delattr(k, "rank"), lambda: setattr(k, "xy", 1)):
     try:
         act()
     except FrozenInstanceError as e:

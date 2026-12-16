@@ -43,6 +43,8 @@ public final class Hud extends Component {
     private int rightInset;
     private String banner;
     private long bannerUntil;
+    private int paintedTick = -1;
+    private boolean bannerShown;
 
     public Hud(LedgeView view) {
         this.view = view;
@@ -52,6 +54,38 @@ public final class Hud extends Component {
         gem = LedgeArt.image("item_gem").subImage(0, 0, LedgeArt.CELL, LedgeArt.CELL, true);
         key = LedgeArt.image("item_key");
         setUIID("Hud");
+    }
+
+    // The clock and the banner change with time, not with an event, so the strip
+    // asks to be repainted whenever the shown tick moves or the banner expires.
+    // Nothing else repaints it while the player stands still.
+    @Override
+    protected void initComponent() {
+        super.initComponent();
+        if (getComponentForm() != null) {
+            getComponentForm().registerAnimated(this);
+        }
+    }
+
+    @Override
+    protected void deinitialize() {
+        if (getComponentForm() != null) {
+            getComponentForm().deregisterAnimated(this);
+        }
+        super.deinitialize();
+    }
+
+    @Override
+    public boolean animate() {
+        PlatformWorld w = view.getWorld();
+        int t = w == null ? -1 : w.getTick();
+        boolean bannerNow = banner != null && System.currentTimeMillis() < bannerUntil;
+        if (t != paintedTick || bannerNow != bannerShown) {
+            paintedTick = t;
+            bannerShown = bannerNow;
+            return true;
+        }
+        return false;
     }
 
     /// Keeps the right-hand readouts clear of a button in that corner.

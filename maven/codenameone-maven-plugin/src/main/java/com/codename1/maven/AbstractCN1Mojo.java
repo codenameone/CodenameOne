@@ -405,8 +405,34 @@ public abstract class AbstractCN1Mojo extends AbstractMojo {
                 }
             }
         }
+        forwardVersionProperties(userProperties, props);
         props.setProperty("codename1.platform", "javase");
         return props;
+    }
+
+    /** The properties a command line pins Codename One's version with. */
+    static final String[] VERSION_PROPERTIES = {"cn1.version", "cn1.plugin.version"};
+
+    /**
+     * Copies {@code -Dcn1.version} and {@code -Dcn1.plugin.version}, when the command
+     * line gave them, into the properties of a nested build.
+     *
+     * <p>A project names its Codename One version in those two pom properties, and a
+     * command line overrides them to try a snapshot or a patched build. The nested
+     * build re-reads the pom, so without them it resolved the pom's release:
+     * {@code mvn cn1:run -Dcn1.version=8.0-SNAPSHOT} ran this plugin at the snapshot
+     * and the simulator itself on the release, with nothing saying so.</p>
+     */
+    protected static void forwardVersionProperties(Properties userProperties, Properties props) {
+        if (userProperties == null) {
+            return;
+        }
+        for (String key : VERSION_PROPERTIES) {
+            String value = userProperties.getProperty(key);
+            if (value != null && !value.trim().isEmpty()) {
+                props.setProperty(key, value);
+            }
+        }
     }
 
     /**
@@ -1380,6 +1406,44 @@ public abstract class AbstractCN1Mojo extends AbstractMojo {
     }
     protected static String OS = System.getProperty("os.name").toLowerCase();
     protected static boolean isWindows = (OS.indexOf("win") >= 0);
+
+    /// Resolves an artifact and its runtime dependencies, failing when any is missing.
+    protected List<File> resolveTransitively(String groupId, String artifactId, String version) throws MojoFailureException {
+        Artifact artifact = repositorySystem.createArtifact(groupId, artifactId, version, "jar");
+        ArtifactResolutionResult result = repositorySystem.resolve(new ArtifactResolutionRequest()
+                .setLocalRepository(localRepository)
+                .setRemoteRepositories(new java.util.ArrayList<org.apache.maven.artifact.repository.ArtifactRepository>(
+                        remoteRepositories))
+                .setResolveTransitively(true)
+                .setOffline(offline)
+                .setArtifact(artifact));
+        String failure = resolutionFailure(result);
+        List<File> files = new java.util.ArrayList<File>();
+        if (result != null && result.getArtifacts() != null) {
+            for (Artifact a : result.getArtifacts()) {
+                if (a.getFile() != null && !files.contains(a.getFile())) {
+                    files.add(a.getFile());
+                }
+            }
+        }
+        if (failure != null || files.isEmpty()) {
+            throw new MojoFailureException("Could not resolve " + groupId + ":" + artifactId + ":" + version
+                    + (failure == null ? "" : ": " + failure));
+        }
+        return files;
+    }
+
+    /// The version of this plugin, which the DB Studio artifacts are resolved at.
+    protected String dbStudioVersion() {
+        if (pluginArtifacts != null) {
+            for (Artifact a : pluginArtifacts) {
+                if ("codenameone-maven-plugin".equals(a.getArtifactId()) && "com.codenameone".equals(a.getGroupId())) {
+                    return a.getVersion();
+                }
+            }
+        }
+        return "8.0-SNAPSHOT";
+    }
 
     /// The jars `tool` runs from -- its own and its runtime dependencies --
     /// resolved through Maven at `version`. The tool is then started with

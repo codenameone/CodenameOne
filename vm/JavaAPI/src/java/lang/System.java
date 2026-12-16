@@ -239,8 +239,30 @@ public final class System {
         if ("os.arch".equals(key)) {
             return "unknown";
         }
+        // From the process, as the JDK derives them; code ported from the JVM
+        // (Spring's config locations, temp files, ~ expansion) reads all three and
+        // took null for an answer.
+        if ("user.home".equals(key)) {
+            String home = getenv("HOME");
+            if (home == null) {
+                home = getenv("USERPROFILE");
+            }
+            return home == null ? "/" : home;
+        }
+        if ("user.dir".equals(key)) {
+            return workingDirectoryImpl();
+        }
+        if ("java.io.tmpdir".equals(key)) {
+            String tmp = getenv("TMPDIR");
+            if (tmp == null) {
+                tmp = getenv("TEMP");
+            }
+            return tmp == null ? "/tmp" : tmp;
+        }
         return null;
     }
+
+    private static native String workingDirectoryImpl();
 
     /**
      * The system-dependent line separator, always a single line feed: the

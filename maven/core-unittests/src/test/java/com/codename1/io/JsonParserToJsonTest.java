@@ -54,7 +54,7 @@ class JsonParserToJsonTest {
         // null, toJson must omit the key entirely -- some providers
         // reject "field":null on the wire.
         Map<String, Object> m = new HashMap<String, Object>();
-        m.put("model", "gpt-4o-mini");
+        m.put("model", "gpt-6-luna");
         m.put("max_tokens", null);
         String json = JSONParser.toJson(m);
         assertFalse(json.contains("max_tokens"),

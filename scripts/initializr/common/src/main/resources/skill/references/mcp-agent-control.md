@@ -42,6 +42,11 @@ Every action returns a fresh snapshot, so one call tells you what the screen bec
 recordings and every tool still work. For promo videos, device skins and foldables see
 `references/promo-videos-and-skins.md`.
 
+**Another language:** `-Dcn1.agent.locale=he` (Gradle `-Pcn1.agent.locale=he`) runs the app as a
+device set to that language would, with empty app storage of its own for the run (first-run
+screens, no saved account or saved language), deleted when it ends. `~/.cn1` is not touched.
+`-Dcn1.agent.freshStorage=false` keeps the existing storage. See `references/store-launch.md`.
+
 ## Native: the iOS simulator and an Android emulator
 
 The same commands drive a development build running natively, because the app serves

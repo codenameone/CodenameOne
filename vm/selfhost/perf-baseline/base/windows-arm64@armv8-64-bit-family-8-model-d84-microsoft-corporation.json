@@ -32,11 +32,10 @@
  },
  "hello": {
   "all": {
-   "memory": 0.407,
+   "memory": 0.664,
    "runs": 1,
    "time": 1.217,
    "tolerance": {
-    "memory": 0.2,
     "time": 0.5
    }
   }

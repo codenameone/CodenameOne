@@ -1620,6 +1620,69 @@ bindNative([
   return cn1VaultJavaBytes([status].concat(bytes));
 });
 
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeConditional_int_java_lang_String_R_byte_1ARRAY"
+], function*(requestId, options) {
+  let reply;
+  try {
+    reply = yield jvm.invokeHostNative("__cn1_webauthn__", [{
+      op: "conditional",
+      id: requestId | 0,
+      options: jvm.toNativeString(options)
+    }]);
+  } catch (err) {
+    reply = { status: 2, text: "transport_error:" + String(err && err.message || err) };
+  }
+  const status = reply && typeof reply.status === "number" ? reply.status : 2;
+  const bytes = Array.from(new TextEncoder().encode(String(reply && reply.text || "")));
+  return cn1VaultJavaBytes([status].concat(bytes));
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeConditionalSupported_R_boolean"
+], function*() {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    return (yield jvm.invokeHostNative("__cn1_webauthn__", [{ op: "conditionalSupported" }])) ? 1 : 0;
+  } catch (err) {
+    return 0;
+  }
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeAbortConditional_int_R_boolean"
+], function*(requestId) {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    yield jvm.invokeHostNative("__cn1_webauthn__", [{ op: "abortConditional", id: requestId | 0 }]);
+    return 1;
+  } catch (err) {
+    // nothing pending, or an older host bundle: either way there is nothing to end
+    return 0;
+  }
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeStorePassword_java_lang_String_java_lang_String_R_boolean"
+], function*(id, password) {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    return (yield jvm.invokeHostNative("__cn1_webauthn__", [{
+      op: "storePassword",
+      id: jvm.toNativeString(id),
+      password: jvm.toNativeString(password)
+    }])) ? 1 : 0;
+  } catch (err) {
+    return 0;
+  }
+});
+
 // PBKDF2 through Web Crypto. The portable fallback in KdfProfile is the same
 // algorithm in pure Java and produces identical bytes, and at the default six
 // hundred thousand iterations it is minutes of a translated worker's time
@@ -4122,12 +4185,18 @@ function resolveCurrentTranslatedMethod(methodIds, ownerClassName, fallbackSymbo
   }
   return null;
 }
+// A class-name prefix is not a type test: "com_codename1_ui_Form" also prefixes Form's own inner
+// classes (Form$PostureListener), and treating one of those as the form sent Form.addComponent
+// to a listener whose content pane the fallback then rebuilt with a FlowLayout.
+function isFormInstance(value) {
+  return !!(value && value.__class && jvm.instanceOf(value, "com_codename1_ui_Form"));
+}
 function isLikelyFormObject(value) {
   if (!value || typeof value !== "object") {
     return false;
   }
   const classId = value.__class ? String(value.__class) : "";
-  if (classId.indexOf("com_codename1_ui_Form") === 0 || classId.indexOf("com_codename1_ui_Dialog") === 0) {
+  if (isFormInstance(value)) {
     return true;
   }
   const classDef = value.__classDef;
@@ -4926,12 +4995,12 @@ bindCiFallbackWithMethodId("Form.addComponentNullContentPaneGuard", formAddCompo
   }
   let effectiveSelf = __cn1ThisObject;
   let receiverRemapField = null;
-  if (!(effectiveSelf && effectiveSelf.__class && effectiveSelf.__class.indexOf("com_codename1_ui_Form") === 0) && effectiveSelf && typeof effectiveSelf === "object") {
+  if (!(isFormInstance(effectiveSelf)) && effectiveSelf && typeof effectiveSelf === "object") {
     const keys = Object.keys(effectiveSelf);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       const value = effectiveSelf[key];
-      if (value && value.__class && value.__class.indexOf("com_codename1_ui_Form") === 0) {
+      if (isFormInstance(value)) {
         effectiveSelf = value;
         receiverRemapField = key;
         break;
@@ -4941,7 +5010,7 @@ bindCiFallbackWithMethodId("Form.addComponentNullContentPaneGuard", formAddCompo
   if (receiverRemapField) {
     emitDiagLine("PARPAR:DIAG:FALLBACK:formAddComponent:receiverRemap=" + receiverRemapField);
   }
-  if (effectiveSelf && effectiveSelf.__class && effectiveSelf.__class.indexOf("com_codename1_ui_Form") === 0) {
+  if (isFormInstance(effectiveSelf)) {
     emitDiagLine(
       "PARPAR:DIAG:FALLBACK:formAddComponent:receiver="
       + effectiveSelf.__class

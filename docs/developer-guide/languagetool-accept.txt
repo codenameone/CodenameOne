@@ -557,6 +557,7 @@ subpaths
 Pango
 musl
 glibc
+lld
 libc
 libcurl
 libsecret
@@ -1005,3 +1006,15 @@ upserts
 Realtime
 Hollowdeep
 Aseprite
+nexo
+Swedbank
+Westpay
+Epson
+Mettler
+Sunmi
+royale
+throwables
+Royale
+Tratt
+yk
+Json

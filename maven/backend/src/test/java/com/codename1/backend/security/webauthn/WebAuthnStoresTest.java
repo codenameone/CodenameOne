@@ -257,7 +257,8 @@ class WebAuthnStoresTest {
                 .signatureCount(4000000000L).uvInitialized(true).backupEligible(true)
                 .backupState(false).transports(Arrays.asList("internal", "hybrid", "usb"))
                 .label("Ada's \"work\" key, 'main'; -- it").created(1700000000000L)
-                .lastUsed(1700000005000L).build();
+                .lastUsed(1700000005000L).attestationObject(bytes(900, 8))
+                .attestationClientDataJSON(bytes(140, 9)).build();
         assertTrue(credentials.save(full));
         CredentialRecord read = credentials.findByCredentialId(longest);
         assertArrayEquals(longest, read.getCredentialId());
@@ -269,10 +270,16 @@ class WebAuthnStoresTest {
         assertEquals("[internal, hybrid, usb]", read.getTransports().toString());
         assertEquals("Ada's \"work\" key, 'main'; -- it", read.getLabel());
         assertEquals("1700000000000 1700000005000", read.getCreated() + " " + read.getLastUsed());
+        // The registration's attestation, kept as Spring Security keeps it.
+        assertArrayEquals(bytes(900, 8), read.getAttestationObject());
+        assertArrayEquals(bytes(140, 9), read.getAttestationClientDataJSON());
 
         CredentialRecord plain = record(bytes(16, 7), ada, 0);
         assertTrue(credentials.save(plain));
         read = credentials.findByCredentialId(bytes(16, 7));
+        // A record made without one, as a row from before schema version 15.
+        assertNull(read.getAttestationObject());
+        assertNull(read.getAttestationClientDataJSON());
         assertFalse(read.isUvInitialized() || read.isBackupEligible() || read.isBackupState());
         assertEquals("[] ''", read.getTransports() + " '" + read.getLabel() + "'");
 

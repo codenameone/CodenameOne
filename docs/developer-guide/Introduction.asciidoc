@@ -424,6 +424,9 @@ every resume (`false`). Blocking there is fine:
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/LifecycleOnReadySnippet.java[tag=lifecycle-on-ready,indent=0]
 ----
 
+`onReady` is also where an app signs a user in again on a new Android device;
+<<zero-tap-sign-in-restoration>> shows how.
+
 Pushes wait for blocking calls too. A push that arrives while any blocking call is
 in progress on the EDT, in `onReady` or anywhere else, is held, and `push()` is
 called once the outermost blocking call returns. Pushes arrive in order, none is

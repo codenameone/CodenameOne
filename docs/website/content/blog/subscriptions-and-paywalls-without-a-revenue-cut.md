@@ -126,6 +126,6 @@ For server-authoritative validation you enter your own store credentials in the 
 
 ## Learn more
 
-The [Commerce chapter](/developer-guide/#_commerce) covers setup for each store, identity and account transfer, the paywall document format, experiments and the analytics events. If you're paying a percentage of your revenue for this today, run the numbers and tell me what you find.
+The [Commerce chapter](/developer-guide/#commerce) covers setup for each store, identity and account transfer, the paywall document format, experiments and the analytics events. If you're paying a percentage of your revenue for this today, run the numbers and tell me what you find.
 
 {{< giscus >}}

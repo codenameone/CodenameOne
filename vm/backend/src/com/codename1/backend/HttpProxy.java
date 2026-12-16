@@ -85,6 +85,13 @@ public final class HttpProxy {
     private final Map responseRenames = new LinkedHashMap();
     /// Upstream status -> the status the client is answered with.
     private final Map statusRewrites = new LinkedHashMap();
+    /// Lower-case request headers never sent upstream; see [#dropRequestHeader].
+    private final java.util.Set droppedRequestHeaders = new java.util.HashSet();
+    /// Lower-case response headers never passed to the client.
+    private final java.util.Set droppedResponseHeaders = new java.util.HashSet();
+    /// Whether an answer outside 2xx (304 aside) reaches the client as a 200
+    /// carrying the real status in `X-CN1-Status`; see [#foldErrorStatus].
+    private boolean foldErrorStatus;
 
     /// - `target`: the upstream's origin and optional base path, such as
     ///   `https://api.internal:8443` or `http://10.0.0.5/service`
@@ -166,6 +173,29 @@ public final class HttpProxy {
             throw new IllegalArgumentException("a status is between 100 and 599");
         }
         statusRewrites.put(Integer.valueOf(from), Integer.valueOf(to));
+        return this;
+    }
+
+    /// Never sends the client's `name` header upstream. Package-private: the
+    /// Codename One client proxy ([CorsProxyRoute]) drops `Origin` and
+    /// `Referer`, which name the page and not the caller the upstream expects.
+    HttpProxy dropRequestHeader(String name) {
+        droppedRequestHeaders.add(asciiLower(name));
+        return this;
+    }
+
+    /// Never passes the upstream's `name` header to the client.
+    HttpProxy dropResponseHeader(String name) {
+        droppedResponseHeaders.add(asciiLower(name));
+        return this;
+    }
+
+    /// Answers every upstream status outside 2xx, except 304, with a 200 that
+    /// carries the real one in `X-CN1-Status`, the protocol the JavaScript
+    /// port's network layer reads: a browser hides the body and headers of some
+    /// non-2xx answers from a script, and follows a 3xx itself.
+    HttpProxy foldErrorStatus() {
+        this.foldErrorStatus = true;
         return this;
     }
 
@@ -259,8 +289,12 @@ public final class HttpProxy {
                 }
             }
             Integer rewritten = (Integer) statusRewrites.get(Integer.valueOf(status));
+            int answered = rewritten == null ? status : rewritten.intValue();
+            boolean folded = foldErrorStatus && (answered < 200 || answered >= 300)
+                    && answered != 304;
             HttpServer.Response response = respond(request, exchange,
-                    rewritten == null ? status : rewritten.intValue(), responseRenames);
+                    folded ? 200 : answered, responseRenames, droppedResponseHeaders,
+                    folded ? answered : 0);
             handedOver = true;
             return response;
         } catch (IOException err) {
@@ -281,9 +315,12 @@ public final class HttpProxy {
 
     /// The client's response: the upstream status and end-to-end headers, and a
     /// body that streams from the exchange, which the writer then owns.
+    /// - `foldedFrom`: the upstream status answered as `status` and reported in
+    ///   `X-CN1-Status`, or 0 when the status was not folded.
     private static HttpServer.Response respond(HttpServer.Request request,
                                                final Web.Exchange exchange, int status,
-                                               Map renames)
+                                               Map renames, java.util.Set droppedHeaders,
+                                               int foldedFrom)
             throws IOException {
         Map values = exchange.getHeaderValueMap();
         List dropped = connectionTokens(values.get("connection"));
@@ -300,7 +337,7 @@ public final class HttpProxy {
                 continue;
             }
             if (isHopByHop(name) || dropped.contains(name) || "content-length".equals(name)
-                    || "date".equals(name)) {
+                    || "date".equals(name) || droppedHeaders.contains(name)) {
                 continue;
             }
             List all = (List) e.getValue();
@@ -310,6 +347,9 @@ public final class HttpProxy {
             String renamed = (String) renames.get(name);
             out.put(renamed != null ? renamed : name,
                     all.size() == 1 ? all.get(0) : new ArrayList(all));
+        }
+        if (foldedFrom != 0) {
+            out.put("x-cn1-status", Integer.toString(foldedFrom));
         }
         boolean bodiless = "HEAD".equals(request.getMethod()) || status == 204 || status == 304
                 || (status >= 100 && status < 200);
@@ -420,7 +460,7 @@ public final class HttpProxy {
             // header on would label plain bytes as gzip.
             if (isHopByHop(name) || dropped.contains(name) || "host".equals(name)
                     || "content-length".equals(name) || "expect".equals(name)
-                    || "content-encoding".equals(name)) {
+                    || "content-encoding".equals(name) || droppedRequestHeaders.contains(name)) {
                 continue;
             }
             if (forwardedHeaders && "x-forwarded-for".equals(name)) {
@@ -588,7 +628,7 @@ public final class HttpProxy {
         }
     }
 
-    private static String asciiLower(String value) {
+    static String asciiLower(String value) {
         char[] chars = value.toCharArray();
         for (int iter = 0 ; iter < chars.length ; iter++) {
             char c = chars[iter];

@@ -93,7 +93,11 @@ public final class JavaScriptProxyPackager {
                     + "Set javascript.proxy.allowedTargets before deploying it publicly.");
             allowedTargets = "";
         }
-        injectProxyUrl(appDir, externalUrl == null ? "/cn1-cors-proxy?_target=" : externalUrl);
+        if (externalUrl == null) {
+            injectDefaultProxyUrl(appDir);
+        } else {
+            injectProxyUrl(appDir, externalUrl);
+        }
 
         JavaScriptPwa.write(appDir, request);
 
@@ -247,22 +251,44 @@ public final class JavaScriptProxyPackager {
                 + "if(!in_array($n,array('content-length','content-security-policy','connection','transfer-encoding'),true))header($line,false);}}if(($status<200||$status>=300)&&$status!==304){header('X-CN1-Status: '.$status);http_response_code(200);}else http_response_code($status);echo substr($raw,$hs);\n";
     }
 
+    /// The bundled proxy sits beside index.html, wherever that is served from.
+    /// A root-absolute "/cn1-cors-proxy" misses it as soon as the bundle is
+    /// not at the server root -- a WAR in Tomcat is served under its context
+    /// path (/myapp/), so the request reached /cn1-cors-proxy and got a 404.
+    /// The page therefore resolves the endpoint against its own base URL, on
+    /// the main thread, and hands the app an absolute URL: the requests are
+    /// issued from the VM's worker, where a relative URL would resolve
+    /// against the worker script instead of the page.
+    static final String DEFAULT_PROXY_ASSIGNMENT =
+            "window.cn1CORSProxyURL=new URL('cn1-cors-proxy?_target=',document.baseURI).href;";
+
+    private static void injectDefaultProxyUrl(File appDir) throws IOException {
+        injectAssignment(appDir, DEFAULT_PROXY_ASSIGNMENT);
+    }
+
     private static void injectProxyUrl(File appDir, String url) throws IOException {
+        injectAssignment(appDir, "window.cn1CORSProxyURL='" + jsEscape(url) + "';");
+    }
+
+    /// The translator has already hashed every inline block of index.html into the
+    /// Content-Security-Policy it writes to cn1-security, so editing an inline script here
+    /// would make the browser refuse it under that policy. The assignment therefore goes
+    /// in a same-origin file (allowed by script-src 'self') loaded just before the
+    /// template's proxy block, and every inline block stays byte-for-byte intact. The
+    /// cloud builder (BuildDaemon) does the same.
+    static final String PROXY_CONFIG_FILE = "cn1-cors-proxy-config.js";
+
+    private static void injectAssignment(File appDir, String assignment) throws IOException {
         File index = new File(appDir, "index.html");
         if (!index.isFile()) return;
         String html = new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8);
-        String assignment = "window.cn1CORSProxyURL='" + jsEscape(url) + "';";
-        String placeholder = "//INJECT-DEFAULT-PROXY";
-        if (html.contains(placeholder)) {
-            html = html.replace(placeholder, assignment);
-        } else {
-            // Add a final assignment even if a template contains a commented
-            // example. Looking only for the property name can mistake that
-            // example for active JavaScript and leave the proxy disabled.
-            String script = "<script>" + assignment + "</script>\n";
-            int head = html.toLowerCase().indexOf("</head>");
-            html = head < 0 ? script + html : html.substring(0, head) + script + html.substring(head);
-        }
+        write(new File(appDir, PROXY_CONFIG_FILE), assignment + "\n");
+        String script = "<script src=\"" + PROXY_CONFIG_FILE + "\"></script>\n";
+        String lower = html.toLowerCase(java.util.Locale.ROOT);
+        int placeholder = html.indexOf("//INJECT-DEFAULT-PROXY");
+        int before = placeholder < 0 ? -1 : lower.lastIndexOf("<script", placeholder);
+        if (before < 0) before = lower.indexOf("</head>");
+        html = before < 0 ? script + html : html.substring(0, before) + script + html.substring(before);
         write(index, html);
     }
 

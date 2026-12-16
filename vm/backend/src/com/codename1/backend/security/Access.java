@@ -77,6 +77,11 @@ final class Access extends SecurityAccess {
     }
 
     @Override
+    public String csrfParameterName(HttpServer.Request request) {
+        return CsrfFilter.getParameterName(request);
+    }
+
+    @Override
     public SecurityContext testContext() {
         return SecurityContextHolder.testContext();
     }

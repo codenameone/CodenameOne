@@ -1,0 +1,24 @@
+<!-- cn1:model page com.codenameone.examples.plaza.web.Page -->
+<!-- cn1:model posts java.util.List<com.codenameone.examples.plaza.web.PostCard> -->
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{layout :: head}"></head>
+<body><header th:replace="~{layout :: header}"></header>
+<main id="main" class="wrap"><section class="hero"><h1 th:text="${page.heading}">Plaza</h1><p th:unless="${page.subheading.empty}" th:text="${page.subheading}">tagline</p></section>
+<div class="feed" th:classappend="${page.layout}"><th:block th:fragment="chunk"><article class="card" th:each="post : ${posts}"><p class="shared" th:unless="${post.repostedBy.empty}" th:text="${'Shared by ' + post.repostedBy}">Shared</p>
+<div class="head"><a th:href="${post.authorUrl}"><img class="av" th:unless="${post.avatar.empty}" th:src="${post.avatar}" alt=""><span class="av" th:if="${post.avatar.empty}" th:text="${post.initial}">A</span></a><div><a class="name" th:href="${post.authorUrl}" th:text="${post.authorName}">Name</a><div class="meta"><a th:href="${post.url}" th:text="${post.when}">1h</a><th:block th:unless="${post.groupName.empty}"> &middot; <a th:href="${post.groupUrl}" th:text="${post.groupName}">Group</a></th:block></div></div></div>
+<h2 th:unless="${post.title.empty}"><a th:href="${post.url}" th:text="${post.title}">Title</a></h2>
+<p class="text" th:unless="${post.text.empty}" th:text="${post.text}">Text</p>
+<a class="ext" th:unless="${post.link.empty}" th:href="${post.link}" rel="noopener nofollow ugc" th:text="${post.link}">link</a>
+<div class="pics" th:unless="${post.media.empty}"><th:block th:each="m : ${post.media}"><img th:unless="${m.video}" th:src="${m.url}" loading="lazy" alt=""><video th:if="${m.video}" th:src="${m.url}" controls preload="metadata"></video></th:block></div>
+<div class="tags" th:unless="${post.tags.empty}"><a th:each="t : ${post.tags}" th:href="${t.url}" th:text="${t.label}">#tag</a></div>
+<div class="acts" th:classappend="${page.reactions}" th:attr="id=${'acts-' + post.id}">
+<th:block th:if="${page.signedIn}"><form th:each="r : ${post.reactions}" method="post" th:action="${post.actUrl + '/react'}" th:attr="hx-post=${post.actUrl + '/react'}" hx-target="closest .acts" hx-swap="outerHTML"><input type="hidden" name="kind" th:value="${r.kind}"><input type="hidden" name="on" th:value="${r.next}"><button type="submit" class="act" th:classappend="${r.on ? 'on' : ''}" th:attr="aria-pressed=${r.on},aria-label=${r.label}"><span class="g" th:text="${r.glyph}">+</span><span th:unless="${page.reactions == 'vote'}" th:text="${r.count}">0</span></button></form></th:block>
+<th:block th:unless="${page.signedIn}"><a th:each="r : ${post.reactions}" class="act" href="/web/signin" th:attr="aria-label=${r.label}"><span class="g" th:text="${r.glyph}">+</span><span th:unless="${page.reactions == 'vote'}" th:text="${r.count}">0</span></a></th:block>
+<span class="score" th:if="${page.reactions == 'vote'}" th:text="${post.score}">0</span>
+<a class="act" th:if="${page.comments}" th:href="${post.url + '#comments'}"><span class="g">&#128172;</span><span th:text="${post.comments}">0</span></a>
+<span class="spacer"></span>
+<th:block th:if="${page.signedIn}"><form th:if="${page.reposts}" method="post" th:action="${post.actUrl + '/repost'}" th:attr="hx-post=${post.actUrl + '/repost'}" hx-target="closest .acts" hx-swap="outerHTML"><button type="submit" class="act" aria-label="Repost"><span class="g">&#8635;</span><span th:text="${post.reposts}">0</span></button></form>
+<form th:if="${page.saves}" method="post" th:action="${post.actUrl + '/react'}" th:attr="hx-post=${post.actUrl + '/react'}" hx-target="closest .acts" hx-swap="outerHTML"><input type="hidden" name="kind" value="save"><input type="hidden" name="on" th:value="${post.saveNext}"><button type="submit" class="act" th:classappend="${post.saved ? 'on' : ''}" th:attr="aria-pressed=${post.saved}" aria-label="Save"><span class="g" th:text="${post.saved ? 'Saved' : 'Save'}">Save</span></button></form></th:block>
+</div></article><a class="more" th:unless="${page.moreUrl.empty}" th:href="${page.moreUrl}" th:attr="hx-get=${page.moreUrl}" hx-trigger="revealed" hx-swap="outerHTML">More posts</a></th:block></div>
+<p class="empty" th:if="${posts.empty}">Nothing here yet.</p></main>
+<footer th:replace="~{layout :: footer}"></footer></body></html>

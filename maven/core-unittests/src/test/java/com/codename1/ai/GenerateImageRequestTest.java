@@ -61,14 +61,14 @@ class GenerateImageRequestTest {
     @Test
     void settersChainAndRoundTrip() {
         GenerateImageRequest r = new GenerateImageRequest("prompt");
-        assertSame(r, r.setModel("dall-e-3"));
+        assertSame(r, r.setModel("gpt-image-2.6-flare"));
         assertSame(r, r.setSize("1792x1024"));
         assertSame(r, r.setStyle("vivid"));
         assertSame(r, r.setQuality("hd"));
         assertSame(r, r.setSeed(Long.valueOf(42L)));
         assertSame(r, r.setCount(3));
 
-        assertEquals("dall-e-3", r.getModel());
+        assertEquals("gpt-image-2.6-flare", r.getModel());
         assertEquals("1792x1024", r.getSize());
         assertEquals("vivid", r.getStyle());
         assertEquals("hd", r.getQuality());

@@ -49,6 +49,9 @@ package com.codename1.backend.web;
 public final class RequestDispatcher {
     /// The status the request would have been answered with, an `Integer`.
     public static final String ERROR_STATUS_CODE = "jakarta.servlet.error.status_code";
+    /// On a forwarded request ([com.codename1.backend.HttpServer.Request#forward],
+    /// a `forward:` view), the path it arrived at, without its query, a `String`.
+    public static final String FORWARD_REQUEST_URI = "jakarta.servlet.forward.request_uri";
     /// The path of the request as it arrived, without its query, a `String`.
     public static final String ERROR_REQUEST_URI = "jakarta.servlet.error.request_uri";
     /// A short description of the failure, a `String`.

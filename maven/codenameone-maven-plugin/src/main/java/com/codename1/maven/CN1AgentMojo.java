@@ -62,6 +62,22 @@ public class CN1AgentMojo extends CN1RunMojo {
     @Parameter(property = "cn1.agent.hidden", defaultValue = "false")
     private boolean hidden;
 
+    /**
+     * Runs the app in this language ({@code he}, {@code he_IL} or {@code he-IL}), as a device
+     * set to it would, for capturing localized store screenshots. Implies
+     * {@code cn1.agent.freshStorage} unless that is set to false.
+     */
+    @Parameter(property = "cn1.agent.locale")
+    private String locale;
+
+    /**
+     * Starts the app with empty storage, as on a fresh install: the run gets an app home of its
+     * own, deleted when it ends, and the simulator storage in {@code ~/.cn1} is not touched. Defaults to true when {@code cn1.agent.locale} is set, so
+     * a language the app saved earlier does not override the one asked for.
+     */
+    @Parameter(property = "cn1.agent.freshStorage")
+    private String freshStorage;
+
     /** Read by the shutdown hook as well as this thread. */
     private final AtomicReference<Process> xvfbRef = new AtomicReference<>();
 
@@ -124,6 +140,13 @@ public class CN1AgentMojo extends CN1RunMojo {
         request.addShellEnvironment("CN1_AGENT_BACKGROUND", "1");
         if (hidden) {
             request.addShellEnvironment("CN1_SIMULATOR_HIDDEN", "1");
+        }
+        if (!isEmpty(locale)) {
+            request.addShellEnvironment("CN1_SIMULATOR_LOCALE", locale.trim());
+        }
+        if (!isEmpty(freshStorage)) {
+            // The simulator applies the default (fresh when a locale is set).
+            request.addShellEnvironment("CN1_SIMULATOR_FRESH_STORAGE", freshStorage.trim());
         }
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         boolean linux = os.contains("linux");

@@ -209,6 +209,15 @@ class HttpStreamingTest {
                                 }
                             }).header("Set-Cookie", "a=1");
                 }
+                if (path.startsWith("/multi")) {
+                    return HttpServer.Response.stream(200, "text/plain",
+                            new HttpServer.BodyWriter() {
+                                public void writeTo(OutputStream output) throws IOException {
+                                    output.write("ok".getBytes(StandardCharsets.UTF_8));
+                                }
+                            }).addHeader("Set-Cookie", "a=1").addHeader("Set-Cookie", "b=2")
+                            .header("X-One", "first").header("X-One", "second");
+                }
                 if (path.startsWith("/redirect")) {
                     return HttpServer.Response.empty(302, null, null)
                             .header("Location", "/sum");
@@ -216,6 +225,24 @@ class HttpStreamingTest {
                 return HttpServer.Response.text(404, "no");
             }
         };
+    }
+
+    @Test
+    void aStreamedResponseCarriesEveryValueOfARepeatedHeader() throws Exception {
+        int port = upstream();
+        HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/multi")
+                .openConnection();
+        assertEquals(200, c.getResponseCode());
+        List<String> cookies = c.getHeaderFields().get("Set-Cookie");
+        assertEquals(2, cookies == null ? 0 : cookies.size(), String.valueOf(cookies));
+        assertTrue(cookies.contains("a=1") && cookies.contains("b=2"), String.valueOf(cookies));
+        // header() still replaces.
+        assertEquals(java.util.Collections.singletonList("second"), c.getHeaderFields().get("X-One"));
+        InputStream in = c.getInputStream();
+        byte[] body = new byte[8];
+        int n = in.read(body);
+        assertEquals("ok", new String(body, 0, n, StandardCharsets.UTF_8));
+        in.close();
     }
 
     static byte[] pattern(int size) {

@@ -1,0 +1,296 @@
+[[tells-implementors-guide]]
+== Tells: Making the card game your own
+
+Tells is Texas Hold'em for virtual coins, played in a 3D room against nine
+original characters or with friends. Cards arc out of the dealer's hand and
+turn over, chips are clay and stack, Cigar Sal's cigar smokes, and a neon sign
+on the wall names the venue. Coins are virtual and never cash out.
+
+What sets it apart is the poker face trainer. It watches your face through the
+front camera while you play and grades your poker face hand by hand. What it
+sees goes to the bots at the table, which then play against the tells you leak. Nothing from
+the camera leaves the phone.
+
+Around the game is what a live game needs: accounts, a coin wallet and a shop of
+card backs, leaderboards, friends and private tables, a battle royale, push
+notifications and a console for running it all. It shares the module layout and
+the accounts with <<ledge-implementors-guide,Ledge>> and
+<<papercut-implementors-guide,Papercut>>. This chapter shows where each part
+lives and what to change to make the game yours.
+
+[[tells-launch]]
+=== Running it
+
+The project is in `scripts/tells`, and the Initializr generates it under your own
+package and name when you pick the card game template. Start the server on the
+development profile, which keeps its database in memory, seeds the demo accounts
+and simulates purchases:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-server,indent=0]
+----
+
+Then run the app in the simulator, from the project's directory:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-simulator,indent=0]
+----
+
+To build the native iOS app on a Mac, generate the Xcode project, which lands under
+`ios/target`, then open it and run it on a simulator or a device from Xcode:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-ios,indent=0]
+----
+
+The cash game, the trainer and the daily table play without a server; a guest's
+daily table is dealt from the date. You need one to sign in, put sessions on the boards, play online and shop. Four
+demo accounts exist on the development profile, each with the password
+`tells-demo`:
+
+[cols="1,3"]
+|===
+| Account | What it's for
+
+| `player@tells.example`
+| A player with sessions on the boards, coins to spend and a friend.
+
+| `rival@tells.example`
+| A friend of the player.
+
+| `trouble@tells.example`
+| A player with a flagged session, so the console has something to review.
+
+| `admin@tells.example`
+| The administrator, who sees the console.
+|===
+
+A field of rivals with sessions spread over this week and today is seeded too, so
+every board has something on it. Outside the development profile only the admin
+is made, and only when the `tells.admin.email` and `tells.admin.password`
+properties say who.
+
+image::img/tells-home.png[The Tells home screen,scaledwidth=45%]
+image::img/tells-signin.png[Signing in,scaledwidth=45%]
+
+[[tells-what]]
+=== What the sample does
+
+The home screen sits over the table itself, with the characters already seated.
+Five ways to play start from it:
+
+* **Cash game.** You against five characters, each with a name, a playing style
+  and lines that react to the hand: a bad beat, a fold to a minimum raise, a fifth
+  straight shove.
+* **Poker face trainer.** The cash game with the front camera watching you.
+* **Daily table.** One deal for everyone, from a seed the server publishes each
+  day and an admin can override, so every player faces the same cards.
+* **Royale.** A battle of twelve players over several tables. The blinds climb like a
+  storm, tables break as players bust, and bots fill the empty seats until one
+  final table is left.
+* **Table with friends.** A private table from a six-letter code or an
+  invitation, with voice, quick lines and throwables.
+
+image::img/tells-table.png[A cash game in the Back Room,scaledwidth=45%]
+image::img/tells-trainer.png[The trainer at Grandma's Kitchen,scaledwidth=45%]
+
+Each table is in one of four venues, The Back Room, The Riverboat, Moon Casino and
+Grandma's Kitchen. Each has its own felt, rail, wall, neon sign and light. When it
+is your turn the action bar rises with fold or check, call, and a raise you size
+with the slider or the Min, Pot and All in chips.
+
+When a session ends the result sheet sums it up and, for a signed-in player, puts
+it on the boards. A guest is told what signing in would have earned.
+
+image::img/tells-result.png[The result sheet after a session,scaledwidth=45%]
+image::img/tells-guest-result.png[The result sheet a guest sees,scaledwidth=45%]
+
+Online, a private table opens on a lobby with the code to share and the people who
+have joined. The game itself is the same table, dealt by the server, with the
+action bar and a row of throwables under it.
+
+image::img/tells-room.png[A private table waiting for friends,scaledwidth=45%]
+image::img/tells-online.png[A hand at a private table,scaledwidth=45%]
+
+The boards rank sessions by mode and by period, all time, this week, today and
+among friends. The shop sells card backs for coins and coin packs through the
+store, and a rewarded ad pays a few coins.
+
+image::img/tells-boards.png[The leaderboards,scaledwidth=45%]
+image::img/tells-shop.png[The shop,scaledwidth=45%]
+
+Settings hold the sound, the daily notification, the name on the boards and, in a
+development build, the server's address.
+
+image::img/tells-settings.png[Settings,scaledwidth=45%]
+image::img/tells-console.png[The admin console,scaledwidth=45%]
+
+[[tells-desktop]]
+=== On the desktop
+
+The same project runs as a desktop app. In a wide window the table turns on its
+side, the room fills the window and the menus become a panel in the middle of it.
+List screens keep to a column, and the action bar floats over the floor in front
+of the table instead of taking a band of the screen.
+
+image::img/tells-desktop-home.png[The home screen in a desktop window,scaledwidth=90%]
+
+image::img/tells-desktop-table.png[A hand in a desktop window,scaledwidth=90%]
+
+image::img/tells-desktop-boards.png[The boards in a desktop window,scaledwidth=45%]
+image::img/tells-desktop-shop.png[The shop in a desktop window,scaledwidth=45%]
+
+image::img/tells-desktop-console.png[The console in a desktop window,scaledwidth=90%]
+
+[[tells-modules]]
+=== The modules
+
+[cols="1,3"]
+|===
+| Module | What it holds
+
+| `shared`
+| The poker engine in `poker`: cards, a seeded deck, the hand evaluator, side
+  pots, the bots and their personalities, equity by simulation, the royale's rules
+  and `TellRead`. The data transfer objects, the `@RestClient` interfaces and
+  `ScoreBounds` are in `api`. The app and the server run the same engine.
+
+| `common`
+| The app. `play` is the 3D table, the HUD, the cast and everything painted.
+  `trainer` is the face analysis. `net` holds the REST client, the table socket
+  and voice. `engage` holds the store, ads and notifications. `ui` holds the
+  screens and `admin` the console.
+
+| `backend`
+| The server: accounts, the wallet and shop, run tickets and results, boards,
+  the daily seed, friends and invitations, push, achievements, administration,
+  and the online tables over `/ws/table`.
+
+| `ios`
+| The iOS build, for generating the Xcode project.
+|===
+
+[[tells-engine]]
+=== The engine
+
+`HoldemHand` plays one hand: it posts the blinds, deals from a `Deck` shuffled by
+a `SeededRandom`, takes actions in turn and settles the pots through
+`PotManager`, which splits side pots when a player is all in for less.
+`HandEvaluator` ranks the best five of seven cards. It's all plain Java on the
+subset Codename One compiles everywhere, so the server deals a royale with the
+same code the phone deals a cash game with.
+
+A `Bot` estimates its equity by simulation, compares it with the pot odds and
+shifts both by its `Personality`: a rock folds, a maniac raises, a calling station
+calls. When it has a `TellRead` on the player it faces, it shifts them again by
+what that player's face gave away. A player who leaks strength gets fewer calls,
+and one who leaks weakness gets bluffed. That's the trainer's lesson, paid in
+chips.
+
+The table you see is `play/TableView`, a `GameView` from `com.codename1.gaming`.
+The felt and rail are meshes built in code (`TableMesh`), the chips are a
+cylinder (`ChipMesh`), and the cards are thin boxes that fly along arcs and turn
+over. The smoke, the dust in the light and the coin bursts are particle emitters.
+The camera backs off until the whole table fits the screen. The table is a tall
+oval on an upright phone and a wide one in a landscape window. The HUD's seat
+plates follow the seats by projecting their positions each frame.
+
+[[tells-trainer]]
+=== The poker face trainer
+
+The trainer has three parts, and only one touches the camera:
+
+* `CameraFaceFeed` runs face detection on the front camera's frames, about ten a
+  second, and reduces each face to a `FaceSample`: how far the brows are raised,
+  the mouth's shape, the eyes, the head's angle.
+* `FaceTellAnalyzer` learns the player's resting face, the baseline, and then
+  watches the second and a half after each moment that matters: looking at new
+  cards and facing a bet. A face that moves away from its baseline then gives
+  something away, and a face that moves the same way every time the cards are
+  good gives away what a bot can use, and the analyzer turns it into a `TellRead`.
+* The grade, from A+ to F, is how little the face gave away.
+
+The analyzer is pure arithmetic with no camera and no UI, so its tests drive it
+with made-up faces through `FaceFeed`, the interface the camera implements. The
+trainer asks for consent before the camera opens. Where there is no camera, or
+the player declines, it falls back to the plain cash game.
+
+[[tells-server]]
+=== The server
+
+Solo, trainer and daily sessions are played on the phone, and the server doesn't
+deal them again. It issues a ticket when a session starts and holds the result to
+that ticket, once, for the mode it was issued for. It also holds the result to
+`ScoreBounds`, arithmetic poker can't exceed: chips are never created, so no one
+ends with more than the whole table, and a hand takes time to deal. A result past
+the bounds is refused. One that's merely remarkable is kept and flagged for the
+console. A daily ticket pins the day's seed, so every daily result is for the deck
+everyone else was dealt.
+
+Online games are different. `RoyaleDirector` runs the royale lobby, the private
+tables and the clock that drives them, and `TableEndpoint` carries them over a
+WebSocket. The server deals, takes each action in turn, enforces the turn timer and
+sends each phone the table with only its own hole cards in it. It records the
+results itself, so a client never submits one. Voice is WebRTC between the phones:
+the server relays the handshake over the table socket and reads none of it.
+
+The console, for the admin, shows the day's numbers, finds players, reviews flagged
+sessions, sends a broadcast and keeps an audit trail of every action taken in it.
+
+image::img/tells-console-flags.png[Reviewing flagged sessions,scaledwidth=45%]
+image::img/tells-console-audit.png[The audit trail,scaledwidth=45%]
+
+[[tells-art]]
+=== The art pipeline
+
+Tells ships no pictures. The felt, the rail, the wall and its sign, all 52 card
+faces, the card backs, the chips, the dealer button and every seat's token are
+painted by `play/Paint` at start-up and handed to the GPU as textures. The type is
+the platform's own. The two files that aren't painted at start-up, the icon and
+the sounds, are made by scripts that need nothing beyond Python and Pillow:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-art,indent=0]
+----
+
+[[tells-reskin]]
+=== Making it yours
+
+* **Colors.** The palette lives in two places that must agree: the tokens at the
+  top of `common/src/main/css/theme.css` and the constants at the top of
+  `play/Art.java`. Each venue's felt, rail, wall and sign are in `play/Venue.java`.
+* **Characters.** `play/Cast.java` holds each one's name, playing style, color and
+  lines. `Paint.token` draws their seat token.
+* **Cards.** `Paint.face` and `Paint.back`. The shop's card backs are the styles
+  `Paint.back` knows by id, and the server's catalog lists what they cost.
+* **Sounds and icon.** Change `tools/make-sfx.py` or `tools/make-icon.py` and run
+  them again, or replace the files they write with your own under the same names.
+* **Rules.** The blinds, the starting stack and the royale's storm are in `shared`,
+  so the app and the server change together.
+
+`ART.md` in the project lists every painted asset and the file that paints it.
+
+[[tells-tests]]
+=== Tests
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-tests,indent=0]
+----
+
+The first command runs the engine's and the server's tests: hand ranking, side
+pots, accounts, tickets and score bounds, boards, the shop, the royale and private
+tables, and administration. The second starts the server on its `test` profile and
+drives the app's real screens in the simulator against it, a private table played
+on the real server among them. It writes the screenshots in this chapter to
+`target/e2e-shots`. The desktop figures come from the same script with the
+simulator as a desktop:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-desktop,indent=0]
+----

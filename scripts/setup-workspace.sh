@@ -397,5 +397,12 @@ fi
 # Refresh the local archetype catalog so `mvn archetype:generate` can
 # resolve them without a network round-trip.
 log "Refreshing local archetype catalog"
-( cd maven && "$MAVEN_HOME/bin/mvn" -q archetype:update-local-catalog ) || \
-  log "archetype:update-local-catalog failed; archetype:generate may need -DarchetypeCatalog=local manually."
+# Best effort, so it is capped: on a CI runner it once sat 24 silent minutes
+# resolving the plugin and pushed an Android job past its timeout. Not -q, so a
+# slow resolution shows in the log.
+catalog_timeout=""
+if command -v timeout >/dev/null 2>&1; then
+  catalog_timeout="timeout 300"
+fi
+( cd maven && $catalog_timeout "$MAVEN_HOME/bin/mvn" -B -ntp archetype:update-local-catalog ) || \
+  log "archetype:update-local-catalog failed or timed out; archetype:generate may need -DarchetypeCatalog=local manually."

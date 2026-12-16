@@ -59,7 +59,7 @@ public final class DeviceRuntimeSettingsForm extends Form {
             r.addActionListener(e -> Preferences.set(IdeRunOverlay.PREF_CORNER, corner));
             add(r);
         }
-        add(new SpanLabel("Long-press the label to stop a running program. With the label "
+        add(new SpanLabel("Tap the label to stop a running program. With the label "
                 + "hidden, stop it from the pairing screen (the computer icon) or from the "
                 + "computer that sent it."));
     }

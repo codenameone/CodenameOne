@@ -130,16 +130,19 @@ public class BackendPackageMojo extends AbstractMojo {
     private File webApp;
 
     /**
-     * A Linux deployment target -- musl-x86_64, musl-arm64, glibc-x86_64,
-     * glibc-arm64. Not supported by this goal yet: naming one fails the build
-     * (BackendPackager.link says why) rather than returning a host binary under
-     * a cross-compiled name. Omitted, it compiles for this machine with the host
-     * compiler; a Linux server is therefore packaged on Linux -- a CI runner, a
-     * container, or the server -- as the developer guide's deployment chapter
-     * describes.
+     * A Linux deployment target, musl-x86_64 or musl-arm64: a static binary
+     * cross-compiled on this machine with clang --target against a musl sysroot
+     * (see sysroot), with nothing emulated. Omitted, it compiles for this machine.
      */
     @Parameter(property = "cn1.backend.target")
     private String target;
+
+    /**
+     * The musl sysroot a cross-compiled target links against. Defaults to
+     * ~/.codenameone/sysroot/&lt;target&gt;; vm/backend/tools/musl-sysroot.sh builds one.
+     */
+    @Parameter(property = "cn1.backend.sysroot")
+    private File sysroot;
 
     /**
      * The JDK whose javac compiles for translation and whose java runs the
@@ -271,7 +274,7 @@ public class BackendPackageMojo extends AbstractMojo {
         if (project != null) p.compilerOptions(resolvedCompilerOptions(project,
                 session == null ? new java.util.Properties() : session.getUserProperties(), false,
                 processorRepositorySystem, session == null ? null : session.getRepositorySession()));
-        return p.mainClass(mainClass).output(output).target(target).jdk(jdkHome, jdk8Home).cflags(cflags)
+        return p.mainClass(mainClass).output(output).target(target).sysroot(sysroot).jdk(jdkHome, jdk8Home).cflags(cflags)
                 .sqlite(sqlite).checkedCasts(checkedCasts).devTools(devTools);
     }
 

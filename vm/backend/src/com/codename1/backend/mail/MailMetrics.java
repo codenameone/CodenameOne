@@ -22,6 +22,7 @@
  */
 package com.codename1.backend.mail;
 
+import com.codename1.mail.MailTransport;
 import com.codename1.backend.Span;
 import com.codename1.backend.Tracing;
 import com.codename1.backend.metrics.Counter;

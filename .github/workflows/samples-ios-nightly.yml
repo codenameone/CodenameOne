@@ -25,6 +25,7 @@ on:
     - cron: '11 0 * * *'
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/samples-ios-nightly.yml'
       - 'scripts/ci/build-sample-ios-simulator.sh'
@@ -37,23 +38,14 @@ permissions:
   contents: read
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   build-ios-port:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true }}
     uses: ./.github/workflows/_build-ios-port.yml
 
   ios:
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true }}
     name: iOS builds (${{ matrix.shard }})
-    needs: [golden-plan, build-ios-port]
+    needs: build-ios-port
     runs-on: xcode-27
     # Five steps at their 45-minute cap; a slow night must fail a step, not
     # kill the job and leave the rest of the shard unrun.
@@ -67,7 +59,7 @@ jobs:
           - shard: a
             samples: ' parley savor dash pulse bastion fieldline lingo papercut ledge '
           - shard: b
-            samples: ' wayline reel splat slate skirmish bazaar '
+            samples: ' wayline reel splat slate skirmish bazaar plaza tells '
     steps:
       - uses: actions/checkout@v6
 
@@ -172,6 +164,10 @@ jobs:
         if: ${{ !cancelled() && contains(matrix.samples, ' wayline ') }}
         run: scripts/ci/build-sample-ios-simulator.sh scripts/wayline
         timeout-minutes: 45
+      - name: 'iOS: plaza'
+        if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') }}
+        run: scripts/ci/build-sample-ios-simulator.sh scripts/plaza
+        timeout-minutes: 45
       - name: 'iOS: reel'
         if: ${{ !cancelled() && contains(matrix.samples, ' reel ') }}
         run: scripts/ci/build-sample-ios-simulator.sh scripts/reel
@@ -202,4 +198,8 @@ jobs:
       - name: 'iOS: ledge'
         if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') }}
         run: scripts/ci/build-sample-ios-simulator.sh scripts/ledge
+        timeout-minutes: 45
+      - name: 'iOS: tells'
+        if: ${{ !cancelled() && contains(matrix.samples, ' tells ') }}
+        run: scripts/ci/build-sample-ios-simulator.sh scripts/tells
         timeout-minutes: 45

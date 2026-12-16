@@ -40,7 +40,8 @@ import java.util.Map;
 /// {"rp": {"id": "example.com", "name": "Example"},
 ///  "user": {"id": "q83v...", "name": "ada", "displayName": "ada"},
 ///  "challenge": "9zV1...",
-///  "pubKeyCredParams": [{"type": "public-key", "alg": -7},
+///  "pubKeyCredParams": [{"type": "public-key", "alg": -8},
+///                       {"type": "public-key", "alg": -7},
 ///                       {"type": "public-key", "alg": -257}],
 ///  "timeout": 300000,
 ///  "excludeCredentials": [{"type": "public-key", "id": "mF2k..."}],
@@ -135,6 +136,8 @@ public final class PublicKeyCredentialCreationOptions {
         out.put("user", who);
         out.put("challenge", Base64Url.encode(challenge));
         List<Object> params = new ArrayList<Object>();
+        // Spring Security's order: EdDSA, then ES256, then RS256.
+        params.add(parameter(CoseKey.EDDSA));
         params.add(parameter(CoseKey.ES256));
         params.add(parameter(CoseKey.RS256));
         out.put("pubKeyCredParams", params);

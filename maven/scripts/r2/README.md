@@ -185,6 +185,12 @@ staging tree only holds the release being built. The upload script uses `aws s3 
 whose bytes differ, and exits non-zero. Re-cut under a new version rather than setting
 `R2_ALLOW_OVERWRITE=1`; R2, unlike Central, will happily accept a silent overwrite.
 
+A version becomes released when `mark-release-complete.sh` marks it. Until then the
+upload script lets a run replace objects under its own version (`R2_RELEASE_VERSION`,
+which defaults to the tag), so re-running a failed release works even though every
+rebuilt jar differs from the earlier attempt's by its timestamps. Any other version, and
+a marked one, is still refused.
+
 **Never generate `maven-metadata.xml` in a build.** The upload script deletes any it finds
 in the staging tree. Only `regen-maven-metadata.py` writes it.
 

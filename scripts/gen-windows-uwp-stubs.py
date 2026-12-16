@@ -60,6 +60,7 @@ DESKTOP_ONLY = [
     "cn1_windows_notify.c",
     "cn1_windows_peer.cpp",
     "cn1_windows_print.cpp",
+    "cn1_windows_webauthn.c",
     "cn1_windows_widgets.cpp",
 ]
 

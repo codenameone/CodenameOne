@@ -62,6 +62,8 @@ struct cn1VirtualThread {
     int    yieldReason; /* CN1_VT_YIELD_* -- why it last gave up its host */
     int    monitors;    /* monitors held; while above zero it is PINNED -- see
                          * cn1VirtualThreadPinned */
+    int    waitNap;     /* Object.wait nap backoff, ms -- see cn1VirtualThreadNapHook */
+    void*  waitNapObject; /* the monitor waitNap was growing for; compared, never dereferenced */
     int    running;     /* executing on some OS thread right now */
     /*
      * The collector's claim on this virtual thread's pending-allocation table.
@@ -81,6 +83,16 @@ struct cn1VirtualThread {
      * the other and they cannot both proceed.
      */
     int    gcClaim;
+    /*
+     * A thread stopped at a GC handshake without switching out (pinned, or in a
+     * handshake that never yields), so the claim above cannot win; it waits on its
+     * own stack instead, and this lets the collector treat that wait as switched out.
+     * 0 = not stopped, 2 = stopped (pinnedSp published), 3 = the collector holds it.
+     * The thread enters 2 itself and leaves only by CAS 2 -> 0, so while the
+     * collector holds 3 it cannot move. See cn1VirtualThreadPinnedGcStop.
+     */
+    int    gcPinnedStop;
+    void*  pinnedSp;    /* lowest live address of the stopped thread's stack */
     void*  stackLow;    /* mmap base */
     void*  stackHigh;   /* one past the usable end */
     size_t stackBytes;
@@ -376,6 +388,12 @@ void cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** low, void**
     /* Only the part between the saved sp and the high end holds anything. Below
      * the saved sp is dead space the collector must not read: it is untouched
      * mmap in the best case and a previous call's debris otherwise. */
+    if(co != 0 && __atomic_load_n(&co->gcPinnedStop, __ATOMIC_SEQ_CST) >= 2) {
+        /* Stopped at a handshake, possibly before its first switch-out (sp == 0). */
+        *low = __atomic_load_n(&co->pinnedSp, __ATOMIC_RELAXED);
+        *high = co->stackHigh;
+        return;
+    }
     if(co == 0 || co->sp == 0) {
         *low = 0; *high = 0; return;
     }
@@ -444,6 +462,13 @@ void cn1VirtualThreadSpinHint(void) {
 #endif
 }
 
+/* The collector's half of the handshake stop (see cn1VirtualThreadPinnedGcStop): 1 when it now holds the thread. */
+static int cn1VirtualThreadClaimPinnedStop(struct cn1VirtualThread* co) {
+    int stopped = 2;
+    return __atomic_compare_exchange_n(&co->gcPinnedStop, &stopped, 3, 0,
+                                       __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) ? 1 : 0;
+}
+
 /*
  * The COLLECTOR's half: claim this virtual thread's table, and say whether the
  * claim won.
@@ -451,7 +476,8 @@ void cn1VirtualThreadSpinHint(void) {
  * Returns 1 when the collector may migrate -- it holds the claim and the virtual
  * thread was not running when the claim was already visible -- and 0 when the
  * virtual thread is running, in which case the claim is dropped before
- * returning and the caller must leave the table alone.
+ * returning and the caller must leave the table alone. A running thread that is
+ * waiting out a GC block in cn1VirtualThreadPinnedGcStop counts as switched out.
  */
 int cn1VirtualThreadGcClaim(struct cn1VirtualThread* co) {
     if(co == 0) {
@@ -460,14 +486,18 @@ int cn1VirtualThreadGcClaim(struct cn1VirtualThread* co) {
     __atomic_store_n(&co->gcClaim, 1, __ATOMIC_SEQ_CST);
     if(__atomic_load_n(&co->running, __ATOMIC_SEQ_CST)) {
         __atomic_store_n(&co->gcClaim, 0, __ATOMIC_SEQ_CST);
-        return 0;
+        return cn1VirtualThreadClaimPinnedStop(co);
     }
     return 1;
 }
 
 void cn1VirtualThreadGcRelease(struct cn1VirtualThread* co) {
     if(co != 0) {
+        int held = 3;
         __atomic_store_n(&co->gcClaim, 0, __ATOMIC_SEQ_CST);
+        /* Back to "stopped": the thread then leaves on its own once unblocked. */
+        __atomic_compare_exchange_n(&co->gcPinnedStop, &held, 2, 0,
+                                    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     }
 }
 
@@ -482,15 +512,105 @@ int cn1VirtualThreadYieldReason(struct cn1VirtualThread* vt) {
     return vt == 0 ? CN1_VT_YIELD_IO : vt->yieldReason;
 }
 
+void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMillis) = 0;
+void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg) = 0;
+
+int* cn1VirtualThreadWaitNap(void) {
+    struct cn1VirtualThread* vt = cn1CurrentVirtualThread;
+    return vt == 0 ? 0 : &vt->waitNap;
+}
+
+void** cn1VirtualThreadWaitNapObject(void) {
+    struct cn1VirtualThread* vt = cn1CurrentVirtualThread;
+    return vt == 0 ? 0 : &vt->waitNapObject;
+}
+
 int cn1VirtualThreadPinned(void) {
     struct cn1VirtualThread* vt = cn1CurrentVirtualThread;
     return vt != 0 && vt->monitors > 0;
 }
 
+/* Whether the collector has this state blocked; defined in cn1_globals.m, which
+ * owns struct ThreadLocalData. */
+extern int cn1GcStateBlockedByGc(void* state);
+
+/*
+ * Waits out a GC block on the thread's own stack. Separate and noinline so that
+ * &here is below every frame that can hold a reference, including the caller's
+ * spilled registers.
+ */
+static __attribute__((noinline)) void cn1VirtualThreadPinnedGcWait(struct cn1VirtualThread* co) {
+    volatile char here = 0;
+    int spins = 0;
+    __atomic_store_n(&co->pinnedSp, (void*)&here, __ATOMIC_RELAXED);
+    __atomic_store_n(&co->gcPinnedStop, 2, __ATOMIC_SEQ_CST);
+    for(;;) {
+        if(!cn1GcStateBlockedByGc(co->vmState)) {
+            int stopped = 2;
+            if(__atomic_compare_exchange_n(&co->gcPinnedStop, &stopped, 0, 0,
+                                           __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+                return;
+            }
+            /* 3: the collector is scanning this stack; its release puts back 2. */
+        }
+        if(spins++ < 256) {
+            cn1VirtualThreadSpinHint();
+        } else {
+            usleep(20);
+        }
+    }
+    (void)here;
+}
+
+/*
+ * A virtual thread that waits out a GC block WITHOUT switching out: pinned (it holds
+ * a monitor, so it may not yield; see cn1VirtualThreadPinned), or inside a handshake
+ * that never yields at all -- CN1_GC_WAIT_UNBLOCKED, which the contended monitor
+ * lock uses. Before this it spun on its host with `running` still 1, the claim could
+ * not win, and the collection waited CN1_GC_VT_STOP_WAIT_NS and then skipped its
+ * sweep (site 11). MEASURED on the bench demo (32 keep-alive connections): a thread
+ * waiting for a monitor inside Collections.SynchronizedMap, already holding one,
+ * did this on most cycles under load (running=1 monitors=1, blocked, not active);
+ * the perf gate's peak memory went from 24 MB to 55 MB on half its runs.
+ *
+ * Here it is genuinely stopped: it is inside a runtime call, so its object stack is
+ * consistent, and __builtin_unwind_init spills the callee-saved registers into this
+ * frame, which lies inside the range it publishes. That is NOT the stale park
+ * capture the claim comment rejects: the address is taken now, by the thread
+ * itself, and the thread cannot leave until the collector lets go (CAS 2 -> 0
+ * fails while the collector holds 3).
+ */
+static __attribute__((noinline)) void cn1VirtualThreadPinnedGcStop(struct cn1VirtualThread* co) {
+    __builtin_unwind_init();
+    cn1VirtualThreadPinnedGcWait(co);
+    /* Not a tail call: one would restore the spilled registers and pop this frame
+     * before Wait runs, putting references back where the scan cannot see them. */
+    __asm__ __volatile__("" ::: "memory");
+}
+
+void cn1VirtualThreadGcStopIfVirtual(void) {
+    struct cn1VirtualThread* co = cn1CurrentVirtualThread;
+    if(co != 0 && co->vmState != 0 && cn1GcStateBlockedByGc(co->vmState)) {
+        cn1VirtualThreadPinnedGcStop(co);
+    }
+}
+
 int cn1VirtualThreadYieldIfVirtual(void) {
     /* Pinned: answered as "not virtual", so the caller waits the way a platform
-     * thread does, holding the host -- see cn1VirtualThreadPinned. */
-    if(cn1CurrentVirtualThread == 0 || cn1CurrentVirtualThread->monitors > 0) {
+     * thread does, holding the host -- see cn1VirtualThreadPinned. A GC block is
+     * the exception: it is waited out here, stopped where the collector can claim it. */
+    if(cn1CurrentVirtualThread == 0) {
+        return 0;
+    }
+    if(cn1CurrentVirtualThread->monitors > 0) {
+        struct cn1VirtualThread* co = cn1CurrentVirtualThread;
+        if(co->vmState != 0 && cn1GcStateBlockedByGc(co->vmState)) {
+            /* Answered as a yield: the caller re-tests its condition, as it would
+             * after any resume. */
+            cn1VirtualThreadPinnedGcStop(co);
+            return 1;
+        }
+        cn1TracePinned("waiting (sleep/monitor) while holding a monitor");
         return 0;
     }
     cn1VirtualThreadSetYieldReason(CN1_VT_YIELD_RUNNABLE);

@@ -47,6 +47,7 @@ class IOSTextInputGeometryTest extends UITestBase {
         @Override void startTextInput(int constraint, boolean correct, boolean caps, boolean multi,
                 String text, int start, int end, int action, int captureId) { publish(captureId); }
         @Override void updateTextInputState(String text, int start, int end, int x, int y, int w, int h, int seq, int captureId) { sequence = seq; this.text = text; publish(captureId); }
+        @Override void setEditingAutofill(String hint, String companionHint, String companionText, int session) { }
         @Override void setTextInputBounds(int x, int y, int w, int h) { bounds = new int[]{x, y, w, h}; }
         @Override void stopTextInput() { }
         @Override public boolean isAsyncEditMode() { return false; }

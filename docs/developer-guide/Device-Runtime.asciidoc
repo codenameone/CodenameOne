@@ -40,7 +40,7 @@ The whole project is sent: every source file, plus your theme, CSS and images, s
 include::../demos/common/src/main/snippets/developer-guide/device-runtime.sh[tag=device-runtime-bash-001,indent=0]
 ----
 
-A running program carries a *Slow interpreted mode* label. To stop it, long-press that label, tap *Stop the program* on the pairing screen, or run `mvn cn1:push-stop` (Gradle: `cn1PushStop`). *Settings* in the editor menu moves the label to another corner or hides it.
+A running program carries a *Slow interpreted mode* label. To stop it, tap that label and choose *Stop the program*, tap *Stop the program* on the pairing screen, or run `mvn cn1:push-stop` (Gradle: `cn1PushStop`). *Settings* in the editor menu moves the label to another corner or hides it.
 
 *View and edit source* shows everything that runs. *Edit* saves the received program as a project in the editor, where you can change it and run it again.
 

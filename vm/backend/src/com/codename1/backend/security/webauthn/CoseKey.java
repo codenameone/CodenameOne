@@ -31,24 +31,33 @@ import java.util.Map;
 /// 9052 -- turned into what [Crypto#verify] takes: an algorithm name and a
 /// SubjectPublicKeyInfo.
 ///
-/// Two kinds of key are read, the two every platform authenticator offers:
+/// Three kinds of key are read, the three Spring Security's relying party
+/// offers:
 ///
 /// | COSE algorithm | Key | Verified as |
 /// |---|---|---|
+/// | -8, EdDSA | OKP on Ed25519 | [com.codename1.security.Ed25519] |
 /// | -7, ES256 | EC2 on P-256, uncompressed | [Crypto#ES256] |
 /// | -257, RS256 | RSA of 2048 bits or more | [Crypto#RS256] |
 ///
 /// Any other algorithm is refused with
-/// [WebAuthnException#UNSUPPORTED_ALGORITHM] -- EdDSA (-8) among them, which
-/// the server's cryptography does not verify -- and a key that names one of
-/// the two and is not such a key with [WebAuthnException#INVALID_KEY]. The
-/// registration options offer only these two, so a conforming authenticator
-/// answers with nothing else.
+/// [WebAuthnException#UNSUPPORTED_ALGORITHM], and a key that names one of the
+/// three and is not such a key with [WebAuthnException#INVALID_KEY]. The
+/// registration options offer only these, so a conforming authenticator
+/// answers with nothing else. Passkeys a Spring server registered with EdDSA
+/// (security keys often choose it) keep working after a migration.
 public final class CoseKey {
     /// The COSE identifier of ES256: ECDSA on P-256 with SHA-256.
     public static final long ES256 = -7;
     /// The COSE identifier of RS256: RSASSA-PKCS1-v1_5 with SHA-256.
     public static final long RS256 = -257;
+    /// The COSE identifier of EdDSA, which WebAuthn uses with Ed25519 only.
+    public static final long EDDSA = -8;
+
+    /// The DER head of an Ed25519 SubjectPublicKeyInfo (RFC 8410), before the
+    /// 32 bytes of the key.
+    private static final byte[] ED25519_SPKI = {0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65,
+        0x70, 0x03, 0x21, 0x00};
 
     private static final Long KTY = Long.valueOf(1);
     private static final Long ALG = Long.valueOf(3);
@@ -105,6 +114,18 @@ public final class CoseKey {
                 }
                 return new CoseKey(algorithm, Der.ecPublicKey(Der.P256, (byte[]) x, (byte[]) y));
             }
+            if (algorithm == EDDSA) {
+                Object curve = key.get(P1);
+                Object x = key.get(P2);
+                // Key type 1 is OKP and curve 6 is Ed25519 (RFC 8037); Ed448
+                // is not a WebAuthn choice.
+                if (type != 1 || !(curve instanceof Long) || ((Long) curve).longValue() != 6
+                        || !(x instanceof byte[]) || ((byte[]) x).length != 32) {
+                    throw invalid("The credential's key says EdDSA and is not an OKP key on "
+                            + "Ed25519");
+                }
+                return new CoseKey(algorithm, ed25519Spki((byte[]) x));
+            }
             if (algorithm == RS256) {
                 Object n = key.get(P1);
                 Object e = key.get(P2);
@@ -124,8 +145,31 @@ public final class CoseKey {
                     + "key is not a key of the algorithm it names: " + err.getMessage(), err);
         }
         throw new WebAuthnException(WebAuthnException.UNSUPPORTED_ALGORITHM, "The credential's "
-                + "key is of COSE algorithm " + algorithm + ". This server verifies ES256 (-7) "
-                + "and RS256 (-257), and offers no other.");
+                + "key is of COSE algorithm " + algorithm + ". This server verifies EdDSA (-8), "
+                + "ES256 (-7) and RS256 (-257), and offers no other.");
+    }
+
+    private static byte[] ed25519Spki(byte[] raw) {
+        byte[] spki = new byte[ED25519_SPKI.length + 32];
+        System.arraycopy(ED25519_SPKI, 0, spki, 0, ED25519_SPKI.length);
+        System.arraycopy(raw, 0, spki, ED25519_SPKI.length, 32);
+        return spki;
+    }
+
+    /// The 32 key bytes of an Ed25519 SubjectPublicKeyInfo, or null when
+    /// `spki` is not one.
+    private static byte[] ed25519Raw(byte[] spki) {
+        if (spki == null || spki.length != ED25519_SPKI.length + 32) {
+            return null;
+        }
+        for (int i = 0; i < ED25519_SPKI.length; i++) {
+            if (spki[i] != ED25519_SPKI[i]) {
+                return null;
+            }
+        }
+        byte[] raw = new byte[32];
+        System.arraycopy(spki, ED25519_SPKI.length, raw, 0, 32);
+        return raw;
     }
 
     private static WebAuthnException invalid(String message) {
@@ -136,17 +180,20 @@ public final class CoseKey {
     ///
     /// - [WebAuthnException]: when `algorithm` is not one this server verifies
     public static CoseKey of(long algorithm, byte[] publicKey) {
-        if (algorithm != ES256 && algorithm != RS256) {
+        if (algorithm != ES256 && algorithm != RS256 && algorithm != EDDSA) {
             throw new WebAuthnException(WebAuthnException.UNSUPPORTED_ALGORITHM, "COSE "
                     + "algorithm " + algorithm + " is not one this server verifies");
         }
         if (publicKey == null || publicKey.length == 0) {
             throw invalid("A credential needs a public key");
         }
+        if (algorithm == EDDSA && ed25519Raw(publicKey) == null) {
+            throw invalid("An EdDSA credential's key is an Ed25519 SubjectPublicKeyInfo");
+        }
         return new CoseKey(algorithm, publicKey.clone());
     }
 
-    /// The COSE identifier of the key's algorithm: [#ES256] or [#RS256].
+    /// The COSE identifier of the key's algorithm: [#EDDSA], [#ES256] or [#RS256].
     public long getAlgorithm() {
         return algorithm;
     }
@@ -157,12 +204,16 @@ public final class CoseKey {
     }
 
     /// Whether `signature` is this key's signature of `data`. An ES256
-    /// signature is ASN.1 DER, as an authenticator sends it.
+    /// signature is ASN.1 DER, as an authenticator sends it; an EdDSA one is the
+    /// plain 64 bytes.
     ///
     /// - [WebAuthnException]: [WebAuthnException#INVALID_KEY] when the key
     /// cannot be used at all, which is not the same as a signature that is
     /// wrong
     public boolean verify(byte[] data, byte[] signature) {
+        if (algorithm == EDDSA) {
+            return com.codename1.security.Ed25519.verify(data, signature, ed25519Raw(publicKey));
+        }
         try {
             return Crypto.verify(algorithm == ES256 ? Crypto.ES256 : Crypto.RS256, publicKey,
                     data, signature);

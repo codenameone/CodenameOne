@@ -1,0 +1,17 @@
+[False, False, 4, False, False, 5, False, False, 6, False, False, 7]
+2 [True, True, True, True] [True, True, True, True, True, True, True, True]
+[True, True, 101, True, True, 103, True, True, 105, True, True, 107]
+('index', 2)
+([True, True, True, False], 1)
+('index', 1)
+([True, False, False, False], 1)
+[False, False, 2, False, False, 3, False, False, 4, False, False, 5]
+[True, True, 51, True, True, 53, True, True, 55, True, True, 57]
+[False, False, 4, False, False, 5, False, False, 6, False, False, 7]
+2 [True, True, True, True] [True, True, True, True, True, True, True, True]
+('index', 2)
+([True, True, True, False], 1)
+('index', 1)
+([True, False, False, False], 1)
+[False, False, 2, False, False, 3, False, False, 4, False, False, 5]
+4

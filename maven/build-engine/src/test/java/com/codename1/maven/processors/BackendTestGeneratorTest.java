@@ -1154,6 +1154,16 @@ public class BackendTestGeneratorTest {
                 + "        registry.add(\"started\", () -> \"yes\");\n"
                 + "    }\n"
                 + "}\n");
+        // Spring invokes a @DynamicPropertySource reflectively, so it may declare
+        // checked exceptions; the generated call has to compile and rethrow them.
+        t.put("com.example.ThrowingSourceTest", SLICE_IMPORTS
+                + "@DataJpaTest\n"
+                + "public class ThrowingSourceTest {\n"
+                + "    @DynamicPropertySource\n"
+                + "    static void props(DynamicPropertyRegistry registry) throws Exception {\n"
+                + "        throw new java.io.IOException(\"no temp dir\");\n"
+                + "    }\n"
+                + "}\n");
         t.put("com.example.StandaloneTest", SLICE_IMPORTS
                 + "public class StandaloneTest {\n"
                 + "    public static MockMvc mvc() {\n"
@@ -1178,6 +1188,14 @@ public class BackendTestGeneratorTest {
                     Arrays.asList("fixed", "2", "started", "yes"),
                     props.subList(props.size() - 4, props.size()));
             assertTrue(props.indexOf("1") >= 0 && props.indexOf("1") < props.size() - 4);
+            TestContext throwing = (TestContext) loader.loadClass(
+                    "com.example.ThrowingSourceTestCn1TestContext").newInstance();
+            try {
+                throwing.properties();
+                fail("a failing @DynamicPropertySource must fail the test's application");
+            } catch (IllegalStateException expected) {
+                assertTrue(expected.getCause() instanceof java.io.IOException);
+            }
             assertTrue("a dynamic source gets an application of its own",
                     context.key().contains("dynamic:com.example.LiveTest"));
             TestEnvironment env = TestContexts.acquire(context);

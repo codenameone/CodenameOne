@@ -26,6 +26,7 @@ on:
   # Shared code (core, ports, builders, backend) reaches it through the nightly.
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [ master ]
     paths:
       - 'scripts/desktop-compat-benchmarks/**'
@@ -46,17 +47,8 @@ env:
   BENCH_MODULES: parparvm,swing-compat,javafx-compat,fxml-compiler,codenameone-maven-plugin,cn1app-archetype
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   linux:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true }}
     name: Linux (x64, Xvfb)
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -116,8 +108,7 @@ jobs:
           if-no-files-found: ignore
 
   macos:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true }}
     name: macOS (arm64)
     runs-on: macos-latest
     timeout-minutes: 240
@@ -198,8 +189,7 @@ jobs:
           if-no-files-found: ignore
 
   windows:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true }}
     name: Windows (x64)
     runs-on: windows-latest
     timeout-minutes: 240

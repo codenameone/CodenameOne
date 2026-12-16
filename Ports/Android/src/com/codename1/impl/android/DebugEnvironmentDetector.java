@@ -308,10 +308,11 @@ public final class DebugEnvironmentDetector {
                 return;
             }
             boolean terminate = exit && !isDebuggableBuild(context);
-            Log.e(TAG, "Debug guard detected: " + found.toString().trim()
-                    + (terminate ? ". Exiting app." : ""));
+            String message = "Debug guard detected: " + found.toString().trim();
             if (terminate) {
-                System.exit(0);
+                SecurityGateExit.terminate(context, message + ". Exiting app.");
+            } else {
+                Log.e(TAG, message);
             }
         } catch (Throwable t) {
             Log.e(TAG, "Debug guard error", t);

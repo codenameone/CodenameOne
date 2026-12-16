@@ -50,7 +50,7 @@ import javax.net.ssl.TrustManagerFactory;
 /// path. Nothing above knows which target it is on, and there is no runtime lookup
 /// to get wrong. Divergence is caught by the runtime self-test, which runs against
 /// both.
-public final class Tcp {
+public final class Tcp implements com.codename1.io.StreamConnection {
     private Socket socket;
     private InputStream in;
     private OutputStream out;
@@ -103,6 +103,7 @@ public final class Tcp {
     /// HTTPS endpoint identification is asked for explicitly: an SSLSocket made
     /// this way verifies the certificate chain by default but NOT that the name on
     /// it is the host we asked for, which is most of the protection.
+    @Override
     public void startTls(String host) throws IOException {
         startTls(host, null);
     }
@@ -437,6 +438,7 @@ public final class Tcp {
     }
 
     /// Whether this connection is encrypted.
+    @Override
     public boolean isSecure() {
         return secure;
     }
@@ -505,6 +507,7 @@ public final class Tcp {
     /// expresses only the receive half, through setSoTimeout, and that is said
     /// rather than implied. Without one, a peer that finishes connecting and then
     /// stops answering holds the calling thread indefinitely.
+    @Override
     public void setReadTimeout(int millis) throws IOException {
         if (millis < 0) {
             throw new IllegalArgumentException("read timeout must not be negative: "
@@ -513,15 +516,18 @@ public final class Tcp {
         socket.setSoTimeout(millis);
     }
 
+    @Override
     public int read(byte[] buffer, int offset, int length) throws IOException {
         return in.read(buffer, offset, length);
     }
 
+    @Override
     public void write(byte[] buffer, int offset, int length) throws IOException {
         out.write(buffer, offset, length);
         out.flush();
     }
 
+    @Override
     public void close() {
         try {
             socket.close();

@@ -148,6 +148,9 @@ public class AndroidGradleBuilder extends Executor {
     public boolean PREFER_MANAGED_GRADLE=true;
 
     private boolean rootCheck = false;
+    // SunmiPrinter binds the printer service of a Sunmi device by package; from
+    // API 30 that package is invisible unless <queries> names it.
+    private boolean sunmiPrinter = false;
 
     private boolean fridaDetection = false;
 
@@ -957,6 +960,28 @@ public class AndroidGradleBuilder extends Executor {
     /// - `pay`: whether the application references `PlatformPay`
     /// - `updates`: whether it references `AppUpdates`
     /// - `cast`: whether it references `GoogleCast`
+    /// Copies an implementation that names an optional SDK into the generated
+    /// project, over a stub of the same name where the port has one. `resource` is
+    /// relative to the port jar's `com/codename1/android/optional/`, where it is
+    /// stored with a `.txt` suffix so no source set ever picks it up. Called only
+    /// when the SDK is added, so a missing resource is a broken port jar, and fails
+    /// the build rather than leaving out a feature the app asked for.
+    static void installOptionalPortSource(File srcDir, String resource, String target,
+            java.util.function.Function<String, InputStream> resources) throws IOException {
+        String path = "/com/codename1/android/optional/" + resource + ".txt";
+        InputStream in = resources.apply(path);
+        if (in == null) {
+            throw new IOException("The Android port is missing " + path);
+        }
+        File dest = new File(srcDir, target);
+        try {
+            dest.getParentFile().mkdirs();
+            copy(in, new FileOutputStream(dest));
+        } finally {
+            in.close();
+        }
+    }
+
     static void pruneOptionalPlayProviders(File srcDir, boolean pay, boolean updates, boolean cast) {
         if (!pay) {
             deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/wallet"));
@@ -1006,6 +1031,153 @@ public class AndroidGradleBuilder extends Executor {
                     + "com.codename1.impl.android.cast.GoogleCastProvider());\n");
         }
         return out.toString();
+    }
+
+    /// Optional port packages that call a library directly instead of by
+    /// reflection: `{package under com/codename1/impl/android, the stub statement
+    /// that registers its provider}`. Each compiles only against a dependency the
+    /// builder adds for the same condition that keeps the package, so the port
+    /// itself never names the library and builds the same for every store, while
+    /// R8 shrinks and obfuscates the library like any other code.
+    static final String[][] LIBRARY_PROVIDERS = {
+        {"integrity", "com.codename1.impl.android.GoogleServices.setIntegrityProvider("
+                + "new com.codename1.impl.android.integrity.PlayIntegrityProvider());"},
+        {"review", "com.codename1.impl.android.AppReviewSupport.setProvider("
+                + "new com.codename1.impl.android.review.PlayInAppReviewProvider());"},
+        {"window", "com.codename1.impl.android.AndroidFoldablePosture.setSource("
+                + "new com.codename1.impl.android.window.WindowLayoutPostureSource());"},
+        {"credentials", "com.codename1.io.webauthn.WebAuthnNativeImpl.setBackend("
+                + "new com.codename1.impl.android.credentials.CredentialManagerPasskeys());"},
+        {"camerax", "com.codename1.impl.android.AndroidCameraImpl.setBackend("
+                + "new com.codename1.impl.android.camerax.CameraXDirectBackend());"}
+    };
+
+    /// The [#LIBRARY_PROVIDERS] packages this build keeps: exactly those whose
+    /// library the build bundles.
+    private final java.util.Set<String> libraryProviders = new java.util.HashSet<String>();
+
+    /// Whether `dependencies` carries every CameraX artifact the port's camerax
+    /// package compiles against.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dependencies`: the build's Gradle dependency lines
+    ///
+    /// #### Returns
+    ///
+    /// true when camera-lifecycle, camera-view and camera-video are all present
+    static boolean bundlesCameraX(String dependencies) {
+        return dependencies.contains("androidx.camera:camera-lifecycle")
+                && dependencies.contains("androidx.camera:camera-view")
+                && dependencies.contains("androidx.camera:camera-video");
+    }
+
+    /// The provider class a [#LIBRARY_PROVIDERS] row registers, without its package.
+    static String libraryProviderClass(String[] row) {
+        String prefix = "new com.codename1.impl.android." + row[0] + ".";
+        int at = row[1].indexOf(prefix) + prefix.length();
+        return row[1].substring(at, row[1].indexOf('(', at));
+    }
+
+    /// Copies each kept [#LIBRARY_PROVIDERS] class into the generated project.
+    ///
+    /// The classes are not in the port's sources: they live in
+    /// `Ports/Android/optional` and ship in the port jar as
+    /// `com/codename1/android/optional/<package>/<Class>.java.txt`. So the port's
+    /// sources compile in every project whatever builder unpacks them -- a builder
+    /// that knows nothing of a provider simply leaves it out, and the feature
+    /// falls back as if its library were absent. A builder that deleted packages
+    /// instead failed every app the moment it ran against a newer port.
+    ///
+    /// #### Parameters
+    ///
+    /// - `srcDir`: the generated project's Java source root
+    /// - `kept`: the packages whose library the build bundles
+    /// - `resources`: opens a port resource by absolute path, null when absent
+    static void installLibraryProviders(File srcDir, java.util.Set<String> kept,
+            java.util.function.Function<String, InputStream> resources) throws IOException {
+        for (String[] row : LIBRARY_PROVIDERS) {
+            if (kept.contains(row[0])) {
+                String cls = libraryProviderClass(row);
+                installOptionalPortSource(srcDir, row[0] + "/" + cls + ".java",
+                        "com/codename1/impl/android/" + row[0] + "/" + cls + ".java", resources);
+            }
+        }
+    }
+
+    /// The stub statements that register each kept [#LIBRARY_PROVIDERS] package.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kept`: the packages whose library the build bundles
+    ///
+    /// #### Returns
+    ///
+    /// Java statements, empty when none is kept
+    static String libraryProviderRegistrations(java.util.Set<String> kept) {
+        StringBuilder out = new StringBuilder();
+        for (String[] row : LIBRARY_PROVIDERS) {
+            if (kept.contains(row[0])) {
+                out.append("            ").append(row[1]).append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    /// Fails the build for an `android.playIntegrityVersion` older than 1.3.0, the
+    /// first release with `StandardIntegrityManager`, which the integrity package
+    /// compiles against. Without this the generated project fails to compile in a
+    /// file the developer never wrote.
+    ///
+    /// #### Parameters
+    ///
+    /// - `version`: the requested version, or null for the default
+    static void checkPlayIntegrityVersion(String version) throws BuildException {
+        if (version == null || version.trim().length() == 0) {
+            return;
+        }
+        String[] parts = version.trim().split("[.-]");
+        int major = parseLeadingInt(parts.length > 0 ? parts[0] : "");
+        int minor = parseLeadingInt(parts.length > 1 ? parts[1] : "0");
+        if (major < 1 || (major == 1 && minor < 3)) {
+            throw new BuildException("android.playIntegrityVersion=" + version + " is older than 1.3.0, "
+                    + "the first Play Integrity release Codename One supports. Remove the hint or raise it.");
+        }
+    }
+
+    /// The version in the first `<prefix><version>` coordinate of `deps`, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deps`: Gradle dependency text
+    /// - `prefix`: `group:artifact:`
+    ///
+    /// #### Returns
+    ///
+    /// the version, or null when the coordinate is absent
+    static String handAddedVersion(String deps, String prefix) {
+        int at = deps.indexOf(prefix);
+        if (at < 0) {
+            return null;
+        }
+        int start = at + prefix.length();
+        int end = start;
+        while (end < deps.length() && " \t\r\n'\"@)".indexOf(deps.charAt(end)) < 0) {
+            end++;
+        }
+        String v = deps.substring(start, end);
+        // A dynamic or property version (1.+, $ver) cannot be judged here; Gradle resolves it.
+        return v.matches("[0-9]+\\.[0-9]+.*") ? v : null;
+    }
+
+    private static int parseLeadingInt(String s) {
+        int v = 0;
+        int i = 0;
+        while (i < s.length() && Character.isDigit(s.charAt(i))) {
+            v = v * 10 + (s.charAt(i) - '0');
+            i++;
+        }
+        return i == 0 ? -1 : v;
     }
 
 
@@ -1700,6 +1872,14 @@ public class AndroidGradleBuilder extends Executor {
     /// org.webrtc-backed impl package (deleted otherwise). The dependency,
     /// permissions and minSdk come from the catalog entry.
     private boolean webRtcSupport;
+
+    /// Whether the app referenced com.codename1.payment.terminal.tap, which
+    /// keeps the Stripe Terminal-backed impl package (deleted otherwise). The
+    /// SDK dependency, permissions and minSdk come from the catalog entry.
+    private boolean tapToPaySupport;
+    /// The package whose reference earns Tap to Pay: the catalog entry's key,
+    /// and the prefix the class and library scans look for.
+    static final String TAP_TO_PAY_PACKAGE = "com/codename1/payment/terminal/tap/";
     /** The catalog entry that carries the SQLCipher dependencies and their minimum SDK. */
     private static final String DATABASE_CIPHER_CATALOG_CLASS = "com/codename1/db/DatabaseConfig";
 
@@ -1916,6 +2096,14 @@ public class AndroidGradleBuilder extends Executor {
     @Override
     protected String hardeningPlatform(BuildRequest request) {
         return "and";
+    }
+
+    /**
+     * The line the generated {@code proguard.cfg} carries to keep R8 from optimizing: empty by
+     * default, {@code -dontoptimize} only when {@code android.dontOptimize=true}.
+     */
+    static String r8DontOptimizeDirective(BuildRequest request) {
+        return "true".equals(request.getArg("android.dontOptimize", "false")) ? "-dontoptimize\n" : "";
     }
 
     /**
@@ -2251,7 +2439,15 @@ public class AndroidGradleBuilder extends Executor {
 
         int maxPlatformVersionInt = 0;
         String maxPlatformVersion = "0";
-        for (String ver : installedPlatforms) {
+        // The compile SDK is taken from this maximum, so it must come from
+        // platforms that are really installed: once sdkmanager began offering
+        // android-38.0, every machine with 37 installed compiled against 38
+        // and failed with "Failed to find Platform SDK with path:
+        // platforms;android-38.0" (flutter-bench, nightly). The offered list
+        // is used only when nothing at all is installed, as before.
+        List<String> platformCandidates = installedPlatformNames.isEmpty()
+                ? installedPlatforms : installedPlatformNames;
+        for (String ver : platformCandidates) {
             int verInt = parseVersionStringAsInt(ver);
             if (verInt > maxPlatformVersionInt) {
                 maxPlatformVersionInt = verInt;
@@ -2753,6 +2949,7 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         String googlePlayAdsMetaData = "";
+        String playIntegrityMetaData = "";
         String googlePlayAdsActivity = "";
         String googlePlayObfuscation = "";
         String googleAdUnitId = request.getArg("android.googleAdUnitId", request.getArg("google.adUnitId", null));
@@ -2851,11 +3048,29 @@ public class AndroidGradleBuilder extends Executor {
         if (playServicesAds) {
             minSDK = maxInt("21", minSDK);
         }
+        if (!playIntegrity && request.getArg("android.playIntegrity.cloudProjectNumber", "").trim().length() > 0) {
+            // Without the SDK the meta-data would be useless and the run-time error
+            // ("needs the cloudProjectNumber hint") would blame the hint that is set.
+            throw new BuildException("android.playIntegrity.cloudProjectNumber needs android.playIntegrity=true");
+        }
         if (playIntegrity) {
             // com.google.android.play:integrity declares minSdk 21 in its own manifest, so
             // an application left at the default floor of 19 failed the manifest merger
             // ("uses-sdk:minSdkVersion 19 cannot be smaller than version 21").
             minSDK = maxInt("21", minSDK);
+            // android.playIntegrity.cloudProjectNumber enables Standard requests
+            // (DeviceIntegrity.requestStandardIntegrityToken). The port reads it from
+            // application meta-data, prefixed with "p": a bare twelve digit value is
+            // parsed by the manifest as a number and overflows the int Android keeps.
+            String cloudProject = request.getArg("android.playIntegrity.cloudProjectNumber", "").trim();
+            if (cloudProject.length() > 0) {
+                if (!cloudProject.matches("[0-9]+")) {
+                    throw new BuildException("android.playIntegrity.cloudProjectNumber must be the numeric "
+                            + "Google Cloud project number, got: " + cloudProject);
+                }
+                playIntegrityMetaData = "<meta-data android:name=\"codename1.playIntegrity.cloudProjectNumber\" "
+                        + "android:value=\"p" + cloudProject + "\"/>";
+            }
         }
         if (rootCheck) {
             // rootbeer-lib 0.1.0 ships 4 KB aligned arm64/x86_64 natives, which Play
@@ -3001,6 +3216,9 @@ public class AndroidGradleBuilder extends Executor {
                     if ("com/codename1/ai/inference/InferenceSession".equals(cls)) {
                         inferenceSupport = true;
                     }
+                    if ("com/codename1/pos/SunmiPrinter".equals(cls)) {
+                        sunmiPrinter = true;
+                    }
                     if (aiAdapter != null
                             && cls.indexOf("com/codename1/ai/language/") == 0) {
                         languageSupport = true;
@@ -3018,6 +3236,9 @@ public class AndroidGradleBuilder extends Executor {
                     }
                     if (cls.indexOf("com/codename1/webrtc/") == 0) {
                         webRtcSupport = true;
+                    }
+                    if (cls.indexOf(TAP_TO_PAY_PACKAGE) == 0) {
+                        tapToPaySupport = true;
                     }
                     if (cls.indexOf("com/codename1/notifications") == 0) {
                         recieveBootCompletedPermission = true;
@@ -3734,6 +3955,14 @@ public class AndroidGradleBuilder extends Executor {
             webRtcSupport = true;
             aiAcc.consume("com/codename1/webrtc/");
         }
+        // Tap to Pay, for the same reason: a library-only caller would
+        // otherwise lose the impl package and the Stripe Terminal SDK together.
+        if (!LibraryClassPrefixScan.prefixesFound(libsDir,
+                new String[] {TAP_TO_PAY_PACKAGE}).isEmpty()) {
+            debug("Tap to Pay usage found inside a submitted library");
+            tapToPaySupport = true;
+            aiAcc.consume(TAP_TO_PAY_PACKAGE);
+        }
         NearbyManifestFragments.NearbyUsage libraryNearby =
                 NearbyManifestFragments.scanForNearbyUsage(libsDir);
         if (!libraryNearby.isEmpty()) {
@@ -3831,6 +4060,25 @@ public class AndroidGradleBuilder extends Executor {
         if (arSupport) {
             // ARCore requires API 24.
             minSDK = maxInt("24", minSDK);
+        }
+        if (usesWebauthn && useAndroidX) {
+            // androidx.credentials 1.6.0 (the first stable release line past 1.5.0,
+            // which added Restore Credentials) declares minSdk 23, and so does
+            // credentials-play-services-auth; a lower floor fails the manifest merger.
+            // Passkeys need API 28 at run time anyway, and restore keys need 28 too.
+            // 1.5.0 has Restore Credentials and declares 21, so an app that must
+            // keep API 21/22 pins android.credentialsVersion=1.5.0 and keeps its floor.
+            if (credentialsNeedsSdk23(selectedCredentialsVersion(
+                    request.getArg("android.gradleDep", ""),
+                    request.getArg("android.credentialsVersion", "1.6.0")))) {
+                minSDK = maxInt("23", minSDK);
+            }
+            if ("false".equalsIgnoreCase(request.getArg("android.allowBackup", "true"))) {
+                // Google Play's zero-tap sign-in restoration guidance recommends app
+                // backup; the restore key itself travels through Credential Manager.
+                log("android.allowBackup=false with com.codename1.io.webauthn in use: Google "
+                        + "recommends allowBackup=true for zero-tap sign-in restoration.");
+            }
         }
 
         // Inject USE_BIOMETRIC / USE_FINGERPRINT only when the app actually
@@ -4597,17 +4845,19 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         // Foldable / dual-screen support. The com.codename1.ui.DevicePosture API reads the device
-        // fold posture through androidx.window using reflection, so the gradle dependency is added
-        // ONLY when the app opts in with the build hint android.foldableSupport=true. Apps that do
-        // not use the foldable APIs get zero added weight. The version can be overridden with
-        // android.windowVersion.
+        // fold posture through the port's window package, which compiles against androidx.window
+        // and is kept (and registered by the stub) only when the app opts in with the build hint
+        // android.foldableSupport=true. Apps that do not use the foldable APIs get zero added
+        // weight. The version can be overridden with android.windowVersion. window-java carries
+        // the callback adapter the package uses; window alone has only the Kotlin flow, which is
+        // why the reflective reader this replaced never saw a fold.
         boolean useFoldableSupport = "true".equals(request.getArg("android.foldableSupport", "false"));
         if (useFoldableSupport) {
-            if (!request.getArg("gradleDependencies", "").contains("androidx.window:window")) {
+            if (!request.getArg("gradleDependencies", "").contains("androidx.window:window-java")) {
                 request.putArgument(
                         "gradleDependencies",
                         request.getArg("gradleDependencies", "") +
-                                "\n"+compile+" \"androidx.window:window:" +
+                                "\n"+compile+" \"androidx.window:window-java:" +
                                 request.getArg("android.windowVersion", "1.3.0") + "\"\n"
                 );
             }
@@ -5518,6 +5768,7 @@ public class AndroidGradleBuilder extends Executor {
                     // device would skip Push Kit.
                     + (useHMS ? "<package android:name=\"com.huawei.hwid\" />\n" : "")
                     + request.getArg("android.manifest.queries", "")
+                    + (sunmiPrinter ? "<package android:name=\"woyou.aidlservice.jiuiv5\" />\n" : "")
                     // android.rootCheck asks DebugEnvironmentDetector to look the root
                     // managers up by name; from API 30 an undeclared package is invisible.
                     + (rootCheck ? "<package android:name=\"com.topjohnwu.magisk\" />\n"
@@ -5663,6 +5914,20 @@ public class AndroidGradleBuilder extends Executor {
             webRtcPackage.delete();
         }
 
+        if (tapToPaySupport) {
+            // The port ships a Stripe-free stub of AndroidTapToPay in its sources,
+            // so the project compiles whatever is decided here. Only an app that
+            // referenced com.codename1.payment.terminal.tap -- the same decision
+            // that adds the Stripe Terminal SDK to the Gradle project -- gets the
+            // real implementation copied over the stub.
+            try {
+                installOptionalPortSource(srcDir, "taptopay/AndroidTapToPay.java",
+                        "com/codename1/impl/android/taptopay/AndroidTapToPay.java", this::getResourceAsStream);
+            } catch (IOException ex) {
+                throw new BuildException("Failed to install the Tap to Pay implementation", ex);
+            }
+        }
+
         if (!dbCipherSupport) {
             // The SQLCipher-backed database impl compiles against net.zetetic, which is only on
             // the classpath when the catalog has added the dependency. AndroidImplementation
@@ -5679,6 +5944,42 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         pruneOptionalPlayProviders(srcDir, usesPlatformPay, usesAppUpdates, usesGoogleCast);
+        // A coordinate the developer added by hand, through either argument, bundles the
+        // library as surely as the builder's own; its package must survive with it.
+        String handDeps = request.getArg("gradleDependencies", "") + "\n"
+                + request.getArg("android.gradleDep", "");
+        if (playIntegrity || handDeps.contains("com.google.android.play:integrity")) {
+            checkPlayIntegrityVersion(handAddedVersion(handDeps, "com.google.android.play:integrity:"));
+            libraryProviders.add("integrity");
+        }
+        if (usesAppReview || handDeps.contains("com.google.android.play:review")) {
+            libraryProviders.add("review");
+        }
+        // Runs after the foldable block above, so the coordinate is there whether the hint or
+        // the developer added it.
+        if (handDeps.contains("androidx.window:window-java")) {
+            libraryProviders.add("window");
+        }
+        // The same condition that adds androidx.credentials further down (or a coordinate
+        // the developer added by hand, which that block then leaves alone).
+        if (usesWebauthn && (useAndroidX
+                || request.getArg("gradleDependencies", "").contains("androidx.credentials:credentials")
+                || request.getArg("android.gradleDep", "").contains("androidx.credentials:credentials"))) {
+            libraryProviders.add("credentials");
+        }
+        // The camerax package compiles against camera-lifecycle, camera-view and camera-video,
+        // which PlatformFeatureCatalog adds (into aiExtraGradleDependencies, filled well
+        // above) for com.codename1.camera and the camera-backed vision classes; a developer
+        // may also add them through gradleDependencies. Keep it only when all three are there.
+        if (bundlesCameraX(aiExtraGradleDependencies.toString() + "\n"
+                + request.getArg("gradleDependencies", ""))) {
+            libraryProviders.add("camerax");
+        }
+        try {
+            installLibraryProviders(srcDir, libraryProviders, this::getResourceAsStream);
+        } catch (IOException ex) {
+            throw new BuildException("Failed to install the Android library providers", ex);
+        }
         File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
         if (usesGoogleCast) {
             String receiver = request.getArg("android.googleCastReceiverAppId", "").trim();
@@ -6924,6 +7225,7 @@ public class AndroidGradleBuilder extends Executor {
                 + providerTag
                 + usesLibrary
                 + googlePlayAdsMetaData
+                + playIntegrityMetaData
                 + "        <activity android:name=\"" + request.getMainClass() + "Stub\"\n"
                 + xActivity
                 + "                  android:theme=\""+activityTheme+"\"\n"
@@ -7327,6 +7629,7 @@ public class AndroidGradleBuilder extends Executor {
         }
         inviteRegisterInstall += optionalPlayProviderRegistrations(usesPlatformPay, usesAppUpdates,
                 usesGoogleCast);
+        inviteRegisterInstall += libraryProviderRegistrations(libraryProviders);
 
         String consumableCode;
         consumableCode = "public boolean isConsumable(String sku) {\n"
@@ -7391,8 +7694,7 @@ public class AndroidGradleBuilder extends Executor {
 
             rootCheckCall = "        com.scottyab.rootbeer.RootBeer rootBeer = new com.scottyab.rootbeer.RootBeer(this);\n"
                     + "        if (rootBeer.isRooted() || com.codename1.impl.android.DebugEnvironmentDetector.isRootHidingDetected(this)) {\n"
-                    + "            android.util.Log.e(\"Codename One\", \"Device is rooted. Exiting app.\");\n"
-                    + "            System.exit(0);\n"
+                    + "            com.codename1.impl.android.SecurityGateExit.terminate(this, \"Device is rooted. Exiting app.\");\n"
                     + "        }\n";
         }
 
@@ -7419,6 +7721,7 @@ public class AndroidGradleBuilder extends Executor {
         String playIntegrityCall = "";
         if (playIntegrity) {
             if (!request.getArg("gradleDependencies", "").contains("com.google.android.play:integrity")) {
+                checkPlayIntegrityVersion(request.getArg("android.playIntegrityVersion", null));
                 String integrityVersion = request.getArg("android.playIntegrityVersion", "1.4.0");
                 request.putArgument(
                         "gradleDependencies",
@@ -7432,6 +7735,7 @@ public class AndroidGradleBuilder extends Executor {
                 playIntegrityCall = "        try {\n"
                         + "            final String __cn1IntegrityUrl = \"" + escapedUrl + "\";\n"
                         + "            final android.content.Context __cn1Ctx = getApplicationContext();\n"
+                        + "            final android.app.Activity __cn1Activity = this;\n"
                         + "            new Thread(new Runnable() { public void run() {\n"
                         + "                try {\n"
                         + "                    String __cn1Nonce = java.util.UUID.randomUUID().toString();\n"
@@ -7447,8 +7751,7 @@ public class AndroidGradleBuilder extends Executor {
                         + "                    __cn1Conn.getOutputStream().write(__cn1Body);\n"
                         + "                    int __cn1Code = __cn1Conn.getResponseCode();\n"
                         + "                    if (__cn1Code < 200 || __cn1Code >= 300) {\n"
-                        + "                        android.util.Log.e(\"Codename One\", \"Play Integrity verification failed: \" + __cn1Code + \". Exiting app.\");\n"
-                        + "                        System.exit(0);\n"
+                        + "                        com.codename1.impl.android.SecurityGateExit.terminate(__cn1Activity, \"Play Integrity verification failed: \" + __cn1Code + \". Exiting app.\");\n"
                         + "                    }\n"
                         + "                } catch(Throwable __cn1Ex) {\n"
                         + "                    android.util.Log.e(\"Codename One\", \"Play Integrity check error\", __cn1Ex);\n"
@@ -7493,7 +7796,7 @@ public class AndroidGradleBuilder extends Executor {
                     + "                    for (int __cn1j = 0; __cn1j < __cn1Allow.length; __cn1j++) { if (__cn1Allow[__cn1j].equals(__cn1Pkg)) { __cn1Ok = true; break; } }\n"
                     + "                    if (!__cn1Ok) {\n"
                     + "                        android.util.Log.e(\"Codename One\", \"Untrusted accessibility service enabled: \" + __cn1Id);\n"
-                    + (mode.equals("warn") ? "" : "                        System.exit(0);\n")
+                    + (mode.equals("warn") ? "" : "                        com.codename1.impl.android.SecurityGateExit.terminate(this, \"Untrusted accessibility service. Exiting app.\");\n")
                     + "                    }\n"
                     + "                }\n"
                     + "            }\n"
@@ -8259,18 +8562,25 @@ public class AndroidGradleBuilder extends Executor {
                 || localLlmSupport || systemLlmSupport
                 ? "-keep class com.codename1.impl.android.ai.** { *; }\n\n"
                 : "";
+        String keepReflected = reflectedLibraryKeepRules();
         String keepInferenceRuntime =
                 androidInferenceProguardRules(inferenceSupport);
-        // workaround broken optimizer in proguard
+        // R8 optimizes by default. -dontoptimize dated from the ProGuard era (its optimizer broke
+        // reflection and native interfaces) and survived the move to R8, so every release scored
+        // ~0% "optimization" in Play's app bundle explorer -- and from 2027-02-15 Play requires 25%
+        // of apps with more than 10 MB of DEX. R8 full mode stays off (android.disableR8FullMode,
+        // issue #4000); android.dontOptimize=true restores the old flag as an escape hatch.
+        String dontOptimize = r8DontOptimizeDirective(request);
         String proguardConfigOverride = "-dontusemixedcaseclassnames\n"
                 + "-dontskipnonpubliclibraryclasses\n"
                 + "-dontpreverify\n"
                 + "-verbose\n"
-                + "-dontoptimize\n"
+                + dontOptimize
                 + dontObfuscate
                 + "\n"
                 + "-dontwarn com.google.android.gms.**\n"
                 + keepFirebase
+                + keepReflected
                 + keepAi
                 + keepInferenceRuntime
                 + "-keep class com.codename1.impl.android.AndroidBrowserComponentCallback {\n"
@@ -8380,11 +8690,10 @@ public class AndroidGradleBuilder extends Executor {
 
             gradleObfuscate = "            minifyEnabled true\n"
                     + (request.getArg("android.shrinkResources", "false").equals("true") ? "            shrinkResources true\n" : "")
-                    // AGP 9 refuses proguard-android.txt because it carries -dontoptimize. The
-                    // optimize variant is otherwise the same file, and the generated proguard.cfg
-                    // above says -dontoptimize itself, so R8 behaves exactly as it does on AGP 8.
-                    + "            proguardFiles getDefaultProguardFile('"
-                    + (useGradle9 ? "proguard-android-optimize.txt" : "proguard-android.txt")
+                    // Always the optimize variant: proguard-android.txt carries -dontoptimize itself
+                    // and current AGP refuses it outright. android.dontOptimize works through the
+                    // generated proguard.cfg, since R8 honours -dontoptimize from any config file.
+                    + "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt"
                     + "'), 'proguard.cfg'\n";
         }
 
@@ -8539,13 +8848,38 @@ public class AndroidGradleBuilder extends Executor {
         // requires credentials-play-services-auth, so we inject both here.
         // The versions can be overridden by the user via build hints.
         if (usesWebauthn && useAndroidX) {
-            String credentialsVersion = request.getArg(
-                    "android.credentialsVersion", "1.3.0");
+            String requestedCredentials = request.getArg(
+                    "android.credentialsVersion", "1.6.0");
+            String credentialsVersion = credentialsVersion(requestedCredentials);
+            if (!credentialsVersion.equals(requestedCredentials)) {
+                log("android.credentialsVersion=" + requestedCredentials + " predates the restore "
+                        + "credential classes the passkey provider compiles against; using "
+                        + credentialsVersion + ", which keeps minSdk 21.");
+            }
             String credentialsPlayVersion = request.getArg(
                     "android.credentialsPlayServicesVersion", credentialsVersion);
+            String declared = request.getArg("android.gradleDep", "");
+            java.util.regex.Matcher old = java.util.regex.Pattern.compile(
+                    "androidx\\.credentials:credentials(?:-play-services-auth)?:([0-9][^'\"\\s]*)")
+                    .matcher(additionalDependencies + " " + declared);
+            // Gradle resolves several declarations to the highest, so only fail
+            // when every hand-declared version predates the restore classes.
+            String tooOld = null;
+            boolean recent = false;
+            while (old.find()) {
+                if (credentialsVersion(old.group(1)).equals(old.group(1))) {
+                    recent = true;
+                } else {
+                    tooOld = old.group(0);
+                }
+            }
+            if (tooOld != null && !recent) {
+                throw new BuildException(tooOld + " is declared by hand, and the passkey "
+                        + "provider needs androidx.credentials 1.5.0 or later: raise it, "
+                        + "or drop it and let android.credentialsVersion choose.");
+            }
             if (!additionalDependencies.contains("androidx.credentials:credentials")
-                    && !request.getArg("android.gradleDep", "")
-                            .contains("androidx.credentials:credentials")) {
+                    && !declared.contains("androidx.credentials:credentials")) {
                 additionalDependencies +=
                         " implementation 'androidx.credentials:credentials:"
                                 + credentialsVersion + "'\n";
@@ -9385,6 +9719,36 @@ public class AndroidGradleBuilder extends Executor {
             return "AndroidTextRecognitionKoreanAdapter.java";
         }
         return null;
+    }
+
+    /// Classes of third-party libraries the Android port reaches only by reflection,
+    /// as R8 class specifications. A `.**` entry covers a feature SDK's whole
+    /// package. `com.google.android.gms` and `com.google.firebase` are kept
+    /// wholesale elsewhere. `ReflectedLibraryKeepRulesTest` fails when the port reflects on
+    /// a class no entry matches.
+    static final String[] REFLECTED_LIBRARY_CLASSES = {
+        "androidx.browser.customtabs.**",
+        "androidx.wear.tiles.**",
+        "androidx.wear.watchface.complications.datasource.**",
+        "com.scottyab.rootbeer.**"
+    };
+
+    /// Keep rules for [#REFLECTED_LIBRARY_CLASSES].
+    ///
+    /// R8 rewrites a constant `Class.forName` string to the class's obfuscated name,
+    /// so the lookup still finds the class, but the method names handed to
+    /// `getMethod` are not rewritten. Without these rules the first reflective call
+    /// fails in a release build -- for Play Integrity, `NoSuchMethodException:
+    /// <obfuscated>.create[class android.content.Context]` -- while the simulator,
+    /// which never loads these libraries, keeps working. A rule for a library the
+    /// application does not bundle matches nothing, so every rule is always
+    /// written rather than tracking each library's build hint.
+    static String reflectedLibraryKeepRules() {
+        StringBuilder rules = new StringBuilder();
+        for (String spec : REFLECTED_LIBRARY_CLASSES) {
+            rules.append("-keep class ").append(spec).append(" { *; }\n");
+        }
+        return rules.append('\n').toString();
     }
 
     static String androidInferenceProguardRules(boolean inferenceIncluded) {
@@ -13420,5 +13784,79 @@ public class AndroidGradleBuilder extends Executor {
         String c = debugGuardChecks(checks);
         return "        com.codename1.impl.android.DebugEnvironmentDetector.runDebugGuard(this, \""
                 + c.replace("\\", "\\\\").replace("\"", "\\\"") + "\", " + exit + ");\n";
+    }
+
+    /// True for an androidx.credentials version of 1.6 or later, whose AARs
+    /// declare minSdk 23. An unparsable version is taken as new.
+    /// The credentials version to build with: a pin older than 1.5.0 lacks the
+    /// restore credential classes CredentialManagerPasskeys compiles against,
+    /// so it is raised to 1.5.0, the oldest that has them and still allows
+    /// minSdk 21. Newer and unparsable versions are taken as they are.
+    static String credentialsVersion(String version) {
+        if (version == null) {
+            return "1.6.0";
+        }
+        String[] parts = version.trim().split("[.-]");
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return major < 1 || (major == 1 && minor < 5) ? "1.5.0" : version;
+        } catch (NumberFormatException e) {
+            return version;
+        }
+    }
+
+    /// The credentials version the build ends up with: the highest one the
+    /// project declares by hand (the builder then adds none, and Gradle picks
+    /// the highest), otherwise the build hint's.
+    static String selectedCredentialsVersion(String gradleDep, String hint) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "androidx\\.credentials:credentials(?:-play-services-auth)?:([0-9][^'\"\\s]*)")
+                .matcher(gradleDep == null ? "" : gradleDep);
+        String best = null;
+        while (m.find()) {
+            if (best == null || newerCredentials(m.group(1), best)) {
+                best = m.group(1);
+            }
+        }
+        return best != null ? best : credentialsVersion(hint);
+    }
+
+    private static boolean newerCredentials(String a, String b) {
+        String[] x = a.split("[.-]");
+        String[] y = b.split("[.-]");
+        for (int i = 0; i < 2; i++) {
+            int p = i < x.length ? parseOr(x[i]) : 0;
+            int q = i < y.length ? parseOr(y[i]) : 0;
+            if (p != q) {
+                return p > q;
+            }
+        }
+        return false;
+    }
+
+    // A segment that is not a number is a dynamic selector ("1.+"), which Gradle
+    // resolves to the newest release, so it ranks above every fixed version.
+    // credentialsNeedsSdk23 likewise answers true for it.
+    private static int parseOr(String s) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    static boolean credentialsNeedsSdk23(String version) {
+        if (version == null) {
+            return true;
+        }
+        String[] parts = version.trim().split("[.-]");
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return major > 1 || (major == 1 && minor >= 6);
+        } catch (NumberFormatException e) {
+            return true;
+        }
     }
 }

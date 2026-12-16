@@ -44,6 +44,9 @@ import com.codename1.backend.Tls;
  * transport glue.
  */
 public class PetServer {
+    /// Gates /drip-release has opened; see /drip.
+    static final java.util.Set<String> DRIP_GATES = new java.util.HashSet<String>();
+
     public static void main(String[] args) throws Exception {
         Signals.installShutdownHandler();
         int port = envInt("CN1_PORT", 8080);
@@ -121,6 +124,84 @@ public class PetServer {
                         sb.append(" field=").append(field);
                     }
                     return HttpServer.Response.text(200, sb.toString());
+                }
+                // Answers after ms milliseconds. BackendHttpIntegrationTest
+                // sends one long and several short ones as streams of ONE h2
+                // connection: the short ones must not wait for the long one
+                // (issue 6456, where they were served one after the other).
+                // A streamed body: one event at once, the next ms milliseconds
+                // later. Its writer must not hold the h2 connection while it
+                // waits, or the streams beside it are served after it again.
+                // Reads one byte from a local port through the backend's own
+                // socket natives -- what a database driver or an outbound call
+                // does. On a single host its virtual thread must park while it
+                // waits, or every other stream on the server waits with it.
+                if("/slowread".equals(stripQuery(target))) {
+                    int readPort = Integer.parseInt(request.queryParam("port"));
+                    com.codename1.backend.Tcp tcp = com.codename1.backend.Tcp.connect("127.0.0.1", readPort, 10000);
+                    try {
+                        byte[] one = new byte[1];
+                        int got = tcp.read(one, 0, 1);
+                        return HttpServer.Response.text(200, "read " + got);
+                    } finally {
+                        tcp.close();
+                    }
+                }
+                if("/drip-release".equals(stripQuery(target))) {
+                    synchronized(DRIP_GATES) {
+                        String gate = request.queryParam("gate");
+                        if(gate != null) {
+                            DRIP_GATES.add(gate);
+                        }
+                    }
+                    return HttpServer.Response.text(200, "released");
+                }
+                if("/drip".equals(stripQuery(target))) {
+                    String dripMs = request.queryParam("ms");
+                    final long pause = dripMs == null ? 0 : Long.parseLong(dripMs);
+                    // With a gate the writer waits, after its first event, for the
+                    // client to call /drip-release -- which a client can only do once
+                    // it HAS that event. A server that held the event until the
+                    // writer returned therefore ends the stream with "timeout"
+                    // instead of "b", with no clock on the client side to misjudge.
+                    final String gate = request.queryParam("gate");
+                    return HttpServer.Response.stream(200, "text/event-stream",
+                            new HttpServer.BodyWriter() {
+                        public void writeTo(java.io.OutputStream out) throws java.io.IOException {
+                            out.write("data: a\n\n".getBytes("UTF-8"));
+                            out.flush();
+                            boolean released = true;
+                            try {
+                                if(gate != null) {
+                                    // Polled with sleep, not Object.wait: a virtual
+                                    // thread's wait blocks its host, and the release
+                                    // request may need that host to run at all.
+                                    long end = System.currentTimeMillis() + 10000;
+                                    while(true) {
+                                        synchronized(DRIP_GATES) {
+                                            if(DRIP_GATES.remove(gate)) {
+                                                break;
+                                            }
+                                        }
+                                        if(System.currentTimeMillis() >= end) {
+                                            released = false;
+                                            break;
+                                        }
+                                        Thread.sleep(5);
+                                    }
+                                }
+                                Thread.sleep(pause);
+                            } catch(InterruptedException err) {
+                                throw new java.io.InterruptedIOException("drip");
+                            }
+                            out.write((released ? "data: b\n\n" : "data: timeout\n\n").getBytes("UTF-8"));
+                        }
+                    });
+                }
+                if("/sleep".equals(stripQuery(target))) {
+                    String ms = request.queryParam("ms");
+                    Thread.sleep(ms == null ? 0 : Long.parseLong(ms));
+                    return HttpServer.Response.text(200, "slept");
                 }
                 // A query that keeps SQLite busy for seconds, on a pooled
                 // connection. BackendHttpIntegrationTest holds it in flight and

@@ -22,9 +22,11 @@
  */
 package com.codename1.backend.mail.smtp;
 
+import com.codename1.backend.mail.TcpConnector;
+import com.codename1.mail.smtp.SmtpConnection;
 import com.codename1.backend.Config;
-import com.codename1.backend.mail.MailException;
-import com.codename1.backend.mail.MailTransport;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailTransport;
 import com.codename1.backend.mail.Mailers;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -218,7 +220,8 @@ public final class SmtpTransport extends MailTransport {
     }
 
     private SmtpConnection connect() throws IOException {
-        return SmtpConnection.open(host, port, implicitTls, requireTls, caFile, helo, user,
+        return SmtpConnection.open(host, port, implicitTls, requireTls, new TcpConnector(caFile),
+                helo, user,
                 password, mechanism, connectTimeout, readTimeout);
     }
 

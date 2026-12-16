@@ -22,6 +22,8 @@
  */
 package com.codename1.backend.mail;
 
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailTransport;
 import com.codename1.backend.Base64;
 import com.codename1.backend.DataSource;
 import com.codename1.backend.Database;

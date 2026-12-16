@@ -39,8 +39,7 @@ import com.codename1.ui.layouts.Layout;
 /// the three UIIDs is in the theme. The shimmer is off so the frame is
 /// deterministic.
 public class LoadingPlaceholdersScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

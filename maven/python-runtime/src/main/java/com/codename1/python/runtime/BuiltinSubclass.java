@@ -77,20 +77,20 @@ final class BuiltinSubclass {
     private static Object dictGetitem2(Object self, Object key) {
         if (self instanceof PyInstance) {
             PyInstance inst = (PyInstance) self;
-            Object k = key instanceof PyInstance && ((PyInstance) key).base != null ? ((PyInstance) key).base : key;
-            if (inst.base instanceof PyDict) {
+            Object k = key instanceof PyInstance && ((PyInstance) key).baseValue() != null ? ((PyInstance) key).baseValue() : key;
+            if (inst.baseValue() instanceof PyDict) {
                 PyType c = inst.cls;
                 c.hasBuiltinGetitem();
                 Object missing = c.missingMethod();
                 if (missing == null) {
-                    return Py.obj(inst.base).getItem(k);
+                    return Py.obj(inst.baseValue()).getItem(k);
                 }
-                Object v = ((PyDict) inst.base).getOrNull(k);
+                Object v = ((PyDict) inst.baseValue()).getOrNull(k);
                 return v != null ? v : Py.obj(missing).call2(self, key);
             }
             return Py.obj(self).getItem(k);
         }
-        Object k = key instanceof PyInstance && ((PyInstance) key).base != null ? ((PyInstance) key).base : key;
+        Object k = key instanceof PyInstance && ((PyInstance) key).baseValue() != null ? ((PyInstance) key).baseValue() : key;
         Object r = Py.obj(self).getItem(k);
         return r == null ? Py.NOT_IMPLEMENTED : r;
     }
@@ -102,14 +102,14 @@ final class BuiltinSubclass {
             }
             // The other operand may be a subclass instance too (two IntEnum
             // members compared): the built-in operation sees its value.
-            Object other = a[1] instanceof PyInstance && ((PyInstance) a[1]).base != null
-                    ? ((PyInstance) a[1]).base : a[1];
+            Object other = a[1] instanceof PyInstance && ((PyInstance) a[1]).baseValue() != null
+                    ? ((PyInstance) a[1]).baseValue() : a[1];
             Object r = op.apply(Py.obj(a[0]), other);
             return r == null ? Py.NOT_IMPLEMENTED : r;
         }).with2((self, x) -> {
             // The fixed-arity call (`x in s`, `s == y` on an instance of a
             // subclass): the receiver arrives unwrapped, no argument arrays.
-            Object other = x instanceof PyInstance && ((PyInstance) x).base != null ? ((PyInstance) x).base : x;
+            Object other = x instanceof PyInstance && ((PyInstance) x).baseValue() != null ? ((PyInstance) x).baseValue() : x;
             Object r = op.apply(Py.obj(self), other);
             return r == null ? Py.NOT_IMPLEMENTED : r;
         }));
@@ -237,7 +237,7 @@ final class BuiltinSubclass {
             return v;
         }
         PyInstance o = cls.newInstance();
-        o.base = v;
+        o.setBase(v);
         return o;
     }
 

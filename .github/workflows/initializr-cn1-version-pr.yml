@@ -83,13 +83,17 @@ jobs:
           # release workflow runs on the tag push while this one runs on the release
           # event, so this can start while the release is still uploading.
           #
+          # Three hours, not 30 minutes: the release job can wait over half an hour for
+          # a runner and then needs about an hour to build and upload, so a 30-minute
+          # wait failed 7.0.289 while its release was healthy and still uploading.
+          #
           # Cache-busted: Cloudflare caches 404s on the custom domain, so a poll that
           # starts a moment too early would otherwise keep seeing its own cached miss.
           set +e
           version="${RELEASE_TAG#v}"
           marker="${R2_BASE_URL}/com/codenameone/_cn1-releases/${version}/complete"
           pom="${R2_BASE_URL}/com/codenameone/codenameone-maven-plugin/${version}/codenameone-maven-plugin-${version}.pom"
-          for i in $(seq 1 90); do
+          for i in $(seq 1 540); do
             cb="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${i}"
             marker_code=$(curl -s -o /dev/null -w "%{http_code}" "${marker}?cb=${cb}")
             pom_code=$(curl -s -o /dev/null -w "%{http_code}" "${pom}?cb=${cb}")
@@ -97,10 +101,10 @@ jobs:
               echo "Release ${version} is complete and codenameone-maven-plugin is published"
               exit 0
             fi
-            echo "[$i/90] Waiting for release ${version} (marker=$marker_code, plugin=$pom_code)"
+            echo "[$i/540] Waiting for release ${version} (marker=$marker_code, plugin=$pom_code)"
             sleep 20
           done
-          echo "Release ${version} was not complete within 30 minutes." >&2
+          echo "Release ${version} was not complete within 3 hours." >&2
           echo "Check the Release workflow for this tag: a missing marker means it did not finish." >&2
           exit 1
 

@@ -1,0 +1,99 @@
+# Store Listing Copy
+
+How to write the text of an App Store and Google Play listing so people find the
+app and install it. The files live in `cn1-metadata/<store>/<locale>/` (create
+them with `mvn cn1:metadata-init`); `tools/ListingCopy.java` checks them. Part of
+the flow in `store-launch.md`.
+
+## Where each field shows and what it is for
+
+| File | App Store | Google Play | Searched? |
+|---|---|---|---|
+| `name.txt` | App name, 30 | Title, 30 | Both: the strongest signal |
+| `subtitle.txt` | Subtitle, 30 | Short description, 80 | Apple: yes. Play: yes |
+| `keywords.txt` | Keyword field, 100 bytes, hidden | (not used) | Apple only |
+| `promotional_text.txt` | Above the description, 170, changeable without a release | (not used) | No |
+| `description.txt` | Description, 4000 | Full description, 4000 | Apple: no. Play: yes |
+| `whats_new.txt` | What's New, 4000 | Release notes, 500 | No |
+
+The limits are characters, except Apple's keywords, which are bytes (an accented
+letter counts 2, a Hebrew or CJK letter 2 or 3).
+
+## Name
+
+`Brand: main keyword` or `Brand - main keyword`, main keyword first after the
+brand, when the brand alone says nothing yet: "Wayline: Ride Booking". An
+established brand can stand alone. Never "best", "#1", "free", "top", a price,
+emoji or capitals for emphasis; Google Play's metadata policy forbids them and
+Apple rejects them. Keep it under 30 even where the store allows more; it
+truncates under the icon.
+
+## Subtitle / short description
+
+The benefit in plain words, with the second most important keyword:
+"Rides at a fair, upfront price". It must not repeat the name. On Play, the
+short description is the line under the screenshots: write it as a sentence.
+
+## Apple keywords (100 bytes)
+
+- Comma separated, **no spaces**: `taxi,cab,carpool,airport,commute`.
+- **Do not repeat words from the name or subtitle**. Apple already indexes
+  them, so a repeat spends bytes for nothing. `ListingCopy` lists repeats.
+- Singular only; Apple matches plurals. No competitor or brand names you do
+  not own (rejection, and a trademark complaint).
+- Fill the 100 bytes. Prefer specific words people type ("airport ride") over
+  broad ones you cannot rank for ("travel").
+- Where keywords come from: the words users use in the app's own reviews and
+  support mail, the user's view of how people describe the problem, and what
+  the store's search suggests as you type. You have no search-volume data;
+  say so instead of pretending, and let the user choose between candidates.
+
+## Description
+
+- **The first 170 characters** show before "more": restate the promise and the
+  top reason to install. Most readers stop there.
+- Then 3 to 6 short sections or bullet lines, one per thing the app does,
+  each starting with a benefit. Then trust: privacy stance, offline support,
+  accessibility, languages. End with a one-line call to action.
+- Play indexes the full description: use the main keywords naturally 2 or 3
+  times. More reads as keyword stuffing and Google demotes or rejects it
+  (`ListingCopy` flags a word that dominates).
+- Plain text. Play renders a little HTML; the App Store renders none. Line
+  breaks and `•` bullets work on both.
+- No claims you cannot back ("fastest", "most secure"), no prices (they change
+  and differ per country), no other platforms ("also on Android" in the App
+  Store listing is a rejection), no reviews or ratings quoted.
+
+## What's new
+
+Real changes, newest first, user-visible effects only: "Book rides for a
+friend", not "refactored the booking service". Keep a running
+`whats_new.txt` per release; Play caps it at 500.
+
+## Promotional text (Apple)
+
+Seasonal or current: an event, a new feature, a sale. It can change any time
+without a new version, so keep the evergreen pitch in the description.
+
+## Localization
+
+- Only list locales the app itself speaks (its l10n bundles).
+- **Transcreate, do not translate**: keep the meaning and the benefit, use
+  the words a native speaker would search for. The keywords per locale are
+  their own research, not a translation of the English list.
+- Re-check every limit after translating; German and Finnish run 30% longer,
+  and Apple's keyword budget is bytes.
+- Captions in the screenshots (the storyboard) and the listing text must say
+  the same thing in each language.
+- A right-to-left locale (Hebrew, Arabic) needs RTL screenshots captured from the
+  app running in that language, not the English screens with a translated caption.
+
+## Check and hand back
+
+```bash
+java tools/ListingCopy.java
+java tools/ListingCopy.java --report     # just the per-field budget bars, for the user
+```
+
+Show the user every field per locale with its character count, fix all ERRORs,
+and explain any WARN you leave.

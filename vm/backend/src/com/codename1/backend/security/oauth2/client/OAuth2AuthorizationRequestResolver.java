@@ -30,4 +30,13 @@ public interface OAuth2AuthorizationRequestResolver {
     /// The request to send the browser away with, or null when `request` does
     /// not start a sign-in.
     OAuth2AuthorizationRequest resolve(HttpServer.Request request);
+
+    /// The authorization request for an explicitly named registration, whatever
+    /// the path -- Spring's overload, for a flow that starts somewhere other
+    /// than `/oauth2/authorization/{id}`. Null when it cannot be resolved; a
+    /// resolver that only reads the path answers null here.
+    default OAuth2AuthorizationRequest resolve(HttpServer.Request request,
+                                               String clientRegistrationId) {
+        return null;
+    }
 }

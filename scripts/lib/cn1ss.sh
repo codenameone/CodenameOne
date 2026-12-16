@@ -569,7 +569,7 @@ cn1ss_capture_export() {
   local json="$1" ref_dir="$2" capture_dir="$3" root
   root="$(git -C "$ref_dir" rev-parse --show-toplevel 2>/dev/null || true)"
   if [ -z "$root" ]; then
-    cn1ss_log "FATAL: golden capture cannot place $ref_dir inside a repository"
+    cn1ss_log "FATAL: cannot place $ref_dir inside a repository"
     return 19
   fi
   python3 - "$json" "$root" "$capture_dir" <<'PY'
@@ -602,7 +602,7 @@ for r in data.get("results", []) if isinstance(data, dict) else []:
 os.makedirs(out, exist_ok=True)
 with open(os.path.join(out, "cn1ss-emitted.json"), "w") as fh:
     json.dump(emitted, fh, sort_keys=True)
-print("[cn1ss] golden capture: %d new screenshot(s)" % count)
+print("[cn1ss] %d screenshot(s) without a golden, in the cn1ss-capture artifact" % count)
 PY
 }
 
@@ -715,21 +715,12 @@ cn1ss_process_and_report() {
   fi
 
   # Every screenshot without a golden is filed under CN1SS_CAPTURE_DIR at its
-  # golden's repository path (.github/actions/cn1ss-capture). Existing goldens
-  # are never copied, so what is collected can only add files. In capture mode
-  # (.github/workflows/golden-capture.yml) there is nothing to gate and nobody
-  # to comment to, so stop; a harvest (every other run) gates as before, and
-  # golden-harvest.yml commits the images.
+  # golden's repository path (.github/actions/cn1ss-capture), so a new golden is
+  # copied from the run's artifact. Existing goldens are never copied. This is a
+  # by-product: the gate below still fails the leg on a missing golden.
   if [ -n "${CN1SS_CAPTURE_DIR:-}" ]; then
-    local export_rc=0
-    cn1ss_capture_export "$compare_json_out" "$ref_dir" "$CN1SS_CAPTURE_DIR" || export_rc=$?
-    if [ "${CN1SS_CAPTURE_MODE:-capture}" != harvest ]; then
-      return "$export_rc"
-    fi
-    # A harvest is a by-product: the gate and the PR comment still run.
-    if [ "$export_rc" -ne 0 ]; then
-      cn1ss_log "golden harvest export failed ($export_rc); gating as usual"
-    fi
+    cn1ss_capture_export "$compare_json_out" "$ref_dir" "$CN1SS_CAPTURE_DIR" \
+      || cn1ss_log "exporting screenshots without a golden failed; gating as usual"
   fi
 
   # Run RenderScreenshotReport

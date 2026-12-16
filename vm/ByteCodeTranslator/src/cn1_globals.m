@@ -119,6 +119,9 @@ const char* cn1GcMarkPhase = "?";
 // a gate. Supported: "nograce" -- skip the BiBOP grace-subtree pass, which is
 // exactly the defect that shipped in #5436 and was fixed in #5442.
 int cn1GcFaultNoGrace = 0;
+// CN1_GC_FAULT=inlinefinalize: finalizers run inline in the sweep again (the pre-fix
+// behaviour), so a finalizer can read objects the same sweep reclaimed.
+int cn1GcFaultInlineFinalize = 0;
 // CN1_GC_FAULT=earlyfree restores the pre-fix O(1) page-reclaim bound
 // (gcLastMarkedEpoch != V), which frees slots the per-slot walk would keep.
 int cn1GcFaultEarlyFree = 0;
@@ -253,6 +256,9 @@ static void cn1GcFaultInit(void) {
     if(strcmp(f, "nograce") == 0) {
         cn1GcFaultNoGrace = 1;
         fprintf(stderr, "[GC-FAULT] grace-subtree pass DISABLED (fault injection)\n");
+    } else if(strcmp(f, "inlinefinalize") == 0) {
+        cn1GcFaultInlineFinalize = 1;
+        fprintf(stderr, "[GC-FAULT] finalizers run inline in the sweep (no deferral)\n");
     } else if(strcmp(f, "earlyfree") == 0) {
         cn1GcFaultEarlyFree = 1;
         fprintf(stderr, "[GC-FAULT] O(1) page reclaim restored to the pre-fix bound\n");
@@ -1046,6 +1052,7 @@ static JAVA_BOOLEAN cn1GcRootsIncomplete = JAVA_FALSE;
 // has decided to skip -- the point the existing message is already printed from. The
 // message used to say only that a capture failed, which is how a fix for two causes
 // shipped while a third went on skipping every cycle in a real application.
+static const char* cn1ThreadDumpPoolName(int off);
 #define CN1_GC_ROOT_MISS_MAX 8
 static struct {
     int site;
@@ -1054,6 +1061,13 @@ static struct {
     int stopError;
     int hasPthread;
     pthread_t pthread;      // named only when printed: see cn1GcNoteRootMiss
+    // The thread's top Java frames when it was missed (class, method, line), read
+    // without a lock -- a diagnostic. It says WHAT kept a virtual thread running
+    // past the claim wait, which is what a site-11 skip needs to be acted on.
+    int frames;
+    int frameClass[3];
+    int frameMethod[3];
+    int frameLine[3];
 } cn1GcRootMiss[CN1_GC_ROOT_MISS_MAX];
 static int cn1GcRootMissCount = 0;      // GC thread only; reset with the flag
 // Why the last stop attempt failed: an errno from pthread_kill, -1 for a timeout, -2 for
@@ -1074,6 +1088,19 @@ static void cn1GcNoteRootMiss(int site, struct ThreadLocalData* t) {
         cn1GcRootMiss[i].hasPthread = t != 0 && t->gcPthreadValid ? 1 : 0;
         if(cn1GcRootMiss[i].hasPthread) {
             cn1GcRootMiss[i].pthread = t->gcPthread;
+        }
+        cn1GcRootMiss[i].frames = 0;
+        if(t != 0) {
+            int off = t->callStackOffset;
+            if(off > CN1_MAX_STACK_CALL_DEPTH) {
+                off = 0;
+            }
+            for(int f = 0 ; f < 3 && off - 1 - f >= 0 ; f++) {
+                cn1GcRootMiss[i].frameClass[f] = t->callStackClass[off - 1 - f];
+                cn1GcRootMiss[i].frameMethod[f] = t->callStackMethod[off - 1 - f];
+                cn1GcRootMiss[i].frameLine[f] = t->callStackLine[off - 1 - f];
+                cn1GcRootMiss[i].frames = f + 1;
+            }
         }
     }
     cn1GcRootMissCount++;
@@ -2170,11 +2197,33 @@ void cn1InvokeFinalizer(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, void (*ptr)(
     }
 }
 
+static JAVA_BOOLEAN cn1GcFinTakeFinalized(JAVA_OBJECT o);
+#ifdef CN1_GC_VERIFY
+// Every finalizable object a sweep frees must have been scheduled by the mark's deferral
+// pass, so its finalizer already ran while everything it reaches was still allocated. A
+// finalizer run here, at the free, is that invariant broken -- unless the deferral was
+// switched off by the inlinefinalize fault or could not get memory for its bookkeeping.
+long cn1GcFinUnscheduled = 0;
+int cn1GcFinScheduleFailed = 0;
+extern int cn1GcFaultInlineFinalize;
+static void cn1GcFinNoteUnscheduled(JAVA_OBJECT o) {
+    if(cn1GcFaultInlineFinalize || cn1GcFinScheduleFailed) return;
+    if(!CN1_OBJ_CLASS(o)->cn1HasJavaFinalizer) return;   // a native block: never deferred
+    if(cn1GcFinUnscheduled++ < 8) {
+        fprintf(stderr, "CN1GC FINALIZE-UNSCHEDULED: %s %p mark=%d minor=%d stw=%d\n",
+                CN1_OBJ_CLASS(o)->clsName, (void*)o, CN1_OBJ_MARK(o), (int)cn1GcMinor, (int)cn1GcStwCycle);
+        fflush(stderr);
+    }
+}
+#define CN1_GC_FIN_NOTE_UNSCHEDULED(o) cn1GcFinNoteUnscheduled(o)
+#else
+#define CN1_GC_FIN_NOTE_UNSCHEDULED(o) ((void)0)
+#endif
 void freeAndFinalize(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     // Generated cleanup functions catch Java finalize() exceptions themselves.
     // Primitive/reference-buffer cleanup needs no second setjmp frame.
     finalizerFunctionPointer ptr = (finalizerFunctionPointer)CN1_OBJ_CLASS(obj)->finalizerFunction;
-    if(ptr != 0) ptr(threadStateData, obj);
+    if(ptr != 0 && !(CN1_OBJ_CLASS(obj)->cn1HasJavaFinalizer && cn1GcFinTakeFinalized(obj))) { CN1_GC_FIN_NOTE_UNSCHEDULED(obj); ptr(threadStateData, obj); }
     cn1ReleaseStringPeer(obj);
     codenameOneGcFree(threadStateData, obj);
 }
@@ -3495,7 +3544,7 @@ static JAVA_LONG* cn1BuilderLock(CODENAME_ONE_THREAD_STATE, JAVA_LONG* lock, JAV
         if(threadStateData->threadBlockedByGC) {
             JAVA_BOOLEAN active = threadStateData->threadActive;
             CN1_GC_PARK_CAPTURE(threadStateData);
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             CN1_GC_WAIT_UNBLOCKED(threadStateData);
             threadStateData->threadActive = active;
             CN1_GC_PARK_RELEASE(threadStateData);
@@ -4245,8 +4294,36 @@ void cn1SatbEnqueueRangeLocked(JAVA_ARRAY_OBJECT* refs, int count) {
 #endif
 }
 
+// THE SAME REFERENCE, LOGGED AGAIN BY THE SAME THREAD IN THE SAME CYCLE, IS REDUNDANT.
+//
+// cn1SatbNeedsEnqueue rejects an object the marker has already reached, but a hot
+// constant -- a static the marker reaches late in the cycle -- stays unmarked for most of
+// it, and a loop storing over it logs it once per store. Measured on AWFY's Sieve, a
+// Python `flags[k] = False` over a list of True: ONE PyBool object logged 13.9 million
+// times in a single cycle, a mutex acquisition each, the log grown to 128MB (the
+// process's peak was 380MB against a live set under 1MB), and satbDrainAlready ==
+// satbRefs -- every entry already marked by the time it was drained.
+//
+// Two entries, because a store logs two references -- the deletion half the value it
+// overwrites, the insertion half the value it writes -- so `flags[k] = False` over True
+// alternates between them and a one-entry memo would miss on every call.
+//
+// Remembering the last references this thread logged, with the epoch they were logged in, is
+// sound: an entry logged in this epoch is either still in the log, which the mark drains
+// before it can terminate (the only exit is an empty catch), or already taken, and taking
+// it marks it. The memo is set only after the entry is really in the log, so an OOM drop
+// below leaves it clear. A new cycle has a new epoch, so a memo never outlives its cycle.
+__thread JAVA_OBJECT cn1SatbLastRef[2] = { JAVA_NULL, JAVA_NULL };
+__thread int cn1SatbLastEpoch = 0;
+
 void cn1SatbEnqueue(JAVA_OBJECT old) {
     if(!cn1SatbNeedsEnqueue(old)) return;
+#ifndef CN1_SATB_NO_REPEAT_FILTER
+    int satbEpoch = atomic_load_explicit(&bibopGcEpoch, memory_order_acquire);
+    if(satbEpoch == cn1SatbLastEpoch && (old == cn1SatbLastRef[0] || old == cn1SatbLastRef[1])) {
+        return;
+    }
+#endif
 #ifdef CN1_GC_CONFORM
     {
         // Same reasoning as the filter above; a census may misclassify but must not be a
@@ -4287,6 +4364,15 @@ void cn1SatbEnqueue(JAVA_OBJECT old) {
     }
     gcSatbStack[gcSatbTop++] = old;
     pthread_mutex_unlock(&gcSatbMutex);
+#ifndef CN1_SATB_NO_REPEAT_FILTER
+    if(satbEpoch != cn1SatbLastEpoch) {
+        cn1SatbLastRef[1] = JAVA_NULL;
+        cn1SatbLastEpoch = satbEpoch;
+    } else {
+        cn1SatbLastRef[1] = cn1SatbLastRef[0];
+    }
+    cn1SatbLastRef[0] = old;
+#endif
 }
 
 // Atomically take the current SATB batch (swap the log empty) into *out (caller owns
@@ -5613,10 +5699,39 @@ static int cn1GcBuildGraceList(void) {
     atomic_store_explicit(&cn1GcGraceListNext, 0, memory_order_release);
     return 1;
 }
+// THE GRACE WALK IS BOUNDED, AND A WALK THAT BREAKS ITS BOUND SKIPS THE SWEEP.
+//
+// One AWFY Storage run in about four hundred livelocked here: all four markers spent two
+// hours inside this walk with the mutators parked, and neither a 390-run stress loop
+// nor -DCN1_GC_VERIFY reproduced it. The registry is append-only and a page holds at
+// most slotCount slots, so a walk that claims more pages than were ever registered,
+// or reads a bump index outside its page, is looking at a state that cannot occur --
+// a corrupted link or header. Neither can be repaired here, and stopping the walk is
+// NOT sound by itself: the fresh subtrees it did not trace would be swept from under
+// live holders. So the walk stops AND raises cn1GcGraceAborted, which the collector
+// turns into cn1GcRootsIncomplete -- the existing "skip this sweep" path, which frees
+// nothing. Restarting a marker instead would leave a half-traced heap that the sweep
+// then trusts. The message on stderr is the evidence to chase the cause with.
+static _Atomic int cn1GcGraceAborted;
+static _Atomic long long bibopAllPagesCount;
+__attribute__((unused)) static void cn1GcGraceAbort(const char* why, long long a, long long b) {
+    if(atomic_exchange_explicit(&cn1GcGraceAborted, 1, memory_order_acq_rel) == 0) {
+        fprintf(stderr, "[GC] grace walk aborted (%s: %lld, %lld); skipping this sweep\n", why, a, b);
+    }
+}
 static void gcMarkGraceWalkPages(CODENAME_ONE_THREAD_STATE) {
     struct ThreadLocalData* d = threadStateData;
+    long long graceClaimLimit = atomic_load_explicit(&bibopAllPagesCount, memory_order_acquire) * 2 + 64;
+    long long graceClaimed = 0;
     for(;;) {
         CN1BibopPage* gp;
+        if(atomic_load_explicit(&cn1GcGraceAborted, memory_order_relaxed)) {
+            return;
+        }
+        if(++graceClaimed > graceClaimLimit) {
+            cn1GcGraceAbort("pages claimed", graceClaimed, graceClaimLimit);
+            return;
+        }
         if(cn1GcGraceListN >= 0) {
             long gi = atomic_fetch_add_explicit(&cn1GcGraceListNext, 1, memory_order_acq_rel);
             if(gi >= cn1GcGraceListN) {
@@ -5653,6 +5768,10 @@ static void gcMarkGraceWalkPages(CODENAME_ONE_THREAD_STATE) {
                                       memory_order_relaxed);
 #endif
             int gn = atomic_load_explicit(&gp->bumpIndex, memory_order_acquire);
+            if(gn < 0 || gn > gp->slotCount) {
+                cn1GcGraceAbort("bump index outside its page", gn, gp->slotCount);
+                return;
+            }
 #ifdef CN1_GC_CONFORM
             atomic_fetch_add_explicit(&cn1GracePagesWalked, 1, memory_order_relaxed);
             atomic_fetch_add_explicit(&cn1GraceSlotsWalked, (long long)gn, memory_order_relaxed);
@@ -5788,6 +5907,271 @@ static void gcMarkGraceWalkPages(CODENAME_ONE_THREAD_STATE) {
     }
 }
 
+// ---- FINALIZATION IS DEFERRED ONE CYCLE ------------------------------------------
+// A dead object with a finalize() is NOT reclaimed by the cycle that finds it dead. Once
+// the strong mark has reached its fixpoint, cn1GcDeferFinalizers marks every such object
+// -- and, through the ordinary drain, everything it reaches -- so this cycle's sweep frees
+// none of it. The finalizer then runs (cn1GcRunPendingFinalizers, at the top of the
+// sweep), and the object is reclaimed by a LATER cycle that finds it dead again, without a
+// second finalize(). This is the JVM's model, and the one the original collector had by
+// construction (it freed nothing until two cycles had passed without a mark).
+//
+// Without it the finalizer ran inline in the sweep, after the same sweep could already have
+// recycled the objects it reads. Measured: Socket$SocketInputStream.finalize() -> close()
+// read its impl Long out of a reclaimed slot, handed the garbage to objc_msgSend in
+// isSocketConnected, and the GC thread spun there forever -- the whole app froze.
+//
+// cn1GcFinScheduled holds every object whose finalizer is scheduled or has run and that
+// has not been reclaimed yet. The deferral pass skips those (finalize runs once, even for
+// an object its finalizer resurrected), and cn1BibopReclaimSlot / freeAndFinalize remove
+// the entry instead of finalizing. Candidates come from cn1GcFinLive, which every
+// allocation path fills for a class with a Java finalize() -- clazz.cn1HasJavaFinalizer,
+// NOT finalizerFunction, which native-block classes (ArrayList, HashMap, StringBuilder)
+// also carry to free their storage. Those are never deferred: freeing a block reads no
+// other object, and deferring every dying collection held its whole graph for another
+// cycle (the self-hosted translator peaked at 650MB against 235MB). An object that never
+// went through the pass -- the registry could not grow, or the cycle revoked it -- is
+// finalized inline at reclaim, as before.
+static pthread_mutex_t cn1GcFinMutex = PTHREAD_MUTEX_INITIALIZER;
+// Open-addressed pointer sets: 0 = empty, 1 = tombstone. Caller holds cn1GcFinMutex.
+typedef struct { JAVA_OBJECT* t; int cap; int used; } CN1GcPtrSet;
+// Every live object of a class with a Java finalize(), registered at allocation
+// (cn1GcFinRegister) and dropped at reclaim. The deferral pass walks this, never the
+// heap: a page walk visited every slot of every page that ever held one, and
+// FileInputStream shares the 24-byte pages with most small objects -- the self-hosted
+// translator walked 38M slots and peaked at 430MB against master's 240MB.
+static CN1GcPtrSet cn1GcFinLive;
+// Every object whose finalizer is scheduled or has run and that is not reclaimed yet.
+static CN1GcPtrSet cn1GcFinDone;
+static JAVA_OBJECT* cn1GcFinQueue = 0;    // GC thread only
+static int cn1GcFinQueueN = 0;
+static int cn1GcFinQueueCap = 0;
+static JAVA_OBJECT* cn1GcFinSnap = 0;     // GC thread only: cn1GcFinLive, copied
+static int cn1GcFinSnapCap = 0;
+
+static inline unsigned cn1GcFinHash(JAVA_OBJECT o) {
+    uintptr_t h = (uintptr_t)o >> 3;
+    h ^= h >> 17;
+    h *= (uintptr_t)0x9E3779B97F4A7C15ULL;
+    return (unsigned)(h >> 32) ^ (unsigned)h;
+}
+static int cn1GcPtrSetFind(CN1GcPtrSet* set, JAVA_OBJECT o) {
+    if(set->cap == 0) return -1;
+    unsigned mask = (unsigned)set->cap - 1;
+    unsigned i = cn1GcFinHash(o) & mask;
+    for(int probes = 0 ; probes < set->cap ; probes++) {
+        JAVA_OBJECT e = set->t[i];
+        if(e == 0) return -1;
+        if(e == o) return (int)i;
+        i = (i + 1) & mask;
+    }
+    return -1;
+}
+static void cn1GcPtrSetRemove(CN1GcPtrSet* set, JAVA_OBJECT o) {
+    int i = cn1GcPtrSetFind(set, o);
+    if(i >= 0) set->t[i] = (JAVA_OBJECT)1;
+}
+// Returns false only when memory for the table is unavailable. Adding a present entry
+// is a no-op.
+static JAVA_BOOLEAN cn1GcPtrSetAdd(CN1GcPtrSet* set, JAVA_OBJECT o) {
+    if(cn1GcPtrSetFind(set, o) >= 0) return JAVA_TRUE;
+    if((set->used + 1) * 2 > set->cap) {
+        // Sized from the LIVE entries, not doubled: under churn the table is mostly
+        // tombstones, and doubling would size it by every object ever added.
+        int live = 1;
+        for(int i = 0 ; i < set->cap ; i++) {
+            if(set->t[i] != 0 && set->t[i] != (JAVA_OBJECT)1) live++;
+        }
+        int ncap = 64;
+        while(ncap < live * 4) ncap *= 2;
+        JAVA_OBJECT* nt = (JAVA_OBJECT*)calloc((size_t)ncap, sizeof(JAVA_OBJECT));
+        if(nt == 0) return JAVA_FALSE;
+        live = 0;
+        for(int i = 0 ; i < set->cap ; i++) {
+            JAVA_OBJECT e = set->t[i];
+            if(e == 0 || e == (JAVA_OBJECT)1) continue;
+            unsigned j = cn1GcFinHash(e) & (unsigned)(ncap - 1);
+            while(nt[j] != 0) j = (j + 1) & (unsigned)(ncap - 1);
+            nt[j] = e;
+            live++;
+        }
+        free(set->t);
+        set->t = nt;
+        set->cap = ncap;
+        set->used = live;
+    }
+    unsigned mask = (unsigned)set->cap - 1;
+    unsigned i = cn1GcFinHash(o) & mask;
+    while(set->t[i] != 0 && set->t[i] != (JAVA_OBJECT)1) i = (i + 1) & mask;
+    if(set->t[i] == 0) set->used++;
+    set->t[i] = o;
+    return JAVA_TRUE;
+}
+// Called for each new object of a class with a Java finalize(), from every allocation
+// path. If the table cannot grow the object is simply not deferred: it is finalized
+// inline at reclaim, as before this pass existed.
+void cn1GcFinRegister(JAVA_OBJECT o) {
+    pthread_mutex_lock(&cn1GcFinMutex);
+    cn1GcPtrSetAdd(&cn1GcFinLive, o);
+    pthread_mutex_unlock(&cn1GcFinMutex);
+}
+// Called when a finalizable object is about to be reclaimed. Answers TRUE when its
+// finalizer was already run by the deferral (and forgets the object, whose address is
+// about to be reused); FALSE when the caller must still finalize it inline.
+static JAVA_BOOLEAN cn1GcFinTakeFinalized(JAVA_OBJECT o) {
+    pthread_mutex_lock(&cn1GcFinMutex);
+    cn1GcPtrSetRemove(&cn1GcFinLive, o);    // the address is about to be reused
+    int i = cn1GcPtrSetFind(&cn1GcFinDone, o);
+    if(i >= 0) cn1GcFinDone.t[i] = (JAVA_OBJECT)1;
+    pthread_mutex_unlock(&cn1GcFinMutex);
+    return i >= 0 ? JAVA_TRUE : JAVA_FALSE;
+}
+
+#ifndef CN1_DISABLE_BIBOP
+// The page sweep's own death test for a slot, minus the states the deferral never sees
+// (free, quarantined, adopted): a fresh slot dies only on a pre-cycle page, anything else
+// by its epoch. Must agree with cn1BibopSweep, or an object is finalized and kept, or
+// freed unfinalized.
+static inline int cn1GcFinSlotDies(CN1BibopPage* page, JAVA_OBJECT o, int m) {
+    // A MATURED slot dies through the LEGACY sweep, not this page's: an unmarked fresh
+    // one only in a stop-the-world cycle, whatever the page's pre-cycle flag says. Judged
+    // by the page rule it was scheduled in a concurrent cycle on a pre-cycle page and then
+    // kept -- its finalizer ran on a live object, freeing a native peer still in use.
+    if(CN1_OBJ_HEAPPOS(o) == CN1_BIBOP_ADOPTED) {
+        if(m == -1) return cn1GcStwCycle && CN1_OBJ_CLASS(o) != 0;
+        return m > 0 && cn1GcSweepReclaims(m);
+    }
+    if(m == -1) {
+        return page->gcPreCycle && CN1_OBJ_CLASS(o) != 0;
+    }
+    return m > 0 && cn1GcSweepReclaims(m);
+}
+#endif
+
+// Withdraws every finalizer this cycle scheduled. Called whenever the termination loop
+// re-opens on a non-empty catch (or retains references after a dropped log entry): the
+// scheduling decided "unreachable" from a mark a racing mutator has just proven
+// incomplete -- a Reference.get() that returned an object a moment before its referent was
+// cleared logs it after the pass already read it as unmarked. The objects stay marked, so
+// they survive this cycle unfinalized, and the next cycle decides again.
+static void cn1GcFinRevokeCycle(void) {
+    pthread_mutex_lock(&cn1GcFinMutex);
+    for(int i = 0 ; i < cn1GcFinQueueN ; i++) {
+        cn1GcPtrSetRemove(&cn1GcFinDone, cn1GcFinQueue[i]);
+    }
+    cn1GcFinQueueN = 0;
+    pthread_mutex_unlock(&cn1GcFinMutex);
+}
+
+// Queues o for finalization and keeps it (and, through the caller's drain, all it reaches)
+// for this cycle. FALSE when it was already scheduled -- its finalizer ran, so it may die
+// now -- or when the bookkeeping could not get memory, in which case it is finalized
+// inline at reclaim, as before.
+static JAVA_BOOLEAN cn1GcFinSchedule(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT o) {
+    JAVA_BOOLEAN added = JAVA_FALSE;
+    pthread_mutex_lock(&cn1GcFinMutex);
+    if(cn1GcPtrSetFind(&cn1GcFinDone, o) < 0) {
+        if(cn1GcFinQueueN == cn1GcFinQueueCap) {
+            int ncap = cn1GcFinQueueCap == 0 ? 64 : cn1GcFinQueueCap * 2;
+            JAVA_OBJECT* nq = (JAVA_OBJECT*)realloc(cn1GcFinQueue, (size_t)ncap * sizeof(JAVA_OBJECT));
+            if(nq != 0) { cn1GcFinQueue = nq; cn1GcFinQueueCap = ncap; }
+        }
+        if(cn1GcFinQueueN < cn1GcFinQueueCap && cn1GcPtrSetAdd(&cn1GcFinDone, o)) {
+            cn1GcFinQueue[cn1GcFinQueueN++] = o;
+            added = JAVA_TRUE;
+        }
+    }
+    JAVA_BOOLEAN failed = !added && cn1GcPtrSetFind(&cn1GcFinDone, o) < 0;
+    pthread_mutex_unlock(&cn1GcFinMutex);
+#ifdef CN1_GC_VERIFY
+    if(failed) cn1GcFinScheduleFailed = 1;
+#else
+    (void)failed;
+#endif
+    if(added) {
+        gcMarkObject(threadStateData, o, JAVA_FALSE);
+    }
+    return added;
+}
+
+// Runs inside the SATB termination loop, after the strong fixpoint and the reference pass,
+// with the barrier still armed: what it marks is traced like any other discovery, and a
+// racing store is caught by the trial clear that follows. Answers how many objects it
+// scheduled, so the caller can run the reference pass again over what their subtrees
+// discovered.
+static int cn1GcDeferFinalizers(CODENAME_ONE_THREAD_STATE) {
+#ifdef CN1_GC_VERIFY
+    cn1GcFaultInit();
+    if(cn1GcFaultInlineFinalize) return 0;
+#endif
+    // The sweep is skipped for exactly these, because the mark may have missed live
+    // objects; scheduling from it would finalize them, and the queue runs even when the
+    // sweep does not.
+    if(cn1GcRootsIncomplete || cn1GcPageIndexStale) return 0;
+    // Snapshot the registry, then judge each object unlocked (scheduling takes the lock).
+    // An object registered after the copy was allocated during this cycle and survives it.
+    pthread_mutex_lock(&cn1GcFinMutex);
+    int n = 0;
+    if(cn1GcFinSnapCap < cn1GcFinLive.cap) {
+        JAVA_OBJECT* ns = (JAVA_OBJECT*)realloc(cn1GcFinSnap, (size_t)cn1GcFinLive.cap * sizeof(JAVA_OBJECT));
+        if(ns != 0) { cn1GcFinSnap = ns; cn1GcFinSnapCap = cn1GcFinLive.cap; }
+    }
+    if(cn1GcFinSnapCap >= cn1GcFinLive.cap) {
+        for(int i = 0 ; i < cn1GcFinLive.cap ; i++) {
+            JAVA_OBJECT e = cn1GcFinLive.t[i];
+            if(e != 0 && e != (JAVA_OBJECT)1) cn1GcFinSnap[n++] = e;
+        }
+    }
+    pthread_mutex_unlock(&cn1GcFinMutex);
+    int scheduled = 0;
+    for(int i = 0 ; i < n ; i++) {
+        JAVA_OBJECT o = cn1GcFinSnap[i];
+        struct clazz* c = CN1_OBJ_CLASS(o);
+        if(c == 0 || c->finalizerFunction == 0 || !c->cn1HasJavaFinalizer) continue;
+        int m = CN1_OBJ_MARK_LOAD(o, __ATOMIC_ACQUIRE);
+        int dies;
+#ifndef CN1_DISABLE_BIBOP
+        int pos = CN1_OBJ_HEAPPOS(o);
+        if(pos == CN1_BIBOP_HEAP_POS || pos == CN1_BIBOP_ADOPTED) {
+            // The page sweep's own test; a matured (adopted) slot by the legacy rule,
+            // which cn1GcFinSlotDies applies itself.
+            dies = cn1GcFinSlotDies((CN1BibopPage*)((uintptr_t)o & ~((uintptr_t)CN1_BIBOP_PAGE_SIZE - 1)), o, m);
+        } else
+#endif
+        {
+            // The legacy sweep's test: an unmarked fresh entry dies only in a
+            // stop-the-world cycle.
+            dies = (m == -1) ? (cn1GcStwCycle ? 1 : 0) : (m > 0 && cn1GcSweepReclaims(m));
+        }
+        if(!dies) continue;
+        if(cn1GcFinSchedule(threadStateData, o)) scheduled++;
+    }
+    if(scheduled > 0) {
+        gcMarkDrain(threadStateData);
+    }
+    return scheduled;
+}
+
+// The finalizers the last mark scheduled. Everything they can reach was marked by that
+// mark, so no sweep has freed any of it; run at the top of the sweep, before this sweep
+// could reclaim anything, and also when the sweep is skipped.
+static void cn1GcRunPendingFinalizers(CODENAME_ONE_THREAD_STATE) {
+    int n = cn1GcFinQueueN;
+    for(int i = 0 ; i < n ; i++) {
+        JAVA_OBJECT o = cn1GcFinQueue[i];
+        finalizerFunctionPointer ptr = (finalizerFunctionPointer)CN1_OBJ_CLASS(o)->finalizerFunction;
+        if(ptr != 0) {
+            cn1InvokeFinalizer(threadStateData, o, ptr);
+        }
+    }
+    cn1GcFinQueueN = 0;
+}
+
+/* For cn1_virtual_thread.c, which cannot see struct ThreadLocalData. */
+int cn1GcStateBlockedByGc(void* state) {
+    return __atomic_load_n(&((struct ThreadLocalData*)state)->threadBlockedByGC, __ATOMIC_ACQUIRE) ? 1 : 0;
+}
+
 void codenameOneGCMark() {
 #ifdef CN1_GC_CONFORM
     long long __mark0 = cn1GcNowNs();
@@ -5874,6 +6258,29 @@ void codenameOneGCMark() {
     // Release the force-visited entries for objects that were not force-visited in
     // the cycle just finished -- most of them for objects the last sweep freed.
     cn1ForceVisitedPrune(recursionKey);
+    // Migrate dead threads' pending allocations into allObjectsInHeap BEFORE the
+    // cycle's first root snapshot. The snapshot (cn1GcBuildRootSnapshots) indexes
+    // allObjectsInHeap and the LIVE threads' pending tables; a dead thread's table
+    // hangs off cn1DeadPendingThreads, which it never reads. Draining after the
+    // snapshot -- where this call used to be, below the SATB arming -- put every
+    // such object into the table with no extent, so gcMarkObject's guard dropped
+    // it as an unresolvable word whenever it was reached through a conservatively
+    // traced holder. Not fresh (it was marked last cycle), the grace rule did not
+    // keep it either, and the sweep freed it while live.
+    //
+    // MEASURED, and why it hit virtual threads: every request virtual thread
+    // retires at the end of its request, so its pending table always takes this
+    // path. A native BuildCloud under 30 concurrent requests freed the 16KB
+    // buffer of a pooled MySQL Wire and its ByteArrayOutputStream's array
+    // (CN1_GC_VERIFY "DANGLING REFERENCE"), then crashed in malloc. A probe at
+    // the free showed every victim dropped by the guard and absent from the
+    // snapshot. Platform threads live for the whole run, so they almost never
+    // reach the dead list with an object still pending.
+    //
+    // A thread that dies AFTER this drain stays on the list until the next
+    // cycle. That is safe: its objects are in no table, so this cycle's sweep
+    // cannot free them, and the next cycle drains them before ITS snapshot.
+    cn1DrainDeadThreadPending();
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
     // PHASE 3b: ensure the universal thread-stop signal handler is installed (idempotent,
     // first GC only). Used to stop+scan threads we cannot cooperatively park.
@@ -6027,11 +6434,10 @@ void codenameOneGCMark() {
     //NSLog(@"GC mark, %d dead processes pending",nThreadsToKill);
     #endif
 
-    // Migrate dead threads' pending allocations into allObjectsInHeap NOW, on the
-    // GC thread, before any table walk of this cycle (root snapshots, sweep) --
-    // the single place besides the live-thread migration below where the table
-    // may grow. See the cn1DeadPendingThreads single-writer comment.
-    cn1DrainDeadThreadPending();
+    // Dead threads' pending allocations were drained at the top of this function,
+    // before the first root snapshot; see the comment there. Draining again here
+    // would migrate threads that died since then into the table AFTER the
+    // snapshot, which is the bug that comment describes.
 
     // Immortal roots: VM-internal objects held only by C globals (see
     // cn1AddImmortalRoot). Marked as roots every cycle; the per-thread drains
@@ -6168,7 +6574,26 @@ void codenameOneGCMark() {
                 // thread can also park once (lowMemoryMode / max-heap backpressure)
                 // and would otherwise satisfy useCoop with that stale SP forever,
                 // silently skipping the live region below it (missed roots -> UAF).
-                t->gcParkCaptured = JAVA_FALSE;
+                //
+                // Except a lightweight thread still inside a blocking wait
+                // (gcParkStable): it has not resumed since it captured, so the
+                // capture is exactly what a fresh one would be, and demanding a new
+                // one meant signal-stopping every idle thread on every cycle. This
+                // decision is made BEFORE the thread is held below, so it can still
+                // resume, run Java and park again in between: cn1GcTryResumeActive
+                // clears both flags under a release fence before it runs any Java,
+                // and the acquire after the wait loop below makes that clear visible
+                // to the scan.
+                // -DCN1_GC_RESET_STABLE_PARKS restores the per-cycle reset (A/B).
+#ifndef CN1_GC_RESET_STABLE_PARKS
+                if(!(t->lightweightThread
+                        && (t->gcParkStable == CN1_PARK_STABLE_WAIT
+                            || (t->gcParkStable == CN1_PARK_STABLE_NATIVE
+                                && !__atomic_load_n(&cn1GcVirtualThreadsSeen, __ATOMIC_SEQ_CST)))))
+#endif
+                {
+                    __atomic_store_n(&t->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELAXED);
+                }
 #endif
                 // wait for the thread to pause so we can traverse its stack but not for native threads where
                 // we don't have much control and who barely call into Java anyway
@@ -6239,6 +6664,64 @@ void codenameOneGCMark() {
                         vtClaimed = cn1VirtualThreadGcClaim(vtOfState)
                                 ? JAVA_TRUE : JAVA_FALSE;
                         vtExecuting = vtClaimed ? JAVA_FALSE : JAVA_TRUE;
+                        /*
+                         * A RUNNING VIRTUAL THREAD'S ROOTS CANNOT BE READ. Doing it
+                         * anyway was heap corruption, measured: a BuildCloud server
+                         * under 30 concurrent requests freed the 16KB buffer of a
+                         * pooled MySQL Wire and the grown array of its
+                         * ByteArrayOutputStream while both holders were live
+                         * (CN1_GC_VERIFY: "DANGLING REFERENCE ... FREED legacy
+                         * block"), then crashed in malloc. The thread moves a
+                         * reference between a slot the walk has not reached and one
+                         * it has passed, and SATB logs only overwritten heap values,
+                         * never a stack move.
+                         *
+                         * So wait until it is SWITCHED OUT: the claim wins, and the
+                         * claim is held through every scan below, so the thread cannot
+                         * resume under them. The only state accepted is the claim.
+                         *
+                         * NOT "threadActive is false and a park capture exists". A
+                         * virtual thread's threadActive is not maintained: it starts
+                         * FALSE, cn1VirtualThreadResume never raises it, and the
+                         * native-resume macro skips cn1GcTryResumeActive for a state
+                         * without a pthread. And gcStackPointerAtPark is never cleared
+                         * when a park ends. Together they let a RUNNING thread pass
+                         * that test on a capture from an earlier park, and the scan
+                         * then covered the wrong range. Measured: an earlier version
+                         * of this fix accepted it, and the same BuildCloud burst still
+                         * produced 20 dangling ByteArrayOutputStream buffers.
+                         *
+                         * The claim is enough in practice because the places a virtual
+                         * thread waits all switch it out: socket and timer parks, and
+                         * the contended monitorEnter loop, which yields between tries.
+                         *
+                         * Bounded. A thread that does neither in time -- a long
+                         * computation, or I/O while pinned by a monitor -- makes the
+                         * mark incomplete, and an incomplete mark skips the sweep:
+                         * one deferred reclaim instead of a freed live object.
+                         */
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+                        if(!vtClaimed) {
+                            long long vtWaitStart = cn1MonotonicNanos();
+                            int vtSpins = 0;
+                            for(;;) {
+                                if(cn1VirtualThreadGcClaim(vtOfState)) {
+                                    vtClaimed = JAVA_TRUE;
+                                    vtExecuting = JAVA_FALSE;
+                                    break;
+                                }
+                                if(cn1MonotonicNanos() - vtWaitStart > CN1_GC_VT_STOP_WAIT_NS) {
+                                    cn1GcNoteRootMiss(11, t);
+                                    break;
+                                }
+                                if(vtSpins++ < 256) {
+                                    cn1CpuRelax();
+                                } else {
+                                    usleep(20);
+                                }
+                            }
+                        }
+#endif
                     }
                     // 64-bit: at 500us a spin, an int overflowed after ~36 minutes of
                     // waiting, and signed overflow is undefined -- the one input that
@@ -6271,7 +6754,7 @@ void codenameOneGCMark() {
                     long long cn1__parkSpinStart = 0;
                     int cn1__sleepUs = 50;
                     long long cn1__nextReportCheck = 100000;
-                    while(t->threadActive) {
+                    while(__atomic_load_n(&t->threadActive, __ATOMIC_ACQUIRE)) {
                         if(vtOfState != 0) {
                             /*
                              * DO NOT WAIT FOR A VIRTUAL THREAD'S STATE. EVER.
@@ -6494,6 +6977,18 @@ void codenameOneGCMark() {
                     cn1GcWaitNs += cn1GcNowNs() - __wt0;
 #endif
                 }
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+                // What the scan reads next -- gcParkCaptured and the capture behind it
+                // -- must be at least as new as the park that was observed: a thread
+                // that resumed from a stable park cleared its capture before parking
+                // again (cn1GcTryResumeActive). Every access to gcParkCaptured is an
+                // atomic (release on the mutator, acquire in cn1GcScanThreadNativeStack)
+                // and the loop's exit read is an acquire load; this fence also covers
+                // the loop's break exits. Every park lowers threadActive with a release
+                // store, so the resume's clear is ordered before the park it precedes.
+                // Once per thread per cycle, on the collector.
+                __atomic_thread_fence(__ATOMIC_ACQUIRE);
+#endif
 #ifdef CN1_GC_VERIFY
                 // The collector has just taken this thread as PARKED. In a stop-the-world
                 // cycle it must stay that way until cn1GcReleaseBlockedThreads, which checks
@@ -6601,10 +7096,8 @@ void codenameOneGCMark() {
                  * a resume between the two would append at an index the migration
                  * has already taken.
                  */
-                if(vtClaimed) {
-                    cn1VirtualThreadGcRelease(vtOfState);
-                    vtClaimed = JAVA_FALSE;
-                }
+                /* The claim is NOT released here any more: it is held until this
+                 * thread's object stack and C stack have both been read, below. */
 
                 int stackSize = t->threadObjectStackOffset;
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
@@ -6701,6 +7194,31 @@ void codenameOneGCMark() {
                 { long long __s0 = cn1GcNowNs(); cn1GcStackNs -= __s0; }
 #endif
                 cn1GcScanThreadNativeStack(d, t);
+                /*
+                 * A virtual thread's C stack, read while the claim holds it switched out,
+                 * and only then released. Frameless
+                 * frames keep their references ONLY here. cn1GcScanThreadNativeStack
+                 * returns at once for a virtual thread's state (it has no pthread),
+                 * and the per-cycle cn1GcScanParkedVirtualThreads pass below runs
+                 * unclaimed, so on its own it can read a stack that is moving.
+                 */
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+                if(vtOfState != 0 && vtClaimed) {
+                    void* lo; void* hi;
+                    cn1VirtualThreadStackBounds(vtOfState, &lo, &hi);
+                    char* vtLo = (char*)lo;
+                    char* vtHi = (char*)hi;
+                    if(vtLo != 0 && vtHi != 0 && vtLo < vtHi) {
+                        cn1ConservativeMarkRange(d, vtLo, vtHi);
+                    } else {
+                        cn1GcNoteRootMiss(12, t);
+                    }
+                }
+#endif
+                if(vtClaimed) {
+                    cn1VirtualThreadGcRelease(vtOfState);
+                    vtClaimed = JAVA_FALSE;
+                }
 #ifdef CN1_GC_CONFORM
                 cn1GcStackNs += cn1GcNowNs();
 #endif
@@ -6982,6 +7500,10 @@ void codenameOneGCMark() {
             gcMarkProducerEnd(d);
         }
         cn1GcGraceListN = -1;
+        // Every marker has left the walk (gcMarkProducerEnd), so the flag is final.
+        if(atomic_exchange_explicit(&cn1GcGraceAborted, 0, memory_order_acq_rel)) {
+            cn1GcRootsIncomplete = JAVA_TRUE;
+        }
         gcMarkDrain(d);
 #ifdef CN1_GC_CONFORM
         cn1GcGraceNs += cn1GcNowNs();
@@ -7171,6 +7693,14 @@ void codenameOneGCMark() {
         // Drains internally between its two sub-passes, which it must -- sub-pass B
         // reads the mark words sub-pass A settled -- so there is nothing to drain here.
         cn1GcProcessReferences(d);
+        // Finalizable dead objects and everything they reach survive this cycle; see
+        // cn1GcDeferFinalizers.
+        // A Reference in a deferred object's subtree was discovered by that drain, after
+        // the reference pass ran: go round again, barrier still up, so it is processed.
+        // Terminates: what the pass marked is not a candidate the second time.
+        if(cn1GcDeferFinalizers(d) > 0) {
+            continue;
+        }
         // Trial clear. A store racing it either logged already (caught just below) or
         // adds an already-marked or fresh reference, which the sweep keeps either way.
         __atomic_store_n(&gcSatbActive, 0, __ATOMIC_SEQ_CST);
@@ -7211,6 +7741,7 @@ void codenameOneGCMark() {
                         recoveredDrops = dropsNow;
                         __atomic_store_n(&gcSatbActive, 1, __ATOMIC_SEQ_CST);
                         reopens++;
+            cn1GcFinRevokeCycle();
 #ifdef CN1_GC_CONFORM
                         atomic_fetch_add_explicit(&cn1GcSatbReopens, 1, memory_order_relaxed);
 #endif
@@ -7233,6 +7764,7 @@ void codenameOneGCMark() {
             // window would be swept. Re-arm, drain, and go round again.
             __atomic_store_n(&gcSatbActive, 1, __ATOMIC_SEQ_CST);
             reopens++;
+            cn1GcFinRevokeCycle();
 #ifdef CN1_GC_CONFORM
             atomic_fetch_add_explicit(&cn1GcSatbReopens, 1, memory_order_relaxed);
 #endif
@@ -7528,6 +8060,8 @@ static void cn1GcReportStaleIndexSkip(void) {
 
 void codenameOneGCSweep() {
     struct ThreadLocalData* threadStateData = getThreadLocalData();
+    // Before anything is freed, and on every path (the skipped sweep below included).
+    cn1GcRunPendingFinalizers(threadStateData);
 #ifdef CN1_ALLOC_CENSUS
     // BEFORE the sweep on purpose. This is the only point where the four slot
     // states are still distinguishable -- the sweep stamps every fresh object with
@@ -7552,7 +8086,9 @@ void codenameOneGCSweep() {
         // Which captures failed. Sites: 1-2 forced-stop capture, 3 no stack bounds,
         // 4 and 6 a virtual thread's resumer outside its host stack, 5 the thread could
         // not be stopped (stopErr says why), 7 stack pointer outside the stack, 8 no
-        // registers, 9-10 the collector's own stack.
+        // registers, 9-10 the collector's own stack, 11 a running virtual thread that
+        // neither parked nor reached a safepoint in time, 12 a virtual thread with no
+        // usable stack bounds.
         //
         // Released FIRST: the naming below takes the critical section, and a thread
         // parked on the collector while holding it would otherwise never let go.
@@ -7587,6 +8123,14 @@ void codenameOneGCSweep() {
             fprintf(stderr, "[GC]   site=%d thread=%ld lightweight=%d stopErr=%d name=%s\n",
                     cn1GcRootMiss[__m].site, cn1GcRootMiss[__m].threadId,
                     cn1GcRootMiss[__m].lightweight, cn1GcRootMiss[__m].stopError, __name);
+            for(int __f = 0 ; __f < cn1GcRootMiss[__m].frames ; __f++) {
+                int __c = cn1GcRootMiss[__m].frameClass[__f];
+                int __mm = cn1GcRootMiss[__m].frameMethod[__f];
+                if(__c >= 0 && __c < CN1_CONSTANT_POOL_SIZE && __mm >= 0 && __mm < CN1_CONSTANT_POOL_SIZE) {
+                    fprintf(stderr, "[GC]     at %s.%s:%d\n", cn1ThreadDumpPoolName(__c),
+                            cn1ThreadDumpPoolName(__mm), cn1GcRootMiss[__m].frameLine[__f]);
+                }
+            }
         }
         return;
     }
@@ -11077,7 +11621,7 @@ static void cn1PacingPark(CODENAME_ONE_THREAD_STATE, int which, long long pendin
                 // The hazard predates the run-ahead bound; tightening the cap keeps
                 // `volume > cap` true for longer, which is what made it reachable.
                 if(threadStateData->threadBlockedByGC) {
-                    threadStateData->threadActive = JAVA_FALSE;
+                    __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
                     do {
                         int cn1__gcw = 0;
                         while(__atomic_load_n(&threadStateData->threadBlockedByGC, __ATOMIC_ACQUIRE)) {
@@ -11089,7 +11633,7 @@ static void cn1PacingPark(CODENAME_ONE_THREAD_STATE, int which, long long pendin
                 }
                 continue;
             }
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             if(!cn1VirtualThreadYieldIfVirtual()) {
                 usleep(50);
             }
@@ -11112,7 +11656,7 @@ static void cn1PacingPark(CODENAME_ONE_THREAD_STATE, int which, long long pendin
                 }
             } while(!cn1GcTryResumeActive(threadStateData));
         }
-        threadStateData->threadActive = JAVA_FALSE;
+        __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
         do {
             int cn1__gcw = 0;
             while(__atomic_load_n(&threadStateData->threadBlockedByGC, __ATOMIC_ACQUIRE)) {
@@ -11222,7 +11766,7 @@ static void cn1PacingPark(CODENAME_ONE_THREAD_STATE, int which, long long pendin
     }
     CN1_GC_PARK_CAPTURE(threadStateData);   // fresh capture for the coop conservative scan
     CN1_STALL_T0(__stallBudget);
-    threadStateData->threadActive = JAVA_FALSE;
+    __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
     atomic_fetch_add_explicit(&cn1PacingBudgetWaiters, 1, memory_order_relaxed);
     int spins = 0;
     int lastEpoch = atomic_load_explicit(&bibopGcEpoch, memory_order_relaxed);
@@ -11377,7 +11921,7 @@ static int cn1BibopMaybeGc(CODENAME_ONE_THREAD_STATE, int ci) {
     if(threadStateData->threadBlockedByGC) {
         CN1_GC_PARK_CAPTURE(threadStateData);
         CN1_STALL_T0(__stallHs);
-        threadStateData->threadActive = JAVA_FALSE;
+        __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
         CN1_GC_RESUME_ACTIVE(threadStateData);
         CN1_STALL_ADD(__stallHs, CN1_STALL_HANDSHAKE, threadStateData);
     }
@@ -11709,6 +12253,9 @@ static CN1BibopPage* cn1BibopAcquirePage(CODENAME_ONE_THREAD_STATE, int ci, int 
 // body (after the fixed header) is zeroed, never the mark word, so there is no
 // plain-write-vs-atomic-read race on the mark.
 static inline void cn1BibopNoteFinalizableSlot(JAVA_OBJECT o, struct clazz* parent) {
+    if(parent != 0 && parent->cn1HasJavaFinalizer) {
+        cn1GcFinRegister(o);
+    }
 #ifndef CN1_BIBOP_NO_FASTSWEEP
     if(parent != 0 && parent->finalizerFunction != 0) {
         ((CN1BibopPage*)((uintptr_t)o & ~((uintptr_t)CN1_BIBOP_PAGE_SIZE - 1)))->gcHasFinalizable = JAVA_TRUE;
@@ -12371,6 +12918,9 @@ JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct clazz* p
             return o;
         }
     }
+    if(finalizable && parent->cn1HasJavaFinalizer) {
+        cn1GcFinRegister(o);
+    }
 #if !defined(CN1_BIBOP_NO_FASTSWEEP)
     if(finalizable && CN1_OBJ_HEAPPOS(o) == CN1_BIBOP_HEAP_POS) {
         ((CN1BibopPage*)((uintptr_t)(o) & ~((uintptr_t)CN1_BIBOP_PAGE_SIZE - 1)))->gcHasFinalizable = JAVA_TRUE;
@@ -12704,7 +13254,10 @@ static void cn1BibopReclaimSlot(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT o) {
         return;
     }
     finalizerFunctionPointer ptr = (finalizerFunctionPointer)CN1_OBJ_CLASS(o)->finalizerFunction;
-    if(ptr != 0) {
+    // Normally already finalized a cycle ago (cn1GcDeferFinalizers); inline only for an
+    // object that pass did not schedule.
+    if(ptr != 0 && !(CN1_OBJ_CLASS(o)->cn1HasJavaFinalizer && cn1GcFinTakeFinalized(o))) {
+        CN1_GC_FIN_NOTE_UNSCHEDULED(o);
         ptr(threadStateData, o);
     }
     cn1ReleaseStringPeer(o);
@@ -16245,7 +16798,7 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
     // an allocation safepoint). This is the proven, race-free path for lightweight threads.
     // The signal path is reserved for threads with no fresh capture (genuine native threads
     // that the GC does not park) or the forced validation mode.
-    int useCoop = t->gcParkCaptured && t->gcStackPointerAtPark != 0 && cn1GcSignalStopMode == 0;
+    int useCoop = __atomic_load_n(&t->gcParkCaptured, __ATOMIC_ACQUIRE) && t->gcStackPointerAtPark != 0 && cn1GcSignalStopMode == 0;
     if(useCoop) {
         char* sp = (char*)t->gcStackPointerAtPark;
         // Running a virtual thread? Then sp is in ITS stack, and this thread's own
@@ -16287,7 +16840,7 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
     if(sp == 0) {
         // A valid cooperative capture still covers the roots. Without one the
         // mark is incomplete: retain this cycle and retry at the next collection.
-        if(t->gcParkCaptured && t->gcStackPointerAtPark != 0) {
+        if(__atomic_load_n(&t->gcParkCaptured, __ATOMIC_ACQUIRE) && t->gcStackPointerAtPark != 0) {
             char* csp = (char*)t->gcStackPointerAtPark;
             if(csp >= base - (long)ssz && csp < base) {
                 cn1ConservativeMarkRange(threadStateData, csp, base);
@@ -16500,7 +17053,7 @@ cn1GcMallocRetry:
         if(blockedByGc || throttle) {
             CN1_GC_PARK_CAPTURE(threadStateData);   // PHASE 3b: native-stack capture at park
             CN1_STALL_T0(__stallLow);
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             if(throttle) {
                 usleep((JAVA_INT)(1000));
             }
@@ -16514,6 +17067,9 @@ cn1GcMallocRetry:
     // is about to be written anyway. Object-header fields are set explicitly below.
     JAVA_OBJECT o = (JAVA_OBJECT)calloc(1, size);
     JAVA_BOOLEAN needsZeroing = JAVA_FALSE;
+    if(parent != 0 && parent->cn1HasJavaFinalizer) {
+        cn1GcFinRegister(o);
+    }
 #ifdef CN1_GC_CONFORM
     // Not before the VM is up: an injected failure during bootstrap tests the bootstrap,
     // not the retry path, and the process cannot survive it either way.
@@ -16560,7 +17116,7 @@ cn1GcMallocRetry:
         cn1RefDropAllSoftReferents();
         java_lang_System_gc__(getThreadLocalData());
         CN1_GC_PARK_CAPTURE(threadStateData);   // this park can now last seconds; be scannable
-        threadStateData->threadActive = JAVA_FALSE;
+        __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
         // WAIT FOR THE COLLECTION THIS JUST ASKED FOR. System.gc() is asynchronous, so
         // threadBlockedByGC is still false whenever the collector has not begun -- and
         // right after startGCThread() it cannot have, because that thread's first act is
@@ -16648,7 +17204,7 @@ cn1GcMallocRetry:
         if(threadStateData->threadBlockedByGC && !threadStateData->nativeAllocationMode) {
             CN1_GC_PARK_CAPTURE(threadStateData);   // PHASE 3b: native-stack capture at park
             CN1_STALL_T0(__stallLegHs);
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             CN1_GC_RESUME_ACTIVE(threadStateData);
             CN1_STALL_ADD(__stallLegHs, CN1_STALL_HANDSHAKE, threadStateData);
         }
@@ -16689,7 +17245,7 @@ cn1GcMallocRetry:
             // Ablation arm: the pre-fix shape -- wait the running cycle OUT, then ask for
             // another and wait for that one too.
             CN1_GC_PARK_CAPTURE(threadStateData);
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             do {
                 while(gcCurrentlyRunning) {
 #ifdef CN1_GC_CONFORM
@@ -16706,7 +17262,7 @@ cn1GcMallocRetry:
                 java_lang_System_gc__(threadStateData);
                 threadStateData->nativeAllocationMode = JAVA_FALSE;
                 CN1_GC_PARK_CAPTURE(threadStateData);
-                threadStateData->threadActive = JAVA_FALSE;
+                __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
                 while(threadStateData->threadBlockedByGC
                       || threadStateData->heapAllocationSize > 0) {
                     usleep((JAVA_INT)(1000));
@@ -16728,7 +17284,7 @@ cn1GcMallocRetry:
                 threadStateData->nativeAllocationMode = wasNam;
             }
             CN1_GC_PARK_CAPTURE(threadStateData);   // PHASE 3b: native-stack capture at park
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             {
                 // Wait only for the migration, and stay parked for all of it: a cycle that
                 // is ALREADY running is the thing that empties this table, and it can only
@@ -21563,7 +22119,35 @@ void cn1ThrowTypeError(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT exception, const c
     throwException(threadStateData, exception);
 }
 
+#if defined(__APPLE__) || defined(__GLIBC__)
+#include <execinfo.h>
+#define CN1_HAS_BACKTRACE 1
+#endif
+/*
+ * CN1_TRACE_AIOOBE=1: the C backtrace of every array bounds failure, at the
+ * throw. The Java trace of one can be useless -- a host loop that died of one
+ * showed only Thread.runImpl -- and the generated C function names say which
+ * Java method indexed out of range.
+ */
+static int cn1TraceAioobe = -1;
+static void cn1MaybeTraceAioobe(int index) {
+    if (cn1TraceAioobe < 0) {
+        const char* v = getenv("CN1_TRACE_AIOOBE");
+        cn1TraceAioobe = (v != NULL && v[0] == '1') ? 1 : 0;
+    }
+#ifdef CN1_HAS_BACKTRACE
+    if (cn1TraceAioobe == 1) {
+        void* frames[48];
+        int n = backtrace(frames, 48);
+        fprintf(stderr, "[AIOOBE] index %d, C backtrace:\n", index);
+        backtrace_symbols_fd(frames, n, 2);
+        fflush(stderr);
+    }
+#endif
+}
+
 void throwArrayIndexOutOfBoundsException(CODENAME_ONE_THREAD_STATE, int index) {
+    cn1MaybeTraceAioobe(index);
     JAVA_OBJECT arrayIndexOutOfBoundsException = __NEW_java_lang_ArrayIndexOutOfBoundsException(threadStateData);
     java_lang_ArrayIndexOutOfBoundsException___INIT_____int(threadStateData, arrayIndexOutOfBoundsException, index);
     throwException(threadStateData, arrayIndexOutOfBoundsException);
@@ -22147,4 +22731,152 @@ void cn1SetRefFieldSlow(JAVA_OBJECT target, JAVA_OBJECT* addr, JAVA_OBJECT value
     CN1_WRITE_BARRIER(target, value);
     CN1_SATB_DELETE(addr);
     *addr = value;
+}
+
+/* cn1TracePinned: see cn1_virtual_thread.h. Lives here because it reads the Java
+ * call stack and the constant pool. Deduplicated by a hash of the top frames so a
+ * hot site prints once, not per call. */
+static int cn1TracePinnedMode = -1;
+static unsigned long cn1TracePinnedSeen[512];
+static int cn1TracePinnedSeenN = 0;
+static pthread_mutex_t cn1TracePinnedLock = PTHREAD_MUTEX_INITIALIZER;
+void cn1TracePinned(const char* what) {
+    int mode = __atomic_load_n(&cn1TracePinnedMode, __ATOMIC_RELAXED);
+    if(mode < 0) {
+        const char* env = getenv("CN1_TRACE_PINNED");
+        mode = (env != 0 && env[0] != 0 && env[0] != '0') ? 1 : 0;
+        __atomic_store_n(&cn1TracePinnedMode, mode, __ATOMIC_RELAXED);
+    }
+    if(mode == 0) {
+        return;
+    }
+    struct ThreadLocalData* ts = getThreadLocalData();
+    int off = ts->callStackOffset;
+    if(off < 0 || off > CN1_MAX_STACK_CALL_DEPTH) {
+        return;
+    }
+    unsigned long h = 1469598103934665603UL;
+    for(int i = off - 1, n = 0 ; i >= 0 && n < 16 ; i--, n++) {
+        h = (h ^ (unsigned long)ts->callStackClass[i]) * 1099511628211UL;
+        h = (h ^ (unsigned long)ts->callStackMethod[i]) * 1099511628211UL;
+        h = (h ^ (unsigned long)ts->callStackLine[i]) * 1099511628211UL;
+    }
+    h ^= (unsigned long)(uintptr_t)what;
+    pthread_mutex_lock(&cn1TracePinnedLock);
+    for(int i = 0 ; i < cn1TracePinnedSeenN ; i++) {
+        if(cn1TracePinnedSeen[i] == h) {
+            pthread_mutex_unlock(&cn1TracePinnedLock);
+            return;
+        }
+    }
+    if(cn1TracePinnedSeenN >= 512) {
+        pthread_mutex_unlock(&cn1TracePinnedLock);
+        return;
+    }
+    cn1TracePinnedSeen[cn1TracePinnedSeenN++] = h;
+    fprintf(stderr, "[PINNED] virtual thread %s; its host is blocked:\n", what);
+    for(int i = off - 1 ; i >= 0 ; i--) {
+        int c = ts->callStackClass[i];
+        int m = ts->callStackMethod[i];
+        if(c < 0 || c >= CN1_CONSTANT_POOL_SIZE || m < 0 || m >= CN1_CONSTANT_POOL_SIZE) {
+            continue;
+        }
+        JAVA_OBJECT cs = STRING_FROM_CONSTANT_POOL_OFFSET(c);
+        JAVA_OBJECT ms = STRING_FROM_CONSTANT_POOL_OFFSET(m);
+        char cbuf[256];
+        const char* cu = cs == JAVA_NULL ? "?" : stringToUTF8(ts, cs);
+        strncpy(cbuf, cu == 0 ? "?" : cu, sizeof(cbuf) - 1);
+        cbuf[sizeof(cbuf) - 1] = 0;
+        const char* mu = ms == JAVA_NULL ? "?" : stringToUTF8(ts, ms);
+        fprintf(stderr, "[PINNED]     at %s.%s:%d\n", cbuf, mu == 0 ? "?" : mu,
+                ts->callStackLine[i]);
+    }
+    fflush(stderr);
+    pthread_mutex_unlock(&cn1TracePinnedLock);
+}
+
+/* CN1_THREAD_DUMP=1: `kill -QUIT <pid>` prints every live thread's Java stack --
+ * platform and virtual, running or parked -- to stderr, like the JVM's thread dump.
+ * The dump runs on a plain pthread that is never registered with the VM: it reads
+ * the stacks without locks (a diagnostic; a frame may be torn while its thread
+ * runs) and names frames from the C constant-pool table, so it allocates nothing
+ * and cannot block the collector or be blocked by whatever has hung. */
+extern const char * const constantPool[];
+#if !defined(_WIN32)
+/* POSIX only: SIGQUIT, pipe() and sigaction have no Windows equivalent here. */
+#include <signal.h>
+extern struct ThreadLocalData** allThreads;
+static int cn1ThreadDumpPipe[2] = {-1, -1};
+static void cn1ThreadDumpSignal(int sig) {
+    (void)sig;
+    char b = 1;
+    if(cn1ThreadDumpPipe[1] >= 0) {
+        ssize_t ignored = write(cn1ThreadDumpPipe[1], &b, 1);
+        (void)ignored;
+    }
+}
+static void cn1ThreadDumpOne(struct ThreadLocalData* t) {
+    int off = t->callStackOffset;
+    if(off < 0 || off > CN1_MAX_STACK_CALL_DEPTH) {
+        off = 0;
+    }
+    fprintf(stderr, "\"thread-%lld\" depth=%d%s%s\n", (long long)t->threadId, off,
+            t->lightweightThread ? " lightweight" : "", t->threadActive ? " active" : "");
+    for(int i = off - 1, n = 0 ; i >= 0 && n < 64 ; i--, n++) {
+        int c = t->callStackClass[i];
+        int m = t->callStackMethod[i];
+        if(c < 0 || c >= CN1_CONSTANT_POOL_SIZE || m < 0 || m >= CN1_CONSTANT_POOL_SIZE) {
+            fprintf(stderr, "    at ?(%d).?(%d)\n", c, m);
+            continue;
+        }
+        fprintf(stderr, "    at %s.%s:%d\n", constantPool[c], constantPool[m], t->callStackLine[i]);
+    }
+}
+static void* cn1ThreadDumpLoop(void* arg) {
+    (void)arg;
+    char b;
+    for(;;) {
+        if(read(cn1ThreadDumpPipe[0], &b, 1) <= 0) {
+            if(errno == EINTR) {
+                continue;
+            }
+            return 0;
+        }
+        fprintf(stderr, "=== CN1 THREAD DUMP ===\n");
+        int n = 0;
+        if(allThreads != 0) {
+            for(int i = 0 ; i < NUMBER_OF_SUPPORTED_THREADS ; i++) {
+                struct ThreadLocalData* t = allThreads[i];
+                if(t != 0 && !t->threadKilled) {
+                    cn1ThreadDumpOne(t);
+                    n++;
+                }
+            }
+        }
+        fprintf(stderr, "=== END THREAD DUMP (%d threads) ===\n", n);
+        fflush(stderr);
+    }
+}
+__attribute__((constructor)) static void cn1ThreadDumpInstall(void) {
+    const char* env = getenv("CN1_THREAD_DUMP");
+    if(env == 0 || env[0] == 0 || env[0] == '0' || pipe(cn1ThreadDumpPipe) != 0) {
+        return;
+    }
+    pthread_t th;
+    if(pthread_create(&th, 0, cn1ThreadDumpLoop, 0) != 0) {
+        return;
+    }
+    pthread_detach(th);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = cn1ThreadDumpSignal;
+    sa.sa_flags = SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGQUIT, &sa, 0);
+}
+#endif
+
+/* The C constant-pool string at `off`, for the GC skip report. */
+static const char* cn1ThreadDumpPoolName(int off) {
+    return constantPool[off];
 }

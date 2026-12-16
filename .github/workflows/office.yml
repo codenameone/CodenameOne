@@ -39,14 +39,7 @@ permissions:
   packages: read
 
 jobs:
-  golden-plan:
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   backend:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
     name: Server tests (JVM and compiled)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -117,8 +110,6 @@ jobs:
           path: apps/office/backend/target/surefire-reports
 
   databases:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
     # The server's tests and the end-to-end test on real servers. SQLite ignores
     # column lengths and types, so a schema wrong for these passes the backend job.
     name: Server tests on ${{ matrix.engine }}
@@ -216,8 +207,6 @@ jobs:
           PORT: ${{ matrix.port }}
 
   app:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
     name: App tests and static analysis
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -326,8 +315,6 @@ jobs:
             apps/office/common/target/usage-guide
 
   web:
-    needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
     name: Web app hosted by the server (headless browser)
     runs-on: ubuntu-24.04
     timeout-minutes: 45

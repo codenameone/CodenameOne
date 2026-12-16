@@ -22,6 +22,9 @@
  */
 package com.codename1.backend.mail;
 
+import com.codename1.mail.Address;
+import com.codename1.mail.MailTransport;
+import com.codename1.mail.MemoryTransport;
 import com.codename1.backend.Config;
 import com.codename1.backend.DataSource;
 import com.codename1.backend.messaging.RetryPolicy;

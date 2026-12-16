@@ -33,8 +33,12 @@ import java.lang.annotation.Target;
 /// The server's generated codecs honour it too: a field that points back at its
 /// owner is the usual candidate, since writing both ends of that loop never
 /// finishes.
+///
+/// On a getter it applies to the server's codecs only, under
+/// `cn1.json.getterProperties=true`, which writes getters that have no field: it
+/// leaves that getter out. The client's `@Mapped` mapper reads fields alone.
 @com.codename1.impl.SharedWithBackend
 @Retention(RetentionPolicy.CLASS)
-@Target(ElementType.FIELD)
+@Target({ElementType.FIELD, ElementType.METHOD})
 public @interface JsonIgnore {
 }

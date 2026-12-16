@@ -1,0 +1,19 @@
+b 2 0 True
+a 2 1 True
+b 3 1 False
+a 3 2 False
+b 4 2 False
+a 4 3 False
+b 5 3 False
+caller's 7
+raised negative a
+zero
+small
+big
+other
+raised negative g
+zero
+small
+big
+4
+patched 4 4

@@ -478,7 +478,7 @@ public class Log {
         text = getThreadAndTimeStamp() + " - " + text;
         CodenameOneImplementation impl = Util.getImplementation();
         if (impl != null) {
-            impl.systemOut(text);
+            impl.systemOut(text, level);
         } else {
             System.out.println(text);
         }

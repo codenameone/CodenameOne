@@ -58,6 +58,8 @@ final class BuildTimeSettings {
     static final String OPENAPI = "cn1.openapi.enabled";
     /// `cn1.otel.enabled`: the OpenTelemetry exporters.
     static final String TELEMETRY = "cn1.otel.enabled";
+    /// `cn1.corsProxy.enabled`: the JavaScript client's CORS proxy.
+    static final String CORS_PROXY = "cn1.corsProxy.enabled";
 
     /// One row per key: the key, what it asks for with its verb, what its absence means
     /// for a server that was told to expect it, and what a server assembled by hand does
@@ -71,6 +73,7 @@ final class BuildTimeSettings {
         {TELEMETRY, "the OpenTelemetry exporters were", "nothing would be exported",
             "passes an OtlpTracer to Backend.Builder.tracing() and an OtlpMetricExporter "
                     + "to metrics()"},
+        {CORS_PROXY, "the CORS proxy was", "nothing would serve it", null},
     };
 
     private BuildTimeSettings() {
@@ -95,13 +98,14 @@ final class BuildTimeSettings {
     /// @param mcp whether the MCP endpoint was linked
     /// @param openApi whether the OpenAPI document was linked
     /// @param telemetry whether a tracer or a metric reader was given
+    /// @param corsProxy whether the JavaScript client's CORS proxy was linked
     /// @throws IllegalStateException for the first key that is true and not built in
     /// @throws IOException if a setting cannot be read
     static void require(Config config, boolean management, boolean mcp, boolean openApi,
-            boolean telemetry) throws IOException {
+            boolean telemetry, boolean corsProxy) throws IOException {
         boolean[] builtIn = {
             MigrationRegistry.find(SECURITY_SCHEMA_SET) != null, management, mcp, openApi,
-            telemetry
+            telemetry, corsProxy
         };
         for (int i = 0; i < SETTINGS.length; i++) {
             String[] setting = SETTINGS[i];

@@ -325,4 +325,11 @@
         <Class name="com.codename1.maven.FlutterProjectImporter$Result" />
         <Bug pattern="URF_UNREAD_PUBLIC_OR_PROTECTED_FIELD" />
     </Match>
+    <!-- OrmMappingSnapshot is the processor's mapping handed to the database
+         analyzer (maven/db-model); its public fields are read there, in
+         another module, which SpotBugs cannot see from here. -->
+    <Match>
+        <Class name="~com\.codename1\.maven\.processors\.OrmMappingSnapshot(\$.*)?"/>
+        <Bug pattern="URF_UNREAD_PUBLIC_OR_PROTECTED_FIELD"/>
+    </Match>
 </FindBugsFilter>

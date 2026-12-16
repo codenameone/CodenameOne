@@ -326,6 +326,14 @@ public final class Http2 {
         }
     }
 
+    /// Resets a stream whose request the application never saw, with
+    /// REFUSED_STREAM, which tells the peer it may safely send it again.
+    public void refuseStream(int streamId) throws IOException {
+        if (refuseStreamImpl(session, streamId) != 0) {
+            throw new IOException("Could not refuse HTTP/2 stream " + streamId);
+        }
+    }
+
     /// Unsent bytes, or -1 if the stream has closed or been reset.
     public int streamPending(int streamId) {
         return streamPendingImpl(session, streamId);
@@ -463,6 +471,7 @@ public final class Http2 {
     private static native int respondStreamImpl(long session, int streamId, String status, byte[] headers);
     private static native int streamChunkImpl(long session, int streamId, byte[] bytes, int length, boolean end);
     private static native int resetStreamImpl(long session, int streamId);
+    private static native int refuseStreamImpl(long session, int streamId);
     private static native int streamPendingImpl(long session, int streamId);
     private static native int streamEndImpl(long session, int streamId, byte[] trailers);
     private static native byte[] takeDataImpl(long session, int streamId);

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="625" viewBox="0 0 760 625" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="150" y="24" font-size="16" font-weight="bold" fill="#202124">AWFY: time relative to CPython (lower is better, log scale)</text>
+<rect x="150" y="36" width="12" height="12" fill="#9aa0a6"/>
+<text x="168" y="47" font-size="12" fill="#202124">CPython</text>
+<rect x="350" y="36" width="12" height="12" fill="#f9ab00"/>
+<text x="368" y="47" font-size="12" fill="#202124">PyPy</text>
+<rect x="550" y="36" width="12" height="12" fill="#1a73e8"/>
+<text x="568" y="47" font-size="12" fill="#202124">Codename One Python</text>
+<line x1="150.0" y1="58" x2="150.0" y2="595" stroke="#e8eaed"/>
+<text x="150.0" y="611" font-size="11" fill="#5f6368" text-anchor="middle">0.01 x</text>
+<line x1="415.0" y1="58" x2="415.0" y2="595" stroke="#e8eaed"/>
+<text x="415.0" y="611" font-size="11" fill="#5f6368" text-anchor="middle">0.1 x</text>
+<line x1="680.0" y1="58" x2="680.0" y2="595" stroke="#e8eaed"/>
+<text x="680.0" y="611" font-size="11" fill="#5f6368" text-anchor="middle">1 x</text>
+<text x="142" y="79" font-size="12" fill="#202124" text-anchor="end">Bounce</text>
+<rect x="150" y="62" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="69" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="71" width="125.4" height="8" fill="#f9ab00"/>
+<text x="279.4" y="78" font-size="9" fill="#5f6368">0.03</text>
+<rect x="150" y="80" width="138.3" height="8" fill="#1a73e8"/>
+<text x="292.3" y="87" font-size="9" fill="#5f6368">0.03</text>
+<text x="142" y="120" font-size="12" fill="#202124" text-anchor="end">CD</text>
+<rect x="150" y="103" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="110" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="112" width="324.1" height="8" fill="#f9ab00"/>
+<text x="478.1" y="119" font-size="9" fill="#5f6368">0.17</text>
+<rect x="150" y="121" width="288.4" height="8" fill="#1a73e8"/>
+<text x="442.4" y="128" font-size="9" fill="#5f6368">0.12</text>
+<text x="142" y="161" font-size="12" fill="#202124" text-anchor="end">DeltaBlue</text>
+<rect x="150" y="144" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="151" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="153" width="357.9" height="8" fill="#f9ab00"/>
+<text x="511.9" y="160" font-size="9" fill="#5f6368">0.22</text>
+<rect x="150" y="162" width="353.4" height="8" fill="#1a73e8"/>
+<text x="507.4" y="169" font-size="9" fill="#5f6368">0.22</text>
+<text x="142" y="202" font-size="12" fill="#202124" text-anchor="end">Json</text>
+<rect x="150" y="185" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="192" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="194" width="416.8" height="8" fill="#f9ab00"/>
+<text x="570.8" y="201" font-size="9" fill="#5f6368">0.37</text>
+<rect x="150" y="203" width="322.5" height="8" fill="#1a73e8"/>
+<text x="476.5" y="210" font-size="9" fill="#5f6368">0.16</text>
+<text x="142" y="243" font-size="12" fill="#202124" text-anchor="end">List</text>
+<rect x="150" y="226" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="233" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="235" width="410.4" height="8" fill="#f9ab00"/>
+<text x="564.4" y="242" font-size="9" fill="#5f6368">0.35</text>
+<rect x="150" y="244" width="319.5" height="8" fill="#1a73e8"/>
+<text x="473.5" y="251" font-size="9" fill="#5f6368">0.16</text>
+<text x="142" y="284" font-size="12" fill="#202124" text-anchor="end">Mandelbrot</text>
+<rect x="150" y="267" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="274" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="276" width="249.7" height="8" fill="#f9ab00"/>
+<text x="403.7" y="283" font-size="9" fill="#5f6368">0.09</text>
+<rect x="150" y="285" width="199.4" height="8" fill="#1a73e8"/>
+<text x="353.4" y="292" font-size="9" fill="#5f6368">0.06</text>
+<text x="142" y="325" font-size="12" fill="#202124" text-anchor="end">NBody</text>
+<rect x="150" y="308" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="315" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="317" width="252.7" height="8" fill="#f9ab00"/>
+<text x="406.7" y="324" font-size="9" fill="#5f6368">0.09</text>
+<rect x="150" y="326" width="93.3" height="8" fill="#1a73e8"/>
+<text x="247.3" y="333" font-size="9" fill="#5f6368">0.02</text>
+<text x="142" y="366" font-size="12" fill="#202124" text-anchor="end">Permute</text>
+<rect x="150" y="349" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="356" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="358" width="305.0" height="8" fill="#f9ab00"/>
+<text x="459.0" y="365" font-size="9" fill="#5f6368">0.14</text>
+<rect x="150" y="367" width="284.1" height="8" fill="#1a73e8"/>
+<text x="438.1" y="374" font-size="9" fill="#5f6368">0.12</text>
+<text x="142" y="407" font-size="12" fill="#202124" text-anchor="end">Queens</text>
+<rect x="150" y="390" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="397" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="399" width="293.9" height="8" fill="#f9ab00"/>
+<text x="447.9" y="406" font-size="9" fill="#5f6368">0.13</text>
+<rect x="150" y="408" width="219.0" height="8" fill="#1a73e8"/>
+<text x="373.0" y="415" font-size="9" fill="#5f6368">0.07</text>
+<text x="142" y="448" font-size="12" fill="#202124" text-anchor="end">Richards</text>
+<rect x="150" y="431" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="438" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="440" width="196.6" height="8" fill="#f9ab00"/>
+<text x="350.6" y="447" font-size="9" fill="#5f6368">0.06</text>
+<rect x="150" y="449" width="183.3" height="8" fill="#1a73e8"/>
+<text x="337.3" y="456" font-size="9" fill="#5f6368">0.05</text>
+<text x="142" y="489" font-size="12" fill="#202124" text-anchor="end">Sieve</text>
+<rect x="150" y="472" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="479" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="481" width="232.2" height="8" fill="#f9ab00"/>
+<text x="386.2" y="488" font-size="9" fill="#5f6368">0.08</text>
+<rect x="150" y="490" width="216.1" height="8" fill="#1a73e8"/>
+<text x="370.1" y="497" font-size="9" fill="#5f6368">0.07</text>
+<text x="142" y="530" font-size="12" fill="#202124" text-anchor="end">Storage</text>
+<rect x="150" y="513" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="520" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="522" width="408.5" height="8" fill="#f9ab00"/>
+<text x="562.5" y="529" font-size="9" fill="#5f6368">0.35</text>
+<rect x="150" y="531" width="371.3" height="8" fill="#1a73e8"/>
+<text x="525.3" y="538" font-size="9" fill="#5f6368">0.25</text>
+<text x="142" y="571" font-size="12" fill="#202124" text-anchor="end">Towers</text>
+<rect x="150" y="554" width="530.0" height="8" fill="#9aa0a6"/>
+<text x="684.0" y="561" font-size="9" fill="#5f6368">1.0</text>
+<rect x="150" y="563" width="321.0" height="8" fill="#f9ab00"/>
+<text x="475.0" y="570" font-size="9" fill="#5f6368">0.16</text>
+<rect x="150" y="572" width="312.0" height="8" fill="#1a73e8"/>
+<text x="466.0" y="579" font-size="9" fill="#5f6368">0.15</text>
+</svg>

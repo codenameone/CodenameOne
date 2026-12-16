@@ -188,30 +188,32 @@ public class InPlaceEditView extends FrameLayout{
         return ((inputType & constraint) == constraint);
     }
 
-    /// The Android autofill hint for a one-time code. Spelled out rather than referenced as
-    /// `View.AUTOFILL_HINT_SMS_OTP`, which is newer than the SDK this port compiles against; the
-    /// string is the contract an autofill service matches on.
-    private static final String AUTOFILL_HINT_SMS_OTP = "smsOTPCode";
+    /// What the field this editor last opened told the autofill framework -- its Android hints,
+    /// "off", "surface" when the rendering surface spoke for it, or null for nothing -- so that a
+    /// change of purpose on a reused native field can be told to the framework and an unchanged
+    /// one can be left alone.
+    private String lastAutofillPurpose;
 
-    /// Whether the field this editor last opened was a one-time code, so that a change of
-    /// purpose on a reused native field can be told to the autofill framework and an
-    /// unchanged one can be left alone.
-    private boolean lastWasOneTimeCode;
-
-    /// Tells the platform whether this field holds a code that arrived by message, which is what
-    /// makes an autofill service offer that code on it. A field without the hint is offered
-    /// nothing, and the application would be left reading SMS itself to fill it -- with the
-    /// permission that implies. Suggestions are turned off with it: a code is not a word, and
-    /// predictive input has no business learning one.
+    /// Tells the platform what this field holds, which is what makes an autofill service offer
+    /// a saved credential, an address or a code that arrived by message on it. A field without
+    /// a hint is offered only what the service guesses, and a one-time code field would leave
+    /// the application reading SMS itself -- with the permission that implies. Suggestions are
+    /// turned off for a code: a code is not a word, and predictive input has no business
+    /// learning one.
+    ///
+    /// When the rendering surface describes this field as one of its virtual autofill children
+    /// (see `AndroidAutofill`), this EditText keeps out of autofill altogether: the service is
+    /// talking to the surface, which shows it the whole form so a username and its password are
+    /// seen together, and a second node for the same field would split the session in two.
     ///
     /// Set AND cleared, because the native field outlives the Codename One field it is editing.
     /// Tapping from one field straight into another reuses this same EditText through
-    /// switchToTextArea rather than building a new one, so a hint left behind by a code field
+    /// switchToTextArea rather than building a new one, so a hint left behind by one field
     /// would still be on the view when the next field opens, and the platform would offer the
-    /// next arriving code to whatever the user tapped into. Clearing restores what a freshly
-    /// constructed EditText carries: no hints, and AUTO rather than NO -- an ordinary field is
-    /// autofillable, and turning that off here would stop a password manager filling the
-    /// username and password fields it is the whole point of.
+    /// next arriving code -- or a saved password -- to whatever the user tapped into. Clearing
+    /// restores what a freshly constructed EditText carries: no hints, and AUTO rather than NO --
+    /// an ordinary field is autofillable, and turning that off here would stop a password
+    /// manager filling fields it has recognised by itself.
     ///
     /// The input type needs no such undo: it is recomputed and assigned in full above rather
     /// than amended, so the no-suggestions flag cannot survive into the next field.
@@ -220,19 +222,37 @@ public class InPlaceEditView extends FrameLayout{
     ///
     /// - `edit`: the native field being opened
     ///
+    /// - `textArea`: the EDT snapshot of the Codename One field it edits
+    ///
     /// - `codenameOneInputType`: the Codename One constraint the field carries
-    private void updateOneTimeCodeHint(AutoCompleteTextView edit, int codenameOneInputType) {
-        boolean oneTimeCode = hasConstraint(codenameOneInputType, TextArea.ONE_TIME_CODE);
+    private void updateAutofillHints(AutoCompleteTextView edit, TextAreaData textArea, int codenameOneInputType) {
+        String hint = textArea == null ? null : textArea.autofillHint;
+        String[] hints = AndroidAutofill.androidHints(hint);
+        boolean oneTimeCode = hasConstraint(codenameOneInputType, TextArea.ONE_TIME_CODE)
+                || (hints != null && "smsOTPCode".equals(hints[0]));
         if (oneTimeCode) {
             edit.setInputType(edit.getInputType() | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         }
+        // Attaches (or removes) a pending conditional passkey request.
+        com.codename1.io.webauthn.WebAuthnNativeImpl.editorOpened(edit, hint);
         if (android.os.Build.VERSION.SDK_INT < 26) {
             return;
         }
-        if (oneTimeCode) {
+        String purpose;
+        if (textArea != null && AndroidAutofill.nodeFor(textArea.textArea) != null) {
+            purpose = "surface";
+            edit.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+            edit.setAutofillHints((String[]) null);
+        } else if (AndroidAutofill.isOff(hint)) {
+            purpose = "off";
+            edit.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+            edit.setAutofillHints((String[]) null);
+        } else if (hints != null) {
+            purpose = java.util.Arrays.toString(hints);
             edit.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_YES);
-            edit.setAutofillHints(new String[]{AUTOFILL_HINT_SMS_OTP});
+            edit.setAutofillHints(hints);
         } else {
+            purpose = null;
             edit.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_AUTO);
             edit.setAutofillHints((String[]) null);
         }
@@ -242,14 +262,14 @@ public class InPlaceEditView extends FrameLayout{
         // down this method -- before this point on a new field, and not at all on a reused
         // one, since tapping from one Codename One field straight into another keeps the
         // same EditText and merely re-points it. Either way the session was opened while
-        // the view described the previous field, so a code field would be offered nothing
-        // and the field after a code field would be offered the code. Leaving and
-        // re-entering re-opens it against what the view says now.
+        // the view described the previous field, so the field after a code field would be
+        // offered the code. Leaving and re-entering re-opens it against what the view says now.
         //
         // Only when the purpose actually changed: re-entering on every field open would
         // restart sessions that are working, which is how a password manager loses track
         // of the pair it was filling.
-        if (lastWasOneTimeCode != oneTimeCode) {
+        boolean changed = purpose == null ? lastAutofillPurpose != null : !purpose.equals(lastAutofillPurpose);
+        if (changed) {
             android.view.autofill.AutofillManager afm =
                     (android.view.autofill.AutofillManager) edit.getContext()
                             .getSystemService(android.view.autofill.AutofillManager.class);
@@ -258,7 +278,7 @@ public class InPlaceEditView extends FrameLayout{
                 afm.notifyViewEntered(edit);
             }
         }
-        lastWasOneTimeCode = oneTimeCode;
+        lastAutofillPurpose = purpose;
     }
     /// EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING (API 26). Spelled as a literal because the
     /// port compiles against an android.jar older than the constant; the bit is ignored by
@@ -775,6 +795,8 @@ public class InPlaceEditView extends FrameLayout{
         final int maxSize;
 
         final boolean isTextField;
+        /// The field's autofill hint, read here on the EDT like the rest of this snapshot.
+        final String autofillHint;
 
         int getAbsoluteY() {
             return absoluteY;
@@ -856,6 +878,7 @@ public class InPlaceEditView extends FrameLayout{
             nextDown = textArea.getComponentForm().getNextComponent(textArea);
             isSingleLineTextArea = textArea.isSingleLineTextArea();
             hint = ta.getHint();
+            autofillHint = ta.getAutofillHint();
             nativeHintBool = textArea.getUIManager().isThemeConstant("nativeHintBool", false);
             nativeFont = s.getFont().getNativeFont();
             fgColor = s.getFgColor();
@@ -1117,7 +1140,7 @@ public class InPlaceEditView extends FrameLayout{
             mEditText.setTransformationMethod(new MyPasswordTransformationMethod());
         }
 
-        updateOneTimeCodeHint(mEditText, codenameOneInputType);
+        updateAutofillHints(mEditText, textArea, codenameOneInputType);
         mEditText.setImeOptions(withIncognito(mEditText.getImeOptions(), codenameOneInputType));
 
         int maxLength = textArea.maxSize;
@@ -1250,6 +1273,7 @@ public class InPlaceEditView extends FrameLayout{
         if (!mIsEditing || mEditText == null) {
             return;
         }
+        AndroidAutofill.exited(mEditText.mTextArea);
         // SJH: Setting visibility GONE causes a size change event to be fired even when the
         // input mode is adjustPan.  This causes problems and glitches with the layout because we
         // have to guess if a resize even is accurate or not.
@@ -1806,6 +1830,9 @@ public class InPlaceEditView extends FrameLayout{
 
         final TextArea textArea = (TextArea) component;
         textArea.registerAsInputDevice();
+        // before the native editor is set up on the UI thread: it asks whether the surface
+        // speaks for this field, and the answer comes from the snapshot taken here
+        AndroidAutofill.entered(textArea);
         final String initialText = textArea.getText();
         textArea.putClientProperty("InPlaceEditView.initialText", initialText);
         
@@ -2287,6 +2314,7 @@ public class InPlaceEditView extends FrameLayout{
                 if (isEditing() && mTextArea != null) {
                     try {
                         final String actualString = s.toString();
+                        AndroidAutofill.valueChanged(mTextArea, actualString);
                         //make sure to start send events to the cn1 textfield only
                         //when the first string equals to the initial text
                         if (!started) {

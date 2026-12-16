@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support - {{APP_NAME}}</title>
+<!-- Template from the Codename One agent skill (templates/store-pages). Replace every
+     {{PLACEHOLDER}}, delete sections that do not apply, and have the result reviewed:
+     this is a starting point, not legal advice. -->
+<style>
+  :root { color-scheme: light dark; --fg: #1a1a1a; --bg: #ffffff; --muted: #5b6270; --accent: {{ACCENT}}; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececf1; --bg: #121317; --muted: #a3a9b6; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 4px; }
+  h2 { font-size: 1.15em; margin: 2em 0 0.4em; }
+  .meta { color: var(--muted); margin: 0 0 2em; }
+  a { color: var(--accent); }
+  li { margin: 0.3em 0; }
+  .card { border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent); border-radius: 12px; padding: 16px 20px; margin: 1.5em 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>{{APP_NAME}} Support</h1>
+<p class="meta">{{TAGLINE}}</p>
+
+<div class="card">
+  <strong>Contact us</strong><br>
+  Email <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. We answer within {{RESPONSE_TIME}}.
+  Please include your device model and the app version (Settings &rsaquo; About).
+</div>
+
+<h2>Common questions</h2>
+<!-- Three to six real questions from the app: signing in, payments and refunds,
+     a permission it asks for, offline use. Keep each answer to a few lines. -->
+<h3>{{QUESTION_1}}</h3>
+<p>{{ANSWER_1}}</p>
+<h3>{{QUESTION_2}}</h3>
+<p>{{ANSWER_2}}</p>
+
+<h2>Your account and data</h2>
+<ul>
+  <li><a href="{{PRIVACY_URL}}">Privacy Policy</a></li>
+  <li><a href="{{DELETE_URL}}">Delete your account</a></li>
+</ul>
+</main>
+</body>
+</html>

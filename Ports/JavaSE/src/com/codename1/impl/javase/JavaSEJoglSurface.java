@@ -72,6 +72,12 @@ class JavaSEJoglSurface extends JComponent implements JavaSEGpuSurface {
     private int lastH = -1;
     private Timer timer;
     private boolean continuous;
+    /// Device pixels per component pixel, from the transform of the last paint.
+    /// The simulator paints the peer through a scaled Graphics2D (Retina, skin
+    /// zoom); rendering at the component's own size and letting that transform
+    /// stretch the frame made every 3D view soft and blocky, on screen and in
+    /// every capture. Frames are rendered at this scale instead.
+    private double pixelScale = 1;
 
     JavaSEJoglSurface(RenderView view) {
         this.view = view;
@@ -255,11 +261,15 @@ class JavaSEJoglSurface extends JComponent implements JavaSEGpuSurface {
         afterOffscreenFrame = afterFrame;
     }
 
+    private int px(int size) {
+        return (int) Math.ceil(size * pixelScale);
+    }
+
     private void renderOffscreen() {
         if (disposed) {
             return;
         }
-        renderFrame(getWidth(), getHeight());
+        renderFrame(px(getWidth()), px(getHeight()));
         if (afterOffscreenFrame != null) {
             afterOffscreenFrame.run();
         }
@@ -290,11 +300,17 @@ class JavaSEJoglSurface extends JComponent implements JavaSEGpuSurface {
 
     @Override
     protected void paintComponent(Graphics g) {
+        if (g instanceof java.awt.Graphics2D) {
+            double sx = ((java.awt.Graphics2D) g).getTransform().getScaleX();
+            if (sx > 0) {
+                pixelScale = Math.max(1, sx);
+            }
+        }
         if (!JavaSEGLSurface.HIDDEN || frame == null) {
-            renderFrame(getWidth(), getHeight());
+            renderFrame(px(getWidth()), px(getHeight()));
         }
         if (frame != null) {
-            g.drawImage(frame, 0, 0, null);
+            g.drawImage(frame, 0, 0, getWidth(), getHeight(), null);
         }
     }
 

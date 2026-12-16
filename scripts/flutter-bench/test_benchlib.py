@@ -260,6 +260,21 @@ class PublishRefusalTest(unittest.TestCase):
         self.assertIsNotNone(reason)
         self.assertIn("windows", reason)
 
+    def test_a_missing_platform_keeps_its_published_numbers(self):
+        import publish_benchmark
+        report = self._report(dict((p, "measured") for p in benchlib.PLATFORM_IDS if p != "macos"))
+        published = {"generated_at": "2026-12-01T00:00:00Z",
+                     "platforms": {"macos": {"status": "measured", "x": 1}}}
+        self.assertEqual(publish_benchmark.carry_forward(report, published), ["macos"])
+        self.assertEqual(report["platforms"]["macos"]["measured_at"], "2026-12-01T00:00:00Z")
+        self.assertIsNone(self.refusal(report))
+
+    def test_a_platform_never_published_still_blocks(self):
+        import publish_benchmark
+        report = self._report(dict((p, "measured") for p in benchlib.PLATFORM_IDS if p != "macos"))
+        self.assertEqual(publish_benchmark.carry_forward(report, None), [])
+        self.assertIn("macos", self.refusal(report))
+
     def test_every_platform_unmeasured_blocks_publication(self):
         statuses = dict((p, "not measured") for p in benchlib.PLATFORM_IDS)
         self.assertIn("no measured platforms", self.refusal(self._report(statuses)))

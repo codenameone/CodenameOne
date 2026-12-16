@@ -497,6 +497,23 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     private IOSWebRtc webRtc;
 
+    @Override
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        // Null when CN1_INCLUDE_TAP_TO_PAY was off: the builder enables it
+        // only for an app that references com.codename1.payment.terminal.tap,
+        // and only then is StripeTerminal linked.
+        if (tapToPay == null) {
+            IOSTapToPay candidate = new IOSTapToPay();
+            if (!candidate.isTapToPayCompiled()) {
+                return null;
+            }
+            tapToPay = candidate;
+        }
+        return tapToPay;
+    }
+
+    private IOSTapToPay tapToPay;
+
     /// The WebRTC bridge, on the WebRTC framework.
     ///
     /// Unlike [#getCallBridge()] this answers null when the build did not
@@ -1742,6 +1759,7 @@ public class IOSImplementation extends CodenameOneImplementation {
                         // inserting a newline -- mirrors iOS Reminders task-title behavior.
                         boolean returnExitsEditing = Boolean.TRUE.equals(cmp.getClientProperty("iosReturnExitsEditing"))
                                 && !currentEditing.isSingleLineTextArea();
+                        prepareEditingAutofill(currentEditing);
                         nativeInstance.editStringAt(x,
                                 y,
                                 w,
@@ -1928,7 +1946,89 @@ public class IOSImplementation extends CodenameOneImplementation {
         return true;
     }
 
+    /// The editing sessions that opened a native companion, newest last: the edited field and
+    /// its partner, the field iOS fills through the companion. EDT only. Two are kept because iOS
+    /// can still write into the old companion after the EDT has started the next edit and before
+    /// the main queue replaced it; such a value belongs to the old session's partner.
+    private static int autofillSession;
+    private static TextArea autofillEditor;
+    private static TextArea autofillCompanion;
+    private static int previousAutofillSession;
+    private static TextArea previousAutofillEditor;
+    private static TextArea previousAutofillCompanion;
+
+    /// Records, for the native editor about to open, what the field holds and -- for a sign-in
+    /// field -- what its partner holds, so iOS can fill the pair (see
+    /// `cn1SetEditingAutofill` in CodenameOne_GLViewController.m).
+    private void prepareEditingAutofill(TextArea field) {
+        String hint = com.codename1.ui.AutofillHint.purpose(field.getAutofillHint());
+        TextArea partner = null;
+        if (com.codename1.ui.AutofillHint.isCredential(hint)) {
+            TextArea[] pair = com.codename1.impl.AutofillFields.credentialsOf(field);
+            partner = pair[0] == field ? pair[1] : pair[1] == field ? pair[0] : null;
+        }
+        if (partner == null) {
+            nativeInstance.setEditingAutofill(hint, null, null, 0);
+            return;
+        }
+        previousAutofillSession = autofillSession;
+        previousAutofillEditor = autofillEditor;
+        previousAutofillCompanion = autofillCompanion;
+        autofillSession = autofillSession == Integer.MAX_VALUE ? 1 : autofillSession + 1;
+        autofillEditor = field;
+        autofillCompanion = partner;
+        nativeInstance.setEditingAutofill(hint,
+                com.codename1.ui.AutofillHint.purpose(partner.getAutofillHint()), partner.getText(),
+                autofillSession);
+    }
+
+    /// Called from native code (CodenameOne_GLViewController.m) on the main thread when iOS
+    /// writes a value into the companion field -- the other half of a saved sign-in the user
+    /// picked. Applied on the EDT to the partner of the session whose companion produced it,
+    /// and only while that partner is still the edited field's partner; a value whose session
+    /// is no longer known is dropped.
+    static void autofillCompanionChanged(final String text, final int session) {
+        if (text == null || session == 0) {
+            return;
+        }
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                TextArea editor;
+                TextArea target;
+                if (session == autofillSession) {
+                    editor = autofillEditor;
+                    target = autofillCompanion;
+                } else if (session == previousAutofillSession) {
+                    editor = previousAutofillEditor;
+                    target = previousAutofillCompanion;
+                } else {
+                    return;
+                }
+                if (editor == null || target == null || target.getComponentForm() == null
+                        || !target.isEditable() || text.equals(target.getText())) {
+                    return;
+                }
+                TextArea[] pair = com.codename1.impl.AutofillFields.credentialsOf(editor);
+                if (pair[0] != target && pair[1] != target) {
+                    return;
+                }
+                target.setText(text);
+            }
+        });
+    }
+
     @Override
+    public void commitAutofill(com.codename1.ui.Form form) {
+        TextArea[] pair = com.codename1.impl.AutofillFields.credentials(form);
+        if (pair[0] == null || pair[1] == null) {
+            return;
+        }
+        boolean newPassword = com.codename1.ui.AutofillHint.NEW_PASSWORD.equals(
+                com.codename1.ui.AutofillHint.purpose(pair[1].getAutofillHint()));
+        nativeInstance.commitAutofillCredentials(pair[0].getText(), pair[1].getText(), newPassword);
+    }
+
     public Object startTextInput(com.codename1.ui.TextInputClient client, com.codename1.ui.TextInputConfig config) {
         tiClient = client;
         com.codename1.ui.TextInputState st = client.getEditingState();
@@ -1941,6 +2041,8 @@ public class IOSImplementation extends CodenameOneImplementation {
                 && (constraint & com.codename1.ui.TextArea.SENSITIVE) == 0;
         boolean autoCap = config == null || config.isAutoCapitalize();
         boolean multiline = config == null || config.isMultiline();
+        nativeInstance.setEditingAutofill(config != null
+                ? com.codename1.ui.AutofillHint.purpose(config.getAutofillHint()) : null, null, null, 0);
         nativeInstance.startTextInput(constraint, autoCorrect, autoCap, multiline,
                 st.getText(), st.getSelectionAnchor(), st.getSelectionFocus(),
                 config != null ? config.getActionType() : com.codename1.ui.TextInputConfig.ACTION_DEFAULT, captureId);
@@ -12287,6 +12389,26 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     @Override
     public Object loadTrueTypeFont(String fontName, String fileName) {
+        // A font published as a local resource -- what the device runtime does
+        // with a pushed program's .ttf -- is not in the app bundle, so neither
+        // registering the file nor the bundle scan below can find it, and the
+        // native answers a null font that draws every string as nothing. Load
+        // it from its bytes instead.
+        if (fileName != null && fileName.length() > 0 && !fontName.startsWith("native:")) {
+            InputStream local = localResource(fileName);
+            if (local != null) {
+                try {
+                    Object fromData = loadTrueTypeFontFromData(fontName, Util.readInputStream(local));
+                    if (fromData != null) {
+                        return fromData;
+                    }
+                } catch (IOException err) {
+                    Log.e(err);
+                } finally {
+                    Util.cleanup(local);
+                }
+            }
+        }
         NativeFont fnt = new NativeFont();
         fnt.face = com.codename1.ui.Font.FACE_SYSTEM;
         fnt.size = com.codename1.ui.Font.SIZE_MEDIUM;
@@ -16419,6 +16541,19 @@ public class IOSImplementation extends CodenameOneImplementation {
         return nativeInstance.readFromSocketStream(((Long)socket).longValue());
     }
     
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return !isWatch();
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        if (noSocketHandle(socket)) {
+            return false;
+        }
+        return nativeInstance.startSocketTls(((Long)socket).longValue(), host);
+    }
+
     @Override
     public void writeToSocketStream(Object socket, byte[] data) {
         if (noSocketHandle(socket)) {

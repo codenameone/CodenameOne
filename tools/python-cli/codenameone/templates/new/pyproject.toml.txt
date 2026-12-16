@@ -1,0 +1,17 @@
+[project]
+name = "__NAME__"
+version = "1.0"
+requires-python = ">=3.9"
+# PyPI packages the app uses; `cn1 install` (or the next build) downloads them.
+dependencies = []
+
+[tool.codenameone]
+package = "__PACKAGE__"
+display-name = "__DISPLAY_NAME__"
+# The module run when the app starts, in src/.
+main = "main"
+
+# Build hints, without the codename1.arg. prefix:
+# https://www.codenameone.com/developer-guide/
+[tool.codenameone.hints]
+# "ios.newStorageLocation" = true
