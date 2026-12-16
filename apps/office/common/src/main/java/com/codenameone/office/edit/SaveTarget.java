@@ -231,42 +231,6 @@ public final class SaveTarget {
         return provider.getName();
     }
 
-    /// The Google product the file belongs to when it is a Google Docs, Sheets or Slides
-    /// file: the title bar's badge, and the file is autosaved back into Google.
-    ///
-    /// #### Returns
-    ///
-    /// "Google Docs", "Google Sheets" or "Google Slides", or null
-    public String googleKind() {
-        if (!(provider instanceof com.codenameone.office.storage.GoogleDriveProvider) || id == null
-                || !((com.codenameone.office.storage.GoogleDriveProvider) provider).isNative(id)) {
-            return null;
-        }
-        return "xlsx".equalsIgnoreCase(ext) ? "Google Sheets" : "pptx".equalsIgnoreCase(ext) ? "Google Slides"
-                : "Google Docs";
-    }
-
-    /// Whether edits are written back by themselves, as Google's own editors do: true for a
-    /// Google file, whose online version is the only one.
-    ///
-    /// #### Returns
-    ///
-    /// true to autosave
-    public boolean autosaves() {
-        return googleKind() != null;
-    }
-
-    /// Whether a save cannot go back into the file and makes a copy instead: a Google file
-    /// the account may only view or comment on.
-    ///
-    /// #### Returns
-    ///
-    /// true when saves go to `copyTitle`
-    public boolean savesAsCopy() {
-        return googleKind() != null
-                && !((com.codenameone.office.storage.GoogleDriveProvider) provider).canEdit(id);
-    }
-
     /// The name a copy of this file is saved under, when it cannot be written or both
     /// versions are kept.
     ///
@@ -278,22 +242,11 @@ public final class SaveTarget {
     ///
     /// the copy's name
     public static String copyTitle(String title) {
-        return com.codenameone.office.storage.GoogleDriveProvider.copyName(title);
+        return title + " (your copy)";
     }
 
-    // where the other change was made, as the person knows the place
-    private String where() {
-        String g = googleKind();
-        return g != null ? g : provider.getName();
-    }
-
-    // this version as a file of its own beside the changed one: a Google file of the same
-    // kind for a Google file, else the same format
+    // this version as a file of its own beside the changed one, in the same format
     private String keepBoth(String title, byte[] data) throws IOException {
-        if (provider instanceof com.codenameone.office.storage.GoogleDriveProvider && googleKind() != null) {
-            return ((com.codenameone.office.storage.GoogleDriveProvider) provider).saveCopy(id,
-                    copyTitle(title) + "." + ext, data);
-        }
         return provider.saveAs(null, copyTitle(title) + "." + ext, data);
     }
 
@@ -404,7 +357,7 @@ public final class SaveTarget {
         try {
             id = provider.saveAs(id, title + "." + ext, data);
         } catch (com.codenameone.office.storage.RevisionConflictException conflict) {
-            // changed in Google Docs, Office for the web or on another device since it was
+            // changed in Office for the web or on another device since it was
             // opened. Never overwritten without asking, an autosave included: keep both (this
             // version becomes a file of its own beside theirs, which stays as they left it,
             // and editing goes on in it), or replace theirs with this one. An office file has
@@ -414,7 +367,7 @@ public final class SaveTarget {
                 throw conflict;
             }
             int pick = Ask.pick("Changed elsewhere", "\"" + title
-                    + "\" was changed in " + where() + " since you opened it. Keep both saves your version as \""
+                    + "\" was changed in " + provider.getName() + " since you opened it. Keep both saves your version as \""
                     + copyTitle(title) + "\" next to it and goes on editing that copy; theirs stays as it is. "
                     + "Replace puts your version in place of theirs.",
                     new String[]{"Keep both", "Replace with mine"});

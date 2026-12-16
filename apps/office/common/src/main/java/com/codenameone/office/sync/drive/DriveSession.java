@@ -39,7 +39,7 @@ import java.util.Map;
 import java.util.Set;
 
 /// One person's place in an end-to-end encrypted shared session kept in a folder on
-/// their Google Drive or OneDrive: the folder, the drive's sharing, the document key
+/// their OneDrive: the folder, the drive's sharing, the document key
 /// and the [DriveRelay] that moves sealed edits through it.
 ///
 /// The person who starts a session owns it. They invite people by account address,
@@ -332,8 +332,6 @@ public final class DriveSession {
 
     /// Joins a session another person shared.
     ///
-    /// Google Drive gives this app access only to what it created or the person opened
-    /// with it, so on Drive the folder has to be opened from the invitation link first;
     /// OneDrive reaches it by the id the owner shares, which names the owner's drive.
     ///
     /// #### Parameters

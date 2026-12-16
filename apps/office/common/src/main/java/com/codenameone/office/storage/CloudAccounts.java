@@ -32,7 +32,8 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
-/// Google Drive and OneDrive accounts, signed in to from this device alone.
+/// OneDrive accounts, signed in to from this device alone. Google Drive has no account
+/// here: it is reached only through Drive for desktop's synced folder ([SyncedFolders]).
 ///
 /// The sign-in is OAuth 2.0 for installed apps with PKCE ([InstalledAppAuth]): the
 /// provider's page opens in the system browser, the answer comes back to a loopback port
@@ -42,9 +43,7 @@ import java.util.Map;
 /// person can open their own Drive with nothing deployed, exactly as a browser would.
 ///
 /// The client ids are the app's own properties, set from the build hints
-/// `codename1.arg.office.google.clientId` and `codename1.arg.office.microsoft.clientId`
-/// (and `office.google.clientSecret` for Google's Desktop client type, whose "secret" Google
-/// documents as not confidential for an installed app). An Office server can still
+/// `codename1.arg.office.microsoft.clientId`. An Office server can still
 /// advertise ids for devices that were built without them, and a person can register
 /// their own client from the in-app setup guide ([#setUserClient(String, String)]), so a
 /// copy built with no id still connects without a rebuild. What the build says wins.
@@ -54,8 +53,6 @@ import java.util.Map;
 /// secure storage nothing is written down, and the person signs in again next launch.
 /// Only a "connected" marker, which holds no secret, is kept in `Preferences`.
 public final class CloudAccounts implements CloudProvider.TokenSource {
-    private static final String GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
-    private static final String GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
     private static final String MS_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
     private static final String MS_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
 
@@ -160,15 +157,6 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
         }
     }
 
-    /// The Google account.
-    ///
-    /// #### Returns
-    ///
-    /// the account
-    public static CloudAccounts google() {
-        return new CloudAccounts("google", GOOGLE_AUTH, GOOGLE_TOKEN);
-    }
-
     /// The Microsoft account.
     ///
     /// #### Returns
@@ -216,9 +204,9 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
         return builtInClientId() == null && clientId() != null;
     }
 
-    /// Keeps the client the person registered in their own Google Cloud project or
-    /// Entra tenant. The id is not secret and goes to `Preferences`; Google's desktop
-    /// client secret goes to secure storage.
+    /// Keeps the client the person registered in their own Entra tenant. The id is not
+    /// secret and goes to `Preferences`; a client secret, for a service that has one, goes to
+    /// secure storage.
     ///
     /// #### Parameters
     ///
@@ -236,7 +224,7 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
         vault.set(pref("userClientSecret"), null);
     }
 
-    /// The service's key, `google` or `microsoft`.
+    /// The service's key, `microsoft`.
     ///
     /// #### Returns
     ///
@@ -254,20 +242,12 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
         return "codename1.arg.office." + key + ".clientId";
     }
 
-    /// The scopes asked for. Google's default is full Drive access, because the narrow
-    /// `drive.file` scope sees only files this app created or opened, so browsing and
-    /// searching the person's existing Docs would show nothing. Full Drive access is a
-    /// restricted scope: an unverified client works for the test users listed in its own
-    /// Google Cloud project, which is what a personal or self-hosted build is.
-    /// `office.google.scope` narrows it.
+    /// The scopes asked for.
     ///
     /// #### Returns
     ///
     /// the space separated scopes
     public String scope() {
-        if ("google".equals(key)) {
-            return CN.getProperty("office.google.scope", GoogleDriveProvider.SCOPE);
-        }
         return OneDriveProvider.SCOPE;
     }
 
@@ -299,17 +279,6 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
     ///
     /// the flow
     InstalledAppAuth auth() {
-        String secret = null;
-        if ("google".equals(key)) {
-            // never pair the person's own secret with a built-in id, or the reverse
-            secret = usesUserClient() ? vault.get(pref("userClientSecret"))
-                    : CN.getProperty("office.google.clientSecret", null);
-        }
-        if ("google".equals(key)) {
-            // offline + consent: Google grants a refresh token only when asked for both
-            return new InstalledAppAuth(authUrl, tokenUrl, clientId(), secret, scope(),
-                    "access_type", "offline", "prompt", "consent");
-        }
         return new InstalledAppAuth(authUrl, tokenUrl, clientId(), null, scope(), "prompt", "select_account");
     }
 
@@ -523,18 +492,18 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
     ///
     /// #### Returns
     ///
-    /// Google Drive or OneDrive
+    /// OneDrive
     public StorageProvider provider() {
-        return "google".equals(key) ? new GoogleDriveProvider(http, this) : new OneDriveProvider(http, this);
+        return new OneDriveProvider(http, this);
     }
 
     /// The service's name as people know it.
     ///
     /// #### Returns
     ///
-    /// Google Drive or OneDrive
+    /// OneDrive
     public String label() {
-        return "google".equals(key) ? "Google Drive" : "OneDrive";
+        return "OneDrive";
     }
 
     private InstalledAppAuth.Tokens live() {

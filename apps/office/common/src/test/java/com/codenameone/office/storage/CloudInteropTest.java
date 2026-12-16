@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Opening and saving Google Docs and Office 365 files in place, and the revision
+/// Opening and saving Office 365 files in place, and the revision
 /// checks that turn a remote change into a conflict instead of an overwrite.
 public class CloudInteropTest {
     private static final class Fake implements Http {
@@ -60,59 +60,6 @@ public class CloudInteropTest {
     }
 
     private static final CloudProvider.TokenSource TOKEN = () -> "tok";
-
-    @Test
-    public void driveListsGoogleDocsMarkedAndExportsThem() throws IOException {
-        Fake f = new Fake().answer(200, "{\"files\":[{\"id\":\"g1\",\"name\":\"Budget\","
-                + "\"mimeType\":\"application/vnd.google-apps.spreadsheet\"}]}")
-                .answer(200, "{\"id\":\"g1\",\"mimeType\":\"application/vnd.google-apps.spreadsheet\",\"version\":\"7\"}")
-                .answer(200, "XLSX");
-        GoogleDriveProvider p = new GoogleDriveProvider(f, TOKEN);
-        List<FileEntry> l = p.list();
-        assertTrue(f.calls.get(0).contains(enc("application/vnd.google-apps.document")), f.calls.get(0));
-        assertEquals("Google", l.get(0).getNativeSuite());
-        assertEquals("xlsx", l.get(0).getFormat());
-        assertEquals("Budget", l.get(0).getTitle());
-        assertArrayEquals("XLSX".getBytes("UTF-8"), p.load("g1"));
-        assertTrue(f.calls.get(2).startsWith("GET https://www.googleapis.com/drive/v3/files/g1/export?mimeType="
-                + enc("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")), f.calls.get(2));
-        assertEquals("7", p.getRevision("g1"));
-    }
-
-    @Test
-    public void aGoogleDocSavesBackIntoTheSameNativeFile() throws IOException {
-        Fake f = new Fake()
-                .answer(200, "{\"id\":\"d1\",\"mimeType\":\"application/vnd.google-apps.document\",\"version\":\"3\"}")
-                .answer(200, "DOCX")
-                .answer(200, "{\"version\":\"3\"}")
-                .answer(200, "{\"id\":\"d1\",\"version\":\"4\"}");
-        GoogleDriveProvider p = new GoogleDriveProvider(f, TOKEN);
-        p.load("d1");
-        assertEquals("d1", p.saveAs("d1", "Plan.docx", new byte[] {1}));
-        assertTrue(f.calls.get(3).startsWith("PATCH https://www.googleapis.com/upload/drive/v3/files/d1?"), f.calls.get(3));
-        String body = new String(f.bodies.get(3), "UTF-8");
-        assertTrue(body.contains("{\"name\":\"Plan\"}"), body);
-        assertFalse(body.contains("\"mimeType\""), body);
-        assertEquals("4", p.getRevision("d1"));
-    }
-
-    @Test
-    public void aGoogleDocChangedRemotelyIsAConflictAndIsNotOverwritten() throws IOException {
-        Fake f = new Fake()
-                .answer(200, "{\"id\":\"d1\",\"mimeType\":\"application/vnd.google-apps.document\",\"version\":\"3\"}")
-                .answer(200, "DOCX")
-                .answer(200, "{\"version\":\"5\"}");
-        GoogleDriveProvider p = new GoogleDriveProvider(f, TOKEN);
-        p.load("d1");
-        assertThrows(RevisionConflictException.class, () -> p.saveAs("d1", "Plan.docx", new byte[] {1}));
-        assertEquals(3, f.calls.size());
-
-        // keep mine: the next save skips the check
-        f.answer(200, "{\"id\":\"d1\",\"version\":\"6\"}");
-        p.overwriteNextSave("d1");
-        p.saveAs("d1", "Plan.docx", new byte[] {1});
-        assertTrue(f.calls.get(3).startsWith("PATCH"), f.calls.get(3));
-    }
 
     @Test
     public void oneDriveSendsTheLoadedETagAndA412IsAConflict() throws IOException {

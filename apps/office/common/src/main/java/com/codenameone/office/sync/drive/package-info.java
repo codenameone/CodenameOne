@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// Private, end-to-end encrypted shared editing with the user's own Google Drive or
+/// Private, end-to-end encrypted shared editing with the user's own
 /// OneDrive as both the storage and the relay, so no Codename One server (and no
 /// server of the deployment's) is involved and nothing needs maintaining.
 ///
@@ -101,10 +101,6 @@
 /// #### Not done here
 ///
 /// The folder must be shared with each collaborator through the provider's own
-/// sharing, and with the `drive.file` scope a collaborator's app sees the shared
-/// folder only after opening it through the Google Picker (or Drive's "Open with"),
-/// which grants this app that folder. The Picker is a web API with no native
-/// counterpart and is not built in here; until it is, the invited person opens the
-/// folder with this app from Drive (Open with) once before joining. OneDrive needs nothing. Large binary parts (images)
+/// sharing. Large binary parts (images)
 /// would go as `DocumentCrypto.BLOB` files; this package moves operations only.
 package com.codenameone.office.sync.drive;

@@ -43,9 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Google Drive and OneDrive sign-in run on the device alone: PKCE, a loopback redirect,
+/// OneDrive sign-in runs on the device alone: PKCE, a loopback redirect,
 /// the code exchanged at the provider, tokens in the vault and never in Preferences.
-/// Every provider call is answered by a fake; nothing reaches Google or Microsoft.
+/// Every provider call is answered by a fake; nothing reaches Microsoft.
 @CodenameOneTest
 public class ClientOnlySignInTest {
     private static final class Fake implements Http {
@@ -104,16 +104,16 @@ public class ClientOnlySignInTest {
 
     @BeforeEach
     public void setUp() {
-        CN.setProperty("office.google.clientId", "desk-client.apps.example");
-        Preferences.delete("office.cloud.google.connected");
+        CN.setProperty("office.microsoft.clientId", "1a2b3c4d-1111-2222-3333-123456789abc");
+        Preferences.delete("office.cloud.microsoft.connected");
     }
 
     @AfterEach
     public void tearDown() {
         CloudAccounts.use(null, null, null);
-        CN.setProperty("office.google.clientId", "");
-        Preferences.delete("office.cloud.google.connected");
-        Preferences.delete("office.advertised.office.google.clientId");
+        CN.setProperty("office.microsoft.clientId", "");
+        Preferences.delete("office.cloud.microsoft.connected");
+        Preferences.delete("office.advertised.office.microsoft.clientId");
     }
 
     @Test
@@ -168,21 +168,21 @@ public class ClientOnlySignInTest {
         // the token, then the account the service names (which also proves the API is on)
         Fake f = new Fake().answer(200, "{\"access_token\":\"ACC\",\"refresh_token\":\"REF\",\"expires_in\":1}")
                 .answer(200, "{\"access_token\":\"ACC2\",\"expires_in\":3600}")
-                .answer(200, "{\"user\":{\"emailAddress\":\"pat@example.com\"}}");
+                .answer(200, "{\"mail\":\"pat@example.com\"}");
         MapVault v = new MapVault();
         Browser b = new Browser();
         CloudAccounts.use(f, v, b);
-        CloudAccounts g = CloudAccounts.google();
+        CloudAccounts g = CloudAccounts.microsoft();
         final boolean[] done = new boolean[1];
         final String[] err = new String[1];
         UserInputWait.run(() -> g.signIn(() -> done[0] = true, s -> err[0] = s), () -> done[0] || err[0] != null);
         assertNull(err[0]);
         assertTrue(done[0]);
-        assertTrue(b.opened.startsWith("https://accounts.google.com/o/oauth2/v2/auth?"), b.opened);
-        assertEquals("offline", InstalledAppAuth.query(b.opened).get("access_type"));
-        assertEquals("REF", v.get("office.cloud.google.refresh"));
-        assertNull(Preferences.get("office.cloud.google.token", (String) null));
-        assertNull(Preferences.get("office.cloud.google.refresh", (String) null));
+        assertTrue(b.opened.startsWith("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?"), b.opened);
+        assertEquals("select_account", InstalledAppAuth.query(b.opened).get("prompt"));
+        assertEquals("REF", v.get("office.cloud.microsoft.refresh"));
+        assertNull(Preferences.get("office.cloud.microsoft.token", (String) null));
+        assertNull(Preferences.get("office.cloud.microsoft.refresh", (String) null));
         assertTrue(g.isSignedIn());
 
         // expires_in of one second is inside the leeway: the next call refreshes
@@ -196,7 +196,7 @@ public class ClientOnlySignInTest {
 
         g.signOut();
         assertFalse(g.isSignedIn());
-        assertNull(v.get("office.cloud.google.refresh"));
+        assertNull(v.get("office.cloud.microsoft.refresh"));
     }
 
     @Test
@@ -205,21 +205,21 @@ public class ClientOnlySignInTest {
         b.stateOverride = "someone-else";
         CloudAccounts.use(new Fake(), new MapVault(), b);
         final String[] err = new String[1];
-        UserInputWait.run(() -> CloudAccounts.google().signIn(null, s -> err[0] = s), () -> err[0] != null);
+        UserInputWait.run(() -> CloudAccounts.microsoft().signIn(null, s -> err[0] = s), () -> err[0] != null);
         assertTrue(err[0].contains("state mismatch"), err[0]);
-        assertFalse(CloudAccounts.google().isSignedIn());
+        assertFalse(CloudAccounts.microsoft().isSignedIn());
     }
 
     @Test
     public void theBuildsClientIdWinsOverAServersAndMissingOneIsNamed() throws Exception {
-        Preferences.set("office.advertised.office.google.clientId", "from-server");
-        assertEquals("desk-client.apps.example", CloudAccounts.google().clientId());
-        CN.setProperty("office.google.clientId", "");
-        assertEquals("from-server", CloudAccounts.google().clientId());
-        Preferences.delete("office.advertised.office.google.clientId");
-        assertFalse(CloudAccounts.google().isConfigured());
+        Preferences.set("office.advertised.office.microsoft.clientId", "from-server");
+        assertEquals("1a2b3c4d-1111-2222-3333-123456789abc", CloudAccounts.microsoft().clientId());
+        CN.setProperty("office.microsoft.clientId", "");
+        assertEquals("from-server", CloudAccounts.microsoft().clientId());
+        Preferences.delete("office.advertised.office.microsoft.clientId");
+        assertFalse(CloudAccounts.microsoft().isConfigured());
         final String[] err = new String[1];
-        CloudAccounts.google().signIn(null, s -> err[0] = s);
+        CloudAccounts.microsoft().signIn(null, s -> err[0] = s);
         // no build hint to rebuild with: the guided setup takes it from here
         assertTrue(err[0].contains("client id"), err[0]);
     }

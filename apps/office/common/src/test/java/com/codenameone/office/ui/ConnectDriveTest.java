@@ -66,7 +66,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// call is answered by a fake; nothing reaches Google or Microsoft.
 @CodenameOneTest
 public class ConnectDriveTest {
-    private static final String GOOD_ID = "123456789012-abc123def.apps.googleusercontent.com";
+    private static final String MS_ID = "1a2b3c4d-1111-2222-3333-123456789abc";
     private static final String GOOD_SECRET = "GOCSPX-abcDEF_123";
 
     private static final class Fake implements Http {
@@ -189,14 +189,11 @@ public class ConnectDriveTest {
 
     @Test
     public void pastedIdsAreCheckedBeforeAnythingIsSent() {
-        assertNull(ConnectDrive.checkClientId("google", GOOD_ID));
-        assertNull(ConnectDrive.checkClientId("google", "  " + GOOD_ID + "\n"));
-        assertNotNull(ConnectDrive.checkClientId("google", "abc.apps.googleusercontent.com"));
-        assertNotNull(ConnectDrive.checkClientId("google", "123-ABC.apps.googleusercontent.com"));
-        assertNotNull(ConnectDrive.checkClientId("google", ""));
         assertNull(ConnectDrive.checkClientId("microsoft", "1a2b3c4d-1111-2222-3333-123456789abc"));
+        assertNull(ConnectDrive.checkClientId("microsoft", "  1a2b3c4d-1111-2222-3333-123456789abc\n"));
+        assertNotNull(ConnectDrive.checkClientId("microsoft", ""));
         assertNotNull(ConnectDrive.checkClientId("microsoft", "1a2b3c4d-1111-2222-3333-123456789ab"));
-        assertNotNull(ConnectDrive.checkClientId("microsoft", GOOD_ID));
+        assertNotNull(ConnectDrive.checkClientId("microsoft", "123456789012-abc123def.apps.googleusercontent.com"));
         assertNull(ConnectDrive.checkSecret(GOOD_SECRET));
         assertNotNull(ConnectDrive.checkSecret("GOCSPX- spaced"));
         assertNotNull(ConnectDrive.checkSecret("secret"));
@@ -204,7 +201,7 @@ public class ConnectDriveTest {
 
     @Test
     public void everyFailureHasANextStep() {
-        for (String key : new String[] {"google", "microsoft"}) {
+        for (String key : new String[] {"microsoft"}) {
             for (SignInException.Kind k : SignInException.Kind.values()) {
                 for (boolean own : new boolean[] {true, false}) {
                     String[] n = ConnectDrive.nextStep(key, k, own);
@@ -217,20 +214,13 @@ public class ConnectDriveTest {
                 }
             }
         }
-        assertEquals("step:1", ConnectDrive.nextStep("google", SignInException.Kind.API_DISABLED, true)[3]);
-        assertEquals("step:5", ConnectDrive.nextStep("google", SignInException.Kind.BAD_CLIENT, true)[3]);
+        assertEquals("step:1", ConnectDrive.nextStep("microsoft", SignInException.Kind.BAD_CLIENT, true)[3]);
     }
 
     @Test
     public void theGuideNamesTheExactValuesAndPages() {
-        ConnectDrive.Provider g = ConnectDrive.provider("google", "http://127.0.0.1:47811/");
-        String all = "";
-        for (ConnectDrive.Step s : g.getSteps()) {
-            all += s.getTitle() + " " + s.getUrl() + " " + String.join("|", s.getValues()) + "\n";
-        }
-        assertTrue(all.contains("apis/library/drive.googleapis.com"), all);
-        assertTrue(all.contains("Desktop app"), all);
-        assertTrue(all.contains("test user"), all);
+        // Google Drive is Drive for desktop's folder alone: nothing to register with Google
+        assertTrue(ConnectDrive.provider("google", null).getSteps().isEmpty());
         ConnectDrive.Provider m = ConnectDrive.provider("microsoft", "http://localhost:47811/");
         String ms = String.join("|", m.getSteps().get(0).getValues());
         assertTrue(ms.contains("|http://localhost"), ms);
@@ -241,88 +231,26 @@ public class ConnectDriveTest {
     @Test
     public void thePersonsOwnClientIsKeptAndTheBuiltInOneWins() {
         CloudAccounts.use(new Fake(), vault, new Browser(false));
-        CloudAccounts g = CloudAccounts.google();
+        CloudAccounts g = CloudAccounts.microsoft();
         assertFalse(g.isConfigured());
-        g.setUserClient(GOOD_ID, GOOD_SECRET);
+        g.setUserClient(MS_ID, GOOD_SECRET);
         assertTrue(g.isConfigured());
         assertTrue(g.usesUserClient());
-        assertEquals(GOOD_ID, CloudAccounts.google().clientId(), "kept across instances");
-        assertEquals(GOOD_SECRET, vault.get("office.cloud.google.userClientSecret"));
-        assertNull(Preferences.get("office.cloud.google.userClientSecret", (String) null), "never in Preferences");
-        CN.setProperty("office.google.clientId", "built.apps.example");
-        assertEquals("built.apps.example", g.clientId());
+        assertEquals(MS_ID, CloudAccounts.microsoft().clientId(), "kept across instances");
+        assertEquals(GOOD_SECRET, vault.get("office.cloud.microsoft.userClientSecret"));
+        assertNull(Preferences.get("office.cloud.microsoft.userClientSecret", (String) null), "never in Preferences");
+        CN.setProperty("office.microsoft.clientId", "9f8e7d6c-1111-2222-3333-123456789abc");
+        assertEquals("9f8e7d6c-1111-2222-3333-123456789abc", g.clientId());
         assertFalse(g.usesUserClient());
-        CN.setProperty("office.google.clientId", "");
+        CN.setProperty("office.microsoft.clientId", "");
         g.clearUserClient();
         assertFalse(g.isConfigured());
-        assertNull(vault.get("office.cloud.google.userClientSecret"));
+        assertNull(vault.get("office.cloud.microsoft.userClientSecret"));
         assertEquals("http://localhost:47811/", CloudAccounts.microsoft().redirectUri());
     }
 
     @Test
-    public void withNoClientIdTheGuideSetsOneUpAndSignsIn() throws Exception {
-        Fake f = new Fake()
-                .answer(200, "{\"access_token\":\"A\",\"refresh_token\":\"R\",\"expires_in\":3600}")
-                .answer(403, "{\"error\":{\"errors\":[{\"reason\":\"accessNotConfigured\"}]}}");
-        Browser b = new Browser(false);
-        CloudAccounts.use(f, vault, b);
-        CN.setProperty("office.os", "mac");
-        final boolean[] opened = new boolean[1];
-        edt(() -> ConnectDrive.show(CloudAccounts.google(), () -> opened[0] = true));
-        // no client id: Drive for desktop first, registering a client folded under Advanced
-        waitFor("Connect-install");
-        assertTrue(text().contains("Drive for desktop"), text());
-        assertTrue(find("Connect-advanced-body").isHidden(), "the client setup starts folded");
-        press("Connect-advanced");
-        assertFalse(find("Connect-advanced-body").isHidden());
-        assertTrue(text().contains("Google Cloud") || text().contains("registered"), text());
-        shot("connect-advanced");
-        press("Connect-start");
-        waitFor("Connect-step-0");
-        assertTrue(text().contains("Quantum Office"), text());
-        shot("connect-step");
-        for (int i = 1; i <= 5; i++) {
-            press("Connect-next");
-            waitFor("Connect-step-" + i);
-        }
-        Button go = (Button) find("Connect-go");
-        assertFalse(go.isEnabled(), "nothing typed yet");
-        type("Connect-clientId", "not-an-id");
-        assertTrue(text().contains("ends in .apps.googleusercontent.com"), text());
-        assertFalse(go.isEnabled());
-        type("Connect-clientId", GOOD_ID);
-        type("Connect-secret", GOOD_SECRET);
-        assertTrue(go.isEnabled(), text());
-        shot("connect-paste");
-        press("Connect-go");
-        // the Drive API is off in the person's project: the step that turns it on
-        waitFor("Connect-failure");
-        assertTrue(text().contains("Turn on the Google Drive API"), text());
-        assertEquals(GOOD_ID, param(b.opened).get("client_id"));
-        shot("connect-api-disabled");
-        press("Connect-next-step");
-        waitFor("Connect-step-1");
-
-        // turned on: the next sign-in names the account and opens the drive
-        f.answer(200, "{\"access_token\":\"A\",\"refresh_token\":\"R\",\"expires_in\":3600}")
-                .answer(200, "{\"user\":{\"emailAddress\":\"pat@example.com\"}}");
-        for (int i = 2; i <= 5; i++) {
-            press("Connect-next");
-            waitFor("Connect-step-" + i);
-        }
-        assertEquals(GOOD_ID, ((TextField) find("Connect-clientId")).getText(), "what was pasted is kept");
-        type("Connect-secret", GOOD_SECRET);
-        press("Connect-go");
-        waitFor("Connect-success");
-        assertEquals("pat@example.com", ((Label) find("Connect-account")).getText());
-        shot("connect-success");
-        press("Connect-open");
-        assertTrue(opened[0]);
-        assertTrue(CloudAccounts.google().isSignedIn());
-    }
-
-    @Test
-    public void googleWithoutAClientIdInstallsDriveForDesktopAndNoticesIt() throws Exception {
+    public void googleDriveInstallsDriveForDesktopAndNoticesIt() throws Exception {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         final String home = fs.getAppHomePath() + "connect-drive-home/";
         fs.mkdir(home);
@@ -343,7 +271,7 @@ public class ConnectDriveTest {
                 Form host = new Form("Quantum Office");
                 host.show();
             });
-            edt(() -> ConnectDrive.show(CloudAccounts.google(), () -> opened[0] = true));
+            edt(() -> ConnectDrive.showGoogleDesktop(() -> opened[0] = true));
             waitFor("Connect-install");
             edt(() -> {
                 // a sheet over the window on a desktop, never a full screen with a back arrow
@@ -379,10 +307,10 @@ public class ConnectDriveTest {
 
     @Test
     public void withABuiltInIdItWaitsForTheBrowserAndCancelIsNotADeadEnd() throws Exception {
-        CN.setProperty("office.google.clientId", "built.apps.example");
+        CN.setProperty("office.microsoft.clientId", "9f8e7d6c-1111-2222-3333-123456789abc");
         Browser b = new Browser(true);
         CloudAccounts.use(new Fake(), vault, b);
-        edt(() -> ConnectDrive.show(CloudAccounts.google(), null));
+        edt(() -> ConnectDrive.show(CloudAccounts.microsoft(), null));
         waitFor("Connect-waiting");
         assertTrue(text().contains("Finish signing in in your browser"), text());
         assertNotNull(find("Connect-reopen"));

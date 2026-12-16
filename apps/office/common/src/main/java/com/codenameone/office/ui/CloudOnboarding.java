@@ -264,11 +264,14 @@ public final class CloudOnboarding {
                 }));
 
         Container drives = card(FontImage.MATERIAL_FOLDER_SHARED, "Google Drive and OneDrive",
-                "Open and save files in your own Drive or OneDrive, and edit Google Docs, Sheets and "
-                        + "Slides in Quantum Office's own editors. Google Drive uses the Google account of "
-                        + "your Safari or Firefox through the Quantum Office extension, or a sign-in inside "
-                        + "the app. Nothing passes through a Quantum Office server.", null, "Drives", null);
-        addDrive(drives, "google", "Google Drive", CloudAccounts.google(), l);
+                "Open and save files in your own Drive or OneDrive. Google Drive works through the folder "
+                        + "Google Drive for desktop keeps on this computer; Word, Excel and PowerPoint files there "
+                        + "open here and can be co-edited in Google Docs. Nothing passes through a Quantum Office "
+                        + "server.", null, "Drives", null);
+        Button g = new Button("Connect Google Drive");
+        g.setName("Drive-google");
+        g.addActionListener(e -> l.cloudDrive("google"));
+        drives.add(g);
         addDrive(drives, "microsoft", "OneDrive", CloudAccounts.microsoft(), l);
         out.add(drives);
         return out;
@@ -277,48 +280,10 @@ public final class CloudOnboarding {
     private static void addDrive(Container drives, final String key, String name, CloudAccounts acct,
             final Listener l) {
         // always a button: without a built-in client id the connection is a guided setup
-        boolean session = "google".equals(key) && com.codenameone.office.storage.GoogleWebSession.get().isSignedIn();
-        Button b = new Button((acct.isConfigured() && acct.isSignedIn() || session ? "Open " : "Connect ") + name);
+        Button b = new Button((acct.isConfigured() && acct.isSignedIn() ? "Open " : "Connect ") + name);
         b.setName("Drive-" + key);
         b.addActionListener(e -> l.cloudDrive(key));
         drives.add(b);
-        final com.codenameone.office.storage.GoogleWebSession web = com.codenameone.office.storage.GoogleWebSession.get();
-        if ("google".equals(key) && web.isSignedIn()) {
-            // the account signed in through the sheet, and the way to leave it
-            String who = web.account();
-            com.codenameone.office.storage.ExtensionTransport ext = com.codenameone.office.storage.ExtensionTransport.get();
-            String through = !ext.isPaired() ? "" : "safari".equals(ext.browser()) ? ", through Safari"
-                    : "firefox".equals(ext.browser()) ? ", through Firefox" : ", through your browser";
-            final Label account = new Label((who == null ? "Signed in to Google" : "Signed in as " + who) + through,
-                    "FieldLabel");
-            account.setName("Drive-google-account");
-            final Button out = new Button("Sign out of Google");
-            out.setName("Drive-google-signout");
-            out.addActionListener(e -> {
-                web.signOut();
-                account.setText("Signed out of Google");
-                out.remove();
-                drives.revalidateLater();
-            });
-            drives.add(account).add(out);
-        }
-        final com.codenameone.office.storage.ExtensionTransport ext = com.codenameone.office.storage.ExtensionTransport.get();
-        if ("google".equals(key) && ext.isPaired()) {
-            // the browser extension stays paired across restarts until it is unpaired here
-            String bn = "safari".equals(ext.browser()) ? "Safari" : "firefox".equals(ext.browser()) ? "Firefox"
-                    : "your browser";
-            final Label paired = new Label("Paired with the Quantum Office extension in " + bn, "FieldLabel");
-            paired.setName("Drive-google-extension");
-            final Button unpair = new Button("Unpair " + bn);
-            unpair.setName("Drive-google-unpair");
-            unpair.addActionListener(e -> {
-                ext.unpair();
-                paired.setText("The extension is no longer paired");
-                unpair.remove();
-                drives.revalidateLater();
-            });
-            drives.add(paired).add(unpair);
-        }
     }
 
     private static Container card(char icon, String title, String body, String action, String name,

@@ -46,8 +46,6 @@ import com.codename1.ui.plaf.RoundBorder;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.util.UITimer;
 import com.codenameone.office.storage.CloudAccounts;
-import com.codenameone.office.storage.ExtensionTransport;
-import com.codenameone.office.storage.GoogleWebSession;
 import com.codenameone.office.storage.SignInException;
 import com.codenameone.office.storage.SyncedFolders;
 
@@ -144,7 +142,6 @@ public final class ConnectDrive {
         }
     }
 
-    private static final String GOOGLE_CONSOLE = "https://console.cloud.google.com/";
 
     /// The guide for `key`.
     ///
@@ -183,45 +180,10 @@ public final class ConnectDrive {
             p.browserErrors.add(new String[] {"\"You can't sign in here with a personal account\"", "0"});
             return p;
         }
-        Provider p = new Provider(CloudLocations.GOOGLE, "Google Drive", true, "Google lets an app open "
-                + "your Drive only once it is registered with Google. This copy of Quantum Office has no "
-                + "registration built in, so you register it yourself, for free, in about five minutes. "
-                + "The registration lives in your own Google Cloud project and is used by you alone; "
-                + "sign-in goes straight from this computer to Google, and no Quantum Office server sees "
-                + "your files or your password.");
-        p.steps.add(new Step("Create a project",
-                "Sign in to the Google Cloud console with the Google account whose Drive you want to "
-                        + "open, and create a project. No billing is needed.",
-                "Open the console", GOOGLE_CONSOLE + "projectcreate",
-                "Project name", "Quantum Office"));
-        p.steps.add(new Step("Turn on the Google Drive API",
-                "With the new project selected at the top of the console, choose Enable.",
-                "Open the Drive API", GOOGLE_CONSOLE + "apis/library/drive.googleapis.com"));
-        p.steps.add(new Step("Describe the app to Google",
-                "Choose Get started and fill in the consent screen as below. Google shows these names "
-                        + "when you sign in.",
-                "Open the consent screen", GOOGLE_CONSOLE + "auth/branding",
-                "App name", "Quantum Office",
-                "User support email", "your own address",
-                "Audience", "External",
-                "Contact information", "your own address"));
-        p.steps.add(new Step("Add yourself as a test user",
-                "Until an app is verified by Google, only its test users can sign in. Under Test users "
-                        + "choose Add users and add the address of the Google account you will sign in with.",
-                "Open Audience", GOOGLE_CONSOLE + "auth/audience",
-                "Test user", "the Google account you sign in with"));
-        p.steps.add(new Step("Create the OAuth client",
-                "Create a client of type Desktop app. Google then shows its Client ID and Client secret: "
-                        + "keep that window open for the next step. A desktop client needs no redirect URI.",
-                "Open Clients", GOOGLE_CONSOLE + "auth/clients/create",
-                "Application type", "Desktop app",
-                "Name", "Quantum Office"));
-        p.browserErrors.add(new String[] {"\"Access blocked: ... has not completed the Google verification "
-                + "process\"", "3"});
-        p.browserErrors.add(new String[] {"\"Error 400: redirect_uri_mismatch\"", "4"});
-        p.browserErrors.add(new String[] {"\"Error 401: invalid_client\"", "5"});
-        p.browserErrors.add(new String[] {"\"Google Drive API has not been used in project\"", "1"});
-        return p;
+        // Google Drive is reached only through Drive for desktop's synced folder: no client,
+        // no sign-in and no Google server call from this app, so its guide has no setup steps
+        return new Provider(CloudLocations.GOOGLE, "Google Drive", false, "Google Drive opens here through "
+                + "the folder Google Drive for desktop keeps on this computer.");
     }
 
     // Entra matches a loopback redirect on its host and ignores the port
@@ -250,26 +212,13 @@ public final class ConnectDrive {
         if (v.length() == 0) {
             return "Paste the client ID.";
         }
-        if (CloudLocations.MICROSOFT.equals(key)) {
-            return isGuid(v) ? null : "A Microsoft client ID is five groups of letters and digits, "
-                    + "8-4-4-4-12, such as 1a2b3c4d-1111-2222-3333-123456789abc. Copy the Application "
-                    + "(client) ID from the Overview page.";
-        }
-        String suffix = ".apps.googleusercontent.com";
-        int dash = v.indexOf('-');
-        boolean ok = v.endsWith(suffix) && dash > 0 && v.length() > suffix.length() + dash + 1;
-        for (int i = 0; ok && i < dash; i++) {
-            ok = Character.isDigit(v.charAt(i));
-        }
-        for (int i = 0; ok && i < v.length() - suffix.length(); i++) {
-            char c = v.charAt(i);
-            ok = Character.isDigit(c) || c >= 'a' && c <= 'z' || c == '-';
-        }
-        return ok ? null : "A Google client ID ends in .apps.googleusercontent.com and starts with the "
-                + "project number, such as 123456789012-abc123.apps.googleusercontent.com.";
+        // a Microsoft client id: OneDrive is the one service registered here
+        return isGuid(v) ? null : "A Microsoft client ID is five groups of letters and digits, "
+                + "8-4-4-4-12, such as 1a2b3c4d-1111-2222-3333-123456789abc. Copy the Application "
+                + "(client) ID from the Overview page.";
     }
 
-    /// Checks a pasted Google client secret's shape.
+    /// Checks a pasted client secret's shape, for a service whose client has one.
     ///
     /// #### Parameters
     ///
@@ -320,9 +269,9 @@ public final class ConnectDrive {
     /// the title, the explanation, the main action's label, and that action: `retry`, or
     /// `step:N` for a step of the setup guide
     public static String[] nextStep(String key, SignInException.Kind kind, boolean ownClient) {
-        String name = CloudLocations.MICROSOFT.equals(key) ? "OneDrive" : "Google Drive";
-        String service = CloudLocations.MICROSOFT.equals(key) ? "Microsoft" : "Google";
-        boolean google = !CloudLocations.MICROSOFT.equals(key);
+        // OneDrive is the one service signed in to here; Google Drive is Drive for desktop's
+        String name = "OneDrive";
+        String service = "Microsoft";
         switch (kind) {
             case CANCELLED:
                 return new String[] {"Sign-in was not finished",
@@ -330,10 +279,7 @@ public final class ConnectDrive {
                         + "Start again when you are ready.", "Sign in again", "retry"};
             case DENIED:
                 return new String[] {"Access was not allowed",
-                    "Quantum Office needs to see your files to open them. Sign in again and choose Allow"
-                        + (google ? ", and tick the box that lets it see your Google Drive files." : ".")
-                        + (google && ownClient ? " If Google said the app is blocked, add yourself as a test "
-                        + "user first." : ""),
+                    "Quantum Office needs to see your files to open them. Sign in again and choose Allow.",
                     "Sign in again", "retry"};
             case PORT_BUSY:
                 return new String[] {"Another sign-in is still open",
@@ -346,15 +292,14 @@ public final class ConnectDrive {
                         + "the list below says which step fixes it. Otherwise sign in again.",
                     "Sign in again", "retry"};
             case API_DISABLED:
-                return new String[] {"Turn on the Google Drive API",
-                    "You signed in, but the Google Drive API is off in your Google Cloud project. Turn it "
-                        + "on, wait a minute, and sign in again.", "Show me how", "step:1"};
+                return new String[] {"Access to files is off",
+                    "You signed in, but " + service + " does not let this registration read files yet. Check "
+                        + "the registration, wait a minute, and sign in again.", "Show me how", "step:0"};
             case BAD_CLIENT:
                 return ownClient ? new String[] {"Check the client ID",
-                    service + " does not recognize the client ID" + (google ? " and secret" : "")
-                        + ". Copy " + (google ? "them" : "it") + " again from the console; "
-                        + (google ? "the client must be a Desktop app." : "the platform must be mobile and desktop."),
-                    "Fix the client ID", "step:" + (google ? 5 : 1)}
+                    service + " does not recognize the client ID. Copy it again from the console; "
+                        + "the platform must be mobile and desktop.",
+                    "Fix the client ID", "step:1"}
                     : new String[] {name + " refused this copy of the app",
                         "The registration built into this copy is not accepted by " + service
                             + ". You can register your own instead; it takes a few minutes.",
@@ -408,10 +353,12 @@ public final class ConnectDrive {
         }
     };
 
+    // account is null for Google Drive, which has no account here, only Drive for desktop
     private ConnectDrive(CloudAccounts account, Runnable connected) {
         this.account = account;
         this.connected = connected;
-        this.provider = provider(account.getKey(), account.redirectUri());
+        this.provider = account == null ? provider(CloudLocations.GOOGLE, null)
+                : provider(account.getKey(), account.redirectUri());
         sheet = areaW() >= Display.getInstance().convertToPixels(110);
         body.setScrollableY(true);
         body.setScrollVisible(true);
@@ -510,41 +457,9 @@ public final class ConnectDrive {
         int content = fixed + body.getPreferredH();
         int gap = Math.max(areaH() / 40, Display.getInstance().convertToPixels(4));
         int max = areaH() - 2 * gap - chrome(true);
-        BrowserIllustration pic = picture();
-        if (pic != null) {
-            // the browser picture is the thing to look at: in a window too short for the whole
-            // screen it shrinks until all of it, every numbered ring, shows above the button
-            // bar without scrolling; the steps under it scroll
-            int room = max - fixed - pic.getY() - pic.getStyle().getMarginBottom()
-                    - body.getStyle().getPaddingBottom();
-            Component lead = leadText;
-            if (lead != null && !lead.isHidden()
-                    && room < Display.getInstance().convertToPixels(BrowserIllustration.HIGH * 0.7f)) {
-                // a short window: the sentence under the title gives way to the picture, which
-                // says the same with the places to click
-                room += lead.getHeight() + lead.getStyle().getVerticalMargins();
-                lead.setHidden(true);
-            }
-            boolean changed = pic.limitHeight(room);
-            if (changed || lead != null && lead.isHidden()) {
-                invalidate(r);
-                r.layoutContainer();
-                content = fixed + body.getPreferredH();
-            }
-        }
         r.setWidth(ow);
         r.setHeight(oh);
         return new Dimension(w, Math.min(content, max));
-    }
-
-    private BrowserIllustration picture() {
-        for (int i = 0; i < body.getComponentCount(); i++) {
-            Component k = body.getComponentAt(i);
-            if (k instanceof BrowserIllustration) {
-                return (BrowserIllustration) k;
-            }
-        }
-        return null;
     }
 
     private static void invalidate(Component c) {
@@ -578,9 +493,8 @@ public final class ConnectDrive {
         return form;
     }
 
-    /// Opens the guided connection. Google Drive with no client id starts with installing
-    /// Drive for desktop, which needs no setup at all, and keeps registering a client of
-    /// one's own as an advanced option; with a client id it goes straight to the browser.
+    /// Opens the guided connection: the browser when this copy has a client id, else the
+    /// guide that registers one of the person's own.
     ///
     /// #### Parameters
     ///
@@ -591,8 +505,6 @@ public final class ConnectDrive {
         c.previous = CN.getCurrentForm();
         if (account.isConfigured()) {
             c.signIn();
-        } else if (CloudLocations.GOOGLE.equals(account.getKey())) {
-            c.install();
         } else {
             c.intro();
         }
@@ -624,7 +536,6 @@ public final class ConnectDrive {
     private void close() {
         restoreTint();
         attempt++;
-        ExtensionTransport.get().stopPairing();
         CloudAccounts.cancelSignIn();
         if (form instanceof Dialog) {
             ((Dialog) form).dispose();
@@ -859,291 +770,36 @@ public final class ConnectDrive {
             ((Dialog) form).growOrShrink();
         }
         form.revalidate();
-        // fit measured the picture's room at the width it guessed; the dialog's own layout
-        // can wrap the lead differently, so what is left over is taken off the picture here,
-        // where the real positions are known
-        BrowserIllustration pic = picture();
-        if (pic != null && pic.getHeight() > 0) {
-            int over = pic.getY() + pic.getHeight() + pic.getStyle().getMarginBottom()
-                    + body.getStyle().getPaddingBottom() - body.getHeight();
-            if (over > 0 && pic.limitHeight(pic.getHeight() - over)) {
-                if (form instanceof Dialog && form.isVisible()) {
-                    ((Dialog) form).growOrShrink();
-                }
-                form.revalidate();
-            }
-        }
     }
 
-    // ---- Google Drive through the person's own browser: the Quantum Office extension ----
+    // ---- Google Drive for desktop: the only way Google Drive is reached ----
 
-    private static final String[] BROWSER_STEPS = {"Choose your browser", "Turn on the extension", "Connected"};
-    private static final String DRIVE_IN_SAFARI = "x-safari-https://drive.google.com/drive/my-drive";
-    private static final String FIREFOX_DEBUGGING = "about:debugging#/runtime/this-firefox";
-
-    private static boolean mac() {
-        String os = CN.getProperty("office.os", null);
-        if (os != null && os.length() > 0) {
-            return "mac".equals(os);
+    /// Opens the guide that installs Google Drive for desktop and notices its folder by
+    /// itself. Google Drive is reached only through that folder: the app signs in to no
+    /// Google account and calls no Google server.
+    ///
+    /// #### Parameters
+    ///
+    /// - `connected`: runs once the folder is found, when the person opens the drive
+    public static void showGoogleDesktop(Runnable connected) {
+        ConnectDrive c = new ConnectDrive(null, connected);
+        c.previous = CN.getCurrentForm();
+        if (driveFound()) {
+            c.found();
+        } else {
+            c.install();
         }
-        return CN.getProperty("os.name", "").regionMatches(true, 0, "mac", 0, 3)
-                || "mac".equals(CN.getPlatformName());
+        c.present();
     }
 
-    /// Whether Google Drive connects through a browser extension on this device: a desktop
-    /// that can listen on 127.0.0.1.
+    /// A Google Drive guide that is built but not shown, for a test.
     ///
     /// #### Returns
     ///
-    /// true when [#showBrowser(Runnable)] is the way to connect
-    public static boolean browserExtensionAvailable() {
-        return CN.isDesktop() && ExtensionTransport.isSupported();
+    /// the guide
+    static ConnectDrive createGoogleDesktop() {
+        return new ConnectDrive(null, null);
     }
-
-    /// Connects Google Drive through the person's own browser: choose the browser, a picture
-    /// of exactly where to click to turn the extension on, and the sheet notices by itself
-    /// when the extension connects. Signing in inside the app stays one choice away.
-    ///
-    /// #### Parameters
-    ///
-    /// - `connected`: runs once connected, when the person opens the drive
-    public static void showBrowser(Runnable connected) {
-        ConnectDrive c = new ConnectDrive(CloudAccounts.google(), connected);
-        c.previous = CN.getCurrentForm();
-        c.chooseBrowser();
-        c.present();
-    }
-
-    /// Google asked the browser the extension runs in to sign in again: says where to sign
-    /// in, and goes on when the person has.
-    ///
-    /// #### Parameters
-    ///
-    /// - `retry`: runs when the person signed in and tries again
-    public static void showBrowserSignIn(Runnable retry) {
-        ConnectDrive c = new ConnectDrive(CloudAccounts.google(), retry);
-        c.previous = CN.getCurrentForm();
-        c.browserSignIn();
-        c.present();
-    }
-
-    void chooseBrowser() {
-        reset("Connect-browser", BROWSER_STEPS, 0, FontImage.MATERIAL_PUBLIC, "Connect Google Drive",
-                "Quantum Office opens your Drive with the Google account you already use in your browser, "
-                        + "through a small Quantum Office extension. Your password stays with Google and your browser.");
-        Container c = card();
-        cardTitle(c, "Which browser do you use for Google?", FontImage.MATERIAL_TRAVEL_EXPLORE);
-        Container row = new Container(new FlowLayout(Component.CENTER));
-        if (mac()) {
-            row.add(primary("Safari", "Connect-safari", this::safari));
-        }
-        row.add(mac() ? secondary("Firefox", "Connect-firefox", this::firefox)
-                : primary("Firefox", "Connect-firefox", this::firefox));
-        c.add(row);
-        SpanLabel other = text(c, "Chrome and Edge are not supported yet. With them, or without an extension, "
-                + "sign in to Google inside Quantum Office instead.");
-        other.setTextUIID("CardMeta");
-        final Runnable done = connected;
-        buttons(secondary("Sign in inside Quantum Office", "Connect-inapp", () -> {
-            close();
-            GoogleSignIn.showInApp(done);
-        }));
-        done();
-    }
-
-    // the sheet listens for the extension while it shows a browser's steps
-    private void awaitExtension(Container into, String browserName) {
-        final int mine = ++attempt;
-        Container spin = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
-        spin.setName("Connect-waiting-extension");
-        InfiniteProgress progress = new InfiniteProgress();
-        // the spinner over the sheet's own colour, not a white square in dark mode
-        progress.getAllStyles().setBgTransparency(0);
-        spin.add(progress);
-        Label w = new Label("Waiting for " + browserName + "...");
-        w.setUIID("CardMeta");
-        spin.add(w);
-        into.add(spin);
-        final boolean safari = "Safari".equals(browserName);
-        ExtensionTransport.get().startPairing(() -> {
-            if (attempt == mine) {
-                browserConnected();
-            }
-        }, code -> {
-            if (attempt == mine) {
-                compareCode(code, safari);
-            }
-        });
-        if (ExtensionTransport.get().isConnected() && GoogleWebSession.get().isSignedIn()) {
-            // paired before: nothing to wait for
-            UITimer.timer(300, false, form, this::browserConnected);
-        }
-    }
-
-    private void numbered(Container c, String[] lines) {
-        for (int i = 0; i < lines.length; i++) {
-            SpanLabel l = text(c, (i + 1) + ". " + lines[i]);
-            l.setName("Connect-howto-" + i);
-        }
-    }
-
-    void safari() {
-        reset("Connect-safari", BROWSER_STEPS, 1, (char) 0, "Turn on Quantum Office in Safari",
-                "The extension comes with Quantum Office. Safari only needs to be told it may run.");
-        body.add(new BrowserIllustration(BrowserIllustration.SAFARI));
-        Container c = card();
-        numbered(c, new String[] {
-                "In Safari, choose Safari > Settings, then click Extensions.",
-                "Tick Quantum Office in the list.",
-                "Click Edit Websites and allow drive.google.com and clients6.google.com.",
-                "Sign in to Google Drive in Safari if you are not already.",
-                "When Quantum Office asks, click its button in Safari's toolbar and check the pairing code."
-        });
-        awaitExtension(c, "Safari");
-        SpanLabel hint = text(c, "Quantum Office not in the list? Quit Safari and open it again; Safari lists the "
-                + "extensions of apps in your Applications folder.");
-        hint.setTextUIID("CardMeta");
-        buttons(secondary("Back", "Connect-back", this::chooseBrowser),
-                primary("Open Safari", "Connect-open-safari", () -> CN.execute(DRIVE_IN_SAFARI)));
-        done();
-    }
-
-    // the unsigned extension, written out of the app's resources where Firefox can load it
-    static String firefoxExtensionFile() {
-        String dir = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath();
-        String path = dir + (dir.endsWith("/") ? "" : "/") + "quantum-office-firefox.xpi";
-        // closed by the try below
-        java.io.InputStream res = ConnectDrive.class.getResourceAsStream("/quantum-office-firefox.xpi"); //NOPMD
-        if (res == null) {
-            return null;
-        }
-        try (java.io.InputStream in = res) {
-            try (java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(path)) {
-                com.codename1.io.Util.copy(in, out);
-            }
-            return path;
-        } catch (java.io.IOException ex) {
-            com.codename1.io.Log.p("Firefox extension: " + ex.getMessage());
-            return null;
-        }
-    }
-
-    void firefox() {
-        final String file = firefoxExtensionFile();
-        reset("Connect-firefox", BROWSER_STEPS, 1, (char) 0, "Add Quantum Office to Firefox",
-                "This copy's extension is not signed by Mozilla yet, so Firefox loads it from its debugging "
-                        + "page and keeps it until Firefox quits. A signed extension installs with one click.");
-        body.add(new BrowserIllustration(BrowserIllustration.FIREFOX));
-        Container c = card();
-        numbered(c, new String[] {
-                "In Firefox, open " + FIREFOX_DEBUGGING + " (Copy the address, then paste it into Firefox's "
-                        + "address bar).",
-                "Click Load Temporary Add-on and choose quantum-office-firefox.xpi (Show the file).",
-                "Sign in to Google Drive in Firefox if you are not already.",
-                "When Quantum Office asks, click its button in Firefox's toolbar and check the pairing code."
-        });
-        Container row = new Container(new FlowLayout(Component.CENTER));
-        row.add(secondary("Copy the address", "Connect-copy-address", () -> {
-            Display.getInstance().copyToClipboard(FIREFOX_DEBUGGING);
-            com.codename1.components.ToastBar.showInfoMessage("Copied. Paste it into Firefox's address bar.");
-        }));
-        if (file != null) {
-            row.add(secondary("Show the file", "Connect-show-file", () -> {
-                String folder = file.substring(0, file.lastIndexOf('/') + 1);
-                CN.execute(folder.startsWith("file:") ? folder : "file://" + folder);
-            }));
-        }
-        c.add(row);
-        awaitExtension(c, "Firefox");
-        buttons(secondary("Back", "Connect-back", this::chooseBrowser));
-        done();
-    }
-
-    // the extension greeted with no token: the person compares the code it shows with ours
-    void compareCode(final String code, final boolean safari) {
-        final int mine = attempt;
-        String name = safari ? "Safari" : "Firefox";
-        reset("Connect-pair", BROWSER_STEPS, 1, FontImage.MATERIAL_VERIFIED_USER, "Check the code",
-                "Click Quantum Office's button in " + name + "'s toolbar. It shows a pairing code; "
-                        + "pair only if it is the code below.");
-        Label c = new Label(code);
-        c.setName("Connect-pair-code");
-        c.getAllStyles().setFont(font(true, 9f));
-        c.getAllStyles().setFgColor(accent());
-        c.getAllStyles().setAlignment(Component.CENTER);
-        body.add(c);
-        Container card = card();
-        SpanLabel why = text(card, "The code shows that the extension asking is the one in your own "
-                + name + ". If the codes differ, or " + name + " shows none, something else is asking: "
-                + "do not pair.");
-        why.setTextUIID("CardMeta");
-        buttons(secondary("The codes differ", "Connect-pair-mismatch", () -> {
-            ExtensionTransport.get().refusePairing();
-            if (attempt == mine) {
-                if (safari) {
-                    safari();
-                } else {
-                    firefox();
-                }
-            }
-        }), primary("They match, pair", "Connect-pair-match", () -> {
-            if (!ExtensionTransport.get().confirmPairing(code) && attempt == mine) {
-                // the connection that showed this code went away: start over
-                if (safari) {
-                    safari();
-                } else {
-                    firefox();
-                }
-            }
-        }));
-        done();
-    }
-
-    void browserConnected() {
-        ExtensionTransport.get().stopPairing();
-        final int mine = ++attempt;
-        reset("Connect-browser-reading", BROWSER_STEPS, 2, FontImage.MATERIAL_SYNC, "Connected to your browser",
-                "Reading your Google account...");
-        buttons();
-        done();
-        GoogleWebSession.get().signedIn(() -> {
-            if (attempt == mine) {
-                browserSuccess(GoogleWebSession.get().account());
-            }
-        });
-    }
-
-    void browserSuccess(String who) {
-        String b = ExtensionTransport.get().browser();
-        String name = "safari".equals(b) ? "Safari" : "firefox".equals(b) ? "Firefox" : "your browser";
-        reset("Connect-success", BROWSER_STEPS, BROWSER_STEPS.length, (char) 0, "Connected to Google Drive",
-                "Google Drive is in the sidebar under Locations. Quantum Office reaches it through " + name
-                        + " while " + name + " is open, and signs in inside the app when it is not.");
-        body.addComponent(0, FlowLayout.encloseCenter(new CheckMark()));
-        Label t = new Label(who != null ? who : "Google asked " + name + " to sign in to Drive");
-        t.setName("Connect-account");
-        t.setUIID("CardMeta");
-        t.getAllStyles().setAlignment(Component.CENTER);
-        body.add(t);
-        buttons(primary("Open Google Drive", "Connect-open", this::finish));
-        footer.removeComponent(find(footer, "Connect-close"));
-        done();
-    }
-
-    void browserSignIn() {
-        String b = ExtensionTransport.get().browser();
-        final boolean safari = "safari".equals(b);
-        String name = safari ? "Safari" : "firefox".equals(b) ? "Firefox" : "your browser";
-        reset("Connect-browser-signin", null, 0, FontImage.MATERIAL_ACCOUNT_CIRCLE, "Sign in to Google in " + name,
-                "Quantum Office uses the Google account you are signed in to in " + name + ", and Google "
-                        + "asked " + name + " to sign in again. Sign in to Google Drive there, then try again.");
-        buttons(secondary("Open Google Drive", "Connect-open-drive", () -> CN.execute(safari ? DRIVE_IN_SAFARI
-                : "https://drive.google.com/drive/my-drive")),
-                primary("Try again", "Connect-retry", this::finish));
-        done();
-    }
-
-    // ---- Google Drive for desktop: the way that needs no setup ----
 
     private static final String[] INSTALL_STEPS = {"Install Drive", "Sign in to Drive", "Open your files"};
 
@@ -1156,8 +812,19 @@ public final class ConnectDrive {
         // the platform where a test fakes another one
         String os = CN.getProperty("office.os", null);
         boolean linux = "linux".equals(os == null || os.length() == 0 ? CN.getPlatformName() : os);
+        boolean phone = !CN.isDesktop() && (os == null || os.length() == 0);
+        if (phone) {
+            reset("Connect-install", null, 0, FontImage.MATERIAL_INSTALL_DESKTOP, "Google Drive",
+                    "Drive for desktop is Google's app for computers. On this device, open a file from the Google "
+                            + "Drive app with Open..., or save it as a Word, Excel or PowerPoint file on a computer "
+                            + "with Drive for desktop.");
+            buttons();
+            done();
+            return;
+        }
         reset("Connect-install", INSTALL_STEPS, 0, FontImage.MATERIAL_INSTALL_DESKTOP, "Connect Google Drive",
-                linux ? "Google has no Drive app for Linux. Connect through your own Google Cloud client below."
+                linux ? "Google makes Drive for desktop for macOS and Windows only, so Google Drive is not "
+                        + "available on Linux. Files on this computer and in OneDrive open as usual."
                         : "Install Google Drive for desktop and your Drive appears in the sidebar. Quantum Office "
                         + "opens and saves those files directly, with no accounts or keys to set up here.");
         if (!linux) {
@@ -1167,35 +834,11 @@ public final class ConnectDrive {
                     + " and uploads every change. Your Google Docs, Sheets and Slides show up too, and open in"
                     + " the browser.");
         }
-        advanced(linux);
         buttons(linux ? null : primary("Download Drive for desktop", "Connect-download", () -> {
             CN.execute(DRIVE_DOWNLOAD);
             looking(false);
         }), linux ? null : secondary("I've installed it", "Connect-recheck", () -> looking(true)));
         done();
-    }
-
-    // registering a client of one's own: folded away unless it is the only way
-    private void advanced(boolean open) {
-        final Container fold = new Container(BoxLayout.y());
-        fold.setName("Connect-advanced-body");
-        fold.setHidden(!open);
-        Button toggle = new Button("Advanced: connect without the Google Drive app");
-        toggle.setName("Connect-advanced");
-        toggle.setUIID("CardMeta");
-        FontImage.setMaterialIcon(toggle, open ? FontImage.MATERIAL_EXPAND_LESS : FontImage.MATERIAL_EXPAND_MORE);
-        toggle.addActionListener(e -> {
-            fold.setHidden(!fold.isHidden());
-            FontImage.setMaterialIcon(toggle, fold.isHidden() ? FontImage.MATERIAL_EXPAND_MORE
-                    : FontImage.MATERIAL_EXPAND_LESS);
-            done();
-        });
-        text(fold, provider.why);
-        Container row = new Container(new FlowLayout());
-        row.add(secondary("Set up a client ID", "Connect-start", () -> step(0)));
-        row.add(secondary("I already have a client ID", "Connect-have-id", () -> step(provider.steps.size())));
-        fold.add(row);
-        body.add(toggle).add(fold);
     }
 
     // waiting for Drive's folder to appear; found at once when the person says it is installed
@@ -1283,13 +926,9 @@ public final class ConnectDrive {
         done();
     }
 
-    // the screen before the first setup step: Drive's install guide, or the intro
+    // the screen before the first setup step
     private void beforeSetup() {
-        if (CloudLocations.GOOGLE.equals(provider.key)) {
-            install();
-        } else {
-            intro();
-        }
+        intro();
     }
 
     void step(final int index) {
@@ -1517,9 +1156,6 @@ public final class ConnectDrive {
         }
         if (own && !next[3].startsWith("step:")) {
             row.add(secondary("Check the setup", "Connect-setup", () -> step(0)));
-        }
-        if (CloudLocations.GOOGLE.equals(provider.key)) {
-            row.add(secondary("Use Drive for desktop instead", "Connect-install", this::install));
         }
         if (row.getComponentCount() > 0) {
             c.add(row);

@@ -58,9 +58,9 @@ public final class InstalledAppAuth {
     /// - `authEndpoint`: the authorization page
     /// - `tokenEndpoint`: the token endpoint
     /// - `clientId`: the installed-app client id
-    /// - `clientSecret`: Google's Desktop client type sends one with every token
-    ///   request; Google documents it as not confidential for an installed app
-    ///   (RFC 8252 section 8.5). Null for every other client type.
+    /// - `clientSecret`: a desktop client type's secret, sent with every token request
+    ///   (RFC 8252 section 8.5 calls it not confidential for an installed app). Null for a
+    ///   public client.
     /// - `scope`: the space separated scopes
     /// - `extraAuthParams`: further `name, value` pairs for the authorization URL
     public InstalledAppAuth(String authEndpoint, String tokenEndpoint, String clientId,

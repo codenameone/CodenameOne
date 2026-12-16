@@ -27,9 +27,8 @@ import java.util.List;
 
 /// One folder of small files in a user's cloud drive, used as a relay: the
 /// encrypted shared editing in `com.codenameone.office.sync.drive` writes each batch
-/// of operations as a new file here and reads the others' files back. Google Drive
-/// ([GoogleDriveProvider#folder(String)]) and OneDrive
-/// ([OneDriveProvider#folder(String)]) implement it over their REST APIs; tests
+/// of operations as a new file here and reads the others' files back. OneDrive
+/// ([OneDriveProvider#folder(String)]) implements it over its REST API; tests
 /// implement it in memory.
 ///
 /// Files are addressed by name. Operation batches are written once under a name only

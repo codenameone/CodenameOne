@@ -36,7 +36,7 @@ import com.codenameone.office.storage.CloudProvider;
 
 import java.io.IOException;
 
-/// The Share dialog for a file on Google Drive or OneDrive: starts or joins an end to
+/// The Share dialog for a file on OneDrive: starts or joins an end to
 /// end encrypted shared session kept in a drive folder, shows how it stands, invites and
 /// removes people, and leaves it. One per open document; while a session runs it is
 /// polled every few seconds.

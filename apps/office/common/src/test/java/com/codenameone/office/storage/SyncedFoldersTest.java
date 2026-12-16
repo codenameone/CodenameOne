@@ -116,7 +116,7 @@ public class SyncedFoldersTest {
         assertEquals(6, SyncedFolders.detect().size());
 
         // the sidebar: every folder, and no sign-in entry for a service already synced
-        List<com.codenameone.office.ui.HomeScreen.Place> places = CloudLocations.places(false, false, all);
+        List<com.codenameone.office.ui.HomeScreen.Place> places = CloudLocations.places(false, all);
         StringBuilder keys = new StringBuilder();
         for (com.codenameone.office.ui.HomeScreen.Place p : places) {
             keys.append(p.getKey()).append('\n');
@@ -164,7 +164,7 @@ public class SyncedFoldersTest {
         assertEquals("Google Drive", all.get(0).getLabel());
         assertEquals("OneDrive (Contoso)", all.get(1).getLabel());
         // with no synced Google folder the sidebar keeps the entry that sets one up
-        assertEquals("google", CloudLocations.places(false, false,
+        assertEquals("google", CloudLocations.places(false,
                 SyncedFolders.detect(home("synced-none"), SyncedFolders.deviceProbe())).get(0).getKey());
 
         assertEquals("file:///Users/pat/", SyncedFolders.homeOf("file:///Users/pat/.cn1/Office/"));

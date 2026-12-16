@@ -99,45 +99,6 @@ public class StreamingCloudTest {
         abstract Reply finished();
     }
 
-    private static final class Drive extends Upload {
-        @Override
-        public Reply send(String method, String url, Map<String, String> headers, byte[] body) {
-            calls.add(method + " " + url);
-            auth.add(headers.get("Authorization"));
-            if (url.indexOf("uploadType=resumable") > 0) {
-                Map<String, String> h = new LinkedHashMap<String, String>();
-                h.put("Location", "https://upload.example/session-1");
-                return new Reply(200, null, h);
-            }
-            if (url.indexOf("fields=version") > 0) {
-                return new Reply(200, utf("{\"version\":\"3\"}"));
-            }
-            return piece(headers.get("Content-Range"), body);
-        }
-
-        @Override
-        Reply status() {
-            if (committed == total) {
-                return finished();
-            }
-            return progress();
-        }
-
-        @Override
-        Reply progress() {
-            Map<String, String> h = new LinkedHashMap<String, String>();
-            if (committed > 0) {
-                h.put("Range", "bytes=0-" + (committed - 1));
-            }
-            return new Reply(308, null, h);
-        }
-
-        @Override
-        Reply finished() {
-            return new Reply(200, utf("{\"id\":\"f1\",\"version\":\"4\"}"));
-        }
-    }
-
     private static final class Graph extends Upload {
         @Override
         public Reply send(String method, String url, Map<String, String> headers, byte[] body) {
@@ -207,53 +168,6 @@ public class StreamingCloudTest {
     }
 
     @Test
-    public void driveStreamsFiftyMegabytesInChunksAndResumesMidPiece() throws Exception {
-        String path = temp("drive-50mb.pptx");
-        byte[] digest = synthetic(path, 50L * 1024 * 1024 + 123);
-        Drive d = new Drive();
-        d.failAtPiece = 2;
-        GoogleDriveProvider p = new GoogleDriveProvider(d, TOKEN);
-        assertEquals("f1", p.saveAsFile(null, "Big.pptx", path));
-        assertArrayEquals(digest, d.got.digest());
-        assertTrue(d.largest <= CloudProvider.CHUNK, "largest body " + d.largest);
-        assertTrue(d.ranges.contains("bytes */" + (50L * 1024 * 1024 + 123)), d.ranges.toString());
-        // the retry starts where Drive said it stopped, inside the failed piece
-        long resumed = 2L * CloudProvider.CHUNK + CloudProvider.CHUNK / 2 + 7;
-        assertTrue(d.ranges.toString().indexOf("bytes " + resumed + "-") >= 0, d.ranges.toString());
-        assertEquals("4", p.getRevision("f1"));
-        FileSystemStorage.getInstance().delete(path);
-    }
-
-    @Test
-    public void driveChunkBoundariesAreExact() throws Exception {
-        String path = temp("drive-bounds.pptx");
-        int chunk = 256 * 1024;
-        byte[] digest = synthetic(path, 3L * chunk);
-        Drive d = new Drive();
-        GoogleDriveProvider p = new GoogleDriveProvider(d, TOKEN);
-        p.setChunk(chunk);
-        p.saveAsFile(null, "B.pptx", path);
-        assertArrayEquals(digest, d.got.digest());
-        assertEquals(Arrays.asList("bytes 0-262143/786432", "bytes 262144-524287/786432",
-                "bytes 524288-786431/786432"), d.ranges);
-        FileSystemStorage.getInstance().delete(path);
-    }
-
-    @Test
-    public void driveUpdateChecksTheVersionFirst() throws Exception {
-        String path = temp("drive-update.pptx");
-        synthetic(path, 1000);
-        Drive d = new Drive();
-        GoogleDriveProvider p = new GoogleDriveProvider(d, TOKEN);
-        p.setRevision("f1", "3");
-        p.saveAsFile("f1", "B.pptx", path);
-        assertTrue(d.calls.get(0).indexOf("fields=version") > 0, d.calls.toString());
-        assertTrue(d.calls.get(1).startsWith("PATCH ") && d.calls.get(1).indexOf("uploadType=resumable") > 0,
-                d.calls.toString());
-        FileSystemStorage.getInstance().delete(path);
-    }
-
-    @Test
     public void oneDriveSessionStreamsResumesAndSendsNoTokenToTheUploadUrl() throws Exception {
         String path = temp("graph-50mb.pptx");
         long size = 50L * 1024 * 1024 + 99;
@@ -300,9 +214,9 @@ public class StreamingCloudTest {
 
         @Override
         public Reply send(String method, String url, Map<String, String> headers, byte[] body) {
-            if (url.indexOf("fields=") > 0) {
-                return new Reply(200, utf("{\"id\":\"f1\",\"mimeType\":\"application/vnd.openxmlformats-"
-                        + "officedocument.presentationml.presentation\",\"version\":\"11\"}"));
+            if (url.indexOf("$select=") > 0) {
+                return new Reply(200, utf("{\"id\":\"f1\",\"eTag\":\"11\","
+                        + "\"@microsoft.graph.downloadUrl\":\"https://download.example/f1\"}"));
             }
             String r = headers.get("Range");
             ranges.add(r);
@@ -322,13 +236,13 @@ public class StreamingCloudTest {
     }
 
     @Test
-    public void driveDownloadStreamsToACacheFileInPieces() throws Exception {
+    public void oneDriveDownloadStreamsToACacheFileInPieces() throws Exception {
         byte[] all = new byte[3 * 262144 + 17];
         for (int i = 0; i < all.length; i++) {
             all[i] = (byte) (i * 31 + 7);
         }
         Serve s = new Serve(all);
-        GoogleDriveProvider p = new GoogleDriveProvider(s, TOKEN);
+        OneDriveProvider p = new OneDriveProvider(s, TOKEN);
         p.setChunk(262144);
         String path = p.loadToFile("f1", "pptx");
         assertTrue(path.endsWith(".pptx") && path.indexOf("11") > 0, path);

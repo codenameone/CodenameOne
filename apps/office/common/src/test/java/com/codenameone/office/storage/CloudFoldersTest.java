@@ -59,25 +59,6 @@ public class CloudFoldersTest {
     private static final CloudProvider.TokenSource TOKEN = () -> "tok";
 
     @Test
-    public void driveListsAndCreatesFoldersAndSavesIntoOne() throws IOException {
-        Fake f = new Fake().answer(200, "{\"files\":[{\"id\":\"f1\",\"name\":\"Plans\"}]}")
-                .answer(200, "{\"id\":\"f2\"}").answer(200, "{\"id\":\"d1\"}");
-        GoogleDriveProvider p = new GoogleDriveProvider(f, TOKEN);
-        List<FileEntry> folders = p.listFolders(null);
-        assertEquals(1, folders.size());
-        assertEquals("f1", folders.get(0).getId());
-        assertTrue(f.calls.get(0).contains(enc("mimeType='application/vnd.google-apps.folder' and 'root' in parents")),
-                f.calls.get(0));
-        assertEquals("f2", p.createFolder("f1", "Q4"));
-        assertTrue(f.bodies.get(1).contains("\"parents\":[\"f1\"]") && f.bodies.get(1).contains("folder"));
-        assertEquals("d1", p.saveInto("f2", "Report.docx", new byte[] {1}));
-        assertTrue(f.bodies.get(2).contains("\"parents\":[\"f2\"]"), f.bodies.get(2));
-        f.answer(200, "{\"id\":\"d2\"}");
-        p.saveInto("f2", "Plan" + CloudProvider.EXTENSION, new byte[] {1});
-        assertTrue(f.bodies.get(3).contains("\"mimeType\":\"" + GoogleDriveProvider.MIME + "\""), f.bodies.get(3));
-    }
-
-    @Test
     public void oneDriveFolderIdsCarryTheirDriveSoASharedFolderStillOpens() throws IOException {
         Fake f = new Fake().answer(200, "{\"value\":[{\"id\":\"a\",\"name\":\"Plans\",\"folder\":{},"
                 + "\"parentReference\":{\"driveId\":\"D\"}},{\"id\":\"b\",\"name\":\"x.docx\"}]}")
@@ -92,20 +73,6 @@ public class CloudFoldersTest {
         assertEquals("D|s", p.saveInto("D|n", "Report.docx", new byte[] {1}));
         assertTrue(f.calls.get(2).startsWith("PUT https://graph.microsoft.com/v1.0/drives/D/items/n:/Report.docx:/content"),
                 f.calls.get(2));
-    }
-
-    @Test
-    public void driveSharesAndUnsharesByPermission() throws IOException {
-        Fake f = new Fake().answer(200, "{\"id\":\"p9\"}")
-                .answer(200, "{\"permissions\":[{\"id\":\"p1\",\"emailAddress\":\"owner@example.com\"},"
-                        + "{\"id\":\"p9\",\"emailAddress\":\"Bob@Example.com\"}]}")
-                .answer(204, "");
-        GoogleDriveProvider p = new GoogleDriveProvider(f, TOKEN);
-        p.share("fold", "bob@example.com");
-        assertTrue(f.calls.get(0).startsWith("POST https://www.googleapis.com/drive/v3/files/fold/permissions"));
-        assertTrue(f.bodies.get(0).contains("\"role\":\"writer\"") && f.bodies.get(0).contains("bob@example.com"));
-        assertEquals(1, p.unshare("fold", "bob@example.com"));
-        assertEquals("DELETE https://www.googleapis.com/drive/v3/files/fold/permissions/p9", f.calls.get(2));
     }
 
     @Test
@@ -125,36 +92,8 @@ public class CloudFoldersTest {
 
     @Test
     public void accountsNameTheSignedInAddress() throws IOException {
-        Fake f = new Fake().answer(200, "{\"user\":{\"emailAddress\":\"a@example.com\"}}")
-                .answer(200, "{\"mail\":null,\"userPrincipalName\":\"b@example.com\"}");
-        assertEquals("a@example.com", new GoogleDriveProvider(f, TOKEN).account());
+        Fake f = new Fake().answer(200, "{\"mail\":null,\"userPrincipalName\":\"b@example.com\"}");
         assertEquals("b@example.com", new OneDriveProvider(f, TOKEN).account());
-    }
-
-    @Test
-    public void driveFolderPollsTheChangeFeedAfterOneListing() throws IOException {
-        Fake f = new Fake().answer(200, "{\"startPageToken\":\"t1\"}")
-                .answer(200, "{\"files\":[{\"id\":\"1\",\"name\":\"a\"},{\"id\":\"2\",\"name\":\"b\"}]}")
-                .answer(200, "{\"nextPageToken\":\"t2\",\"changes\":[{\"fileId\":\"3\",\"file\":{\"name\":\"c\","
-                        + "\"parents\":[\"fold\"]}},{\"fileId\":\"9\",\"file\":{\"name\":\"elsewhere\","
-                        + "\"parents\":[\"other\"]}}]}")
-                .answer(200, "{\"newStartPageToken\":\"t3\",\"changes\":[{\"fileId\":\"1\",\"removed\":true},"
-                        + "{\"fileId\":\"2\",\"file\":{\"name\":\"b2\",\"parents\":[\"fold\"]}}]}")
-                .answer(200, "{\"newStartPageToken\":\"t3\",\"changes\":[]}");
-        IncrementalFolder folder = new GoogleDriveProvider(f, TOKEN).folder("fold");
-        Map<String, Blob> view = new HashMap<String, Blob>();
-        folder.update(view);
-        assertEquals(2, view.size());
-        folder.update(view);
-        assertEquals(2, view.size(), view.keySet().toString());
-        assertTrue(view.containsKey("c") && view.containsKey("b2") && !view.containsKey("b"));
-        assertTrue(f.calls.get(2).contains("pageToken=t1") && f.calls.get(3).contains("pageToken=t2"));
-        folder.update(view);
-        assertTrue(f.calls.get(4).contains("pageToken=t3"), f.calls.get(4));
-        // after the first listing, no call lists the folder again
-        for (int i = 2; i < f.calls.size(); i++) {
-            assertFalse(f.calls.get(i).contains("in%20parents") || f.calls.get(i).contains("in+parents"), f.calls.get(i));
-        }
     }
 
     @Test

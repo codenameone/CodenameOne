@@ -22,6 +22,8 @@
  */
 package com.codenameone.office.storage;
 
+import com.codename1.util.StringUtil;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -184,7 +186,7 @@ public final class OneDriveProvider extends CloudProvider {
         setRevision(id, str(done, "eTag"));
         if (!safe.equals(names.get(id))) {
             byte[] renamed = call("PATCH", item(id), "application/json",
-                    ("{\"name\":\"" + GoogleDriveProvider.jsonText(safe) + "\"}").getBytes("UTF-8"));
+                    ("{\"name\":\"" + jsonText(safe) + "\"}").getBytes("UTF-8"));
             names.put(id, safe);
             setRevision(id, str(json(renamed), "eTag"));
         }
@@ -447,7 +449,7 @@ public final class OneDriveProvider extends CloudProvider {
 
     @Override
     public String createFolder(String parentId, String name) throws IOException {
-        String body = "{\"name\":\"" + GoogleDriveProvider.jsonText(name)
+        String body = "{\"name\":\"" + jsonText(name)
                 + "\",\"folder\":{},\"@microsoft.graph.conflictBehavior\":\"rename\"}";
         return fullId(json(call("POST", parent(parentId) + "/children", "application/json",
                 body.getBytes("UTF-8"))));
@@ -460,7 +462,7 @@ public final class OneDriveProvider extends CloudProvider {
 
     @Override
     public void share(String id, String email) throws IOException {
-        String body = "{\"recipients\":[{\"email\":\"" + GoogleDriveProvider.jsonText(email)
+        String body = "{\"recipients\":[{\"email\":\"" + jsonText(email)
                 + "\"}],\"requireSignIn\":true,\"sendInvitation\":true,\"roles\":[\"write\"]}";
         call("POST", item(id) + "/invite", "application/json", body.getBytes("UTF-8"));
     }
@@ -545,7 +547,7 @@ public final class OneDriveProvider extends CloudProvider {
         if (!safe.equals(names.get(id))) {
             // the title changed: the item follows it
             byte[] renamed = call("PATCH", item(id), "application/json",
-                    ("{\"name\":\"" + GoogleDriveProvider.jsonText(safe) + "\"}").getBytes("UTF-8"));
+                    ("{\"name\":\"" + jsonText(safe) + "\"}").getBytes("UTF-8"));
             names.put(id, safe);
             setRevision(id, str(json(renamed), "eTag"));
         }
@@ -566,5 +568,22 @@ public final class OneDriveProvider extends CloudProvider {
             b.append("\"*:<>?/\\|#%".indexOf(c) >= 0 || c < 0x20 ? '_' : c);
         }
         return b.length() == 0 ? "Untitled" : b.toString();
+    }
+
+    // a string as a JSON string literal's contents
+    static String jsonText(String s) {
+        String r = StringUtil.replaceAll(s, "\\", "\\\\");
+        r = StringUtil.replaceAll(r, "\"", "\\\"");
+        StringBuilder b = new StringBuilder(r.length());
+        for (int i = 0; i < r.length(); i++) {
+            char c = r.charAt(i);
+            if (c < 0x20) {
+                String hex = Integer.toHexString(c);
+                b.append("\\u00").append(hex.length() < 2 ? "0" + hex : hex);
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
     }
 }

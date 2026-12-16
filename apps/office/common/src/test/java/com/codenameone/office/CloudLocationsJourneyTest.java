@@ -92,8 +92,7 @@ public class CloudLocationsJourneyTest {
 
     @Test
     public void aCloudThatIsNotSetUpWalksThroughTheSetup() throws Exception {
-        // OneDrive: Google Drive needs no setup any more (it signs in with Google's own page),
-        // and that sign-in is not what this test is about
+        // OneDrive: Google Drive has no setup of its own, only Drive for desktop's folder
         Preferences.delete("office.advertised.office.microsoft.clientId");
         String text = menuForm("File/Open from OneDrive...", "Connect-intro");
         assertTrue(text.contains("Why a setup step?"), text);

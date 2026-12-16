@@ -64,23 +64,24 @@ public class FolderPickerTest {
     @Test
     public void opensAFolderCreatesOneInsideAndSavesThere() throws IOException {
         CloudFoldersTest.Fake f = new CloudFoldersTest.Fake()
-                .answer(200, "{\"files\":[{\"id\":\"p\",\"name\":\"Plans\"}]}")
-                .answer(200, "{\"files\":[]}")
-                .answer(200, "{\"id\":\"q4\"}")
-                .answer(200, "{\"files\":[]}").answer(200, "{\"files\":[]}");
-        FolderPicker p = new FolderPicker(new GoogleDriveProvider(f, () -> "tok"));
+                .answer(200, "{\"value\":[{\"id\":\"p\",\"name\":\"Plans\",\"folder\":{},"
+                        + "\"parentReference\":{\"driveId\":\"D\"}}]}")
+                .answer(200, "{\"value\":[]}")
+                .answer(201, "{\"id\":\"q4\",\"parentReference\":{\"driveId\":\"D\"}}")
+                .answer(200, "{\"value\":[]}").answer(200, "{\"value\":[]}");
+        FolderPicker p = new FolderPicker(new OneDriveProvider(f, () -> "tok"));
         final String[] picked = {"none"};
         Container body = new Container();
         FolderPicker.Picked done = id -> picked[0] = id;
         p.fill(body, done);
         press(find(body, "Plans"));
-        assertEquals("p", p.current());
+        assertEquals("D|p", p.current());
         ((TextField) find(body, "Folder name")).setText("Q4");
         press(find(body, FolderPicker.NEW_FOLDER));
-        assertTrue(f.bodies.get(2).contains("\"parents\":[\"p\"]"), f.bodies.get(2));
+        assertTrue(f.calls.get(2).contains("/drives/D/items/p/children"), f.calls.get(2));
         press(find(body, FolderPicker.SAVE_HERE));
-        assertEquals("q4", picked[0]);
+        assertEquals("D|q4", picked[0]);
         press(find(body, FolderPicker.UP));
-        assertEquals("p", p.current());
+        assertEquals("D|p", p.current());
     }
 }

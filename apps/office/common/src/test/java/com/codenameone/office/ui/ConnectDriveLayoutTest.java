@@ -61,26 +61,12 @@ public class ConnectDriveLayoutTest {
     }
 
     private static final String[] NAMES = {"install", "looking", "found", "intro", "step0", "step1", "paste",
-        "waiting", "success", "failure", "browser", "safari", "firefox", "browser-safari", "browser-firefox", "pair"};
+        "waiting", "success", "failure"};
 
     private static final Screen[] BUILDERS = {
         c -> c.install(), c -> c.looking(false), c -> c.found(), c -> c.intro(), c -> c.step(0), c -> c.step(1),
         c -> c.paste(), c -> c.waiting(), c -> c.success("pat@example.com"),
-        c -> c.failure(SignInException.Kind.OFFLINE, "no route"),
-        c -> c.chooseBrowser(), c -> c.safari(), c -> c.firefox(),
-        // the way a person gets there: the browser choice first, then the browser's steps
-        // on the same sheet, which has to grow to them
-        c -> {
-            c.chooseBrowser();
-            measure(c);
-            c.safari();
-        },
-        c -> {
-            c.chooseBrowser();
-            measure(c);
-            c.firefox();
-        },
-        c -> c.compareCode("482 913", true)
+        c -> c.failure(SignInException.Kind.OFFLINE, "no route")
     };
 
     // the sheet sized and laid out for the screen it shows, as the dialog does
@@ -110,9 +96,6 @@ public class ConnectDriveLayoutTest {
     @AfterEach
     public void tearDown() {
         ConnectDrive.setTestArea(0, 0);
-        // the browser screens open the pairing window, which starts listening
-        com.codenameone.office.storage.ExtensionTransport.get().stopPairing();
-        com.codenameone.office.storage.ExtensionTransport.get().stop();
         CN.setProperty("office.os", "");
         CN.callSeriallyAndWait(() -> Appearance.setMode(Appearance.LIGHT));
     }
@@ -123,10 +106,10 @@ public class ConnectDriveLayoutTest {
         return (int) Math.round(cssPx * 25.4 / 96 * perMm);
     }
 
-    private static CloudAccounts accountFor(String screen) {
+    // Google Drive's screens are Drive for desktop's guide, which has no account
+    private static ConnectDrive guideFor(String screen) {
         return screen.startsWith("install") || screen.startsWith("looking") || screen.startsWith("found")
-                || screen.startsWith("browser") || screen.startsWith("pair") || screen.startsWith("safari") || screen.startsWith("firefox")
-                ? CloudAccounts.google() : CloudAccounts.microsoft();
+                ? ConnectDrive.createGoogleDesktop() : ConnectDrive.create(CloudAccounts.microsoft());
     }
 
     @Test
@@ -148,7 +131,7 @@ public class ConnectDriveLayoutTest {
                     CN.callSeriallyAndWait(() -> {
                         Appearance.setMode(dark ? Appearance.DARK : Appearance.LIGHT);
                         ConnectDrive.setTestArea(aw, ah);
-                        ConnectDrive c = ConnectDrive.create(accountFor(name.substring(8)));
+                        ConnectDrive c = guideFor(name.substring(8));
                         b.build(c);
                         Container root = c.root();
                         int w;
@@ -168,7 +151,6 @@ public class ConnectDriveLayoutTest {
                         root.layoutContainer();
                         img[0] = paint(root, aw, ah, dark);
                         check(name + (dark ? "-dark" : "-light"), c, aw, ah, roomy, problems);
-                        com.codenameone.office.storage.ExtensionTransport.get().stopPairing();
                     });
                     write(img[0], new File(out, name + (dark ? "-dark" : "-light") + ".png"));
                 }
@@ -200,105 +182,11 @@ public class ConnectDriveLayoutTest {
                 problems.add(name + ": button " + k.getName() + " is cut off by the button bar");
             }
         }
-        // every numbered ring of a browser picture is in view, whole, before any scrolling:
-        // inside the picture, inside the screen's visible part, and clear of the buttons
-        Component pic = find(root, "Connect-safari-picture");
-        if (pic == null) {
-            pic = find(root, "Connect-firefox-picture");
-        }
-        if (pic != null) {
-            java.util.List<int[]> rings = ((BrowserIllustration) pic).markers();
-            if (rings.size() < 2) {
-                problems.add(name + ": the picture drew " + rings.size() + " rings");
-            }
-            int bodyTop = body.getAbsoluteY() - root.getAbsoluteY();
-            int visibleBottom = Math.min(bodyTop + body.getHeight(), footer.getY());
-            for (int i = 0; i < rings.size(); i++) {
-                int[] r = rings.get(i);
-                int top = pic.getAbsoluteY() - root.getAbsoluteY() + r[1];
-                int left = pic.getAbsoluteX() - root.getAbsoluteX() + r[0];
-                if (r[0] < 0 || r[1] < 0 || r[0] + r[2] > pic.getWidth() || r[1] + r[3] > pic.getHeight()) {
-                    problems.add(name + ": ring " + (i + 1) + " runs out of the picture");
-                }
-                if (top < bodyTop || top + r[3] > visibleBottom || left < 0 || left + r[2] > root.getWidth()) {
-                    problems.add(name + ": ring " + (i + 1) + " is not fully visible (" + top + ".." + (top + r[3])
-                            + " of " + bodyTop + ".." + visibleBottom + ")");
-                }
-            }
-        }
         int content = body.getScrollDimension().getHeight();
         if (roomy && content > body.getHeight()) {
             problems.add(name + ": the screen is cut off (" + content + " of " + body.getHeight()
                     + ") in a window with room for it");
         }
-    }
-
-    /// The sheet the person really sees: the browser choice, then a browser's steps on the
-    /// same dialog, which grows to them, with every numbered ring of the picture in view.
-    @Test
-    public void theRealSheetGrowsToTheBrowserSteps() throws Exception {
-        CN.callSerially(() -> {
-            Appearance.setMode(Appearance.LIGHT);
-            new Form("Quantum Office").show();
-            ConnectDrive.showBrowser(null);
-        });
-        Thread.sleep(800);
-        List<String> problems = new ArrayList<String>();
-        for (String browser : new String[] {"Connect-safari", "Connect-firefox"}) {
-            CN.callSeriallyAndWait(() -> {
-                Form f = Display.getInstance().getCurrent();
-                com.codename1.ui.Button b = (com.codename1.ui.Button) find(f, browser);
-                assertNotNull(b, browser);
-                b.pressed();
-                b.released();
-            });
-            Thread.sleep(800);
-            CN.callSeriallyAndWait(() -> {
-                Form f = Display.getInstance().getCurrent();
-                Component pic = find(f, browser + "-picture");
-                assertNotNull(pic, browser + "-picture");
-                // a paint fills in the rings where they are now
-                Image im = Image.createImage(f.getWidth(), f.getHeight(), 0);
-                f.paintComponent(im.getGraphics(), true);
-                Container body = (Container) find(f, "Connect-safari".equals(browser) ? "Connect-safari"
-                        : "Connect-firefox");
-                Component footer = find(f, "Connect-footer");
-                int visibleBottom = Math.min(body.getAbsoluteY() + body.getHeight(), footer.getAbsoluteY());
-                for (int[] r : ((BrowserIllustration) pic).markers()) {
-                    int top = pic.getAbsoluteY() + r[1];
-                    if (top < body.getAbsoluteY() || top + r[3] > visibleBottom) {
-                        problems.add(browser + ": a ring at " + top + ".." + (top + r[3]) + " is outside "
-                                + body.getAbsoluteY() + ".." + visibleBottom + " (window " + f.getWidth() + "x"
-                                + f.getHeight() + ", display " + Display.getInstance().getDisplayHeight()
-                                + ", content " + body.getScrollDimension().getHeight() + ")");
-                    }
-                }
-                // a screen that scrolls must have had no more room: the sheet then reaches to
-                // within a few millimetres of the window's top and bottom
-                int free = f.getContentPane().getStyle().getMarginTop() + f.getContentPane().getStyle()
-                        .getMarginBottom();
-                int slack = Display.getInstance().convertToPixels(20);
-                if (body.getScrollDimension().getHeight() > body.getHeight() && free > slack) {
-                    problems.add(browser + ": the screen scrolls (" + body.getScrollDimension().getHeight() + " of "
-                            + body.getHeight() + ") with " + free + "px of the window left free");
-                }
-                if (body.getScrollY() != 0) {
-                    problems.add(browser + ": opened scrolled");
-                }
-                if (f.getHeight() >= Display.getInstance().convertToPixels(200)
-                        && body.getScrollDimension().getHeight() > body.getHeight()) {
-                    problems.add(browser + ": cut off (" + body.getScrollDimension().getHeight() + " of "
-                            + body.getHeight() + ") in a window with room");
-                }
-                com.codename1.ui.Button back = (com.codename1.ui.Button) find(f, "Connect-back");
-                back.pressed();
-                back.released();
-            });
-            Thread.sleep(500);
-        }
-        CN.callSeriallyAndWait(() -> ((com.codename1.ui.Dialog) Display.getInstance().getCurrent()).dispose());
-        com.codenameone.office.storage.ExtensionTransport.get().stopPairing();
-        assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
     /// The accent on the stepper and the picture follows the appearance while the sheet is open.
@@ -307,7 +195,7 @@ public class ConnectDriveLayoutTest {
         CN.callSeriallyAndWait(() -> {
             Appearance.setMode(Appearance.LIGHT);
             new Form("Quantum Office").show();
-            ConnectDrive.show(CloudAccounts.google(), null);
+            ConnectDrive.showGoogleDesktop(null);
         });
         Thread.sleep(400);
         final int[] got = new int[4];

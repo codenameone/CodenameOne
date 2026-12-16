@@ -91,34 +91,6 @@ public abstract class BrowserPanel extends CN1JPanel {
     
     //private CEFBrowserComponent cefBrowserComponent;
     
-    // held for the life of the process: the profile directory is this process's alone
-    private static java.nio.channels.FileLock profileLock;
-
-    private static String persistentProfile() {
-        try {
-            String home = com.codename1.impl.javase.JavaSEPort.getAppHomeDir();
-            java.io.File dir = new java.io.File(home);
-            if (!dir.isAbsolute()) {
-                dir = new java.io.File(System.getProperty("user.home"), home);
-            }
-            dir = new java.io.File(dir, "browser-profile");
-            if (!dir.isDirectory() && !dir.mkdirs()) {
-                return null;
-            }
-            java.io.RandomAccessFile f = new java.io.RandomAccessFile(new java.io.File(dir.getParentFile(),
-                    "browser-profile.lock"), "rw");
-            java.nio.channels.FileLock lock = f.getChannel().tryLock();
-            if (lock == null) {
-                f.close();
-                return null;
-            }
-            profileLock = lock;
-            return dir.getAbsolutePath();
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
     public BrowserPanel(CEFPeerComponentBuffer buffer, BrowserNavigationCallback navigationCallback, boolean osrEnabled, boolean transparentPaintingEnabled,
             boolean createImmediately, String[] args) {
         this("about:blank", buffer, navigationCallback, osrEnabled, transparentPaintingEnabled, createImmediately, args);
@@ -219,16 +191,6 @@ public abstract class BrowserPanel extends CN1JPanel {
             //settings.log_file = "/tmp/cef.log";
             
             settings.windowless_rendering_enabled = osrEnabled;
-            // a profile of the app's own, kept between runs as a phone's web view keeps its
-            // cookies and storage: a site the person signed in to stays signed in. None (an
-            // in-memory profile, as before) when another process of the same app holds it --
-            // Chromium refuses to share one profile directory between two processes
-            String profile = persistentProfile();
-            if (profile != null) {
-                settings.root_cache_path = profile;
-                settings.cache_path = profile;
-                settings.persist_session_cookies = true;
-            }
             // try to load URL "about:blank" to see the background color
             settings.background_color = settings.new ColorType(0xff, 255, 0, 0);
             

@@ -34,14 +34,13 @@ import java.io.OutputStream;
 
 /// Where the browser hands an authorization back to the app. On a desktop that is a
 /// one-shot listener on the loopback interface (`http://127.0.0.1:<port>`, RFC 8252
-/// section 7.3): the sign-in page opens in the user's own browser, where their Google
-/// or Microsoft session already lives, and nothing leaves the machine. On a phone it
+/// section 7.3): the sign-in page opens in the user's own browser, where their
+/// Microsoft session already lives, and nothing leaves the machine. On a phone it
 /// is the app's own redirect scheme through [SystemBrowser], which uses
 /// `ASWebAuthenticationSession` on iOS and Custom Tabs on Android.
 /// In a browser it is the JavaScript port's own `oauth-redirect.html`
 /// ([SystemBrowser#getPlatformRedirectUri()]): the sign-in opens in a popup and that page
-/// hands the redirect back. Register that URI as a Google "Web application" client and
-/// on Microsoft's "Single-page application" platform.
+/// hands the redirect back. Register that URI on Microsoft's "Single-page application" platform.
 public abstract class RedirectCatcher {
     /// The redirect URI to register with the provider and send in the request.
     ///
