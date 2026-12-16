@@ -62,20 +62,24 @@ class FoldRaceStorageTest {
         documents.setFoldRace(null);
     }
 
-    private static String officeFile(String title) throws Exception {
+    private static String officeFile(String marker) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
             zip.putNextEntry(new ZipEntry("manifest.txt"));
-            zip.write(("title " + title + "\nroot document\n").getBytes(StandardCharsets.UTF_8));
+            zip.write("title Race\nroot document\n".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            // an entry the fold carries over untouched, so it shows which upload is stored
+            zip.putNextEntry(new ZipEntry("marker.txt"));
+            zip.write(marker.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
         return Base64.getEncoder().encodeToString(out.toByteArray());
     }
 
-    private static String manifest(String base64) throws Exception {
+    private static String marker(String base64) throws Exception {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(base64)))) {
             for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
-                if (e.getName().equals("manifest.txt")) {
+                if (e.getName().equals("marker.txt")) {
                     ByteArrayOutputStream b = new ByteArrayOutputStream();
                     byte[] buf = new byte[512];
                     for (int n = zip.read(buf); n > 0; n = zip.read(buf)) {
@@ -105,8 +109,8 @@ class FoldRaceStorageTest {
     void aSameLengthUploadDuringAFoldIsNotOverwritten() throws Exception {
         assertTrue(documents.usesObjectStorage());
         String owner = "bob@office.test";
-        String original = officeFile("Race");
-        String upload = officeFile("Rice");
+        String original = officeFile("first");
+        String upload = officeFile("other");
         assertEquals(original.length(), upload.length(), "the stub cannot tell the two apart");
         String id = documents.create(owner, "Race", original, false).id();
         documents.appendOps(id, typed("Hello"));
@@ -126,7 +130,6 @@ class FoldRaceStorageTest {
         documents.setFoldRace(null);
 
         String stored = documents.content(owner, id).data();
-        assertTrue(manifest(stored).contains("title Rice"),
-                "the upload survives the fold: " + manifest(stored));
+        assertEquals("other", marker(stored), "the upload survives the fold");
     }
 }
