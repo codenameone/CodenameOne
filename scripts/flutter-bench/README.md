@@ -120,6 +120,10 @@ result, and several were caught only after being measured the wrong way first.
   stubs), the rule the ELF and PE rows already used: whole files counted
   ParparVM's class tables and string pools as code, and a lead on Linux read
   as a loss on iOS. A universal binary counts its arm64 slice.
+  Dart's AOT snapshot data (`kDartVmSnapshotData`, `kDartIsolateSnapshotData`)
+  is counted as well: it is the other half of the compiled program (object
+  pools, stack maps, code metadata), not assets. On Windows the Dart image is
+  an ELF (`data/app.so`), so that row reads ELF images beside the PE ones.
 
 - **Assets are staged from Flutter's own bundle.** Staging the whole
   `flutter_gallery_assets` package ships files Flutter tree-shakes away, which

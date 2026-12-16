@@ -211,8 +211,12 @@ class ComputeReading(unittest.TestCase):
         self.assertLess(time.time() - started, 6.0)
 
 
-def _macho(code, data, cputype=0x0100000C):
-    """A thin 64-bit Mach-O: __TEXT,__text of `code` instruction bytes, __DATA,__data of `data`."""
+def _macho(code, data, cputype=0x0100000C, symbols=()):
+    """A thin 64-bit Mach-O: __TEXT,__text of `code` instruction bytes, __DATA,__data of `data`.
+
+    `symbols` are (name, section ordinal) pairs for an LC_SYMTAB; ordinal 2 is
+    __TEXT,__const (also `data` bytes) and 0 an undefined reference.
+    """
     import struct
     def section(name, seg, size, flags):
         return struct.pack("<16s16sQQIIIIIIII", name, seg, 0, size, 0, 0, 0, 0, flags, 0, 0, 0)
@@ -224,8 +228,19 @@ def _macho(code, data, cputype=0x0100000C):
                                section(b"__const", b"__TEXT", data, 0)])
     datas = segment(b"__DATA", [section(b"__data", b"__DATA", data, 0),
                                 section(b"__bss", b"__DATA", data, 0x1)])
-    header = struct.pack("<IiiIIIII", 0xFEEDFACF, cputype, 0, 2, 2, len(text) + len(datas), 0, 0)
-    return header + text + datas + b"\0" * (code + data)
+    commands = text + datas
+    tail = b""
+    if symbols:
+        strings = b"\0" + b"".join(name + b"\0" for name, _ in symbols)
+        table, at = b"", 1
+        for name, ordinal in symbols:
+            table += struct.pack("<IBBHQ", at, 0x0F if ordinal else 0x01, ordinal, 0, 0)
+            at += len(name) + 1
+        start = 32 + len(commands) + 24
+        commands += struct.pack("<IIIIII", 0x2, 24, start, len(symbols), start + len(table), len(strings))
+        tail = table + strings
+    header = struct.pack("<IiiIIIII", 0xFEEDFACF, cputype, 0, 2, 3 if symbols else 2, len(commands), 0, 0)
+    return header + commands + tail + b"\0" * (code + data)
 
 
 def _fat(*slices):
@@ -240,9 +255,33 @@ def _fat(*slices):
     return head + table + bodies
 
 
-def _elf(text, rodata):
-    """A minimal ELF64 with an executable .text and a non-executable .rodata."""
+def _elf(text, rodata, symbols=()):
+    """A minimal ELF64 with an executable .text and a non-executable .rodata.
+
+    `symbols` are (name, st_size, defined) for a .dynsym; a defined one lives
+    in .rodata.
+    """
     import struct
+    if symbols:
+        strings = b"\0" + b"".join(name + b"\0" for name, _, _ in symbols)
+        dynsym, at = bytearray(24), 1
+        for name, size, defined in symbols:
+            dynsym += struct.pack("<IBBHQQ", at, 0x11, 0, 2 if defined else 0, 0, size)
+            at += len(name) + 1
+        header = bytearray(64)
+        header[:4] = b"\x7fELF"
+        header[4], header[5] = 2, 1
+        struct.pack_into("<Q", header, 0x28, 64)
+        struct.pack_into("<HH", header, 0x3A, 64, 5)
+        sections = bytearray(64 * 5)
+        base = 64 + 64 * 5
+        struct.pack_into("<IIQ", sections, 64, 0, 1, 0x6)
+        struct.pack_into("<Q", sections, 64 + 0x20, text)
+        struct.pack_into("<IIQ", sections, 128, 0, 1, 0x2)
+        struct.pack_into("<Q", sections, 128 + 0x20, rodata)
+        struct.pack_into("<IIQQQQIIQQ", sections, 192, 0, 11, 0x2, 0, base, len(dynsym), 4, 1, 8, 24)
+        struct.pack_into("<IIQQQQIIQQ", sections, 256, 0, 3, 0x2, 0, base + len(dynsym), len(strings), 0, 0, 1, 0)
+        return bytes(header + sections) + bytes(dynsym) + strings + b"\0" * (text + rodata)
     header = bytearray(64)
     header[:4] = b"\x7fELF"
     header[4], header[5] = 2, 1                        # 64-bit, little-endian
@@ -314,6 +353,29 @@ class DesktopArtifacts(unittest.TestCase):
         self._write("Runner.app/Info.plist", b"<plist/>")
         self.assertEqual(12100, benchlib.macho_code_size(os.path.join(self.dir, "Runner.app")))
 
+    def test_dart_snapshot_data_is_code(self):
+        # gen_snapshot's data half (object pools, stack maps) sits in __const;
+        # it is the compiled program, so the section defining it counts, once,
+        # and only where it is DEFINED: the engine merely references it.
+        dart = [(b"_kDartVmSnapshotData", 2), (b"_kDartIsolateSnapshotData", 2)]
+        self._write("Runner.app/Frameworks/App.framework/App", _macho(5000, 40000, symbols=dart))
+        self._write("Runner.app/Frameworks/Flutter.framework/Flutter",
+                    _macho(7000, 1000, symbols=[(b"_kDartIsolateSnapshotData", 0)]))
+        self.assertEqual(52000, benchlib.macho_code_size(os.path.join(self.dir, "Runner.app")))
+
+    def test_dart_snapshot_data_in_an_elf_counts_by_symbol_size(self):
+        self._write("lib/libapp.so", _elf(5000, 30000, symbols=[
+            (b"kDartVmSnapshotData", 1000, True), (b"kDartIsolateSnapshotData", 20000, True),
+            (b"unrelated", 9000, True)]))
+        self._write("lib/libflutter.so", _elf(7000, 100, symbols=[(b"kDartVmSnapshotData", 0, False)]))
+        self.assertEqual(33000, benchlib.elf_code_size(self.dir))
+
+    def test_windows_counts_the_dart_elf_beside_the_pe_images(self):
+        # Flutter on Windows ships its Dart image as data/app.so, an ELF.
+        self._write("gallery.exe", _pe(100, 50))
+        self._write("data/app.so", _elf(5000, 3000, symbols=[(b"kDartIsolateSnapshotData", 2000, True)]))
+        self.assertEqual(7100, benchlib.pe_code_size(self.dir))
+
     def test_a_universal_binary_counts_the_arm64_slice_only(self):
         self._write("Bench.app/Bench", _fat((0x01000007, _macho(9000, 10)), (0x0100000C, _macho(4000, 10))))
         self.assertEqual(4000, benchlib.macho_code_size(os.path.join(self.dir, "Bench.app")))
@@ -336,7 +398,8 @@ class DesktopArtifacts(unittest.TestCase):
         self._write("data/app.so", _elf(4000, 0))
         adapter = platforms.WindowsAdapter(self.dir, self.dir)
         self.assertEqual(exe, adapter._executable("flutter"))
-        self.assertEqual(9100, benchlib.pe_code_size(self.dir))
+        # data/app.so is Flutter's Dart image, an ELF; it is code too.
+        self.assertEqual(13100, benchlib.pe_code_size(self.dir))
 
     def test_a_file_artifact_is_used_as_is(self):
         exe = self._write("Bench", _elf(10, 0), executable=True)
