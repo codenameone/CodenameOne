@@ -166,8 +166,33 @@ public class ChatView extends Container {
             super(new BoxLayout(BoxLayout.Y_AXIS));
         }
 
+        // a scroll to the newest message asked for before the list was in a
+        // form (history added before the chat is shown); done by the first
+        // layout that has a height to scroll in
+        boolean scrollToEndPending;
+
         void scrollBy(int dy) {
             setScrollY(Math.max(0, getScrollY() + dy));
+        }
+
+        @Override
+        public void setWidth(int width) {
+            if (width != getWidth()) {
+                // rows measure their wrapped height at this width (RowBox);
+                // sizes taken at another width, or before there was one,
+                // are stale
+                setShouldCalcPreferredSize(true);
+            }
+            super.setWidth(width);
+        }
+
+        @Override
+        public void layoutContainer() {
+            super.layoutContainer();
+            if (scrollToEndPending && getHeight() > 0 && getComponentForm() != null) {
+                scrollToEndPending = false;
+                setScrollY(Math.max(0, getScrollDimension().getHeight() - getHeight()));
+            }
         }
     }
 
@@ -579,6 +604,9 @@ public class ChatView extends Container {
     /// view shown later calls [#scrollToLatest()].
     private void relayout(Component scrollTo) {
         if (scrollTo == null || messages.getComponentForm() == null) {
+            if (scrollTo != null) {
+                messages.scrollToEndPending = true;
+            }
             messages.revalidateLater();
             return;
         }

@@ -83,6 +83,39 @@ class ChatViewTest extends UITestBase {
     }
 
     @FormTest
+    void historyAddedBeforeTheChatIsShownOpensAtTheNewestMessage() {
+        // an app fills the chat with history and then shows it; no form to
+        // scroll in yet, so the first layout scrolls to the newest message
+        ChatView v = new ChatView();
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            text.append("word ");
+        }
+        ChatBubble last = null;
+        for (int i = 0; i < 60; i++) {
+            last = v.addMessage(ChatMessage.user(i % 3 == 0 ? text.toString() : "hi " + i));
+        }
+        last = v.addMessage(ChatMessage.assistant(text.toString()));
+        com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+        f.add(com.codename1.ui.layouts.BorderLayout.CENTER, v);
+        f.show();
+        f.revalidate();
+        com.codename1.ui.Container list = last.getParent();
+        while (list != null && !(list instanceof ChatView.MessageList)) {
+            list = list.getParent();
+        }
+        assertNotNull(list);
+        assertTrue(list.getScrollY() > 0, "scrolled at all");
+        // a scrolled container's getAbsoluteY() already subtracts its own
+        // scroll; its visible area starts where it is drawn
+        int top = list.getAbsoluteY() + list.getScrollY();
+        int bottom = last.getAbsoluteY() + last.getHeight();
+        assertTrue(bottom <= top + list.getHeight() + 1,
+                "the newest bubble is fully in view: " + bottom + " > " + (top + list.getHeight()));
+        assertTrue(last.getAbsoluteY() >= top, "and starts in view");
+    }
+
+    @FormTest
     void aLongMessageWrapsAndIsScrolledIntoViewInOneLayout() {
         // A row measures itself at the list's width (ChatView.RowBox), so the
         // first layout wraps the text and the scroll runs after it.
