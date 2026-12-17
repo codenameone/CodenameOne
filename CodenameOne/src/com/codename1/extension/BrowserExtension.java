@@ -22,7 +22,7 @@
  */
 package com.codename1.extension;
 
-import com.codename1.extension.spi.ExtensionBridge;
+import com.codename1.impl.ExtensionTransport;
 import com.codename1.io.JSONParser;
 import com.codename1.io.Log;
 import com.codename1.surfaces.Surfaces;
@@ -46,13 +46,12 @@ import java.util.Set;
 public final class BrowserExtension {
     private static final long NEGATIVE_PROBE_MILLIS = 3000;
 
-    private static ExtensionBridge bridge;
-    private static boolean bridgeOverridden;
     private static String version;
     private static long lastProbe;
     private static int sessionCounter;
     private static boolean probing;
     private static GuideListener recoveryListener;
+    private static MessageListener messageListener;
     private static final List<Map<?, ?>> RECOVERED = new ArrayList<Map<?, ?>>();
     private static final Set<String> ISSUED = new HashSet<String>();
     private static final Set<String> RECOVERED_IDS = new HashSet<String>();
@@ -80,7 +79,7 @@ public final class BrowserExtension {
     ///
     /// the version, or null when no extension answers
     public static String getVersion() {
-        ExtensionBridge b = bridgeInternal();
+        ExtensionTransport b = bridgeInternal();
         if (b == null) {
             return null;
         }
@@ -99,7 +98,7 @@ public final class BrowserExtension {
             // a recheck there runs in the background and a later call sees its answer.
             if (recheck && Display.isInitialized() && Display.getInstance().isEdt()) {
                 probing = true;
-                final ExtensionBridge probeBridge = b;
+                final ExtensionTransport probeBridge = b;
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
@@ -113,17 +112,17 @@ public final class BrowserExtension {
         return probe(b);
     }
 
-    private static String probe(ExtensionBridge b) {
+    private static String probe(ExtensionTransport b) {
         String v = null;
         try {
-            v = b.getVersion();
+            v = b.call("probe", null);
         } finally {
             synchronized (SESSIONS) {
                 probing = false;
             }
         }
         synchronized (SESSIONS) {
-            // setBridge may have run meanwhile; an answer about a replaced bridge is dropped.
+            // The transport may have been replaced meanwhile; an answer about the old one is dropped.
             if (v == null || b != bridgeInternal()) { //NOPMD CompareObjectsWithEquals - identity of the bridge is the question
                 return null;
             }
@@ -143,6 +142,44 @@ public final class BrowserExtension {
         Map<String, Object> m = message("badge");
         m.put("text", text == null ? "" : text);
         m.put("color", hexColor(color));
+        post(m);
+    }
+
+    /// Receives the messages the extension sends with `Extension.sendToApp(String, Map)`.
+    public interface MessageListener {
+        /// Called on the EDT for each message.
+        ///
+        /// #### Parameters
+        ///
+        /// - `type`: the message type
+        /// - `data`: the payload, never null
+        void messageReceived(String type, Map<String, Object> data);
+    }
+
+    /// Sets the listener for messages from the extension. Messages that arrive while no listener
+    /// is set are dropped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener, or null
+    public static void setMessageListener(MessageListener listener) {
+        synchronized (SESSIONS) {
+            messageListener = listener;
+        }
+    }
+
+    /// Sends a message to the extension's background, where it reaches
+    /// `ExtensionApplication.onMessage(ExtensionMessage)` with the source
+    /// `ExtensionMessage.SOURCE_APP`. Nothing happens when no extension is installed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the message type
+    /// - `data`: a JSON-shaped payload, or null
+    public static void send(String type, Map<String, Object> data) {
+        Map<String, Object> m = message("app.message");
+        m.put("messageType", type);
+        m.put("data", data);
         post(m);
     }
 
@@ -171,7 +208,7 @@ public final class BrowserExtension {
             ISSUED.add(id);
         }
         GuideSession session = new GuideSession(id, guide, listener);
-        ExtensionBridge b = bridgeInternal();
+        ExtensionTransport b = bridgeInternal();
         if (b == null || !isInstalled()) {
             endLater(session, "unavailable");
             return session;
@@ -185,7 +222,7 @@ public final class BrowserExtension {
         Map<String, Object> m = message("guide.start");
         m.put("session", id);
         m.put("guide", body);
-        b.post(JSONParser.toJson(m));
+        b.call("post", JSONParser.toJson(m));
         return session;
     }
 
@@ -245,6 +282,16 @@ public final class BrowserExtension {
                 synchronized (SESSIONS) {
                     version = v;
                 }
+            }
+            return;
+        }
+        if ("ext.message".equals(type)) {
+            MessageListener l;
+            synchronized (SESSIONS) {
+                l = messageListener;
+            }
+            if (l != null) {
+                l.messageReceived(GuideStep.string(m.get("messageType")), Extension.copy(m.get("data")));
             }
             return;
         }
@@ -394,17 +441,11 @@ public final class BrowserExtension {
         }
     }
 
-    /// Framework/port/test entry point: overrides the bridge resolved from the platform port and
-    /// forgets the cached extension version. Passing null restores platform resolution.
-    ///
-    /// #### Parameters
-    ///
-    /// - `b`: the bridge, or null to resolve from the platform again
-    public static void setBridge(ExtensionBridge b) {
+    /// Forgets the cached extension version and ends every running session, as when the
+    /// transport changes. For the tests, which install their own `ExtensionTransport`.
+    static void reset() {
         List<GuideSession> dropped;
         synchronized (SESSIONS) {
-            bridge = b;
-            bridgeOverridden = b != null;
             version = null;
             lastProbe = 0;
             probing = false;
@@ -439,9 +480,9 @@ public final class BrowserExtension {
     }
 
     private static void post(Map<String, Object> m) {
-        ExtensionBridge b = bridgeInternal();
+        ExtensionTransport b = bridgeInternal();
         if (b != null) {
-            b.post(JSONParser.toJson(m));
+            b.call("post", JSONParser.toJson(m));
         }
     }
 
@@ -454,18 +495,7 @@ public final class BrowserExtension {
         return sb.append(hex).toString();
     }
 
-    private static ExtensionBridge bridgeInternal() {
-        if (bridgeOverridden) {
-            return bridge;
-        }
-        if (!Display.isInitialized()) {
-            return null;
-        }
-        try {
-            return Display.getInstance().getExtensionBridge();
-        } catch (RuntimeException t) {
-            Log.e(t);
-            return null;
-        }
+    private static ExtensionTransport bridgeInternal() {
+        return ExtensionTransport.get();
     }
 }

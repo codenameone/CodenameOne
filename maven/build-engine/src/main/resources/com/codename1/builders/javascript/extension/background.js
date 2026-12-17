@@ -22,7 +22,9 @@
  */
 
 // The background of a Codename One companion extension: a Manifest V3 service worker in
-// Chrome and Edge, an event page in Firefox. No application code runs here. The web
+// Chrome and Edge, an event page in Firefox. This file is the companion runtime: no
+// application code runs in it. An extension with an ExtensionApplication also loads that
+// application's Java beside it (ext-api.js, ext-host.js); see sw.js. The web
 // application drives the extension with messages (see BrowserExtension), and this script
 // keeps what they set up -- the badge, published surfaces, running guides -- and delivers
 // what the extension has for the application back to one of its tabs.
@@ -729,6 +731,13 @@ function fromApp(msg, sender) {
       return updateSession(msg.session, function() {
         return { outcome: 'app', reason: 'app' };
       });
+    case 'app.message':
+      // For the extension's own Java (ExtensionApplication.onMessage); ext-api.js is loaded
+      // only when the extension has some.
+      if (self.cn1ExtApi) {
+        self.cn1ExtApi.appMessage(msg, sender.tab);
+      }
+      return Promise.resolve(null);
     default:
       if (typeof msg.type === 'string' && msg.type.indexOf('surface.') === 0) {
         return surfaceMessage(msg).then(function() {

@@ -202,6 +202,16 @@ public class JavaScriptBuilder extends Executor {
             themeReferences = JavaScriptBuildHints.scanThemeReferences(stageClasses);
             // Same point again: the framework's own extension classes name the API too.
             boolean extensionApiReferenced = JavaScriptExtension.isApiReferenced(stageClasses);
+            ExtensionUsage extensionUsage;
+            try {
+                extensionUsage = ExtensionUsage.scan(stageClasses);
+            } catch (IOException ex) {
+                throw new BuildException("Browser extension: " + ex.getMessage(), ex);
+            }
+            String fullMainClass = request.getPackageName() + "." + request.getMainClass();
+            // The main class itself extends ExtensionApplication: the project is an extension
+            // and nothing else, so the one translation is the extension's.
+            boolean extensionOnly = fullMainClass.equals(extensionUsage.applicationClass);
 
             File portSources = locateJavaScriptPortSources(request);
             File portClassesStaged = stageJavaScriptPort(request, portSources, stageClasses, portClasses);
@@ -215,8 +225,18 @@ public class JavaScriptBuilder extends Executor {
             List<File> generatedImpls = generateNativeInterfaceImpls(buildDir, nativeInterfaces);
 
             String translatorAppName = sanitizeIdentifier(request.getMainClass()) + "JavaScriptMain";
-            File launcherJava = writeLauncher(buildDir, translatorAppName, request.getPackageName(), request.getMainClass(), stageClasses, nativeInterfaces, request);
+            File launcherJava = writeLauncher(buildDir, translatorAppName, request.getPackageName(), request.getMainClass(), stageClasses, nativeInterfaces, request,
+                    extensionOnly ? extensionUsage.applicationClass : null);
             compileLauncher(launcherJava, generatedImpls, stageClasses, portClassesStaged);
+            String extensionAppName = null;
+            if (extensionUsage.applicationClass != null && !extensionOnly) {
+                // A second launcher for the extension's own translation, beside the web
+                // application's; the translator keeps only what each one's main reaches.
+                extensionAppName = sanitizeIdentifier(request.getMainClass()) + "ExtensionMain";
+                File extLauncher = writeLauncher(buildDir, extensionAppName, request.getPackageName(), request.getMainClass(), stageClasses, nativeInterfaces, request,
+                        extensionUsage.applicationClass);
+                compileLauncher(extLauncher, generatedImpls, stageClasses, portClassesStaged);
+            }
 
             File parparvmCompilerJar = extractParparVMCompiler();
 
@@ -260,12 +280,31 @@ public class JavaScriptBuilder extends Executor {
             // too, so this also keeps deployment scripts working across both.)
             zipDirectory(distDir, jsOutputZip, null);
             log("Wrote browser bundle to " + jsOutputZip);
-            if (JavaScriptExtension.isWanted(request, extensionApiReferenced)) {
+            if (extensionUsage.applicationClass != null
+                    || JavaScriptExtension.isWanted(request, extensionApiReferenced)) {
+                File extensionBundle = null;
+                if (extensionOnly) {
+                    extensionBundle = distDir;
+                } else if (extensionAppName != null) {
+                    File extOut = new File(buildDir, "translator-extension-output");
+                    extOut.mkdirs();
+                    if (!runByteCodeTranslator(parparvmCompilerJar, stageClasses, extOut, extensionAppName,
+                            request.getPackageName(), request.getMainClass(), request.getVersion(), request)) {
+                        return false;
+                    }
+                    extensionBundle = locateDistDir(extOut, extensionAppName);
+                    if (extensionBundle == null) {
+                        error("Translator did not produce the extension's bundle under " + extOut, null);
+                        return false;
+                    }
+                    mergeTranslatorRootResources(extOut, extensionBundle);
+                }
                 // The companion extension is a sidecar like the symbol map: AppBuilder copies
                 // every build artifact out of the build directory before it is deleted.
                 File extensionZip;
                 try {
-                    extensionZip = JavaScriptExtension.write(buildDir, request.getMainClass(), request);
+                    extensionZip = JavaScriptExtension.write(buildDir, request.getMainClass(), request,
+                            extensionUsage, extensionBundle);
                 } catch (IOException ex) {
                     throw new BuildException("Browser extension: " + ex.getMessage(), ex);
                 }
@@ -601,7 +640,7 @@ public class JavaScriptBuilder extends Executor {
     }
 
     private File writeLauncher(File workDir, String launcherName, String packageName, String mainClass, File stageClasses,
-                               List<Class<?>> nativeInterfaces, BuildRequest request) throws IOException {
+                               List<Class<?>> nativeInterfaces, BuildRequest request, String extensionClass) throws IOException {
         // If the build-time SVG transcoder generated com.codename1.generated.svg.SVGRegistry
         // for this app, register the transcoded SVGs at startup -- the JS-port analogue of
         // JavaSEPort.init's reflective installGlobal(). A DIRECT call (not reflection) is
@@ -614,7 +653,9 @@ public class JavaScriptBuilder extends Executor {
         try {
             pw.println("import com.codename1.impl.html5.ParparVMBootstrap;");
             pw.println("import com.codename1.ui.Display;");
-            pw.println("import " + packageName + "." + mainClass + ";");
+            if (extensionClass == null) {
+                pw.println("import " + packageName + "." + mainClass + ";");
+            }
             pw.println();
             pw.println("public final class " + launcherName + " {");
             pw.println("    public static void main(String[] args) {");
@@ -649,7 +690,13 @@ public class JavaScriptBuilder extends Executor {
             // the generated classes.
             pw.print(routeDispatcherInstallSource(stageClasses, "        "));
             pw.print(annotationFrameworksInstallSource(stageClasses, "        "));
-            pw.println("        ParparVMBootstrap.bootstrap(new " + mainClass + "(), new Runnable() {");
+            if (extensionClass != null) {
+                // An ExtensionApplication: the background never boots the display, and each
+                // page boots it with a lifecycle that shows the page's form.
+                pw.println("        com.codename1.impl.html5.ExtensionLauncher.launch(new " + extensionClass + "(), new Runnable() {");
+            } else {
+                pw.println("        ParparVMBootstrap.bootstrap(new " + mainClass + "(), new Runnable() {");
+            }
             pw.println("            public void run() {");
             pw.print(hardeningRuntimeProperties(request));
             // The commerce switch, endpoint and signing key, which CommerceManager reads

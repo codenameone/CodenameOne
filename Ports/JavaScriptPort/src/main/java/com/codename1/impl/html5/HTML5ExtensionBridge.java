@@ -23,9 +23,14 @@
 package com.codename1.impl.html5;
 
 import com.codename1.extension.BrowserExtension;
-import com.codename1.extension.spi.ExtensionBridge;
+import com.codename1.extension.Extension;
+import com.codename1.impl.ExtensionTransport;
 
-/// Reaches the companion browser extension through the page. The page script
+/// The `ExtensionTransport` of the JavaScript port. Every operation is one host call,
+/// `__cn1_ext__`, answered on the JavaScript side: by `js/cn1-extension-host.js` in a web
+/// application tab, by the extension's own host script in its background and pages.
+///
+/// In a web application tab it reaches the companion browser extension through the page. The page script
 /// `js/cn1-extension-host.js` talks to the extension's content script with `window.postMessage`
 /// and queues what the extension sends; this class reaches that script through one host call,
 /// `__cn1_ext__`, which runs on the main thread (see `port.js`).
@@ -34,7 +39,7 @@ import com.codename1.extension.spi.ExtensionBridge;
 /// `BrowserExtension.dispatchMessage(String)`. It starts with the application, before any code asks
 /// for the extension, because a tap in the extension's popup can be what opened the application
 /// and that action is waiting to be delivered.
-final class HTML5ExtensionBridge implements ExtensionBridge {
+final class HTML5ExtensionBridge extends ExtensionTransport {
     private static HTML5ExtensionBridge instance;
 
     private HTML5ExtensionBridge() {
@@ -47,8 +52,14 @@ final class HTML5ExtensionBridge implements ExtensionBridge {
         return instance;
     }
 
-    /// Starts the thread that receives the extension's messages.
+    /// Installs the transport and, in a web application tab, starts the thread that receives
+    /// the extension's messages. In the extension's own pages the page lifecycle receives events
+    /// instead (`Extension.createPageLifecycle`).
     static void install() {
+        ExtensionTransport.install(getInstance());
+        if (!Extension.CONTEXT_APP.equals(Extension.getContext())) {
+            return;
+        }
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -77,16 +88,15 @@ final class HTML5ExtensionBridge implements ExtensionBridge {
     }
 
     @Override
-    public String getVersion() {
-        return nativeCall("probe", null);
+    public String call(String op, String body) {
+        return nativeCall(op, body);
     }
 
-    @Override
-    public void post(String json) {
+    /// Sends a message to the companion extension from a web application tab.
+    void post(String json) {
         nativeCall("post", json);
     }
 
-    /// The single host call. `probe` answers the extension version or null, `post` sends `body`
-    /// and answers null, `next` blocks until the extension sends a message and answers it.
+    /// The single host call; see `ExtensionTransport` for the operations.
     static native String nativeCall(String op, String body);
 }

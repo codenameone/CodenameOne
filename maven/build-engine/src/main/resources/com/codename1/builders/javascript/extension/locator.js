@@ -323,6 +323,22 @@
     return found[loc.index || 0] || null;
   }
 
+  // Every match, ignoring ``index``: what Page.count and Page.readAll see.
+  function findAll(loc, doc) {
+    doc = doc || global.document;
+    if (!loc || !doc || !doc.body) {
+      return [];
+    }
+    var scope = doc.body;
+    if (loc.within) {
+      scope = find(loc.within, doc);
+      if (!scope) {
+        return [];
+      }
+    }
+    return candidates(scope, loc);
+  }
+
   // The value of a form field, else the element's text; an attribute when one is named.
   // A pattern with a group yields the group; a value the pattern rejects is no value.
   function read(el, attribute, pattern) {
@@ -366,5 +382,5 @@
     return new RegExp(re).test(url);
   }
 
-  global.cn1Locator = { find: find, read: read, urlMatches: urlMatches, normalize: norm };
+  global.cn1Locator = { find: find, findAll: findAll, read: read, urlMatches: urlMatches, normalize: norm };
 })(typeof window !== 'undefined' ? window : this);

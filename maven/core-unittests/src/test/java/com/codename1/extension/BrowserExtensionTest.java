@@ -22,7 +22,7 @@
  */
 package com.codename1.extension;
 
-import com.codename1.extension.spi.ExtensionBridge;
+import com.codename1.impl.ExtensionTransport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -42,16 +42,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// fake bridge. Needs no Display: without one, messages are handled on the calling thread.
 class BrowserExtensionTest {
 
-    private static class FakeBridge implements ExtensionBridge {
+    private static class FakeBridge extends ExtensionTransport {
         String version = "1.0";
         final List<String> posted = new ArrayList<String>();
 
-        public String getVersion() {
-            return version;
-        }
-
-        public void post(String json) {
-            posted.add(json);
+        @Override
+        public String call(String op, String body) {
+            if ("probe".equals(op)) {
+                return version;
+            }
+            if ("post".equals(op)) {
+                posted.add(body);
+            }
+            return null;
         }
     }
 
@@ -75,7 +78,8 @@ class BrowserExtensionTest {
 
     @AfterEach
     void reset() {
-        BrowserExtension.setBridge(null);
+        ExtensionTransport.install(null);
+        BrowserExtension.reset();
     }
 
     private static Guide sample() {
@@ -136,7 +140,8 @@ class BrowserExtensionTest {
     void notInstalledCancelsAtOnce() {
         FakeBridge b = new FakeBridge();
         b.version = null;
-        BrowserExtension.setBridge(b);
+        ExtensionTransport.install(b);
+        BrowserExtension.reset();
         assertFalse(BrowserExtension.isInstalled());
         Recorder r = new Recorder();
         GuideSession s = BrowserExtension.startGuide(sample(), r);
@@ -148,7 +153,8 @@ class BrowserExtensionTest {
     @Test
     void guideLifecycleFollowsExtensionMessages() {
         FakeBridge b = new FakeBridge();
-        BrowserExtension.setBridge(b);
+        ExtensionTransport.install(b);
+        BrowserExtension.reset();
         assertTrue(BrowserExtension.isInstalled());
         assertEquals("1.0", BrowserExtension.getVersion());
 
@@ -185,7 +191,8 @@ class BrowserExtensionTest {
     @Test
     void appCancelNotifiesExtensionAndListener() {
         FakeBridge b = new FakeBridge();
-        BrowserExtension.setBridge(b);
+        ExtensionTransport.install(b);
+        BrowserExtension.reset();
         Recorder r = new Recorder();
         GuideSession s = BrowserExtension.startGuide(sample(), r);
         s.cancel();

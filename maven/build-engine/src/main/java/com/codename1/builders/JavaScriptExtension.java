@@ -74,6 +74,14 @@ final class JavaScriptExtension {
             "background.js", "bridge.js", "locator.js", "guide.js", "panel.html", "panel.js",
             "popup.html", "popup.js", "surface-render.js", "ui.css"));
 
+    /** The runtime of an extension with Java of its own (an {@code ExtensionApplication}). */
+    static final List<String> JAVA_RUNTIME = Collections.unmodifiableList(Arrays.asList(
+            "ext-api.js", "ext-host.js", "ext-start.js", "page.js", "page-panel.html", "page-panel.js"));
+
+    /** The translated application, under {@code app/}, in the order the background loads it. */
+    static final List<String> VM_SCRIPTS = Collections.unmodifiableList(Arrays.asList(
+            "app/parparvm_runtime.js", "app/port.js", "app/translated_app.js"));
+
     private static final Pattern MATCH_PATTERN =
             Pattern.compile("^(https?|\\*)://(\\*|\\*\\.[^/*:]+|[^/*:]+)(/.*)$");
     private static final Pattern GECKO_ID =
@@ -150,23 +158,73 @@ final class JavaScriptExtension {
      * @return the zip
      */
     static File write(File buildDir, String appName, BuildRequest request) throws IOException {
+        return write(buildDir, appName, request, new ExtensionUsage(), null);
+    }
+
+    /**
+     * As {@link #write(File, String, BuildRequest)}, for an extension that may run Java of its
+     * own: {@code bundle} is the translated {@code ExtensionApplication} (the JavaScript port's
+     * dist directory), or null for a companion-only extension.
+     */
+    static File write(File buildDir, String appName, BuildRequest request, ExtensionUsage usage, File bundle)
+            throws IOException {
         File dir = new File(buildDir, appName + "-extension");
         deleteTree(dir);
         Files.createDirectories(dir.toPath());
         for (String name : RUNTIME) {
             Files.write(new File(dir, name).toPath(), resource(name));
         }
+        if (usage.applicationClass != null) {
+            if (bundle == null || !new File(bundle, "translated_app.js").isFile()) {
+                throw new IOException("The extension's translated application is missing");
+            }
+            for (String name : JAVA_RUNTIME) {
+                Files.write(new File(dir, name).toPath(), resource(name));
+            }
+            ExtensionPages.write(bundle, new File(dir, "app"), usage);
+            Files.write(new File(dir, "ext-context.js").toPath(),
+                    "self.__cn1ExtContext = 'background';\n".getBytes(StandardCharsets.UTF_8));
+            StringBuilder sw = new StringBuilder("// Chrome's service worker; Firefox lists the same scripts in the manifest.\n"
+                    + "importScripts(");
+            List<String> scripts = backgroundScripts();
+            for (int i = 0; i < scripts.size(); i++) {
+                sw.append(i == 0 ? "" : ", ").append('\'').append(scripts.get(i)).append('\'');
+            }
+            sw.append(");\n");
+            Files.write(new File(dir, "sw.js").toPath(), sw.toString().getBytes(StandardCharsets.UTF_8));
+        }
         writeIcons(dir, request.getIcon());
-        Map<String, Object> manifest = manifest(request);
+        Map<String, Object> manifest = manifest(request, usage);
         Files.write(new File(dir, "manifest.json").toPath(), json(manifest).getBytes(StandardCharsets.UTF_8));
         File zip = new File(buildDir, appName + "-extension.zip");
         zip(dir, zip);
         return zip;
     }
 
+    /** The background scripts of an extension with Java, in load order. */
+    static List<String> backgroundScripts() {
+        List<String> out = new ArrayList<String>(Arrays.asList("ext-context.js", "background.js", "ext-api.js",
+                "ext-host.js"));
+        out.addAll(VM_SCRIPTS);
+        out.add("ext-start.js");
+        return out;
+    }
+
     static Map<String, Object> manifest(BuildRequest request) throws IOException {
-        List<String> appUrls = patterns(request, HINT + ".appUrls", true);
-        List<String> guideHosts = patterns(request, HINT + ".guideHosts", false);
+        return manifest(request, new ExtensionUsage());
+    }
+
+    static Map<String, Object> manifest(BuildRequest request, ExtensionUsage usage) throws IOException {
+        boolean java = usage.applicationClass != null;
+        List<String> appUrls = patterns(request, HINT + ".appUrls", !java);
+        // ``hosts`` is the general name; ``guideHosts`` predates it and means the same.
+        List<String> guideHosts = patterns(request, HINT + ".hosts", false);
+        for (String g : patterns(request, HINT + ".guideHosts", false)) {
+            if (!guideHosts.contains(g)) {
+                guideHosts.add(g);
+            }
+        }
+        List<String> optionalHosts = patterns(request, HINT + ".optionalHosts", false);
         String name = trim(request.getArg(HINT + ".name", null));
         if (name == null) {
             name = trim(request.getDisplayName());
@@ -179,7 +237,7 @@ final class JavaScriptExtension {
         }
         String description = trim(request.getArg(HINT + ".description", null));
         if (description == null) {
-            description = "Companion extension for " + name + ".";
+            description = java ? name + "." : "Companion extension for " + name + ".";
         }
         if (description.length() > 132) {
             throw new IOException(HINT + ".description is " + description.length()
@@ -191,7 +249,9 @@ final class JavaScriptExtension {
         m.put("name", name);
         m.put("version", version(request));
         m.put("description", description);
-        m.put("homepage_url", startUrl(request, appUrls));
+        if (!appUrls.isEmpty()) {
+            m.put("homepage_url", startUrl(request, appUrls));
+        }
 
         Map<String, Object> icons = new LinkedHashMap<String, Object>();
         for (int size : ICON_SIZES) {
@@ -200,15 +260,45 @@ final class JavaScriptExtension {
         m.put("icons", icons);
         Map<String, Object> action = new LinkedHashMap<String, Object>();
         action.put("default_title", name);
-        action.put("default_popup", "popup.html");
+        if (usage.pages.contains("popup")) {
+            action.put("default_popup", "app/popup.html");
+        } else if (!appUrls.isEmpty()) {
+            // The companion popup, which shows the web application's surfaces and guides.
+            action.put("default_popup", "popup.html");
+        }
         action.put("default_icon", icons);
         m.put("action", action);
+        if (usage.pages.contains("options")) {
+            Map<String, Object> options = new LinkedHashMap<String, Object>();
+            options.put("page", "app/options.html");
+            options.put("open_in_tab", Boolean.TRUE);
+            m.put("options_ui", options);
+        }
+        if (usage.pages.contains("sidepanel")) {
+            m.put("side_panel", Collections.singletonMap("default_path", "app/sidepanel.html"));
+            Map<String, Object> sidebar = new LinkedHashMap<String, Object>();
+            sidebar.put("default_panel", "app/sidepanel.html");
+            sidebar.put("default_title", name);
+            m.put("sidebar_action", sidebar);
+        }
+        Map<String, Object> commands = commands(request);
+        if (!commands.isEmpty()) {
+            m.put("commands", commands);
+        }
 
         Map<String, Object> background = new LinkedHashMap<String, Object>();
-        background.put("service_worker", "background.js");
-        background.put("scripts", Collections.singletonList("background.js"));
+        if (java) {
+            background.put("service_worker", "sw.js");
+            background.put("scripts", backgroundScripts());
+        } else {
+            background.put("service_worker", "background.js");
+            background.put("scripts", Collections.singletonList("background.js"));
+        }
         m.put("background", background);
-        m.put("permissions", Collections.singletonList("storage"));
+        List<String> permissions = new ArrayList<String>();
+        permissions.add("storage");
+        permissions.addAll(usage.permissions);
+        m.put("permissions", permissions);
         List<String> hosts = new ArrayList<String>(appUrls);
         for (String g : guideHosts) {
             if (!hosts.contains(g)) {
@@ -216,14 +306,22 @@ final class JavaScriptExtension {
             }
         }
         m.put("host_permissions", hosts);
+        if (!optionalHosts.isEmpty()) {
+            m.put("optional_host_permissions", optionalHosts);
+        }
 
         List<Object> scripts = new ArrayList<Object>();
-        Map<String, Object> bridge = new LinkedHashMap<String, Object>();
-        bridge.put("matches", appUrls);
-        bridge.put("js", Collections.singletonList("bridge.js"));
-        bridge.put("run_at", "document_start");
-        scripts.add(bridge);
-        if (!guideHosts.isEmpty()) {
+        List<Object> resources = new ArrayList<Object>();
+        if (!appUrls.isEmpty()) {
+            Map<String, Object> bridge = new LinkedHashMap<String, Object>();
+            bridge.put("matches", appUrls);
+            bridge.put("js", Collections.singletonList("bridge.js"));
+            bridge.put("run_at", "document_start");
+            scripts.add(bridge);
+        }
+        // The guide runtime runs on the guide hosts of a companion extension, and of an extension
+        // with Java only when that Java runs guides.
+        if (!guideHosts.isEmpty() && (!java || usage.usesGuides || usage.usesBrowserExtension)) {
             Map<String, Object> guide = new LinkedHashMap<String, Object>();
             guide.put("matches", guideHosts);
             guide.put("js", Arrays.asList("locator.js", "guide.js"));
@@ -234,9 +332,23 @@ final class JavaScriptExtension {
             war.put("matches", origins(guideHosts));
             // Chrome serves the panel at a per-session URL, so a site cannot frame its own copy.
             war.put("use_dynamic_url", Boolean.TRUE);
-            m.put("web_accessible_resources", Collections.singletonList(war));
+            resources.add(war);
         }
-        m.put("content_scripts", scripts);
+        if (java && usage.usesPage) {
+            // Page.showPanel can target any tab the user invokes the extension on (activeTab),
+            // so the panel page cannot be limited to the declared hosts.
+            Map<String, Object> war = new LinkedHashMap<String, Object>();
+            war.put("resources", Collections.singletonList("page-panel.html"));
+            war.put("matches", Collections.singletonList("<all_urls>"));
+            war.put("use_dynamic_url", Boolean.TRUE);
+            resources.add(war);
+        }
+        if (!resources.isEmpty()) {
+            m.put("web_accessible_resources", resources);
+        }
+        if (!scripts.isEmpty()) {
+            m.put("content_scripts", scripts);
+        }
 
         Map<String, Object> csp = new LinkedHashMap<String, Object>();
         csp.put("extension_pages", "script-src 'self'; object-src 'self'; img-src 'self' data:");
@@ -252,6 +364,48 @@ final class JavaScriptExtension {
         gecko.put("data_collection_permissions", Collections.singletonMap("required", dataCollection(request)));
         m.put("browser_specific_settings", Collections.singletonMap("gecko", gecko));
         return m;
+    }
+
+    private static final Pattern COMMAND_KEY = Pattern.compile(
+            "^(Ctrl|Alt|Command|MacCtrl)\\+(Shift\\+)?([A-Z0-9]|Comma|Period|Home|End|PageUp|PageDown|Space|Insert|Delete"
+            + "|Up|Down|Left|Right|F[1-9]|F1[0-2])$");
+
+    /**
+     * Keyboard commands from {@code javascript.extension.commands}: {@code name:shortcut} pairs,
+     * comma separated, such as {@code toggle:Ctrl+Shift+Y}. Browsers assign at most four.
+     */
+    static Map<String, Object> commands(BuildRequest request) throws IOException {
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        String raw = trim(request.getArg(HINT + ".commands", null));
+        if (raw == null) {
+            return out;
+        }
+        for (String part : raw.split(",")) {
+            String p = part.trim();
+            if (p.isEmpty()) {
+                continue;
+            }
+            int colon = p.indexOf(':');
+            String cmd = colon < 0 ? p : p.substring(0, colon).trim();
+            String key = colon < 0 ? null : p.substring(colon + 1).trim();
+            if (!cmd.matches("[A-Za-z0-9_.-]{1,40}") || cmd.startsWith("_")) {
+                throw new IOException(HINT + ".commands has the invalid command name '" + cmd + "'");
+            }
+            Map<String, Object> c = new LinkedHashMap<String, Object>();
+            if (key != null && !key.isEmpty()) {
+                if (!COMMAND_KEY.matcher(key).matches()) {
+                    throw new IOException(HINT + ".commands: '" + key + "' is not a shortcut browsers accept; use "
+                            + "Ctrl, Alt, Command or MacCtrl, optionally Shift, and a letter, digit or named key");
+                }
+                c.put("suggested_key", Collections.singletonMap("default", key));
+            }
+            c.put("description", cmd);
+            out.put(cmd, c);
+        }
+        if (out.size() > 4) {
+            throw new IOException(HINT + ".commands names " + out.size() + " commands; browsers allow 4 shortcuts");
+        }
+        return out;
     }
 
     /** What Firefox accepts under {@code data_collection_permissions.required}. */

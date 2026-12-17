@@ -14867,12 +14867,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
     private com.codename1.security.SecureStorage secureStorage;
 
-    /// The companion browser extension (`com.codename1.extension`).
-    @Override
-    public com.codename1.extension.spi.ExtensionBridge getExtensionBridge() {
-        return HTML5ExtensionBridge.getInstance();
-    }
-
     /// Widgets and live activities render in the companion browser extension's popup.
     @Override
     public com.codename1.surfaces.spi.SurfaceBridge getSurfaceBridge() {

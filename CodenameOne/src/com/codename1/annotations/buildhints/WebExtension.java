@@ -27,12 +27,14 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/// The companion browser extension of a JavaScript build, checked by the compiler.
+/// The browser extension of a JavaScript build, checked by the compiler.
 ///
 /// Place this on your application's main class. A JavaScript build writes the extension
-/// (`<Main>-extension.zip`, for Chrome, Edge and Firefox) whenever the application uses
-/// `com.codename1.extension.BrowserExtension` or sets `appUrls` here; the
-/// `javascript.extension` build hint set to `false` turns it off.
+/// (`<Main>-extension.zip`, for Chrome, Edge and Firefox) whenever the application has a
+/// `com.codename1.extension.ExtensionApplication`, uses
+/// `com.codename1.extension.BrowserExtension`, or sets `appUrls` here; the
+/// `javascript.extension` build hint set to `false` turns it off. The permissions the
+/// extension asks for are derived from the extension APIs the application calls.
 ///
 /// ```java
 /// @WebExtension(appUrls = "https://app.example.com/*",
@@ -50,14 +52,32 @@ import java.lang.annotation.Target;
 public @interface WebExtension {
 
     /// The web application's own pages, as match patterns such as `https://app.example.com/*`.
-    /// The extension talks only to pages that match. Required for the extension to build.
+    /// The extension talks only to pages that match. Required for a companion extension; an
+    /// extension with an `ExtensionApplication` needs it only to pair with the web application.
     @Hint(separator = ",")
     String[] appUrls() default {};
 
-    /// The sites guides may run on, as match patterns. Leave it empty for an extension without
-    /// guides.
+    /// The sites guides may run on, as match patterns. The same as `hosts`, which it predates.
     @Hint(separator = ",")
     String[] guideHosts() default {};
+
+    /// The sites the extension may read and drive (`com.codename1.extension.Page`) and run
+    /// guides on, granted at install, as match patterns. A tab the user invokes the extension on
+    /// is reachable without being listed here.
+    @Hint(separator = ",")
+    String[] hosts() default {};
+
+    /// Sites the extension may ask the user for at run time
+    /// (`Extension.requestHostPermission`), as match patterns. Like the others, a pattern that
+    /// covers every site is rejected.
+    @Hint(separator = ",")
+    String[] optionalHosts() default {};
+
+    /// Keyboard commands, `name:shortcut` pairs such as `toggle:Ctrl+Shift+Y`, delivered to
+    /// `ExtensionApplication.onCommand`. A name without a shortcut is a command the user binds
+    /// in the browser's settings. At most four.
+    @Hint(separator = ",")
+    String[] commands() default {};
 
     /// The extension's name in the store and the toolbar, at most 75 characters. Default: the
     /// application's display name.

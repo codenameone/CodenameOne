@@ -22,7 +22,7 @@
  */
 package com.codename1.extension;
 
-import com.codename1.extension.spi.ExtensionBridge;
+import com.codename1.impl.ExtensionTransport;
 import com.codename1.junit.UITestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -34,19 +34,19 @@ class BrowserExtensionMalformedTest extends UITestBase {
 
     @AfterEach
     void reset() {
-        BrowserExtension.setBridge(null);
+        ExtensionTransport.install(null);
+        BrowserExtension.reset();
     }
 
     @Test
     void malformedMessagesAreIgnored() {
-        BrowserExtension.setBridge(new ExtensionBridge() {
-            public String getVersion() {
-                return "1.0";
-            }
-
-            public void post(String json) {
+        ExtensionTransport.install(new ExtensionTransport() {
+            @Override
+            public String call(String op, String body) {
+                return "probe".equals(op) ? "1.0" : null;
             }
         });
+        BrowserExtension.reset();
         BrowserExtension.dispatchMessage("not json");
         BrowserExtension.dispatchMessage("[1, 2]");
         BrowserExtension.dispatchMessage("{\"type\":42}");

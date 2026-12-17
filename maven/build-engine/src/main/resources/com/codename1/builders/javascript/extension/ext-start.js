@@ -13,18 +13,16 @@
  * version 2 for more details (a copy is included in the LICENSE file that
  * accompanied this code).
  *
- * You should have received a copy of the GNU General Public License version
- * 2 along with this work; if not, write to the Free Software Foundation,
+ * You should have received a copy of the GNU General Public License
+ * version 2 along with this work; if not, write to the Free Software Foundation,
  * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
  *
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
 
-/// The platform seam of the `com.codename1.extension` API. Application code never touches this
-/// package; the JavaScript port implements `ExtensionBridge` and returns it from
-/// `CodenameOneImplementation.getExtensionBridge()`.
-///
-/// Messages travel as JSON objects with a `type` member, in both directions. The framework writes
-/// and reads them, so a port only has to carry strings between the application and the extension.
-package com.codename1.extension.spi;
+// Starts the Java runtime in the extension's background; the last of its background scripts.
+if (typeof self.__parparInstallNativeBindings === 'function') {
+  self.__parparInstallNativeBindings();
+}
+jvm.start();

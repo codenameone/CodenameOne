@@ -37,6 +37,15 @@
   if (global.cn1ExtensionHost) {
     return;
   }
+  // One of the extension's own pages (popup, options, side panel): ext-api.js loaded first
+  // and answers every operation with the browser's extension APIs.
+  if (global.cn1ExtApi) {
+    global.cn1ExtensionHost = { handle: global.cn1ExtApi.handle };
+    if (global.cn1HostBridge && typeof global.cn1HostBridge.register === 'function') {
+      global.cn1HostBridge.register('__cn1_ext__', global.cn1ExtApi.handle);
+    }
+    return;
+  }
   var version = null;
   var queue = [];
   var waiters = [];
@@ -126,6 +135,9 @@
   // covers a page that loads it later.
   host.handle = function(request) {
     var op = request && request.op;
+    if (op === 'context') {
+      return 'app';
+    }
     if (op === 'probe') {
       return host.probe(500);
     }

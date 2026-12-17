@@ -20,28 +20,20 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.extension.spi;
+package com.codename1.extension;
 
-/// Carries messages from the framework to an installed browser extension. Implemented by ports;
-/// the base implementation of `CodenameOneImplementation.getExtensionBridge()` returns null, which
-/// makes the whole `com.codename1.extension` API an inert no-op. Messages the extension sends go
-/// the other way through `com.codename1.extension.BrowserExtension.dispatchMessage(String)`, which
-/// the port calls on any thread.
-public interface ExtensionBridge {
+/// Messages and page events the framework handles itself before the application sees them.
+/// Guides use this: a guide started from the paired web application runs in the background,
+/// whatever the extension's own code does.
+final class BuiltInMessages {
+    private BuiltInMessages() {
+    }
 
-    /// Returns the version of the installed extension, or null when no extension answers. May
-    /// block for a short time while the extension is asked; the framework caches the answer.
-    ///
-    /// #### Returns
-    ///
-    /// the extension version, or null
-    String getVersion();
+    static boolean handle(ExtensionApplication app, ExtensionMessage message) {
+        return false;
+    }
 
-    /// Sends one message to the extension. Never blocks for a reply; a message sent while no
-    /// extension is installed is dropped.
-    ///
-    /// #### Parameters
-    ///
-    /// - `json`: the message, a JSON object with a `type` member
-    void post(String json);
+    static boolean handle(ExtensionApplication app, PageEvent event) {
+        return false;
+    }
 }

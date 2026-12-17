@@ -1,0 +1,294 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.builders;
+
+import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What an application's classes ask of a browser extension: which class, if any, is its
+ * {@code com.codename1.extension.ExtensionApplication}, which of the extension's pages that
+ * class creates, and which browser APIs the application calls. The manifest is written from
+ * this, so an extension asks for exactly the permissions it uses.
+ *
+ * <p>Reads class files directly (constant pool, super class, method names); the build never
+ * loads application classes.</p>
+ */
+final class ExtensionUsage {
+    static final String APPLICATION = "com/codename1/extension/ExtensionApplication";
+    static final String EXTENSION = "com/codename1/extension/Extension";
+    static final String BROWSER_EXTENSION = "com/codename1/extension/BrowserExtension";
+    static final String PAGE = "com/codename1/extension/Page";
+    static final String GUIDE = "com/codename1/extension/guide/Guide";
+
+    /** Page factories, by the method that creates the page. */
+    static final String[][] PAGES = {
+        {"createPopup", "popup"},
+        {"createOptions", "options"},
+        {"createSidePanel", "sidepanel"},
+    };
+
+    /** Methods of {@code Extension} and the permission each needs. */
+    static final String[][] PERMISSIONS = {
+        {"setAlarm", "alarms"},
+        {"cancelAlarm", "alarms"},
+        {"notify", "notifications"},
+        {"addContextMenu", "contextMenus"},
+        {"removeContextMenu", "contextMenus"},
+    };
+
+    /** The binary name of the application class, or null for a companion-only extension. */
+    String applicationClass;
+    /** The pages the application class creates: {@code popup}, {@code options}, {@code sidepanel}. */
+    final Set<String> pages = new LinkedHashSet<String>();
+    /** Permissions beyond {@code storage}. */
+    final Set<String> permissions = new LinkedHashSet<String>();
+    /** Whether the application drives web pages ({@code Page}). */
+    boolean usesPage;
+    /** Whether the web application talks to an extension ({@code BrowserExtension}). */
+    boolean usesBrowserExtension;
+    /** Whether the application runs guides. */
+    boolean usesGuides;
+
+    /** One parsed class. */
+    static final class ClassInfo {
+        String name;
+        String superName;
+        boolean isAbstract;
+        final Set<String> methods = new HashSet<String>();
+        final Set<String> utf8 = new HashSet<String>();
+    }
+
+    /**
+     * Scans every class under {@code classesDir} outside the framework's own packages.
+     *
+     * @throws IOException when a class cannot be read, or two classes are extension applications
+     */
+    static ExtensionUsage scan(File classesDir) throws IOException {
+        ExtensionUsage u = new ExtensionUsage();
+        if (classesDir == null || !classesDir.isDirectory()) {
+            return u;
+        }
+        List<ClassInfo> app = new ArrayList<ClassInfo>();
+        Map<String, ClassInfo> all = new HashMap<String, ClassInfo>();
+        collect(classesDir, "", app, all);
+        List<String> found = new ArrayList<String>();
+        for (ClassInfo c : app) {
+            if (!c.isAbstract && extendsApplication(c, all)) {
+                found.add(c.name);
+            }
+            if (c.utf8.contains(PAGE)) {
+                u.usesPage = true;
+            }
+            if (c.utf8.contains(BROWSER_EXTENSION)) {
+                u.usesBrowserExtension = true;
+            }
+            if (c.utf8.contains(GUIDE)) {
+                u.usesGuides = true;
+            }
+            if (c.utf8.contains(EXTENSION)) {
+                for (String[] p : PERMISSIONS) {
+                    if (c.utf8.contains(p[0])) {
+                        u.permissions.add(p[1]);
+                    }
+                }
+            }
+        }
+        Collections.sort(found);
+        if (found.size() > 1) {
+            throw new IOException("An application has one browser extension, but " + found.size()
+                    + " classes extend ExtensionApplication: " + found);
+        }
+        if (!found.isEmpty()) {
+            String name = found.get(0);
+            u.applicationClass = name.replace('/', '.');
+            for (ClassInfo c = all.get(name); c != null && !APPLICATION.equals(c.name); c = all.get(c.superName)) {
+                for (String[] p : PAGES) {
+                    if (c.methods.contains(p[0] + "()Lcom/codename1/ui/Form;")) {
+                        u.pages.add(p[1]);
+                    }
+                }
+            }
+        }
+        if (u.usesPage) {
+            u.permissions.add("scripting");
+            u.permissions.add("activeTab");
+        }
+        if (u.pages.contains("sidepanel")) {
+            u.permissions.add("sidePanel");
+        }
+        return u;
+    }
+
+    private static boolean extendsApplication(ClassInfo c, Map<String, ClassInfo> all) {
+        int depth = 0;
+        for (ClassInfo k = c; k != null && depth < 64; k = all.get(k.superName), depth++) {
+            if (APPLICATION.equals(k.superName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void collect(File dir, String path, List<ClassInfo> app, Map<String, ClassInfo> all)
+            throws IOException {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            String p = path + child.getName();
+            if (child.isDirectory()) {
+                // The framework and the JDK never hold the application's own classes.
+                String d = p + "/";
+                if (!"com/codename1/".equals(d) && !"java/".equals(d) && !"javax/".equals(d)
+                        && !"kotlin/".equals(d)) {
+                    collect(child, d, app, all);
+                }
+            } else if (child.getName().endsWith(".class")) {
+                ClassInfo c = read(child);
+                if (c != null) {
+                    all.put(c.name, c);
+                    app.add(c);
+                }
+            }
+        }
+    }
+
+    static ClassInfo read(File f) throws IOException {
+        InputStream in = new FileInputStream(f);
+        try {
+            return read(in);
+        } finally {
+            in.close();
+        }
+    }
+
+    static ClassInfo read(InputStream raw) throws IOException {
+        DataInputStream in = new DataInputStream(raw);
+        if (in.readInt() != 0xCAFEBABE) {
+            return null;
+        }
+        in.readUnsignedShort();
+        in.readUnsignedShort();
+        int count = in.readUnsignedShort();
+        String[] utf8 = new String[count];
+        int[] classIndex = new int[count];
+        for (int i = 1; i < count; i++) {
+            int tag = in.readUnsignedByte();
+            switch (tag) {
+                case 1:
+                    utf8[i] = in.readUTF();
+                    break;
+                case 7:
+                    classIndex[i] = in.readUnsignedShort();
+                    break;
+                case 8:
+                case 16:
+                case 19:
+                case 20:
+                    in.readUnsignedShort();
+                    break;
+                case 3:
+                case 4:
+                case 9:
+                case 10:
+                case 11:
+                case 12:
+                case 17:
+                case 18:
+                    in.readInt();
+                    break;
+                case 15:
+                    in.readUnsignedByte();
+                    in.readUnsignedShort();
+                    break;
+                case 5:
+                case 6:
+                    in.readLong();
+                    i++;
+                    break;
+                default:
+                    throw new IOException("Unknown constant pool tag " + tag);
+            }
+        }
+        ClassInfo c = new ClassInfo();
+        int access = in.readUnsignedShort();
+        c.isAbstract = (access & 0x0400) != 0 || (access & 0x0200) != 0;
+        c.name = utf8[classIndex[in.readUnsignedShort()]];
+        int superIdx = in.readUnsignedShort();
+        c.superName = superIdx == 0 ? null : utf8[classIndex[superIdx]];
+        for (String s : utf8) {
+            if (s != null) {
+                c.utf8.add(s);
+            }
+        }
+        int interfaces = in.readUnsignedShort();
+        for (int i = 0; i < interfaces; i++) {
+            in.readUnsignedShort();
+        }
+        skipMembers(in, null);
+        skipMembers(in, c.methods, utf8);
+        return c;
+    }
+
+    private static void skipMembers(DataInputStream in, Set<String> names) throws IOException {
+        skipMembers(in, names, null);
+    }
+
+    private static void skipMembers(DataInputStream in, Set<String> names, String[] utf8) throws IOException {
+        int n = in.readUnsignedShort();
+        for (int i = 0; i < n; i++) {
+            in.readUnsignedShort();
+            int name = in.readUnsignedShort();
+            int desc = in.readUnsignedShort();
+            if (names != null) {
+                names.add(utf8[name] + utf8[desc]);
+            }
+            int attrs = in.readUnsignedShort();
+            for (int a = 0; a < attrs; a++) {
+                in.readUnsignedShort();
+                long len = in.readInt() & 0xffffffffL;
+                long skipped = 0;
+                while (skipped < len) {
+                    long s = in.skip(len - skipped);
+                    if (s <= 0) {
+                        throw new IOException("Truncated class file");
+                    }
+                    skipped += s;
+                }
+            }
+        }
+    }
+}
