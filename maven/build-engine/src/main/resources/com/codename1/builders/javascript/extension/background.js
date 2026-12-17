@@ -617,11 +617,13 @@ function observe(tabId, msg, url) {
 }
 
 function panelAction(msg) {
+  var stale = false;
   return updateSession(msg.session, function(s) {
     var steps = s.guide.steps;
     // Navigation names the step the panel showed; one sent from an older render is dropped.
     if ((msg.action === 'next' || msg.action === 'back' || msg.action === 'send')
         && typeof msg.step === 'number' && msg.step !== s.step) {
+      stale = true;
       return null;
     }
     switch (msg.action) {
@@ -648,6 +650,7 @@ function panelAction(msg) {
         // Send releases the values the panel showed: a write from another panel (an earlier
         // document of a reloaded tab) since then means the user has not reviewed these.
         if (typeof msg.revision === 'number' && msg.revision !== (s.revision || 0)) {
+          stale = true;
           return null;
         }
         // The panel disables Send while a value is missing, but a clear can still be in flight
@@ -665,6 +668,11 @@ function panelAction(msg) {
       default:
         return null;
     }
+  }).then(function(result) {
+    // The panel was showing something older; updateSession has already sent it the current
+    // state, so it only needs to say why nothing happened.
+    return stale ? { error: 'The guide changed while you were looking at it. Check it and try again.' }
+        : result;
   });
 }
 
