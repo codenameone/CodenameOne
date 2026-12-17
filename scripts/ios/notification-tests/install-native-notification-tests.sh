@@ -115,6 +115,29 @@ unless test_target.frameworks_build_phase.files_references.include?(user_notific
   test_target.frameworks_build_phase.add_file_reference(user_notifications_ref, true)
 end
 
+# The notification tests run inside the iOS app process and never touch the
+# embedded watch app, but as a dependency of the host app it was compiled in
+# full first: a second ParparVM translation, ~17.5k C files for the watchOS
+# simulator, about half of the step. The step's time went 34, 50 and then past
+# its 70-minute limit on three runs of one pull request. Detach the watch
+# targets from the host app in this test-only project so only the iOS app builds.
+def watch_target?(t)
+  t.build_configurations.any? do |c|
+    sdk = c.build_settings['SDKROOT'].to_s
+    sdk.include?('watch') || c.build_settings['WATCHOS_DEPLOYMENT_TARGET'].to_s != ''
+  end
+end
+watch_targets = project.targets.select { |t| t != app_target && t != test_target && watch_target?(t) }
+unless watch_targets.empty?
+  watch_names = watch_targets.map(&:name)
+  watch_products = watch_targets.map { |t| t.product_reference }.compact
+  app_target.dependencies.select { |d| d.target && watch_targets.include?(d.target) }.each(&:remove_from_project)
+  app_target.copy_files_build_phases.each do |phase|
+    phase.files.select { |bf| watch_products.include?(bf.file_ref) }.each { |bf| phase.remove_build_file(bf) }
+  end
+  puts "[install-native-notification-tests] Detached watch target(s) #{watch_names.join(', ')} from #{app_target.name} for the test build"
+end
+
 project.save
 puts "[install-native-notification-tests] Installed #{source_files.length} native notification test source file(s) into #{test_target.name}"
 RUBY

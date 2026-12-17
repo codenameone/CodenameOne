@@ -85,6 +85,8 @@ $cpEntries = @('cn1-create.jar', 'codenameone-core.jar', 'codenameone-javase.jar
 # only when asked for and cached under its own hash.
 $template = ''
 for ($i = 0; $i -lt $args.Count - 1; $i++) { if ($args[$i] -eq '--template') { $template = "$($args[$i + 1])".ToLowerInvariant() } }
+# A Python edition (ledge_python) is in its Java template's jar.
+$template = $template -replace '_python$', ''
 if ($template) {
     $hash = ([regex]::Match($props, "template\.$([regex]::Escape($template))=(\S+)")).Groups[1].Value
     if ($hash) {

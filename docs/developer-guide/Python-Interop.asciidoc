@@ -156,12 +156,43 @@ Values cross the boundary as follows:
 | `bytes` | `byte[]`
 | `None` | `null`
 | `list`, `dict` | `java.util.List`, `java.util.Map`
+| `list`, `tuple` passed to an array parameter | a new array of that type, nested lists for `Object[][]`
 |===
 
 Java collections behave as their Python counterparts in Python code: `len`,
-indexing, `in` and iteration work on an `ArrayList` or a `HashMap`, and a
-Java exception arrives as a Python exception whose message names the Java
-type.
+indexing, `in` and iteration work on an `ArrayList` or a `HashMap`. A Java
+exception arrives under its Python name: an `IOException` is an `OSError`,
+an `IllegalArgumentException` (`NumberFormatException` among them) a
+`ValueError`, an `IndexOutOfBoundsException` an `IndexError`, an
+`ArithmeticException` a `ZeroDivisionError`, and anything else a
+`RuntimeError` whose message names the Java type.
+
+A Java member whose name is a Python keyword takes a trailing underscore, as
+PEP 8 suggests: `Promise.except` is `promise.except_(handler)`, and
+`Optional.or` is `opt.or_(supplier)`.
+
+[[python-extending-java-classes]]
+==== Extending Java classes
+
+A Python class can extend a Java class or implement a Java interface. Java
+code then sees an object of that class, so it can be added to a form,
+painted, sorted or run on a thread, and every method the Python class
+defines overrides the Java method of the same name -- protected ones such
+as `calcPreferredSize` included. `super()` reaches the Java superclass, and
+attributes the Python class doesn't define are the Java object's:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/custom_component.py[tag=python-interop-python-subclass,indent=0]
+----
+
+The Java object is a subclass the build generates for each Java class your
+Python classes extend; the instance you hold in Python and the one Java code
+holds are the same value on each side, so `form.getComponentAt(0) is meter`
+is true. Two limits remain: a Python class extends at most one Java class,
+which must be public with a public or protected constructor, and a Java
+constructor that calls an overridden method runs the Java version, because
+the Python object isn't attached until that constructor returns.
 
 To call into Python from Java, import the module through the runtime and call
 its attributes. The build generates
@@ -445,7 +476,10 @@ the pure Python version runs instead.
 CPython, one global interpreter lock serializes Python code: it's released
 while a thread sleeps, waits on a lock, a queue or a future, or waits for a
 network response, so threads help with blocking work and not with
-computation. `ProcessPoolExecutor` is accepted and runs its tasks on threads.
+computation. A Java call that waits for another thread -- `Thread.join`,
+`Display.invokeAndBlock`, `NetworkManager.addToQueueAndWait`, the
+`java.util.concurrent` waits -- releases it too, so the thread it waits for
+can run Python. `ProcessPoolExecutor` is accepted and runs its tasks on threads.
 
 Codename One's user interface belongs to its event dispatch thread. Python
 code started by the application runs on that thread, so update components
@@ -485,61 +519,13 @@ HTTP server, so the same file still runs under CPython for development:
 include::../demos/common/src/main/snippets/developer-guide/python-interop.sh[tag=python-interop-bash-003,indent=0]
 ----
 
-Routing, converters, JSON bodies, `abort`, error handlers and the default
-error pages of Flask, and FastAPI's path, query, body and header parameters,
-dependencies, `response_model` and OpenAPI generation are supported, and
-Flask sessions, `flash`, Jinja templates (`extends`, `block`, `include`,
-macros, `call`, `import`, `filter` blocks, loops, conditions and the common
-filters, with autoescaping), multipart file uploads and streamed responses
-work as well. A streamed response is sent chunk by chunk as its generator
-yields. Session cookies use Flask's own `itsdangerous` format, so a server
-built here and one running under CPython read each other's sessions when they
-share a secret key.
-
-FastAPI middleware works as in Starlette: `@app.middleware("http")`,
-`BaseHTTPMiddleware` subclasses, `CORSMiddleware`, `GZipMiddleware` and
-`TrustedHostMiddleware`. WebSocket endpoints are supported, including
-`TestClient.websocket_connect`. A WebSocket endpoint runs on a real asyncio
-event loop, so it can await `asyncio.sleep`, tasks and queues while its socket
-is open, and pure ASGI middleware sees WebSocket connections as it does in
-Starlette. Denying a connection answers with the status the endpoint or
-middleware chose, such as 403.
-
-==== SQLAlchemy
-
-SQLAlchemy's Core and ORM run over the platform's SQLite, and on a backend
-over the PostgreSQL, MySQL and MariaDB drivers the Codename One backend ships.
-The engine URL picks the database, as it does under CPython:
-
-[source,python]
-----
-include::../demos/common/src/main/python/developer_guide/library.py[tag=python-interop-python-007,indent=0]
-----
-
-Declarative models with `Mapped` annotations, relationships in both
-directions (including many-to-many and cascades), `selectinload` and
-`joinedload`, joins, aliases, subqueries, common table expressions, unions,
-single and joined table inheritance and `text()` queries are supported.
-`Numeric` columns come back as `decimal.Decimal` and `DateTime` and `Date`
-columns as `datetime` values on every database. A `text()` query has no
-column types, so on a server database its numbers and dates come back as
-the text the server sent. SQLAlchemy's own drivers, such as `psycopg`, aren't
-used: the URL `postgresql+psycopg://` selects the backend's driver.
-
-==== Stack size
-
-Every request runs on a virtual thread with 1MB of C stack, because transpiled
-Python frames are large and `re` recurses. A handler that recurses deeper than
-that raises it with a build hint in `codenameone_settings.properties`, in bytes
-or with a `KB` or `MB` suffix:
-
-[source,properties]
-----
-include::../demos/common/src/main/snippets/developer-guide/python-backend.properties[tag=python-backend-properties-001,indent=0]
-----
-
-`CN1_HTTP_VT_STACK` can still raise it when the server starts, and the larger
-of the two applies.
+[only=python]
+--
+Routing, sessions, Jinja templates, uploads, streamed responses and
+middleware, WebSocket endpoints, SQLAlchemy over SQLite, PostgreSQL, MySQL and
+MariaDB, and the stack size of a request are covered in
+<<python-backend,Python on the server>>.
+--
 
 === Compared with CPython, PyPy and GraalPy
 
@@ -975,7 +961,8 @@ Guidelines for choosing what to move:
   converts its arguments, so a Java method called once per element gains
   little; one called once per batch gains the most.
 * Pass primitive values and Java arrays where possible. A Python `list` passed
-  to Java arrives as a `java.util.List` of boxed values.
+  to Java arrives as a `java.util.List` of boxed values, or is copied element
+  by element into a new array when the parameter is an array.
 * Annotate the Python that stays. Codename One compiles functions whose
   parameters and locals have known types (`int`, `float`, `bool`, `str`,
   lists of them and classes with `__slots__`) to typed Java code. The rest

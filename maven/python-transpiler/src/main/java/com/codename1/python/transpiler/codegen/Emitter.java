@@ -2346,7 +2346,7 @@ public final class Emitter {
                             .append(")) {\n");
                 }
                 if (h.name != null) {
-                    storeName(h.name, pe + ".value", out, ind + 2);
+                    storeName(h.name, pe + ".bound()", out, ind + 2);
                 }
                 // sys.exception() answers this exception while the body runs.
                 String hv = fresh("hv");
@@ -3753,9 +3753,9 @@ public final class Emitter {
             case "not in":
                 return "!Py.inBool(" + l + ", " + r + ")";
             case "is":
-                return "(" + l + " == " + r + ")";
+                return "Py.identical(" + l + ", " + r + ")";
             case "is not":
-                return "(" + l + " != " + r + ")";
+                return "!Py.identical(" + l + ", " + r + ")";
             default:
                 return "Py.isTrue(Py." + CMP.get(op) + "(" + l + ", " + r + "))";
         }
@@ -5305,16 +5305,21 @@ public final class Emitter {
             if (hk == null && mine == null) {
                 return site + ".get(" + recv + ")";
             }
+            // The local may be declared as one compiled class (a captured
+            // `final` narrowed at its store); javac rejects an instanceof or
+            // a cast between it and an unrelated class, so every arm tests
+            // and casts it as an Object. The upcast costs nothing.
+            String obj = "((Object) " + raw + ")";
             for (Layouts.Cls k : mine != null ? mine : java.util.Collections.<Layouts.Cls>emptyList()) {
-                String cast = "((" + k.ref + ") " + raw + ")";
+                String cast = "((" + k.ref + ") " + obj + ")";
                 String typedF = k.typed != null ? k.typed.foreignGet(k, name, cast) : null;
                 if (typedF != null) {
                     // A typed field is set on every instance of its class.
-                    sb.append(raw).append(" instanceof ").append(k.ref).append(" ? ").append(typedF).append(" : ");
+                    sb.append(obj).append(" instanceof ").append(k.ref).append(" ? ").append(typedF).append(" : ");
                     continue;
                 }
                 String f = cast + ".f_" + mangle(name);
-                sb.append(raw).append(" instanceof ").append(k.ref).append(" && ").append(f)
+                sb.append(obj).append(" instanceof ").append(k.ref).append(" && ").append(f)
                         .append(" != null ? ").append(f).append(" : ");
             }
             return sb.append(site).append(".get(").append(recv).append("))").toString();
@@ -5383,15 +5388,17 @@ public final class Emitter {
             return "g_" + mangle(name) + "(" + recv + ")";
         }
         StringBuilder sb = new StringBuilder("(");
+        // As in fieldGet: the receiver may be declared as one compiled class.
+        String obj = "((Object) " + recv + ")";
         for (Layouts.Cls k : owners) {
-            String cast = "((" + k.ref + ") " + recv + ")";
+            String cast = "((" + k.ref + ") " + obj + ")";
             String typedF = k.typed != null ? k.typed.foreignGet(k, name, cast) : null;
             if (typedF != null) {
-                sb.append(recv).append(" instanceof ").append(k.ref).append(" ? ").append(typedF).append(" : ");
+                sb.append(obj).append(" instanceof ").append(k.ref).append(" ? ").append(typedF).append(" : ");
                 continue;
             }
             String f = cast + ".f_" + mangle(name);
-            sb.append(recv).append(" instanceof ").append(k.ref).append(" && ").append(f).append(" != null ? ")
+            sb.append(obj).append(" instanceof ").append(k.ref).append(" && ").append(f).append(" != null ? ")
                     .append(f).append(" : ");
         }
         return sb.append(site).append(".get(").append(recv).append("))").toString();
@@ -6090,7 +6097,42 @@ public final class Emitter {
     /// A Java string literal for any text, in ASCII. Line breaks, quotes and
     /// backslashes use their short escapes: a backslash-u escape for them
     /// would be decoded by javac before the literal is even lexed.
+    /// The most modified UTF-8 bytes one string constant is given, under the
+    /// class file's limit of 65535.
+    static final int STRING_PART_BYTES = 60000;
+
+    private static int utf8Size(char c) {
+        return c >= 1 && c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+    }
+
+    private static int utf8Length(String s) {
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) {
+            n += utf8Size(s.charAt(i));
+        }
+        return n;
+    }
+
     public static String javaString(String s) {
+        // A class file holds a string constant of at most 65535 bytes of
+        // modified UTF-8, and javac folds a concatenation of literals into
+        // one constant, so a longer literal (an embedded file, say) is built
+        // at run time from parts that each fit.
+        if (s.length() > STRING_PART_BYTES / 3 && utf8Length(s) > STRING_PART_BYTES) {
+            StringBuilder sb = new StringBuilder("new StringBuilder(").append(s.length()).append(')');
+            int start = 0;
+            int bytes = 0;
+            for (int i = 0; i < s.length(); i++) {
+                int size = utf8Size(s.charAt(i));
+                if (bytes + size > STRING_PART_BYTES) {
+                    sb.append(".append(").append(javaString(s.substring(start, i))).append(')');
+                    start = i;
+                    bytes = 0;
+                }
+                bytes += size;
+            }
+            return sb.append(".append(").append(javaString(s.substring(start))).append(").toString()").toString();
+        }
         StringBuilder sb = new StringBuilder("\"");
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -6320,6 +6362,12 @@ public final class Emitter {
         }
         List<Expr> leaves = new ArrayList<Expr>();
         numLeaves(ret, leaves);
+        // A body of constants only (`return -0.05`) reads no parameter, so
+        // the guard would be empty -- `if ()`, which does not compile. It has
+        // nothing to unbox either, so it gets no twin.
+        if (leaves.isEmpty()) {
+            return null;
+        }
         StringBuilder m = new StringBuilder();
         m.append("(PyFunction.PureD").append(params.size()).append(") (");
         for (int i = 0; i < params.size(); i++) {
@@ -7071,6 +7119,12 @@ public final class Emitter {
         Map<String, String[]> arrays = regionArrays(run, n);
         indent(r, ind);
         r.append(REGION_START).append("\n");
+        // A block of its own: the doubles are read only inside the region,
+        // and left in the enclosing block they would clash with the same
+        // names declared by a later region in a nested block (an `if` after
+        // this run of statements, in the same loop body), which Java refuses.
+        indent(r, ind);
+        r.append("{\n");
         indent(r, ind);
         r.append("int ").append(done).append(" = 0;\n");
         for (String id : firstStore.keySet()) {
@@ -7145,6 +7199,8 @@ public final class Emitter {
             indent(r, ind + 1);
             r.append("}\n");
         }
+        indent(r, ind);
+        r.append("}\n");
         indent(r, ind);
         r.append("}\n");
         indent(r, ind);
@@ -8002,7 +8058,11 @@ public final class Emitter {
             if (t.indexOf('\n') >= 0 || !seen.add(t)) {
                 return null;
             }
-            joined.append(joined.length() == 0 ? "" : "\n").append(t);
+            // The separator goes by position, not by what was written: a
+            // leading "" key leaves the buffer empty, and testing its length
+            // dropped that key's newline, so {"": a, "k": b} took the shape
+            // of the keys ["k"] and its "" entry could never be found.
+            joined.append(seen.size() == 1 ? "" : "\n").append(t);
         }
         String key = joined.toString();
         String f = dictShapes.get(key);

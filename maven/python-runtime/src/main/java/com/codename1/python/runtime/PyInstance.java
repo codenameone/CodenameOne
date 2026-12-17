@@ -380,6 +380,17 @@ public class PyInstance extends PyObject {
         return out.toArray(new String[out.size()]);
     }
 
+    /// An instance of a Python class extending a Java class is its Java peer
+    /// on the Java side (see [PyPeer]); any other instance is itself.
+    @Override
+    public Object toJava() {
+        if (cls.lookup("_cn1_base") == null) {
+            return this;
+        }
+        Object p = getAttrOrNull("_cn1_peer");
+        return p instanceof PyJavaObject ? ((PyJavaObject) p).value : this;
+    }
+
     @Override
     public Object getAttrOrNull(String name) {
         if (cls.hasCustomGetattribute()) {

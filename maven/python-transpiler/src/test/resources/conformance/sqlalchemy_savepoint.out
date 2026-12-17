@@ -1,0 +1,5 @@
+inside 2
+raised refused
+after rollback 1
+after release 2
+['again', 'kept', 'outer']

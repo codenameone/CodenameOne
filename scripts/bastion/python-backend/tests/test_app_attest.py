@@ -1,0 +1,142 @@
+# Copyright (c) 2026, Codename One and/or its affiliates.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+#
+"""``AppAttestVerifierTest``: App Attest verification against fixtures made
+with a test root, as the Java server's tests are."""
+from java.com.codename1.backend.security.pki import Certificate
+
+from bastion.money import devices
+from bastion.money.app_attest import APPLE_APP_ATTESTATION_ROOT_CA, AppAttestVerifier
+
+# The fixtures hash this exact id, assembled so a project rename leaves it.
+APP_ID = "TEAMID1234.com.example." + "bas" + "tion"
+NONCE = "device-public-key"
+TEST_ROOT = (
+    '-----BEGIN CERTIFICATE-----\n'
+    'MIIBazCCARKgAwIBAgIUFCuN/C9j1v7YLkN/Q1iuOCHHn+AwCgYIKoZIzj0EAwIw\n'
+    'EzERMA8GA1UEAwwIVGVzdFJvb3QwIBcNMjYxMDI1MTI1ODMzWhgPMjEyNjEwMDEx\n'
+    'MjU4MzNaMBMxETAPBgNVBAMMCFRlc3RSb290MFkwEwYHKoZIzj0CAQYIKoZIzj0D\n'
+    'AQcDQgAEgnY5dBqACvUFXzRRkdhg3tSUkPVaE8sUuhBKX+oaKdDVFQtdPW5lmc/h\n'
+    'Qk/3K3dxm2JTyFLLyvy1dcABvx3m+qNCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNV\n'
+    'HQ8BAf8EBAMCAQYwHQYDVR0OBBYEFJXaF+vRtzcaCq5pNsmxGeKGffTIMAoGCCqG\n'
+    'SM49BAMCA0cAMEQCICtqDF0mBd0BN2ZcbgZI0r1bK/vpQ6aU8XSFPyRgAPbwAiBc\n'
+    '8tfdJ3WjL9EkxZkJRuzMLz6SEGxdbYmfjGvoYrzS0g==\n'
+    '-----END CERTIFICATE-----\n'
+)
+OTHER_ROOT = (
+    '-----BEGIN CERTIFICATE-----\n'
+    'MIIBbjCCARSgAwIBAgIUUnE9PKarZYEmo83h1w19GCADFp8wCgYIKoZIzj0EAwIw\n'
+    'FDESMBAGA1UEAwwJT3RoZXJSb290MCAXDTI2MTAyNTEyNTgzM1oYDzIxMjYxMDAx\n'
+    'MTI1ODMzWjAUMRIwEAYDVQQDDAlPdGhlclJvb3QwWTATBgcqhkjOPQIBBggqhkjO\n'
+    'PQMBBwNCAASYNd3bfGbybnhzwIsqCqaoPn4fvTKUtYZU07Cw70v2bWqgghokdVJY\n'
+    'sYm5UYYyMZyvGW29gmS/6fPB63E0KvyEo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\n'
+    'A1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUDrkXLKhtN+0As47lAhydXU+ZD40wCgYI\n'
+    'KoZIzj0EAwIDSAAwRQIgZplx43JBWbGba7WI/MsWcS4opy+HZ5pRWZ5GGuw7bwcC\n'
+    'IQDX9tYh24kHwW67nPbCkPax8I8nKCvSxbTsnupW7aooQg==\n'
+    '-----END CERTIFICATE-----\n'
+)
+GOOD = (
+    'cn1aa1:attest:SSKj1P4iTdvpXXp0K601Th5rNQ7ShK3megPft6I3Hhc=:o2NmbXRvYXBwbGUtYXBwY'
+    'XR0ZXN0Z2F0dFN0bXSiY3g1Y4JZAbEwggGtMIIBVKADAgECAhRSocUBeYildqff1mzq7VJAqxdyPDAKB'
+    'ggqhkjOPQQDAjAUMRIwEAYDVQQDDAlUZXN0SW50ZXIwIBcNMjYxMDI1MTI1ODMzWhgPMjEyNjEwMDExM'
+    'jU4MzNaMA8xDTALBgNVBAMMBGxlYWYwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARXFNjR/EiYc8Zgk'
+    'mI+3xGvRYQHuJUMMnA3JP8GjQumltWHXFYUf1a99P9gs+Sznu/jLyo05QlEOwvAmFnfErOio4GGMIGDM'
+    'AwGA1UdEwEB/wQCMAAwMwYJKoZIhvdjZAgCBCYwJKEiBCAjWAmklU6fZ7nJVr7S8LN0KHxTi6KpFXnEY'
+    'uhtPujQhTAdBgNVHQ4EFgQUcY+7dxPyXNxrs4MGSZ2x4nY9JTYwHwYDVR0jBBgwFoAU8A72D3/cA89NF'
+    'uuoUmf9nO2jcrkwCgYIKoZIzj0EAwIDRwAwRAIgc2I2drA0mn7Awxh7kTscXmqk4wpPLhPifMS7IY7TA'
+    'ZMCIHyE0y1AbAd8YEGybGoixo9LwDG8KUw4h1ouc4TY5VjNWQGSMIIBjjCCATSgAwIBAgIUIVVPPbDFo'
+    'TNSpWv7kU7FYTk3F6wwCgYIKoZIzj0EAwIwEzERMA8GA1UEAwwIVGVzdFJvb3QwIBcNMjYxMDI1MTI1O'
+    'DMzWhgPMjEyNjEwMDExMjU4MzNaMBQxEjAQBgNVBAMMCVRlc3RJbnRlcjBZMBMGByqGSM49AgEGCCqGS'
+    'M49AwEHA0IABOjPY1CQ0Brrys7QhtMbLHUAYjWz9CpukyGlV6IRtO9y5+aE89saVw5JQkzAXgIiSQ0vi'
+    'zC9frm0zOwNITGY4WGjYzBhMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMB0GA1UdDgQWB'
+    'BTwDvYPf9wDz00W66hSZ/2c7aNyuTAfBgNVHSMEGDAWgBSV2hfr0bc3GgquaTbJsRnihn30yDAKBggqh'
+    'kjOPQQDAgNIADBFAiEAvcbvxZXC4oMbX4Olq4X5kglvE1/95K+4WiXa91+Va/gCIDdt/RhWo6mLAAbX0'
+    'SvhGU/LrnTTl85fm4V+VivRzIMkZ3JlY2VpcHRHcmVjZWlwdGhhdXRoRGF0YVhYW41yuv86eHAmJ3EKc'
+    'RFuqMIRTAYW5JAo051065aUxeNBAAAAAGFwcGF0dGVzdGRldmVsb3AAIEkio9T+Ik3b6V16dCutNU4ea'
+    'zUO0oSt5noD37eiNx4XoA=='
+)
+COUNTER_ONE = (
+    'cn1aa1:attest:XG0vuIuoKuZ72DoGYnQ7l0vWTqbC7EfMhYT07oMes3k=:o2NmbXRvYXBwbGUtYXBwY'
+    'XR0ZXN0Z2F0dFN0bXSiY3g1Y4JZAbMwggGvMIIBVaADAgECAhRSocUBeYildqff1mzq7VJAqxdyPTAKB'
+    'ggqhkjOPQQDAjAUMRIwEAYDVQQDDAlUZXN0SW50ZXIwIBcNMjYxMDI1MTI1ODMzWhgPMjEyNjEwMDExM'
+    'jU4MzNaMBAxDjAMBgNVBAMMBWxlYWYyMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnUnp/GgqgSPC+'
+    'JmMKu0TxHvlxOO0DrN2+2sdy1iINom3KIliwbQ8pV6vYkjhkfugtcGnjLeuRgZiGewbp1c6o6OBhjCBg'
+    'zAMBgNVHRMBAf8EAjAAMDMGCSqGSIb3Y2QIAgQmMCShIgQgf3qIXjuwWkQWtEsC65bxm81IruSV/BayB'
+    'leLkIUP75cwHQYDVR0OBBYEFD12b6ZNMPegs86h63jzU852Ea3yMB8GA1UdIwQYMBaAFPAO9g9/3APPT'
+    'RbrqFJn/Zzto3K5MAoGCCqGSM49BAMCA0gAMEUCIQCGy0O6TpEO8hh7K/6HzNtTdrwgqJu4Ft5neCVzg'
+    'vGrCwIgGy6qIIoHiImNi67wlzTBlg/PSccoEt8op+cG3LA5s/5ZAZIwggGOMIIBNKADAgECAhQhVU89s'
+    'MWhM1Kla/uRTsVhOTcXrDAKBggqhkjOPQQDAjATMREwDwYDVQQDDAhUZXN0Um9vdDAgFw0yNjEwMjUxM'
+    'jU4MzNaGA8yMTI2MTAwMTEyNTgzM1owFDESMBAGA1UEAwwJVGVzdEludGVyMFkwEwYHKoZIzj0CAQYIK'
+    'oZIzj0DAQcDQgAE6M9jUJDQGuvKztCG0xssdQBiNbP0Km6TIaVXohG073Ln5oTz2xpXDklCTMBeAiJJD'
+    'S+LML1+ubTM7A0hMZjhYaNjMGEwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OB'
+    'BYEFPAO9g9/3APPTRbrqFJn/Zzto3K5MB8GA1UdIwQYMBaAFJXaF+vRtzcaCq5pNsmxGeKGffTIMAoGC'
+    'CqGSM49BAMCA0gAMEUCIQC9xu/FlcLigxtfg6WrhfmSCW8TX/3kr7haJdr3X5Vr+AIgN239GFajqYsAB'
+    'tfRK+EZT8uudNOXzl+bhX5WK9HMgyRncmVjZWlwdEdyZWNlaXB0aGF1dGhEYXRhWFhbjXK6/zp4cCYnc'
+    'QpxEW6owhFMBhbkkCjTnXTrlpTF40EAAAABYXBwYXR0ZXN0ZGV2ZWxvcAAgXG0vuIuoKuZ72DoGYnQ7l'
+    '0vWTqbC7EfMhYT07oMes3mg'
+)
+
+
+def simulated():
+    return devices.simulated_for_profile(True)
+
+
+def verifier(root, app_id, production=False):
+    return AppAttestVerifier([Certificate.fromPem(root)], app_id, production, simulated())
+
+
+def attested(v, token, nonce):
+    return v.verify("ios", token, nonce, False, True)[0]
+
+
+def test_accepts_a_valid_attestation():
+    assert attested(verifier(TEST_ROOT, APP_ID), GOOD, NONCE)
+
+
+def test_rejects_the_wrong_nonce():
+    assert not attested(verifier(TEST_ROOT, APP_ID), GOOD, "another-key")
+    assert not attested(verifier(TEST_ROOT, APP_ID), GOOD, None)
+
+
+def test_rejects_the_wrong_app_id():
+    assert not attested(verifier(TEST_ROOT, "OTHERTEAM.com.example.bastion"), GOOD, NONCE)
+
+
+def test_rejects_an_untrusted_root():
+    assert not attested(verifier(OTHER_ROOT, APP_ID), GOOD, NONCE)
+    assert not attested(AppAttestVerifier.apple(APP_ID, False, simulated()), GOOD, NONCE)
+
+
+def test_rejects_a_non_zero_counter():
+    assert not attested(verifier(TEST_ROOT, APP_ID), COUNTER_ONE, NONCE)
+
+
+def test_rejects_the_production_aaguid_mismatch():
+    assert not attested(verifier(TEST_ROOT, APP_ID, production=True), GOOD, NONCE)
+
+
+def test_rejects_malformed_tokens_and_assertions():
+    v = verifier(TEST_ROOT, APP_ID)
+    assert not attested(v, "cn1aa1:attest:AAAA:AAAA", NONCE)
+    assert not attested(v, "cn1aa1:assert:AAAA:AAAA:AAAA", NONCE)
+    assert not attested(v, GOOD[:len(GOOD) - 40], NONCE)
+
+
+def test_other_platforms_go_to_the_delegate():
+    att, rooted = verifier(TEST_ROOT, APP_ID).verify("android", "token", NONCE, False, True)
+    assert att and not rooted
+    assert Certificate.fromPem(APPLE_APP_ATTESTATION_ROOT_CA) is not None

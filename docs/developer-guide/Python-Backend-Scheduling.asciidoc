@@ -1,0 +1,34 @@
+[[python-backend-scheduling]]
+== Scheduled work
+
+The Java backend runs `@Scheduled` methods from a scheduler it starts. A Python server has no scheduler annotation, and the sample servers use two plain patterns in its place, which cover what their Java servers scheduled.
+
+=== Chores before a request
+
+A job that can wait for the next request, such as expiring holds or closing a day's board, is a function the server runs when it's due. The sample servers register it with `web.every(millis, chore)`, and their `@endpoint` decorator runs every chore whose interval has passed before it runs the view:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_misc.py[tag=python-backend-chores,indent=0]
+----
+
+A chore runs on the request that finds it due, with that request's database session, so it needs no thread and no lock of its own. The cost is that a server nobody calls runs nothing. That's right for housekeeping and wrong for a job whose time matters.
+
+=== A ticker thread
+
+A job that must run on time whatever the traffic, such as a game room's tick, gets a daemon thread started with the server:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_misc.py[tag=python-backend-ticker,indent=0]
+----
+
+Three rules keep it correct:
+
+* Keep the state that the thread and the requests share in module variables under a `threading.RLock`, and open a `db.session()` for each call that touches the database. <<_threads,Threads>> describes what the runtime guarantees about them.
+* Start the thread when the server is built (`create_server()` in the samples), never when the Flask application is, so a test of the HTTP routes stays single threaded. A test of the game then ticks it by hand.
+* An exception that escapes the loop ends the thread and not the server, so catch and report it inside the loop.
+
+=== What has no counterpart
+
+There's no cron expression, no `fixedRate` or `initialDelay` and no job store. A schedule that must survive a restart lives in a database table that a chore or a ticker reads, as the sample servers' engagement pipelines do.

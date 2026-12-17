@@ -129,6 +129,12 @@ CP="common/target/classes:$(mvn -q -pl common dependency:build-classpath -Dmdep.
 java -cp "$CP" tools/DumpForm.java com.example.myapp.MyApp --out target/form-model.tsv [--width 1180] [--height 800] [--dark]
 ```
 
+`--png FILE` also saves a screenshot, `--ppmm N` fixes the density (pixels per millimetre) so
+captures match across machines, `--forms A,B --shots-dir DIR` shows each listed `Form` class
+after the app starts and writes `<Form>.png`/`.tsv` for every one, and `--uiids-out FILE` writes
+the UIIDs the loaded theme defines (the input of `UiLint --theme-uiids`). `UiShots.java` drives
+all of that for you.
+
 Under **Gradle** there is no `dependency:build-classpath`; add this task to `build.gradle.kts` once and print the same classpath with it (the app's classes, its libraries and the simulator):
 
 ```kotlin
@@ -172,11 +178,60 @@ Static bug check for a screen model: nested scrolling, opaque text labels and op
 containers (the dark-mode white-box trap), CSS-generated image borders, a restyled base
 `Container` UIID, and zero-size components carrying text. Self-contained.
 
+It also reports a `Button` stretched across a desktop-width `BoxLayout.Y` column. Takes any
+number of models.
+
 ```bash
-java tools/GuiLint.java target/form-model.tsv
+java tools/GuiLint.java target/form-model.tsv [more.tsv ...]
 ```
 
 Exit `0` clean, `1` issues found.
+
+### `UiLint.java`
+
+Deterministic UI lint of the **compiled classes** (it parses the bytecode itself: no
+simulator, no CN1 jars, a second or two). Every finding names the source line and the fix:
+
+| Rule | What it catches |
+| --- | --- |
+| `baked-icon` | `setIcon(FontImage.createMaterial(...))`, an icon image passed to a component constructor: the glyph keeps its first colour, wrong in dark mode and pressed/disabled. Use `component.setMaterialIcon(...)`. |
+| `static-icon` | `FontImage.setMaterialIcon(label, ...)`: the same snapshot. Use the instance method. |
+| `long-label` | A `Label` with sentence-length constant text (it ends in "..."). Use `SpanLabel`. |
+| `span-in-row` | A `SpanLabel`/`SpanButton` in BorderLayout EAST/WEST, before the end of `BoxLayout.encloseX`, or in a `FlowLayout` row: it takes the whole row or drops below it. |
+| `undefined-uiid` | A constant UIID that the running theme and the app CSS do not define (needs `--theme-uiids`). |
+| `inline-style` (warning) | `getAllStyles().setFgColor/setBgColor/setBorder/...` in code, or a `new Style()` attached with `setUnselectedStyle` and the others: bypasses theme and dark mode. |
+| `explicit-size` | `setPreferredSize/W/H` with a constant (error), with a computed mm value (warning), or `setWidth/setHeight/setSize` (warning, the layout overwrites them). Size with the layout's constraints. |
+| `needs-center` | A `BrowserComponent`, video, `PeerComponent`, map, `List`, `DataGrid` or scrollable container in BorderLayout NORTH/SOUTH, a `BoxLayout` or a `FlowLayout`: it gets a guess instead of the space. Use `BorderLayout.CENTER`. |
+| `nested-scroll` | One of those inside a parent that already scrolls on Y (including a non-BorderLayout `Form`). |
+| `scrollable-both` | `setScrollable(true)`: scrolls both axes. Use `setScrollableY(true)` or `setScrollableX(true)`. |
+
+```bash
+mvn -q compile        # or: ./gradlew classes
+java tools/UiLint.java [common/target/classes] [--theme-uiids target/ui-shots/theme-uiids.txt] [--strict]
+```
+
+Justified exceptions go in `ui-lint-accepted.txt` (read from the working directory), one per
+line: `<rule> <Class or Class#method, * wildcards>  # why`. Exit `0` clean (warnings allowed
+unless `--strict`), `1` errors, `2` unreadable input.
+
+### `UiShots.java`
+
+Every screen of the app at **phone and desktop size, in light and dark mode**, in one
+command, with both linters run over the result. It runs the app's own startup, then shows
+every public `Form` subclass with a public no-arg constructor (`--forms` overrides the list),
+and writes `target/ui-shots/<size>-<mode>/<Form>.png` plus the form models,
+`contact-<size>.png` (every screen, light and dark side by side: one image to open),
+`index.html`, `theme-uiids.txt` and `lint.txt` (GuiLint over every model, UiLint with the
+theme's UIIDs).
+
+```bash
+java tools/UiShots.java com.example.myapp.MyApp --cp "$CP" [--out target/ui-shots] \
+     [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark] [--forms a.B,a.C]
+```
+
+It opens a window per run; on a Linux server use `xvfb-run`. A screen whose constructor needs
+arguments is listed as not shown; capture it from the app with `DumpForm`. Exit `0` every
+screen captured and lint clean, `1` findings or skipped screens, `2` the app did not boot.
 
 ### `UpdateSkills.java`
 

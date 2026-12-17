@@ -154,7 +154,7 @@ public final class ConsoleForm {
                 }
                 final int index = iter;
                 Button item = new Button(Lang.tr(SECTIONS[iter]), "BnSideItem");
-                FontImage.setMaterialIcon(item, ICONS[iter], 3.4f);
+                item.setMaterialIcon(ICONS[iter], 3.4f);
                 item.addActionListener(evt -> open(index));
                 side.add(item);
             }
@@ -220,7 +220,7 @@ public final class ConsoleForm {
                     Button b = (Button) c;
                     boolean on = b.getText().equals(Lang.tr(SECTIONS[section]));
                     b.setUIID(on ? "BnSideItemOn" : "BnSideItem");
-                    FontImage.setMaterialIcon(b, ICONS[indexOf(b.getText())], 3.4f);
+                    b.setMaterialIcon(ICONS[indexOf(b.getText())], 3.4f);
                 }
             }
         }

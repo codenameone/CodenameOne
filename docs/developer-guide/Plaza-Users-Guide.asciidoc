@@ -5,23 +5,59 @@ Plaza is a social network whose shape is a setting. The same application can be 
 
 It's also a study in serving a large audience from small hardware. Almost every response Plaza gives is one a content delivery network (CDN) can keep, so a busy network costs the server little more than a quiet one. <<plaza-implementors-guide>> explains how.
 
+[only=jvm]
+--
 Plaza is a template in the Initializr, and an ordinary Codename One project with a Codename One Backend in the same Maven build: an app for Android, iOS, the desktop and the web, and a server compiled to a native binary.
+--
+
+[only=python]
+--
+Plaza is a template in the Initializr, and an ordinary Codename One project: an app for Android, iOS, the desktop and the web written in Python, over a Java `shared` module, and a server written in Python that's compiled to a native binary.
+--
 
 === Trying it
 
 Start the server from the project directory with the development profile. It creates a SQLite database with demonstration accounts and posts:
+
+[only=jvm]
+--
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-server,indent=0]
+----
+--
+
+Then run the app in the simulator:
+
+[only=jvm]
+--
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-simulator,indent=0]
+----
+--
+
+[only=python]
+--
+The Python edition is the same project with the app written in Python. Assemble it into a directory of its own, then start the server and the simulator in that directory. The server there is the Java one, so the commands are the Java edition's:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=plaza-sh-python-assemble,indent=0]
+----
 
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-server,indent=0]
 ----
 
-Then run the app in the simulator:
-
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-simulator,indent=0]
 ----
+
+The server written in Python is built into one native executable and started on the test profile by `scripts/plaza/run-python-e2e.sh --python-server`, which runs the app against it.
+--
 
 The development data signs in as `admin@plaza.example` (the administrator), `moderator@plaza.example` and the members `member@plaza.example` and `member2@plaza.example`, each with the password `plaza-demo`, and fills the feed with posts by a dozen more.
 

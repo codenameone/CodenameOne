@@ -140,9 +140,51 @@ public final class FlaskProxyLowering {
                 }
             }
         }
+        boolean any = imports(tree.body, bound);
+        any |= functions(tree, uses);
+        if (bound.isEmpty() && flaskMods.isEmpty()) {
+            return any;
+        }
+        Map<String, Integer> bindings = new HashMap<String, Integer>();
+        for (Stmt s : tree.body) {
+            DataclassInit.count(s, bindings);
+        }
+        for (Map.Entry<String, String> b : bound.entrySet()) {
+            if (bindings.getOrDefault(b.getKey(), 0) != 1) {
+                // Rebound somewhere: refuse every use rather than guess.
+                walk(tree.body, null, b.getKey(), null, null);
+            } else {
+                walk(tree.body, null, b.getKey(), uses.get(b.getValue()), null);
+            }
+        }
+        for (String m : flaskMods) {
+            walk(tree.body, null, m, null, m);
+        }
+        return any;
+    }
+
+    /// Redirects the proxy imports written directly in `body` -- at any
+    /// depth of its if/while/for/with/try blocks, which share its scope, but
+    /// not in a nested def or class -- and records the names they bind.
+    private static boolean imports(List<Stmt> body, Map<String, String> bound) {
         boolean any = false;
-        for (int i = 0; i < tree.body.size(); i++) {
-            Stmt s = tree.body.get(i);
+        for (int i = 0; i < body.size(); i++) {
+            Stmt s = body.get(i);
+            if (s instanceof Node.If) {
+                any |= imports(((Node.If) s).body, bound) | imports(((Node.If) s).orelse, bound);
+            } else if (s instanceof Node.While) {
+                any |= imports(((Node.While) s).body, bound) | imports(((Node.While) s).orelse, bound);
+            } else if (s instanceof Node.For) {
+                any |= imports(((Node.For) s).body, bound) | imports(((Node.For) s).orelse, bound);
+            } else if (s instanceof Node.With) {
+                any |= imports(((Node.With) s).body, bound);
+            } else if (s instanceof Node.Try) {
+                Node.Try tr = (Node.Try) s;
+                any |= imports(tr.body, bound) | imports(tr.orelse, bound) | imports(tr.finalbody, bound);
+                for (Node.ExceptHandler h : tr.handlers) {
+                    any |= imports(h.body, bound);
+                }
+            }
             if (!(s instanceof ImportFrom) || ((ImportFrom) s).level != 0
                     || !"flask".equals(((ImportFrom) s).module)) {
                 continue;
@@ -164,33 +206,43 @@ public final class FlaskProxyLowering {
             ImportFrom gen = new ImportFrom(PATH.substring(0, PATH.length() - 3), 0, moved);
             DataclassInit.atLine(gen, s.line);
             if (keep.isEmpty()) {
-                tree.body.set(i, gen);
+                body.set(i, gen);
             } else {
                 ImportFrom rest = new ImportFrom("flask", 0, keep);
                 DataclassInit.atLine(rest, s.line);
-                tree.body.set(i, rest);
-                tree.body.add(++i, gen);
+                body.set(i, rest);
+                body.add(++i, gen);
             }
-        }
-        if (bound.isEmpty() && flaskMods.isEmpty()) {
-            return false;
-        }
-        Map<String, Integer> bindings = new HashMap<String, Integer>();
-        for (Stmt s : tree.body) {
-            DataclassInit.count(s, bindings);
-        }
-        for (Map.Entry<String, String> b : bound.entrySet()) {
-            if (bindings.getOrDefault(b.getKey(), 0) != 1) {
-                // Rebound somewhere: refuse every use rather than guess.
-                walk(tree.body, null, b.getKey(), null, null);
-            } else {
-                walk(tree.body, null, b.getKey(), uses.get(b.getValue()), null);
-            }
-        }
-        for (String m : flaskMods) {
-            walk(tree.body, null, m, null, m);
         }
         return any;
+    }
+
+    /// Lowers the proxy imports made inside functions (`from flask import
+    /// request` in a def, often under a try): each function is its own
+    /// scope, so its uses are collected there. Missing these once left the
+    /// bare proxy, which has no attributes, and every request through it
+    /// answered 500.
+    private static boolean functions(Object o, Map<String, Use> uses) {
+        boolean[] any = {false};
+        Infer.children(o, c -> {
+            if (c instanceof Node.FunctionDef) {
+                Node.FunctionDef fd = (Node.FunctionDef) c;
+                Map<String, String> bound = new HashMap<String, String>();
+                if (imports(fd.body, bound)) {
+                    any[0] = true;
+                    Map<String, Integer> bindings = new HashMap<String, Integer>();
+                    for (Stmt s : fd.body) {
+                        DataclassInit.count(s, bindings);
+                    }
+                    for (Map.Entry<String, String> b : bound.entrySet()) {
+                        walk(fd.body, null, b.getKey(),
+                                bindings.getOrDefault(b.getKey(), 0) == 1 ? uses.get(b.getValue()) : null, null);
+                    }
+                }
+            }
+            any[0] |= functions(c, uses);
+        });
+        return any[0];
     }
 
     private static final String ESCAPE = "a flask proxy used other than by a literal attribute, an item, a"

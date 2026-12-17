@@ -155,12 +155,12 @@ final class CartPane extends ShopPane {
         Button less = new Button("", "ShopStepButton");
         less.setName("line-less-" + line.id());
         less.setAccessibilityText(Lang.tr(line.quantity() <= 1 ? "Remove" : "Decrease quantity"));
-        FontImage.setMaterialIcon(less, line.quantity() <= 1 ? FontImage.MATERIAL_DELETE
+        less.setMaterialIcon(line.quantity() <= 1 ? FontImage.MATERIAL_DELETE
                 : FontImage.MATERIAL_REMOVE, 2.8f);
         Button more = new Button("", "ShopStepButton");
         more.setName("line-more-" + line.id());
         more.setAccessibilityText(Lang.tr("Increase quantity"));
-        FontImage.setMaterialIcon(more, FontImage.MATERIAL_ADD, 2.8f);
+        more.setMaterialIcon(FontImage.MATERIAL_ADD, 2.8f);
         less.addActionListener(e -> change(line, line.quantity() - 1));
         more.addActionListener(e -> change(line, line.quantity() + 1));
         stepper.add(less).add(new Label(String.valueOf(line.quantity()), "ShopStepValue")).add(more);
@@ -183,7 +183,7 @@ final class CartPane extends ShopPane {
             return row;
         }
         Button delete = Ui.danger("Remove", "line-remove-" + line.id(), e -> remove(line));
-        FontImage.setMaterialIcon(delete, FontImage.MATERIAL_DELETE, 3.2f);
+        delete.setMaterialIcon(FontImage.MATERIAL_DELETE, 3.2f);
         SwipeableContainer swipe = new SwipeableContainer(null, delete, row);
         swipe.setName("line-" + line.id());
         return swipe;
@@ -376,7 +376,7 @@ final class CartPane extends ShopPane {
         row.add(BorderLayout.CENTER, FlowLayout.encloseIn(chip));
         Button x = new Button("", "ShopIconButton");
         x.setName(name);
-        FontImage.setMaterialIcon(x, FontImage.MATERIAL_CLOSE, 3f);
+        x.setMaterialIcon(FontImage.MATERIAL_CLOSE, 3f);
         x.addActionListener(e -> remove.run());
         row.add(BorderLayout.EAST, x);
         return row;

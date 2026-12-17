@@ -159,6 +159,13 @@
                     <groupId>com.codenameone</groupId>
                     <artifactId>codenameone-python-runtime</artifactId>
                 </dependency>
+                <!-- The device's java.*, which `from java.java.lang import ...`
+                     resolves against instead of the host JDK. -->
+                <dependency>
+                    <groupId>com.codenameone</groupId>
+                    <artifactId>java-runtime</artifactId>
+                    <scope>provided</scope>
+                </dependency>
             </dependencies>
         </profile>
         <!-- Kotlin Multiplatform and Compose: the common and JVM sources of a

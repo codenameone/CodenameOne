@@ -2,3 +2,59 @@
  * The homepage and shared navigation styles moved to zz-cn1-design-system.css.
  * Keep this file as a stable Hugo asset entry point for downstream overrides.
  */
+
+/* Language chooser in the home hero. */
+.cn1-lang-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+.cn1-lang-choice__card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--cn1-border-strong);
+  border-radius: var(--cn1-radius);
+  background: var(--cn1-surface);
+  color: var(--cn1-text);
+  text-decoration: none;
+  box-shadow: var(--cn1-shadow-sm);
+  transition: border-color .15s, transform .15s;
+}
+.cn1-lang-choice__card strong { font-size: 1.15rem; }
+.cn1-lang-choice__card span { color: var(--cn1-muted); font-size: .92rem; }
+.cn1-lang-choice__card:hover,
+.cn1-lang-choice__card.is-active { border-color: var(--cn1-accent); transform: translateY(-1px); }
+@media (max-width: 560px) {
+  .cn1-lang-choice { grid-template-columns: 1fr; }
+}
+
+/* A code window used as a story's evidence sits in the flow, not over the hero. */
+.cn1-home-visual .cn1-code-window {
+  position: relative;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+/* A template with no capture shows the command that creates it. */
+.cn1-home-template__command {
+  margin: 0;
+  max-width: 100%;
+  padding: 14px;
+  border: 1px solid #25365f;
+  border-radius: 10px;
+  background: var(--cn1-code) !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cn1-home-template__command code {
+  color: var(--cn1-code-text);
+  font: 12px/1.6 var(--cn1-mono);
+}
+
+/* Long source lines scroll inside their window instead of widening the hero grid. */
+.cn1-v2-hero__copy,
+.cn1-v2-hero__product { min-width: 0; }
+.cn1-code-window pre { overflow-x: auto; }

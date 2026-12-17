@@ -30,6 +30,14 @@ public final class PyException extends RuntimeException {
 
     public final transient Object value;
 
+    /// The Java exception this one was converted from ([Py#convert]), or
+    /// null for one raised in Python.
+    transient Throwable java;
+
+    /// What `except ... as e` binds after the last [#matches]: the Java
+    /// exception when a Java class matched, else [#value].
+    private transient Object bound;
+
     public PyException(Object value) {
         super();
         this.value = value;
@@ -64,10 +72,28 @@ public final class PyException extends RuntimeException {
             }
             return false;
         }
+        if (type instanceof PyJavaClass) {
+            // `except SomeJavaException as e`: catches the Java exception a
+            // call threw, and binds it, so its own methods answer.
+            if (java != null) {
+                PyJavaObject thrown = new PyJavaObject(java);
+                if (((PyJavaClass) type).isInstance(thrown)) {
+                    bound = thrown;
+                    return true;
+                }
+            }
+            return false;
+        }
         if (!(type instanceof PyType)) {
             throw Py.typeError("catching classes that do not inherit from BaseException is not allowed");
         }
+        bound = null;
         return Py.typeOf(value).isSubtype((PyType) type);
+    }
+
+    /// What an `except` clause that matched binds to its name.
+    public Object bound() {
+        return bound != null ? bound : value;
     }
 
     @Override

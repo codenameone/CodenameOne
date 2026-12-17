@@ -95,7 +95,7 @@ public final class Privacy {
         form.setName("Locked");
         form.getContentPane().setSafeArea(true);
         Label icon = new Label("", "PlLockTitle");
-        FontImage.setMaterialIcon(icon, FontImage.MATERIAL_LOCK, 14);
+        icon.setMaterialIcon(FontImage.MATERIAL_LOCK, 14);
         Container middle = BoxLayout.encloseY(icon, new Label("Parley is locked", "PlLockTitle"),
                 Ui.secondary("Unlock", "unlock", e -> ask(form, behind)));
         form.add(BorderLayout.CENTER, BorderLayout.centerAbsolute(middle));

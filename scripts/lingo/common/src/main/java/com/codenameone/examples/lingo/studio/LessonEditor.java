@@ -111,14 +111,14 @@ final class LessonEditor {
                                             video[0] = url;
                                             render[0].run();
                                         })));
-                FontImage.setMaterialIcon(record, FontImage.MATERIAL_VIDEOCAM, 3.6f);
+                record.setMaterialIcon(FontImage.MATERIAL_VIDEOCAM, 3.6f);
                 Button pick = Ui.secondary(Lang.tr("Choose"), "pick", e ->
                         CN.openGallery(ev -> upload(ev == null ? null : (String) ev.getSource(),
                                 url -> {
                                     video[0] = url;
                                     render[0].run();
                                 }), CN.GALLERY_VIDEO));
-                FontImage.setMaterialIcon(pick, FontImage.MATERIAL_VIDEO_LIBRARY, 3.6f);
+                pick.setMaterialIcon(FontImage.MATERIAL_VIDEO_LIBRARY, 3.6f);
                 buttons.add(record).add(pick);
                 detail.add(buttons);
                 detail.add(Ui.text(Lang.tr("Up to 90 seconds and 8 MB. Learners can replay "

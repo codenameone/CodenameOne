@@ -1,0 +1,6 @@
+200 {'ok': True}
+200 application/json {'agent': 'tells', 'got': {'a': 1}}
+200 {'n': 3, 'q': 'x'}
+404 text/plain; charset=utf-8 too big
+404
+echo hi

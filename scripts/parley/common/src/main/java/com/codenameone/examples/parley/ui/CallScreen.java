@@ -199,7 +199,7 @@ public final class CallScreen {
     private static Button button(char icon, String name, String uiid, final Runnable run) {
         Button button = new Button("", uiid);
         button.setName(name);
-        FontImage.setMaterialIcon(button, icon, 5.5f);
+        button.setMaterialIcon(icon, 5.5f);
         button.addActionListener(e -> run.run());
         return button;
     }

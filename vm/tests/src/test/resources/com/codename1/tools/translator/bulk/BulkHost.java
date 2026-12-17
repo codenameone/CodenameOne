@@ -28,7 +28,11 @@ import com.codename1.security.Hash;
 /// the digests and random bytes a built application's host offers. Never
 /// loaded on HotSpot, where the JDK answers and no host is consulted.
 public class BulkHost extends JdkHost {
-    private static long seed = System.currentTimeMillis();
+    /// One generator for the whole run. A fresh Random per call, seeded with
+    /// `seed++ ^ System.nanoTime()`, could repeat a seed (the counter and the
+    /// clock can cancel), and two equal seeds gave two equal UUIDs:
+    /// UtilClasses.aRandomUuidIsVersionFourAndDistinct failed that way in CI.
+    private static final java.util.Random RANDOM = new java.util.Random(System.currentTimeMillis());
 
     /// Installs a fresh instance; [Bulk] calls it after every check.
     static void installDefault() {
@@ -39,8 +43,7 @@ public class BulkHost extends JdkHost {
     /// values, and a production host draws these from the platform.
     @Override
     public void randomBytes(byte[] out) {
-        java.util.Random r = new java.util.Random(seed++ ^ System.nanoTime());
-        r.nextBytes(out);
+        RANDOM.nextBytes(out);
     }
 
     /// The digests a built application's host offers, by the names

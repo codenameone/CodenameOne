@@ -5,7 +5,7 @@ There is no metaclass and nothing is looked up by a computed name. The build
 (``SqlAlchemyLowering``) rewrites every module-level mapped class: each column and
 relationship becomes a descriptor naming its key and its slot number literally
 (``_sa_col``/``_sa_rel``), the class gets literal tables (``__cn1_sa_cols__``,
-``__cn1_sa_rels__``, ``__cn1_sa_parent__``, ``__cn1_sa_table__``, ``__cn1_sa_args__``,
+``__cn1_sa_rels__``, ``__cn1_sa_parent__``, ``__cn1_sa_table__``, ``__cn1_sa_args__``, ``__cn1_sa_targs__``,
 ``__cn1_sa_nslots__``), a keyword-only ``__init__`` storing each column's slot literally
 (unless the user wrote one) and a keyword hook ``__cn1_sa_kw__``, ``back_populates`` pairs are
 linked with ``_sa_pair`` and the class is mapped by ``M.__cn1_sa_map__()`` right after
@@ -159,6 +159,9 @@ class _ColumnAttr:
 
     def __set__(self, obj, value):
         obj._sa_v[self.idx] = value
+        st = obj._sa_state
+        if st.session is not None and st.persistent:
+            st.session._touch(obj)
 
 
 def _sa_col(idx, key, pytype, optional, spec):
@@ -383,6 +386,7 @@ class RelationshipProperty:
         st = obj._sa_state
         if st.session is not None and st.persistent:
             value = st.session._lazy_load(obj, self)
+            st.session._touch(obj)
         elif self.uselist:
             value = InstrumentedList(obj, self)
         else:
@@ -392,6 +396,9 @@ class RelationshipProperty:
 
     def __set__(self, obj, value):
         self._setup()
+        st = obj._sa_state
+        if st.session is not None and st.persistent:
+            st.session._touch(obj)
         if self.uselist:
             lst = InstrumentedList(obj, self)
             if self.direction == _MANYTOMANY:
@@ -597,6 +604,8 @@ class Mapper:
             st.session = session
             st.persistent = True
             session._identity[key] = obj
+        if session is not None:
+            session._active[key] = obj
         return obj
 
 
@@ -615,9 +624,17 @@ def _map_class(cls):
     margs = cls.__cn1_sa_args__
     args = dict(margs) if margs is not None else {}
     tablename = cls.__cn1_sa_table__
+    # __table_args__ is a tuple of schema items, optionally ending in a
+    # dict of table keywords; the items (Index, ...) go to the Table.
+    targs = cls.__cn1_sa_targs__
+    extra = []
+    if isinstance(targs, dict):
+        targs = None
+    if targs is not None:
+        extra = [a for a in targs if not isinstance(a, dict)]
     inherit_cols = []
     if parent is None:
-        table = Table(tablename, cls.metadata, *[c for k, c, i in attrs])
+        table = Table(tablename, cls.metadata, *([c for k, c, i in attrs] + extra))
         all_attrs = attrs
         all_rels = rels
     else:
@@ -631,7 +648,7 @@ def _map_class(cls):
                 table.c._add(c)
             all_attrs = parent.attrs + attrs
         else:
-            table = Table(tablename, cls.metadata, *[c for k, c, i in attrs])
+            table = Table(tablename, cls.metadata, *([c for k, c, i in attrs] + extra))
             pkeys = [k for k, c, i in parent.attrs]
             for k, c, i in attrs:
                 for pk_, pc, pi in parent.attrs:
@@ -662,6 +679,7 @@ class DeclarativeBase:
     __cn1_sa_parent__ = None
     __cn1_sa_table__ = None
     __cn1_sa_args__ = None
+    __cn1_sa_targs__ = None
     __cn1_sa_nslots__ = 0
 
     def __init__(self, **kw):
@@ -722,6 +740,38 @@ class _SessionTx:
         return False
 
 
+class _SessionSavepoint:
+    """``Session.begin_nested()``: a SAVEPOINT. Leaving the block normally
+    flushes and releases it; an exception rolls the database back to it,
+    takes back what the session wrote since, and expires the rest, as
+    SQLAlchemy does."""
+
+    def __init__(self, session):
+        self.session = session
+        session.flush()
+        session._savepoints += 1
+        self.name = "sa_savepoint_%d" % session._savepoints
+        self.inserted = len(session._tx_inserted)
+        self.deleted = len(session._tx_deleted)
+        session.execute(_sa.text("SAVEPOINT " + self.name))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, t, v, tb):
+        s = self.session
+        if t is None:
+            s.flush()
+            s.execute(_sa.text("RELEASE SAVEPOINT " + self.name))
+            return False
+        s.execute(_sa.text("ROLLBACK TO SAVEPOINT " + self.name))
+        s._undo(s._tx_inserted[self.inserted:], s._tx_deleted[self.deleted:])
+        s._tx_inserted = s._tx_inserted[:self.inserted]
+        s._tx_deleted = s._tx_deleted[:self.deleted]
+        s.expire_all()
+        return False
+
+
 class Session:
     def __init__(self, bind=None, autoflush=True, expire_on_commit=True, **kw):
         self.bind = bind
@@ -729,11 +779,19 @@ class Session:
         self.expire_on_commit = expire_on_commit
         self._conn = None
         self._identity = {}
+        # The objects of the identity map a flush must look at: everything
+        # but those expire_all left untouched since. An expired object holds
+        # no values, so it has nothing to write until it is loaded or
+        # assigned (_touch). Without this every flush walked every object
+        # the session ever loaded, and a long session (a seed posting a
+        # thousand entries) went quadratic.
+        self._active = {}
         self._new = []
         self._deleted = []
         self._tx_inserted = []
         self._tx_deleted = []
         self._orphans = []
+        self._savepoints = 0
 
     # -- plumbing
     def connection(self):
@@ -751,6 +809,9 @@ class Session:
     def begin(self):
         return _SessionTx(self)
 
+    def begin_nested(self):
+        return _SessionSavepoint(self)
+
     def close(self):
         if self._conn is not None:
             self._conn.close()
@@ -761,8 +822,15 @@ class Session:
         for obj in list(self._identity.values()) + self._new:
             obj._sa_state.session = None
         self._identity = {}
+        self._active = {}
         self._new = []
         self._deleted = []
+
+    def _touch(self, obj):
+        m = type(obj).__sa_mapper__
+        key = (m.identity_class, m._identity(obj))
+        if self._identity.get(key) is obj:
+            self._active[key] = obj
 
     def expunge(self, obj):
         st = obj._sa_state
@@ -771,6 +839,7 @@ class Session:
         for k in list(self._identity):
             if self._identity[k] is obj:
                 del self._identity[k]
+                self._active.pop(k, None)
 
     # -- unit of work
     def add(self, obj, _warn=True):
@@ -868,7 +937,7 @@ class Session:
             if other is not None and _peek(x, other.idx) is not None:
                 continue
             self.delete(x)
-        for obj in list(self._identity.values()):
+        for obj in list(self._active.values()):
             if not self._is_deleted(obj):
                 self._cascade(obj)
         for obj in list(self._new):
@@ -887,7 +956,7 @@ class Session:
             self._insert(conn, obj)
             self._sync(obj)
         live = []
-        for obj in list(self._identity.values()):
+        for obj in list(self._active.values()):
             if self._is_deleted(obj):
                 continue
             live.append(obj)
@@ -916,6 +985,7 @@ class Session:
             key = (m.identity_class, m._identity(obj))
             if key in self._identity:
                 del self._identity[key]
+            self._active.pop(key, None)
             obj._sa_state.persistent = False
             self._tx_deleted.append(obj)
 
@@ -996,7 +1066,9 @@ class Session:
             st.snapshot[i] = sv[i]
         st.persistent = True
         st.session = self
-        self._identity[(m.identity_class, m._identity(obj))] = obj
+        key = (m.identity_class, m._identity(obj))
+        self._identity[key] = obj
+        self._active[key] = obj
         self._tx_inserted.append(obj)
 
     def _update(self, conn, obj):
@@ -1031,22 +1103,7 @@ class Session:
     def rollback(self):
         if self._conn is not None:
             self._conn.rollback()
-        for obj in self._tx_inserted:
-            m = type(obj).__sa_mapper__
-            key = (m.identity_class, m._identity(obj))
-            if self._identity.get(key) is obj:
-                del self._identity[key]
-            st = obj._sa_state
-            st.persistent = False
-            st.session = None
-            for k, c, i in m.pk:
-                if c.autoincrement and isinstance(c.type, Integer):
-                    obj._sa_v[i] = None
-        for obj in self._tx_deleted:
-            st = obj._sa_state
-            st.persistent = True
-            m = type(obj).__sa_mapper__
-            self._identity[(m.identity_class, m._identity(obj))] = obj
+        self._undo(self._tx_inserted, self._tx_deleted)
         for obj in self._new:
             obj._sa_state.session = None
         self._new = []
@@ -1056,9 +1113,38 @@ class Session:
         self._tx_deleted = []
         self.expire_all()
 
+    def _undo(self, inserted, deleted):
+        """Makes the objects ``inserted`` transient again and the ones
+        ``deleted`` persistent: their rows were rolled back."""
+        for obj in self._new:
+            obj._sa_state.session = None
+        self._new = []
+        self._deleted = []
+        self._orphans = []
+        for obj in inserted:
+            m = type(obj).__sa_mapper__
+            key = (m.identity_class, m._identity(obj))
+            if self._identity.get(key) is obj:
+                del self._identity[key]
+                self._active.pop(key, None)
+            st = obj._sa_state
+            st.persistent = False
+            st.session = None
+            for k, c, i in m.pk:
+                if c.autoincrement and isinstance(c.type, Integer):
+                    obj._sa_v[i] = None
+        for obj in deleted:
+            st = obj._sa_state
+            st.persistent = True
+            m = type(obj).__sa_mapper__
+            key = (m.identity_class, m._identity(obj))
+            self._identity[key] = obj
+            self._active[key] = obj
+
     def expire_all(self):
         for obj in list(self._identity.values()):
             self.expire(obj)
+        self._active = {}
 
     def expire(self, obj, attribute_names=None):
         m = type(obj).__sa_mapper__
@@ -1088,6 +1174,7 @@ class Session:
             i = m.attrs[j][2]
             sv[i] = row[j]
             st.snapshot[i] = row[j]
+        self._touch(obj)
 
     def _lazy_load(self, obj, rel):
         m = type(obj).__sa_mapper__

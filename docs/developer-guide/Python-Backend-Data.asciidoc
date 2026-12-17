@@ -1,0 +1,76 @@
+[[python-backend-data]]
+== Data with SQLAlchemy
+
+SQLAlchemy's Core and ORM run over the platform's SQLite, and on a backend over the PostgreSQL, MySQL and MariaDB drivers the Codename One backend ships. The engine URL picks the database, as it does under CPython:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/library.py[tag=python-interop-python-007,indent=0]
+----
+
+Declarative models with `Mapped` annotations, relationships in both directions (including many-to-many and cascades), `selectinload` and `joinedload`, joins, aliases, subqueries, common table expressions, unions, single and joined table inheritance and `text()` queries are supported. `Numeric` columns come back as `decimal.Decimal` and `DateTime` and `Date` columns as `datetime` values on every database. A `text()` query has no column types, so on a server database its numbers and dates come back as the text the server sent.
+
+=== Choosing the database
+
+The URL is the whole choice, and the sample servers read it from one setting so that the same code runs on a laptop and in production:
+
+[cols="1,2",options="header"]
+|===
+| URL | Database
+
+| `sqlite://`
+| An in-memory SQLite database. The sample servers read `:memory:` from their settings on the `dev` and `test` profiles and turn it into this URL.
+
+| `sqlite:///path/to/file.db`
+| A SQLite file.
+
+| `postgresql://user:password@host:5432/name`
+| PostgreSQL. `postgres://` is accepted too.
+
+| `mysql://user:password@host:3306/name`
+| MySQL.
+
+| `mariadb://user:password@host:3306/name`
+| MariaDB.
+|===
+
+A URL can name a driver, as in `postgresql+psycopg://`, so a project that also runs under CPython keeps one URL. The backend's own driver serves the connection and the named package isn't imported. Options such as `?sslmode=disable` go on the URL, as the sample servers' CI runs them.
+
+An in-memory SQLite database is one connection that every session must share, so the engine takes `StaticPool`, as the sample servers' `db.py` does:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_data.py[tag=python-backend-data-engine,indent=0]
+----
+
+=== Sessions and transactions
+
+Open one SQLAlchemy `Session` for a unit of work and close it afterwards:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_data.py[tag=python-backend-data-session,indent=0]
+----
+
+For a web server the unit of work is the request. The sample servers' `@endpoint` decorator, in `web.py`, opens a session per request, passes it to the view as its first argument, commits when the view returns and rolls back when it raises, which is what `@Transactional` did on the Java server. The same shape in plain Flask hooks:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_data.py[tag=python-backend-data-request,indent=0]
+----
+
+=== Creating and changing the schema
+
+A server creates its tables when it starts, with `Base.metadata.create_all(engine)`, which skips a table that exists. The Java server's SQL migrations have no counterpart: the Python models are the schema, and the sample servers' `domain.py` mirrors the Java entities column for column.
+
+Nothing in the build runs a migration tool, so a new column or an index added to a model doesn't reach a database that already has the table. Apply such a change with `text()` or the database's own tools before you deploy the code that needs it.
+
+Indexes belong in the model's `__table_args__` and are created with their table. MySQL has no `CREATE INDEX IF NOT EXISTS`, so there they're created inline in the table's definition.
+
+=== Per-database details
+
+* A SQLite column type that the native driver lacks is stored as an integer: the sample servers keep booleans as a `SmallInteger` of 0 or 1 and instants as epoch milliseconds in a `BigInteger`, so one model fits all four databases.
+* MySQL's plain `BLOB` holds 64 KB, so `LargeBinary(length)` compiles to `BLOB(n)` there. `Double`, MySQL's `LONGTEXT` and `TypeEngine.with_variant` are supported.
+* `sqlalchemy.distinct` and `Column.distinct()` work, so `func.count(distinct(column))` does.
+
+<<_sqlite3,The `sqlite3` module>> is also available directly, for code that doesn't want an ORM.

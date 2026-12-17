@@ -1,0 +1,26 @@
+<section class="cn1-v2-section cn1-v2-engineering">
+  <div class="cn1-v2-section__intro cn1-v2-section__intro--split">
+    <div><p class="cn1-eyebrow">Engineering notes</p><h2>Read the mechanisms, not a brochure.</h2></div>
+    <a href="/blog/">All engineering posts</a>
+  </div>
+  <div class="cn1-engineering-grid">
+    {{- range first 3 (sort (where site.RegularPages "Section" "blog") "Date" "desc") -}}
+    {{- $thumb := .Params.cover.image | default .Params.thumbnail | default .Params.image -}}
+    {{- if not $thumb -}}
+      {{- $candidate := printf "%s.jpg" (strings.TrimSuffix "/" .RelPermalink) -}}
+      {{- if fileExists (printf "static%s" $candidate) -}}{{- $thumb = $candidate -}}{{- end -}}
+    {{- end -}}
+    <article>
+      <a class="cn1-engineering-grid__image" href="{{ .RelPermalink }}">
+        {{- with $thumb -}}
+        <img src="{{ . }}" alt="" loading="lazy">
+        {{- else -}}
+        <span aria-hidden="true">{ }</span>
+        {{- end -}}
+      </a>
+      <p>{{ .Date | time.Format "January 2, 2006" }}</p>
+      <h3><a href="{{ .RelPermalink }}">{{ .Title }}</a></h3>
+    </article>
+    {{- end -}}
+  </div>
+</section>

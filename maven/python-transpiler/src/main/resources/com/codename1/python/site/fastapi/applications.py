@@ -64,6 +64,7 @@ class FastAPI(APIRouter):
         self._openapi = None
         self.user_middleware = []
         self._stack = None
+        self._mounts = []
         for m in middleware or []:
             self.user_middleware.append(m)
 
@@ -115,6 +116,22 @@ class FastAPI(APIRouter):
                 self._shutdown_handlers.append(f)
             return f
         return deco
+
+    def mount(self, path, app, name=None):
+        """Serves every request under ``path`` that no route of this
+        application matches with ``app``: another application with a
+        ``dispatch`` (a Flask app, or one wrapped in ``WSGIMiddleware``).
+        As in Starlette, the mounted application sees the path with the
+        prefix taken off; unlike Starlette, this application's own routes
+        are tried first whatever the order they were declared in."""
+        prefix = "/" + path.strip("/") if path.strip("/") else ""
+        self._mounts.append((prefix, app))
+
+    def _mount_for(self, path):
+        for prefix, app in self._mounts:
+            if prefix == "" or path == prefix or path.startswith(prefix + "/"):
+                return _Mounted(app, prefix)
+        return None
 
     def include_router(self, router, **kw):
         APIRouter.include_router(self, router, **kw)
@@ -182,6 +199,9 @@ class FastAPI(APIRouter):
                 return r
             if partial is None:
                 partial = r
+        mounted = self._mount_for(path)
+        if mounted is not None:
+            return mounted
         if partial is not None:
             raise StarletteHTTPException(405, "Method Not Allowed",
                                          {"Allow": ", ".join(sorted(partial.methods))})
@@ -207,7 +227,9 @@ class FastAPI(APIRouter):
                 resp = JSONResponse(self.openapi())
             else:
                 route = self._route(req)
-                if isinstance(route, Response):
+                if isinstance(route, _Mounted):
+                    resp = route.respond(req)
+                elif isinstance(route, Response):
                     resp = route
                 else:
                     resp = await run_route(route, req, self.default_response_class or JSONResponse)
@@ -453,3 +475,21 @@ class FastAPI(APIRouter):
         if isinstance(v, list):
             return [self._fix_refs(x) for x in v]
         return v
+
+
+class _Mounted:
+    """A request for a mounted application, answered by its ``dispatch``."""
+
+    def __init__(self, app, prefix):
+        self.app = app
+        self.prefix = prefix
+
+    def respond(self, req):
+        path = req._path[len(self.prefix):] or "/"
+        out = self.app.dispatch(req.method, quote(path), req._query, list(req.headers.items()), req._body)
+        status, headers, body = out[0], out[1], out[2]
+        pairs = [(k, v) for k, v in headers]
+        if isinstance(body, (bytes, bytearray, str)) or body is None:
+            return Response(body, status_code=status, headers=pairs)
+        from starlette.responses import StreamingResponse
+        return StreamingResponse(body, status_code=status, headers=pairs)

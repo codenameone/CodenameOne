@@ -127,7 +127,7 @@ public final class CreateForm {
     /// Why a player turns creator tools on, ahead of the switch.
     private static void pitch(Container content) {
         Label art = new Label("", "CreatorHeroIcon");
-        FontImage.setMaterialIcon(art, FontImage.MATERIAL_CONSTRUCTION, 14);
+        art.setMaterialIcon(FontImage.MATERIAL_CONSTRUCTION, 14);
         content.add(art);
         content.add(Ui.label("Build the games you want to play", "CreatorHeroTitle"));
         content.add(Ui.text("Brickyard Studio is a full 3D editor in your pocket and on your desktop. "
@@ -149,7 +149,7 @@ public final class CreateForm {
 
     private static Component benefit(char glyph, String title, String body) {
         Label icon = new Label("", "CreatorBenefitIcon");
-        FontImage.setMaterialIcon(icon, glyph, 5);
+        icon.setMaterialIcon(glyph, 5);
         Container row = new Container(new BorderLayout());
         row.setUIID("CreatorBenefit");
         row.add(BorderLayout.WEST, icon);

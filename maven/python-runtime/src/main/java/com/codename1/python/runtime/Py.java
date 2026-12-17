@@ -689,6 +689,12 @@ public final class Py {
         if (t instanceof PyException) {
             return (PyException) t;
         }
+        PyException e = convertJava(t);
+        e.java = t;
+        return e;
+    }
+
+    private static PyException convertJava(Throwable t) {
         if (t instanceof StackOverflowError) {
             return error(RECURSION_ERROR, "maximum recursion depth exceeded");
         }
@@ -1057,7 +1063,21 @@ public final class Py {
     /// `is`. Small ints and one-character strings are interned as in CPython;
     /// beyond that two equal numbers are `is`-identical only if they are the
     /// same object, also as in CPython.
+    ///
+    /// A Java object reaches Python in a [PyJavaObject] made where it
+    /// crossed, so the same Form returned twice is two wrappers; identity is
+    /// the identity of what they wrap, or `CN.getCurrentForm() is f` would
+    /// never hold.
     public static boolean identical(Object a, Object b) {
+        if (a == b) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return true;
+        }
+        if (a instanceof PyJavaObject) {
+            a = ((PyJavaObject) a).value;
+        }
+        if (b instanceof PyJavaObject) {
+            b = ((PyJavaObject) b).value;
+        }
         return a == b; //NOPMD CompareObjectsWithEquals - identity is meant
     }
 

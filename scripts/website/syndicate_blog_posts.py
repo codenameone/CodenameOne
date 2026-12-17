@@ -24,8 +24,8 @@ library available.
 from __future__ import annotations
 
 import argparse
-import base64
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -71,8 +71,12 @@ _MERMAID_BLOCK_RE = re.compile(
     re.DOTALL,
 )
 
-# mermaid.ink renders a diagram to an image from a url-safe-base64 path segment.
-MERMAID_INK_BASE = "https://mermaid.ink/img"
+# Each diagram is syndicated as a PNG we render and host ourselves
+# (rasterize_blog_svgs.py), named by a hash of its source so an edited diagram
+# gets a new file. It used to be a mermaid.ink link: DEV's image proxy fetched
+# one while mermaid.ink failed, cached the failure, and showed "image no longer
+# exists" in place of the diagram for good.
+MERMAID_PNG_DIR = "/blog/mermaid"
 
 DEVTO_TAGS = ["java", "mobile", "android", "ios"]
 
@@ -333,32 +337,41 @@ def insert_blurb(body: str, blurb: str) -> str:
     return "\n".join(lines[:i] + insertion + lines[i:])
 
 
-def mermaid_image_url(diagram: str) -> str:
-    """Build a mermaid.ink PNG URL for a Mermaid ``diagram``.
+def mermaid_png_ref(diagram: str) -> str:
+    """Site-relative path of the PNG rendered for a Mermaid ``diagram``.
 
-    mermaid.ink decodes the path segment as the raw graph source, so url-safe
-    base64 of the UTF-8 diagram is all that is required. ``type=png`` forces PNG
-    (the bare path can fall back to JPEG) and ``bgColor`` keeps it opaque on
-    platforms with dark backgrounds. The default (light) theme matches the
-    website's default Mermaid rendering.
+    ``diagram`` is the block's source as _MERMAID_BLOCK_RE captures it; it is
+    stripped here so the renderer and the syndicator name the same file.
     """
-    encoded = base64.urlsafe_b64encode(diagram.encode("utf-8")).decode("ascii")
-    return f"{MERMAID_INK_BASE}/{encoded}?type=png&bgColor=ffffff"
+    digest = hashlib.sha256(diagram.strip().encode("utf-8")).hexdigest()[:16]
+    return f"{MERMAID_PNG_DIR}/{digest}.png"
+
+
+def mermaid_diagrams(body: str) -> list[str]:
+    """The non-empty diagram sources of every Mermaid block in ``body``."""
+    return [m.group(1).strip() for m in _MERMAID_BLOCK_RE.finditer(body) if m.group(1).strip()]
 
 
 def render_mermaid_as_images(body: str) -> str:
     """Replace Hugo Mermaid shortcode blocks with rendered-image Markdown.
 
     Each ``{{< mermaid >}}...{{< /mermaid >}}`` block becomes a Markdown image
-    pointing at a mermaid.ink-rendered PNG, so syndicated readers see the chart
-    instead of its raw source. The replacement sits between the surrounding
-    blank lines of the original block, so it renders as a standalone image.
+    pointing at the PNG rasterize_blog_svgs.py rendered for it on our own site,
+    so syndicated readers see the chart instead of its raw source. The
+    replacement sits between the surrounding blank lines of the original block,
+    so it renders as a standalone image. A diagram with no PNG refuses the
+    post: publishing a broken image is worse than publishing it a day later,
+    and the blog-prose gate keeps that from reaching master.
     """
     def repl(match: "re.Match[str]") -> str:
         diagram = match.group(1).strip()
         if not diagram:
             return ""
-        return f"![Diagram]({mermaid_image_url(diagram)})"
+        ref = mermaid_png_ref(diagram)
+        if not svg_local_path(ref).exists():
+            raise ValueError(f"no PNG for a Mermaid diagram ({ref}); "
+                             "run scripts/website/rasterize_blog_svgs.py")
+        return f"![Diagram]({ref})"
 
     return _MERMAID_BLOCK_RE.sub(repl, body)
 

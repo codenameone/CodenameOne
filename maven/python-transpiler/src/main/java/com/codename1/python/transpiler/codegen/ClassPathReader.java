@@ -47,6 +47,7 @@ import java.util.zip.ZipFile;
 public final class ClassPathReader implements AutoCloseable {
     public static final int PUBLIC = 0x1;
     public static final int STATIC = 0x8;
+    public static final int FINAL = 0x10;
     public static final int BRIDGE = 0x40;
     public static final int VARARGS = 0x80;
     public static final int INTERFACE = 0x200;
@@ -58,11 +59,19 @@ public final class ClassPathReader implements AutoCloseable {
         public final int access;
         public final String name;
         public final String desc;
+        /// The generic signature (`Signature` attribute), or null: it names
+        /// the classes erasure hides, `Callback<PlayerDto>`.
+        public final String signature;
 
         Member(int access, String name, String desc) {
+            this(access, name, desc, null);
+        }
+
+        Member(int access, String name, String desc, String signature) {
             this.access = access;
             this.name = name;
             this.desc = desc;
+            this.signature = signature;
         }
 
         public boolean is(int flag) {
@@ -99,6 +108,8 @@ public final class ClassPathReader implements AutoCloseable {
     /// import instead of being bridged from the host JDK.
     private final boolean ownClassLibrary;
     private final Map<String, ClassInfo> cache = new HashMap<String, ClassInfo>();
+    /// The names in each class directory, read once, for [#exactName(File)].
+    private final Map<String, java.util.Set<String>> dirNames = new HashMap<String, java.util.Set<String>>();
     private FileSystem jrt;
     private ZipFile rtJar;
     private ZipFile ctSym;
@@ -113,7 +124,10 @@ public final class ClassPathReader implements AutoCloseable {
         for (File f : classPath) {
             if (f.isDirectory()) {
                 roots.add(f);
-            } else if (f.isFile()) {
+            } else if (f.isFile() && !f.getName().endsWith(".pom")) {
+                // A cn1lib reaches a project's class path as a pom-type
+                // dependency (cn1-app-kit-lib), and Maven lists the .pom file
+                // itself; it holds no classes, and is no archive to open.
                 roots.add(new ZipFile(f));
             }
         }
@@ -130,12 +144,50 @@ public final class ClassPathReader implements AutoCloseable {
             byte[] b = bytes(name + ".class");
             if (b != null) {
                 c = parse(b);
+                if (ownClassLibrary && (name.startsWith("java/") || name.startsWith("javax/"))) {
+                    c = compilable(c, name);
+                }
             }
         } catch (IOException e) {
             throw new IllegalStateException("cannot read class " + name + ": " + e.getMessage(), e);
         }
         cache.put(name, c);
         return c;
+    }
+
+    /// `device` (a class of the project's own class library) with only the
+    /// members Java 17 declares too. The generated Java is compiled by javac
+    /// with `--release 17`, against the JDK's record of that release, so a
+    /// member only the device library has (`String.indexOf(int, int, int)`,
+    /// which JavaAPI carries from a later JDK) would be bridged and then not
+    /// compile; one only the JDK has is already absent here. A class Java 17
+    /// does not know is left as it is: there is nothing to compare it with.
+    private ClassInfo compilable(ClassInfo device, String name) throws IOException {
+        byte[] jdk = jdkClass(name + ".class");
+        if (jdk == null) {
+            return device;
+        }
+        ClassInfo release = parse(jdk);
+        return new ClassInfo(device.access, device.superName, device.interfaces,
+                common(device.fields, release.fields), common(device.methods, release.methods));
+    }
+
+    private static List<Member> common(List<Member> device, List<Member> release) {
+        java.util.Set<String> known = new java.util.HashSet<String>();
+        for (Member m : release) {
+            // Accessible in Java 17 too: JavaAPI's Math has a public
+            // constructor where the JDK's is private.
+            if ((m.access & 0x5) != 0) {
+                known.add(m.name + m.desc);
+            }
+        }
+        List<Member> out = new ArrayList<Member>();
+        for (Member m : device) {
+            if (known.contains(m.name + m.desc)) {
+                out.add(m);
+            }
+        }
+        return out;
     }
 
     /// Every string in the constant pools of the classes under `prefix`
@@ -236,11 +288,32 @@ public final class ClassPathReader implements AutoCloseable {
         return null;
     }
 
+    /// Whether `f` is spelled on disk the way it was asked for. A case
+    /// insensitive file system (macOS, Windows) answers `isFile` for
+    /// `CityRoute$LANDMARK.class` with `CityRoute$Landmark.class`, so a
+    /// constant read off a class that has a nested class of the same letters
+    /// was taken for that class, and the generated interop named a class
+    /// that does not exist. A jar's entries are matched exactly already.
+    private boolean exactName(File f) {
+        File dir = f.getParentFile();
+        String key = dir.getPath();
+        java.util.Set<String> names = dirNames.get(key);
+        if (names == null) {
+            names = new java.util.HashSet<String>();
+            String[] listed = dir.list();
+            if (listed != null) {
+                java.util.Collections.addAll(names, listed);
+            }
+            dirNames.put(key, names);
+        }
+        return names.contains(f.getName());
+    }
+
     private byte[] fromRoots(String path) throws IOException {
         for (Object r : roots) {
             if (r instanceof File) {
                 File f = new File((File) r, path);
-                if (f.isFile()) {
+                if (f.isFile() && exactName(f)) {
                     return Files.readAllBytes(f.toPath());
                 }
             } else {
@@ -367,7 +440,7 @@ public final class ClassPathReader implements AutoCloseable {
             }
         }
         int access = in.readUnsignedShort();
-        in.readUnsignedShort(); // this_class: the caller already knows the name
+        int self = in.readUnsignedShort();
         int sup = in.readUnsignedShort();
         String superName = sup == 0 ? null : utf[classIdx[sup]];
         int ni = in.readUnsignedShort();
@@ -377,6 +450,28 @@ public final class ClassPathReader implements AutoCloseable {
         }
         List<Member> fields = members(in, utf);
         List<Member> methods = members(in, utf);
+        // A nested class's real access is in InnerClasses: its own flags say
+        // public for a protected member class, which code outside the
+        // package cannot name.
+        int na = in.readUnsignedShort();
+        for (int a = 0; a < na; a++) {
+            String an = utf[in.readUnsignedShort()];
+            int len = in.readInt();
+            if (!"InnerClasses".equals(an)) {
+                in.readFully(new byte[len]);
+                continue;
+            }
+            int entries = in.readUnsignedShort();
+            for (int k = 0; k < entries; k++) {
+                int inner = in.readUnsignedShort();
+                in.readUnsignedShort();
+                in.readUnsignedShort();
+                int flags = in.readUnsignedShort();
+                if (inner == self && (flags & PUBLIC) == 0) {
+                    access &= ~PUBLIC;
+                }
+            }
+        }
         return new ClassInfo(access, superName, interfaces, fields, methods);
     }
 
@@ -388,12 +483,17 @@ public final class ClassPathReader implements AutoCloseable {
             String name = utf[in.readUnsignedShort()];
             String desc = utf[in.readUnsignedShort()];
             int na = in.readUnsignedShort();
+            String sig = null;
             for (int a = 0; a < na; a++) {
-                in.readUnsignedShort();
+                String an = utf[in.readUnsignedShort()];
                 int len = in.readInt();
-                in.readFully(new byte[len]);
+                if ("Signature".equals(an) && len == 2) {
+                    sig = utf[in.readUnsignedShort()];
+                } else {
+                    in.readFully(new byte[len]);
+                }
             }
-            r.add(new Member(access, name, desc));
+            r.add(new Member(access, name, desc, sig));
         }
         return r;
     }

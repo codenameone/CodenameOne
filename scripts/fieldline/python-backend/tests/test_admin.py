@@ -1,0 +1,115 @@
+# Copyright (c) 2026, Codename One and/or its affiliates.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+#
+"""``AdminTest``: the admin console, suspensions, crew limits, the policy
+and the staffing report."""
+from api import ADMIN, DEMO_PASSWORD, DISPATCHER, PASSWORD, get, ok, post, technician, token
+
+from fieldline import db
+from fieldline.account import accounts
+from fieldline.field import crew
+
+
+def _dispatcher(client):
+    return token(client, DISPATCHER, DEMO_PASSWORD)
+
+
+def _admin(client):
+    return token(client, ADMIN, DEMO_PASSWORD)
+
+
+def _tech(username):
+    s = db.session()
+    try:
+        t = crew.of(s, username)
+        return t.id, bool(t.active), t.max_drive_minutes
+    finally:
+        s.close()
+
+
+def test_only_an_admin_reaches_the_console(client):
+    assert get(client, "/api/admin/accounts", token=_dispatcher(client)).status_code == 403
+    admin = _admin(client)
+    assert "username" in ok(get(client, "/api/admin/accounts", token=admin))[0]
+    assert len(ok(get(client, "/api/admin/technicians", token=admin))) == 12
+
+
+def test_a_suspended_account_is_turned_away_and_taken_off_the_plan(client):
+    username = technician("suspended")
+    mine = token(client, username, PASSWORD)
+    admin = _admin(client)
+    assert get(client, "/api/my/availability", token=mine).status_code == 200
+    changed = ok(post(client, "/api/admin/accounts", token=admin, body={
+        "username": username, "technician": True, "dispatcher": False, "admin": False, "suspended": True}))
+    assert changed["suspended"] is True
+    # The token it already holds stops working on its next request.
+    assert get(client, "/api/my/availability", token=mine).status_code == 401
+    assert _tech(username)[1] is False
+    changed = ok(post(client, "/api/admin/accounts", token=admin, body={
+        "username": username, "technician": True, "dispatcher": True, "admin": False, "suspended": False}))
+    assert changed["dispatcher"] is True
+    assert _tech(username)[1] is True
+    s = db.session()
+    try:
+        now = accounts.describe(s, username)
+    finally:
+        s.close()
+    assert now["dispatcher"] is True
+    assert now["suspended"] is False
+
+
+def test_an_admin_cannot_lock_themselves_out(client):
+    admin = _admin(client)
+    assert post(client, "/api/admin/accounts", token=admin, body={
+        "username": ADMIN, "technician": False, "dispatcher": True, "admin": False,
+        "suspended": False}).status_code == 400
+    assert post(client, "/api/admin/accounts", token=admin, body={
+        "username": ADMIN, "technician": False, "dispatcher": True, "admin": True,
+        "suspended": True}).status_code == 400
+
+
+def test_crew_limits_are_saved_and_checked(client):
+    username = technician("skilled")
+    tech_id = _tech(username)[0]
+    admin = _admin(client)
+
+    def change(**fields):
+        b = {"id": tech_id, "skills": ["HVAC", "GAS"], "maxDriveMinutes": 90, "regularMinutesPerWeek": 2400,
+             "maxMinutesPerWeek": 2700, "active": True}
+        b.update(fields)
+        return post(client, "/api/admin/technicians", token=admin, body=b)
+
+    assert ok(change())["maxDriveMinutes"] == 90
+    assert _tech(username)[2] == 90
+    # A week longer than seventy hours is a typo, not a plan.
+    assert change(skills=["HVAC"], maxMinutesPerWeek=6000).status_code == 400
+    assert change(skills=[]).status_code == 400
+    # Certificates carry an expiry, territories and the daily caps are kept.
+    saved = ok(change(skills=["GAS"], certifications=["GAS_SAFE=2030-01-31"], territories=["NORTH"],
+                      maxJobsPerDay=5, maxMinutesPerDay=480))
+    assert saved["maxJobsPerDay"] == 5
+    assert saved["certifications"][0] == "GAS_SAFE=2030-01-31"
+    assert change(skills=["GAS"], certifications=["GAS_SAFE=next spring"]).status_code == 400
+
+
+def test_the_policy_is_admin_only_and_validated(client):
+    assert ok(get(client, "/api/admin/policy", token=_admin(client)))["breakMinutes"] == 30
+    assert get(client, "/api/admin/policy", token=_dispatcher(client)).status_code == 403
+
+
+def test_the_staffing_report_covers_every_day(client):
+    assert len(ok(get(client, "/api/dispatch/staffing?days=7", token=_dispatcher(client)))["days"]) == 7

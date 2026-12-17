@@ -783,7 +783,7 @@ final class GenLowering {
                 begin(bodies.get(i).intValue());
                 if (h.name != null) {
                     int emittedFrom = sync();
-                    em.storeName(h.name, e + ".value", out, IND + 2);
+                    em.storeName(h.name, e + ".bound()", out, IND + 2);
                     emitted(emittedFrom);
                 }
                 em.handlers().add(e);
