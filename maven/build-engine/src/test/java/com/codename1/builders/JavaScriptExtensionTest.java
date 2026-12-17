@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -92,6 +93,10 @@ class JavaScriptExtensionTest {
         assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r));
         r.putArgument("javascript.extension.dataCollection", "technicalAndInteraction");
         assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r));
+        r.putArgument("javascript.extension.dataCollection", ",");
+        assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r));
+        r.putArgument("javascript.extension.dataCollection", "websiteContent,");
+        assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r));
         r.putArgument("javascript.extension.dataCollection", "");
         r.putArgument("javascript.extension.version", "0.0");
         assertThrows(IOException.class, () -> JavaScriptExtension.version(r));
@@ -128,6 +133,12 @@ class JavaScriptExtensionTest {
         BuildRequest wild = request();
         wild.putArgument("javascript.extension.appUrls", "https://*.example.com/*");
         assertThrows(IOException.class, () -> JavaScriptExtension.manifest(wild));
+        // A wildcard inside the path leaves no address the pattern is known to match.
+        BuildRequest inner = request();
+        inner.putArgument("javascript.extension.appUrls", "https://app.example.com/app/*/main");
+        assertThrows(IOException.class, () -> JavaScriptExtension.manifest(inner));
+        inner.putArgument("javascript.extension.startUrl", "https://app.example.com/app/x/main");
+        assertDoesNotThrow(() -> JavaScriptExtension.manifest(inner));
     }
 
     @Test

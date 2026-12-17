@@ -263,7 +263,7 @@ final class JavaScriptExtension {
     static List<String> dataCollection(BuildRequest request) throws IOException {
         String raw = trim(request.getArg(HINT + ".dataCollection", null));
         List<String> out = new ArrayList<String>();
-        for (String part : (raw == null ? "none" : raw).split(",")) {
+        for (String part : (raw == null ? "none" : raw).split(",", -1)) {
             String p = part.trim();
             if (!REQUIRED_DATA_CATEGORIES.contains(p)) {
                 throw new IOException(HINT + ".dataCollection has '" + p + "', which Firefox does not take "
@@ -404,6 +404,13 @@ final class JavaScriptExtension {
         }
         String path = m.group(3);
         int star = path.indexOf('*');
+        if (star >= 0 && star < path.length() - 1) {
+            // Cutting "/app/*/main" at the star gives "/app/", which the pattern itself rejects,
+            // so the bridge would never run on the page the popup opens.
+            throw new IOException(HINT + ".startUrl is required: the first entry of " + HINT
+                    + ".appUrls (" + appUrls.get(0) + ") has a wildcard inside its path, so no address "
+                    + "the popup could open is known to match it");
+        }
         if (star >= 0) {
             path = path.substring(0, star);
         }

@@ -29,6 +29,7 @@ import com.codename1.util.Base64;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Random;
 
 /// Renders `com.codename1.surfaces` in the companion browser extension. A published widget
 /// timeline and a running live activity are sent to the extension, which keeps them and shows them
@@ -36,6 +37,9 @@ import java.util.Map;
 /// surface to show them on, and the bridge reports both features unsupported.
 final class HTML5ExtensionSurfaceBridge implements SurfaceBridge {
     private int activityCounter;
+    // Two tabs of the application share the extension's store; the clock and a per-page counter
+    // alone collide when both start an activity in the same millisecond.
+    private final Random random = new Random();
 
     @Override
     public boolean areWidgetsSupported() {
@@ -84,7 +88,8 @@ final class HTML5ExtensionSurfaceBridge implements SurfaceBridge {
         String id;
         synchronized (this) {
             activityCounter++;
-            id = "la" + System.currentTimeMillis() + "-" + activityCounter;
+            id = "la" + System.currentTimeMillis() + "-" + activityCounter + "-"
+                    + (random.nextInt() & 0x7fffffff);
         }
         Map<String, Object> m = message("surface.activity.start");
         m.put("id", id);

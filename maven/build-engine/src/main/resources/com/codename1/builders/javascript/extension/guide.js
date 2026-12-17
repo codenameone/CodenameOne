@@ -133,6 +133,11 @@
     if (!state) {
       return;
     }
+    // A page that swaps its body without navigating takes the panel with it; the observer is on
+    // the document element and the listeners on the window, so only the host needs putting back.
+    if (host && !host.isConnected) {
+      (document.body || document.documentElement).appendChild(host);
+    }
     place();
     var step = currentStep();
     if (!step) {

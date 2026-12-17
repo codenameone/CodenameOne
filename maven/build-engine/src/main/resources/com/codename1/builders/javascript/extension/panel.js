@@ -74,10 +74,16 @@
   var valueWrites = [];
   var unsaved = {};
 
+  var writeGeneration = {};
+
   function saveValue(name, value) {
-    unsaved[name] = value;
+    // Keyed by write, not by value: A, B, A in flight must not let the first A's success clear
+    // the last A's failure.
+    var generation = (writeGeneration[name] || 0) + 1;
+    writeGeneration[name] = generation;
+    unsaved[name] = generation;
     var write = act('value', { name: name, value: value }).then(function() {
-      if (unsaved[name] === value) {
+      if (unsaved[name] === generation) {
         delete unsaved[name];
       }
     }, function(err) {
@@ -322,24 +328,40 @@
     $('cancel').disabled = true;
   }
 
-  $('next').addEventListener('click', function() {
-    if (readsInFlight > 0) {
+  // One navigation at a time, bound to the step the user is looking at: a double click must not
+  // carry the guide past a step whose instructions were never shown.
+  var navigating = false;
+
+  function navigate(action) {
+    if (navigating || readsInFlight > 0) {
       return;
     }
+    navigating = true;
+    var step = state ? state.step : -1;
     flushEdits();
-    var action = $('next').dataset.action || 'next';
     Promise.all(valueWrites.slice()).then(function() {
+      // Input stays live while the writes settle, so look again at what is outstanding now.
+      if (readsInFlight > 0 || Object.keys(pendingEdits).length || valueWrites.length) {
+        showError('A value changed while this was being sent, so nothing was sent. Try again.');
+        return null;
+      }
       if (Object.keys(unsaved).length) {
         showError('A value was not saved yet, so nothing was sent. Change it to try again.');
-        return;
+        return null;
       }
-      act(action).catch(function(err) {
+      return act(action, { step: step }).catch(function(err) {
         showError('That did not work: ' + err.message);
       });
+    }).then(function() {
+      navigating = false;
     });
+  }
+
+  $('next').addEventListener('click', function() {
+    navigate($('next').dataset.action || 'next');
   });
   $('back').addEventListener('click', function() {
-    act('back');
+    navigate('back');
   });
   $('cancel').addEventListener('click', function() {
     act('cancel');

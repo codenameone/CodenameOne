@@ -123,16 +123,23 @@ function appTabs() {
 
 // Delivers to the preferred tab, else to any open tab of the application, else keeps the
 // message until a tab of the application says hello.
-// A result queued while an app tab is starting waits for that tab's hello. The page host says
-// hello again whenever it next probes or starts, so the narrow window between the tab query and
-// the enqueue delays delivery rather than losing it; no second query is made for it.
-function toApp(msg, preferredTabId) {
+// A result queued while an app tab is starting waits for that tab's hello. A tab can say hello
+// between the failed send and the enqueue and find the queue empty, so once queued the app tabs
+// are tried once more; a result that still finds no taker stays queued (``queuedOnly``).
+function toApp(msg, preferredTabId, queuedOnly) {
   var tryTabs = function(ids) {
     if (!ids.length) {
       return serialized(function() {
         return get(ext.storage.local, 'cn1.pending', []).then(function(pending) {
           pending.push(msg);
           return put(ext.storage.local, 'cn1.pending', pending.slice(-MAX_PENDING));
+        });
+      }).then(function() {
+        if (queuedOnly) {
+          return null;
+        }
+        return appTabs().then(function(tabs) {
+          return tabs.length ? flushPending(tabs[0].id, true) : null;
         });
       });
     }
@@ -154,7 +161,7 @@ function toApp(msg, preferredTabId) {
   });
 }
 
-function flushPending(tabId) {
+function flushPending(tabId, queuedOnly) {
   return serialized(function() {
     return get(ext.storage.local, 'cn1.pending', []).then(function(pending) {
       return put(ext.storage.local, 'cn1.pending', []).then(function() {
@@ -167,7 +174,7 @@ function flushPending(tabId) {
       p = p.then(function() {
         return sendToTab(tabId, msg).then(function(ok) {
           if (!ok) {
-            return toApp(msg, null);
+            return toApp(msg, null, queuedOnly);
           }
         });
       });
@@ -203,6 +210,12 @@ function showApp() {
 }
 
 // ---- surfaces -------------------------------------------------------------------------
+
+// Every page that may send these is the one application this extension was built for (its
+// appUrls), so surfaces are the application's, not a signed-in user's or a tab's: any of its
+// pages may update or end any activity, a widget kind holds one timeline, and a card's action
+// goes to whichever of its tabs is open. Separating accounts that share a browser profile
+// would need an owner the application states, which the surface API does not carry.
 
 function surfaceMessage(msg) {
   return serialized(function() {
@@ -470,6 +483,13 @@ function startGuide(msg, appTab) {
             seen: null
           };
           return saveSessions(all).then(function() {
+            if (closedTabs[tab.id]) {
+              // Closed before the session existed, so onRemoved found nothing to end.
+              delete all[msg.session];
+              return saveSessions(all).then(function() {
+                return { failed: 'closed', reason: 'closed' };
+              });
+            }
             // The page may have loaded and asked before the session existed.
             broadcast(all[msg.session]);
             return {};
@@ -484,7 +504,8 @@ function startGuide(msg, appTab) {
           return null;
         }
         if (result.failed) {
-          return toApp({ type: 'guide.cancelled', session: msg.session, reason: result.failed }, appTab);
+          return toApp({ type: 'guide.cancelled', session: msg.session,
+              reason: result.reason || result.failed }, appTab);
         }
         return toApp({ type: 'guide.step', session: msg.session, step: 0 }, appTab);
       });
@@ -515,7 +536,14 @@ function updateSession(id, change) {
       } else {
         current = s;
       }
-      return saveSessions(all);
+      return saveSessions(all).catch(function(err) {
+        // An ending still ends: the application has already been told (a cancel from Java retires
+        // its session at once), so the panel must close even when storage refuses the removal.
+        // The tab closing makes onRemoved retry the removal later.
+        if (!ended) {
+          throw err;
+        }
+      });
     });
   }).then(function() {
     if (ended) {
@@ -570,6 +598,11 @@ function observe(tabId, msg, url) {
 function panelAction(msg) {
   return updateSession(msg.session, function(s) {
     var steps = s.guide.steps;
+    // Navigation names the step the panel showed; one sent from an older render is dropped.
+    if ((msg.action === 'next' || msg.action === 'back' || msg.action === 'send')
+        && typeof msg.step === 'number' && msg.step !== s.step) {
+      return null;
+    }
     switch (msg.action) {
       case 'next':
         if (s.step < steps.length && (stepIsManual(steps[s.step]) || stepComplete(s))) {
@@ -608,7 +641,15 @@ function panelAction(msg) {
   });
 }
 
+// Tabs closed while no session owned them yet; startGuide looks here after it registers one,
+// so a guide tab closed before or during its first save ends the guide.
+var closedTabs = {};
+
 ext.tabs.onRemoved.addListener(function(tabId) {
+  closedTabs[tabId] = true;
+  setTimeout(function() {
+    delete closedTabs[tabId];
+  }, 60000);
   sessionForTab(tabId).then(function(s) {
     if (s) {
       updateSession(s.id, function(session) {

@@ -228,7 +228,7 @@
         // In a header row (in a thead, or all th) the value is below the label, not beside it:
         // "Order | Status" above "42 | Ready" makes Order read 42, not Status.
         // An explicit row header labels the cell beside it, whatever the rest of the row is.
-        var headerRow = el.getAttribute('scope') !== 'row' && row && (row.parentElement && row.parentElement.tagName === 'THEAD'
+        var headerRow = String(el.getAttribute('scope') || '').toLowerCase() !== 'row' && row && (row.parentElement && row.parentElement.tagName === 'THEAD'
             || Array.prototype.every.call(row.children, function(c) {
               return c.tagName === 'TH';
             }));
@@ -267,7 +267,8 @@
         var out = [];
         byText(scope, loc).filter(visible).forEach(function(lab) {
           var v = valueOfLabel(lab);
-          if (v && out.indexOf(v) < 0) {
+          // The label being visible says nothing about the field it names.
+          if (v && visible(v) && out.indexOf(v) < 0) {
             out.push(v);
           }
         });
@@ -319,6 +320,8 @@
     }
     v = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
     if (pattern) {
+      // Patterns see the first 2000 characters only (documented with extract patterns): they
+      // come from the guide, and a backtracking pattern over a page-sized value would hang the tab.
       v = v.slice(0, 2000);
       var m;
       try {
