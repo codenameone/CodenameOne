@@ -98,6 +98,9 @@ public final class HttpServer {
         private Spool bodySpool;
         /// The connection this request arrived on; null for HTTP/2, see respond.
         private Conn conn;
+        /// The connection that may copy its next body into this request's array,
+        /// until [#getBodyBytes] hands the array out; see readRequestOnce.
+        private Conn bodyOwner;
         /// The bytes the header block was read from.
         private byte[] raw;
         /// nameStart, nameLength, valueStart, valueLength per header, in order.
@@ -1433,6 +1436,38 @@ public final class HttpServer {
         /// limit (`CN1_HTTP_MAX_BODY_MB`), which only a spooled binary body can
         /// be; read that one with [#getBodyStream]
         public byte[] getBodyBytes() {
+            byte[] bytes = bodyArray();
+            // Handed to application code, which may keep it: a field, a queue, a
+            // cache. The connection must then not copy its next body into it, so
+            // it gives the array up and the next request allocates its own. Only
+            // [#borrowBodyBytes], whose caller is generated and keeps nothing,
+            // leaves the array with the connection.
+            Conn owner = bodyOwner;
+            if (bytes != null && owner != null && owner.bodyScratch == bytes) {
+                owner.bodyScratch = null;
+            }
+            return bytes;
+        }
+
+        /// [#getBodyBytes] for a generated router's JSON codec, which parses the
+        /// array before the handler runs and passes on the object it built, never
+        /// the array. That is the one reader whose array the connection may copy
+        /// its next body into, so this is not for application code: an array read
+        /// here is overwritten by the connection's next request. A handler uses
+        /// [#getBodyBytes].
+        public byte[] borrowBodyBytes() {
+            return bodyArray();
+        }
+
+        /// The connection read another request into this one's body array: forget
+        /// it, so a request object kept past its exchange answers no body rather
+        /// than another request's.
+        void bodyArrayTaken() {
+            this.bodyBytes = null;
+            this.textBytes = null;
+        }
+
+        private byte[] bodyArray() {
             if (bodyBytes != null) {
                 return bodyBytes;
             }
@@ -1478,7 +1513,7 @@ public final class HttpServer {
             if (bodySpool != null) {
                 return bodySpool.length();
             }
-            byte[] bytes = getBodyBytes();
+            byte[] bytes = bodyArray();
             return bytes == null ? 0 : bytes.length;
         }
 
@@ -12295,6 +12330,7 @@ public final class HttpServer {
         // and without pooling there is no other reference to follow. Never
         // cleared, because the re-point compares the array identity and a request
         // that has moved on names a different one.
+        Request priorRequest = conn.liveRequest;
         conn.liveRequest = request;
 
         int contentLengthAt = -1;
@@ -12545,8 +12581,20 @@ public final class HttpServer {
                 // steady case for a JSON API -- then allocates no body at all, and
                 // at 2.5KB that body was the request's one allocation too large for
                 // a heap page: a malloc, a row in the collector's table and a free.
+                //
+                // Nothing may hold it ONLY when the handler was never given it:
+                // Request.getBodyBytes() clears this field, so an array a handler
+                // received (a byte[] body parameter, a webhook that queues the
+                // payload) is never written again. What is left is a body the
+                // generated router's codec parsed through borrowBodyBytes(), or one
+                // nothing read.
+                if (binary != null && binary == conn.bodyScratch && priorRequest != null
+                        && priorRequest != request) {
+                    priorRequest.bodyArrayTaken();
+                }
                 conn.bodyScratch = binary != null && binary.length <= BODY_SCRATCH_MAX
                         ? binary : null;
+                request.bodyOwner = conn;
                 conn.pos += declaredLength;
             }
         }

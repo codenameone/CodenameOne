@@ -2778,8 +2778,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 what = "request body";
             } else if ("BODY".equals(p.kind)) {
                 // Asked of the bytes: bodyIsText() has passed by now, so they are
-                // the text, and an empty String is exactly an empty array.
-                test = "request.getBodyBytes() == null || request.getBodyBytes().length == 0";
+                // the text, and an empty String is exactly an empty array. The
+                // length, not the array: getBodyBytes() is how a handler takes the
+                // array, and the connection stops reusing one that was taken.
+                test = "request.getBodyLength() == 0L";
                 what = "request body";
             } else {
                 // A path variable cannot be absent: the route only matched because
@@ -3169,7 +3171,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.local = "body" + i;
                 String raw = "raw" + i;
                 sb.append(pad).append(type).append(' ').append(p.local).append(" = null;\n");
-                sb.append(pad).append("byte[] ").append(raw).append(" = request.getBodyBytes();\n");
+                sb.append(pad).append("byte[] ").append(raw).append(" = request.borrowBodyBytes();\n");
                 sb.append(pad).append("if (").append(raw).append(" != null && ").append(raw)
                   .append(".length > 0) {\n");
                 sb.append(pad).append("    ").append(type).append(" target = null;\n");
