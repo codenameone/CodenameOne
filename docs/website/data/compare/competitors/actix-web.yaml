@@ -8,8 +8,8 @@ languages:
 website: https://actix.rs/
 summary: Actix Web is a Rust framework for HTTP servers and APIs. Codename One's backend is a Java server framework compiled
   to a native binary, and the server half of a framework that also builds the app that talks to it.
-blurb: Rust HTTP framework. Codename One out-served it on GETs and lists of 100 in Java with a Spring-style API and no third-party
-  packages, against Actix's 156.
+blurb: Rust HTTP framework. Codename One out-served it on GETs at 1 and 8 connections and on every list of 100, in Java with
+  a Spring-style API and no third-party packages, against Actix's 156.
 cells:
   lang.primary:
     v: Rust
@@ -52,16 +52,16 @@ cells:
     r: win
     src: ev:orders-grid-2026-12
   backend.startup:
-    v: 9 ms to first response, the harness polling floor (13 ms for Codename One)
+    v: 8 ms to first response, the harness polling floor (8 ms for Codename One)
     r: par
     src: ev:orders-grid-2026-12
   backend.rss:
-    v: 7.7 MB idle; 0.8% CPU at a steady 200 req/s
+    v: 7.7 MB idle; 1.5% CPU at a steady 200 req/s
     r: loss
     src: ev:orders-grid-2026-12
   backend.throughput:
-    v: GET 164,582 req/s, POST 183,654, list of 100 7,892 at 8 connections; GET 20,376 at one connection
-    r: par
+    v: GET 151,403 req/s, POST 179,199, list of 100 8,202 at 8 connections; GET 19,050 at one connection
+    r: win
     src: ev:orders-grid-2026-12
   backend.image:
     v: 3.5 MB binary
@@ -69,12 +69,18 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Out-serves Actix on reads and lists. In the same 128 MB container on two cores Codename One served a 2.4 KB order at 22.4k
-    requests a second at one connection to Actix's 20.4k, 206k to 165k at 8 connections and 209k to 205k at 64; and the list of
-    100 at 4.0k, 9.4k and 8.3k to Actix's 3.2k, 7.9k and 7.6k. At 8 connections the GET p99 is 0.07 ms to Actix's 0.10.
+- claim: Out-serves Actix on reads and lists. In the same 128 MB container on two cores Codename One served a 2.4 KB order at 23.1k
+    requests a second at one connection to Actix's 19.1k and 253k to 151k at 8 connections; the list of 100 at 4.6k, 9.9k
+    and 9.6k to Actix's 3.5k, 8.2k and 8.2k; and a validated POST at one connection at 20.4k to 17.9k. At 8 connections the
+    GET p99 is 0.06 ms to Actix's 0.08.
   src: ev:orders-grid-2026-12
-- claim: Where Actix leads. Validated POST at 8 and 64 connections (184k and 193k against 64k and 63k), the p99 on most cells,
-    its 7.7 MB idle RSS against 33 MB, 0.8% CPU at a steady 200 req/s against 1.6%, and its 3.5 MB binary against 12.5 MB.
+- claim: A third core goes to the collector. Codename One's garbage collector runs on its own thread; with the server on three
+    cores it served validated POSTs at 8 connections at 133k requests a second to Actix's 130k, GETs at 354k to 133k at 8 connections
+    and 418k to 437k at 64, and the list of 100 at 15.0k to 12.3k. Actix still leads POST at 64 connections, 325k to 104k.
+  src: ev:orders-grid-2026-12
+- claim: Where Actix leads. On two cores, validated POST at 8 and 64 connections (179k and 221k against 94k and 90k), GET at 64
+    connections (349k against 295k), its 7.7 MB idle RSS against 34 MB, 1.5% CPU at a steady 200 req/s against 2.7%, and
+    its 3.5 MB binary against 12.5 MB.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint

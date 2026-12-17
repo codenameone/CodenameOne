@@ -24,7 +24,7 @@ cells:
 strengths: []
 edge:
 - claim: Your own server. A Codename One backend is a 12.5 MB native binary you run on any Linux host or container; in the
-    orders benchmark it idled at 33 MB and served 206k reads a second on two cores.
+    orders benchmark it idled at 34 MB and served 253k reads a second on two cores.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint

@@ -54,12 +54,12 @@ evidence:
     harness: scripts/compare/backend-bench
     competitors: [actix-web, go-net-http, gin, nodejs-express, nestjs, fastapi, aspnet-core, spring-boot, quarkus, micronaut, graalvm-native-image]
     numbers:
-      - "Codename One (re-run at runtime commit e4898c0351 beside Actix, Go and ASP.NET AOT, 6 rounds): GET c1 22,381, GET c8 205,858, GET c64 208,766; POST c1 16,456, POST c8 63,703, POST c64 62,633; list of 100 c1 3,999, c8 9,378, c64 8,281 req/s; p99 at c8 0.07 ms GET, 1.83 ms POST, 1.47 ms list"
-      - "Codename One footprint, same run: start 13 ms (polling floor); idle RSS 32.5 MB, PSS 32.6 MB; 1.6% CPU and 27.1 MB PSS at a steady 200 req/s; peak PSS under POST 40.7 MB at c8 and 46.1 MB at c64; 12.5 MB binary (13,141,424 bytes); 0 runtime deps"
-      - "Same run, GET c8: Actix 164,582, Go 115,310, ASP.NET AOT 117,152; POST c8: Actix 183,654, Go 42,186, ASP.NET 53,307; POST c64: Actix 193,062, Go 51,679, ASP.NET 65,474; list c8: Actix 7,892, Go 6,673, ASP.NET 4,037"
-      - "Same run, p99 ms at c8 (GET / POST / list): Actix 0.10 / 0.11 / 1.31, Go 0.23 / 0.72 / 2.77, ASP.NET 0.15 / 0.68 / 5.13; footprint: Actix start 9 ms, idle 7.7 MB, 0.8% CPU, 3.5 MB binary; Go 13 ms, 12.4 MB, 2.4%, 5.2 MB; ASP.NET 36 ms, 24.4 MB, 5.4%, 10.8 MB"
-      - "Earlier re-run at runtime f6330a67bd (5 rounds): Codename One GET c8 181,932, POST c8 42,469, list c8 4,412 req/s, idle RSS 28.1 MB"
-      - "Grid run (3 rounds, same harness, CN1 not in it), GET c8: Gin 122,704, FastAPI 15,425, Spring native 26,882, Quarkus native 40,565, Micronaut JVM 10,430, Express 35, NestJS 20; Spring JVM OOM-killed in 27 of 30 cells"
+      - "Codename One (re-run at runtime commit 57884178ed beside Actix, Go and ASP.NET AOT, 6 rounds, load generator on two cores, 200 responses only): GET c1 23,123, GET c8 252,772, GET c64 294,753; POST c1 20,448, POST c8 94,094, POST c64 89,609; list of 100 c1 4,567, c8 9,939, c64 9,630 req/s; p99 at c8 0.06 ms GET, 0.79 ms POST, 1.30 ms list"
+      - "Codename One footprint, same run: start 8 ms (polling floor); idle RSS 33.9 MB, PSS 34.1 MB; 2.7% CPU and 27.1 MB PSS at a steady 200 req/s; peak RSS under POST 43.5 MB at c8 and 43.9 MB at c64; 12.5 MB binary (13,145,584 bytes); 0 runtime deps"
+      - "Same run, GET c1 / c8 / c64: Actix 19,050 / 151,403 / 348,869, Go 16,055 / 100,170 / 182,133, ASP.NET AOT 20,795 / 120,014 / 185,019; POST c1 / c8 / c64: Actix 17,855 / 179,199 / 220,534, Go 12,036 / 50,358 / 54,636, ASP.NET 17,087 / 62,995 / 73,335; list c1 / c8 / c64: Actix 3,461 / 8,202 / 8,156, Go 3,066 / 7,076 / 7,048, ASP.NET 2,140 / 4,319 / 4,386"
+      - "Same run, p99 ms at c8 (GET / POST / list): Actix 0.08 / 0.08 / 1.08, Go 0.21 / 0.57 / 2.57, ASP.NET 0.12 / 0.42 / 4.76; footprint: Actix start 8 ms, idle 7.7 MB, 1.5% CPU, 3.5 MB binary; Go 13 ms, 12.4 MB, 4.2%, 5.2 MB; ASP.NET 31 ms, 24.4 MB, 10.8%, 10.8 MB"
+      - "Three server cores, same four arms and method (6 rounds), req/s at c8 / c64: POST Codename One 133,217 / 104,461, Actix 129,635 / 325,102, Go 67,355 / 75,095, ASP.NET 89,970 / 113,618; GET Codename One 354,426 / 417,872, Actix 132,844 / 437,244, Go 142,096 / 268,420, ASP.NET 150,763 / 244,733; list Codename One 14,972 / 14,626, Actix 12,302 / 11,523, Go 10,589 / 10,517, ASP.NET 6,407 / 6,483"
+      - "Grid run (3 rounds, same harness with a one-core load generator, CN1 not in it), GET c8: Gin 122,704, FastAPI 15,425, Spring native 26,882, Quarkus native 40,565, Micronaut JVM 10,430, Express 35, NestJS 20; Spring JVM OOM-killed in 27 of 30 cells"
   - id: embedded-json-service-2026
     title: Embedded JSON service on two cores, Codename One backend vs Rust, Go, Node.js, Python, Spring Boot
     path: docs/developer-guide/embedded-benchmarks.adoc

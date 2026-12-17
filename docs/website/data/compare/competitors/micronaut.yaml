@@ -6,7 +6,7 @@ license: Apache-2.0
 languages: []
 website: https://micronaut.io/
 summary: Application framework for server applications that compiles to JVM programs or GraalVM native executables.
-blurb: Compile-time DI Java framework. Codename One compiles the whole server to native code and served 17 times Micronaut's
+blurb: Compile-time DI Java framework. Codename One compiles the whole server to native code and served 24 times Micronaut's
   GETs at 128 MB.
 cells:
   backend.throughput:
@@ -27,10 +27,10 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Fits a small container. At 8 connections in a 128 MB container Codename One served 206k GETs, 64k POSTs and 9.4k
+- claim: Fits a small container. At 8 connections in a 128 MB container Codename One served 253k GETs, 94k POSTs and 9.9k
     lists of 100 a second; Micronaut 4.6 on JDK 21 idled at 113 MB and served 10.4k, 1.7k and 301.
   src: ev:orders-grid-2026-12
-- claim: No JVM warm-up. Codename One answers 13 ms after launch; Micronaut on the JVM took 728 ms.
+- claim: No JVM warm-up. Codename One answers 8 ms after launch; Micronaut on the JVM took 728 ms.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
