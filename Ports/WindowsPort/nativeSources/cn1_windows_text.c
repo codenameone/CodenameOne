@@ -205,6 +205,18 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_fontHeight___long_R_int(
     return (JAVA_INT) ceilf(font->height);
 }
 
+/* The baseline DrawTextLayout puts below the y it is given: the line metrics'
+ * baseline, measured when the font was made. Without this the Java side fell back
+ * to 70% of the height and drawStringBaseline missed by several pixels. */
+JAVA_INT com_codename1_impl_windows_WindowsNative_fontAscent___long_R_int(
+        CODENAME_ONE_THREAD_STATE, JAVA_LONG __cn1Arg1) {
+    CN1Font* font = (CN1Font*) (intptr_t) __cn1Arg1;
+    if (font == NULL) {
+        font = cn1WinDefaultFont();
+    }
+    return (JAVA_INT) floorf(font->ascent + 0.5f);
+}
+
 JAVA_VOID com_codename1_impl_windows_WindowsNative_drawString___long_java_lang_String_int_int(
         CODENAME_ONE_THREAD_STATE, JAVA_LONG __cn1Arg1, JAVA_OBJECT __cn1Arg2, JAVA_INT __cn1Arg3, JAVA_INT __cn1Arg4) {
     CN1Graphics* g = (CN1Graphics*) (intptr_t) __cn1Arg1;

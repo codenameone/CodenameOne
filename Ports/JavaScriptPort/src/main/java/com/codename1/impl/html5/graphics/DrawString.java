@@ -47,27 +47,20 @@ public class DrawString implements ExecutableOp {
     @Override
     public void execute(CanvasRenderingContext2D context) {
         context.save();
-        boolean useBaselineRendering = HTML5Implementation.useBaselineTextRendering();
-        if (useBaselineRendering && font.getCSS().contains("Material")) {
-            // This is a special case for material design fonts since we often need to
-            // rotate them and the baseline font approximation doesn't 
-            // work well for that.
-            // https://github.com/codenameone/CodenameOne/issues/2631
-            useBaselineRendering = false;
-        }
-        if (!useBaselineRendering) {
-            context.setTextBaseline("top");
-        } else {
-            context.setTextBaseline("alphabetic");
-        }
+        // Material icon fonts are drawn from the top: they are often rotated, and the measured
+        // baseline does not suit their glyphs (https://github.com/codenameone/CodenameOne/issues/2631).
+        // Everything else is drawn on its baseline at y + fontAscent(), the ascent getAscent()
+        // reports, so drawStringBaseline and baseline alignment land where the glyphs are, and
+        // at the height a DOM-promoted run of the same string sits (see NativeFont.fontAscent).
+        boolean material = font.getCSS().contains("Material");
+        context.setTextBaseline(material ? "top" : "alphabetic");
         context.setFillStyle(HTML5Graphics.color(color));
         context.setFont(font.getCSS());
         context.setGlobalAlpha(((double)alpha)/255.0);
-        if (!useBaselineRendering) {
+        if (material) {
             context.fillText(str, x, y);
         } else {
-            int ascent = font.fontAscent();
-            context.fillText(str, x, y+ascent + font.fontLeading());
+            context.fillText(str, x, y + font.fontAscent());
         }
         context.restore();
     }
