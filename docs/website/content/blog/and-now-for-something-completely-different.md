@@ -11,7 +11,7 @@ series: ["release-2026-12-18"]
 
 ![And now for something completely different: Python](/blog/and-now-for-something-completely-different.jpg)
 
-For fourteen years this blog has been about Java, and for the last few about Kotlin too. So, and now for something completely different.
+For fourteen years this blog has been about Java, and for the last few about Kotlin too. So without further ado:
 
 ```bash
 pip install codenameone
@@ -19,7 +19,7 @@ cn1 new hello && cd hello
 cn1 run
 ```
 
-That's a Python project. `cn1 build ios` turns it into a native iPhone app. `cn1 build android`, `mac`, `windows`, `linux` and `web` do what they say. There's no interpreter inside any of them, no bundled CPython, no WebView. Your Python is compiled ahead of time into the same native code our Java apps get.
+That's a Python project. `cn1 build ios` turns it into a native iPhone app. The same project builds for Android, Mac, Windows, Linux and the web, and it doesn't stop at phones and desktops: watches, TVs, cars, embedded boards and realtime devices are targets too. There's no interpreter inside any of them, no bundled CPython, no WebView. Your Python is compiled ahead of time into the same native code our Java apps get.
 
 It's also fast. On the AWFY benchmark suite, thirteen unmodified Python programs, the native binary takes 9% of CPython's time. PyPy takes 13%. We use less memory than PyPy while doing it.
 
@@ -27,35 +27,36 @@ Consider it an early Christmas present. It took months to wrap, and a few of you
 
 ## TL;DR
 
+- [**Your app on a real iPhone in seconds**](#your-app-on-a-real-iphone-in-seconds): Codename One Instant pushes a project to a phone over Wi-Fi. No Apple account, no certificate, no build.
 - [**Python is a first class language**](#python-all-the-way-down): apps, servers and command line tools, from `pip install` to the App Store. [Getting started](/python/getting-started/).
 - [**Native speed**](#faster-than-pypy-in-less-memory): about 30% faster than PyPy on AWFY, in less memory. A hello world starts in 6 ms and takes 4.5 MB.
-- [**Flask and FastAPI**](#flask-the-way-java-gets-spring) compile to a native server: 2.7 times the throughput of CPython behind gunicorn, in 30% of the memory.
+- [**Flask and FastAPI**](#flask-the-way-java-gets-spring) compile to a native server: 2.7 times the throughput of CPython with gunicorn and 8 workers, in 30% of the memory.
 - [**Java and Python in one project**](#python-inside-your-java-project): drop Python into a Maven or Gradle project, call it from Java, call Java from it.
 - [**The website speaks Python**](#the-site-speaks-python-now): flip the switch in the header and the guide, the samples and this blog's listings lead with Python.
 - [**It's strict**](#nobody-expects-the-strict-compiler): some code CPython accepts is a compile error here. That's by design.
-- Also this week: [Instant](#codename-one-instant), [our cloud left Spring Boot](#our-cloud-left-spring-boot), [beta tester links](#beta-tester-links), [a three.js API](#threejs-in-java), [support chat](#support-chat), [AI UI skills](#ai-that-builds-better-uis), [a text positioning fix](#text-sits-on-the-baseline-everywhere) and [zero tap sign-in restore](#google-will-require-credential-restore).
 
 ## Coming This Week
 
-- **Saturday**: {{< post-link path="/blog/run-your-app-on-an-iphone-in-seconds" text="Run Your App on a Real iPhone in Seconds" >}}. Codename One Instant pushes your project to a phone over your own Wi-Fi. No certificate, no cloud.
+- **Saturday**: {{< post-link path="/blog/run-your-app-on-an-iphone-in-seconds" text="Run Your App on a Real iPhone in Seconds" >}}. Edit, push, and your project is running on a real iPhone seconds later. No Apple account, no certificate, no cable, no cloud. The beta is open today.
 - **Sunday**: {{< post-link path="/blog/we-moved-our-cloud-off-spring-boot" text="We Moved Our Production Cloud Off Spring Boot" >}}. It hurt for two weeks. A deployment went from nearly an hour to ten minutes.
 - **Monday**: {{< post-link path="/blog/hand-out-a-link-approve-beta-testers-later" text="Hand Out a Link, Approve Your Beta Testers Later" >}}. Beta signup for TestFlight and Google Play, in every plan.
 - **Tuesday**: {{< post-link path="/blog/vibe-code-3d-apps-that-compile" text="Vibe Code 3D Apps That Compile" >}}. A three.js shaped API, so your agent already knows it.
-- **Wednesday**: {{< post-link path="/blog/your-own-support-chat-in-app-and-on-the-web" text="Your Own Support Chat, in the App and on the Web" >}}. The Intercom bill, deleted.
+- **Wednesday**: {{< post-link path="/blog/your-own-support-chat-in-app-and-on-the-web" text="Your Own Support Chat, in the App and on the Web" >}}. A support desk that lives inside your app, can see what your user sees, and keeps every conversation in your own database.
 - **Thursday**: {{< post-link path="/blog/ai-built-uis-that-dont-look-ai-built" text="AI Built UIs That Don't Look AI Built" >}}. New agent skills, a UI lint and a prompt injection guard.
 
 {{< guide-block >}}
 <div class="release-screenshots" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:14px;align-items:start;margin:24px 0">
-<figure style="margin:0"><a href="#what-got-ported"><img src="/blog/media-1218/ledge-python-level.png" alt="Ledge, a platform game, running from Python source" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Ledge, a game, in Python.</figcaption></figure>
-<figure style="margin:0"><a href="#what-got-ported"><img src="/blog/media-1218/skirmish-battle.png" alt="Skirmish, a turn based battle game" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Skirmish.</figcaption></figure>
-<figure style="margin:0"><a href="#what-got-ported"><img src="/blog/media-1218/parley-chats.png" alt="Parley, a chat application" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Parley, a chat app.</figcaption></figure>
-<figure style="margin:0"><a href="#what-got-ported"><img src="/blog/media-1218/bastion-dashboard.png" alt="Bastion, an operations dashboard" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Bastion, a dashboard.</figcaption></figure>
+<figure style="margin:0"><a href="/blog/run-your-app-on-an-iphone-in-seconds/"><img src="/blog/media-1218/instant-pushed.png" alt="A project pushed from a computer running on an iPhone inside Codename One Instant" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Saturday: pushed to a real iPhone.</figcaption></figure>
+<figure style="margin:0"><a href="/blog/hand-out-a-link-approve-beta-testers-later/"><img src="/blog/media-1218/beta-tester-signup.png" alt="The beta tester signup page on a phone" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Monday: the beta signup page.</figcaption></figure>
+<figure style="margin:0"><a href="/blog/vibe-code-3d-apps-that-compile/"><img src="/blog/media-1218/scene-gallery.png" alt="A 3D scene with a metallic torus knot, instanced cubes, shadows and fog" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Tuesday: 3D with a three.js shaped API.</figcaption></figure>
+<figure style="margin:0"><a href="/blog/your-own-support-chat-in-app-and-on-the-web/"><img src="/blog/media-1218/support-chat.png" alt="The support chat inside an app" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Wednesday: support chat in your app.</figcaption></figure>
+<figure style="margin:0"><a href="/blog/ai-built-uis-that-dont-look-ai-built/"><img src="/blog/media-1218/tools-gamebuilder-editor-after.png" alt="The Game Builder editor after the UI rules were applied" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Thursday: UIs that pass the lint.</figcaption></figure>
 </div>
 {{< /guide-block >}}
 
 ## Python all the way down
 
-If you're a Python developer and you've never heard of us: Codename One is an open source framework that has shipped native apps from one codebase since 2012. It draws its own UI, so one screen behaves the same on an iPhone, an Android tablet, a Mac, a browser and a watch. Until now that codebase had to be Java or Kotlin.
+If you're a Python developer and you've never heard of us: Codename One is an open source framework that has shipped native apps from one codebase since 2012. Think Flutter, but far more extensive, portable, robust, mature and performant, and not nearly as much of a dead parrot. One screen behaves the same on an iPhone, an Android tablet, a Mac, a browser and a watch. Until now that codebase had to be Java or Kotlin.
 
 Here's a whole app:
 
@@ -355,11 +356,15 @@ The guide isn't a translation somebody will forget to update. Of its 1,243 code 
 
 This blog follows the switch as well. From today, a post with code shows it in Java, Kotlin and Python where all three apply, and the language you picked comes first.
 
-## More this week
+## Your app on a real iPhone, in seconds
 
-### Codename One Instant
+In any other week this would have been the headline.
 
-There's now a third way to get your app onto an iPhone, and it needs no Apple developer account and no certificate. Install Instant on the device, run `mvn compile cn1:push -Dcn1.push.lan`, and your project starts on the phone seconds later, interpreted, over your own Wi-Fi. Nothing touches our cloud. The app also carries a Java compiler and an editor, so you can write and run code on the device itself.
+Getting an app onto a real iPhone has always started with an Apple developer account, a certificate, a provisioning profile and a wait. **Codename One Instant** removes all four. Install it on the device, run `mvn compile cn1:push -Dcn1.push.lan`, and your project is running on the phone seconds later, over your own Wi-Fi. No account, no certificate, no cable, no build, and nothing touches our cloud.
+
+<video controls playsinline preload="metadata" poster="/blog/media-1218/instant-computer-push.jpg" style="width:100%;max-width:640px;height:auto;display:block;margin:16px auto" aria-label="A project pushed from a computer starting on an iPhone running Codename One Instant"><source src="/blog/media-1218/instant-computer-push.mp4" type="video/mp4"><a href="/blog/media-1218/instant-computer-push.mp4">Download the push video</a>.</video>
+
+Edit a screen, push, look at the phone. That loop used to take minutes on a good day, and now it's shorter than reading this paragraph. The app also carries a Java compiler and an editor, so you can write and run code on the device itself, on a train, with no computer at all.
 
 {{< guide-block >}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;align-items:start;margin:24px auto;max-width:520px">
@@ -369,6 +374,8 @@ There's now a third way to get your app onto an iPhone, and it needs no Apple de
 {{< /guide-block >}}
 
 It's a TestFlight beta as of today: [request access](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y). Saturday's {{< post-link path="/blog/run-your-app-on-an-iphone-in-seconds" text="article" >}} covers pairing, what the interpreter costs and what a guest app can't do.
+
+## More this week
 
 ### Our cloud left Spring Boot
 

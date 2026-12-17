@@ -4,18 +4,18 @@ slug: your-own-support-chat-in-app-and-on-the-web
 url: /blog/your-own-support-chat-in-app-and-on-the-web/
 date: '2026-12-23'
 author: Shai Almog
-description: "Support chat tools charge per seat every month for a chat bubble, an inbox and an AI assistant that knows nothing about your product. Codename One now includes all three: a chat component for your app, a one line script tag for any website, an agent inbox, and an assistant that answers from your knowledge base and your own data. It runs on your server and the conversations stay yours."
-feed_html: "<img src=\"https://www.codenameone.com/blog/your-own-support-chat-in-app-and-on-the-web.jpg\" alt=\"Your own support chat, in the app and on the web\" /> A chat bubble for your app, one script tag for your website, an agent inbox and an AI assistant that knows your product. On your server, with no per seat bill."
+description: "A rented support chat can't call your code or see what your user sees, and it keeps your conversations in its own database. Codename One now includes the whole desk: a chat component for your app, a one line script tag for any website, an agent inbox, and an assistant that answers from your knowledge base and your own data. It runs on your server and the conversations stay yours."
+feed_html: "<img src=\"https://www.codenameone.com/blog/your-own-support-chat-in-app-and-on-the-web.jpg\" alt=\"Your own support chat, in the app and on the web\" /> A chat bubble for your app, one script tag for your website, an agent inbox and an AI assistant that knows your product. It calls your code, and every conversation stays in your database."
 series: ["release-2026-12-18"]
 ---
 
 ![Your own support chat, in the app and on the web](/blog/your-own-support-chat-in-app-and-on-the-web.jpg)
 
-The chat bubble in the corner of your app is the most expensive few hundred pixels you'll ever rent.
+The support chat in your app is a stranger. It's somebody else's widget, running somebody else's code, and it knows nothing about your product. It can't see the user's order, their plan or the screen they're stuck on. Its AI assistant reads the help articles you pasted in and guesses.
 
-Support chat tools charge by the seat, every month, forever. The AI assistant is extra, often per resolved conversation. And after you've paid, the assistant still knows nothing about your product. It can't see the user's order, their plan or the screen they're stuck on. It reads the help articles you pasted in and guesses.
+And every conversation your users have with you lives in that company's database. Years of what your customers asked for, complained about and loved, and you get it back as an export, if you ask nicely.
 
-All the things it would need to be useful already live in your app and your backend. So we put the support desk there too. It ships with Codename One as of this week.
+Everything a support desk needs to be useful already lives in your app and your backend. So we put the desk there too: it can call your code, see what your user sees, and it keeps every conversation in your own database. It ships with Codename One as of this week. You also stop paying per seat, but that's the smallest part of it.
 
 ## A chat bubble in the app
 

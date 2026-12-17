@@ -492,6 +492,13 @@ if __name__ == "__main__":
 
 
 class FenceAttributeTest(unittest.TestCase):
+    def test_code_langs_blocks_get_a_text_label_per_language(self):
+        from syndicate_blog_posts import label_code_langs
+        body = ('```java\nout\n```\n{{< code-langs >}}\n```java\nint x;\n```\n'
+                '```python\nx = 1\n```\n{{< /code-langs >}}')
+        self.assertEqual('```java\nout\n```\n\n**Java**\n\n```java\nint x;\n```\n'
+                         '**Python**\n\n```python\nx = 1\n```\n', label_code_langs(body))
+
     def test_hugo_fence_attributes_are_stripped(self) -> None:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from syndicate_blog_posts import strip_fence_attributes

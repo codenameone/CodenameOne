@@ -15,7 +15,9 @@ The first time you put an app on a real iPhone is the worst hour of iOS developm
 
 Until this week Codename One gave you two ways through that: the build cloud, which has done it for developers since 2012, and a local build with Xcode. Both produce the real app and both work well. Neither is fast the first time, and both need the Apple account and the certificate.
 
-Today there's a third way, and it's the fastest one we've ever shipped. It's called **Codename One Instant**.
+Today there's a third way. It needs no Apple developer account, no certificate, no cable and no build, and it puts your project on a real iPhone in seconds. It's called **Codename One Instant**, and it's the biggest change to the daily work of building a Codename One app since the simulator.
+
+Edit a screen, push, look at the phone in your hand. Real fonts, real touch, real network, real notch. Do it forty times before lunch.
 
 ## Push, and it runs
 
