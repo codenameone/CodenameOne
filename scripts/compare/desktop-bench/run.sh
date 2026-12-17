@@ -10,6 +10,7 @@ ROUNDS=${1:-5}
 ENGINE=$(command -v podman || command -v docker)
 [ -d "$HERE/build/out/dist" ] || "$HERE/build-cn1.sh"
 "$ENGINE" build --platform linux/arm64 -t cn1-desktop-bench -f "$HERE/Containerfile" "$HERE"
+"$ENGINE" build --platform linux/arm64 -t cn1-desktop-bench-arms -f "$HERE/Containerfile.arms" --build-arg BASE=localhost/cn1-desktop-bench "$HERE"
 # A rootless container cannot write /proc/sys/vm/drop_caches; bench.py then asks
 # this loop, which drops the cache in the podman machine's VM (shared by the container).
 CTL=$(mktemp -d "$HERE/build/ctl.XXXX" 2>/dev/null || mktemp -d); rm -f "$CTL"/*
@@ -19,5 +20,5 @@ CTL=$(mktemp -d "$HERE/build/ctl.XXXX" 2>/dev/null || mktemp -d); rm -f "$CTL"/*
     touch "$CTL/ack"; fi; sleep 0.05; done) & DROPPER=$!
 trap 'kill $DROPPER 2>/dev/null' EXIT
 "$ENGINE" run --rm --privileged --platform linux/arm64 -v "$HERE/bench.py:/w/bench.py:ro" -v "$CTL:/ctl" \
-    cn1-desktop-bench python3 /w/bench.py "$ROUNDS" > "$HERE/runs.jsonl"
+    cn1-desktop-bench-arms python3 /w/bench.py "$ROUNDS" > "$HERE/runs.jsonl"
 python3 "$HERE/aggregate.py" "$HERE/runs.jsonl" "$HERE/results.json" "$HERE/RESULTS.md"

@@ -6,9 +6,9 @@ ARG BASE=localhost/cn1-desktop-bench
 
 FROM debian:bookworm AS jdk
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl binutils unzip xz-utils && rm -rf /var/lib/apt/lists/*
-RUN mkdir /opt/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/17/ga/linux/aarch64/jdk/hotspot/normal/eclipse | tar xz -C /opt/jdk --strip-components=1
+RUN mkdir /opt/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/aarch64/jdk/hotspot/normal/eclipse | tar xz -C /opt/jdk --strip-components=1
 RUN mkdir /fx && cd /fx && for m in base graphics controls; do \
-      curl -fsSLO https://repo1.maven.org/maven2/org/openjfx/javafx-$m/17.0.12/javafx-$m-17.0.12-linux-aarch64.jar; done
+      curl -fsSLO https://repo1.maven.org/maven2/org/openjfx/javafx-$m/22.0.2/javafx-$m-22.0.2-linux-aarch64.jar; done
 ENV PATH=/opt/jdk/bin:$PATH
 
 # Swing: jlink'd runtime with java.desktop only, wrapped by jpackage as an app image.
@@ -48,7 +48,7 @@ RUN curl -fsSL https://go.dev/dl/go1.23.4.linux-arm64.tar.gz | tar xz -C /usr/lo
 ENV PATH=/usr/local/go/bin:$PATH
 COPY fyne /src
 COPY shared/records.json /src/
-RUN cd /src && go mod tidy 2>&1 | tail -2 && go build -trimpath -ldflags "-s -w" -o /out/bench-fyne . 
+RUN cd /src && go mod tidy && go build -trimpath -ldflags "-s -w" -o /out/bench-fyne . && go clean -cache -modcache
 
 # Avalonia on .NET 8: native AOT if it publishes, otherwise a self-contained publish (recorded in mode.txt).
 FROM debian:bookworm AS avalonia
@@ -73,11 +73,21 @@ COPY shared/records.json /src/assets/records.json
 RUN cd /src && flutter create --platforms=linux --project-name bench_app . 2>&1 | tail -1 && flutter build linux --release 2>&1 | tail -3 \
  && mkdir -p /out && cp -r build/linux/*/release/bundle /out/flutter
 
-FROM ${BASE}
-RUN apt-get update && apt-get install -y --no-install-recommends libqt6widgets6 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
-      libxkbcommon-x11-0 libxcb-xkb1 libxcb-render-util0 libxcb-image0 libxcb-xinerama0 libgl1 libxrandr2 libxcursor1 libxinerama1 libxi6 libxxf86vm1 \
-      libfontconfig1 libice6 libsm6 libxrender1 libxext6 libxtst6 libicu72 libssl3 \
+# Runtime: Xvfb, the GTK/WebKit libraries the older arms need, Qt and X libraries, and the three existing apps.
+FROM debian:bookworm AS runtime
+ARG BASE
+RUN apt-get update && apt-get install -y --no-install-recommends procps python3 xvfb xauth fonts-dejavu-core \
+      libgtk-3-0 libwebkit2gtk-4.1-0 libnss3 libatk-bridge2.0-0 libgbm1 libasound2 libxss1 libxtst6 libcups2 libxkbcommon0 libdrm2 \
+      libegl-mesa0 libgl1-mesa-dri libepoxy0 libsoup-3.0-0 \
+      libqt6widgets6 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 libxcb-xkb1 libxcb-render-util0 \
+      libxcb-image0 libxcb-xinerama0 libgl1 libxrandr2 libxcursor1 libxinerama1 libxi6 libxxf86vm1 libfontconfig1 libice6 libsm6 \
+      libxrender1 libxext6 libicu72 libssl3 \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=${BASE} /w/cn1build/BenchApp /w/cn1build/BenchApp
+COPY --from=${BASE} /w/electron-out /w/electron-out
+COPY --from=${BASE} /w/tauri/src-tauri/target/release/bench-app /w/tauri/src-tauri/target/release/bench-app
+# The final image; bench can also mount the stage outputs read-only when the disk is short.
+FROM runtime AS final
 COPY --from=swing /out/benchswing /w/swing/benchswing
 COPY --from=javafx /out/benchfx /w/javafx/benchfx
 COPY --from=qt /out /w/qt
