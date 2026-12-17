@@ -34,6 +34,15 @@ val support = SupportLauncher.create(SupportConfig("Acme Notes")
 // the bubble follows the app from form to form, except where it is skipped
 support.installGlobally { form -> "Checkout" != form.title }
 ```
+```python
+from java.com.codename1.messaging.support import SupportConfig, SupportLauncher
+
+support = SupportLauncher.create(SupportConfig("Acme Notes")
+                                 .server("https://api.example.com/support")
+                                 .visitorName("Ada"))
+# the bubble follows the app from form to form, except where it is skipped
+support.installGlobally(lambda form: form.getTitle() != "Checkout")
+```
 {{< /code-langs >}}
 
 That's a floating chat bubble on every screen except checkout. Tap it and you get a full conversation: attachments, typing indicators, read receipts, a star rating when the conversation closes, and a transcript by email. A reply that arrives while the app is closed comes in as a push notification.

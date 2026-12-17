@@ -78,7 +78,7 @@ Your agent can run it too. The endpoints are on the BuildCloud MCP server, so "a
 
 Because the framework was never the hard part of shipping an app.
 
-Last week I wrote about {{< post-link path="/blog/i-see-dead-apps" text="apps that die with four ratings" >}} because nobody planned the launch. Beta testers are where a launch starts. They're your first reviews, your first bug reports and the first people who tell a friend. A toolkit that renders your UI and then leaves you alone with App Store Connect has solved the easy half.
+Last week I wrote about {{< post-link path="/blog/i-see-dead-apps" text="apps that die with four ratings" >}} because nobody planned the launch. Beta testers are where a launch starts. They're your first reviews, your first bug reports and the first people who tell a friend. A toolkit that renders your UI and then leaves you alone with App Store Connect has solved only part of the problem.
 
 So we keep going past the framework: the build, the signing, the store listing and screenshots, the submission, crash reports, push, analytics, invites, and now the beta. One account, one console, and your agent can drive all of it. You bring the app, and everything between your code and your users is ours to make boring.
 
