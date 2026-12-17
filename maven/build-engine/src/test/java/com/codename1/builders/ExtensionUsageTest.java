@@ -111,7 +111,7 @@ class ExtensionUsageTest {
         assertEquals("ext-start.js", scripts.getString(scripts.length() - 1));
         assertEquals("app/popup.html", m.getJSONObject("action").getString("default_popup"));
         assertEquals("app/options.html", m.getJSONObject("options_ui").getString("page"));
-        assertTrue(m.getJSONArray("permissions").toList().contains("alarms"));
+        assertTrue(m.getJSONArray("permissions").toString().contains("\"alarms\""));
         assertEquals("Ctrl+Shift+Y", m.getJSONObject("commands").getJSONObject("toggle")
                 .getJSONObject("suggested_key").getString("default"));
         assertEquals("https://*.example.com/*", m.getJSONArray("optional_host_permissions").getString(0));
