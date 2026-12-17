@@ -121,6 +121,135 @@ class JsonStreamTest {
         assertThrows(IOException.class, () -> of("\"bad \\x escape\"").readString(ROOT, "s", -1));
     }
 
+    @Test
+    @DisplayName("a string is read the same whatever its length and wherever a special byte falls")
+    void stringScanBoundaries() throws IOException {
+        // The scan behind readString takes eight bytes a step, so every length
+        // around a word, and every position of a byte that ends the plain run.
+        String[] specials = {"\\\"", "\\\\", "\\n", "\\u0041", "\u00e9", "\u20ac", "\ud83d\ude00"};
+        String[] decoded = {"\"", "\\", "\n", "A", "\u00e9", "\u20ac", "\ud83d\ude00"};
+        for (int length = 0; length <= 20; length++) {
+            StringBuilder plain = new StringBuilder();
+            for (int i = 0; i < length; i++) {
+                plain.append((char) ('a' + i));
+            }
+            assertEquals(plain.toString(),
+                    of("\"" + plain + "\"").readString(ROOT, "s", -1));
+            for (int at = 0; at <= length; at++) {
+                for (int k = 0; k < specials.length; k++) {
+                    String json = "{\"k\": \"" + plain.substring(0, at) + specials[k]
+                            + plain.substring(at) + "\" ,\"n\":-12}";
+                    JsonStream in = of(json);
+                    assertTrue(in.beginObject());
+                    assertTrue(in.nextMember(true));
+                    assertEquals(plain.substring(0, at) + decoded[k] + plain.substring(at),
+                            in.readString(ROOT, "k", -1), json);
+                    assertTrue(in.nextMember(false));
+                    assertTrue(in.nameIs(utf8("n"), "n"));
+                    assertEquals(-12L, in.readLong(ROOT, "n", -1, -100, 100));
+                    assertFalse(in.nextMember(false));
+                    in.finish();
+                }
+                // A raw control character is refused wherever it falls.
+                String bad = "\"" + plain.substring(0, at) + (char) 0x1f + plain.substring(at) + "\"";
+                assertThrows(IOException.class, () -> of(bad).readString(ROOT, "s", -1), bad);
+                String cut = "\"" + plain.substring(0, at);
+                assertThrows(IOException.class, () -> of(cut).readString(ROOT, "s", -1), cut);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("member names: escaped, outside ASCII, long, unknown and repeated")
+    void memberNames() throws IOException {
+        JsonStream in = of("{\"n\\u0061me\":1,\"\u00fcber\":2,\"a-rather-long-member-name\":3,"
+                + "\"other\":{\"deep\":[\"x\"]},\"a-rather-long-member-name\":4}");
+        assertTrue(in.beginObject());
+        assertTrue(in.nextMember(true));
+        assertTrue(in.nameIs(utf8("name"), "name"));
+        assertEquals("name", in.name());
+        in.skip();
+        assertTrue(in.nextMember(false));
+        assertFalse(in.nameIs(utf8("uber"), "uber"));
+        assertTrue(in.nameIs(utf8("\u00fcber"), "\u00fcber"));
+        assertEquals("\u00fcber", in.name());
+        in.skip();
+        assertTrue(in.nextMember(false));
+        assertFalse(in.nameIs(utf8("a-rather-long-member-nam"), "a-rather-long-member-nam"));
+        assertTrue(in.nameIs(utf8("a-rather-long-member-name"), "a-rather-long-member-name"));
+        assertEquals(3L, in.readLong(ROOT, "n", -1, 0, 10));
+        assertTrue(in.nextMember(false));
+        assertEquals("other", in.name());
+        in.skip();
+        assertTrue(in.nextMember(false));
+        assertTrue(in.nameIs(utf8("a-rather-long-member-name"), "a-rather-long-member-name"));
+        assertEquals(4L, in.readLong(ROOT, "n", -1, 0, 10));
+        assertFalse(in.nextMember(false));
+        in.finish();
+        assertThrows(IOException.class, () -> walk("{\"a" + (char) 1 + "b\":1}"));
+        assertThrows(IOException.class, () -> walk("{\"unterminated"));
+        assertThrows(IOException.class, () -> walk("{\"abcdefghijklmnop"));
+    }
+
+    @Test
+    @DisplayName("numbers in place: negatives, fractions, exponents, and what is not a number")
+    void numbersInPlace() throws IOException {
+        assertEquals(9.5, of("9.5").readDouble(ROOT, "d", -1), 0.0);
+        assertEquals(-0.125, of("-0.125 ").readDouble(ROOT, "d", -1), 0.0);
+        assertEquals(12.0, of("12").readDouble(ROOT, "d", -1), 0.0);
+        assertEquals(2.5e-3, of("2.5E-3").readDouble(ROOT, "d", -1), 0.0);
+        assertEquals(1e22, of("1e22").readDouble(ROOT, "d", -1), 0.0);
+        assertEquals(123456789012345678L,
+                of("123456789012345678").readLong(ROOT, "n", -1, Long.MIN_VALUE, Long.MAX_VALUE));
+        assertThrows(Exception.class, () -> of("01").readLong(ROOT, "n", -1, 0, 100));
+        assertThrows(Exception.class, () -> of("1.").readDouble(ROOT, "d", -1));
+        assertThrows(Exception.class, () -> of("-").readDouble(ROOT, "d", -1));
+        assertThrows(Exception.class, () -> of("1x").readLong(ROOT, "n", -1, 0, 100));
+    }
+
+    @Test
+    @DisplayName("nesting past the limit is refused, at the limit it is read")
+    void nestingLimit() throws IOException {
+        StringBuilder deep = new StringBuilder();
+        for (int i = 0; i < 513; i++) {
+            deep.append('[');
+        }
+        JsonStream in = of(deep.toString());
+        for (int i = 0; i < 512; i++) {
+            assertTrue(in.beginArray());
+        }
+        assertThrows(IOException.class, in::beginArray);
+    }
+
+    @Test
+    @DisplayName("the plain-run scans answer the same for every length and position")
+    void scans() {
+        for (int length = 0; length <= 40; length++) {
+            byte[] b = new byte[length + 2];
+            java.util.Arrays.fill(b, (byte) 'x');
+            assertEquals(length + 1, JsonScan.plainEnd(b, 1, length + 1));
+            assertEquals(length + 1, JsonScan.asciiEnd(b, 1, length + 1));
+            byte[] stops = {'"', '\\', 0, 0x1f, (byte) 0x80, (byte) 0xff};
+            for (int at = 1; at <= length; at++) {
+                for (byte stop : stops) {
+                    b[at] = stop;
+                    assertEquals(at, JsonScan.plainEnd(b, 1, length + 1));
+                    assertEquals(stop < 0 ? at : length + 1, JsonScan.asciiEnd(b, 1, length + 1));
+                    b[at] = 'x';
+                }
+                b[at] = 0x7f;
+                assertEquals(length + 1, JsonScan.plainEnd(b, 1, length + 1));
+                b[at] = 0x20;
+                assertEquals(length + 1, JsonScan.plainEnd(b, 1, length + 1));
+                b[at] = 'x';
+            }
+        }
+        byte[] b = new byte[4];
+        assertEquals(-1, JsonScan.plainEnd(b, -1, 4));
+        assertEquals(1, JsonScan.plainEnd(b, 1, 5));
+        assertEquals(3, JsonScan.asciiEnd(b, 3, 2));
+    }
+
     private static void walk(String json) throws IOException {
         JsonStream in = of(json);
         assertTrue(in.beginObject());

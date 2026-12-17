@@ -1953,3 +1953,67 @@ JAVA_BOOLEAN com_codename1_backend_JsonText_copyPlain___java_lang_String_byte_1A
     }
     return JAVA_TRUE;
 }
+
+/*
+ * JsonScan: where a run of plain bytes ends. A request body is checked for
+ * UTF-8 and then parsed, and both read it a byte at a time through a bounds
+ * check; nearly all of it is ASCII inside strings, so both are mostly this scan.
+ *
+ * Eight bytes a step, with the same "has a byte less than n" and "has a zero
+ * byte" expressions as copyPlain above. They are exact as a yes/no for a whole
+ * word, not for which byte, so a word that fails is walked a byte at a time.
+ *
+ * A range that is not inside the array answers `from`, as the JDK twin does: the
+ * caller then finds nothing plain and takes its careful path.
+ */
+JAVA_INT com_codename1_impl_backend_JsonScan_asciiEnd___byte_1ARRAY_int_int_R_int(
+        CODENAME_ONE_THREAD_STATE, JAVA_OBJECT bytes, JAVA_INT from, JAVA_INT to) {
+    const unsigned char* in;
+    JAVA_INT i = from;
+    if(bytes == JAVA_NULL || from < 0 || to > ((JAVA_ARRAY)bytes)->length || from > to) {
+        return from;
+    }
+    in = (const unsigned char*)CN1_ARRAY_DATA(bytes);
+    for(; i + 8 <= to; i += 8) {
+        uint64_t w;
+        memcpy(&w, in + i, 8);
+        if((w & 0x8080808080808080ULL) != 0) {
+            break;
+        }
+    }
+    while(i < to && in[i] < 0x80) {
+        i++;
+    }
+    return i;
+}
+
+JAVA_INT com_codename1_impl_backend_JsonScan_plainEnd___byte_1ARRAY_int_int_R_int(
+        CODENAME_ONE_THREAD_STATE, JAVA_OBJECT bytes, JAVA_INT from, JAVA_INT to) {
+    const unsigned char* in;
+    JAVA_INT i = from;
+    const uint64_t ones = 0x0101010101010101ULL;
+    const uint64_t highs = 0x8080808080808080ULL;
+    if(bytes == JAVA_NULL || from < 0 || to > ((JAVA_ARRAY)bytes)->length || from > to) {
+        return from;
+    }
+    in = (const unsigned char*)CN1_ARRAY_DATA(bytes);
+    for(; i + 8 <= to; i += 8) {
+        uint64_t w;
+        uint64_t quote;
+        uint64_t slash;
+        memcpy(&w, in + i, 8);
+        quote = w ^ (ones * 0x22);
+        slash = w ^ (ones * 0x5c);
+        if(((w | ((w - ones * 0x20) & ~w) | ((quote - ones) & ~quote)
+                | ((slash - ones) & ~slash)) & highs) != 0) {
+            break;
+        }
+    }
+    for(; i < to; i++) {
+        unsigned char c = in[i];
+        if(c < 0x20 || c >= 0x80 || c == '"' || c == '\\') {
+            break;
+        }
+    }
+    return i;
+}

@@ -167,6 +167,11 @@ public final class JsonStream {
         }
         int start = ++pos;
         boolean escaped = false;
+        // A name is nearly always plain ASCII, and then its end is one scan.
+        // Anything else -- an escape, a control character, text outside ASCII,
+        // no closing quote -- is found by the loop below, from the byte the
+        // scan stopped at.
+        pos = JsonScan.plainEnd(buf, start, end);
         while (true) {
             if (pos >= end) {
                 throw error("unterminated string");
@@ -249,6 +254,14 @@ public final class JsonStream {
             return String.valueOf(parsed);
         } catch (IOException err) {
             return utf8(nameStart, nameEnd);
+        }
+    }
+
+    private String latin1(int from, int to) {
+        try {
+            return new String(buf, from, to - from, "ISO-8859-1");
+        } catch (java.io.UnsupportedEncodingException err) {
+            throw new IllegalStateException(err.toString(), err);
         }
     }
 
@@ -492,12 +505,18 @@ public final class JsonStream {
     public String readString(JsonCodec.Path at, String name, int index) throws IOException {
         int c = skipSpace();
         if (c == '"') {
-            int p = pos + 1;
+            // One scan finds the closing quote of a plain ASCII string, and
+            // says in passing that it is ASCII, so the String is one Latin-1
+            // copy with nothing read twice. Text outside ASCII carries on from
+            // where the scan stopped, a run at a time, and is decoded.
+            int from = pos + 1;
+            int p = JsonScan.plainEnd(buf, from, end);
+            boolean ascii = true;
             while (p < end) {
                 int b = buf[p];
                 if (b == '"') {
                     if (delimitedAfter(p + 1)) {
-                        String s = utf8(pos + 1, p);
+                        String s = ascii ? latin1(from, p) : utf8(from, p);
                         pos = p + 1;
                         return s;
                     }
@@ -506,7 +525,12 @@ public final class JsonStream {
                 if (b == '\\' || (b >= 0 && b < 0x20)) {
                     break;
                 }
+                ascii = false;
                 p++;
+                while (p < end && buf[p] < 0) {
+                    p++;
+                }
+                p = JsonScan.plainEnd(buf, p, end);
             }
         }
         return JsonCodec.readString(value(), at, name, index);
