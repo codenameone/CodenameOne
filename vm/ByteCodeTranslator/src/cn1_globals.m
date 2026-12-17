@@ -12498,15 +12498,57 @@ static void cn1BibopRelabelStale(void) {
     while(p != 0) {
         if(p->classIndex >= 0) {
             int bump = atomic_load_explicit(&p->bumpIndex, memory_order_acquire);
-            char* base = (char*)p + p->firstSlotOffset;
+            // THE GEOMETRY IS READ ONCE, AFTER THE CURSOR, AND THE WALK STAYS ON THE PAGE.
+            // This walk takes no lock, and a mutator reformats a free-pool page to another
+            // size class as it takes it (cn1BibopAcquirePage). The loop used to re-read
+            // p->slotSize on every iteration (the store through a char pointer below keeps
+            // the compiler from hoisting it), so a page reformatted from 24-byte to 64-byte
+            // slots in mid-walk was walked on to its OLD cursor at the NEW stride: 2,704
+            // slots of 64 bytes is 173KB, two pages past the end of this one. Every byte
+            // at a mark position of that phantom grid which read as a stale epoch -- any
+            // value from 1 to the window, so byte 2 of a pointer qualifies -- was
+            // overwritten with CN1_GC_MARK_ANCIENT (0xFE). Captured by CN1_GC_VERIFY on a
+            // JSON POST server: twenty Strings on one page, 192 bytes apart (the common
+            // period of 24 and 64), each with byte 2 of its value pointer turned to 0xFE.
+            // The Strings and their arrays were intact; the pointers no longer were.
+            //
+            // A nonzero cursor read here was published by an allocation that followed the
+            // page's last format (release store, acquire load), so the geometry read next
+            // is that format's, and a page with a published slot is not reformatted before
+            // a sweep empties it -- which this thread does, not while it is here. That
+            // rests on a pooled empty page having a ZERO cursor: see the reset where the
+            // sweep's walk pools a page it emptied, which is the half that was missing.
+            // The clamp is the backstop: whatever this reads, it writes inside the page.
+            int size = p->slotSize;
+            int first = p->firstSlotOffset;
+            int cap = (size > 0 && first > 0 && first < CN1_BIBOP_PAGE_SIZE)
+                    ? (CN1_BIBOP_PAGE_SIZE - first) / size : 0;
+            if(bump > cap) {
+                bump = cap;
+            }
+            char* base = (char*)p + first;
             for(int i = 0 ; i < bump ; i++) {
-                JAVA_OBJECT o = (JAVA_OBJECT)(base + (size_t)i * (size_t)p->slotSize);
+                JAVA_OBJECT o = (JAVA_OBJECT)(base + (size_t)i * (size_t)size);
                 signed char raw = __atomic_load_n(CN1_OBJ_MARK_PTR(o), __ATOMIC_ACQUIRE);
                 if(raw > 0 && cn1GcSweepReclaims(cn1GcMarkDecode(raw))) {
                     __atomic_compare_exchange_n(CN1_OBJ_MARK_PTR(o), &raw, CN1_GC_MARK_ANCIENT,
                                                 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
                 }
             }
+#ifdef CN1_GC_VERIFY
+            // The claim above, checked: a page walked here was not reformatted under the
+            // walk. A format zeroes the cursor and may change the slot size; a page that
+            // is only being allocated into does neither.
+            if(bump > 0 && (p->slotSize != size || p->firstSlotOffset != first
+                    || atomic_load_explicit(&p->bumpIndex, memory_order_acquire) < bump)) {
+                fprintf(stderr, "[GC-VERIFY] RELABEL RACED A REFORMAT: page %p walked %d slots of %d, "
+                        "now %d slots of %d (epoch %d)\n", (void*)p, bump, size,
+                        (int)atomic_load_explicit(&p->bumpIndex, memory_order_acquire),
+                        p->slotSize, currentGcMarkValue);
+                fflush(stderr);
+                abort();
+            }
+#endif
         }
         p = atomic_load_explicit(&p->nextAll, memory_order_acquire);
     }
@@ -14389,6 +14431,23 @@ static void cn1BibopSweep(CODENAME_ONE_THREAD_STATE) {
         page->gcNeedsReclaim = needsReclaim;
         page->gcGraceEpoch = V;
 #endif
+        if(liveCount == 0) {
+            // EMPTIED BY THE WALK: pooled with a ZERO cursor, like every other route into
+            // the free pool (the O(1) all-dead reset above, a minor's emptied page). This
+            // one used to keep bumpIndex == n and a free list threaded through every slot.
+            // Nothing allocates from a free-pool page as it stands -- cn1BibopAcquirePage
+            // reformats it -- but the cursor is what tells a lock-free reader how many
+            // slots the page publishes, and cn1BibopRelabelStale, which runs right after
+            // this sweep while the mutators are taking these very pages, read n, had the
+            // page reformatted to a larger size class under it and walked n slots of the
+            // new size: off the end of the page and over its neighbours, writing the
+            // ANCIENT mark into whatever byte looked like an old epoch. A pooled page
+            // publishes nothing, and now says so.
+            atomic_store_explicit(&page->bumpIndex, 0, memory_order_relaxed);
+            page->freeList = 0;
+            page->freeCount = 0;
+            page->gcSweptBump = 0;
+        }
         pthread_mutex_lock(&bibopMutex);
         if(liveCount == 0) {
             page->nextPool = bibopFreePool;
