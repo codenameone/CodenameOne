@@ -19,7 +19,7 @@ cn1 new hello && cd hello
 cn1 run
 ```
 
-That's a Python project. `cn1 build ios` turns it into a native iPhone app. The same project builds for Android, Mac, Windows, Linux and the web, and it doesn't stop at phones and desktops: watches, TVs, cars, embedded boards and realtime devices are targets too. There's no interpreter inside any of them, no bundled CPython, no WebView. Your Python is compiled ahead of time into the same native code our Java apps get.
+That's a Python project. `cn1 build ios` turns it into a native iPhone app. The same project builds for Android, Mac, Windows, Linux and the web, and it doesn't stop at phones and desktops: watches, TVs, cars, embedded boards and real-time devices are targets too. There's no interpreter inside any of them, no bundled CPython, no WebView. Your Python is compiled ahead of time into the same native code our Java apps get.
 
 It's also fast. On the AWFY benchmark suite, thirteen unmodified Python programs, the native binary takes 9% of CPython's time. PyPy takes 13%. We use less memory than PyPy while doing it.
 
