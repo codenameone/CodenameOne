@@ -5,6 +5,9 @@
 import json, os, subprocess, sys, time, urllib.request, urllib.error
 SH = "/share"; PHASE_S = int(os.environ.get("PHASE_S", "6"))
 PHASES = [(m, p, c) for m, p in (("GET", "/hello"), ("POST", "/orders"), ("GET", "/orders/500"), ("GET", "/orders?limit=100")) for c in (1, 8, 32, 64)]
+# The server's cores and the load generator's. One oha core tops out near 175k requests a second, below what the
+# fastest servers answer, so the generator gets two.
+SRV_CORES = os.environ.get("SRV_CORES", "0,1"); LOAD_CORES = os.environ.get("LOAD_CORES", "2,3")
 def body(n=20, sku="SKU-WIDGET-%06d", qty=2):
     return json.dumps({"customer": "Ada Lovelace", "email": "ada@example.com",
         "address": {"street": "12 Analytical Engine Way", "city": "London", "region": "Greater London", "postalCode": "N1 9GU", "country": "GB"},
@@ -45,7 +48,7 @@ def call(port, method, path, data=None):
 def agent(arm, binary):
     port = 18091 if arm.startswith("actix") else 18080
     k0 = oom_kills(); t = time.perf_counter()
-    errf = open("/tmp/srv-err.log", "w"); p = subprocess.Popen(["taskset", "-c", "0,1", binary], cwd="/tmp", stdout=subprocess.DEVNULL, stderr=errf)
+    errf = open("/tmp/srv-err.log", "w"); p = subprocess.Popen(["taskset", "-c", SRV_CORES, binary], cwd="/tmp", stdout=subprocess.DEVNULL, stderr=errf)
     r = {"startup_ms": None}
     while time.perf_counter() - t < 60:
         if call(port, "GET", "/hello")[0] == 200: r["startup_ms"] = (time.perf_counter() - t) * 1000; break
@@ -73,7 +76,7 @@ def agent(arm, binary):
     if p.poll() is None: p.terminate(); p.wait()
     json.dump(r, open(SH + "/result.json", "w"))
 def oha(port, method, path, c, secs, data=None):
-    cmd = ["taskset", "-c", "2", "oha", "--no-tui", "--output-format", "json", "-z", "%ds" % secs, "-c", str(c), "-m", method]
+    cmd = ["taskset", "-c", LOAD_CORES, "oha", "--no-tui", "--output-format", "json", "-z", "%ds" % secs, "-c", str(c), "-m", method]
     if data: cmd += ["-H", "content-type: application/json", "-d", data]
     o = subprocess.run(cmd + ["http://127.0.0.1:%d%s" % (port, path)], capture_output=True, text=True).stdout
     try:
@@ -108,7 +111,7 @@ def load(arm):
     if ci is not None:    # one cell on a fresh server: a cell is never judged by what an earlier one did to the heap
         if ci == "steady":
             oha(port, "POST", "/orders", 4, 2, data); put(SH + "/phase", "steady")
-            subprocess.run(["taskset", "-c", "2", "oha", "-q", "200", "-z", "10s", "--no-tui", "-c", "4", "-m", "POST", "-H", "content-type: application/json", "-d", data,
+            subprocess.run(["taskset", "-c", LOAD_CORES, "oha", "-q", "200", "-z", "10s", "--no-tui", "-c", "4", "-m", "POST", "-H", "content-type: application/json", "-d", data,
                             "http://127.0.0.1:%d/orders" % port], capture_output=True)
             put(SH + "/phase", ""); time.sleep(0.2); put(SH + "/done", "1")
         else:
@@ -130,7 +133,7 @@ def load(arm):
         res[name] = oha(port, m, p, c, PHASE_S, data if m == "POST" else None)
         if res[name]["errors"] != 0 or res[name]["other"]: res[name]["server_alive"] = call(port, "GET", "/orders/1")[0] == 200
     put(SH + "/phase", "steady")     # a busy gateway: 200 req/s for 10 s on POST /orders; CPU% and PSS of the server
-    subprocess.run(["taskset", "-c", "2", "oha", "-q", "200", "-z", "10s", "--no-tui", "-c", "4", "-m", "POST", "-H", "content-type: application/json", "-d", data,
+    subprocess.run(["taskset", "-c", LOAD_CORES, "oha", "-q", "200", "-z", "10s", "--no-tui", "-c", "4", "-m", "POST", "-H", "content-type: application/json", "-d", data,
                     "http://127.0.0.1:%d/orders" % port], capture_output=True)
     put(SH + "/phase", "")
     time.sleep(0.2)

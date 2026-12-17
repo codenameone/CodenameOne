@@ -8,6 +8,7 @@ IMAGE = "localhost/cn1-headless"; PHASE_IDX = [4, 5, 7, 8, 9, 11, 12, 13, 15]   
 NAMES = {i: "%s_%s_c%d" % (m, p.split("?")[0].strip("/").replace("/", "_") + ("_list" if "?" in p else ""), c) for i, (m, p, c) in enumerate(
     (m, p, c) for m, p in (("GET", "/hello"), ("POST", "/orders"), ("GET", "/orders/500"), ("GET", "/orders?limit=100")) for c in (1, 8, 32, 64))}
 CELLS = [(NAMES[i], i) for i in PHASE_IDX] + [("steady", "steady")]
+ENVS = [x for k in ("SRV_CORES", "LOAD_CORES") if k in os.environ for x in ("-e", "%s=%s" % (k, os.environ[k]))]
 def sh(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode: raise SystemExit("FAILED %s\n%s" % (cmd, (r.stdout + r.stderr)[-1500:]))
@@ -18,8 +19,8 @@ def cell(name, arm, ci):
     for f in os.listdir(WORK + "/share"):
         if f != "grid_inner.py": os.remove(os.path.join(WORK + "/share", f))
     time.sleep(0.5)
-    ag = subprocess.Popen(["podman", "exec", name, "python3", "/share/grid_inner.py", "agent", arm, "/arms/%s/run" % arm])
-    r = subprocess.run(["podman", "run", "--rm", "--network", "container:" + name, "-v", WORK + "/share:/share", "-e", "PHASE_S=5", "-e", "CELL_I=%s" % ci, IMAGE,
+    ag = subprocess.Popen(["podman", "exec"] + ENVS + [name, "python3", "/share/grid_inner.py", "agent", arm, "/arms/%s/run" % arm])
+    r = subprocess.run(["podman", "run", "--rm", "--network", "container:" + name, "-v", WORK + "/share:/share", "-e", "PHASE_S=5"] + ENVS + [ "-e", "CELL_I=%s" % ci, IMAGE,
                         "python3", "/share/grid_inner.py", "load", arm], capture_output=True, text=True)
     if r.returncode: open(WORK + "/share/done", "w").write("1"); open(WORK + "/share/result.json", "w").write("{}")
     ag.wait()
