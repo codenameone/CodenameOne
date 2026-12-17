@@ -2240,7 +2240,7 @@ public class CodenameOneSettings extends Lifecycle {
             // The Certificate Wizard and the build write this file while the window is open.
             // With nothing unsaved here there is nothing to lose by showing what they wrote.
             try {
-                settings.load();
+                settings.reloadIfPresent();
             } catch (Exception ex) {
                 Log.e(ex);
             }
@@ -2370,7 +2370,7 @@ public class CodenameOneSettings extends Lifecycle {
             return 5.5f;
         }
         if ("SettingsTitle".equals(id)) {
-            return 3.6f;
+            return 3.4f;
         }
         if ("SettingsMark".equals(id)) {
             return 3.8f;
@@ -2387,17 +2387,18 @@ public class CodenameOneSettings extends Lifecycle {
         if ("SettingsExtensionMeta".equals(id) || "SettingsExtensionWarning".equals(id)) {
             return 2.6f;
         }
-        if ("SettingsFieldLabel".equals(id)) {
-            return 2.7f;
+        if ("SettingsFieldLabel".equals(id) || "SettingsSectionTag".equals(id)
+                || "SettingsExtensionMetaValue".equals(id)) {
+            return 2.9f;
         }
-        if ("SettingsSectionTag".equals(id)) {
-            return 2.3f;
+        if ("SettingsExtensionMetaLabel".equals(id)) {
+            return 2.6f;
         }
         if ("SettingsRailItem".equals(id) || "SettingsRailItemSelected".equals(id)) {
             return 3.2f;
         }
         if ("SettingsActiveBadge".equals(id) || "SettingsExtensionTags".equals(id)) {
-            return 2.2f;
+            return 2.4f;
         }
         if ("SettingsCardTitle".equals(id) || "SettingsRowTitle".equals(id)) {
             return 3.3f;

@@ -57,7 +57,7 @@ class MacSigningPairingTest {
     @Test
     void onlyTheAppStoreRequiresAPackage() {
         assertTrue(WizardDecisions.installerRequired("MAC_APP_STORE"));
-        assertTrue(WizardDecisions.installerRequired("MAC_CATALYST_APP_STORE"));
+        assertFalse(WizardDecisions.installerRequired("MAC_CATALYST_APP_STORE"));
         assertFalse(WizardDecisions.installerRequired("MAC_APP_DIRECT"));
         assertFalse(WizardDecisions.installerRequired("MAC_APP_DEVELOPMENT"));
         assertFalse(WizardDecisions.installerRequired("IOS_APP_STORE"));
@@ -137,11 +137,13 @@ class MacSigningPairingTest {
     void aCatalystInstallWritesTheHintsTheCatalystSliceReads() throws IOException {
         File settings = settings("codename1.packageName=com.example.notes\n");
         SigningAssetInstaller.applyMacCatalystCertificate(settings.getAbsolutePath(), "/c/c.p12", "pw",
-                "/c/c.provisionprofile", "developerID");
+                "/c/c.provisionprofile", "developerID", "Developer ID Application");
         Properties p = load(settings);
         assertEquals("/c/c.p12", p.getProperty("codename1.mac.certificate"));
         assertEquals("true", p.getProperty("codename1.arg.macNative.enabled"));
         assertEquals("developerID", p.getProperty("codename1.arg.macNative.distribution"));
+        assertEquals("Developer ID Application",
+                p.getProperty("codename1.arg.macNative.signingIdentity.developerID"));
         assertNull(p.getProperty("codename1.arg.macos.distribution"));
         assertNull(p.getProperty("codename1.arg.macos.bundleId"));
     }

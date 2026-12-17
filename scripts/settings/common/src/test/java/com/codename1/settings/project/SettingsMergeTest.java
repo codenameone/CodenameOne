@@ -93,4 +93,12 @@ public class SettingsMergeTest {
         assertEquals("!note a=b\na=2\n", SettingsProperties.merge("!note a=b\na=1\n",
                 changed, new HashSet<String>()));
     }
+
+    @Test
+    public void aValueEndingInAnEscapedBackslashDoesNotTakeTheNextLine() {
+        String disk = "dir=C:\\\\keys\\\\\ny=1\n";
+        HashSet<String> removed = new HashSet<String>();
+        removed.add("dir");
+        assertEquals("y=1\n", SettingsProperties.merge(disk, new LinkedHashMap<String, String>(), removed));
+    }
 }

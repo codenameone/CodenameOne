@@ -121,13 +121,13 @@ Mac native signing uses the project settings documented in the Mac native chapte
 * `codename1.mac.certificate`: The generated or imported Mac `.p12`. For the Mac App Store it holds the application and the installer identity.
 * `codename1.mac.certificatePassword`: The password for that `.p12`.
 * `codename1.mac.provision`: The Mac `.provisionprofile`.
-* `codename1.arg.macos.distribution=appStore` or `developerID`: Chooses the signing channel. A development profile leaves it unset.
+* `codename1.arg.macos.distribution=appStore` or `developerID`: Chooses the signing channel. A development profile leaves it as it was.
 * `codename1.arg.macos.signing.style=manual`: Signs with the identities below.
 * `codename1.arg.macos.signingIdentity.appStore` or `.developerID`: The name of the application certificate, as the keychain shows it.
 * `codename1.arg.macos.signingIdentity.installer.appStore` and `codename1.arg.macos.signingIdentity.installer.developerID`: The name of the installer certificate for that channel. It's blank when the `.p12` holds none.
 * `codename1.arg.macos.bundleId`: The bundle ID the profile was issued for, so the build and the profile agree. When the project already states one, the wizard looks up and generates assets for that ID.
 
-A Mac Catalyst profile is different. The Catalyst slice is part of the iOS build, so the wizard writes `codename1.arg.macNative.enabled` and `codename1.arg.macNative.distribution` for it and none of the `macos` settings.
+A Mac Catalyst profile is different. The Catalyst slice is part of the iOS build, so the wizard writes `codename1.arg.macNative.enabled`, `codename1.arg.macNative.distribution` and the matching `codename1.arg.macNative.signingIdentity` setting for it and none of the `macos` settings.
 
 ==== Android signing
 

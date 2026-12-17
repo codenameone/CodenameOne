@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.settings.project;
 
 import com.codename1.io.FileSystemStorage;
@@ -48,6 +70,15 @@ public final class SettingsProperties {
         changed.clear();
         removed.clear();
         modified = false;
+    }
+
+    /// Loads again unless the file is gone or empty at this moment (a branch switch does
+    /// that). Loading then would forget every key, and the next save would write a project
+    /// file holding only what was edited since.
+    public void reloadIfPresent() throws IOException {
+        if (read(path).length() > 0) {
+            load();
+        }
     }
 
     public String get(String key) {
@@ -147,7 +178,7 @@ public final class SettingsProperties {
             // "key: value" in the file, and replaced only the first line of a continued value,
             // leaving the rest behind as a line of its own.
             int last = i;
-            while (lines[last].trim().endsWith("\\") && last + 1 < lines.length) {
+            while (continues(lines[last].trim()) && last + 1 < lines.length) {
                 last++;
             }
             int split = separatorIndex(line);
@@ -189,7 +220,7 @@ public final class SettingsProperties {
                 continue;
             }
             if (pendingKey != null) {
-                boolean continued = trimmed.endsWith("\\");
+                boolean continued = continues(trimmed);
                 pendingValue.append(continued ? trimmed.substring(0, trimmed.length() - 1) : trimmed);
                 if (!continued) {
                     out.put(pendingKey, unescape(pendingValue.toString()));
@@ -204,7 +235,7 @@ public final class SettingsProperties {
             }
             String key = line.substring(0, split).trim();
             String value = line.substring(split + 1).trim();
-            boolean continued = value.endsWith("\\");
+            boolean continued = continues(value);
             if (continued) {
                 pendingKey = key;
                 pendingValue.append(value.substring(0, value.length() - 1));
@@ -215,6 +246,17 @@ public final class SettingsProperties {
         if (pendingKey != null) {
             out.put(pendingKey, unescape(pendingValue.toString()));
         }
+    }
+
+    /// Whether a line runs on into the next: it ends in an odd number of backslashes. An even
+    /// number is escaped backslashes, as in a Windows directory, and reading that as a
+    /// continuation swallowed the line after it.
+    private static boolean continues(String trimmed) {
+        int n = 0;
+        for (int i = trimmed.length() - 1; i >= 0 && trimmed.charAt(i) == '\\'; i--) {
+            n++;
+        }
+        return (n & 1) == 1;
     }
 
     private static int separatorIndex(String line) {

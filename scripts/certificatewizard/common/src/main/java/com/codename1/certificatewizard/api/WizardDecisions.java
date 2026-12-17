@@ -357,7 +357,9 @@ public final class WizardDecisions {
     /// `.dmg` unless the project asks for a package, so there the installer is paired when the
     /// account has one and is not demanded when it does not.
     public static boolean installerRequired(String profileType) {
-        return "MAC_APP_STORE".equals(profileType) || "MAC_CATALYST_APP_STORE".equals(profileType);
+        // Not Catalyst: that slice is exported by the iOS build, which never runs productbuild
+        // and reads no installer identity.
+        return "MAC_APP_STORE".equals(profileType);
     }
 
     /// The installer certificate to put in the same PKCS#12 as `application`: the active one of

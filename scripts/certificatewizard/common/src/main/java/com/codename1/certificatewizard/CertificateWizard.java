@@ -1019,8 +1019,8 @@ public class CertificateWizard extends Lifecycle {
                 // An installer certificate signs a package, never an app, so it is installed
                 // with the application certificate it is paired with and has no button of its
                 // own: on its own it would be matched against a profile it can never be in.
-                boolean installerOnly = WizardDecisions.installerCertificateType(c.certificateType()) == null
-                        && WizardDecisions.signingIdentityName(c.certificateType()) != null;
+                boolean installerOnly = "MAC_INSTALLER_DISTRIBUTION".equals(c.certificateType())
+                        || "DEVELOPER_ID_INSTALLER".equals(c.certificateType());
                 macAssetRow(certTable, certificateTypeName(c.certificateType()),
                         firstNonEmpty(c.displayName(), c.appleCertId(), "-"),
                         "btn.installMacCert." + c.id(), installerOnly ? null : () -> installCertificate(c));
@@ -1058,8 +1058,9 @@ public class CertificateWizard extends Lifecycle {
             row(current, "Distribution", notSet(distribution), "row.macDistribution");
             row(current, "Bundle identifier", notSet(readSetting(settings, "codename1.arg.macos.bundleId")), "row.macBundleId");
             if (distribution.length() > 0) {
-                row(current, "Application identity", notSet(readSetting(settings,
-                        "codename1.arg.macos.signingIdentity." + distribution)), "row.macIdentity");
+                row(current, "Application identity", notSet(firstNonEmpty(readSetting(settings,
+                        "codename1.arg.macos.signingIdentity." + distribution), readSetting(settings,
+                        "codename1.arg.macNative.signingIdentity." + distribution), "")), "row.macIdentity");
                 row(current, "Installer identity", notSet(readSetting(settings,
                         "codename1.arg.macos.signingIdentity.installer." + distribution)), "row.macInstallerIdentity");
             }
@@ -3078,6 +3079,16 @@ public class CertificateWizard extends Lifecycle {
                     + "Open Certificates, check that it is active, and install again.", true);
             return;
         }
+        if (mac && installer == null && WizardDecisions.installerRequired(profile.profileType())
+                && WizardDecisions.installerCertificateType(cert.certificateType()) == null) {
+            // The certificate found for this profile is not one a package can be signed
+            // beside (an iOS certificate listed first, say). Say which one is needed rather
+            // than ask Apple for an installer of no type.
+            showPageMessage("A Mac App Store profile is installed with a "
+                    + certificateTypeName(WizardDecisions.requiredCertificateType(profile.profileType()))
+                    + " certificate. Generate one on the Mac page, then install again.", true);
+            return;
+        }
         if (mac && installer == null && WizardDecisions.installerRequired(profile.profileType())) {
             // The App Store takes a signed package and the package is signed by a certificate of
             // its own. Without one the assets install, the project looks configured, and the
@@ -3109,12 +3120,12 @@ public class CertificateWizard extends Lifecycle {
                     showPageMessage(prof.message, true);
                     return;
                 }
-                if (mac) {
-                    installMacSigningAssets(profile, cert, installer, p12.value, password, prof.value, okMessage);
-                } else {
-                    installSigningAssets(debug, p12.value, password, prof.value, okMessage);
-                }
-                if (next != null) {
+                // A run that goes on after a failed write would replace the failure on screen
+                // with its own "setup completed".
+                boolean written = mac
+                        ? installMacSigningAssets(profile, cert, installer, p12.value, password, prof.value, okMessage)
+                        : installSigningAssets(debug, p12.value, password, prof.value, okMessage);
+                if (written && next != null) {
                     next.run();
                 }
             });
@@ -3149,8 +3160,8 @@ public class CertificateWizard extends Lifecycle {
                 "Project signing settings updated");
     }
 
-    private void installSigningAssets(boolean debug, String certificatePath, String password,
-                                      String profilePath, String okMessage) {
+    private boolean installSigningAssets(boolean debug, String certificatePath, String password,
+                                         String profilePath, String okMessage) {
         try {
             if (debug) {
                 SigningAssetInstaller.applyDebugCertificate(binding.settings(), certificatePath,
@@ -3161,15 +3172,17 @@ public class CertificateWizard extends Lifecycle {
             }
             clearProgressMessage();
             ToastBar.showMessage(okMessage, FontImage.MATERIAL_CHECK);
+            return true;
         } catch (Exception ex) {
             Log.e(ex);
             showPageMessage("Failed to update project settings: " + friendlyMessage(ex), true);
+            return false;
         }
     }
 
-    private void installMacSigningAssets(SigningState.Profile profile, SigningState.Certificate cert,
-                                         SigningState.Certificate installer, String certificatePath,
-                                         String password, String profilePath, String okMessage) {
+    private boolean installMacSigningAssets(SigningState.Profile profile, SigningState.Certificate cert,
+                                            SigningState.Certificate installer, String certificatePath,
+                                            String password, String profilePath, String okMessage) {
         String profileType = profile.profileType();
         // A development profile signs a build for this developer's own Macs; it belongs to
         // neither distribution channel, so the channel hints are left as they are.
@@ -3181,7 +3194,7 @@ public class CertificateWizard extends Lifecycle {
                 // A Catalyst slice is built by the iOS build and reads the macNative.* hints
                 // only; the macos.* names below belong to the native Mac target.
                 SigningAssetInstaller.applyMacCatalystCertificate(binding.settings(), certificatePath, password,
-                        profilePath, distribution);
+                        profilePath, distribution, identityOf(cert));
             } else {
                 SigningAssetInstaller.applyMacCertificate(binding.settings(), certificatePath, password, profilePath,
                         distribution, macBundleIdFor(profile),
@@ -3194,12 +3207,14 @@ public class CertificateWizard extends Lifecycle {
                 showPageMessage(okMessage + ". This is a development profile, so the project's Mac "
                         + "distribution settings were left as they are; install an App Store or "
                         + "Developer ID profile before building for either.", false);
-                return;
+                return true;
             }
             ToastBar.showMessage(okMessage, FontImage.MATERIAL_CHECK);
+            return true;
         } catch (Exception ex) {
             Log.e(ex);
             showPageMessage("Failed to update Mac signing settings: " + friendlyMessage(ex), true);
+            return false;
         }
     }
 
