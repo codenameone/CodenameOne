@@ -328,6 +328,23 @@
             return true;
           });
     },
+    'guide.start': function(a) {
+      if (typeof global.startGuide !== 'function' || typeof a.session !== 'string' || a.session.charAt(0) !== 'x') {
+        throw new Error('Guides are not available in this extension');
+      }
+      // Not awaited: the outcome arrives as guide events, and the call must not hold the
+      // background's Java until the guide tab has opened.
+      global.startGuide({ session: a.session, guide: a.guide }, null);
+      return null;
+    },
+    'guide.cancel': function(a) {
+      if (typeof global.fromApp !== 'function' || typeof a.session !== 'string' || a.session.charAt(0) !== 'x') {
+        return null;
+      }
+      return Promise.resolve(global.fromApp({ type: 'guide.cancel', session: a.session }, {})).then(function() {
+        return null;
+      });
+    },
     'reply': function(a) {
       var r = replies[a.id];
       delete replies[a.id];
@@ -395,6 +412,12 @@
     appMessage: function(msg, tab) {
       push({ event: 'message', type: String(msg.messageType || ''), data: msg.data || {}, source: 'app',
           tab: tabInfo(tab), replyId: null });
+    },
+    // Progress of a guide the extension's Java started; background.js hands it over.
+    guideEvent: function(msg) {
+      push({ event: 'guide', type: String(msg.type || ''), session: msg.session, step: msg.step,
+          values: msg.values || {}, reason: msg.reason == null ? null : String(msg.reason) });
+      return true;
     }
   };
 })(typeof self !== 'undefined' ? self : this);

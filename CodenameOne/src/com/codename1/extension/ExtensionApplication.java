@@ -24,6 +24,8 @@ package com.codename1.extension;
 
 import com.codename1.ui.Form;
 
+import java.util.Map;
+
 /// The entry point of a browser extension written in Codename One. Subclass it anywhere in a
 /// project and the JavaScript build produces a Chrome, Edge and Firefox extension beside the web
 /// application (or instead of it, when the subclass is the project's main class).
@@ -119,6 +121,34 @@ public abstract class ExtensionApplication {
     ///
     /// - `notificationId`: the notification's id
     public void onNotificationClicked(String notificationId) {
+    }
+
+    /// Called when a guide started with `Extension.startGuide` reaches a step.
+    ///
+    /// #### Parameters
+    ///
+    /// - `session`: the session id
+    /// - `step`: the step, from 0
+    public void onGuideStep(String session, int step) {
+    }
+
+    /// Called when the user finishes a guide started with `Extension.startGuide`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `session`: the session id
+    /// - `values`: what the user entered or confirmed, by step value name
+    public void onGuideComplete(String session, Map<String, String> values) {
+    }
+
+    /// Called when a guide started with `Extension.startGuide` ends without finishing: the user
+    /// cancelled it or closed its tab, the extension cancelled it, or it could not start.
+    ///
+    /// #### Parameters
+    ///
+    /// - `session`: the session id
+    /// - `reason`: `user`, `closed`, `app`, or a description of what went wrong
+    public void onGuideCancelled(String session, String reason) {
     }
 
     /// Called for an event from a web page: the user clicked an element a `Page` watches, a

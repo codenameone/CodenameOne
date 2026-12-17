@@ -50,7 +50,7 @@ final class ExtensionUsage {
     static final String EXTENSION = "com/codename1/extension/Extension";
     static final String BROWSER_EXTENSION = "com/codename1/extension/BrowserExtension";
     static final String PAGE = "com/codename1/extension/Page";
-    static final String GUIDE = "com/codename1/extension/guide/Guide";
+    static final String GUIDE = "com/codename1/extension/Guide";
 
     /** Page factories, by the method that creates the page. */
     static final String[][] PAGES = {

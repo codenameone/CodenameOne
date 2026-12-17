@@ -129,6 +129,12 @@ function appTabs() {
 // between the failed send and the enqueue and find the queue empty, so once queued the app tabs
 // are tried once more; a result that still finds no taker stays queued (``queuedOnly``).
 function toApp(msg, preferredTabId, queuedOnly) {
+  // A guide the extension's own Java started (Extension.startGuide, session ids beginning with
+  // ``x``) reports to that Java, never to a web application tab.
+  if (isExtensionSession(msg && msg.session)) {
+    var api = self.cn1ExtApi;
+    return Promise.resolve(api && typeof api.guideEvent === 'function' ? api.guideEvent(msg) : null);
+  }
   var tryTabs = function(ids) {
     if (!ids.length) {
       return serialized(function() {
@@ -161,6 +167,10 @@ function toApp(msg, preferredTabId, queuedOnly) {
     });
     return tryTabs(ids);
   });
+}
+
+function isExtensionSession(id) {
+  return typeof id === 'string' && id.charAt(0) === 'x';
 }
 
 function flushPending(tabId, queuedOnly) {
@@ -718,10 +728,17 @@ function fromApp(msg, sender) {
         return null;
       });
     case 'guide.start':
+      if (isExtensionSession(msg.session)) {
+        // Those ids belong to the extension's own Java; a page may not start one.
+        return Promise.resolve(null);
+      }
       return startGuide(msg, tabId).then(function() {
         return null;
       });
     case 'guide.cancel':
+      if (isExtensionSession(msg.session) && sender.tab) {
+        return Promise.resolve(null);
+      }
       if (typeof msg.session === 'string') {
         cancelledWhileOpening[msg.session] = true;
         setTimeout(function() {

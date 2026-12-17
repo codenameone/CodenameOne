@@ -44,6 +44,7 @@ import java.util.Map;
 /// milliseconds; on the JavaScript port only the calling Java thread waits. Outside an extension
 /// every call is a safe no-op: reads answer null, false or an empty list.
 public final class Extension {
+    private static final java.util.Random RANDOM = new java.util.Random();
     /// The background: no display, started for an event.
     public static final String CONTEXT_BACKGROUND = "background";
 
@@ -443,14 +444,14 @@ public final class Extension {
                 message = new ExtensionMessage(Json.string(m.get("type")), copy(m.get("data")),
                         Json.string(m.get("source")), BrowserTab.fromMap(m.get("tab")),
                         Json.string(m.get("replyId")));
-                if (!BuiltInMessages.handle(app, message)) {
-                    app.onMessage(message);
-                }
+                app.onMessage(message);
             } else if ("page".equals(event)) {
                 PageEvent pe = PageEvent.fromMap(m);
-                if (pe != null && !BuiltInMessages.handle(app, pe)) {
+                if (pe != null) {
                     app.onPageEvent(pe);
                 }
+            } else if ("guide".equals(event)) {
+                dispatchGuide(app, m);
             }
         } catch (Throwable t) {
             // One failing callback must not end the event loop, which would leave the
@@ -463,6 +464,70 @@ public final class Extension {
                 message.finish();
             }
         }
+    }
+
+    private static void dispatchGuide(ExtensionApplication app, Map<?, ?> m) {
+        String type = Json.string(m.get("type"));
+        String session = Json.string(m.get("session"));
+        if (type == null || session == null) {
+            return;
+        }
+        if ("guide.step".equals(type)) {
+            app.onGuideStep(session, Json.integer(m.get("step"), 0));
+        } else if ("guide.complete".equals(type)) {
+            Map<String, String> values = new LinkedHashMap<String, String>();
+            Object v = m.get("values");
+            if (v instanceof Map) {
+                for (Object e : ((Map<?, ?>) v).entrySet()) {
+                    Map.Entry<?, ?> en = (Map.Entry<?, ?>) e;
+                    if (en.getKey() instanceof String && en.getValue() instanceof String) {
+                        values.put((String) en.getKey(), (String) en.getValue());
+                    }
+                }
+            }
+            app.onGuideComplete(session, values);
+        } else if ("guide.cancelled".equals(type)) {
+            String reason = Json.string(m.get("reason"));
+            app.onGuideCancelled(session, reason == null ? "cancelled" : reason);
+        }
+    }
+
+    /// Starts a guide from the extension itself: it opens the guide's start page in a new tab
+    /// and walks the user through its steps there. Progress and the outcome arrive as
+    /// `ExtensionApplication.onGuideStep`, `onGuideComplete` and `onGuideCancelled`, which keep
+    /// working across a restart of the background, so keep what the outcome is for in
+    /// `storage()` under the session id rather than in a field. The guide's start page must
+    /// match the `hosts` (or `guideHosts`) build hint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `guide`: the guide to run
+    ///
+    /// #### Returns
+    ///
+    /// the session id the callbacks name
+    public static String startGuide(Guide guide) {
+        if (guide == null) {
+            throw new IllegalArgumentException("A guide is required");
+        }
+        String session = "x" + Long.toString(System.currentTimeMillis(), 36) + "-"
+                + Long.toString(RANDOM.nextLong() & Long.MAX_VALUE, 36);
+        Map<String, Object> a = new LinkedHashMap<String, Object>();
+        a.put("session", session);
+        a.put("guide", guide.toMap());
+        api("guide.start", a);
+        return session;
+    }
+
+    /// Ends a guide started with `startGuide`; `onGuideCancelled` follows with reason `app`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `session`: the session id `startGuide` answered
+    public static void cancelGuide(String session) {
+        Map<String, Object> a = new LinkedHashMap<String, Object>();
+        a.put("session", session);
+        api("guide.cancel", a);
     }
 
     @SuppressWarnings("unchecked")
