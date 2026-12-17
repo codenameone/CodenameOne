@@ -1271,7 +1271,7 @@ public class Resources {
                         if (fallback.length > 0) {
                             input.readFully(fallback, 0, fallback.length);
                         }
-                        return Image.createSVG(baseURL, animated, s);
+                        return Image.createNativeSVG(baseURL, animated, s);
                     } else {
                         svgSize -= input.skip(svgSize);
                         while (svgSize > 0) {
@@ -1332,7 +1332,7 @@ public class Resources {
     }
 
     Image createSVG(boolean animated, byte[] data) throws IOException {
-        return Image.createSVG(null, animated, data);
+        return Image.createNativeSVG(null, animated, data);
     }
 
     private Image readMultiImage(DataInputStream input) throws IOException {

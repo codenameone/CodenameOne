@@ -114,7 +114,7 @@ final class RewardsView {
         Container balance = new Container(new BorderLayout());
         balance.setUIID("ShopRewardsBalance");
         Label star = new Label("", "ShopPointsIcon");
-        FontImage.setMaterialIcon(star, FontImage.MATERIAL_STARS, 3.4f);
+        star.setMaterialIcon(FontImage.MATERIAL_STARS, 3.4f);
         balance.add(BorderLayout.WEST, star);
         Container spend = new Container(BoxLayout.y());
         // The balance is the best store's alone (RewardsDto): every store
@@ -151,7 +151,7 @@ final class RewardsView {
             b.setUIID("ShopBadgeTile");
             b.setName("badge-" + iter + (have[iter] ? "-on" : "-off"));
             Label icon = new Label("", have[iter] ? "ShopBadgeOn" : "ShopBadgeOff");
-            FontImage.setMaterialIcon(icon, have[iter] ? BADGE_ICONS[iter]
+            icon.setMaterialIcon(have[iter] ? BADGE_ICONS[iter]
                     : FontImage.MATERIAL_LOCK, 4.4f);
             icons[iter] = icon;
             b.add(com.codename1.ui.layouts.FlowLayout.encloseCenter(icon));
@@ -212,7 +212,7 @@ final class RewardsView {
             }
             Container row = new Container(new BorderLayout());
             Label star = new Label("", "ShopPointsIcon");
-            FontImage.setMaterialIcon(star, FontImage.MATERIAL_STARS, 5f);
+            star.setMaterialIcon(FontImage.MATERIAL_STARS, 5f);
             row.add(BorderLayout.WEST, star);
             Container words = new Container(BoxLayout.y());
             final Label earned = Ui.plain("+" + points(0), "ShopPointsEarned");
@@ -231,7 +231,7 @@ final class RewardsView {
                 reveal.setUIID("ShopReveal");
                 reveal.setName("reward-reveal");
                 Label icon = new Label("", "ShopBadgeOn");
-                FontImage.setMaterialIcon(icon, BADGE_ICONS[unlocked], 6f);
+                icon.setMaterialIcon(BADGE_ICONS[unlocked], 6f);
                 reveal.add(BorderLayout.WEST, icon);
                 Container w = new Container(BoxLayout.y());
                 w.add(Ui.plain(Lang.tr("Badge unlocked"), "ShopRevealKicker"));
@@ -293,7 +293,7 @@ final class RewardsView {
         // One short line at every streak; the long day-one sentence was cut off.
         Label fire = Ui.plain(Lang.tr("{0}-day streak", String.valueOf(streak)),
                 "ShopDropStreak");
-        FontImage.setMaterialIcon(fire, FontImage.MATERIAL_LOCAL_FIRE_DEPARTMENT, 3f);
+        fire.setMaterialIcon(FontImage.MATERIAL_LOCAL_FIRE_DEPARTMENT, 3f);
         words.add(fire);
         card.add(BorderLayout.CENTER, words);
         into.add(Ui.tap(card, "daily-drop", e -> ProductCard.open(p)));

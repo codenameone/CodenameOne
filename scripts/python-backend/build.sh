@@ -21,6 +21,11 @@
 #   JAVA_HOME=$JAVA17_HOME mvn -Dmaven.repo.local=$(pwd)/../.m2-repo -Pflutter-modules -pl python-runtime install -DskipTests
 #   mvn -Dmaven.repo.local=$(pwd)/../.m2-repo -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install -DskipTests
 #
+# CN1_PY_EXTRA_JARS: Java libraries the application imports under `java.`
+# (a template's shared REST contract and game rules, say), separated by
+# colons. They are on the transpiler's and javac's class path and are
+# shipped inside the server, the native binary and the --jvm launcher alike.
+#
 # Needs JAVA17_HOME (javac for the generated code) and JDK_8_HOME or
 # JAVA_HOME (the backend build and the translator), and clang.
 set -e
@@ -44,6 +49,11 @@ JAVAAPI=$(art com/codename1/parparvm JavaAPI 1.0-SNAPSHOT)
 for j in "$CORE" "$RUNTIME" "$TRANSPILER" "$BACKEND" "$JAVAAPI" "$ENGINE" "$ASM"; do
     [ -f "$j" ] || { echo "missing $j -- install it (see the header of this script)" >&2; exit 1; }
 done
+EXTRA="${CN1_PY_EXTRA_JARS:-}"
+IFS=: read -r -a EXTRA_JARS <<< "$EXTRA"
+for j in ${EXTRA_JARS[@]+"${EXTRA_JARS[@]}"}; do
+    [ -f "$j" ] || { echo "CN1_PY_EXTRA_JARS names $j, which does not exist" >&2; exit 1; }
+done
 
 W="$APP/target/backend"
 mkdir -p "$W"
@@ -54,8 +64,10 @@ DEMO="$W/demo"
 mkdir -p "$GEN" "$CLASSES" "$DEMO"
 # CN1_PY_VT_STACK: the C stack a request's virtual thread gets, as the
 # codename1.arg.python.virtualThreadStack build hint takes it (2MB, 512KB,
-# bytes). Unset keeps the transpiler's 1MB.
-"$J17/bin/java" -cp "$TRANSPILER" com.codename1.python.transpiler.api.Main -cp "$JAVAAPI:$CORE:$BACKEND" \
+# bytes). Unset keeps the transpiler's 1MB. The runtime is on the class
+# path the transpiler reads: a Python class implementing a Java interface
+# (Lingo's certificate signer) is generated over its JavaBridge.
+"$J17/bin/java" -cp "$TRANSPILER" com.codename1.python.transpiler.api.Main -cp "$JAVAAPI:$CORE:$BACKEND:$RUNTIME${EXTRA:+:$EXTRA}" \
     ${CN1_PY_VT_STACK:+-vtstack "$CN1_PY_VT_STACK"} "$APP/src" "$GEN" main
 [ -f "$GEN/com/codename1/generated/python/BackendServer.java" ] || {
     echo "the application does not serve anything (no Flask/FastAPI run): nothing to build" >&2; exit 1; }
@@ -65,6 +77,10 @@ package com.pybackend;
 
 public class PyBackendMain {
     public static void main(String[] args) {
+        // Module code runs before app.run() reaches the server, and a module
+        // that draws a secret or a digest at import (secrets, hashlib) needs
+        // the class library's host already installed.
+        com.codename1.backend.Backend.prepareRuntime();
         com.codename1.python.runtime.Py.setArgv("main", args);
         System.exit(com.codename1.generated.python.PythonModules.runMain());
     }
@@ -75,15 +91,33 @@ JAVA
 # transpiler generates BackendImage over com.codename1.backend.image instead.
 (cd "$CLASSES" && unzip -qo "$RUNTIME" 'com/*' -x 'com/codename1/python/runtime/PyImageNative*' \
     && unzip -qo "$CORE" 'com/codename1/util/*')
+# The application's own Java libraries ship inside it, minus their manifests.
+for j in ${EXTRA_JARS[@]+"${EXTRA_JARS[@]}"}; do
+    (cd "$CLASSES" && unzip -qo "$j" -x 'META-INF/*')
+done
 "$J17/bin/javac" -nowarn --release 17 -d "$CLASSES" $(find "$REPO/scripts/python-bench/hostfs" -name '*.java')
 "$J17/bin/javac" -nowarn --release 17 -cp "$CLASSES:$BACKEND" -d "$CLASSES" $(find "$GEN" -name '*.java')
 # Line numbers and source file of the Python, for stack traces and debuggers.
 "$J17/bin/java" -cp "$ENGINE:$ASM" com.codename1.maven.PythonLineMapper "$CLASSES"
 
 if [ "$JVM" = 1 ]; then
+    # sqlite3 (and SQLAlchemy over it) opens through the backend's Db, which
+    # on a JVM is sqlite-jdbc -- an optional dependency of the backend jar,
+    # so not in it. Without the driver on the class path every connect,
+    # ":memory:" included, failed with "unable to open database file".
+    # sqlite-jdbc also needs slf4j-api beside it, or DriverManager reports
+    # "no suitable driver". The versions are the backend pom's.
+    SQLITE=""
+    for j in "$(art org/xerial sqlite-jdbc 3.46.1.0)" "$(art org/slf4j slf4j-api 1.7.36)"; do
+        if [ -f "$j" ]; then
+            SQLITE="$SQLITE:$j"
+        else
+            echo "warning: $j is missing; sqlite3 will not open databases under --jvm" >&2
+        fi
+    done
     mkdir -p "$(dirname "$OUT")"
-    printf '#!/bin/sh\nexec "%s/bin/java" -cp "%s:%s" com.pybackend.PyBackendMain "$@"\n' \
-        "$J17" "$CLASSES" "$BACKEND" > "$OUT"
+    printf '#!/bin/sh\nexec "%s/bin/java" -cp "%s:%s%s" com.pybackend.PyBackendMain "$@"\n' \
+        "$J17" "$CLASSES" "$BACKEND" "$SQLITE" > "$OUT"
     chmod +x "$OUT"
     exit 0
 fi

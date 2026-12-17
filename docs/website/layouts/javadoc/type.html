@@ -17,6 +17,9 @@
       <span class="cn1-api__kind">{{ with $j.modifiers }}{{ . }} {{ end }}{{ $j.keyword | default $j.kind }}</span>
       {{ $j.simple }}{{ $j.typeParameters }}
     </h1>
+    {{- with $j.pyImport }}
+    <pre class="cn1-api__import"><code class="language-python">{{ . }}</code></pre>
+    {{- end }}
 
     {{- if $j.inheritance }}
     <ol class="cn1-api__inheritance">

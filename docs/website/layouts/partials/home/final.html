@@ -1,0 +1,13 @@
+{{- $s := .s -}}
+<section class="cn1-v2-final">
+  <div>
+    <p class="cn1-eyebrow">{{ $s.eyebrow }}</p>
+    <h2>{{ $s.title }}</h2>
+    <p>{{ $s.text | safeHTML }}</p>
+  </div>
+  <div class="cn1-action-row">
+    {{- range $s.ctas }}
+    {{ partial "cn1-cta.html" . }}
+    {{- end }}
+  </div>
+</section>

@@ -151,8 +151,18 @@ public class GeneratorModel {
     /// the template is neither offered nor generated.
     static final String PLAZA_SINCE = BAZAAR_SINCE;
 
+    /// The first release a Python edition can be generated against: one that publishes the
+    /// Python runtime and the `transpile-python` goal its pom binds. The releases the
+    /// Initializr pins before it do not, so an edition generated against one fails its
+    /// first build.
+    static final String PYTHON_EDITION_SINCE = "8.0";
+
     /// The first release a template can be generated against.
-    static String templateSince(Template template) {
+    static String templateSince(Template edition) {
+        if (edition.isPythonEdition()) {
+            return PYTHON_EDITION_SINCE;
+        }
+        Template template = edition.base();
         return template == Template.BASTION ? BASTION_SINCE
                 : template == Template.REEL ? REEL_SINCE
                 : template == Template.SPLAT ? SPLAT_SINCE
@@ -222,7 +232,8 @@ public class GeneratorModel {
 
     /// The brand colour `template` ships with: the one its icon is painted with
     /// when the developer keeps the template's own scheme.
-    public static int brandOf(Template template) {
+    public static int brandOf(Template edition) {
+        Template template = edition.base();
         if (template == Template.PARLEY) {
             return PARLEY_BRAND;
         }
@@ -537,6 +548,11 @@ public class GeneratorModel {
         }
     }
 
+    /// Whether this is a Python project (`cn1 new`'s layout).
+    public boolean isPython() {
+        return template != null && template.isPython();
+    }
+
     /// The template identifier the website download beacon reports, e.g.
     /// "barebones" or "kotlin": the enum constant, lower-cased.
     public String templateId() {
@@ -788,6 +804,12 @@ public class GeneratorModel {
         boolean backendOnly = gradle ? options.projectType.hasNoClient()
                 : isMavenBackendOnly();
         String extract = "Extract the whole " + toLowerCaseInvariant(appName) + ".zip into a folder.";
+        if (template.isPython()) {
+            return new NextSteps(new String[] {extract,
+                    "From a terminal in that folder, install the cn1 command (Python 3.9 or newer; "
+                            + "the first run downloads a JDK), then run the app in the simulator:"},
+                    "pip install codenameone\ncn1 run", "pip install codenameone\ncn1 run", false);
+        }
         String open = openInIdeStep(gradle);
         if (backendOnly) {
             return new NextSteps(new String[] {extract, open, "Start the server from a terminal in that folder:"},
@@ -859,6 +881,9 @@ public class GeneratorModel {
     /// localization, generated README/.gitignore/skills) into an ordered map of
     /// path -> bytes. This is the I/O phase, kept separate from the zip assembly.
     Map<String, byte[]> collectProjectEntries() throws IOException {
+        if (template.isPython()) {
+            return collectPythonProjectEntries();
+        }
         validateOptions();
         if (options.isGradle()) {
             return collectGradleProjectEntries();
@@ -880,6 +905,12 @@ public class GeneratorModel {
             copyZipEntriesToMap(template.MODULES_ZIP, mergedEntries, ZipEntryType.TEMPLATE_MODULES);
         }
         copyZipEntriesToMap(template.CSS, mergedEntries, ZipEntryType.TEMPLATE_CSS);
+        if (template.isPythonEdition()) {
+            // The edition keeps its Java template's resources and drops the Java client, which
+            // the Python sources replace (scripts/python-template.py).
+            copyZipEntriesToMap(template.BASE.SOURCE_ZIP, mergedEntries, ZipEntryType.TEMPLATE_SOURCE, "java/");
+            copyZipEntriesToMap(template.EXTRA_ZIP, mergedEntries, ZipEntryType.TEMPLATE_MODULES);
+        }
         copyZipEntriesToMap(template.SOURCE_ZIP, mergedEntries, ZipEntryType.TEMPLATE_SOURCE);
         addLocalizationEntries(mergedEntries);
         addLauncherTelemetry(mergedEntries);
@@ -1132,6 +1163,40 @@ public class GeneratorModel {
                 }
             }
         }
+    }
+
+    /// The project `cn1 new` creates: pyproject.toml, src/main.py, the theme and
+    /// .gitignore. The files are the CLI's template (python-project.zip, kept equal
+    /// to it by scripts/sync-initializr-python.py) under the rules of cli.py's
+    /// _copy_template: a `.txt` entry loses the suffix and has its placeholders
+    /// filled, `gitignore` becomes `.gitignore`, anything else is copied as it is.
+    /// There is no Maven or Gradle build, so no option of either applies.
+    Map<String, byte[]> collectPythonProjectEntries() throws IOException {
+        Map<String, byte[]> out = new LinkedHashMap<String, byte[]>();
+        Map<String, byte[]> files = readZipResource(template.SOURCE_ZIP);
+        for (Map.Entry<String, byte[]> e : files.entrySet()) {
+            String name = e.getKey();
+            byte[] data = e.getValue();
+            if (name.endsWith(".txt")) {
+                name = name.substring(0, name.length() - ".txt".length());
+                String text = StringUtil.newString(data);
+                text = StringUtil.replaceAll(text, "__NAME__", pythonProjectName());
+                text = StringUtil.replaceAll(text, "__PACKAGE__", packageName);
+                text = StringUtil.replaceAll(text, "__DISPLAY_NAME__", appName);
+                data = text.getBytes("UTF-8");
+            }
+            if ("gitignore".equals(name)) {
+                name = ".gitignore";
+            }
+            out.put(name, data);
+        }
+        return out;
+    }
+
+    /// The `[project] name` of a Python project: what `cn1 new` takes from the
+    /// directory, here the main class in lower case.
+    private String pythonProjectName() {
+        return toLowerCaseInvariant(appName);
     }
 
     private Map<String, byte[]> readZipResource(String zipResource) throws IOException {
@@ -1494,10 +1559,16 @@ public class GeneratorModel {
     }
 
     private void copyZipEntriesToMap(String zipResource, Map<String, byte[]> mergedEntries, ZipEntryType zipType) throws IOException {
+        copyZipEntriesToMap(zipResource, mergedEntries, zipType, null);
+    }
+
+    /// Copies a zip's entries, leaving out those under `skipPrefix` when it is not null.
+    private void copyZipEntriesToMap(String zipResource, Map<String, byte[]> mergedEntries, ZipEntryType zipType,
+                                     String skipPrefix) throws IOException {
         try(ZipInputStream zis = new ZipInputStream(getResourceAsStream(zipResource))) {
             ZipEntry entry = zis.getNextEntry();
             while (entry != null) {
-                if (!entry.isDirectory()) {
+                if (!entry.isDirectory() && (skipPrefix == null || !entry.getName().startsWith(skipPrefix))) {
                     // The win/ module is the native win32 target, shipped for every Java
                     // version. (The retired UWP module that once lived here used to be
                     // stripped for Java 17 -- that strip is gone now that win/ is win32.)
@@ -2139,6 +2210,7 @@ public class GeneratorModel {
     }
 
     private String buildReadmeMarkdown() {
+        Template template = this.template.base();
         StringBuilder out = new StringBuilder();
         out.append("# Codename One Project\n\n");
         if (includesPlatformModules()) {
@@ -2147,7 +2219,11 @@ public class GeneratorModel {
             out.append("This is a Maven project for a Codename One app. The app lives in `common/`, and every ")
                     .append("platform is built from it: there is no per-platform module until you add one.\n");
         }
-        out.append("You can write the app in Java and/or Kotlin, and build for Android, iOS, desktop, and web.\n\n")
+        out.append(this.template.isPythonEdition()
+                        ? "The app is written in Python (`common/src/main/python`) and transpiled to Java at build time; "
+                        + "`python-backend/` is the same server written in Python. "
+                        + "You can build for Android, iOS, desktop, and web.\n\n"
+                        : "You can write the app in Java and/or Kotlin, and build for Android, iOS, desktop, and web.\n\n")
                 .append("## Getting Started\n\n");
 
         out.append("Use JDK ").append(options.javaVersion == ProjectOptions.JavaVersion.JAVA_17 ? "17" : "8")
@@ -3357,6 +3433,8 @@ public class GeneratorModel {
         return path.endsWith(".xml")
                 || path.endsWith(".properties")
                 || path.endsWith(".java")
+                || path.endsWith(".py")
+                || path.endsWith(".toml")
                 || path.endsWith(".kt")
                 || path.endsWith(".json")
                 || path.endsWith(".launch")

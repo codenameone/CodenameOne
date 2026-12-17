@@ -3,21 +3,143 @@
 
 This chapter is for the developer who takes `scripts/bastion` as the start of a real banking or exchange app. It covers how the sample is put together, how sign-in, a signed payment, a trade and the audit chain work, every security feature with the file it lives in, the settings and the endpoints, the threats it's built against, what only a cloud build turns on, and the work that stands between the sample and a product.
 
+[only=python]
+--
+[[bastion-python-edition]]
+=== The Python edition
+
+The Python edition of Bastion is the same project with its app and its server written in Python. The app is in `scripts/bastion/python`, the server in `scripts/bastion/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
+
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+
+==== Running the Python edition
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=bastion-sh-python-run,indent=0]
+----
+
+The first command assembles the edition, builds the Java server and runs the app's journey in the simulator against it. The second builds `python-backend` with `scripts/python-backend/build.sh` into one native executable, starts it on the test profile and runs the same journey against that, so the app can't tell the two servers apart. To work on the server in Python, run `python src/main.py [port]` in `python-backend` under CPython: the port is the argument, else `CN1_SERVER_PORT`, else 8080.
+
+==== The app's packages
+
+[cols="1,3",options="header"]
+|===
+| Package | What it holds
+
+| `bastion.security`
+| the keys, the lock, the device's signing key, what keeps the screen and the clipboard quiet, and the Security Center's read of all it.
+
+| `bastion.net`
+| the guard every request passes, the session, and the REST clients generated from `shared`.
+
+| `bastion.money`
+| assets and the way amounts are written and read.
+
+| `bastion.ui`
+| every screen, for customers and for staff.
+
+|===
+
+==== The server's packages and modules
+
+[cols="1,3",options="header"]
+|===
+| Package or module | What it holds
+
+| `account/`
+| `account_endpoint`, `accounts`, `demo`
+
+| `app.py`
+| The Flask application: every endpoint module's blueprint, the hardened response headers, the scheduled chores, and the reference and demo data.
+
+| `audit/`
+| `audit`
+
+| `books/`
+| `admin_endpoint`, `approvals`, `audit_trail_endpoint`, `books`, `books_endpoint`, `chart`
+
+| `chain/`
+| `chain`
+
+| `clock.py`
+| `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
+
+| `config.py`
+| Settings: `application.properties` and its profiles, as Python.
+
+| `db.py`
+| The database: one engine for the process, a session per request.
+
+| `domain.py`
+| The tables: `domain` and `db/migration` of the Java server, as SQLAlchemy models.
+
+| `exchange/`
+| `crypto_wallets`, `exchange`, `exchange_endpoint`, `markets`
+
+| `ids.py`
+| `Ids` and `Roles`: random row ids, the digests rows are keyed by, and the three roles an account can hold.
+
+| `jose.py`
+| The signing keys and the JWTs, from the Codename One backend the Java server signs with.
+
+| `ledger/`
+| `ledger`
+
+| `mfa.py`
+| `TotpService` and `RecoveryCodeService` of the Codename One backend, over this server's own tables.
+
+| `money/`
+| `app_attest`, `banking_endpoint`, `devices`, `insights_endpoint`, `money`, `payees`
+
+| `security.py`
+| `SecurityConfig` and `SignInGuard`: sign-in, the authenticator-app step, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
+
+| `web.py`
+| What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.
+
+| `webauthn.py`
+| The passkey ceremonies: what `HttpSecurity.webAuthn` mounts on the Java server's sign-in chain, configured as `SecurityConfig.signIn` does.
+
+|===
+
+==== Settings
+
+The Python server reads a setting from the environment first, spelled as the Java server's relaxed binding spells it, so `bastion.iap.provider` is `BASTION_IAP_PROVIDER`. It then reads the defaults of the profile that `CN1_PROFILE` names, and then the base defaults. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers. The database is `cn1.datasource.url`, or `DATABASE_URL` in production: a file path or `:memory:` for SQLite, or a PostgreSQL or MySQL URL. The setting names in this chapter are the Java server's; their values go in the environment instead of `application.properties`.
+
+==== Tests
+
+Each `@Test` of the Java server has a function of the same name in `python-backend/tests`, run by pytest over the same Java rules:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=bastion-sh-python-test,indent=0]
+----
+
+--
+
+
 === Running it
 
 The server runs on the development profile with an in-memory database:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/bastion.sh[tag=bastion-sh-impl-1,indent=0]
 ----
+--
 
 The app runs in the simulator from another terminal:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/bastion.sh[tag=bastion-sh-impl-2,indent=0]
 ----
+--
 
 `backend/server.sh run --native` runs the same server compiled to a native binary, and `--web` also builds the app for the browser and serves it from the server at `/`.
 
@@ -292,10 +414,13 @@ Out of scope for the sample: a compromised server or database host, an attacker 
 
 === Tests
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/bastion.sh[tag=bastion-sh-impl-3,indent=0]
 ----
+--
 
 The server's tests cover the ledger's invariants under concurrent transfers and trades, idempotency, sign-in with each factor, the access rules of every endpoint, signing and replay, the device policy, limits and cooling-off, the matching engine and its rounding, and the audit chain's detection of a changed row. `run-e2e.sh` registers two customers, enrols an authenticator and signs in with it, registers device keys, makes a signed payment and checks that the unsigned and replayed copies are refused, fills an order between the two, and checks that a withdrawal is refused until its address is allowed and cooled off. `run-web-e2e.sh` does it in a headless browser, through the app's own screens: it opens an account, turns on the authenticator app, creates a passkey, signs in again with the password and a code and checks that the server refuses the code because the account has a passkey, signs in with the passkey instead, moves money between two accounts, then signs in with the passkey alone and registers the browser as a device without the password. With `--guide` it runs the server on the development profile with the device policy off, then signs in as the demo customer and the administrator and photographs each screen; run it after changing a screen so the user's guide stays true.
 

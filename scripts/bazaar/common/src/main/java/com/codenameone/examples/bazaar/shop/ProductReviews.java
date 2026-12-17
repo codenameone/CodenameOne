@@ -203,7 +203,7 @@ final class ProductReviews {
         Label who = Ui.plain(firstName(r.authorName()), "ShopReviewAuthor");
         if (r.verified()) {
             who.setText(who.getText() + Ui.DOT + Lang.tr("Verified buyer"));
-            FontImage.setMaterialIcon(who, FontImage.MATERIAL_VERIFIED, 2.4f);
+            who.setMaterialIcon(FontImage.MATERIAL_VERIFIED, 2.4f);
         }
         c.add(who);
         return c;

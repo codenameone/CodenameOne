@@ -1133,6 +1133,11 @@ class Flask(_Routes):
             return _make_response(self, h(exc))
         if self.config.get("PROPAGATE_EXCEPTIONS") or self.config.get("TESTING"):
             raise exc
+        # Flask logs an unhandled exception ("Exception on <path>") before it
+        # answers 500; without this a 500 carried no cause at all.
+        print("Exception on %s [%s]: %s: %s" % (_stack[-1].request.path if _stack else "?",
+                                                 _stack[-1].request.method if _stack else "?",
+                                                 type(exc).__name__, exc), file=_sys.stderr)
         ise = InternalServerError()
         ise.original_exception = exc
         h = self._find_handler(ise, bp)
@@ -1671,6 +1676,15 @@ def _select_autoescape(name):
     if name is None:
         return True
     return name.lower().endswith((".html", ".htm", ".xml", ".xhtml", ".svg"))
+
+
+def has_request_context():
+    """Whether a request is being handled: ``request`` can be read."""
+    return bool(_stack)
+
+
+def has_app_context():
+    return bool(_stack)
 
 
 def _current_app():

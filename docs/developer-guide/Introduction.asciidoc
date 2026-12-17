@@ -1,6 +1,13 @@
 == Introduction
 
+[only=jvm]
+--
 Codename One is a Write Once Run Anywhere mobile development platform for Java/Kotlin developers. It fits into modern Maven-capable IDEs such as IntelliJ IDEA, NetBeans, VS Code, and Eclipse, and you can also drive it entirely from the command line.
+--
+[only=python]
+--
+Codename One is a Write Once Run Anywhere development platform. This edition of the guide is for Python developers: you write ordinary Python, and Codename One builds it into a native app for iOS, Android, the desktop and the web, or into a native server or command line tool. The `cn1` command line tool drives every step.
+--
 
 Codename One's mission statement is:
 
@@ -218,6 +225,15 @@ Furthermore, some features require a "permission" prompt and sometimes require s
 
 This means that in runtime a user might revoke a permission. A good example for an Uber app is the location permission. If a user revokes that permission, the app might lose its location.
 
+[only=python]
+--
+=== Installing Codename One
+
+The Python edition installs with `pip install codenameone` and creates, runs and builds projects with the `cn1` command; <<python-getting-started>> walks through it.
+--
+
+[only=jvm]
+--
 === Installing Codename One
 
 IMPORTANT: Codename One supports JDK 11 through 25 for running the simulator and the desktop ("Run as desktop app") target. Eclipse Temurin (https://adoptium.net) is the easiest way to install a supported JDK.
@@ -600,3 +616,5 @@ context passed to `init` can be null, so an override has to accept it as
 `fun init(context: Any?)` or it fails with an exception.
 
 Once all that's in place Kotlin should work. This should be possible for more JVM languages in the future.
+
+--

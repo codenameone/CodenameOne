@@ -16,6 +16,13 @@ pattern.** Copy the shape, not the domain.
 - Otherwise read it on GitHub (no clone needed; fetch the raw file you want):
   `https://github.com/codenameone/CodenameOne/tree/master/scripts/<demo>`, raw
   files at `https://raw.githubusercontent.com/codenameone/CodenameOne/master/scripts/<demo>/<path>`.
+- **Eleven of the demos also have a Python edition** (Bastion, Dash, Fieldline, Ledge,
+  Lingo, Papercut, Parley, Plaza, Skirmish, Slate, Tells): the same project with the app
+  written in Python (`scripts/<demo>/python`, run by `common/src/main/python`) and, for all
+  but Plaza, the server in Python too (`scripts/<demo>/python-backend`, Flask or FastAPI).
+  `shared` and the Java `backend` are the Java template's own. The Initializr offers them
+  under "Complete app with its server (Python)" and `cn1 new --template <demo>` creates
+  one. `scripts/python-template.py <demo> <dir>` assembles the same project from the source.
 - Each demo has an implementor's guide in the developer guide
   (`docs/developer-guide/<Demo>-Implementors-Guide.asciidoc` in the same repository).
   It explains *why* the code is laid out the way it is -- read it before making a

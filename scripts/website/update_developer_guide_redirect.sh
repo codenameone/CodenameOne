@@ -113,11 +113,22 @@ awk -v begin="${BEGIN_MARKER}" -v end="${END_MARKER}" '
 tmp_body="${tmp_dir}/_redirects.body"
 cp "${new_redirects}" "${tmp_body}"
 
+# The Python edition is attached to the same release. Older releases do not
+# carry it, so its line is written only when the asset is really there.
+python_asset_url="${asset_url%/developer-guide.pdf}/developer-guide-python.pdf"
+python_redirect=""
+if [ "${python_asset_url}" != "${asset_url}" ] && curl -fsIL -o /dev/null "${python_asset_url}"; then
+  python_redirect="yes"
+fi
+
 {
   printf '%s\n' "${BEGIN_MARKER}"
   printf '# Source release: %s\n' "${release_tag}"
   printf '/files/developer-guide.pdf %s 302\n' "${asset_url}"
   printf '/files/developer-guide.pdf/ %s 302\n' "${asset_url}"
+  if [ -n "${python_redirect}" ]; then
+    printf '/files/developer-guide-python.pdf %s 302\n' "${python_asset_url}"
+  fi
   printf '%s\n\n' "${END_MARKER}"
   cat "${tmp_body}"
 } > "${new_redirects}"

@@ -5,8 +5,17 @@ Lingo is a sample app with a server behind it, for anyone who teaches a language
 Learners practice speaking with an AI tutor that runs on the phone, and every
 word they say is scored. Teachers publish courses, hold live classes and earn
 from them. A finished course ends with a signed PDF certificate that anyone can
-check. The app and the server are one Maven project, written in Java on both
-sides.
+check.
+
+[only=jvm]
+--
+The app and the server are one Maven project, written in Java on both sides.
+--
+
+[only=python]
+--
+The app and the server are one project, written in Python on both sides over a Java module, `shared`, that holds the contract and the rules they share.
+--
 
 This chapter is the user's guide: what each kind of user sees and can do.
 <<lingo-implementors-guide>> is the other half. It explains how the project is
@@ -41,17 +50,45 @@ Start the server on the development profile. It needs nothing installed: the
 database is in memory, push notifications are printed on the console, and the
 cloud tutor answers from rules built into the server:
 
+[only=jvm]
+--
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/lingo.sh[tag=lingo-sh-server,indent=0]
+----
+--
+
+Then run the app in the simulator, from another terminal:
+
+[only=jvm]
+--
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/lingo.sh[tag=lingo-sh-simulator,indent=0]
+----
+--
+
+[only=python]
+--
+The Python edition is the same project with the app written in Python. Assemble it into a directory of its own, then start the server and the simulator in that directory. The server there is the Java one, so the commands are the Java edition's:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=lingo-sh-python-assemble,indent=0]
+----
+
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/lingo.sh[tag=lingo-sh-server,indent=0]
 ----
 
-Then run the app in the simulator, from another terminal:
-
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/lingo.sh[tag=lingo-sh-simulator,indent=0]
 ----
+
+The server written in Python is built into one native executable and started on the test profile by `scripts/lingo/run-python-e2e.sh --python-server`, which runs the app against it.
+--
 
 The demo has five courses in Spanish and French, a teacher with three live
 classes coming up, and a learner two lessons into Spanish for Travellers. Every

@@ -6962,8 +6962,15 @@ public final class FontImage extends Image {
     ///
     /// - `size`: the size of the icon in millimeters, or -1 to use the default height of the font
     public static void setIcon(IconHolder l, Font font, char icon, float size) {
+        // The component paints its own background; a glyph that copied it would
+        // paint a second, square one over a translucent or rounded component.
+        // A separate icon UIID is different: nothing else paints its background.
+        boolean ownStyle = l.getIconStyleComponent() == l; //NOPMD CompareObjectsWithEquals
         Style s = new Style(l.getIconStyleComponent().getUnselectedStyle());
         s.setFont(font.derive(rightSize(s, size), Font.STYLE_PLAIN));
+        if (ownStyle) {
+            s.setBgTransparency(0);
+        }
         l.setIcon(FontImage.create("" + icon, s));
         if (l instanceof SelectableIconHolder) {
             SelectableIconHolder b = (SelectableIconHolder) l;
@@ -6973,6 +6980,9 @@ public final class FontImage extends Image {
             if (sel.getFgColor() != s.getFgColor() || (sel.getBgColor() != s.getBgColor()) || (sel.getBgTransparency() != s.getBgTransparency()) || (sel.getFgAlpha() != s.getFgAlpha())) {
                 sel = new Style(sel);
                 sel.setFont(font.derive(rightSize(sel, size), Font.STYLE_PLAIN));
+                if (ownStyle) {
+                    sel.setBgTransparency(0);
+                }
                 b.setRolloverIcon(FontImage.create("" + icon, sel));
             } else {
                 b.setRolloverIcon(null);
@@ -6980,14 +6990,21 @@ public final class FontImage extends Image {
             if (pre.getFgColor() != s.getFgColor() || (pre.getBgColor() != s.getBgColor()) || (pre.getBgTransparency() != s.getBgTransparency()) || (pre.getFgAlpha() != s.getFgAlpha())) {
                 pre = new Style(pre);
                 pre.setFont(font.derive(rightSize(pre, size), Font.STYLE_PLAIN));
+                if (ownStyle) {
+                    pre.setBgTransparency(0);
+                }
                 b.setPressedIcon(FontImage.create("" + icon, pre));
                 b.setRolloverPressedIcon(FontImage.create("" + icon, pre));
             } else {
                 b.setPressedIcon(null);
+                b.setRolloverPressedIcon(null);
             }
             if (dis.getFgColor() != s.getFgColor() || (dis.getBgColor() != s.getBgColor()) || (dis.getBgTransparency() != s.getBgTransparency()) || (dis.getFgAlpha() != s.getFgAlpha())) {
                 dis = new Style(dis);
                 dis.setFont(font.derive(rightSize(dis, size), Font.STYLE_PLAIN));
+                if (ownStyle) {
+                    dis.setBgTransparency(0);
+                }
                 b.setDisabledIcon(FontImage.create("" + icon, dis));
             } else {
                 b.setDisabledIcon(null);
@@ -7029,8 +7046,15 @@ public final class FontImage extends Image {
     /// - `size`: The font size.
     ///
     public static void setIcon(IconHolder l, Font font, char[] icons, float size) {
+        // The component paints its own background; a glyph that copied it would
+        // paint a second, square one over a translucent or rounded component.
+        // A separate icon UIID is different: nothing else paints its background.
+        boolean ownStyle = l.getIconStyleComponent() == l; //NOPMD CompareObjectsWithEquals
         Style s = new Style(l.getIconStyleComponent().getUnselectedStyle());
         s.setFont(font.derive(rightSize(s, size), Font.STYLE_PLAIN));
+        if (ownStyle) {
+            s.setBgTransparency(0);
+        }
         l.setIcon(FontImage.create("" + icons[0], s));
         if (l instanceof SelectableIconHolder) {
             SelectableIconHolder b = (SelectableIconHolder) l;
@@ -7040,6 +7064,9 @@ public final class FontImage extends Image {
             if (icons[Math.min(1, icons.length - 1)] != icons[0] || sel.getFgColor() != s.getFgColor() || (sel.getBgColor() != s.getBgColor()) || (sel.getBgTransparency() != s.getBgTransparency()) || (sel.getFgAlpha() != s.getFgAlpha())) {
                 sel = new Style(sel);
                 sel.setFont(font.derive(rightSize(sel, size), Font.STYLE_PLAIN));
+                if (ownStyle) {
+                    sel.setBgTransparency(0);
+                }
                 b.setRolloverPressedIcon(FontImage.create("" + icons[Math.min(1, icons.length - 1)], sel));
             } else {
                 b.setRolloverPressedIcon(null);
@@ -7048,6 +7075,9 @@ public final class FontImage extends Image {
             if (icons[Math.min(2, icons.length - 1)] != icons[0] || pre.getFgColor() != s.getFgColor() || (pre.getBgColor() != s.getBgColor()) || (pre.getBgTransparency() != s.getBgTransparency()) || (pre.getFgAlpha() != s.getFgAlpha())) {
                 pre = new Style(pre);
                 pre.setFont(font.derive(rightSize(pre, size), Font.STYLE_PLAIN));
+                if (ownStyle) {
+                    pre.setBgTransparency(0);
+                }
                 b.setPressedIcon(FontImage.create("" + icons[Math.min(2, icons.length - 1)], pre));
                 //b.setRolloverPressedIcon(FontImage.create("" + icons[Math.min(3, icons.length-1)], pre));
             } else {
@@ -7056,6 +7086,9 @@ public final class FontImage extends Image {
             if (icons[Math.min(4, icons.length - 1)] != icons[0] || dis.getFgColor() != s.getFgColor() || (dis.getBgColor() != s.getBgColor()) || (dis.getBgTransparency() != s.getBgTransparency()) || (dis.getFgAlpha() != s.getFgAlpha())) {
                 dis = new Style(dis);
                 dis.setFont(font.derive(rightSize(dis, size), Font.STYLE_PLAIN));
+                if (ownStyle) {
+                    dis.setBgTransparency(0);
+                }
                 b.setDisabledIcon(FontImage.create("" + icons[Math.min(4, icons.length - 1)], dis));
             } else {
                 b.setDisabledIcon(null);

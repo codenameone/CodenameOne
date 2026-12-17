@@ -44,7 +44,13 @@
         <div class="logo">
             {{- $label_text := (site.Params.label.text | default site.Title) }}
             {{- if site.Title }}
-            <a href="/" accesskey="h" title="{{ $label_text }} (Alt + H)">
+            {{- /* Home is the reader's track's home page (data/home/<track>.yaml),
+                   rendered for the page's own track and switched by
+                   cn1-lang.js for a remembered one. */ -}}
+            {{- $homes := dict -}}
+            {{- range $id, $t := hugo.Data.home }}{{ $homes = merge $homes (dict $id $t.home) }}{{ end -}}
+            {{- $pt := .Params.track | default "java" -}}
+            <a href="{{ index $homes $pt | default "/" }}" data-cn1-track-homes="{{ $homes | jsonify }}" accesskey="h" title="{{ $label_text }} (Alt + H)">
                 <img class="cn1-brand-logo" src="/uploads/Codename-One-White-Logo.png" alt="{{ $label_text }}">
             </a>
             {{- end }}
@@ -64,7 +70,7 @@
                     </button>
                     <ul class="sub-menu">
                         {{- range .Children }}
-                        <li>
+                        <li{{ with .Params.track }} data-cn1-lang-show="{{ . }}"{{ if eq . "python" }} hidden{{ end }}{{ end }}>
                             <a href="{{ .URL }}">
                                 <span>{{- .Name -}}</span>
                             </a>
@@ -86,6 +92,12 @@
                 {{- end }}
                 {{- end }}
             </ul>
+        </div>
+        <div class="cn1-lang-switch" role="group" aria-label="Language">
+            {{- /* The page's counterpart in each track, decided at build time
+                   (partials/track-twin.html); the track home when none. */ -}}
+            {{- $twin := partial "track-twin.html" . -}}
+            <a href="{{ $twin.java }}" data-cn1-lang="java">Java</a><a href="{{ $twin.python }}" data-cn1-lang="python">Python</a>
         </div>
         <div class="cn1-theme-controls">
             <button class="cn1-theme-toggle-btn" type="button" data-cn1-theme-toggle accesskey="t" aria-label="Switch color theme">

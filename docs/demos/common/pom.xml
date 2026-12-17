@@ -44,6 +44,17 @@
             <version>${cn1.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!--
+          The device class library: transpile-python bridges only the java.*
+          API it has, as the compliance check allows. Without it the
+          transpiler reads the host JDK and bridges reflection and threads.
+        -->
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>java-runtime</artifactId>
+            <version>${cn1.version}</version>
+            <scope>provided</scope>
+        </dependency>
 
         <!-- INJECT DEPENDENCIES -->
     </dependencies>

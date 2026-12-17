@@ -47,9 +47,9 @@ include::About-This-Guide.asciidoc[]
 
 include::Introduction.asciidoc[]
 
-include::Maven-Project-Workflow.asciidoc[]
+include::Maven-Project-Workflow.asciidoc[only=jvm]
 
-include::Gradle-Project-Workflow.asciidoc[]
+include::Gradle-Project-Workflow.asciidoc[only=jvm]
 
 include::Python-Getting-Started.asciidoc[]
 
@@ -115,7 +115,7 @@ include::Game-Assets.asciidoc[]
 
 include::Platformer-Games.asciidoc[]
 
-include::Flutter-Interop.asciidoc[]
+include::Flutter-Interop.asciidoc[only=jvm]
 
 = Data, media and networking
 
@@ -143,72 +143,88 @@ include::Video-Capture-Constraints.asciidoc[]
 
 = Server side
 
-include::Backend.asciidoc[]
+include::Backend.asciidoc[only=jvm]
 
-include::Backend-Web.asciidoc[]
+include::Backend-Web.asciidoc[only=jvm]
 
-include::Backend-Views.asciidoc[]
+include::Backend-Views.asciidoc[only=jvm]
 
-include::Backend-Beans.asciidoc[]
+include::Backend-Beans.asciidoc[only=jvm]
 
-include::Backend-Testing.asciidoc[]
+include::Backend-Testing.asciidoc[only=jvm]
 
-include::Backend-Data.asciidoc[]
+include::Backend-Data.asciidoc[only=jvm]
 
-include::Backend-Sessions.asciidoc[]
+include::Backend-Sessions.asciidoc[only=jvm]
 
-include::Backend-Security.asciidoc[]
+include::Backend-Security.asciidoc[only=jvm]
 
-include::Backend-Scheduling.asciidoc[]
+include::Backend-Scheduling.asciidoc[only=jvm]
 
-include::Backend-Messaging.asciidoc[]
+include::Backend-Messaging.asciidoc[only=jvm]
 
-include::Backend-Mail.asciidoc[]
+include::Backend-Mail.asciidoc[only=jvm]
 
-include::Backend-Storage.asciidoc[]
+include::Backend-Storage.asciidoc[only=jvm]
 
-include::Backend-Maps.asciidoc[]
+include::Backend-Maps.asciidoc[only=jvm]
 
-include::Backend-Observability.asciidoc[]
+include::Backend-Observability.asciidoc[only=jvm]
 
-include::Backend-GraphQL.asciidoc[]
+include::Backend-GraphQL.asciidoc[only=jvm]
 
-include::Backend-gRPC.asciidoc[]
+include::Backend-gRPC.asciidoc[only=jvm]
 
-include::Backend-MCP.asciidoc[]
+include::Backend-MCP.asciidoc[only=jvm]
 
-include::Backend-Operations.asciidoc[]
+include::Backend-Operations.asciidoc[only=jvm]
+
+include::Python-Backend.asciidoc[only=python]
+
+include::Python-Backend-Web.asciidoc[only=python]
+
+include::Python-Backend-Data.asciidoc[only=python]
+
+include::Python-Backend-Security.asciidoc[only=python]
+
+include::Python-Backend-Scheduling.asciidoc[only=python]
+
+include::Python-Backend-Testing.asciidoc[only=python]
+
+include::Python-Backend-Operations.asciidoc[only=python]
+
+include::Python-Backend-Java.asciidoc[only=python]
 
 include::Deployment.asciidoc[]
 
 include::Command-Line-Applications.asciidoc[]
 
-include::Wayline-Users-Guide.asciidoc[]
+include::Wayline-Users-Guide.asciidoc[only=jvm]
 
-include::Wayline-Implementors-Guide.asciidoc[]
+include::Wayline-Implementors-Guide.asciidoc[only=jvm]
 
-include::Savor-Users-Guide.asciidoc[]
+include::Savor-Users-Guide.asciidoc[only=jvm]
 
-include::Savor-Implementors-Guide.asciidoc[]
+include::Savor-Implementors-Guide.asciidoc[only=jvm]
 
 include::Plaza-Users-Guide.asciidoc[]
 
 include::Plaza-Implementors-Guide.asciidoc[]
 
-include::Bazaar-Users-Guide.asciidoc[]
+include::Bazaar-Users-Guide.asciidoc[only=jvm]
 
-include::Bazaar-Implementors-Guide.asciidoc[]
+include::Bazaar-Implementors-Guide.asciidoc[only=jvm]
 
-include::Extending-Bazaar.asciidoc[]
+include::Extending-Bazaar.asciidoc[only=jvm]
 
-include::Bazaar-Feature-Comparison.asciidoc[]
+include::Bazaar-Feature-Comparison.asciidoc[only=jvm]
 
 
 include::Skirmish-Implementors-Guide.asciidoc[]
 
 include::Dash-Implementors-Guide.asciidoc[]
 
-include::Splat-Implementors-Guide.asciidoc[]
+include::Splat-Implementors-Guide.asciidoc[only=jvm]
 
 include::Papercut-Implementors-Guide.asciidoc[]
 
@@ -216,23 +232,23 @@ include::Ledge-Implementors-Guide.asciidoc[]
 
 include::Tells-Implementors-Guide.asciidoc[]
 
-include::Brickyard-Implementors-Guide.asciidoc[]
+include::Brickyard-Implementors-Guide.asciidoc[only=jvm]
 
 include::Parley-Users-Guide.asciidoc[]
 
 include::Parley-Implementors-Guide.asciidoc[]
 
-include::Reel-Users-Guide.asciidoc[]
+include::Reel-Users-Guide.asciidoc[only=jvm]
 
-include::Reel-Implementors-Guide.asciidoc[]
+include::Reel-Implementors-Guide.asciidoc[only=jvm]
 
 include::Bastion-Users-Guide.asciidoc[]
 
 include::Bastion-Implementors-Guide.asciidoc[]
 
-include::Pulse-Users-Guide.asciidoc[]
+include::Pulse-Users-Guide.asciidoc[only=jvm]
 
-include::Pulse-Implementors-Guide.asciidoc[]
+include::Pulse-Implementors-Guide.asciidoc[only=jvm]
 
 include::Slate-Users-Guide.asciidoc[]
 
@@ -342,7 +358,7 @@ include::Crash-Protection.asciidoc[]
 
 = Testing, performance and debugging
 
-include::Testing-with-JUnit.adoc[]
+include::Testing-with-JUnit.adoc[only=jvm]
 
 include::performance.asciidoc[]
 
@@ -372,16 +388,16 @@ include::Working-With-Javascript.asciidoc[]
 
 include::Browser-Extensions.asciidoc[]
 
-include::Android-Interop.asciidoc[]
+include::Android-Interop.asciidoc[only=jvm]
 
-include::Unity-Interop.asciidoc[]
+include::Unity-Interop.asciidoc[only=jvm]
 
 include::Python-Interop.asciidoc[]
 
 
-include::Desktop-Interop.asciidoc[]
+include::Desktop-Interop.asciidoc[only=jvm]
 
-include::Kotlin-Multiplatform-Interop.asciidoc[]
+include::Kotlin-Multiplatform-Interop.asciidoc[only=jvm]
 
 include::Working-with-Mac-OS-X.asciidoc[]
 
@@ -423,15 +439,15 @@ include::Promises.asciidoc[]
 
 include::Plugins.asciidoc[]
 
-include::Maven-Appendix-Archetypes.adoc[]
+include::Maven-Appendix-Archetypes.adoc[only=jvm]
 
-include::Maven-Appendix-Goals.adoc[]
+include::Maven-Appendix-Goals.adoc[only=jvm]
 
-include::Maven-Appendix-API.adoc[]
+include::Maven-Appendix-API.adoc[only=jvm]
 
-include::Maven-Appendix-Control-Center.adoc[]
+include::Maven-Appendix-Control-Center.adoc[only=jvm]
 
-include::Maven-Appendix-Rich-Properties.adoc[]
+include::Maven-Appendix-Rich-Properties.adoc[only=jvm]
 
 include::Gaming-Consoles.asciidoc[]
 

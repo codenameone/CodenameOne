@@ -436,7 +436,7 @@ final class HomePane extends ShopPane {
         }
         Button back = new Button("", "ShopHeaderButton");
         back.setName("discover-back");
-        FontImage.setMaterialIcon(back, FontImage.MATERIAL_ARROW_BACK, 3.6f);
+        back.setMaterialIcon(FontImage.MATERIAL_ARROW_BACK, 3.6f);
         back.addActionListener(e -> leaveStore());
 
         Container top = new Container(BoxLayout.y());

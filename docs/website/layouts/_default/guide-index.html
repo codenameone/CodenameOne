@@ -1,4 +1,5 @@
 {{ define "main" }}
+{{ $base := .Params.guide_base | default "/developer-guide" }}{{ $python := eq $base "/python/developer-guide" }}{{ $data := .Params.guide_data | default "developer-guide" }}
 <div class="cn1-guide-layout">
   {{ partial "guide-sidebar.html" . }}
   <article class="post-single cn1-guide-index">
@@ -10,19 +11,21 @@
     <nav class="cn1-guide-tools" aria-label="Guide tools">
       <a href="/developer-guide/build-hints/">Build hints reference</a>
       <a href="/search/?scope=guide">Search Developer Guide</a>
-      <a href="/developer-guide/single-page/">Read as one page</a>
-      <a href="/files/developer-guide.pdf">Download PDF</a>
+      {{- if not $python }}
+      <a href="{{ $base }}/single-page/">Read as one page</a>
+      {{- end }}
+      <a href="/files/{{ if $python }}developer-guide-python{{ else }}developer-guide{{ end }}.pdf">Download PDF</a>
     </nav>
     {{ partial "guide-pagination.html" (dict "page" . "position" "top") }}
     <nav class="cn1-guide-topic-index" aria-labelledby="guide-topics-title">
       <h2 id="guide-topics-title">Jump to a topic</h2>
-      <ul>{{ range index hugo.Data "developer-guide" }}
+      <ul>{{ range index hugo.Data $data }}
         <li><a href="#{{ .id }}">{{ .title }}</a></li>
       {{ end }}</ul>
     </nav>
     <div class="cn1-guide-contents">
       {{ $number := 0 }}
-      {{ range index hugo.Data "developer-guide" }}
+      {{ range index hugo.Data $data }}
       <section id="{{ .id }}">
         <h2>{{ .title }}</h2>
         <ol start="{{ add $number 1 }}">{{ range .chapters }}

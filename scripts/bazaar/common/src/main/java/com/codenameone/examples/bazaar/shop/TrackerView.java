@@ -112,7 +112,7 @@ final class TrackerView {
             rail.setUIID("ShopScanRail");
             Label tick = new Label("", current ? "ShopTrackTickNow" : done ? "ShopTrackTick"
                     : "ShopTrackTickTodo");
-            FontImage.setMaterialIcon(tick, done ? FontImage.MATERIAL_CHECK_CIRCLE : ICONS[iter],
+            tick.setMaterialIcon(done ? FontImage.MATERIAL_CHECK_CIRCLE : ICONS[iter],
                     3.4f);
             ticks[iter] = tick;
             rail.add(BorderLayout.NORTH, tick);

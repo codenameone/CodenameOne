@@ -169,7 +169,7 @@ public final class Layouts {
         if (glyph == null || glyph.length() != 1 || pixels <= 0) {
             return;
         }
-        FontImage.setMaterialIcon(label, glyph.charAt(0),
+        label.setMaterialIcon(glyph.charAt(0),
                 pixels * 100f / CN.convertToPixels(100f));
     }
 

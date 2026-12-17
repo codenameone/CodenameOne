@@ -67,7 +67,7 @@ public final class HomeForm extends Form {
         menu.add(go("Daily challenge", "Secondary", "playDaily", e -> Runs.play(Runs.DAILY)));
         Label stars = new Label(Runs.totalStars() + " / " + LevelPack.IDS.length * 3, "Muted");
         stars.setName("totalStars");
-        FontImage.setMaterialIcon(stars, FontImage.MATERIAL_STAR, Ui.iconMm(3));
+        stars.setMaterialIcon(FontImage.MATERIAL_STAR, Ui.iconMm(3));
         String coins = me == null ? "" : "    " + me.coins() + " coins";
         stars.setText(stars.getText() + coins);
         menu.add(FlowLayout.encloseCenter(stars));
@@ -143,7 +143,7 @@ public final class HomeForm extends Form {
     private Button tool(char icon, final String name, final ActionListener<ActionEvent> go) {
         Button b = new Button("", "HudButton");
         b.setName(name);
-        FontImage.setMaterialIcon(b, icon, 4.5f);
+        b.setMaterialIcon(icon, 4.5f);
         b.addActionListener(e -> {
             attract.stop();
             if (Session.user() == null && !"settings".equals(name) && !"editor".equals(name)) {

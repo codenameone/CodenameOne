@@ -1,0 +1,301 @@
+# The Python home page (/python/). layouts/partials/home/page.html renders it;
+# data/home/java.yaml is the same page for Java and Kotlin. Every number here is
+# measured in the guide's "Compared with CPython, PyPy and GraalPy" section
+# (docs/developer-guide/Python-Interop.asciidoc, scripts/python-compare/RESULTS.md);
+# change them there first.
+name: Python
+tagline: <code>pip install codenameone</code>, a <code>pyproject.toml</code> and your editor.
+home: /python/
+# Prefix of the analytics events the shared sections send from this page.
+events: python-home
+hero:
+  eyebrow: 100% native. Fast.
+  title: Your Python.
+  title_em: Compiled to native.
+  lead: Write Python with the packages you know. Ship native apps for phones and desktops, JavaScript for the web, and Flask or FastAPI servers as one executable. No interpreter ships inside. Open source and free.
+  ctas:
+  # The Initializr creates Python projects too (its "Python" choices, an empty app or a complete app with its server).
+  - label: Create a Python project
+    href: /initializr/
+    event: python-home-primary-project
+  - label: Start with pip install
+    href: /python/getting-started/
+    event: python-home-getting-started
+    variant: secondary
+  - label: View source on GitHub
+    href: https://github.com/codenameone/CodenameOne?utm_source=codenameone&utm_medium=website&utm_campaign=python-home&utm_content=source
+    event: python-home-source
+    variant: secondary
+    external: true
+  note: GPLv2 with the Classpath Exception. Free for commercial use. No royalties.
+  code:
+    # src/main.py of the project `cn1 new` creates (tools/python-cli/codenameone/templates/new).
+    file: main.py
+    html: |-
+      <span class="cn1-code-keyword">from</span> java.com.codename1.ui <span class="cn1-code-keyword">import</span> Form, Button, Label
+      <span class="cn1-code-keyword">from</span> java.com.codename1.ui.layouts <span class="cn1-code-keyword">import</span> BoxLayout
+
+      form = Form(<span class="cn1-code-string">"Hello Python"</span>, BoxLayout.y())
+      out = Label(<span class="cn1-code-string">"Hello, world!"</span>)
+      button = Button(<span class="cn1-code-string">"Greet"</span>)
+      button.addActionListener(<span class="cn1-code-keyword">lambda</span> e: out.setText(<span class="cn1-code-string">"Hi!"</span>))
+      form.add(button).add(out)
+      form.show()
+sections:
+- kind: templates
+  id: python-templates
+  intro:
+    eyebrow: Apps and templates in Python
+    title: Start with an application. Make it yours.
+    text:
+    - Create a project from any of eleven templates with <code>cn1 new --template</code>, or choose one in the Initializr. Each is an app and its server, and the app is Python you can read in an afternoon.
+    ctas:
+    - label: Create a Python project
+      href: /initializr/
+      event: python-home-template-start
+    - label: Explore the Python demos
+      href: /python/demos/
+      event: python-home-demos
+      variant: secondary
+  items:
+  - href: /python/demos/#ledge
+    event: python-home-ledge
+    label: Explore Ledge, the Python edition of the platformer template
+    img: /python/img/ledge-python-level.png
+    alt: Ledge's Python edition running its first level
+    width: 419
+    height: 909
+    eyebrow: Full-stack platformer
+    title: Ledge
+    text: A platform game with accounts, leaderboards, a shop and an admin console, a level editor and replay-verified scores. The app and its server are Python; the deterministic rules both run are the shared Java module.
+  - href: /python/demos/#skirmish
+    event: python-home-skirmish
+    label: Explore Skirmish, the Python edition of the multiplayer strategy template
+    img: /developer-guide/img/skirmish-battle.png
+    alt: Skirmish live battle screen, from the Java edition
+    width: 420
+    height: 909
+    eyebrow: Multiplayer strategy
+    title: Skirmish
+    text: Online battles, replays and progression. The app and its server are Python, with the card rules in the shared Java module and a moderation console.
+  - href: /python/demos/#dash
+    event: python-home-dash
+    label: Explore Dash, the Python edition of the endless runner game template
+    img: /developer-guide/img/dash-party-chat.png
+    alt: Dash multiplayer city run with voice chat, from the Java edition
+    width: 1125
+    height: 2436
+    eyebrow: Endless runner game
+    title: Dash
+    text: A 3D runner with voice-chat races, real-map city runs and server-verified leaderboards, the app and its server in Python.
+  - href: /python/demos/#papercut
+    event: python-home-papercut
+    label: Explore Papercut, the Python edition of the twin-stick arena shooter template
+    img: /developer-guide/img/papercut-arena.png
+    alt: Papercut arena, from the Java edition
+    width: 1218
+    height: 562
+    eyebrow: Twin-stick arena shooter
+    title: Papercut
+    text: A cut-paper arena shooter on a notebook page with honest leaderboards, a daily sheet, a shop and an admin console, the app and its server in Python.
+  - href: /python/demos/#tells
+    event: python-home-tells
+    label: Explore Tells, the Python edition of the poker battle royale template
+    img: /developer-guide/img/tells-table.png
+    alt: Tells Texas Hold'em table with six players, from the Java edition
+    width: 506
+    height: 1096
+    eyebrow: Poker battle royale
+    title: Tells
+    text: A Texas Hold’em game with a 3D table, camera-based poker-face trainer, accounts, the wallet and private tables, the app and its server in Python.
+  - href: /python/demos/#parley
+    event: python-home-parley
+    label: Explore Parley, the Python edition of the private messaging template
+    img: /developer-guide/img/parley-chats.png
+    alt: Parley conversations screen, from the Java edition
+    width: 419
+    height: 909
+    eyebrow: Private messaging
+    title: Parley
+    text: Chats, groups, voice and video calls and an administration console, the app and its server in Python.
+  - href: /python/demos/#bastion
+    event: python-home-bastion
+    label: Explore Bastion, the Python edition of the virtual banking template
+    img: /developer-guide/img/bastion-dashboard.png
+    alt: Bastion account balances and dashboard, from the Java edition
+    width: 420
+    height: 860
+    eyebrow: Virtual banking
+    title: Bastion
+    text: Customer accounts, transfers and a staff console over a double-entry ledger, the app and its server in Python. Money and markets are simulated.
+  - href: /python/demos/#slate
+    event: python-home-slate
+    label: Explore Slate, the Python edition of the appointment booking template
+    img: /developer-guide/img/slate-book-slots.png
+    alt: Slate booking time slots, from the Java edition
+    width: 1125
+    height: 2436
+    eyebrow: Appointment booking
+    title: Slate
+    text: Client, provider and owner apps with scheduling, deposits, waitlists and calendars synced both ways, the app and its server in Python.
+  - href: /python/demos/#fieldline
+    event: python-home-fieldline
+    label: Explore Fieldline, the Python edition of the field service and inspections template
+    img: /developer-guide/img/fieldline-today.png
+    alt: Fieldline technician route for today, from the Java edition
+    width: 1080
+    height: 1920
+    eyebrow: Field service and inspections
+    title: Fieldline
+    text: Technician and dispatch apps whose scheduling engine plans the crew around skills, hours, time off and travel. The app and its server are Python.
+  - href: /python/demos/#lingo
+    event: python-home-lingo
+    label: Explore Lingo, the Python edition of the language learning template
+    img: /developer-guide/img/lingo-today.png
+    alt: Lingo learner home with the streak, daily goal and next course, from the Java edition
+    width: 562
+    height: 1217
+    eyebrow: Language learning
+    title: Lingo
+    text: An AI language tutor with pronunciation scoring, community courses, live classes and verifiable PDF certificates, the app and its server in Python.
+  - href: /python/demos/#plaza
+    event: python-home-plaza
+    label: Explore Plaza, the Python edition of the social network template
+    img: /developer-guide/img/plaza-feed-latest.png
+    alt: Plaza microblog feed with a level bar, a live notice and a photo post, from the Java edition
+    width: 563
+    height: 1218
+    eyebrow: Social network
+    title: Plaza
+    text: A social network an admin configures as a microblog, friends feed, pin board or forum. The app is Python; its CDN-friendly server is the Java template’s.
+- kind: stories
+  id: python-stack
+  intro:
+    eyebrow: The Python you already write
+    title: Flask. FastAPI. PyPI. One native binary.
+    text:
+    - Codename One compiles Python ahead of time. The same source still runs under CPython while you develop, and ships as native code with no interpreter.
+  items:
+  - body: |-
+      <h3>Flask and FastAPI servers as one executable</h3>
+      <p>Keep <code>app.run()</code> or <code>uvicorn.run(app)</code>. The build lowers them onto Codename One's native HTTP server, with routing, Jinja templates, sessions, WebSockets, middleware and SQLAlchemy over PostgreSQL, MySQL, MariaDB or SQLite.</p>
+      <p class="cn1-home-caveat">Measured against CPython behind gunicorn, the way Flask is deployed. A bare <code>app.run()</code> benchmark makes the gap look far larger; the guide explains why.</p>
+      <a href="/python/flask/" data-cn1-conversion="python-home-flask">Flask and FastAPI on Codename One →</a>
+    figure: |-
+      <div class="cn1-home-chart"><h4>Flask JSON API requests / second <small>higher is better</small></h4><div class="cn1-home-bar"><span>CN1, 128 MB budget <b>25,619</b></span><i style="--bar:100%"></i></div><div class="cn1-home-bar cn1-home-bar--reference"><span>CPython, gunicorn 8 workers <b>9,337</b></span><i style="--bar:36.45%"></i></div></div>
+      <div class="cn1-home-chart"><h4>Memory after load <small>MB · lower is better</small></h4><div class="cn1-home-bar"><span>CN1, 128 MB budget <b>76.4</b></span><i style="--bar:30.06%"></i></div><div class="cn1-home-bar cn1-home-bar--reference"><span>CPython, gunicorn 8 workers <b>254.2</b></span><i style="--bar:100%"></i></div></div>
+      <figcaption>The same <code>flask-todo</code> sample under 30 seconds of load, on Apple silicon. Footprint is the master and all eight workers.</figcaption>
+  - body: |-
+      <h3>Packages from PyPI, pinned in your pyproject.toml</h3>
+      <p>List dependencies the way any Python project does. The next build downloads them and <code>python.lock</code> pins the versions. Pure-Python packages work as they are, and <code>numpy</code>, Pillow, <code>requests</code>, <code>httpx</code> and <code>sqlite3</code> are provided over Codename One's own runtime.</p>
+      <p class="cn1-home-caveat">A package whose C extension has no replacement does not build. The guide lists the replacements and shows how to write one.</p>
+      <a href="/python/developer-guide/python-interop/#_libraries" data-cn1-conversion="python-home-packages">See what is supported →</a>
+    reverse: true
+    figure: |-
+      <div class="cn1-code-window"><div class="cn1-code-window__bar"><span></span><span></span><span></span><strong>pyproject.toml</strong></div><pre><code>[project]
+      name = <span class="cn1-code-string">"my-app"</span>
+      dependencies = [<span class="cn1-code-string">"requests"</span>]
+
+      [tool.codenameone]
+      package = <span class="cn1-code-string">"com.example.myapp"</span>
+      main = <span class="cn1-code-string">"main"</span></code></pre></div>
+      <figcaption>No Maven, Gradle or Java toolchain to install: <code>cn1 run</code> opens the simulator, <code>cn1 build ios</code> returns a signed app.</figcaption>
+  - body: |-
+      <h3>The whole native UI, from Python</h3>
+      <p>Import Codename One's components, layouts, storage and device APIs directly. Pass a function where the API takes a listener, and subclass a component to draw your own.</p>
+      <a href="/python/developer-guide/python-interop/#_calling_codename_one_and_java_from_python" data-cn1-conversion="python-home-interop">Call Codename One from Python →</a>
+    figure: |-
+      <div class="cn1-code-window"><div class="cn1-code-window__bar"><span></span><span></span><span></span><strong>clock.py</strong></div><pre><code><span class="cn1-code-keyword">class</span> Clock(Component):
+          <span class="cn1-code-keyword">def</span> calcPreferredSize(self):
+              side = CN.convertToPixels(<span class="cn1-code-string">40.0</span>)
+              <span class="cn1-code-keyword">return</span> Dimension(side, side)
+
+          <span class="cn1-code-keyword">def</span> paint(self, g):
+              g.setAntiAliased(<span class="cn1-code-keyword">True</span>)
+              ...</code></pre></div>
+      <figcaption>From the clock template: Codename One lays out and paints the Python class like one of its own components.</figcaption>
+- kind: grid
+  id: python-performance
+  intro:
+    eyebrow: Measured against CPython and PyPy
+    title: Start faster. Ship smaller. Run faster.
+    text:
+    - Native binaries built from Python, measured beside the interpreters running the same source. Hardware, methodology and the cases that favor the others are in the guide.
+  items:
+  - |-
+    <div class="cn1-home-chart"><h4>Start and print hello <small>ms · lower is better</small></h4><div class="cn1-home-bar"><span>CN1 native <b>6.1</b></span><i style="--bar:33.70%"></i></div><div class="cn1-home-bar cn1-home-bar--reference"><span>CPython 3.14 <b>18.1</b></span><i style="--bar:100%"></i></div></div><h3>A third of CPython's startup</h3>
+    <p>Best of ten runs on Apple silicon, in 4.5 MB of memory against CPython's 6.6. PyPy took 16.5 ms.</p>
+    <a href="/python/developer-guide/python-interop/#_startup" data-cn1-conversion="python-home-performance-startup">See the startup measurement</a>
+  - |-
+    <div class="cn1-home-chart"><h4>What you deploy <small>MB · lower is better</small></h4><div class="cn1-home-bar"><span>CN1 executable <b>35.0</b></span><i style="--bar:42.58%"></i></div><div class="cn1-home-bar cn1-home-bar--reference"><span>CPython + Flask <b>82.2</b></span><i style="--bar:100%"></i></div></div><h3>One file, Flask included</h3>
+    <p>The Flask server is one self-contained executable. CPython needs its interpreter install plus Flask and its dependencies; PyPy's is 110.7 MB.</p>
+    <a href="/python/developer-guide/python-interop/#_a_flask_server" data-cn1-conversion="python-home-performance-size">Compare the deployments</a>
+  - |-
+    <img src="/developer-guide/img/python-awfy-time.svg" alt="Run time of the thirteen Are We Fast Yet programs relative to CPython, for PyPy and Codename One" loading="lazy"><h3>About a tenth of CPython's time</h3>
+    <p>The Are We Fast Yet suite, unmodified, in a Linux arm64 container: about 30% below PyPy's time too, warm-up included.</p>
+    <p class="cn1-home-caveat">A desktop benchmark, not a phone one. Some allocation-heavy kernels favor PyPy.</p>
+    <a href="/python/developer-guide/python-interop/#_the_awfy_suite" data-cn1-conversion="python-home-performance-awfy">Inspect every program</a>
+- kind: ownership
+- kind: how
+  intro:
+    eyebrow: The build path
+    title: Python in. Native applications out.
+    text:
+    - Use <code>pip</code>, a <code>pyproject.toml</code> and the editor you already have. Codename One supplies the compiler, the portable runtime, the platform ports and the <code>cn1</code> command.
+  flow:
+  - label: Source
+    value: Python + CSS
+  - label: Develop locally
+    value: Simulator + debugger
+  - label: Build
+    value: Native / JavaScript
+  steps:
+  - title: Write the application once
+    text: Keep the UI, the logic and an optional Flask or FastAPI server in one Python project.
+    href: /python/getting-started/
+    link: Start the project
+  - title: Run and debug locally
+    text: <code>cn1 run</code> opens the simulator with device skins and inspectors. <code>cn1 run --debug</code> waits for your IDE's debugger, with breakpoints set by Python line number.
+    href: /python/developer-guide/python-getting-started/#_debugging
+    link: See the development tools
+  - title: Build on the cloud
+    text: <code>cn1 build ios</code> or <code>cn1 build android</code> returns a signed, installable app, so you need neither a Mac nor the Android SDK.
+    href: /python/developer-guide/python-getting-started/#_building_for_devices
+    link: Submit your first native build
+- kind: agent
+  source: Python source
+- kind: platforms
+  title: One Python project. Every screen.
+  backend: Flask &amp; FastAPI servers
+- kind: engineering
+- kind: links
+  id: docs
+  intro:
+    eyebrow: Documentation
+    title: Read the guide. Look up the API.
+    text: []
+  items:
+  - title: Getting started
+    href: /python/getting-started/
+    event: python-home-docs-start
+    text: Install <code>cn1</code>, create a project, run it and build it for a device.
+  - title: Developer guide
+    href: /python/developer-guide/
+    event: python-home-docs-guide
+    text: Every chapter with its examples in Python, also as a <a href="/files/developer-guide-python.pdf">PDF</a>.
+  - title: API reference
+    href: /python/api/
+    event: python-home-docs-api
+    text: Every Codename One class with Python signatures, plus the bundled Python packages.
+- kind: final
+  eyebrow: Start with the real thing
+  title: Create the project. Build it your way.
+  text: <code>pip install codenameone</code>, then <code>cn1 new</code>, or generate the project in the Initializr. A free account includes 100 cloud build credits each month.
+  ctas:
+  - label: Create a Python project
+    href: /initializr/
+    event: python-home-final-project
+  - label: Follow the getting started guide
+    href: /python/getting-started/
+    event: python-home-final-getting-started
+    variant: secondary
