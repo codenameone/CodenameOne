@@ -29,6 +29,8 @@ The file list shows the files of the current storage. *Locations* in the sidebar
 
 A synced folder is the folder a cloud service's own desktop app keeps on the computer: Google Drive for desktop, OneDrive, Dropbox, iCloud Drive and Box. The app finds these folders by itself and lists each one under *Locations*, with no sign-in and nothing to register, because the service's app already signed in and moves the files. Word, Excel and PowerPoint files there open and save in place.
 
+In the Mac App Store edition the app may not look around your Mac by itself, so it asks you once instead. Choose *Connect a folder...* under *Locations*, pick the service, and the folder window opens where macOS keeps cloud folders; select your Google Drive, OneDrive, Dropbox or Box folder (or iCloud Drive, or any other folder) and click *Open*. The folder stays under *Locations*, and the files you opened stay under recent files, after you quit and reopen the app.
+
 Google Drive is reached only this way. Choosing Google Drive before Drive for desktop is installed walks you through installing it, and the app notices the folder once it appears. A Google Docs, Sheets or Slides file in that folder lives online in Google's own format: opening it explains that and opens it in your browser. To edit one here, download it from Google as a Word, Excel or PowerPoint file into the folder.
 
 OneDrive can also be opened through a sign-in, which works where its desktop app isn't installed. When your copy of the app comes with a registration, the browser opens the Microsoft sign-in page at once. Otherwise the app walks you through registering it with Microsoft yourself, step by step, and then signs in.

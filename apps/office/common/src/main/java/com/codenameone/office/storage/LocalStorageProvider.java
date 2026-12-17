@@ -98,8 +98,13 @@ public final class LocalStorageProvider implements StorageProvider {
         paths.remove(path);
         paths.add(0, path);
         openedAt.put(path, Long.valueOf(System.currentTimeMillis()));
+        // a sandboxed Mac reopens a file outside the app's own folder after a restart only
+        // through a grant made now, while the Open panel's (or the Finder's) choice stands
+        if (!path.startsWith(fs().getAppHomePath())) {
+            com.codename1.io.FileAccessGrants.retain(path);
+        }
         while (paths.size() > MAX_RECENT) {
-            paths.remove(paths.size() - 1);
+            com.codename1.io.FileAccessGrants.release(paths.remove(paths.size() - 1));
         }
         writeRecent(paths);
     }
@@ -114,6 +119,7 @@ public final class LocalStorageProvider implements StorageProvider {
         if (paths.remove(path)) {
             writeRecent(paths);
         }
+        com.codename1.io.FileAccessGrants.release(path);
         String look = lookFile(path);
         if (fs().exists(look)) {
             fs().delete(look);

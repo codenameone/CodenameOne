@@ -7272,6 +7272,42 @@ public class IOSImplementation extends CodenameOneImplementation {
         return sb.toString();
     }
 
+    // iOS answers false: its document picker imports a copy into the app's own folders, so
+    // nothing outside them is read later. Only a sandboxed Mac build needs grants.
+    @Override
+    public boolean isFileAccessGrantRequired() {
+        return isMacPlatform() && nativeInstance.isAppSandboxed();
+    }
+
+    @Override
+    public String createFileAccessGrant(String path) {
+        if (!isFileAccessGrantRequired()) {
+            return super.createFileAccessGrant(path);
+        }
+        return nativeInstance.createSecurityScopedBookmark(stripFileScheme(path));
+    }
+
+    @Override
+    public String[] resolveFileAccessGrant(String token) {
+        if (token == null || token.startsWith("file:") || token.startsWith("/")) {
+            // a path stored by an unsandboxed build of the same app: nothing to resolve
+            return super.resolveFileAccessGrant(token);
+        }
+        String r = nativeInstance.resolveSecurityScopedBookmark(token);
+        if (r == null || r.length() < 2) {
+            return null;
+        }
+        boolean stale = r.charAt(0) == '1';
+        String rest = r.substring(1);
+        String fresh = null;
+        int nl = rest.indexOf('\n');
+        if (nl >= 0) {
+            fresh = rest.substring(nl + 1);
+            rest = rest.substring(0, nl);
+        }
+        return new String[] {"file://" + rest, stale ? fresh : null};
+    }
+
     private void showMacDialog(com.codename1.io.filechooser.FileDialogRequest<?> request, boolean save,
                                boolean multi, boolean dirs,
                                SuccessCallback<com.codename1.io.filechooser.FileDialogResult> callback) {

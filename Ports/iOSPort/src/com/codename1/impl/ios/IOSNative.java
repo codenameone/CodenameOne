@@ -738,6 +738,12 @@ public class IOSNative {
     native void openFileChooserWithId(String accept, int requestId);
     native void showOpenFileDialog(String utTypes, String extensions, boolean multiSelect, boolean directories, String initialDirectory, boolean showExtensions, int requestId);
     native void showSaveFileDialog(String path, boolean asCopy, String initialDirectory, int requestId);
+    // Security-scoped bookmarks (FileAccessGrants). isAppSandboxed answers for the Mac
+    // sandbox only; create returns base64 bookmark data or null; resolve starts access and
+    // returns "0<path>", or "1<path>\n<fresh base64>" when the bookmark was stale, or null.
+    native boolean isAppSandboxed();
+    native String createSecurityScopedBookmark(String path);
+    native String resolveSecurityScopedBookmark(String bookmark);
     native void showMacFileDialog(boolean save, String title, String message, String prompt, String initialDirectory, String suggestedName, String filters, int selectedFilter, String options, boolean multiSelect, boolean directories, boolean showsTagField, boolean canCreateDirectories, boolean showsHiddenFiles, boolean canSelectHiddenExtension, boolean treatsPackagesAsDirectories, int requestId);
 
     // Low-level camera API (com.codename1.camera). Backed by CN1Camera.m

@@ -1652,7 +1652,43 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return rect;
     }
 
+    // FileAccessGrants: when set, grants behave like a sandboxed Mac's bookmarks -- a token
+    // is "bm:" + path, and a token found in fileGrantResolutions resolves to that answer
+    private boolean fileGrantsSandboxed;
+    private final Map<String, String[]> fileGrantResolutions = new HashMap<String, String[]>();
+
+    public void setFileGrantsSandboxed(boolean sandboxed) {
+        fileGrantsSandboxed = sandboxed;
+    }
+
+    public Map<String, String[]> getFileGrantResolutions() {
+        return fileGrantResolutions;
+    }
+
+    @Override
+    public boolean isFileAccessGrantRequired() {
+        return fileGrantsSandboxed;
+    }
+
+    @Override
+    public String createFileAccessGrant(String path) {
+        return fileGrantsSandboxed ? "bm:" + path : super.createFileAccessGrant(path);
+    }
+
+    @Override
+    public String[] resolveFileAccessGrant(String token) {
+        if (fileGrantResolutions.containsKey(token)) {
+            return fileGrantResolutions.get(token);
+        }
+        if (fileGrantsSandboxed && token.startsWith("bm:")) {
+            return new String[] {token.substring(3), null};
+        }
+        return super.resolveFileAccessGrant(token);
+    }
+
     public void reset() {
+        fileGrantsSandboxed = false;
+        fileGrantResolutions.clear();
         dipScale = 1f;
         setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
                 com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE, null);

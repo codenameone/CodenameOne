@@ -194,6 +194,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // policy meanwhile, so fetch it again (a first start fetches it on restore)
         boolean resuming = CN.getCurrentForm() != null;
         if (!resuming) {
+            // on a sandboxed Mac, recent files and connected synced folders are readable again
+            // only once their grants are resolved; before anything lists or opens a file
+            com.codename1.io.FileAccessGrants.restore();
             // a clip file a slide show played, or a spool a save wrote, that a crash or a kill
             // left behind
             com.codenameone.office.edit.SealedSpool.sweep();
@@ -522,6 +525,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
         if (com.codenameone.office.ui.CloudLocations.ADD_ACCOUNT.equals(key)) {
             addAccount();
+            return;
+        }
+        if (com.codenameone.office.ui.CloudLocations.CONNECT_FOLDER.equals(key)) {
+            // a sandboxed Mac: a synced folder is connected once with a guided pick
+            com.codenameone.office.ui.ConnectDrive.showSyncedFolders(this::useStorage);
             return;
         }
         final CloudAccounts acct = account(key);

@@ -805,6 +805,11 @@ public final class ConnectDrive {
 
     // waiting for Drive's folder to appear; found at once when the person says it is installed
     void looking(boolean checkNow) {
+        if (SyncedFolders.needsGrant()) {
+            // a sandboxed Mac cannot see Drive's folder appear; the person points at it once
+            choose(SyncedFolders.GOOGLE);
+            return;
+        }
         if (checkNow && driveFound()) {
             found();
             return;
@@ -853,6 +858,91 @@ public final class ConnectDrive {
         body.add(acct);
         buttons(primary("Open Google Drive", "Connect-open", this::finish));
         // nothing left to cancel
+        footer.removeComponent(find(footer, "Connect-close"));
+        done();
+    }
+
+    // ---- connecting a synced folder on a sandboxed build ----
+
+    // the place key of the folder connected last, for showSyncedFolders' callback
+    private String connectedKey;
+
+    private static final String[] CHOOSE_STEPS = {"Choose a service", "Pick its folder", "Open your files"};
+
+    /// The guided, one-time connection of a synced folder -- Google Drive, OneDrive, Dropbox,
+    /// iCloud Drive, Box or any folder -- for a sandboxed build, where the app may not look
+    /// for them itself. Each one is a single pick in the folder panel, which opens where the
+    /// service keeps its folder; the app keeps access from then on, across restarts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `connected`: receives the new folder's place key once the person opens it
+    public static void showSyncedFolders(final com.codename1.util.SuccessCallback<String> connected) {
+        final ConnectDrive[] self = new ConnectDrive[1];
+        ConnectDrive c = new ConnectDrive(null, () -> {
+            if (self[0].connectedKey != null) {
+                connected.onSucess(self[0].connectedKey);
+            }
+        });
+        self[0] = c;
+        c.previous = CN.getCurrentForm();
+        c.services();
+        c.present();
+    }
+
+    void services() {
+        reset("Connect-services", CHOOSE_STEPS, 0, FontImage.MATERIAL_CREATE_NEW_FOLDER, "Connect a folder",
+                "Your cloud service's app keeps your files in a folder on this Mac. Choose the service and "
+                        + "point Quantum Office at its folder once; it opens and saves there from then on.");
+        Container c = card();
+        String[] keys = {SyncedFolders.GOOGLE, SyncedFolders.MICROSOFT, SyncedFolders.DROPBOX,
+            SyncedFolders.ICLOUD, SyncedFolders.BOX, SyncedFolders.FOLDER};
+        for (final String k : keys) {
+            String label = SyncedFolders.FOLDER.equals(k) ? "Another folder" : SyncedFolders.serviceName(k);
+            Button b = secondary(label, "Connect-service-" + k, () -> choose(k));
+            c.add(b);
+        }
+        buttons();
+        done();
+    }
+
+    // the one instruction before the folder panel: where to look, and that it is asked once
+    void choose(final String service) {
+        String name = SyncedFolders.serviceName(service);
+        boolean any = SyncedFolders.FOLDER.equals(service);
+        String where;
+        if (SyncedFolders.ICLOUD.equals(service)) {
+            where = "The panel opens in iCloud Drive. Choose it, or the folder in it you keep documents in, "
+                    + "and click Open.";
+        } else if (any) {
+            where = "Choose any folder and click Open. It appears in the sidebar under Locations.";
+        } else {
+            where = "The panel opens in the folder macOS keeps cloud services in. Select the " + name
+                    + " folder" + (SyncedFolders.GOOGLE.equals(service) ? " (or My Drive inside it)" : "")
+                    + " and click Open. If it is not there, open " + name + "'s app and sign in first.";
+        }
+        reset("Connect-choose", CHOOSE_STEPS, 1, FontImage.MATERIAL_FOLDER_OPEN,
+                any ? "Choose a folder" : "Choose your " + name + " folder",
+                "macOS asks you once which folder Quantum Office may use. " + where);
+        buttons(secondary("Back", "Connect-back", this::services),
+                primary(any ? "Choose folder..." : "Choose " + name + " folder...", "Connect-choose-open",
+                        () -> SyncedFolders.connect(service, f -> {
+                            if (f != null) {
+                                chosen(f);
+                            }
+                            // cancelled: the same screen stays, with nothing to apologise for
+                        })));
+        done();
+    }
+
+    void chosen(SyncedFolders.Folder f) {
+        connectedKey = f.getKey();
+        reset("Connect-success", CHOOSE_STEPS, 3, (char) 0, f.getLabel() + " is ready",
+                f.getLabel() + " is in the sidebar under Locations, and stays there when you restart "
+                        + "Quantum Office.");
+        body.addComponent(0, FlowLayout.encloseCenter(new CheckMark()));
+        buttons(secondary("Connect another", "Connect-another", this::services),
+                primary("Open " + f.getLabel(), "Connect-open", this::finish));
         footer.removeComponent(find(footer, "Connect-close"));
         done();
     }

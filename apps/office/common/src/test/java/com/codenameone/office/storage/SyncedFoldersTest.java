@@ -235,4 +235,44 @@ public class SyncedFoldersTest {
             assertEquals("https://docs.google.com/presentation/d/9Xy/edit", e.getUrl());
         }
     }
+
+    // a sandboxed Mac finds nothing by itself: the folders the person connected are the list,
+    // each named after its service from the path the folder panel answered
+    @Test
+    public void connectedFoldersAreNamedByTheirPathAndListedWhenSandboxed() {
+        CN.setProperty("office.sandboxed", "true");
+        try {
+            com.codename1.io.Preferences.delete("office.syncedFolders");
+            SyncedFolders.Folder g = SyncedFolders.remember(
+                    "/Users/pat/Library/CloudStorage/GoogleDrive-pat@example.com/My Drive");
+            assertEquals(SyncedFolders.GOOGLE, g.getService());
+            assertEquals("pat@example.com", g.getAccount());
+            assertEquals("file:///Users/pat/Library/CloudStorage/GoogleDrive-pat@example.com/My Drive/", g.getPath());
+            assertEquals(SyncedFolders.DROPBOX,
+                    SyncedFolders.remember("/Users/pat/Library/CloudStorage/Dropbox/").getService());
+            assertEquals(SyncedFolders.ICLOUD, SyncedFolders.remember(
+                    "file:///Users/pat/Library/Mobile Documents/com~apple~CloudDocs/Work").getService());
+            SyncedFolders.Folder other = SyncedFolders.remember("/Volumes/Share/Team");
+            assertEquals(SyncedFolders.FOLDER, other.getService());
+            assertEquals("Team", other.getLabel());
+            // connecting the same folder again keeps one entry
+            SyncedFolders.remember("/Users/pat/Library/CloudStorage/Dropbox");
+            List<SyncedFolders.Folder> all = SyncedFolders.detect();
+            assertEquals(4, all.size());
+            assertTrue(SyncedFolders.needsGrant());
+            SyncedFolders.disconnect("/Volumes/Share/Team/");
+            assertEquals(3, SyncedFolders.detect().size());
+            assertEquals("file:///Users/pat/Library/CloudStorage/",
+                    SyncedFolders.startFolder("file:///Users/pat/", SyncedFolders.BOX));
+            // the sidebar offers the guided connection instead of a list that cannot fill itself
+            boolean offered = false;
+            for (com.codenameone.office.ui.HomeScreen.Place p : CloudLocations.places(false, all)) {
+                offered |= CloudLocations.CONNECT_FOLDER.equals(p.getKey());
+            }
+            assertTrue(offered);
+        } finally {
+            com.codename1.io.Preferences.delete("office.syncedFolders");
+            CN.setProperty("office.sandboxed", "false");
+        }
+    }
 }

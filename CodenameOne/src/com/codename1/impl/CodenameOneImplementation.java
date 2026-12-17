@@ -12018,6 +12018,46 @@ public abstract class CodenameOneImplementation {
         return path;
     }
 
+    /// Whether a file outside the app's own folders stays readable after a restart only
+    /// through a grant made while the person's file dialog choice was in force. See
+    /// `com.codename1.io.FileAccessGrants`.
+    ///
+    /// #### Returns
+    ///
+    /// false by default; a sandboxed Mac build answers true
+    public boolean isFileAccessGrantRequired() {
+        return false;
+    }
+
+    /// Makes a grant token for a path the person picked: a security-scoped bookmark on a
+    /// sandboxed Mac. The default is the path itself, which is all a platform without a
+    /// sandbox needs to find the file again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: a `file://` path
+    ///
+    /// #### Returns
+    ///
+    /// the token, or null when none could be made
+    public String createFileAccessGrant(String path) {
+        return path;
+    }
+
+    /// Resolves a token from [#createFileAccessGrant(String)] and starts access to it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: the token
+    ///
+    /// #### Returns
+    ///
+    /// null when the file is gone, else the path it resolves to and, when the token is
+    /// stale, a fresh token in the second element (null otherwise)
+    public String[] resolveFileAccessGrant(String token) {
+        return new String[] {token, null};
+    }
+
     /// This will return the application home directory.
     ///
     /// #### Returns

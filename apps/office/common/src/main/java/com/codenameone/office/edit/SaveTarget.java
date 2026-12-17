@@ -456,7 +456,7 @@ public final class SaveTarget {
             if (target != null) {
                 String old = provider.localPath(id);
                 int slash = target.lastIndexOf('/');
-                encrypted = target.substring(0, slash + 1) + "." + target.substring(slash + 1) + ".saving";
+                encrypted = besideOrStaged(target.substring(0, slash + 1) + "." + target.substring(slash + 1) + ".saving");
                 if (fs.exists(encrypted)) {
                     fs.delete(encrypted);
                 }
@@ -529,7 +529,7 @@ public final class SaveTarget {
         int slash = target.lastIndexOf('/');
         String dir = target.substring(0, slash + 1);
         String base = target.substring(slash + 1);
-        String temp = dir + "." + base + ".saving";
+        String temp = besideOrStaged(dir + "." + base + ".saving");
         if (fs.exists(temp)) {
             fs.delete(temp);
         }
@@ -544,11 +544,37 @@ public final class SaveTarget {
         swapIn(temp, target);
     }
 
+    // A sandboxed Mac grants a file the person opened, not the folder around it, so the
+    // temporary file cannot sit beside it there; it is staged in the app's own folder and
+    // copied over the target instead of renamed (see swapIn). A synced folder the person
+    // connected is granted whole, and keeps the rename.
+    static String besideOrStaged(String temp) {
+        if (!com.codename1.io.FileAccessGrants.isRequired()) {
+            return temp;
+        }
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        try {
+            fs.openOutputStream(temp).close();
+            return temp;
+        } catch (IOException | RuntimeException denied) { //NOPMD AvoidCatchingGenericException - a port that refuses the path refuses with either
+            return fs.getAppHomePath() + temp.substring(temp.lastIndexOf('/') + 1);
+        }
+    }
+
     // renames a finished `temp` (beside `target`) over `target`, moving the old file aside
-    // first and removing it only once the new one is in place
+    // first and removing it only once the new one is in place; a temp staged elsewhere (see
+    // besideOrStaged) is copied over the target, the one write such a grant allows
     static void swapIn(String temp, String target) throws IOException {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         int slash = target.lastIndexOf('/');
+        if (!temp.substring(0, temp.lastIndexOf('/') + 1).equals(target.substring(0, slash + 1))) {
+            try (java.io.InputStream in = fs.openInputStream(temp);
+                    java.io.OutputStream out = fs.openOutputStream(target)) {
+                com.codename1.io.Util.copy(in, out);
+            }
+            fs.delete(temp);
+            return;
+        }
         String base = target.substring(slash + 1);
         String aside = target.substring(0, slash + 1) + "." + base + ".replaced";
         boolean had = fs.exists(target);

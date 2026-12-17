@@ -22,8 +22,13 @@
  */
 package com.codenameone.office.storage;
 
+import com.codename1.io.FileAccessGrants;
 import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Preferences;
+import com.codename1.io.filechooser.OpenFileRequest;
 import com.codename1.ui.CN;
+import com.codename1.ui.Display;
+import com.codename1.util.SuccessCallback;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -36,6 +41,12 @@ import java.util.List;
 ///
 /// Detection only looks at names, never at file contents, so it costs a few directory
 /// listings and downloads nothing.
+///
+/// A sandboxed build (the Mac App Store one) may not look around the home folder, so there
+/// nothing is detected: the person connects each folder once with [#connect(String, SuccessCallback)],
+/// which opens the folder panel at the place the services keep them, and the grant that panel
+/// gives is kept with `FileAccessGrants` and restored on every launch. Everywhere else the
+/// folders are found by themselves, and a connected folder is listed beside them.
 public final class SyncedFolders {
     /// Google Drive's service key, the same one the sidebar's sign-in entry uses.
     public static final String GOOGLE = "google";
@@ -47,6 +58,11 @@ public final class SyncedFolders {
     public static final String ICLOUD = "icloud";
     /// Box's service key.
     public static final String BOX = "box";
+    /// A folder the person connected that belongs to none of the services.
+    public static final String FOLDER = "folder";
+
+    // the folders connected through the folder panel, one path per line
+    private static final String CONNECTED = "office.syncedFolders";
 
     /// The prefix of a synced folder's place key: the rest is its path.
     public static final String KEY_PREFIX = "synced:";
@@ -162,6 +178,9 @@ public final class SyncedFolders {
         if (ICLOUD.equals(service)) {
             return "iCloud Drive";
         }
+        if (FOLDER.equals(service)) {
+            return "Folder";
+        }
         return "Box";
     }
 
@@ -225,7 +244,207 @@ public final class SyncedFolders {
     /// the folders, Google Drive first; empty where there is no home folder
     public static List<Folder> detect() {
         String home = home();
-        return home == null ? new ArrayList<Folder>() : detect(home, deviceProbe());
+        List<Folder> out = home == null || needsGrant() ? new ArrayList<Folder>() : detect(home, deviceProbe());
+        for (Folder f : connected()) {
+            boolean dup = false;
+            for (Folder o : out) {
+                dup |= o.path.equals(f.path);
+            }
+            if (!dup) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /// Whether folders can only be connected, not found: a sandboxed build, or the
+    /// `office.sandboxed` property set to `true` (to try the connect flow in the simulator).
+    ///
+    /// #### Returns
+    ///
+    /// true when [#connect(String, SuccessCallback)] is the only way a folder appears
+    public static boolean needsGrant() {
+        return FileAccessGrants.isRequired() || "true".equals(CN.getProperty("office.sandboxed", null));
+    }
+
+    /// The folders connected through [#connect(String, SuccessCallback)] that are still usable:
+    /// on a sandboxed build, the ones whose grant `FileAccessGrants.restore()` kept.
+    ///
+    /// #### Returns
+    ///
+    /// the folders, in the order they were connected
+    public static List<Folder> connected() {
+        List<Folder> out = new ArrayList<Folder>();
+        String all = Preferences.get(CONNECTED, "");
+        boolean grants = FileAccessGrants.isRequired();
+        for (String line : com.codename1.util.StringUtil.tokenize(all, '\n')) {
+            String p = folderPath(line);
+            if (p != null && (!grants || FileAccessGrants.isRetained(p))) {
+                out.add(classify(p));
+            }
+        }
+        return out;
+    }
+
+    /// Where the folder panel opens for a service: the folder the service's app keeps its
+    /// files under, so the person only has to pick theirs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `home`: the home folder, ending in `/`
+    /// - `service`: a service key
+    ///
+    /// #### Returns
+    ///
+    /// the folder to open the panel at
+    public static String startFolder(String home, String service) {
+        if (ICLOUD.equals(service)) {
+            return home + "Library/Mobile Documents/com~apple~CloudDocs/";
+        }
+        if (FOLDER.equals(service)) {
+            return home;
+        }
+        // macOS File Provider: every current Google Drive, OneDrive, Dropbox and Box app
+        return home + "Library/CloudStorage/";
+    }
+
+    /// Connects a synced folder: opens the folder panel at the service's place, keeps access
+    /// to the folder picked (across restarts on a sandboxed build) and lists it from now on.
+    /// Cancelling is not an error; the callback then receives null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `service`: the service the person is connecting, [#FOLDER] for any folder
+    /// - `done`: receives the connected folder, or null when the panel was cancelled
+    public static void connect(String service, final SuccessCallback<Folder> done) {
+        String home = home();
+        OpenFileRequest req = new OpenFileRequest()
+                .title(FOLDER.equals(service) ? "Choose a folder" : "Choose your " + serviceName(service) + " folder")
+                .directories(true);
+        if (home != null) {
+            req.initialDirectory(startFolder(home, service));
+        }
+        Display.getInstance().showOpenDialog(req, result -> {
+            if (result == null || result.isCancelled() || result.getPath() == null) {
+                done.onSucess(null);
+                return;
+            }
+            done.onSucess(remember(result.getPath()));
+        });
+    }
+
+    /// Lists a folder the person picked as a connected one and keeps access to it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `picked`: the folder, as the folder panel answered it
+    ///
+    /// #### Returns
+    ///
+    /// the folder, named after the service it belongs to
+    public static Folder remember(String picked) {
+        String p = folderPath(picked);
+        if (p == null) {
+            return null;
+        }
+        FileAccessGrants.retain(p);
+        StringBuilder sb = new StringBuilder();
+        for (String line : com.codename1.util.StringUtil.tokenize(Preferences.get(CONNECTED, ""), '\n')) {
+            String q = folderPath(line);
+            if (q != null && !q.equals(p)) {
+                sb.append(q).append('\n');
+            }
+        }
+        sb.append(p);
+        Preferences.set(CONNECTED, sb.toString());
+        return classify(p);
+    }
+
+    /// Stops listing a connected folder and lets go of its grant.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the folder's path
+    public static void disconnect(String path) {
+        String p = folderPath(path);
+        if (p == null) {
+            return;
+        }
+        FileAccessGrants.release(p);
+        StringBuilder sb = new StringBuilder();
+        for (String line : com.codename1.util.StringUtil.tokenize(Preferences.get(CONNECTED, ""), '\n')) {
+            String q = folderPath(line);
+            if (q != null && !q.equals(p)) {
+                if (sb.length() > 0) {
+                    sb.append('\n');
+                }
+                sb.append(q);
+            }
+        }
+        Preferences.set(CONNECTED, sb.toString());
+    }
+
+    // "/Users/pat/Dropbox" or "file:///Users/pat/Dropbox/" -> "file:///Users/pat/Dropbox/"
+    static String folderPath(String path) {
+        if (path == null) {
+            return null;
+        }
+        String p = path.trim().replace('\\', '/');
+        if (p.length() == 0) {
+            return null;
+        }
+        if (p.startsWith("/")) {
+            p = "file://" + p;
+        }
+        return p.endsWith("/") ? p : p + "/";
+    }
+
+    /// Names a folder after the service it belongs to, from its path alone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the folder, ending in `/`
+    ///
+    /// #### Returns
+    ///
+    /// the folder; [#FOLDER] when it belongs to no service
+    static Folder classify(String path) {
+        String cs = "/Library/CloudStorage/";
+        int at = path.indexOf(cs);
+        if (at >= 0) {
+            int end = path.indexOf('/', at + cs.length());
+            String n = end < 0 ? path.substring(at + cs.length()) : path.substring(at + cs.length(), end);
+            String acct = account(n);
+            String service = n.startsWith("GoogleDrive") ? GOOGLE : n.startsWith("OneDrive") ? MICROSOFT
+                    : n.startsWith("Dropbox") ? DROPBOX : n.startsWith("Box") ? BOX : null;
+            if (service != null) {
+                if (GOOGLE.equals(service) && path.endsWith("/Shared drives/")) {
+                    return new Folder(GOOGLE, acct, path, "Shared drives" + (acct == null ? "" : " (" + acct + ")"));
+                }
+                return folder(service, acct, path);
+            }
+        }
+        if (path.indexOf("/Library/Mobile Documents/com~apple~CloudDocs/") >= 0) {
+            return folder(ICLOUD, null, path);
+        }
+        String name = path.substring(0, path.length() - 1);
+        name = name.substring(name.lastIndexOf('/') + 1);
+        if ("Google Drive".equals(name) || "My Drive".equals(name)) {
+            return folder(GOOGLE, null, path);
+        }
+        if ("OneDrive".equals(name) || name.startsWith("OneDrive - ")) {
+            return folder(MICROSOFT, name.length() > 11 ? name.substring(11) : null, path);
+        }
+        if ("Dropbox".equals(name)) {
+            return folder(DROPBOX, null, path);
+        }
+        if ("Box".equals(name)) {
+            return folder(BOX, null, path);
+        }
+        if ("iCloudDrive".equals(name) || "iCloud Drive".equals(name)) {
+            return folder(ICLOUD, null, path);
+        }
+        return new Folder(FOLDER, null, path, name.length() == 0 ? "Folder" : name);
     }
 
     /// Every synced folder under a home folder.

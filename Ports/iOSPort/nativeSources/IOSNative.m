@@ -10164,6 +10164,89 @@ void com_codename1_impl_ios_IOSNative_showSaveFileDialog___java_lang_String_bool
 #endif
 }
 
+// ---- Security-scoped bookmarks (com.codename1.io.FileAccessGrants) ----
+// A sandboxed Mac app keeps a file the person picked readable across launches only
+// through a bookmark made while the panel's grant is in force. These compile on every
+// Apple target; only the security-scope options are macOS-only, and only a sandboxed
+// Mac build calls them (IOSImplementation.isFileAccessGrantRequired).
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAppSandboxed___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_OSX
+    return getenv("APP_SANDBOX_CONTAINER_ID") != NULL ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+static NSString *cn1BookmarkFor(NSURL *url) {
+    if (url == nil) {
+        return nil;
+    }
+#if TARGET_OS_OSX
+    NSURLBookmarkCreationOptions opts = NSURLBookmarkCreationWithSecurityScope;
+#else
+    NSURLBookmarkCreationOptions opts = 0;
+#endif
+    NSError *err = nil;
+    NSData *data = [url bookmarkDataWithOptions:opts includingResourceValuesForKeys:nil relativeToURL:nil error:&err];
+    if (data == nil) {
+        return nil;
+    }
+    return [data base64EncodedStringWithOptions:0];
+}
+
+JAVA_OBJECT com_codename1_impl_ios_IOSNative_createSecurityScopedBookmark___java_lang_String_R_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path) {
+    if (path == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    JAVA_OBJECT result = JAVA_NULL;
+    POOL_BEGIN();
+    NSString *p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    NSString *b64 = p.length == 0 ? nil : cn1BookmarkFor([NSURL fileURLWithPath:p]);
+    if (b64 != nil) {
+        result = fromNSString(CN1_THREAD_STATE_PASS_ARG b64);
+    }
+    POOL_END();
+    return result;
+}
+
+JAVA_OBJECT com_codename1_impl_ios_IOSNative_resolveSecurityScopedBookmark___java_lang_String_R_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT bookmark) {
+    if (bookmark == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    JAVA_OBJECT result = JAVA_NULL;
+    POOL_BEGIN();
+    NSString *b64 = toNSString(CN1_THREAD_STATE_PASS_ARG bookmark);
+    NSData *data = b64 == nil ? nil : [[NSData alloc] initWithBase64EncodedString:b64 options:0];
+#ifndef CN1_USE_ARC
+    [data autorelease];
+#endif
+    if (data != nil) {
+#if TARGET_OS_OSX
+        NSURLBookmarkResolutionOptions opts = NSURLBookmarkResolutionWithSecurityScope | NSURLBookmarkResolutionWithoutUI;
+#else
+        NSURLBookmarkResolutionOptions opts = NSURLBookmarkResolutionWithoutUI;
+#endif
+        BOOL stale = NO;
+        NSError *err = nil;
+        NSURL *url = [NSURL URLByResolvingBookmarkData:data options:opts relativeToURL:nil bookmarkDataIsStale:&stale error:&err];
+        if (url != nil && url.path.length > 0) {
+            // Access is kept for the life of the process: the app reads the file or folder
+            // whenever the person opens it, so there is no matching stop call.
+            [url startAccessingSecurityScopedResource];
+            NSString *answer;
+            NSString *fresh = stale ? cn1BookmarkFor(url) : nil;
+            if (fresh != nil) {
+                answer = [NSString stringWithFormat:@"1%@\n%@", url.path, fresh];
+            } else {
+                answer = [@"0" stringByAppendingString:url.path];
+            }
+            result = fromNSString(CN1_THREAD_STATE_PASS_ARG answer);
+        }
+    }
+    POOL_END();
+    return result;
+}
+
 // macOS open/save panels for Display.showOpenDialog/showSaveDialog. Filters
 // and options arrive in NativeFileDialogCodec's form, records separated by
 // the RS control character (0x1e); the answer goes back the same way.

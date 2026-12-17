@@ -38,6 +38,9 @@ public final class CloudLocations {
     public static final String MICROSOFT = "microsoft";
     /// The sidebar's Add Account entry.
     public static final String ADD_ACCOUNT = "addAccount";
+    /// The sidebar's entry that connects a synced folder, on a sandboxed build where they
+    /// cannot be found by themselves.
+    public static final String CONNECT_FOLDER = "connectFolder";
 
     private CloudLocations() {
     }
@@ -71,6 +74,12 @@ public final class CloudLocations {
         if (microsoftSignedIn || !microsoftSynced) {
             out.add(new HomeScreen.Place(MICROSOFT, microsoftSignedIn ? "OneDrive" : "OneDrive (sign in)",
                     FontImage.MATERIAL_CLOUD_QUEUE).location());
+        }
+        if (com.codenameone.office.storage.SyncedFolders.needsGrant()) {
+            // a sandboxed Mac cannot look for Dropbox, iCloud Drive or Box by itself, so they
+            // are one guided pick away instead of missing
+            out.add(new HomeScreen.Place(CONNECT_FOLDER, "Connect a folder...",
+                    FontImage.MATERIAL_CREATE_NEW_FOLDER).location());
         }
         out.add(new HomeScreen.Place(ADD_ACCOUNT, "Add Account...", FontImage.MATERIAL_PERSON_ADD).location());
         return out;
