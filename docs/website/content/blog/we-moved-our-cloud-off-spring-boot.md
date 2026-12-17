@@ -88,25 +88,25 @@ The parts that did change shape were the ones leaning on Spring's ecosystem: a s
 
 ## What broke
 
-Here's the list, in the order you met it.
+Here's the list.
 
-**The first deployment was rolled back.** December 7. Behavior we hadn't caught locally: HTTP/2 handling that differed from what clients expected, an older PKCS#12 encoding in certificates some of you uploaded years ago, and JSON output that drifted from the Spring version in small ways your build clients noticed. We went back to Spring within the hour and fixed all three.
+**The first deployment was rolled back.** December 7. Behavior we hadn't caught locally: HTTP/2 handling that differed from what clients expected, an older PKCS#12 encoding in signing certificates, and JSON output that drifted from the Spring version in small ways. We went back to Spring and fixed all three.
 
 **The site went dark.** December 8, the 522. Idle WebSockets and half finished TLS handshakes were each holding a request thread while they waited for the other side. With enough slow clients, every thread was waiting and nobody was serving. The fix went into the runtime: a connection that's waiting on its peer is parked on the event loop and holds no thread at all. That's now how the server treats slow uploads, slow downloads and stalled handshakes for everyone.
 
 **Four minutes of errors during a deployment.** December 13. The new binary crash looped at startup. The earlier rollback to Spring had quietly undone a primary key change, and our schema check refused to start against a database it didn't recognize. The check was right. The rollback procedure was wrong.
 
-**An endpoint returned 500.** Java records used as response bodies weren't serialized by the native build. The same tests passed on the JVM. This is the class of bug I worried about most, and it's why the test suite now runs against the native binary too.
+**An endpoint returned 500.** Java records used as response bodies weren't serialized by the native build. The same tests passed on the JVM. A test that passes on the JVM and fails in the native binary is the class of bug I worry about most.
 
-**The MCP tools were dead.** A resource file was never embedded in the native binary, so every agent tool that depended on it failed until December 6.
+**The MCP tools were dead.** A resource file was never embedded in the native binary, so every agent tool that depended on it failed until we noticed.
 
 **One more that you never saw.** Under a burst of push notifications the garbage collector could freeze the process. Soak testing caught it before release.
 
-And a slow connection on HTTP/2 could hold up every other request multiplexed on it. Streams of one connection now run concurrently, with a budget, and a client that stops reading is cut off.
+And a slow connection on HTTP/2 could hold up every other request multiplexed on it. Streams of one connection now run concurrently, within a budget, and a stream over that budget is refused instead of queued.
 
 {{< mermaid >}}
 flowchart TD
-    A[Dec 6: MCP resource missing from binary] --> B[Dec 7: first cutover, rolled back]
+    A[Soak test: GC freeze caught before release] --> B[Dec 7: first cutover, rolled back]
     B --> C[Dec 8: slow clients pin every thread, site unreachable]
     C --> D[Runtime fix: waiting connections hold no thread]
     D --> E[Dec 13: schema check crash loop, 4 minutes]
@@ -130,9 +130,9 @@ I don't have before and after numbers for memory or response time that I'd stand
 
 ## Should you do this?
 
-If you run Spring Boot today and it works, no. Stay where you are. Spring Boot is good and battle tested, and a migration like ours buys a team with a healthy pipeline very little. Our own guide says the same thing in its first chapter.
+If you run Spring Boot today and it works, no. Stay where you are. Spring Boot is good and battle tested, and a migration like ours buys a team with a healthy pipeline very little. Our own guide says the same thing.
 
-Start something new on it, though, and the answer flips. A new service on this backend is one small binary that starts in milliseconds, runs comfortably on {{< post-link path="/blog/server-for-1-dollar-per-month" text="a five dollar box alongside four others" >}}, shares its types with your mobile app, and comes with REST, WebSockets, an ORM for five databases, security, scheduling, messaging, gRPC, GraphQL and observability in the box.
+Start something new on it, though, and the answer flips. A new service on this backend is one small binary that starts in milliseconds, fits {{< post-link path="/blog/server-for-1-dollar-per-month" text="five to a $5 server" >}}, shares its types with your mobile app, and comes with REST, WebSockets, an ORM for six databases, security, scheduling, messaging, gRPC, GraphQL and observability in the box.
 
 Know the limits before you start:
 

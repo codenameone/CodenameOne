@@ -36,7 +36,7 @@ support.installGlobally { form -> "Checkout" != form.title }
 ```
 {{< /code-langs >}}
 
-That's a floating chat bubble on every screen except checkout. Tap it and you get a full conversation: attachments, typing indicators, read receipts, quick reply buttons, a star rating when the conversation closes, and a transcript by email. A reply that arrives while the app is closed comes in as a push notification.
+That's a floating chat bubble on every screen except checkout. Tap it and you get a full conversation: attachments, typing indicators, read receipts, a star rating when the conversation closes, and a transcript by email. A reply that arrives while the app is closed comes in as a push notification.
 
 It's drawn by Codename One like the rest of your UI, so it takes your theme, follows dark mode and looks identical on iOS, Android and desktop.
 
@@ -88,7 +88,7 @@ Backend.builder()
 
 The model is your choice. The endpoint speaks the OpenAI compatible chat API, with constants for OpenAI, Anthropic, Gemini and Ollama, so the assistant can run on a hosted model or on one sitting in your own rack. Swap `InMemorySupportStore` for `SqlSupportStore` and conversations live in your database, in tables it creates.
 
-The assistant answers from your knowledge base and cites the article. When it can't help, or the visitor presses *Talk to a person*, the conversation moves to your team, and the first human reply takes it over.
+The assistant answers from your knowledge base. When it can't help, or the visitor presses *Talk to a person*, the conversation moves to your team, and the first human reply takes it over.
 
 In the app you can go further. Give the in-app assistant tools:
 
@@ -143,7 +143,7 @@ But we have more than a decade of conversations in there, and a migration of tha
 
 What you should know before you start:
 
-- It needs a Codename One backend to get the inbox, the server assistant and the website widget. With no backend, the in-app chat still works with an on-device assistant and hands off by email.
+- It needs a Codename One backend to get the inbox, the server assistant and the website widget. With no backend, the in-app chat still works, with the assistant running in the app.
 - Attachments are 5 MB each, ten per conversation.
 - Office hours and proactive rules are set in code.
 - The inbox is an app screen. Agents don't answer from a browser page.

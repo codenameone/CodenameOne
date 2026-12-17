@@ -406,7 +406,7 @@ Text positioning is now consistent across platforms. If you compensated for the 
 
 ### Google will require credential restore
 
-Google Play is adding a technical quality requirement: a user who moves to a new phone should be signed back into your app with zero taps. It arrives in the Play Console in April. We're already there:
+Google Play is adding a technical quality requirement: a user who moves to a new phone should be signed back into your app with zero taps. It takes effect in April 2027. We're already there:
 
 {{< code-langs >}}
 ```java {class="cn1-no-try"}
