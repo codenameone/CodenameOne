@@ -329,6 +329,14 @@ public final class JsonStream {
             }
             if (b == '{' || b == '[') {
                 depth++;
+                // What is handed on from here is read by a recursive parser, on
+                // a virtual thread's stack: an unknown member a hundred arrays
+                // deep overflowed it, and that is a crash of the whole server,
+                // not an exception. So a value this reader skips or reads whole
+                // may nest no deeper than the codecs themselves follow one.
+                if (nesting + depth > JsonCodec.maxDepth()) {
+                    throw error("nested too deeply");
+                }
             } else if (b == '}' || b == ']') {
                 if (depth == 0) {
                     break;

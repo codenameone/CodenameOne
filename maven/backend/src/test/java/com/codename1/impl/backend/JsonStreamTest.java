@@ -222,6 +222,35 @@ class JsonStreamTest {
     }
 
     @Test
+    @DisplayName("an unknown member nested past the codec depth is refused, not parsed")
+    void skippedValueDepth() throws IOException {
+        int limit = JsonCodec.maxDepth();
+        StringBuilder ok = new StringBuilder("{\"x\":");
+        StringBuilder deep = new StringBuilder("{\"x\":");
+        for (int i = 0; i < limit - 1; i++) {
+            ok.append(i % 2 == 0 ? "[" : "{\"a\":");
+        }
+        ok.append("1");
+        for (int i = limit - 2; i >= 0; i--) {
+            ok.append(i % 2 == 0 ? "]" : "}");
+        }
+        ok.append("}");
+        for (int i = 0; i < limit + 40; i++) {
+            deep.append('[');
+        }
+        for (int i = 0; i < limit + 40; i++) {
+            deep.append(']');
+        }
+        deep.append("}");
+        walk(ok.toString());
+        assertThrows(IOException.class, () -> walk(deep.toString()));
+        JsonStream in = of(deep.toString());
+        assertTrue(in.beginObject());
+        assertTrue(in.nextMember(true));
+        assertThrows(IOException.class, in::value);
+    }
+
+    @Test
     @DisplayName("the plain-run scans answer the same for every length and position")
     void scans() {
         for (int length = 0; length <= 40; length++) {
