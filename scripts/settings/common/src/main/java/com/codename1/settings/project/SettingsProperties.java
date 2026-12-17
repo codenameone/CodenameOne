@@ -184,19 +184,12 @@ public final class SettingsProperties {
             // in a backslash runs on into the next line. Looking for '=' alone left a removed
             // "key: value" in the file, and replaced only the first line of a continued value,
             // leaving the rest behind as a line of its own.
-            // Comments and blank lines inside a continued value are skipped by load() and do
-            // not end it, so they belong to the entry here too: ending it at a comment left
-            // the value's last line behind as a key of its own when the entry was removed.
+            // The line after a backslash is the rest of the value whatever it holds, a '#' or
+            // nothing at all: that is how java.util.Properties, which the build reads this
+            // file with, takes it, and load() here agrees.
             int last = i;
-            while (continues(lines[last].trim())) {
-                int next = last + 1;
-                while (next < lines.length && skipped(lines[next].trim())) {
-                    next++;
-                }
-                if (next >= lines.length) {
-                    break;
-                }
-                last = next;
+            while (continues(lines[last].trim()) && last + 1 < lines.length) {
+                last++;
             }
             int split = separatorIndex(line);
             String key = split > 0 ? line.substring(0, split).trim() : null;
@@ -233,13 +226,16 @@ public final class SettingsProperties {
         return out.toString();
     }
 
-    private static void parseProperties(String text, Map<String, String> out) {
+    static void parseProperties(String text, Map<String, String> out) {
         String[] lines = text.replace("\r\n", "\n").split("\n");
         String pendingKey = null;
         StringBuilder pendingValue = new StringBuilder();
         for (String line : lines) {
             String trimmed = line.trim();
-            if (trimmed.length() == 0 || trimmed.startsWith("#") || trimmed.startsWith("!")) {
+            // Before the comment test: inside a continued value a line is never a comment,
+            // and a blank one ends the value. Skipping them here read the NEXT key's line as
+            // the end of this value, where the build sees a key of its own.
+            if (pendingKey == null && skipped(trimmed)) {
                 continue;
             }
             if (pendingKey != null) {

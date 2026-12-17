@@ -112,11 +112,25 @@ public class SettingsMergeTest {
     }
 
     @Test
-    public void aCommentInsideAContinuedValueGoesWithIt() {
-        // load() skips the comment and reads the last line as the end of k, so removing k
-        // must not leave that line behind as a key called z.
+    public void theLineAfterABackslashEndsTheValueEvenIfItLooksLikeAComment() {
+        // As java.util.Properties reads it: k is "a#note", and z is a key of its own that
+        // removing k must leave alone.
         String out = SettingsProperties.merge("k=a\\\n#note\nz=1\nq=2\n", new LinkedHashMap<String, String>(),
                 new HashSet<String>(Collections.singleton("k")));
-        assertEquals("q=2\n", out);
+        assertEquals("z=1\nq=2\n", out);
+    }
+
+    @Test
+    public void continuedValuesAreReadAsTheBuildReadsThem() throws Exception {
+        // The build loads this file with java.util.Properties; what Settings shows has to
+        // be what the build will see.
+        for (String text : new String[] {"k=a\\\n#note\nz=1\nq=2\n", "k=a\\\n\nz=1\n", "k=a\\\n  b\\\n  c\nz=1\n",
+                "k=a\\\\\nz=1\n"}) {
+            java.util.Properties jdk = new java.util.Properties();
+            jdk.load(new java.io.StringReader(text));
+            Map<String, String> ours = new LinkedHashMap<String, String>();
+            SettingsProperties.parseProperties(text, ours);
+            assertEquals(new java.util.TreeMap<Object, Object>(jdk), new java.util.TreeMap<Object, Object>(ours), text);
+        }
     }
 }
