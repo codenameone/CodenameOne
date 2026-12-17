@@ -18645,7 +18645,29 @@ void gcMarkObject(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, JAVA_BOOLEAN force
     // corpus -- and every cycle's legacy sweep, grace pass and root snapshot walked them.
     if(__markFn != 0 && CN1_OBJ_HEAPPOS(obj) == CN1_BIBOP_HEAP_POS && !cn1GcStwCycle
 #if CN1_ADOPT_POLICY == 1
-       && (markSnapshot > 0 || gcCurrentlyMaturing)
+       // A SURVIVAL BY GRACE IS NOT A SURVIVAL. markSnapshot > 0 was meant as "a mark
+       // reached this object in an earlier cycle", but the sweep's grace rule stamps
+       // every fresh slot it meets with its epoch, garbage included, so one cycle later
+       // all of the previous cycle's allocation reads exactly like a survivor. The root
+       // drain has run to completion before the grace passes (see
+       // CN1_BIBOP_STAMP_MARKED_GRACE), so an object first reached DURING one is not
+       // reachable from any root: it hangs off a fresh object, and a fresh object is
+       // most often a dead one the walk traces only because it cannot tell. The sweep
+       // visits the pages of a request's objects milliseconds apart, so a large share of
+       // dead requests have a parent that is still fresh and children already stamped.
+       // MEASURED on a JSON POST server retaining nothing (40k requests/s, 2-5MB live):
+       // 0.9M objects a second tenured this way -- every OrderLine and String of four
+       // requests in ten -- each one an adoption-buffer lock, a legacy table entry, a
+       // page pinned out of the O(1) reclaim and a second cycle before its memory
+       // returned. So the direct rule waits for a mark the roots produced. An object
+       // that is really live is reached by the next cycle's root drain, its parent being
+       // no longer fresh, and tenures then: one cycle later, which the declined claim in
+       // cn1MatureObject already allows for. The cascade is untouched -- what an ADOPTED
+       // object points at still matures with it, in a grace pass too.
+       // cn1GcInGracePass is per marker thread and only the collector thread raises it,
+       // so a helper marker tenures as before. Either answer is sound; this one is
+       // cheaper.
+       && ((markSnapshot > 0 && !cn1GcInGracePass) || gcCurrentlyMaturing)
 #endif
        ) {
         cn1MatureObject(obj);
