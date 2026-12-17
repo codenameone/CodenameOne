@@ -134,7 +134,8 @@ public final class JsonStream {
         if (c != open) {
             return false;
         }
-        if (++nesting > NESTING) {
+        nesting++;
+        if (nesting > NESTING) {
             throw error("nested too deeply");
         }
         pos++;
