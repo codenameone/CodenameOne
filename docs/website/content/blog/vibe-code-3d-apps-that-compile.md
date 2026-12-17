@@ -176,7 +176,7 @@ java .agent-skills/codename-one/tools/ThreeToCn1.java scene.js com.example.MySce
     > common/src/main/java/com/example/MyScene.java
 ```
 
-It renames the classes, turns option objects into field assignments, types the locals, adds the `f` to literals, moves `animate()` into `setAnimationLoop` and drops the renderer and resize boilerplate. Anything that needs a decision is left as a `// TODO(three-port)` comment keyed to its row in the parity table, and the exit status says how many are left. The agent's job shrinks to resolving those markers, compiling and looking at the result.
+It renames the classes, turns option objects into field assignments, types the locals, adds the `f` to literals, moves `animate()` into `setAnimationLoop` and drops the renderer and resize boilerplate. Anything that needs a decision is left as a `// TODO(three-port)` comment keyed to its row in the parity table, and the exit status says whether any are left. The agent's job shrinks to resolving those markers, compiling and looking at the result.
 
 {{< mermaid >}}
 flowchart LR

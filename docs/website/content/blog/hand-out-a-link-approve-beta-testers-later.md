@@ -41,7 +41,7 @@ Requests collect under *Pending*, each with the note the tester wrote. That note
 *Approve* is where the clerk work disappears:
 
 - **On iOS** the tester is added to your external TestFlight group through your App Store Connect API key, and Apple sends the invitation. You never open App Store Connect.
-- **On Android** the tester gets an email with your Google Play opt-in link. Google's API has no call that adds one person to a testing track, so point the program at a closed track whose tester list is a Google Group, or at an open testing track, and the link does the rest.
+- **On Android** the tester gets an email with your Google Play opt-in link. Google's API has no call that adds one person to a testing track, so point the program at a closed track whose tester list is a Google Group your testers can join, or at an open testing track. On a closed track the tester has to be in that group before the link works.
 
 *Decline* is silent, the tester hears nothing. *Block* shuts out an address or a whole domain across every program in your organization. *Export approved* gives you a CSV, because it's your list and you should be able to take it with you.
 

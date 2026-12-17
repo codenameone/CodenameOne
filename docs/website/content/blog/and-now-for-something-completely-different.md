@@ -46,11 +46,11 @@ Consider it an early Christmas present. It took months to wrap, and a few of you
 
 {{< guide-block >}}
 <div class="release-screenshots" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:14px;align-items:start;margin:24px 0">
-<figure style="margin:0"><a href="/blog/run-your-app-on-an-iphone-in-seconds/"><img src="/blog/media-1218/instant-pushed.png" alt="A project pushed from a computer running on an iPhone inside Codename One Instant" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Saturday: pushed to a real iPhone.</figcaption></figure>
-<figure style="margin:0"><a href="/blog/hand-out-a-link-approve-beta-testers-later/"><img src="/blog/media-1218/beta-tester-signup.png" alt="The beta tester signup page on a phone" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Monday: the beta signup page.</figcaption></figure>
-<figure style="margin:0"><a href="/blog/vibe-code-3d-apps-that-compile/"><img src="/blog/media-1218/scene-gallery.png" alt="A 3D scene with a metallic torus knot, instanced cubes, shadows and fog" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Tuesday: 3D with a three.js shaped API.</figcaption></figure>
-<figure style="margin:0"><a href="/blog/your-own-support-chat-in-app-and-on-the-web/"><img src="/blog/media-1218/support-chat.png" alt="The support chat inside an app" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Wednesday: support chat in your app.</figcaption></figure>
-<figure style="margin:0"><a href="/blog/ai-built-uis-that-dont-look-ai-built/"><img src="/blog/media-1218/tools-gamebuilder-editor-after.png" alt="The Game Builder editor after the UI rules were applied" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Thursday: UIs that pass the lint.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/instant-pushed.png" alt="A project pushed from a computer running on an iPhone inside Codename One Instant" loading="lazy" style="width:100%;height:auto" /><figcaption>Saturday: pushed to a real iPhone.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/beta-tester-signup.png" alt="The beta tester signup page on a phone" loading="lazy" style="width:100%;height:auto" /><figcaption>Monday: the beta signup page.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/scene-gallery.png" alt="A 3D scene with a metallic torus knot, instanced cubes, shadows and fog" loading="lazy" style="width:100%;height:auto" /><figcaption>Tuesday: 3D with a three.js shaped API.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/support-chat.png" alt="The support chat inside an app" loading="lazy" style="width:100%;height:auto" /><figcaption>Wednesday: support chat in your app.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/tools-gamebuilder-editor-after.png" alt="The Game Builder editor after the UI rules were applied" loading="lazy" style="width:100%;height:auto" /><figcaption>Thursday: UIs that pass the lint.</figcaption></figure>
 </div>
 {{< /guide-block >}}
 
@@ -172,7 +172,7 @@ Python has a row of compilers already. We haven't benchmarked against them yet. 
 
 Where we part from Codon is everything around the compiler. Your Python calls Java and Kotlin classes directly, and they call yours. The output isn't only a Linux or Mac executable. It's an iPhone app, an Android app, a Windows program, a page in the browser and a server. And it arrives with a platform that has been shipping apps for fourteen years: the UI toolkit, the device APIs, the build cloud and the libraries.
 
-Before you rewrite a slow Python service in another language, compile it with this. It takes an afternoon to find out. Every script and every raw number behind these charts is in the repository under `scripts/python-bench`, and the [guide](/python/developer-guide/) walks through each one, including the cases we lose.
+Before you rewrite a slow Python service in another language, compile it with this. It takes an afternoon to find out. The scripts behind these charts are in the repository under `scripts/python-bench` and `scripts/python-compare`, and the [guide](/python/developer-guide/) walks through each one, including the cases we lose.
 
 ## Flask compatibility
 
@@ -234,7 +234,7 @@ Why would a Java developer want that? Because the library you need is on PyPI. A
 
 Here's where Python developers should sit down. A lot of PyPI is C wearing a Python coat. We can't load a `.so` built for CPython, and we don't try.
 
-The import finds every compiled module in a package and writes a Java class for it with one stub per function the package uses. You fill the stubs in, in Java:
+The import finds every compiled module in a package and writes a Java class for it with one stub per function the package uses. You fill the stubs in, in Java. Here `Escapes` stands for a small class of your own:
 
 ```java {class="cn1-no-try"}
 new NativeModule("markupsafe._speedups")
@@ -325,7 +325,7 @@ Not everything moved. It's a lot of code and we ran out of time before we ran ou
 
 ## The site speaks Python now
 
-There's a language switch in the header of this site. Flip it to Python and you're on the [Python home](/python/), with a Python edition of the [developer guide](/python/developer-guide/), a Python API reference and Python getting started pages. Flip it on any page and you land on that page's counterpart.
+There's a language switch in the header of this site. Flip it to Python and you're on the [Python home](/python/), with a Python edition of the [developer guide](/python/developer-guide/), a Python API reference and Python getting started pages. Flip it on a page that has a counterpart and you land there. Anywhere else it takes you to the Python home.
 
 The guide isn't a translation somebody will forget to update. Of its 1,243 code samples, 1,224 have a Python twin that CI compiles on every change. The rest render in Java and say so. Chapters about Maven and Gradle simply aren't in the Python edition.
 

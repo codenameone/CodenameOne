@@ -110,7 +110,7 @@ Instant isn't only a receiver. It includes a full Java compiler and an editor, s
 </div>
 {{< /guide-block >}}
 
-It's the same compiler that runs the Playground in your browser. It marks errors in the console, and tapping an error jumps to the line. Type a dot after a variable and it lists the methods. When a program a computer pushed is running, *View and edit source* shows you everything that runs, and *Edit* saves it as a project on the device so you can change it and run it again.
+It's the same compiler that runs the Playground in your browser. It marks errors in the console, and tapping an error jumps to the line. Type a dot after a variable and it lists the methods. When a program a computer pushed is running, *View and edit source* shows you the source that was pushed, and *Edit* saves it as a project on the device so you can change it and run it again.
 
 That compiler is also the rule we're building to. Apple's guidelines allow an app to run interpreted code when the user can see and edit the source, and Instant shows the source of every class it runs.
 

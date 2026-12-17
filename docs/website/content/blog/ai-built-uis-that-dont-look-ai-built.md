@@ -113,7 +113,7 @@ Static checks can't see a layout. For that there's `UiShots`:
 java .agent-skills/codename-one/tools/UiShots.java com.example.myapp.MyApp --cp "$CP"
 ```
 
-It boots your app and renders every form at phone size and desktop size, in light and in dark. It writes the images, a contact sheet per size and an `index.html` into `target/ui-shots`, and runs a second lint, `GuiLint`, over the live component tree. That one finds what only shows up at run time: the opaque container that becomes a white box in dark mode, the zero size component that has text in it, the button stretched across a desktop column.
+`$CP` is your app's compiled classes plus its dependencies, and the skill has the line that builds it. The tool boots your app and renders its start form and every `Form` subclass it finds at phone size and desktop size, in light and in dark. It writes the images, a contact sheet per size and an `index.html` into `target/ui-shots`, and runs a second lint, `GuiLint`, over the live component tree. That one finds what only shows up at run time: the opaque container that becomes a white box in dark mode, the zero size component that has text in it, the button stretched across a desktop column.
 
 {{< mermaid >}}
 flowchart LR
@@ -128,7 +128,7 @@ flowchart LR
 
 A careful designer checks all four renders of every screen. An agent never did, unprompted. Now it's one command, and the skill tells the agent that UI work isn't done until it has run.
 
-New projects from the [Initializr](https://start.codenameone.com) carry the skill and the tools under `.agent-skills/codename-one`. For a project you already have, `java .agent-skills/codename-one/tools/UpdateSkills.java` pulls the current version.
+New projects from the [Initializr](https://start.codenameone.com) carry the skill and the tools under `.agent-skills/codename-one`. For a project you already have, `java .agent-skills/codename-one/tools/UpdateSkills.java --dir .agent-skills/codename-one` pulls the current version.
 
 ## We fixed the framework too
 
@@ -166,7 +166,7 @@ Nothing is trusted except your own system prompt. User text, a retrieved documen
 
 - **On the way in** it catches instruction overrides in 22 languages, role spoofing, invisible characters, mixed scripts and encoded payloads, after undoing look-alike letters, base64, hex, percent encoding, ROT13 and reversed text.
 - **In the prompt** it wraps untrusted text in a marker generated per request and tells the model that everything inside is data. A copy of the marker planted inside a document is stripped first.
-- **On the way out** `checkOutput` blocks a reply that leaks a canary or repeats your system prompt, links to a host you didn't allow, or contains something shaped like a credential.
+- **On the way out** `checkOutput` blocks a reply that leaks a canary or repeats your system prompt. It also removes links to hosts you didn't allow and redacts anything shaped like a credential, so show the user the result's `getText()` and never the raw reply.
 
 For the cases a phrase list can't catch you can add a second, small model as a judge:
 
