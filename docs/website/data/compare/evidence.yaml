@@ -165,7 +165,8 @@ evidence:
   - id: mobile-bench-android-2026-12
     kind: benchmark
     title: "Mobile app benchmark: one list app (1,000 records, filter, detail screen) in Codename One, Jetpack Compose, Flutter and React Native, API 34 Android emulator, medians of 5 interleaved rounds"
-    note: "RESULTS.md committed in 5d8425fb02 and f6330a67bd (scripts/compare/mobile-bench/RESULTS.md); emulator, not a phone."
+    path: scripts/compare/mobile-bench/RESULTS.md
+    note: "Emulator, not a phone."
     date: 2026-12-16
     competitors: [jetpack-compose, flutter, react-native]
     numbers:
