@@ -265,7 +265,8 @@ We don't negotiate. If the build reaches one of these, it fails:
 
 - `eval` or `exec` of a string, or an import by a computed name. There's no compiler in your app to run it.
 - `getattr`, `setattr` and friends with a name computed at run time. That's reflection.
-- A class with no fixed layout: an inconsistent MRO, two metaclasses, a class assembled at run time.
+- A class with no fixed layout, such as one assembled at run time.
+- `sys.settrace` and `sys.setprofile`. There's no interpreter loop to hook.
 - Assigning to `__class__` after an object exists.
 
 The error lists every offending place at once, with file and line, and ends with the line that fixes it. Code nothing reaches is never compiled, so a package's unused command line can do whatever it likes.
@@ -297,7 +298,7 @@ Wouldn't it make more sense to compile Python straight to native code? No.
 
 - **Java compatibility would be gone.** Python and Java share one object model here. A Python class extends a Java class, a Java method takes a Python list. Two compilers would mean a bridge between two worlds, and bridges are where performance and bugs live.
 - **Native code in Java would be gone.** You'd be back to writing C for every platform.
-- **The simulator would be gone.** You debug Python on a JVM with breakpoints, hot reload, the component inspector and the network monitor, because at that point it is JVM code.
+- **The simulator would be gone.** You debug Python on a JVM with breakpoints, the component inspector and the network monitor, because at that point it is JVM code.
 - **Android would be gone.** Android runs bytecode. We'd need a second backend for the largest phone platform on earth.
 
 And performance is much better this way, which surprised me too. Lowering Python to Java source makes every gap in type inference visible. A boxed integer is a line of Java you can read. The generated Java also runs on an ordinary JVM, which is how the simulator works, so we pointed standard Java profilers at it. They showed exactly where a value fell back to `Object`. We fixed the inference there, and the native code improved with it. A direct Python to machine code compiler hides those same mistakes inside its own intermediate form, where only its authors can find them.
@@ -313,7 +314,7 @@ cn1 new --list-templates
 
 {{< guide-block >}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:14px;align-items:start;margin:24px 0">
-<figure style="margin:0"><img src="/blog/media-1218/tells-table.png" alt="Tells, a card game table" loading="lazy" style="width:100%;height:auto" /><figcaption>Tells.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/ledge-python-level.png" alt="Ledge, a platform game, running from its Python edition" loading="lazy" style="width:100%;height:auto" /><figcaption>Ledge.</figcaption></figure>
 <figure style="margin:0"><img src="/blog/media-1218/lingo-today.png" alt="Lingo, a language learning app" loading="lazy" style="width:100%;height:auto" /><figcaption>Lingo.</figcaption></figure>
 <figure style="margin:0"><img src="/blog/media-1218/plaza-feed-latest.png" alt="Plaza, a social feed" loading="lazy" style="width:100%;height:auto" /><figcaption>Plaza.</figcaption></figure>
 <figure style="margin:0"><img src="/blog/media-1218/slate-book-slots.png" alt="Slate, a booking app showing available slots" loading="lazy" style="width:100%;height:auto" /><figcaption>Slate.</figcaption></figure>
@@ -340,7 +341,7 @@ Python is different because it's where we can give the most. Python developers h
 
 Will there be others? If you want one, tell us. Demand is what moved Python from an experiment to this post.
 
-## More this week
+## More This Week
 
 ### Your app on a real iPhone, in seconds
 
@@ -389,7 +390,9 @@ Monday's {{< post-link path="/blog/hand-out-a-link-approve-beta-testers-later" t
 
 ### three.js in Java
 
-Agents write 3D quickly because they've read a mountain of three.js. So we built a scene API with the same shape: `Scene`, `PerspectiveCamera`, `BoxGeometry`, `MeshStandardMaterial`, `OrbitControls`, 133 of the names an agent reaches for. The agent leans on what it already knows, and the compiler tells it when it's wrong, which JavaScript never did. {{< guide-block >}}
+Agents write 3D quickly because they've read a mountain of three.js. So we built a scene API with the same shape: `Scene`, `PerspectiveCamera`, `BoxGeometry`, `MeshStandardMaterial`, `OrbitControls`, 133 of the names an agent reaches for. The agent leans on what it already knows, and the compiler tells it when it's wrong, which JavaScript never did.
+
+{{< guide-block >}}
 <figure style="margin:24px auto;max-width:300px"><img src="/blog/media-1218/scene-gallery.png" alt="A 3D scene with a torus knot, glowing cubes, shadows and bloom rendered on an iPhone" loading="lazy" style="width:100%;height:auto" /><figcaption>Rendered with Metal on an iPhone.</figcaption></figure>
 {{< /guide-block >}}
 

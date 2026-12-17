@@ -487,10 +487,6 @@ class StateCommitRaceTest(unittest.TestCase):
             )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FenceAttributeTest(unittest.TestCase):
     def test_code_langs_blocks_get_a_text_label_per_language(self):
         from syndicate_blog_posts import label_code_langs
@@ -505,3 +501,7 @@ class FenceAttributeTest(unittest.TestCase):
 
         body = '```java {class="cn1-no-try"}\nint x;\n```\n\n```kotlin\nval y = 1\n```'
         self.assertEqual('```java\nint x;\n```\n\n```kotlin\nval y = 1\n```', strip_fence_attributes(body))
+
+
+if __name__ == "__main__":
+    unittest.main()

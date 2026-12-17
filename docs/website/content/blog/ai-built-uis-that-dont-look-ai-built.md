@@ -71,7 +71,7 @@ Rule one is the one you can see from across the room. These are our own desktop 
 </div>
 {{< /guide-block >}}
 
-The stage got bigger, the hierarchy became readable and the text stopped clipping, mostly by deleting styles. The restyled tools are landing now.
+The stage got bigger, the hierarchy became readable and the text stopped clipping, mostly by deleting styles.
 
 ## A lint that runs in a second
 
@@ -79,7 +79,7 @@ Rules in a document are suggestions. An agent under pressure to finish skips sug
 
 ```bash
 mvn -q compile
-java tools/UiLint.java common/target/classes
+java .agent-skills/codename-one/tools/UiLint.java common/target/classes
 ```
 
 `UiLint` reads your compiled classes. It needs no simulator and no display, and it finishes in a second or two, so an agent can run it after every edit. It reports a file, a line and a rule:
@@ -110,7 +110,7 @@ That file matters as much as the lint. It turns "the agent suppressed a warning"
 Static checks can't see a layout. For that there's `UiShots`:
 
 ```bash
-java tools/UiShots.java com.example.myapp.MyApp --cp "$CP"
+java .agent-skills/codename-one/tools/UiShots.java com.example.myapp.MyApp --cp "$CP"
 ```
 
 It boots your app and renders every form at phone size and desktop size, in light and in dark. It writes the images, a contact sheet per size and an `index.html` into `target/ui-shots`, and runs a second lint, `GuiLint`, over the live component tree. That one finds what only shows up at run time: the opaque container that becomes a white box in dark mode, the zero size component that has text in it, the button stretched across a desktop column.
@@ -128,7 +128,7 @@ flowchart LR
 
 A careful designer checks all four renders of every screen. An agent never did, unprompted. Now it's one command, and the skill tells the agent that UI work isn't done until it has run.
 
-New projects from the [Initializr](https://start.codenameone.com) carry the skill and the tools under `.agent-skills/codename-one`. For a project you already have, `java tools/UpdateSkills.java` pulls the current version.
+New projects from the [Initializr](https://start.codenameone.com) carry the skill and the tools under `.agent-skills/codename-one`. For a project you already have, `java .agent-skills/codename-one/tools/UpdateSkills.java` pulls the current version.
 
 ## We fixed the framework too
 
