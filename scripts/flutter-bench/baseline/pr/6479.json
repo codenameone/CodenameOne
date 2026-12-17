@@ -1,0 +1,29 @@
+{
+ "pr": 6479,
+ "rebaseline": {
+  "ios": {
+   "gallery": {
+    "code_bytes": {
+     "from": {
+      "value": 16274944
+     },
+     "reason": "Executable code now counts whole binaries minus embedded resources (#6474); iOS and macOS were left on the instruction-only rule's numbers",
+     "runs": 1,
+     "value": 18522776
+    }
+   }
+  },
+  "macos": {
+   "gallery": {
+    "code_bytes": {
+     "from": {
+      "value": 15060900
+     },
+     "reason": "Executable code now counts whole binaries minus embedded resources (#6474); iOS and macOS were left on the instruction-only rule's numbers",
+     "runs": 1,
+     "value": 17258744
+    }
+   }
+  }
+ }
+}
