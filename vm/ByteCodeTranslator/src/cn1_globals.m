@@ -3215,6 +3215,7 @@ static void cn1GraceAuditLegacy(CODENAME_ONE_THREAD_STATE);
 // page/extent index it classifies against).
 static int cn1GcVerifyActive;
 void cn1GcVerifyHeap(CODENAME_ONE_THREAD_STATE);
+void cn1GcVerifyQuarantinePassDone(void);
 void cn1GcVerifyChild(JAVA_OBJECT child, void* markSite);
 void cn1GcVerifyPoisonSlot(JAVA_OBJECT o, int slotSize);
 JAVA_BOOLEAN cn1GcVerifyQuarantineFree(JAVA_OBJECT obj);
@@ -8492,6 +8493,7 @@ void codenameOneGCSweep() {
     // "no survivor references reclaimed memory" invariant is either intact or
     // permanently broken.
     cn1GcVerifyHeap(threadStateData);
+    cn1GcVerifyQuarantinePassDone();
 #endif
 #ifdef CN1_GC_CONFORM
     // Live-set slot histogram: post-sweep is when "live" means live.
@@ -15580,6 +15582,23 @@ JAVA_OBJECT cn1ConservativeResolve(void* w) {
 #ifndef CN1_GC_VERIFY_QUARANTINE
 #define CN1_GC_VERIFY_QUARANTINE 65536
 #endif
+// The ring is bounded in BYTES as well as in blocks. A count alone is no bound at
+// all for an application whose legacy garbage is large: a server answering with a
+// 25KB body frees a buffer of that size per request, and 65536 of them is 1.6GB of
+// poisoned, resident memory the collector does not count. Measured on the backend
+// orders sample (GET of 100 rows, 512MB container): the process reached the cap in
+// about 20 seconds and was OOM-killed, and on the way there every thread stalled in
+// the kernel's reclaim for longer than CN1_GC_SAFEPOINT_WAIT_MAX_US -- reported as
+// hosts force-stopped "at a safepoint it never reached" and skipped sweeps, none of
+// which a build without the verifier does.
+//
+// Past this many bytes the OLDEST blocks are released, but only blocks a verify
+// pass has already seen quarantined (cn1GcVerifyQuarantinePassDone): one pass is
+// what the BiBOP slot quarantine keeps a slot for too, and a block freed by the
+// sweep in progress is never released before the pass that follows it.
+#ifndef CN1_GC_VERIFY_QUARANTINE_BYTES
+#define CN1_GC_VERIFY_QUARANTINE_BYTES (32L * 1024 * 1024)
+#endif
 // Power-of-two set, sized well above the ring so probes stay short.
 #define CN1_GC_QSET_SIZE (CN1_GC_VERIFY_QUARANTINE * 4)
 
@@ -15587,6 +15606,13 @@ typedef void (*cn1GcVerifyMarkFn)(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, JA
 
 static JAVA_OBJECT* cn1GcQRing = 0;        // quarantined blocks, insertion order
 static int cn1GcQRingPos = 0;
+// The ring as a queue: cn1GcQSeq blocks were ever quarantined and cn1GcQCount of
+// them are still held, so the oldest sits cn1GcQCount places behind the cursor.
+// Every block numbered below cn1GcQVerifiedSeq was held through a verify pass.
+static int cn1GcQCount = 0;
+static long long cn1GcQSeq = 0;
+static long long cn1GcQVerifiedSeq = 0;
+static long long cn1GcQBytes = 0;
 static JAVA_OBJECT* cn1GcQSet = 0;         // open-addressed membership set
 static pthread_mutex_t cn1GcQMutex = PTHREAD_MUTEX_INITIALIZER;
 static long cn1GcVerifyViolations = 0;
@@ -15782,6 +15808,16 @@ void cn1GcVerifyPoisonSlot(JAVA_OBJECT o, int slotSize) {
 // Returns TRUE when the block was quarantined and the caller must NOT free it,
 // FALSE when the quarantine could not be allocated and the caller should free
 // the block normally.
+static long cn1GcQBlockSize(JAVA_OBJECT obj) {
+#if defined(__APPLE__)
+    return (long)malloc_size(obj);
+#elif defined(__linux__)
+    return (long)malloc_usable_size(obj);
+#else
+    return 0;       // no size accounting: no poisoned payload and no byte bound
+#endif
+}
+
 JAVA_BOOLEAN cn1GcVerifyQuarantineFree(JAVA_OBJECT obj) {
     pthread_mutex_lock(&cn1GcQMutex);
     if(cn1GcQRing == 0) {
@@ -15800,31 +15836,54 @@ JAVA_BOOLEAN cn1GcVerifyQuarantineFree(JAVA_OBJECT obj) {
         cn1GcQRing = ring;
         cn1GcQSet = set;
     }
-    long sz = 0;
-#if defined(__APPLE__)
-    sz = (long)malloc_size(obj);
-#elif defined(__linux__)
-    sz = (long)malloc_usable_size(obj);
-#endif
+    long sz = cn1GcQBlockSize(obj);
     cn1GcVerifyFreedLegacy++;
     cn1GcPoisonBody(obj, sz);
     CN1_OBJ_MARK_STORE(obj, CN1_GC_POISON_MARK, __ATOMIC_RELAXED);
     CN1_OBJ_SET_HEAPPOS(obj, CN1_GC_POISON_POS);
-    JAVA_OBJECT evicted = cn1GcQRing[cn1GcQRingPos];
+    // Oldest first: one for the place this block takes when the ring is full, then
+    // as many already-verified ones as the byte bound asks for. A fixed handful per
+    // call, freed after the lock is dropped; a ring over its bound is back under it
+    // within a few frees, since each can release eight for the one it adds.
+    JAVA_OBJECT evicted[8];
+    int evictedCount = 0;
+    while(evictedCount < 8 && cn1GcQCount > 0
+            && (cn1GcQCount == CN1_GC_VERIFY_QUARANTINE
+                || (cn1GcQBytes + sz > (long long)CN1_GC_VERIFY_QUARANTINE_BYTES
+                    && cn1GcQSeq - cn1GcQCount < cn1GcQVerifiedSeq))) {
+        int oldest = cn1GcQRingPos - cn1GcQCount;
+        if(oldest < 0) {
+            oldest += CN1_GC_VERIFY_QUARANTINE;
+        }
+        JAVA_OBJECT gone = cn1GcQRing[oldest];
+        cn1GcQRing[oldest] = JAVA_NULL;
+        cn1GcQCount--;
+        cn1GcQBytes -= (long long)cn1GcQBlockSize(gone);
+        cn1GcQSetRemove(gone);
+        evicted[evictedCount++] = gone;
+    }
     cn1GcQRing[cn1GcQRingPos] = obj;
     cn1GcQSetAdd(obj);
+    cn1GcQCount++;
+    cn1GcQSeq++;
+    cn1GcQBytes += sz;
     cn1GcQRingPos++;
     if(cn1GcQRingPos == CN1_GC_VERIFY_QUARANTINE) {
         cn1GcQRingPos = 0;
     }
-    if(evicted != JAVA_NULL) {
-        cn1GcQSetRemove(evicted);
-    }
     pthread_mutex_unlock(&cn1GcQMutex);
-    if(evicted != JAVA_NULL) {
-        free(evicted);
+    while(evictedCount > 0) {
+        free(evicted[--evictedCount]);
     }
     return JAVA_TRUE;
+}
+
+// A verify pass has just finished: every block quarantined before it has been held
+// through one, which is as long as the byte bound above has to keep it.
+void cn1GcVerifyQuarantinePassDone(void) {
+    pthread_mutex_lock(&cn1GcQMutex);
+    cn1GcQVerifiedSeq = cn1GcQSeq;
+    pthread_mutex_unlock(&cn1GcQMutex);
 }
 
 #define CN1_GC_VS_OK        0
@@ -16344,14 +16403,17 @@ void cn1GcVerifyHeap(CODENAME_ONE_THREAD_STATE) {
                 cn1GcVerifyCensusAge[3], cn1GcVerifyCensusAge[4]);
         fflush(stderr);
     } else if(getenv("CN1_GC_VERIFY_LOG") != 0) {
-        fprintf(stderr, "[GC-VERIFY] epoch=%d holders=%ld refs=%ld clean (ok=%ld unknown=%ld free=%ld stale=%ld quar=%ld dead=%ld stackEscape=%ld) reclaimed=%ld/%ld age[0..4+]=%ld/%ld/%ld/%ld/%ld\n",
+        fprintf(stderr, "[GC-VERIFY] epoch=%d holders=%ld refs=%ld clean (ok=%ld unknown=%ld free=%ld stale=%ld quar=%ld dead=%ld stackEscape=%ld) reclaimed=%ld/%ld age[0..4+]=%ld/%ld/%ld/%ld/%ld quarantineKB=%lld\n",
                 currentGcMarkValue, holders, cn1GcVerifyChecked,
                 cn1GcVerifyStatus[0], cn1GcVerifyStatus[1], cn1GcVerifyStatus[2],
                 cn1GcVerifyStatus[3], cn1GcVerifyStatus[4], cn1GcVerifyStatus[5],
                 cn1GcVerifyStatus[CN1_GC_VS_STACK_ESCAPE],
                 freedSlots, freedLegacy,
                 cn1GcVerifyAge[0], cn1GcVerifyAge[1], cn1GcVerifyAge[2],
-                cn1GcVerifyAge[3], cn1GcVerifyAge[4]);
+                cn1GcVerifyAge[3], cn1GcVerifyAge[4],
+                // Read without the lock: a diagnostic, and the sweep that writes it
+                // ran on this thread.
+                cn1GcQBytes / 1024);
         fflush(stderr);
     }
 }
