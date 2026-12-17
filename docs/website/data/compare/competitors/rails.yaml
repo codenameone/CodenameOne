@@ -3,44 +3,38 @@ slug: rails
 category: backend
 vendor: David Heinemeier Hansson and the Rails core team
 license: MIT
-languages: [Ruby]
+languages:
+- Ruby
 website: https://rubyonrails.org/
-traction:
-  value: "59.1k GitHub stars"
-  src: https://github.com/rails/rails
-  at: 2026-12-16
-summary: >-
-  Full-stack Ruby web application framework that serves HTML and JSON from a server process.
+summary: Full-stack Ruby web application framework that serves HTML and JSON from a server process.
+blurb: Ruby's full-stack web framework. Codename One compiles a Java or Python server to a native binary and builds the client
+  apps too.
 cells:
-  reach.ios:      {v: "No: Rails is a web application framework; its guides describe no iOS target", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.android:  {v: "No: Rails is a web application framework; its guides describe no Android target", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.web:      {v: "No: Rails renders pages on the server; its guides describe no browser-side client target", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its documentation; a Rails application runs as a server process", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its documentation; a Rails application runs as a server process", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its documentation; a Rails application runs as a server process", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.watch:    {v: "No: the documentation names no watch target", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.tv:       {v: "No: the documentation names no TV target", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.embedded: {v: "No: the documentation names no embedded-Linux UI target", r: na, src: "https://rubyonrails.org/", at: 2026-12-16}
-  reach.server:   {v: "Yes: a Rails application runs as a Ruby server process; the guide requires Ruby 3.2 or newer", r: par, src: "https://guides.rubyonrails.org/getting_started.html", at: 2026-12-16}
-  lang.primary:   {v: "Ruby", r: par, src: "https://guides.rubyonrails.org/getting_started.html", at: 2026-12-16}
-  lang.python:    {v: "No: Rails applications are written in Ruby; the guide describes no Python API", r: win, src: "https://guides.rubyonrails.org/getting_started.html", at: 2026-12-16}
-  ui.stability:   {v: "No: views are templates inside the application and are served by it, so no OS update restyles them", r: par, src: "https://rubyonrails.org/", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: Rails is a server framework; its documentation describes no iOS build", r: win, src: "https://rubyonrails.org/", at: 2026-12-16}
-  biz.license:    {v: "MIT", r: par, src: "https://rubyonrails.org/", at: 2026-12-16}
-  biz.cost:       {v: "Free: MIT-licensed open source", r: par, src: "https://rubyonrails.org/", at: 2026-12-16}
-  biz.traction:   {v: "59.1k GitHub stars", r: loss, src: "https://github.com/rails/rails", at: 2026-12-16}
-strengths:
-  - {claim: "Full-stack framework: its documentation says it ships with the tools to build web apps on both the front and back end", src: "https://rubyonrails.org/", at: 2026-12-16}
-  - {claim: "MIT-licensed, with 59.1k GitHub stars, against Codename One's 1.9k", src: "https://github.com/rails/rails", at: 2026-12-16}
-  - {claim: "Ruby on Rails guides cover the application from the first request, with the framework targeting Rails 8.1 in its getting started guide", src: "https://guides.rubyonrails.org/getting_started.html", at: 2026-12-16}
+  lang.primary:
+    v: Ruby
+    r: par
+    src: https://guides.rubyonrails.org/getting_started.html
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Rails applications are written in Ruby; the guide describes no Python API'
+    r: win
+    src: https://guides.rubyonrails.org/getting_started.html
+    at: 2026-12-16
+strengths: []
 edge:
-  - {claim: "Reach: Codename One builds one Java codebase for 11 client targets plus a server; Rails documents no client target and runs only as a server process", src: "https://rubyonrails.org/", at: 2026-12-16}
-  - {claim: "iOS without a Mac: Codename One builds iOS through its cloud build; Rails has no iOS build path", src: "ev:doc-intro"}
-  - {claim: "Native server: Codename One's backend compiles to a native server binary, where Rails needs a Ruby 3.2 or newer interpreter in the deployment", src: "https://guides.rubyonrails.org/getting_started.html", at: 2026-12-16}
-when_they_win:
-  - "A team with an existing Rails codebase that serves HTML pages to browsers and has no mobile or desktop client."
-  - "A team whose product is a server-rendered web application in Ruby, where the framework's own guides cover the whole stack."
-faq:
-  - {q: "Can Codename One replace Ruby on Rails?", a: "Codename One builds client apps for iOS, Android, web, desktop and watch, and a server in the same Java codebase. Rails serves HTML and JSON from a Ruby process and documents no client target, so the two overlap only on the server."}
-  - {q: "Is Codename One faster than Rails?", a: "No Rails measurement is in this comparison's evidence, so no speed figure is given for Rails."}
-  - {q: "What Ruby version does Rails need?", a: "The Rails getting started guide requires Ruby 3.2 or newer, and targets Rails 8.1."}
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend

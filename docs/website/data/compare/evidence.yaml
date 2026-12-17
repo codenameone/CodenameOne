@@ -47,6 +47,16 @@ evidence:
       - "JavaFX needs about six times Codename One's memory and seven times its disk; a kiosk browser about twenty times both"
       - "Flutter held its frame rate on about 1.4 cores against Codename One's 6% of one, in six times the memory and fifteen times the disk"
 
+  - id: orders-grid-2026-12
+    kind: benchmark
+    title: "Orders JSON service (validated POST, GET of a 2.4 KB order, list of 100) in a 128 MB container, server on two cores, fresh process per cell: Codename One vs 11 framework arms"
+    path: scripts/compare/backend-bench/RESULTS.md
+    harness: scripts/compare/backend-bench
+    competitors: [actix-web, go-net-http, gin, nodejs-express, nestjs, fastapi, aspnet-core, spring-boot, quarkus, micronaut, graalvm-native-image]
+    numbers:
+      - "Codename One (re-run at b8731d1f91 beside Actix, Go and ASP.NET AOT, 5 rounds): GET c1 22,431, GET c8 181,932, POST c1 15,364, POST c8 42,469, list c8 4,412 req/s; start 8 ms (polling floor); idle RSS 28.1 MB; 1.9% CPU at 200 req/s; 12.5 MB binary; 0 runtime deps"
+      - "Same run, GET c8: Actix 181,409, Go 128,425, ASP.NET AOT 145,558; POST c8: Actix 208,963, Go 46,362, ASP.NET 59,607; list c8: Actix 8,097, Go 7,027, ASP.NET 4,267"
+      - "Grid run (3 rounds, same harness, CN1 not in it), GET c8: Gin 122,704, FastAPI 15,425, Spring native 26,882, Quarkus native 40,565, Micronaut JVM 10,430, Express 35, NestJS 20; Spring JVM OOM-killed in 27 of 30 cells"
   - id: embedded-json-service-2026
     title: Embedded JSON service on two cores, Codename One backend vs Rust, Go, Node.js, Python, Spring Boot
     path: docs/developer-guide/embedded-benchmarks.adoc

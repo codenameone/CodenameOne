@@ -3,51 +3,52 @@ slug: spring-boot
 category: backend
 vendor: Spring project (spring-projects)
 license: Apache-2.0
-languages: [Java]
+languages:
+- Java
 website: https://docs.spring.io/spring-boot/reference/
-traction:
-  value: "81.9k GitHub stars (page read 2026-12-16, no date shown on the page)"
-  src: https://github.com/spring-projects/spring-boot
-  at: 2026-12-16
-summary: >-
-  Java framework for standalone server applications, with Spring Ahead-of-Time processing for GraalVM native images.
+summary: Java framework for standalone server applications, with Spring Ahead-of-Time processing for GraalVM native images.
+blurb: Java's default server framework. Codename One keeps the Spring-style API and compiles it to a 12.5 MB native binary
+  that ran where Spring's JVM was killed at 128 MB.
 cells:
-  reach.ios:      {v: "No: the framework runs server applications and its docs describe no iOS target", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.android:  {v: "No: the framework runs server applications and its docs describe no Android target", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves requests from a server; its docs describe no browser-side target", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its docs; it runs as a server process", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its docs; it runs as a server process", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its docs; it runs as a server process", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.watch:    {v: "No: the framework has no watch target in its docs", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.tv:       {v: "No: the framework has no TV target in its docs", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.embedded: {v: "No: the framework has no embedded-Linux target in its docs", r: na, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  reach.server:   {v: "Yes: server applications, as JVM programs or as GraalVM native executables", r: par, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: the framework builds server artifacts and its docs describe no iOS build", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
-  perf.runtime:   {v: "JVM bytecode by default; a GraalVM native image is a platform-specific executable that does not ship a JVM", r: par, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  backend.model:  {v: "Spring Boot application with Spring Ahead-of-Time processing; native images assume a closed world and restrict dynamic features", r: par, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-  build.tool:     {v: "Maven or Gradle: the devtools docs name both, with spring-boot-maven-plugin and the Gradle build plugin", r: par, src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
-  test.unit:      {v: "Yes: spring-boot-starter-test imports JUnit Jupiter, AssertJ and Hamcrest; the page does not say whether a context starts", r: par, src: "https://docs.spring.io/spring-boot/reference/testing/index.html", at: 2026-12-16}
-  dev.reload:     {v: "Yes: spring-boot-devtools restarts the application when classpath files change; LiveReload is deprecated as of Spring Boot 4.1.0", r: par, src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
-  biz.license:    {v: "Apache-2.0", r: par, src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
-  biz.traction:   {v: "81.9k GitHub stars", r: loss, src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
-  backend.startup: {v: "1,471 ms on the JVM, 200 ms as a native image; Codename One 14 ms", r: win, src: "ev:server-frameworks-2026-12"}
-  backend.rss: {v: "172.9 MB idle on the JVM (537.6 MB at peak), 78.5 MB native; Codename One 6.2 MB idle, 18.1 MB at peak", r: win, src: "ev:server-frameworks-2026-12"}
-  backend.throughput: {v: "46,306 req/s on the JVM, 36,903 native; Codename One 245,463", r: win, src: "ev:server-frameworks-2026-12"}
-strengths:
-  - {claim: "Starter test module puts JUnit Jupiter, AssertJ and Hamcrest in one dependency", src: "https://docs.spring.io/spring-boot/reference/testing/index.html", at: 2026-12-16}
-  - {claim: "Automatic restart on classpath change is a documented devtools feature with a Maven and Gradle path", src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
-  - {claim: "Largest GitHub star count of the five server frameworks compared here (81.9k)", src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
+  backend.startup:
+    v: 'JVM 21: never answered, OOM-killed by the 128 MB cap during startup in 27 of 30 cells; GraalVM native image: 156 ms
+      to first response'
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 'JVM 21: 112 MB idle at a 128 MB cap; native image: 98 MB idle'
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.throughput:
+    v: 'Native image: GET 26,882 req/s, POST 14,037, list of 100 2,861 at 8 connections; JVM: 0, killed at 128 MB'
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.image:
+    v: Native image 91.4 MB; JVM jar 20.6 MB plus a JDK
+    r: win
+    src: ev:orders-grid-2026-12
+strengths: []
 edge:
-  - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for spring boot.", src: "ev:server-frameworks-2026-12"}
-  - {claim: "Codename One's backend starts 34 times faster than Spring Boot 3.5 on JDK 21, in the same embedded JSON service (same arm64 container, 2 pinned cores)", src: ev:embedded-json-service-2026}
-  - {claim: "Idle PSS memory of Codename One's backend is one eighteenth of Spring Boot 3.5's on JDK 21, in the same harness", src: ev:embedded-json-service-2026}
-  - {claim: "Peak throughput of Codename One's backend is 11 times Spring Boot 3.5's on the same two cores", src: ev:embedded-json-service-2026}
-  - {claim: "Spring Boot's native-image documentation describes server applications only; Codename One builds the same Java for 11 client targets plus a server", src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
-when_they_win:
-  - "A team with existing Spring Boot services that wants one server codebase and the Spring data and security stack."
-  - "A team whose server code must match a Spring-based service it already runs, without a rewrite."
-faq:
-  - {q: "Is Codename One faster than Spring Boot?", a: "In the same embedded JSON service on two cores, Codename One's backend started in 40 ms against 1,340 ms for Spring Boot 3.5 on JDK 21, held 9.2 MB idle PSS against 164 MB, and peaked at 379,900 requests per second against 33,300. These are measurements from one harness, not a general benchmark."}
-  - {q: "Can Codename One replace Spring Boot for a server?", a: "Codename One's backend offers annotated controllers, an ORM and dependency injection, compiled to a native binary, and it shares entity classes with the client app. Spring Boot's ecosystem is far larger: 81.9k GitHub stars against 1.9k for Codename One."}
-  - {q: "Can a Spring Boot team move to Codename One?", a: "Both server stacks are written in Java. Codename One's import paths cover Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, and there is no automated Spring Boot importer; a Spring service is ported by hand."}
+- claim: Survives a small container. In a 128 MB container Spring Boot 3.3 on the JVM was OOM-killed during startup in 27
+    of 30 cells. Its GraalVM native image served 26.9k GETs, 14.0k POSTs and 2.9k lists of 100 a second at 8 connections;
+    Codename One served 182k, 42k and 4.4k.
+  src: ev:orders-grid-2026-12
+- claim: Smaller and quicker to start. Codename One is a 12.5 MB binary that idles at 28 MB and answers 8 ms after launch;
+    Spring's native image is 91.4 MB, idles at 98 MB and answers after 156 ms.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Spring
+    Boot resolved 39.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend

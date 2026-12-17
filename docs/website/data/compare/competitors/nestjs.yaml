@@ -3,47 +3,60 @@ slug: nestjs
 category: backend
 vendor: NestJS (Kamil Mysliwiec and contributors)
 license: MIT
-languages: [TypeScript, JavaScript]
+languages:
+- TypeScript
+- JavaScript
 website: https://docs.nestjs.com/
-traction:
-  value: "77.2k GitHub stars"
-  src: https://github.com/nestjs/nest
-  at: 2026-12-16
-summary: >-
-  TypeScript framework for Node.js server applications, with modules, controllers and dependency injection.
+summary: TypeScript framework for Node.js server applications, with modules, controllers and dependency injection.
+blurb: Structured TypeScript server framework. Codename One offers the same controller style in a native binary that fits
+  128 MB.
 cells:
-  reach.ios:      {v: "No: the framework builds Node.js server applications and its documentation describes no iOS target", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.android:  {v: "No: the framework builds Node.js server applications and its documentation describes no Android target", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves requests from a Node.js server; its documentation names no browser client target", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.watch:    {v: "No: the framework has no watch target in its documentation", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.tv:       {v: "No: the framework has no TV target in its documentation", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.embedded: {v: "No: the framework has no embedded-Linux target in its documentation", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.server:   {v: "Yes: Node.js server applications, from a small API in one file to larger systems", r: par, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  lang.primary:   {v: "TypeScript; the docs show JavaScript beside every example", r: par, src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
-  lang.python:    {v: "No: applications are TypeScript or JavaScript; its documentation names no Python application target", r: win, src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
-  lang.static_typing: {v: "Yes: the TypeScript compiler checks types at build time; new projects enable strict mode", r: par, src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
-  ui.stability:   {v: "No: the framework has no client UI; any templates ship inside the application", r: par, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  perf.runtime:   {v: "Node.js runtime needed at run time: Nest applications need Node.js v20.19 or later, or v22.12 or later on the 22.x line", r: win, src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: the framework builds server applications and its documentation describes no iOS build", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  build.tool:     {v: "npm: the CLI installs globally with npm and creates projects with nest new", r: par, src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
-  biz.license:    {v: "MIT", r: par, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  biz.traction:   {v: "77.2k GitHub stars", r: loss, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  biz.cost:       {v: "Free: MIT license, no fee to use the framework", r: par, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-strengths:
-  - {claim: "One CLI installs the framework and generates projects with nest new, with TypeScript strict mode enabled in new projects", src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
-  - {claim: "77.2k GitHub stars under the MIT license, the third-largest count of the four server frameworks in this batch", src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  - {claim: "Examples are written in TypeScript, with a JavaScript toggle on every snippet", src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
+  lang.primary:
+    v: TypeScript; the docs show JavaScript beside every example
+    r: par
+    src: https://docs.nestjs.com/first-steps
+    at: 2026-12-16
+  lang.python:
+    v: 'No: applications are TypeScript or JavaScript; its documentation names no Python application target'
+    r: win
+    src: https://docs.nestjs.com/first-steps
+    at: 2026-12-16
+  backend.startup:
+    v: 627 ms to first response (Node 18)
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 108 MB idle at a 128 MB cap; 4 of 30 cells killed or dead
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.throughput:
+    v: GET 20 req/s, POST 23, list of 100 185 at 8 connections, thrashing at 128 MB
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.image:
+    v: 44.3 MB app with node_modules, plus Node
+    r: win
+    src: ev:orders-grid-2026-12
+strengths: []
 edge:
-  - {claim: "NestJS applications need a Node.js runtime at run time, Node.js v20.19 or later; Codename One's backend compiles to a native server binary", src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
-  - {claim: "The server's entities and ORM are the same classes the client app ships, per the backend guide", src: ev:doc-backend}
-  - {claim: "Codename One builds one codebase for 11 client targets plus a server; NestJS's documentation describes a server only", src: ev:doc-intro}
-when_they_win:
-  - "A team with TypeScript and Node.js services that wants modules, controllers and dependency injection on the server."
-  - "A team whose backend must share TypeScript code with a Node.js front end already in production."
-faq:
-  - {q: "Is Codename One faster than NestJS?", a: "Codename One has no measured NestJS numbers in this grid, so no speed comparison is recorded. Its backend's measured numbers are against FastAPI, Spring Boot, Node.js with http, and other servers in the embedded JSON benchmark."}
-  - {q: "Can Codename One replace NestJS for a TypeScript backend?", a: "Codename One's backend is Java and Kotlin, and its documentation describes no TypeScript server application. NestJS's documentation describes a TypeScript server and no client targets."}
-  - {q: "Does NestJS run on mobile?", a: "NestJS's documentation describes Node.js server applications and names no iOS or Android target."}
+- claim: Works in 128 MB. NestJS 10 on Node 18 idled at 108 MB in a 128 MB container, lost 4 of 30 cells and served 20 GETs
+    and 185 lists of 100 a second at 8 connections; Codename One served 182k and 4.4k.
+  src: ev:orders-grid-2026-12
+- claim: Starts in 8 ms, not 627 ms, with 0 third-party packages against NestJS's 117.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on NestJS
+    resolved 117.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend

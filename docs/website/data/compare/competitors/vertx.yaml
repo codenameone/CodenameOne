@@ -3,43 +3,31 @@ slug: vertx
 category: backend
 vendor: Eclipse Vert.x project (eclipse-vertx)
 license: Eclipse Public License 2.0
-languages: [Java]
+languages:
+- Java
 website: https://vertx.io/docs/vertx-core/java/
-traction:
-  value: "14.7k GitHub stars (page read 2026-12-16, no date shown on the page)"
-  src: https://github.com/eclipse-vertx/vert.x
-  at: 2026-12-16
-summary: >-
-  Toolkit for event-driven applications on the JVM, with handlers run on event-loop threads.
-cells:
-  reach.ios:      {v: "No: the core docs describe a JVM toolkit and no iOS target", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.android:  {v: "No: the core docs describe a JVM toolkit and no Android target", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.web:      {v: "No: the core docs describe a JVM toolkit and no browser-side target", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in the core docs", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in the core docs", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in the core docs", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.watch:    {v: "No: the core docs describe no watch target", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.tv:       {v: "No: the core docs describe no TV target", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.embedded: {v: "No: the core docs describe no embedded-Linux target", r: na, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  reach.server:   {v: "Yes: event-driven JVM applications with handlers on event loops; the page describes no native build", r: par, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: the core docs describe a JVM toolkit and no iOS build", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  backend.model:  {v: "Event loops: handlers run on event-loop threads; each Vertx instance runs several event loops (multi-reactor pattern)", r: par, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  build.tool:     {v: "Maven or Gradle: the core docs give dependency snippets for both", r: par, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  biz.license:    {v: "Eclipse Public License 2.0", r: par, src: "https://raw.githubusercontent.com/eclipse-vertx/vert.x/master/LICENSE.md", at: 2026-12-16}
-  biz.traction:   {v: "14.7k GitHub stars", r: loss, src: "https://github.com/eclipse-vertx/vert.x", at: 2026-12-16}
-strengths:
-  - {claim: "Multi-reactor pattern: each Vertx instance maintains several event loops", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  - {claim: "Generates idiomatic equivalents of the core Java APIs for each language Vert.x supports", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  - {claim: "14.7k GitHub stars, the third-highest of the five server frameworks compared here", src: "https://github.com/eclipse-vertx/vert.x", at: 2026-12-16}
+summary: Toolkit for event-driven applications on the JVM, with handlers run on event-loop threads.
+blurb: Reactive JVM toolkit. Codename One serves plain blocking Java on virtual threads from a native binary.
+cells: {}
+strengths: []
 edge:
-  - {claim: "Vert.x's core docs describe a JVM toolkit with no client target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  - {claim: "For a Hello World program, ParparVM produced a 392 KB executable against an 8.18 MB GraalVM native executable; the Vert.x core docs describe no native build", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
-  - {claim: "Entities and the ORM are shared by the Codename One client app and its server, so both sides use one set of classes", src: ev:doc-backend}
-when_they_win:
-  - "A team that wants a low-level event-driven JVM toolkit under its own framework."
-  - "A team that needs the same core API in several JVM languages."
-faq:
-  - {q: "Is Codename One faster than Vert.x?", a: "x performance figures, so it makes no speed claim against Vert.x. Codename One's backend measured 379,900 requests per second at peak on two cores in its embedded harness, a run that did not include Vert.x."}
-  - {q: "Does Vert.x build for mobile or desktop?", a: "Vert.x's core docs describe a JVM toolkit with no iOS, Android or desktop target. Codename One builds one Java codebase for 11 client targets plus a server."}
-  - {q: "Can Codename One replace Vert.x?", a: "Vert.x is a low-level event-driven toolkit with handlers run on event-loop threads, and Codename One's backend is annotated controllers and an ORM compiled to a native binary. Vert.x is licensed under EPL 2.0 with 14.7k GitHub stars, against 1.9k for Codename One."}
+- claim: Fits a small container. In the orders benchmark the JVM servers measured (Spring Boot, Quarkus and Micronaut on JDK
+    21) idled at 112 MB in a 128 MB container and thrashed or were killed under load; Codename One idled at 28 MB and served
+    a 2.4 KB order 182k times a second at 8 connections.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend

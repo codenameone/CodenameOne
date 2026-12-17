@@ -3,49 +3,52 @@ slug: quarkus
 category: backend
 vendor: Quarkus project (quarkusio)
 license: Apache-2.0
-languages: [Java]
+languages:
+- Java
 website: https://quarkus.io/guides/building-native-image
-traction:
-  value: "16.0k GitHub stars (page read 2026-12-16, no date shown on the page)"
-  src: https://github.com/quarkusio/quarkus
-  at: 2026-12-16
-summary: >-
-  Java framework for server applications that builds JVM programs or GraalVM native executables and runs a development mode.
+summary: Java framework for server applications that builds JVM programs or GraalVM native executables and runs a development
+  mode.
+blurb: Kubernetes-oriented Java framework. Codename One's native binary served four times Quarkus native's GETs in the same
+  128 MB container.
 cells:
-  reach.ios:      {v: "No: the framework runs server applications and its guides describe no iOS target", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.android:  {v: "No: the framework runs server applications and its guides describe no Android target", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves requests from a server; its guides describe no browser-side target", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its guides; it runs as a server process", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its guides; it runs as a server process", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its guides; it runs as a server process", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.watch:    {v: "No: the framework has no watch target in its guides", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.tv:       {v: "No: the framework has no TV target in its guides", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.embedded: {v: "No: the framework has no embedded-Linux target in its guides", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.server:   {v: "Yes: server applications, as JVM programs or as GraalVM native executables", r: par, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: the framework builds server executables and its guides describe no iOS build", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://quarkus.io/guides/maven-tooling", at: 2026-12-16}
-  perf.runtime:   {v: "Native executable built with a GraalVM distribution (Mandrel is the Quarkus downstream); JVM mode also available", r: par, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  backend.model:  {v: "CDI-based: tests are full CDI beans run inside the booted application", r: par, src: "https://quarkus.io/guides/getting-started-testing", at: 2026-12-16}
-  build.ci_cost:  {v: "First container-based native build takes 3-10 minutes and 4-8 GB of RAM on the build host", r: par, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  backend.startup: {v: "636 ms on the JVM, 146 ms native; Codename One 14 ms", r: win, src: "ev:server-frameworks-2026-12"}
-  backend.rss: {v: "118.0 MB idle on the JVM (401.0 MB at peak), 38.1 MB native; Codename One 6.2 MB idle, 18.1 MB at peak", r: win, src: "ev:server-frameworks-2026-12"}
-  backend.throughput: {v: "107,834 req/s on the JVM, 83,057 native; Codename One 245,463", r: win, src: "ev:server-frameworks-2026-12"}
-  backend.image:  {v: "244 MB container image, native (vendor table; setup not stated, and the same page also says native binaries produce images under 50MB)", r: par, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  test.unit:      {v: "Yes: quarkus-junit provides @QuarkusTest; the application starts before the tests run", r: par, src: "https://quarkus.io/guides/getting-started-testing", at: 2026-12-16}
-  dev.reload:     {v: "Yes: built-in dev mode with hot deployment and background compilation; changes appear in the running application", r: par, src: "https://quarkus.io/guides/maven-tooling", at: 2026-12-16}
-  biz.license:    {v: "Apache-2.0", r: par, src: "https://github.com/quarkusio/quarkus", at: 2026-12-16}
-  biz.traction:   {v: "16.0k GitHub stars", r: loss, src: "https://github.com/quarkusio/quarkus", at: 2026-12-16}
-strengths:
-  - {claim: "Built-in development mode with hot deployment and background compilation, documented in the maven-tooling guide", src: "https://quarkus.io/guides/maven-tooling", at: 2026-12-16}
-  - {claim: "Publishes the setup behind its native memory and time-to-first-request figures (JDK, GraalVM, CPUs, heap)", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  - {claim: "Native build path through Mandrel, a downstream GraalVM distribution maintained for Quarkus", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  backend.startup:
+    v: 'Native image: 61 ms to first response; JVM 21: 795 ms'
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 'Native image: 69 MB idle; JVM 21: 112 MB idle at a 128 MB cap'
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.throughput:
+    v: 'Native image: GET 40,565 req/s, POST 22,164, list of 100 1,971 at 8 connections; JVM: 1,188 GET, thrashing at 128
+      MB'
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.image:
+    v: Native image 65.0 MB; JVM app 19.3 MB plus a JDK
+    r: win
+    src: ev:orders-grid-2026-12
+strengths: []
 edge:
-  - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for quarkus.", src: "ev:server-frameworks-2026-12"}
-  - {claim: "Quarkus's guides describe server executables and no client target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-when_they_win:
-  - "A team that wants GraalVM native executables with a published memory and startup setup and a documented dev mode."
-  - "A team that already builds Java server services with CDI and wants native binaries for container deployment."
-faq:
-  - {q: "Is Codename One faster than Quarkus?", a: "In one interleaved series on the same machine, the Codename One backend started in 14 ms against 636 ms for Quarkus on the JVM and 146 ms as a native image, idled at 6.2 MB against 118.0 MB and 38.1 MB, and served 245,463 req/s against 107,834 and 83,057."}
-  - {q: "Can Codename One replace Quarkus for a server?", a: "Both compile Java server code to a native executable. Quarkus documents a development mode with hot deployment, and the Codename One rows for hot reload cover the simulator for client apps."}
-  - {q: "What does a Quarkus native build need on the build host?", a: "Quarkus's guide says its first container-based native build takes 3 to 10 minutes and 4 to 8 GB of RAM. Codename One's iOS build runs in the cloud, so it needs no Mac."}
+- claim: Faster than Quarkus native. At 8 connections in a 128 MB container Codename One served 182k GETs, 42k POSTs and 4.4k
+    lists of 100 a second; Quarkus 3.15 as a GraalVM native image served 40.6k, 22.2k and 2.0k. On the JVM Quarkus idled at
+    112 MB and thrashed.
+  src: ev:orders-grid-2026-12
+- claim: Smaller. A 12.5 MB binary idling at 28 MB, against Quarkus native's 65 MB image idling at 69 MB.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Quarkus
+    resolved 121.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend

@@ -3,50 +3,58 @@ slug: nodejs-express
 category: backend
 vendor: Node.js project; Express by the expressjs organization
 license: MIT
-languages: [JavaScript]
+languages:
+- JavaScript
 website: https://expressjs.com
-traction:
-  value: "69.7k GitHub stars"
-  src: https://github.com/expressjs/express
-  at: 2026-12-16
-summary: >-
-  JavaScript runtime whose built-in http module serves HTTP requests; Express is a web framework for Node.js.
+summary: JavaScript runtime whose built-in http module serves HTTP requests; Express is a web framework for Node.js.
+blurb: Minimal Node.js server. Codename One is a native binary that kept serving where Express thrashed at 128 MB.
 cells:
-  reach.ios:      {v: "No: Node.js runs server processes; the http module documentation describes no iOS target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.android:  {v: "No: Node.js runs server processes; the http module documentation describes no Android target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.web:      {v: "No: Node.js serves HTTP from a server process; the http module documentation describes no browser-side target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.watch:    {v: "No: the documentation names no watch target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.tv:       {v: "No: the documentation names no TV target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.embedded: {v: "No: the documentation names no embedded-Linux UI target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.server:   {v: "Yes: Node's http module serves HTTP from a Node.js process; Express is a web framework on top of it", r: par, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  lang.primary:   {v: "JavaScript", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
-  lang.python:    {v: "No: Node.js runs JavaScript; the http module documentation describes no Python API", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: Node.js runs server processes; the http module documentation describes no iOS build", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  build.tool:     {v: "npm: the Express README installs it with npm install express", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
-  supply.registry: {v: "npm registry: express 5.3.0 is the latest version there, under MIT", r: par, src: "https://registry.npmjs.org/express", at: 2026-12-16}
-  backend.startup: {v: "3.7 times Codename One's start time: Node.js http module, not Express, in the embedded JSON service (same arm64 container, 2 pinned cores)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.rss:    {v: "Idle PSS 5.2 times Codename One's, steady PSS 6.3 times: Node.js http module, not Express, in the same harness", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.throughput: {v: "0.17 times Codename One's peak requests per second: Node.js http module, not Express, on the same two cores", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  biz.license:    {v: "MIT", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
-  biz.cost:       {v: "Free: MIT-licensed open source", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
-  biz.traction:   {v: "69.7k GitHub stars", r: loss, src: "https://github.com/expressjs/express", at: 2026-12-16}
-strengths:
-  - {claim: "Express 5.3.0 is published on npm under the MIT license", src: "https://registry.npmjs.org/express", at: 2026-12-16}
-  - {claim: "Node's http module ships in the runtime, so a server needs no third-party package to listen on a port", src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  - {claim: "Express describes itself as a fast, unopinionated, minimalist web framework for Node.js", src: "https://github.com/expressjs/express", at: 2026-12-16}
+  lang.primary:
+    v: JavaScript
+    r: par
+    src: https://github.com/expressjs/express
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Node.js runs JavaScript; the http module documentation describes no Python API'
+    r: win
+    src: https://nodejs.org/api/http.html
+    at: 2026-12-16
+  backend.startup:
+    v: 301 ms to first response (Node 18)
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 108 MB idle at a 128 MB cap; 6 of 30 cells killed or dead
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.throughput:
+    v: GET 35 req/s, POST 28, list of 100 989 at 8 connections, thrashing at 128 MB
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.image:
+    v: 10.4 MB app with node_modules, plus Node
+    r: win
+    src: ev:orders-grid-2026-12
+strengths: []
 edge:
-  - {claim: "Cold start: Node's http module takes 3.7 times as long as Codename One's backend in the same harness (same arm64 container, 2 pinned cores)", src: "ev:embedded-json-service-2026"}
-  - {claim: "Idle memory: Node's http module uses 5.2 times Codename One's backend in the same harness", src: "ev:embedded-json-service-2026"}
-  - {claim: "Peak throughput: Codename One's backend serves 6.0 times Node's http module on the same two cores", src: "ev:embedded-json-service-2026"}
-  - {claim: "Node's http documentation describes server processes and no client UI target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-when_they_win:
-  - "A team whose servers and front end are already JavaScript or TypeScript and wants one language across both."
-  - "A team that wants Express routing and middleware and the npm package ecosystem for its HTTP layer."
-faq:
-  - {q: "Is Codename One faster than Node.js and Express?", a: "The embedded JSON service measured Node's http module, not Express, at 63,500 requests per second at peak on two cores, against 379,900 for Codename One's backend. "}
-  - {q: "Can Codename One replace Express for a server?", a: "Both serve HTTP from a server process. Codename One's backend shares entity and ORM classes with the app, and Express runs JavaScript."}
-  - {q: "Does Express build a mobile app?", a: "No. The Express README describes a web framework for Node.js, and the Node.js http module documentation describes no iOS or Android target."}
+- claim: Works in 128 MB. Express 4 on Node 18 idled at 108 MB in a 128 MB container, lost 6 of 30 cells and served 35 GETs
+    and 989 lists of 100 a second at 8 connections; Codename One served 182k and 4.4k.
+  src: ev:orders-grid-2026-12
+- claim: Starts in 8 ms, not 301 ms, and needs no Node runtime beside a 12.5 MB binary.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Node.js
+    and Express resolved 72.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend

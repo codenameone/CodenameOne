@@ -3,79 +3,277 @@ slug: actix-web
 category: backend
 vendor: Actix project (open source contributors)
 license: Apache-2.0 OR MIT
-languages: [Rust]
+languages:
+- Rust
 website: https://actix.rs/
-traction:
-  value: "25.0k GitHub stars"
-  src: https://github.com/actix/actix-web
-  at: 2026-12-16
-summary: >-
-  Actix Web is a Rust framework for HTTP servers and APIs. Codename One's backend is a
-  Java server framework compiled to a native binary, and the server half of a
-  framework that also builds the app that talks to it.
-blurb: >-
-  Rust HTTP framework. Codename One also ships a native binary, but you develop on the
-  JVM, write garbage-collected Java, get the ORM, security and messaging in the box,
-  and pull in no third-party packages, in Java or in Python with Flask or FastAPI, against Actix's 138.
+summary: Actix Web is a Rust framework for HTTP servers and APIs. Codename One's backend is a Java server framework compiled
+  to a native binary, and the server half of a framework that also builds the app that talks to it.
+blurb: Rust HTTP framework. Codename One matched its GET throughput in Java with a Spring-style API and no third-party packages,
+  against Actix's 156.
 cells:
-  lang.primary:      {v: "Rust", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  lang.python:      {v: "No: Rust only", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  perf.gc:           {v: "No garbage collector: memory is managed by Rust's ownership and borrow rules, checked at compile time", r: par, src: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html", at: 2026-12-16}
-  backend.dev_loop:  {v: "Every change is a Rust compile; debugging is with a native debugger (LLDB or GDB) on the compiled binary", r: win, src: "https://doc.rust-lang.org/book/ch01-03-hello-cargo.html", at: 2026-12-16}
-  backend.protocols: {v: "HTTP/1.x and HTTP/2, TLS through OpenSSL or Rustls; async handlers on the Tokio runtime", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  backend.included:  {v: "Routing, extractors, middleware and sessions; a database means a separate crate (Diesel, SQLx), and Diesel's blocking calls must be moved off the runtime with web::block", r: win, src: "https://actix.rs/docs/databases", at: 2026-12-16}
-  backend.shared_code: {v: "No: Actix Web serves the API; the client is a separate codebase", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  supply.deps:       {v: "138 third-party crates in a hello-world project (actix-web 4.23.1)", r: win, src: "ev:supply-chain-2026-12"}
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://github.com/actix/actix-web
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Rust only'
+    r: win
+    src: https://github.com/actix/actix-web
+    at: 2026-12-16
+  perf.gc:
+    v: 'No garbage collector: memory is managed by Rust''s ownership and borrow rules, checked at compile time'
+    r: par
+    src: https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+    at: 2026-12-16
+  backend.dev_loop:
+    v: Every change is a Rust compile; debugging is with a native debugger (LLDB or GDB) on the compiled binary
+    r: win
+    src: https://doc.rust-lang.org/book/ch01-03-hello-cargo.html
+    at: 2026-12-16
+  backend.protocols:
+    v: HTTP/1.x and HTTP/2, TLS through OpenSSL or Rustls; async handlers on the Tokio runtime
+    r: par
+    src: https://github.com/actix/actix-web
+    at: 2026-12-16
+  backend.included:
+    v: Routing, extractors, middleware and sessions; a database means a separate crate (Diesel, SQLx), and Diesel's blocking
+      calls must be moved off the runtime with web::block
+    r: win
+    src: https://actix.rs/docs/databases
+    at: 2026-12-16
+  backend.shared_code:
+    v: 'No: Actix Web serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/actix/actix-web
+    at: 2026-12-16
+  supply.deps:
+    v: 156 third-party packages in the orders service
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.startup:
+    v: 8 ms to first response, the harness polling floor (same as Codename One)
+    r: par
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 7.7 MB idle; 1.6% CPU at a steady 200 req/s
+    r: loss
+    src: ev:orders-grid-2026-12
+  backend.throughput:
+    v: GET 181,409 req/s, POST 208,963, list of 100 8,097 at 8 connections; GET 19,694 at one connection
+    r: par
+    src: ev:orders-grid-2026-12
+  backend.image:
+    v: 3.5 MB binary
+    r: loss
+    src: ev:orders-grid-2026-12
 strengths: []
 edge:
-  - {claim: "Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native binary is a build step for deployment. In Rust every change goes through the compiler.", src: "ev:doc-backend"}
-  - {claim: "Batteries included. The ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL and gRPC come with the framework. With Actix Web each is a crate you choose, version and wire up yourself, and its database guide asks you to move blocking Diesel calls off the runtime by hand.", src: "https://actix.rs/docs/databases", at: 2026-12-16}
-  - {claim: "A shallow supply chain. A Codename One backend has no third-party runtime dependency; a hello-world Actix Web project resolves 138 crates. Maven Central and PyPI are still there when you want a library.", src: "ev:supply-chain-2026-12"}
-  - {claim: "Java with a garbage collector. A team writes ordinary Java instead of learning ownership and lifetimes, and still ships a native binary with no JVM to install.", src: "ev:doc-backend"}
-  - {claim: "Concurrency without async. Each connection runs on its own virtual thread, so handlers are plain blocking code; Actix Web handlers are async functions on Tokio.", src: "ev:doc-backend"}
-  - {claim: "APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection, security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.", src: "ev:doc-python-backend"}
-  - {claim: "Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop app that calls it.", src: "ev:doc-backend"}
+- claim: Matches Actix on reads. Serving a 2.4 KB order at one connection Codename One did 22.4k requests a second to Actix's
+    19.7k, and at 8 connections 182k to Actix's 181k, with the same 0.08 ms-class p99. Both start in the harness's 8 ms polling
+    floor and idle under 2% CPU at a steady 200 req/s (1.9% and 1.6%).
+  src: ev:orders-grid-2026-12
+- claim: Where Actix leads. Actix's POST throughput at 8 and 64 connections (209k and 223k against 42k and 38k), its list
+    of 100 (8.1k against 4.4k at 8 connections), its 7.7 MB idle RSS against 28 MB and its 3.5 MB binary against 12.5 MB.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files. By comparison, Actix's serde
+    rejects a wrong type, but its two validation rules are written by hand in the handler.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Actix
+    Web resolved 156.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
 features:
-  routing: {v: "Built in: route attribute macros (macros feature) and Json, Path, Query and Form extractors bind requests to typed handler arguments.", src: https://actix.rs/docs/extractors, at: 2026-12-16}
-  http2-tls: {v: "Built in: HTTP/1.x and HTTP/2 (http2 feature); TLS through the rustls or openssl cargo features.", src: https://actix.rs/docs/http2, at: 2026-12-16}
-  websockets: {v: "Official module: actix-ws in actix-extras, without actors; the older actix-web-actors crate is deprecated.", src: https://crates.io/crates/actix-ws, at: 2026-12-16}
-  sse: {v: "Official module: actix-sse in actix-extras; actix-web-lab also has an Sse responder, listed as third party by actix.rs.", src: https://crates.io/crates/actix-sse, at: 2026-12-16}
-  uploads: {v: "Official module: actix-multipart parses multipart forms as streams; request bodies stream through the Payload extractor.", src: https://crates.io/crates/actix-multipart, at: 2026-12-16}
-  compression-cors: {v: "Official module: Compress middleware is built in (compress-* features); CORS comes from actix-cors in actix-extras.", src: https://crates.io/crates/actix-cors, at: 2026-12-16}
-  http-client: {v: "Official module: awc, the async HTTP client maintained in the actix-web repository.", src: https://crates.io/crates/awc, at: 2026-12-16}
-  graphql: {v: "Third party: async-graphql-actix-web (8.0.0-rc.5) or juniper_actix; the schema derives from Rust types, so type errors surface at compile time.", src: https://crates.io/crates/async-graphql-actix-web, at: 2026-12-16}
-  grpc: {v: "Third party: tonic generates gRPC from .proto; it has no Actix adapter, so it runs as its own server beside Actix.", src: https://crates.io/crates/tonic, at: 2026-12-16}
-  mcp: {v: "Third party: rmcp, the Rust MCP SDK; its HTTP transports target tower and axum, and no Actix adapter was found.", src: https://crates.io/crates/rmcp, at: 2026-12-16}
-  views: {v: "Third party: Tera, Askama or MiniJinja templates, actix-web-validator for forms, actix-htmx (0.4.1); Form extractor is built in.", src: https://crates.io/crates/actix-htmx, at: 2026-12-16}
-  di: {v: "Third party: shaku (0.6.4, low traction); built-in web::Data is typed app state with no scopes, and a missing value fails at run time.", src: https://crates.io/crates/shaku, at: 2026-12-16}
-  config: {v: "Official module: actix-settings reads TOML and environment variables, but only for server settings; application config uses the config crate.", src: https://crates.io/crates/actix-settings, at: 2026-12-16}
-  shared-contract: {v: "Third party: utoipa-actix-web or apistos generate OpenAPI from Rust types; client code generation is a separate tool.", src: https://crates.io/crates/utoipa-actix-web, at: 2026-12-16}
-  python: {v: "No: Actix Web is Rust only; a Flask or FastAPI app would run as a separate service.", src: https://actix.rs/docs/getting-started, at: 2026-12-16}
-  orm: {v: "Third party: Diesel or SeaORM; the Actix guide documents Diesel. actix-diesel was last released in 2019.", src: https://actix.rs/docs/databases, at: 2026-12-16}
-  migrations: {v: "Third party: diesel_migrations, sea-orm-migration or refinery; none is tied to Actix.", src: https://crates.io/crates/diesel_migrations, at: 2026-12-16}
-  transactions: {v: "No: no Actix module; Diesel, SeaORM and sqlx offer explicit transaction calls, not annotations. A team writes the boundaries in code.", src: https://actix.rs/docs/databases, at: 2026-12-16}
-  multitenancy: {v: "No: no Actix module or established crate found; a team builds tenant resolution middleware and per-tenant connection pools.", src: https://actix.rs/docs/middleware, at: 2026-12-16}
-  cache: {v: "Third party: moka in process, redis or deadpool-redis for a distributed cache; no Actix cache layer exists.", src: https://crates.io/crates/moka, at: 2026-12-16}
-  storage: {v: "Third party: aws-sdk-s3, object_store or rust-s3 for providers and presigned URLs; no Actix module.", src: https://crates.io/crates/object_store, at: 2026-12-16}
-  filter-chain: {v: "Built in: middleware wrapped per app, scope or resource; no declarative URL rule table, so rules are written in Rust.", src: https://actix.rs/docs/middleware, at: 2026-12-16}
-  method-security: {v: "Third party: actix-web-grants 4.1.2 (2025) guards handlers by authority; actix-casbin 1.1.0 last released 2024.", src: https://crates.io/crates/actix-web-grants, at: 2026-12-16}
-  passwords: {v: "Third party: argon2 from RustCrypto hashes passwords; there is no user store module, so the team builds it.", src: https://crates.io/crates/argon2, at: 2026-12-16}
-  form-basic: {v: "Official module: actix-web-httpauth handles Basic and Bearer; actix-identity does login state and logout. No form login page.", src: https://crates.io/crates/actix-web-httpauth, at: 2026-12-16}
-  csrf-headers: {v: "Third party: actix-csrf 0.8.0 (last release 2024), actix-web-helmet 1.0.2 (about 5k downloads); DefaultHeaders is built in.", src: https://crates.io/crates/actix-csrf, at: 2026-12-16}
-  jwt: {v: "Third party: jsonwebtoken validates tokens behind actix-web-httpauth's Bearer extractor; no opaque-token introspection module found.", src: https://crates.io/crates/jsonwebtoken, at: 2026-12-16}
-  oauth-login: {v: "Third party: openidconnect 4.1.0, or actix-web-oidc-bff 0.6.0 (about 200 downloads, one maintainer group).", src: https://crates.io/crates/openidconnect, at: 2026-12-16}
-  saml: {v: "Third party: samael 0.0.22, a general SAML crate with no Actix integration and a 0.0.x version.", src: https://crates.io/crates/samael, at: 2026-12-16}
-  ldap: {v: "Third party: ldap3 0.12.1, last released 2025; it has no Actix integration.", src: https://crates.io/crates/ldap3, at: 2026-12-16}
-  api-keys: {v: "No: no Actix module; a team writes middleware that reads the key header and a key store.", src: https://crates.io/crates/actix-web-httpauth, at: 2026-12-16}
-  rate-limit: {v: "Official module: actix-limitation, a Redis-backed fixed window; actix-governor is a third-party in-memory option.", src: https://crates.io/crates/actix-limitation, at: 2026-12-16}
-  sessions: {v: "Official module: actix-session with cookie and Redis stores; no session-scoped beans.", src: https://crates.io/crates/actix-session, at: 2026-12-16}
-  scheduling: {v: "Third party: tokio-cron-scheduler or apalis for cron and job queues; actix-rt provides task spawning only.", src: https://crates.io/crates/tokio-cron-scheduler, at: 2026-12-16}
-  messaging: {v: "Third party: lapin (AMQP), rdkafka or async-nats; no Actix abstraction over brokers.", src: https://crates.io/crates/lapin, at: 2026-12-16}
-  mail: {v: "Third party: lettre sends mail; templates come from Tera; no receiving or transactional retry module.", src: https://crates.io/crates/lettre, at: 2026-12-16}
-  push: {v: "Third party: web-push (2025), a2 for APNs (last release 2024), fcm 0.9.2 (last release 2022, unmaintained).", src: https://crates.io/crates/web-push, at: 2026-12-16}
-  otel-tracing: {v: "Third party: actix-web-opentelemetry 0.22.0 (last release April 2025), not by the Actix maintainers; tracing-actix-web is official logging.", src: https://crates.io/crates/actix-web-opentelemetry, at: 2026-12-16}
-  metrics: {v: "Third party: actix-web-prom 0.10.0 or actix-web-metrics 0.5.0 expose Prometheus metrics; no management endpoints module.", src: https://crates.io/crates/actix-web-prom, at: 2026-12-16}
-  realtime: {v: "Third party: thread-priority sets SCHED_FIFO on a thread; Rust has no collector to pause it", src: "https://crates.io/crates/thread-priority", at: 2026-12-16}
-  mockmvc: {v: "Built in: actix_web::test builds a TestRequest and calls the service in process, with no port.", src: https://actix.rs/docs/testing, at: 2026-12-16}
-  bean-mocks: {v: "Third party: mockall 0.15.0 for mocks; web::Data can be swapped in a test App. No slice tests.", src: https://crates.io/crates/mockall, at: 2026-12-16}
-  test-native: {v: "Built in: cargo test compiles and runs tests as native code, with actix_web::test or a real bound server.", src: https://actix.rs/docs/testing, at: 2026-12-16}
+  routing:
+    v: 'Built in: route attribute macros (macros feature) and Json, Path, Query and Form extractors bind requests to typed
+      handler arguments.'
+    src: https://actix.rs/docs/extractors
+    at: 2026-12-16
+  http2-tls:
+    v: 'Built in: HTTP/1.x and HTTP/2 (http2 feature); TLS through the rustls or openssl cargo features.'
+    src: https://actix.rs/docs/http2
+    at: 2026-12-16
+  websockets:
+    v: 'Official module: actix-ws in actix-extras, without actors; the older actix-web-actors crate is deprecated.'
+    src: https://crates.io/crates/actix-ws
+    at: 2026-12-16
+  sse:
+    v: 'Official module: actix-sse in actix-extras; actix-web-lab also has an Sse responder, listed as third party by actix.rs.'
+    src: https://crates.io/crates/actix-sse
+    at: 2026-12-16
+  uploads:
+    v: 'Official module: actix-multipart parses multipart forms as streams; request bodies stream through the Payload extractor.'
+    src: https://crates.io/crates/actix-multipart
+    at: 2026-12-16
+  compression-cors:
+    v: 'Official module: Compress middleware is built in (compress-* features); CORS comes from actix-cors in actix-extras.'
+    src: https://crates.io/crates/actix-cors
+    at: 2026-12-16
+  http-client:
+    v: 'Official module: awc, the async HTTP client maintained in the actix-web repository.'
+    src: https://crates.io/crates/awc
+    at: 2026-12-16
+  graphql:
+    v: 'Third party: async-graphql-actix-web (8.0.0-rc.5) or juniper_actix; the schema derives from Rust types, so type errors
+      surface at compile time.'
+    src: https://crates.io/crates/async-graphql-actix-web
+    at: 2026-12-16
+  grpc:
+    v: 'Third party: tonic generates gRPC from .proto; it has no Actix adapter, so it runs as its own server beside Actix.'
+    src: https://crates.io/crates/tonic
+    at: 2026-12-16
+  mcp:
+    v: 'Third party: rmcp, the Rust MCP SDK; its HTTP transports target tower and axum, and no Actix adapter was found.'
+    src: https://crates.io/crates/rmcp
+    at: 2026-12-16
+  views:
+    v: 'Third party: Tera, Askama or MiniJinja templates, actix-web-validator for forms, actix-htmx (0.4.1); Form extractor
+      is built in.'
+    src: https://crates.io/crates/actix-htmx
+    at: 2026-12-16
+  di:
+    v: 'Third party: shaku (0.6.4, low traction); built-in web::Data is typed app state with no scopes, and a missing value
+      fails at run time.'
+    src: https://crates.io/crates/shaku
+    at: 2026-12-16
+  config:
+    v: 'Official module: actix-settings reads TOML and environment variables, but only for server settings; application config
+      uses the config crate.'
+    src: https://crates.io/crates/actix-settings
+    at: 2026-12-16
+  shared-contract:
+    v: 'Third party: utoipa-actix-web or apistos generate OpenAPI from Rust types; client code generation is a separate tool.'
+    src: https://crates.io/crates/utoipa-actix-web
+    at: 2026-12-16
+  python:
+    v: 'No: Actix Web is Rust only; a Flask or FastAPI app would run as a separate service.'
+    src: https://actix.rs/docs/getting-started
+    at: 2026-12-16
+  orm:
+    v: 'Third party: Diesel or SeaORM; the Actix guide documents Diesel. actix-diesel was last released in 2019.'
+    src: https://actix.rs/docs/databases
+    at: 2026-12-16
+  migrations:
+    v: 'Third party: diesel_migrations, sea-orm-migration or refinery; none is tied to Actix.'
+    src: https://crates.io/crates/diesel_migrations
+    at: 2026-12-16
+  transactions:
+    v: 'No: no Actix module; Diesel, SeaORM and sqlx offer explicit transaction calls, not annotations. A team writes the
+      boundaries in code.'
+    src: https://actix.rs/docs/databases
+    at: 2026-12-16
+  multitenancy:
+    v: 'No: no Actix module or established crate found; a team builds tenant resolution middleware and per-tenant connection
+      pools.'
+    src: https://actix.rs/docs/middleware
+    at: 2026-12-16
+  cache:
+    v: 'Third party: moka in process, redis or deadpool-redis for a distributed cache; no Actix cache layer exists.'
+    src: https://crates.io/crates/moka
+    at: 2026-12-16
+  storage:
+    v: 'Third party: aws-sdk-s3, object_store or rust-s3 for providers and presigned URLs; no Actix module.'
+    src: https://crates.io/crates/object_store
+    at: 2026-12-16
+  filter-chain:
+    v: 'Built in: middleware wrapped per app, scope or resource; no declarative URL rule table, so rules are written in Rust.'
+    src: https://actix.rs/docs/middleware
+    at: 2026-12-16
+  method-security:
+    v: 'Third party: actix-web-grants 4.1.2 (2025) guards handlers by authority; actix-casbin 1.1.0 last released 2024.'
+    src: https://crates.io/crates/actix-web-grants
+    at: 2026-12-16
+  passwords:
+    v: 'Third party: argon2 from RustCrypto hashes passwords; there is no user store module, so the team builds it.'
+    src: https://crates.io/crates/argon2
+    at: 2026-12-16
+  form-basic:
+    v: 'Official module: actix-web-httpauth handles Basic and Bearer; actix-identity does login state and logout. No form
+      login page.'
+    src: https://crates.io/crates/actix-web-httpauth
+    at: 2026-12-16
+  csrf-headers:
+    v: 'Third party: actix-csrf 0.8.0 (last release 2024), actix-web-helmet 1.0.2 (about 5k downloads); DefaultHeaders is
+      built in.'
+    src: https://crates.io/crates/actix-csrf
+    at: 2026-12-16
+  jwt:
+    v: 'Third party: jsonwebtoken validates tokens behind actix-web-httpauth''s Bearer extractor; no opaque-token introspection
+      module found.'
+    src: https://crates.io/crates/jsonwebtoken
+    at: 2026-12-16
+  oauth-login:
+    v: 'Third party: openidconnect 4.1.0, or actix-web-oidc-bff 0.6.0 (about 200 downloads, one maintainer group).'
+    src: https://crates.io/crates/openidconnect
+    at: 2026-12-16
+  saml:
+    v: 'Third party: samael 0.0.22, a general SAML crate with no Actix integration and a 0.0.x version.'
+    src: https://crates.io/crates/samael
+    at: 2026-12-16
+  ldap:
+    v: 'Third party: ldap3 0.12.1, last released 2025; it has no Actix integration.'
+    src: https://crates.io/crates/ldap3
+    at: 2026-12-16
+  api-keys:
+    v: 'No: no Actix module; a team writes middleware that reads the key header and a key store.'
+    src: https://crates.io/crates/actix-web-httpauth
+    at: 2026-12-16
+  rate-limit:
+    v: 'Official module: actix-limitation, a Redis-backed fixed window; actix-governor is a third-party in-memory option.'
+    src: https://crates.io/crates/actix-limitation
+    at: 2026-12-16
+  sessions:
+    v: 'Official module: actix-session with cookie and Redis stores; no session-scoped beans.'
+    src: https://crates.io/crates/actix-session
+    at: 2026-12-16
+  scheduling:
+    v: 'Third party: tokio-cron-scheduler or apalis for cron and job queues; actix-rt provides task spawning only.'
+    src: https://crates.io/crates/tokio-cron-scheduler
+    at: 2026-12-16
+  messaging:
+    v: 'Third party: lapin (AMQP), rdkafka or async-nats; no Actix abstraction over brokers.'
+    src: https://crates.io/crates/lapin
+    at: 2026-12-16
+  mail:
+    v: 'Third party: lettre sends mail; templates come from Tera; no receiving or transactional retry module.'
+    src: https://crates.io/crates/lettre
+    at: 2026-12-16
+  push:
+    v: 'Third party: web-push (2025), a2 for APNs (last release 2024), fcm 0.9.2 (last release 2022, unmaintained).'
+    src: https://crates.io/crates/web-push
+    at: 2026-12-16
+  otel-tracing:
+    v: 'Third party: actix-web-opentelemetry 0.22.0 (last release April 2025), not by the Actix maintainers; tracing-actix-web
+      is official logging.'
+    src: https://crates.io/crates/actix-web-opentelemetry
+    at: 2026-12-16
+  metrics:
+    v: 'Third party: actix-web-prom 0.10.0 or actix-web-metrics 0.5.0 expose Prometheus metrics; no management endpoints module.'
+    src: https://crates.io/crates/actix-web-prom
+    at: 2026-12-16
+  realtime:
+    v: 'Third party: thread-priority sets SCHED_FIFO on a thread; Rust has no collector to pause it'
+    src: https://crates.io/crates/thread-priority
+    at: 2026-12-16
+  mockmvc:
+    v: 'Built in: actix_web::test builds a TestRequest and calls the service in process, with no port.'
+    src: https://actix.rs/docs/testing
+    at: 2026-12-16
+  bean-mocks:
+    v: 'Third party: mockall 0.15.0 for mocks; web::Data can be swapped in a test App. No slice tests.'
+    src: https://crates.io/crates/mockall
+    at: 2026-12-16
+  test-native:
+    v: 'Built in: cargo test compiles and runs tests as native code, with actix_web::test or a real bound server.'
+    src: https://actix.rs/docs/testing
+    at: 2026-12-16

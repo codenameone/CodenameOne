@@ -3,41 +3,59 @@ slug: aspnet-core
 category: backend
 vendor: Microsoft (.NET Foundation)
 license: MIT
-languages: [C#]
+languages:
+- C#
 website: https://learn.microsoft.com/en-us/aspnet/core/
-traction:
-  value: "38.6k GitHub stars"
-  src: https://github.com/dotnet/aspnetcore
-  at: 2026-12-16
-summary: >-
-  Cross-platform .NET framework for web applications and APIs, with Native AOT publishing for minimal APIs, gRPC and worker services.
+summary: Cross-platform .NET framework for web applications and APIs, with Native AOT publishing for minimal APIs, gRPC and
+  worker services.
+blurb: .NET's server framework. Codename One beat its Native AOT build on GETs and single POSTs at a third of the CPU.
 cells:
-  backend.throughput: {v: "144,992 req/s; Codename One 245,463", r: win, src: "ev:server-frameworks-2026-12"}
-  backend.rss: {v: "68.8 MB idle (73.5 MB at peak); Codename One 6.2 MB idle, 18.1 MB at peak", r: win, src: "ev:server-frameworks-2026-12"}
-  backend.startup: {v: "1,713 ms on .NET 10; Codename One 14 ms", r: win, src: "ev:server-frameworks-2026-12"}
-  reach.web:      {v: "Yes: Blazor WebAssembly runs Razor components in the browser; the ASP.NET Core server is a separate host", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
-  reach.windows:  {v: "Yes: Blazor Hybrid apps run in WPF and Windows Forms windows", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
-  reach.server:   {v: "Yes: server applications, as .NET programs or as Native AOT executables for minimal APIs, gRPC and worker services", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
-  lang.primary:   {v: "C#", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
-  lang.python:    {v: "No: applications are written in C#; its documentation names no Python application target", r: win, src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
-  perf.runtime:   {v: "Native AOT publish produces a single executable file with no runtime needed beside it; a default publish runs on the .NET runtime", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
-  build.tool:     {v: "dotnet CLI and MSBuild: PublishAot is an MSBuild property in the project file", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
-  biz.license:    {v: "MIT", r: par, src: "https://github.com/dotnet/aspnetcore", at: 2026-12-16}
-  biz.traction:   {v: "38.6k GitHub stars", r: loss, src: "https://github.com/dotnet/aspnetcore", at: 2026-12-16}
-  biz.cost:       {v: "Free: MIT license, no fee to use the framework", r: par, src: "https://github.com/dotnet/aspnetcore", at: 2026-12-16}
-strengths:
-  - {claim: "Publishes a feature-by-feature compatibility table for Native AOT, with each feature marked supported, partial or not supported", src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
-  - {claim: "Blazor's hosting models let the same Razor components run on the server, in the browser, or in WPF, Windows Forms and .NET MAUI apps", src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
-  - {claim: "The Web API (Native AOT) template produces one executable file from a project with the PublishAot property set", src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
+  backend.throughput:
+    v: GET 145,558 req/s, POST 59,607, list of 100 4,267 at 8 connections; GET 21,320 at one connection
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 24.4 MB idle; 5.3% CPU at a steady 200 req/s
+    r: par
+    src: ev:orders-grid-2026-12
+  backend.startup:
+    v: 31 ms to first response (.NET 8 Native AOT)
+    r: win
+    src: ev:orders-grid-2026-12
+  lang.primary:
+    v: C#
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot
+    at: 2026-12-16
+  lang.python:
+    v: 'No: applications are written in C#; its documentation names no Python application target'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot
+    at: 2026-12-16
+  backend.image:
+    v: 10.8 MB Native AOT binary
+    r: par
+    src: ev:orders-grid-2026-12
+strengths: []
 edge:
-  - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for aspnet core.", src: "ev:server-frameworks-2026-12"}
-  - {claim: "Blazor WebAssembly components are limited to a subset of .NET APIs, so a component that needs the full API must render on the server or in a Blazor Hybrid app", src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
-  - {claim: "Native AOT disables ASP.NET Core features that are not compatible with it, and reflection is not available in a Native AOT app", src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
-  - {claim: "Codename One builds one codebase for 11 client targets plus a server, where ASP.NET Core's Blazor splits client targets across separate hosting models", src: ev:doc-intro}
-when_they_win:
-  - "A team with an existing .NET or C# service estate that wants one server framework and the Microsoft tooling around it."
-  - "A team that wants Blazor components rendered in a browser, in a desktop window and on a server from one component codebase."
-faq:
-  - {q: "Can Codename One replace ASP.NET Core?", a: "ASP.NET Core is a C# server framework with Native AOT publishing. Codename One builds Java and Kotlin applications for 11 client targets plus a server, and this comparison records no measured ASP.NET Core numbers."}
-  - {q: "Does ASP.NET Core run in a browser?", a: "Blazor WebAssembly runs Razor components in the browser on a WebAssembly build of the .NET runtime, per Microsoft's hosting-model guide. The ASP.NET Core server itself does not run in the browser."}
-  - {q: "Is ASP.NET Core a good fit for Native AOT?", a: "Microsoft's table marks Minimal APIs, gRPC, JWT authentication and StaticFiles as supported with Native AOT, and marks MVC and Blazor Server as not supported."}
+- claim: Ahead of Native AOT on reads. At one connection Codename One served 22.4k GETs and 15.4k validated POSTs a second
+    to ASP.NET Core 8 Native AOT's 21.3k and 14.6k; at 8 connections 182k GETs to 146k and 4.4k lists of 100 to 4.3k. ASP.NET
+    leads on POST at 8 and 64 connections (60k and 71k to 42k and 38k).
+  src: ev:orders-grid-2026-12
+- claim: Less CPU, quicker start. At a steady 200 req/s Codename One used 1.9% CPU to ASP.NET's 5.3%, and answered 8 ms after
+    launch to its 31 ms.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files. By comparison, ASP.NET 8 minimal
+    APIs have no declarative validation, so it is written by hand.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend

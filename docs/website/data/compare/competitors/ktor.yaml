@@ -3,44 +3,42 @@ slug: ktor
 category: backend
 vendor: Ktor project (ktorio)
 license: Apache-2.0
-languages: [Kotlin]
+languages:
+- Kotlin
 website: https://ktor.io
-traction:
-  value: "14.6k GitHub stars"
-  src: https://github.com/ktorio/ktor
-  at: 2026-12-16
-summary: >-
-  Kotlin framework for creating asynchronous microservices and web applications.
+summary: Kotlin framework for creating asynchronous microservices and web applications.
+blurb: Kotlin's coroutine server framework. Codename One compiles Java or Kotlin servers to a native binary with the ORM and
+  security built in.
 cells:
-  reach.windows:  {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.watch:    {v: "No: the README names no watch target", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.tv:       {v: "No: the README names no TV target", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.embedded: {v: "No: the README names no embedded-Linux UI target", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.server:   {v: "Yes: asynchronous microservices and web applications, as the README describes the framework", r: par, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  lang.primary:   {v: "Kotlin", r: par, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  lang.python:    {v: "No: the README names Kotlin as the implementation language and describes no Python API", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: the framework is a server framework; its README describes no iOS build", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  build.tool:     {v: "Gradle or Maven: the Ktor Server guide adds its dependencies to a Gradle or Maven project", r: par, src: "https://ktor.io/docs/server-dependencies.html", at: 2026-12-16}
-  supply.registry: {v: "Maven Central: the Ktor Server guide relies on the Maven Central repository", r: par, src: "https://ktor.io/docs/server-dependencies.html", at: 2026-12-16}
-  backend.model:  {v: "Routes are declared inside a routing block, as in the README's Kotlin example", r: par, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  biz.license:    {v: "Apache-2.0", r: par, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  biz.cost:       {v: "Free: Apache-2.0 open source", r: par, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  biz.traction:   {v: "14.6k GitHub stars", r: loss, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-strengths:
-  - {claim: "Written in Kotlin, and its README positions it for microservices and web applications", src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  - {claim: "A Ktor Gradle Plugin configures the bill of materials, runs tasks and handles deployment, per the README", src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  - {claim: "Server dependencies come from Maven Central and are added to a Gradle or Maven project, per the Ktor Server guide", src: "https://ktor.io/docs/server-dependencies.html", at: 2026-12-16}
+  lang.primary:
+    v: Kotlin
+    r: par
+    src: https://github.com/ktorio/ktor
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the README names Kotlin as the implementation language and describes no Python API'
+    r: win
+    src: https://github.com/ktorio/ktor
+    at: 2026-12-16
+strengths: []
 edge:
-  - {claim: "Codename One's backend starts 34 times faster than Spring Boot and idles in one eighteenth of its memory in the embedded harness (same arm64 container, 2 pinned cores); Ktor itself has not been benchmarked yet", src: "ev:embedded-json-service-2026"}
-  - {claim: "Codename One builds the same Java or Kotlin codebase for 11 client targets plus a server; the Ktor README describes a server framework", src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  - {claim: "Codename One's backend shares entity and ORM classes with the app, a shared-code path the Ktor README does not describe", src: "ev:doc-backend"}
-when_they_win:
-  - "A team that writes its server in Kotlin and wants Ktor's routing DSL and Gradle plugin."
-  - "A team whose build already runs on Gradle or Maven and wants a server framework with a published Gradle plugin."
-faq:
-  - {q: "Is Codename One faster than Ktor?", a: "Ktor itself has not been benchmarked yet. In the embedded JSON service on two cores, Codename One's backend started in 40 ms and served 379,900 requests per second at peak, against the figures measured there for Rust, Go and Node.js."}
-  - {q: "Can Codename One replace Ktor for a server?", a: "Codename One's backend is a server in the same language as the app, with entity and ORM classes shared with the app. Ktor is a Kotlin framework for microservices and web applications."}
-  - {q: "Does Ktor build a mobile app?", a: "The Ktor README describes microservices and web applications and no iOS or Android app target, so this page records no mobile reach for the server framework."}
+- claim: Fits a small container. In the orders benchmark the JVM servers measured (Spring Boot, Quarkus and Micronaut on JDK
+    21) idled at 112 MB in a 128 MB container and thrashed or were killed under load; Codename One idled at 28 MB and served
+    a 2.4 KB order 182k times a second at 8 connections.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend

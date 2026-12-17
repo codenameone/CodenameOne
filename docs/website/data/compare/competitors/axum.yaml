@@ -3,52 +3,53 @@ slug: axum
 category: backend
 vendor: Tokio project (tokio-rs)
 license: MIT
-languages: [Rust]
+languages:
+- Rust
 website: https://github.com/tokio-rs/axum
-traction:
-  value: "28.2k GitHub stars"
-  src: https://github.com/tokio-rs/axum
-  at: 2026-12-16
-summary: >-
-  Rust library for HTTP routing and request handling, built on Tokio, Tower and Hyper.
+summary: Rust library for HTTP routing and request handling, built on Tokio, Tower and Hyper.
+blurb: Tokio-based Rust framework. Codename One also ships a native binary, written in garbage-collected Java on blocking
+  virtual threads.
 cells:
-  reach.ios:      {v: "No: axum is a server library; its README describes no iOS target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.android:  {v: "No: axum is a server library; its README describes no Android target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.web:      {v: "No: axum serves HTTP from a server process; its README describes no browser-side target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.watch:    {v: "No: the README names no watch target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.tv:       {v: "No: the README names no TV target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.embedded: {v: "No: the README names no embedded-Linux UI target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.server:   {v: "Yes: an HTTP server library; the README example binds a TCP listener and serves requests", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  lang.primary:   {v: "Rust", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  lang.python:    {v: "No: axum is a Rust crate; its README names no Python binding", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  lang.static_typing: {v: "Yes: Rust is statically typed and checked at compile time", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: axum is a server library; its README describes no iOS build", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  build.tool:     {v: "Cargo: axum is published as a crate on crates.io, which Cargo resolves", r: par, src: "https://crates.io/crates/axum", at: 2026-12-16}
-  supply.registry: {v: "crates.io: axum 0.8.9 is the latest published version there", r: par, src: "https://crates.io/crates/axum", at: 2026-12-16}
-  backend.model:  {v: "Handlers take typed extractors that parse requests declaratively, built on the tower and hyper stack", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  backend.startup: {v: "0.88 times Codename One's start time: axum in the embedded JSON service (same arm64 container, 2 pinned cores)", r: loss, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.rss:    {v: "Idle and steady PSS 0.17 times Codename One's: axum in the same harness", r: loss, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.throughput: {v: "0.76 times Codename One's peak requests per second: axum on the same two cores", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  biz.license:    {v: "MIT", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  biz.cost:       {v: "Free: MIT-licensed open source", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  biz.traction:   {v: "28.2k GitHub stars", r: loss, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-strengths:
-  - {claim: "Lowest idle memory of the servers in the embedded harness: 0.17 times the idle PSS of Codename One's backend (same arm64 container, 2 pinned cores)", src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  - {claim: "Cold start in the embedded harness at 0.88 times Codename One's and 0.73 times Go net/http's (same arm64 container, 2 pinned cores)", src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  - {claim: "Built on Tokio, Tower and Hyper; the README says it takes full advantage of the tower and tower-http ecosystem", src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  - {claim: "Published on crates.io, where the crate lists 679.8 million all-time downloads", src: "https://crates.io/crates/axum", at: 2026-12-16}
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://github.com/tokio-rs/axum
+    at: 2026-12-16
+  lang.python:
+    v: 'No: axum is a Rust crate; its README names no Python binding'
+    r: win
+    src: https://github.com/tokio-rs/axum
+    at: 2026-12-16
+  backend.startup:
+    v: '0.88 times Codename One''s start time: axum in the embedded JSON service (same arm64 container, 2 pinned cores)'
+    r: loss
+    src: ev:embedded-json-service-2026
+    at: 2026-12-16
+  backend.rss:
+    v: 'Idle and steady PSS 0.17 times Codename One''s: axum in the same harness'
+    r: loss
+    src: ev:embedded-json-service-2026
+    at: 2026-12-16
+  backend.throughput:
+    v: '0.76 times Codename One''s peak requests per second: axum on the same two cores'
+    r: win
+    src: ev:embedded-json-service-2026
+    at: 2026-12-16
+strengths: []
 edge:
-  - {claim: "Throughput: Codename One's backend serves 1.3 times axum's peak requests per second in the same harness (same arm64 container, 2 pinned cores)", src: "ev:embedded-json-service-2026"}
-  - {claim: "Peak p99 latency: Codename One's backend is 0.88 times axum's in the same harness", src: "ev:embedded-json-service-2026"}
-  - {claim: "One codebase for 11 client targets plus a server; axum's README describes a server library with no client or UI target", src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-when_they_win:
-  - "A team that already writes Rust and wants the lowest idle memory of a server process, as measured in the embedded harness."
-  - "A team that wants Tower middleware for timeouts, tracing and compression in a Rust service."
-faq:
-  - {q: "Is Codename One faster than axum?", a: "On two cores in the embedded JSON service, Codename One's backend served 1.3 times axum's peak requests per second (same arm64 container, 2 pinned cores). axum started in 0.88 times Codename One's time and idled at 0.17 times its PSS memory."}
-  - {q: "Can Codename One replace axum for a server?", a: "Both produce a native server process. axum is a Rust library, and Codename One's backend shares entity and ORM classes with the app, which is written in Java or Kotlin."}
-  - {q: "Does axum build an iOS app?", a: "No. The axum README describes a server library and no iOS target. Codename One's iOS build runs in the cloud, so it needs no Mac."}
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
