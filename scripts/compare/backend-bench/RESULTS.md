@@ -339,3 +339,42 @@ p99 latency ms (median)
 
 
 **Files:** `orders_grid.py` (driver), `grid_inner.py` (container halves, from `orders_inner.py`), `grid_meta.sh` (LOC, deps, artifact size), `grid_report.py` (tables and `results.json` merge), `grid/` (the 11 apps; `orders-grid-results.json` has all samples, `grid-meta.json` the static metrics).
+
+## orders: audit of the Actix POST number
+
+Actix's POST c8 (184k req/s) is 3 to 4 times every other native arm and above its own GET, so it was checked from outside the harness
+(`audit/`: `probe.py` + `run.sh`, a second load client `lc.c`, `strace.sh`; raw output in `audit/probe-c8.log`). Same container limits and
+pinning as the grid, same binaries, 4 s cells at c8. **Verdict: the number is real and the work is equal.**
+
+- **Same request.** `oha` sends `POST /orders HTTP/1.1`, `content-type: application/json`, `content-length: 2519`, keep-alive, body
+  byte-identical to the conformance body, to every arm.
+- **Same response, all 200.** Under load every arm answered 200 only, with the whole order: 2,545 bytes a response from Actix and
+  Codename One, 2,544 Go, 2,543 ASP.NET (GET 2,250 to 2,252, list 219.6 to 219.8 KB). No short body, no closed connection.
+- **Every arm parses and validates under load.** `quantity: 0`, a body cut by one byte and a body cut at 1,200 bytes each got 100% 400
+  from all four arms at c8.
+- **The kernel agrees.** Loopback carried 5,463 bytes a request for Actix (5,480 Go, 5,511 ASP.NET, 5,502 Codename One): 856 MB/s at
+  172k req/s. Under `strace -c` Actix made 1.00 `recvfrom` and 1.00 `sendto` a request (Go 1.03 `read`, 1.00 `write`).
+- **A second client agrees.** `lc.c` (8 blocking threads on core 2, checks status and length of each response): Actix 135k req/s, 0
+  non-200, bodies 2,545 to 2,546 bytes; ASP.NET 56k, Codename One 58k. It is a slower client, and the ranking and sizes are the same.
+- **No extra cores.** Every server thread of every arm has affinity 0-1 (Actix 4 threads, Go 6, Codename One 5, ASP.NET 16).
+
+Server CPU (from `/proc/<pid>/stat`) at c8:
+
+| Arm | POST req/s | cores used | CPU-s per 100k POST | per 100k GET | per 100k list | per 100k `/hello` | parse + validate, MB/s per core |
+|---|---|---|---|---|---|---|---|
+| Actix Web 4 (Rust) | 171,635 | 1.40 | 0.89 | 0.63 | 26.6 | 0.36 | ~970 |
+| Codename One backend | 66,827 | 1.54 | 2.35 | 0.91 | 19.9 | 0.81 | ~175 |
+| ASP.NET Core 8 AOT | 61,610 | 1.54 | 2.53 | 1.36 | 46.9 | 1.21 | ~215 |
+| Go net/http + encoding/json | 49,104 | 1.50 | 3.13 | 0.94 | 28.3 | 0.65 | ~115 |
+
+The last column is 2,519 request bytes over (POST CPU minus GET CPU), an estimate: a GET writes the same-size order without reading one.
+
+- **Why Actix is that fast:** serde_json's derived deserializer parses the 2.5 KB order in about 2.6 us of CPU; Go's reflection-driven
+  `encoding/json` takes about 22 us, System.Text.Json about 12, Codename One about 14. Actix also spends less on a request before any
+  JSON (`/hello`: 3.6 us against 6.5 to 12.1).
+- **Why its POST is not slower than its GET:** at c8 the Actix cells are bound by the closed loop, not the server. POST, GET and
+  `/hello` all land at 172k to 179k req/s while the server uses 1.40, 0.97 and 0.57 of its 2 cores, and `oha` 0.71 to 0.77 of its one.
+  Actix's c8 figures (and any cell near 170k to 210k, Codename One's GET included) are therefore floors; the CPU column is the comparison.
+- **Harness hardening, no number changed:** `oha`'s `requestsPerSec` counts 4xx/5xx and refused connections (a dead server scores 136k
+  req/s of `ECONNREFUSED`). `grid_inner.py` and `orders_inner.py` now report 200s only as `rps` and keep the raw figure as `rps_all`.
+  None of the 216 four-arm cells published above had a non-200 or an error, so the tables stand and nothing was re-run.

@@ -74,7 +74,9 @@ def oha(port, method, path, c, secs, data=None):
     o = subprocess.run(cmd + ["http://127.0.0.1:%d%s" % (port, path)], capture_output=True, text=True).stdout
     try:
         j = json.loads(o); sc = j.get("statusCodeDistribution", {}); lp = j["latencyPercentiles"]
-        return {"rps": j["summary"]["requestsPerSec"], "p50_ms": lp["p50"] * 1000, "p99_ms": lp["p99"] * 1000, "ok": sc.get("200", 0),
+        errs = sum(v for k, v in j.get("errorDistribution", {}).items() if "deadline" not in k); allr = sum(sc.values()) + errs
+        # only 200s count: oha's requestsPerSec includes 4xx/5xx and refused connections (a dead server "does" 136k req/s of ECONNREFUSED)
+        return {"rps": j["summary"]["requestsPerSec"] * sc.get("200", 0) / allr if allr else 0.0, "rps_all": j["summary"]["requestsPerSec"], "p50_ms": lp["p50"] * 1000, "p99_ms": lp["p99"] * 1000, "ok": sc.get("200", 0),
                 "other": sum(v for k, v in sc.items() if k != "200"), "errors": sum(v for k, v in j.get("errorDistribution", {}).items() if "deadline" not in k)}
     except Exception: return {"rps": 0.0, "p50_ms": None, "p99_ms": None, "ok": 0, "other": 0, "errors": -1}
 def checks(port):
