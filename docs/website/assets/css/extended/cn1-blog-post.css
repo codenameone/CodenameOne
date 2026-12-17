@@ -145,3 +145,37 @@ body.dark .cn1-blog-post .blog-series-nav a:hover {
     text-align: left;
   }
 }
+
+/* The same listing in several languages ({{< code-langs >}}). Blocks keep
+   their source order, Java first; a reader on the Python track
+   (cn1-lang.js sets data-cn1-active-track on the root element) gets the
+   Python block first. Order alone moves, so feeds and syndicated copies,
+   which have no stylesheet, still read in source order. */
+.cn1-code-langs {
+  display: flex;
+  flex-direction: column;
+  margin: 1.5rem 0;
+}
+
+.cn1-code-langs > * {
+  margin-top: 0;
+  margin-bottom: 0.75rem;
+}
+
+.cn1-code-langs > :has(code[data-lang])::before {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.cn1-code-langs > :has(code[data-lang="java"])::before { content: "Java"; }
+.cn1-code-langs > :has(code[data-lang="kotlin"])::before { content: "Kotlin"; }
+.cn1-code-langs > :has(code[data-lang="python"])::before { content: "Python"; }
+
+html[data-cn1-active-track="python"] .cn1-code-langs > :has(code[data-lang="python"]) {
+  order: -1;
+}
