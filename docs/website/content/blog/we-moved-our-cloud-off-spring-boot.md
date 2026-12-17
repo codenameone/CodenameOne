@@ -124,9 +124,27 @@ Every item on that list is a bug in our runtime that our production found before
 
 **Failures moved to build time.** The mistakes that used to surface as a runtime exception in an untested corner now stop the build. That's the same closed world idea behind our mobile compiler, pointed at a server.
 
-**One artifact.** A single binary that carries the whole service. When we measured it in late November it was about 48 MB and booted in two to three seconds.
+**One small artifact.** A single binary that carries the whole service, a sixth of the size of the one it replaced.
 
-I don't have before and after numbers for memory or response time that I'd stand behind, because we never measured the Spring version carefully enough to compare. What I can say is that nothing got slower in a way anyone has reported, with one exception: an internal metrics export that now takes over a minute. That one's on my list.
+## The numbers, wins and losses
+
+We still had the last Spring Boot build, so this week we put the two side by side: the service on our backend, built against this release, and the GraalVM native image from the commit just before the port. Same laptop, same endpoints, alternating runs, 64 connections over HTTP/1.1.
+
+| | Our backend | Spring Boot on GraalVM |
+|---|---|---|
+| Binary | 48.5 MB | 310 MB |
+| Native build | 3 minutes, 2.2 GB of RAM | 7 minutes, 14 GB of RAM |
+| Boot to first response | 0.55 to 1.1 s | 3.7 to 5.2 s |
+| Memory at idle | 50 MB | 330 to 350 MB |
+| Peak memory under load | 1.4 to 2.1 GB | 0.9 to 1.1 GB |
+| Dynamic page, requests per second | 6,000 to 7,700 | 6,100 to 6,200 |
+| Static file, requests per second | 4,600 to 4,900 | 8,100 to 8,700 |
+
+We win where a deployment lives: a binary six times smaller, a boot five to seven times faster, idle memory seven times lower, and a native build that no longer needs a workstation's worth of RAM. On dynamic pages the two are level.
+
+Spring wins three rows, and I'm printing them. It serves static files about 1.7 times faster. Its tail latency is steadier, with a p99 two to five times lower on two of the three endpoints we tried. And under sustained load it peaked at about half our memory. Tomcat has had twenty years of tuning on exactly those paths. We've had months, and now we have a list.
+
+Read these as a rough picture. The laptop was busy with other builds, throughput swung up to two times between rounds of the same binary, the load generator shared the machine and neither runtime was tuned.
 
 ## Should you do this?
 
