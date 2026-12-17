@@ -159,38 +159,28 @@ Use the individual wizard sections when you need to inspect assets, register a d
 
 The asset tables are live-filterable and sortable. Click a row to show the values returned by the signing API. Existing Apple assets can't currently be edited through this API; for changes, create a new asset or delete/revoke the old one where Apple permits it. Destructive actions such as deleting a profile, deleting an APNs key, deleting the stored API key, or revoking a certificate prompt for confirmation.
 
-==== Selecting devices
+==== Registering devices
 
-Development and ad-hoc provisioning profiles can only include devices that are registered on your Apple Developer account. In the standalone wizard, open the *Devices* section to register a device by name and UDID before creating a development or ad-hoc provisioning profile.
+Development and ad hoc provisioning profiles can only include devices that are registered on your Apple Developer account. Open the *Devices* section and click *Register device*, then enter a name for the device and its UDID. The table lists every device on the account with its platform and whether Apple has it enabled.
 
-.Devices form
-image::img/ios-cert-wizard-3-devices.png[Devices form,scaledwidth=20%]
+.Devices registered on the account
+image::img/certificate-wizard-devices.png[Certificate wizard Devices section listing registered devices,scaledwidth=80%]
 
-Select the ones that you want to include in your provisioning profile and click next.
+NOTE: Apple allows up to 100 devices per device type (iPhone, iPad, Apple Watch, Apple TV, and Apple Vision) for testing purposes in each membership year. Register every device you intend to install builds on before you create a development or ad hoc profile, because a profile only covers the devices that existed when it was created.
 
-NOTE: Apple allows up to 100 devices per device type (iPhone, iPad, Apple Watch, Apple TV, and Apple Vision) for testing purposes in each membership year. Make sure every device you intend to install builds on is registered here before you generate a new provisioning profile.
+==== Certificates
 
-.After selecting devices
-image::img/ios-cert-wizard-4-devices-selected.png[After selecting devices,scaledwidth=20%]
+IMPORTANT: If you already have iOS development and distribution certificates, reuse them for all the apps of that account. Don't generate new ones for each app.
 
-If you don't have any devices registered yet, you can click the "Add New Device" button, which will prompt you to enter the UDID for your device.
+The *Certificates* section lists the certificates of the account with their type, the days left before they expire and their status. *Auto Setup* reuses a compatible active certificate when the signing service holds its private key, and generates one only when there is none.
 
-==== Decisions & edge cases
+.Certificates on the account
+image::img/certificate-wizard-certificates.png[Certificate wizard Certificates section with install and revoke actions,scaledwidth=80%]
 
-IMPORTANT: If you already have iOS P12 development/distribution certificates you should reuse them for all your apps from that account and you shouldn't regenerate them
-
-After you click #Next# on the device form, the wizard checks to see if you already have a valid certificate. If your
-project already has a valid certificate and it matches the one that's active in your Apple developer
-account, then it will use the same certificate. If the certificate doesn't match the currently active one, or you
-haven't provided a certificate, you will be prompted to overwrite the old certificate with a new one.
-
-.Prompt to overwrite existing certificate
-image::img/ios-cert-wizard-4.1-overwrite-cert.png[Prompt to overwrite existing certificate,scaledwidth=20%]
-
-.Prompt to overwrite other certificate
-image::img/ios-cert-wizard-4.2-overwrite-cert.png[Prompt to overwrite other certificate,scaledwidth=20%]
-
-The same decision need to be made twice: Once for the development certificate, and once for the App Store distribution certificate.
+* *Generate* creates a certificate of the type you pick: iOS development or distribution, or one of the Mac types.
+* *Sync with Apple* reads the account again, so certificates created or revoked in the Apple Developer portal show up.
+* *Install* asks for a new password and downloads the certificate as a `.p12` file protected by it.
+* *Revoke* revokes the certificate at Apple, after a confirmation.
 
 TIP: Each Apple Developer account can have three active iOS Development certificates and three active iOS Distribution certificates at a time. Reuse existing certificates whenever possible to avoid hitting this limit.
 
@@ -211,40 +201,30 @@ They're used to authenticate with Apple when sending push messages.
 
 ==== App IDs and provisioning profiles
 
-The next form in the wizard asks for your app's bundle ID. This should have been pre-filled, but you can change
-the app ID to a wildcard ID if you prefer.
+The *Bundle IDs* section lists the App IDs of the account. *Auto Setup* registers the project's package name when it isn't there yet. Use *Register bundle ID* for any other identifier, and *Enable push* to turn the push notification capability on for an existing one.
 
-.Enter the app bundle ID
-image::img/ios-cert-wizard-5-bundle-id.png[Enter the app bundle ID,scaledwidth=20%]
+.App IDs on the account
+image::img/certificate-wizard-bundle-ids.png[Certificate wizard Bundle IDs section with the push capability of each App ID,scaledwidth=80%]
+
+In the *Profiles* section, *New profile* creates a development, ad hoc or App Store profile from a bundle ID, a certificate and, for the first two, the devices it covers.
 
 .Wildcard Card Provisioning
 ****
-Wildcard IDs such as `com.mycompany.*` or even `*` allow one generic development profile to cover multiple applications. The standalone Certificate Wizard can reuse an existing wildcard profile, but wildcard apps can't use capabilities such as push notifications and aren't suitable for App Store distribution.
+Wildcard IDs such as `com.mycompany.*` or even `*` allow one generic development profile to cover multiple applications. The Certificate Wizard can reuse an existing wildcard profile, but wildcard apps can't use capabilities such as push notifications and aren't suitable for App Store distribution.
 ****
 
-==== Installing files locally
+==== Installing into the project
 
-Once the wizard is finished generating your provisioning profiles, you should click `Install Locally`, which will
-open a file dialog for you to navigate to a folder in which to store the generated files.
-
-.Install files locally
-image::img/ios-cert-wizard-6-install-now.png[Install files locally,scaledwidth=20%]
-
-.Select directory to save files in
-image::img/ios-cert-wizard-7-select-directory.png[Select directory to save files in,scaledwidth=20%]
-
-.Final Done Message
-image::img/ios-cert-wizard-8-complete.png[Final Done Message,scaledwidth=20%]
+*Auto Setup* installs what it creates. When you download a certificate and a profile yourself, the wizard offers to install the pair into the project: it writes them to `codenameone_settings.properties` as the debug or the release signing settings. It suggests debug for a development pair and release for a distribution one, and you can pick the other.
 
 TIP: You can see the password for the P12 files in the `codenameone_settings.properties` file. You can use the values defined there when creating a new application
 
 ==== Building your app
 
-After selecting your local install location, and closing the wizard, you should see the fields of the "iOS Signing"
-properties panel filled in. You should now be able to send iOS debug or App Store builds without the usual hassles.
+The wizard and Codename One Settings work on the same `codenameone_settings.properties` file. The *Signing* page of Settings opens the wizard for the project you are editing and saves your pending changes first, so the wizard sees them. Once the signing settings are installed you can send iOS debug or App Store builds.
 
-.Filled in signing panel after wizard complete
-image::img/ios-cert-wizard-9-signing-panel.png[Filled in signing panel after wizard complete,scaledwidth=40%]
+.The Signing page of Codename One Settings
+image::img/codename-one-settings-signing.png[Signing page of Codename One Settings with the Open Certificate Wizard button,scaledwidth=80%]
 
 === Advanced iOS signing
 

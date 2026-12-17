@@ -1916,7 +1916,18 @@ public class CodenameOneSettings extends Lifecycle {
     }
 
     private String certificateWizardCommand() {
-        return binding != null && binding.isGradle() ? "./gradlew certificateWizard" : "mvn cn1:certificatewizard";
+        if (binding == null || !binding.isGradle()) {
+            return "mvn cn1:certificatewizard";
+        }
+        // Scoped to this project, as the button is: a build can hold several applications,
+        // and the bare task name opens a wizard for each of them.
+        String root = binding.rootDir();
+        String project = binding.projectDir();
+        if (root != null && project != null && project.length() > root.length() + 1 && project.startsWith(root)
+                && (project.charAt(root.length()) == '/' || project.charAt(root.length()) == '\\')) {
+            return "./gradlew -p " + project.substring(root.length() + 1) + " certificateWizard";
+        }
+        return "./gradlew certificateWizard";
     }
 
     private void openCertificateWizard() {
@@ -1928,20 +1939,20 @@ public class CodenameOneSettings extends Lifecycle {
         }
         if (toolLauncher == null) {
             // Not a failure: this build of Settings cannot start a process, so say how.
-            Dialog.show("Open the Certificate Wizard", "Run this in the project directory:\n\n"
+            Dialog.show("Open the Certificate Wizard", "Run this at the top of the project:\n\n"
                     + certificateWizardCommand(), "OK", null);
             return;
         }
         try {
             toolLauncher.openCertificateWizard(binding, message -> CN.callSerially(() ->
                     Dialog.show("Open the Certificate Wizard", message
-                            + "\n\nYou can also run this in the project directory:\n\n"
+                            + "\n\nYou can also run this at the top of the project:\n\n"
                             + certificateWizardCommand(), "OK", null)));
             ToastBar.showInfoMessage("Opening the Certificate Wizard...");
         } catch (Exception ex) {
             Log.e(ex);
             Dialog.show("Open the Certificate Wizard", ex.getMessage()
-                    + "\n\nYou can also run this in the project directory:\n\n"
+                    + "\n\nYou can also run this at the top of the project:\n\n"
                     + certificateWizardCommand(), "OK", null);
         }
     }
