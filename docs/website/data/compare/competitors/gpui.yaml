@@ -3,47 +3,82 @@ slug: gpui
 category: desktop
 vendor: Zed Industries
 license: Apache-2.0
-languages: [Rust]
+languages:
+- Rust
 website: https://github.com/zed-industries/gpui
-traction:
-  value: "7.1k GitHub stars"
-  src: "https://github.com/zed-industries/gpui"
-  at: 2026-12-16
-summary: >-
-  Rust GPU-accelerated UI framework that combines immediate and retained modes, developed alongside the Zed editor and pre-1.0.
+summary: Rust GPU-accelerated UI framework that combines immediate and retained modes, developed alongside
+  the Zed editor and pre-1.0.
+blurb: Rust GPU UI framework from the Zed editor, pre-1.0. Codename One is a Java or Kotlin toolkit that
+  also builds for phones, the web and a server.
 cells:
-  reach.macos: {v: "Yes: the README says GPUI runs natively on macOS", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.windows: {v: "Yes: the README says GPUI runs natively on Windows", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.linux: {v: "Yes: the README says GPUI runs natively on Linux", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.web: {v: "Yes: the README says GPUI runs in the browser via WebAssembly", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.ios: {v: "Beta: the README marks iOS support as experimental", r: win, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.android: {v: "No: the README names no Android target", r: win, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.watch: {v: "No: the README names no watch target", r: win, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.tv: {v: "No: the README names no TV target", r: win, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.embedded: {v: "No: the README names no embedded target", r: win, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.server: {v: "No: a GUI framework; the README names no server target", r: win, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  reach.count: {v: "4 platforms named in the README, plus experimental iOS: macOS, Windows, Linux and the Web", r: win, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  lang.primary: {v: "Rust", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  lang.python: {v: "No: the README names Rust as the language of the framework", r: win, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  lang.static_typing: {v: "Yes: Rust is statically typed", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  ui.model: {v: "Hybrid: the README says GPUI combines immediate and retained modes", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  ui.stability: {v: "No: the README describes GPUI as its own GPU-accelerated UI framework and names no platform controls", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  biz.license: {v: "Apache-2.0", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  biz.cost: {v: "Free: open source under Apache-2.0", r: par, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  biz.traction: {v: "7.1k GitHub stars, read 2026-12-16", r: loss, src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-strengths:
-  - {claim: "GPU-accelerated rendering that combines immediate and retained modes", src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  - {claim: "Developed alongside the Zed editor and Delta, per the README", src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  - {claim: "Runs in the browser via WebAssembly, alongside the native macOS, Windows and Linux targets", src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
+  reach.macos:
+    v: 'Yes: the README says GPUI runs natively on macOS'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: the README says GPUI runs natively on Windows'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the README says GPUI runs natively on Linux'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: the README says GPUI runs in the browser via WebAssembly'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.ios:
+    v: 'Beta: the README marks iOS support as experimental'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the README names no Android target'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.server:
+    v: 'No: a GUI framework; the README names no server target'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the README names Rust as the language of the framework'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  ui.model:
+    v: 'Hybrid: the README says GPUI combines immediate and retained modes'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the README describes GPUI as its own GPU-accelerated UI framework and names no platform controls'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
 edge:
-  - {claim: "The README names no Android target; Codename One builds Android from the same Java codebase as iOS (ev:doc-ios).", src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  - {claim: "The README marks iOS as experimental; Codename One's iOS target is the production build path (ev:doc-ios).", src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-  - {claim: "The README names no watch or TV target; Codename One ships to Apple Watch, Wear OS, Apple TV and Android TV (ev:doc-wearables, ev:doc-tv).", src: "https://github.com/zed-industries/gpui", at: 2026-12-16}
-when_they_win:
-  - "A Rust team building a GPU-rendered desktop or editor UI, and accepting that the framework is pre-1.0."
-  - "A team that wants to build the Zed-style editor UI in Rust, with the framework evolving alongside Zed."
-  - "A desktop-first tool on macOS, Windows, Linux or the Web with no mobile target."
-faq:
-  - {q: "Is GPUI stable?", a: "The README says GPUI is pre-1.0 and evolves actively alongside Zed and Delta."}
-  - {q: "Does GPUI run on iOS?", a: "The README says GPUI has experimental iOS support, and it names no Android target."}
-  - {q: "Can Codename One replace GPUI for a Rust app?", a: "Codename One apps are written in Java, Kotlin or Python, so Rust code is not reused (lang.primary)."}
+- claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
+    with no VM, browser engine or interpreter inside.
+  src: ev:casts-parparvm
+- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
+    one framework artifact instead of a package tree.
+  src: ev:cap-index
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend
+- claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
+    app, the backend and the build service.
+  src: ev:doc-buildcloud-mcp

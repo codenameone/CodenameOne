@@ -2,39 +2,89 @@ name: Electron
 slug: electron
 category: desktop
 license: MIT
-languages: [JavaScript]
+languages:
+- JavaScript
 website: https://www.electronjs.org
-traction:
-  value: "124.4k GitHub stars"
-  src: https://github.com/electron/electron
-  at: 2026-12-16
-summary: >-
-  Framework that packages a web front end with embedded Chromium and Node.js into a desktop application for Windows, macOS and Linux.
+summary: Framework that packages a web front end with embedded Chromium and Node.js into a desktop application
+  for Windows, macOS and Linux.
+blurb: Web front end plus Chromium and Node.js. Codename One ships a single native process measured at
+  a sixth of the memory and a thirtieth of the size, and also targets phones.
 cells:
-  reach.windows:   {v: "Yes: Windows", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  reach.macos:     {v: "Yes: macOS", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  reach.linux:     {v: "Yes: Linux", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  reach.ios:       {v: "No: Windows, macOS and Linux are the platforms the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  reach.android:   {v: "No: Windows, macOS and Linux are the platforms the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  lang.primary:    {v: "JavaScript, with Node.js in the application process", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  lang.python:     {v: "No: JavaScript is the application language the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  ui.model:        {v: "HTML and CSS rendered by the embedded Chromium", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  perf.runtime:    {v: "Chromium and Node.js embedded in the application binary", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: no iOS target is named", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  biz.license:     {v: "MIT", r: par, src: "https://github.com/electron/electron", at: 2026-12-16}
-  biz.traction:    {v: "124.4k GitHub stars", r: loss, src: "https://github.com/electron/electron", at: 2026-12-16}
-strengths:
-  - {claim: "One JavaScript codebase for Windows, macOS and Linux, with Chromium and Node.js embedded in the binary", src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  - {claim: "Renders the interface with Chromium, the browser engine that the web platform targets", src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  - {claim: "124.4k GitHub stars, the largest public repository of the four frameworks in this batch", src: "https://github.com/electron/electron", at: 2026-12-16}
+  reach.windows:
+    v: 'Yes: Windows'
+    r: par
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS'
+    r: par
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux'
+    r: par
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: Windows, macOS and Linux are the platforms the introduction names'
+    r: win
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Windows, macOS and Linux are the platforms the introduction names'
+    r: win
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  lang.primary:
+    v: JavaScript, with Node.js in the application process
+    r: par
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: JavaScript is the application language the introduction names'
+    r: win
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  ui.model:
+    v: HTML and CSS rendered by the embedded Chromium
+    r: par
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  perf.runtime:
+    v: Chromium and Node.js embedded in the application binary
+    r: win
+    src: https://www.electronjs.org/docs/latest/
+    at: 2026-12-16
+  perf.app_size:
+    v: 276.5 MB unpacked, 106.3 MB gzipped, same list app
+    r: win
+    src: ev:desktop-bench-2026-12
+  perf.memory:
+    v: 259.7 MB PSS idle across 6 processes, 282.8 MB after 50 filters, same list app
+    r: win
+    src: ev:desktop-bench-2026-12
+  perf.startup:
+    v: 973 ms cold, 302 ms warm to first frame, same list app on a quiet host
+    r: win
+    src: ev:desktop-bench-quiet-2026-12
 edge:
-  - {claim: "Codename One builds the same application for iOS and Android; Electron names no phone target.", src: ev:doc-ios}
-  - {claim: "Codename One ships no embedded Chromium or Node.js runtime; its bytecode is compiled to native code.", src: ev:casts-parparvm}
-  - {claim: "Codename One targets 12 client platforms from one codebase; Electron names three desktop platforms.", src: ev:doc-intro}
-when_they_win:
-  - "A team with an existing web front end that wants a Windows, macOS and Linux desktop build."
-  - "A desktop application that depends on npm packages running in its Node.js main process."
-faq:
-  - {q: "Can Codename One replace Electron for a desktop application?", a: "Codename One builds native desktop applications from Java, Kotlin or Python. It styles its interface with CSS compiled at build time, not with HTML pages."}
-  - {q: "Does Electron run on iOS or Android?", a: "No. The Electron introduction names Windows, macOS and Linux as the platforms its applications work on."}
-  - {q: "Is a runtime shipped inside each Electron application?", a: "Yes. The Electron introduction says it embeds Chromium and Node.js into its binary."}
+- claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
+    in nine stacks on Linux, Codename One idled at 40.8 MB PSS in one process; Electron used 259.7 MB
+    across six processes, 6.4x more.
+  src: ev:desktop-bench-2026-12
+- claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
+    in nine stacks on Linux, the Codename One build was 8.9 MB unpacked (3.2 MB gzipped); Electron's was
+    276.5 MB (106.3 MB gzipped), 31x larger.
+  src: ev:desktop-bench-2026-12
+- claim: Starts sooner. On a quiet host the same app reached its first frame in 189 ms cold and 92 ms
+    warm, against Electron's 973 and 302 ms.
+  src: ev:desktop-bench-quiet-2026-12
+- claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
+    with no VM, browser engine or interpreter inside.
+  src: ev:casts-parparvm
+- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
+    one framework artifact instead of a package tree.
+  src: ev:cap-index

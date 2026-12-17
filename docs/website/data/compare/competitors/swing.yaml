@@ -3,33 +3,94 @@ slug: swing
 category: desktop
 vendor: Oracle (part of the Java SE platform)
 license: GPL-2.0 with Classpath Exception
-languages: [Java]
+languages:
+- Java
 website: https://docs.oracle.com/javase/tutorial/uiswing/
-summary: >-
-  Java GUI toolkit in the Java SE platform for desktop applications, with lightweight components drawn in Java and pluggable look and feels.
+summary: Java GUI toolkit in the Java SE platform for desktop applications, with lightweight components
+  drawn in Java and pluggable look and feels.
+blurb: Java's built-in desktop toolkit. Codename One imports a Swing project as it is and builds it as
+  a native app measured at about half the memory and a sixth of the size, for desktop, phones and the web.
 cells:
-  reach.windows:   {v: "Yes: Windows, with the Windows look and feel", r: par, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  reach.linux:     {v: "Yes: Linux, with the GTK+ look and feel", r: par, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  reach.ios:       {v: "No: no iOS target is listed; the look and feels name Windows and GTK+ only", r: win, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  reach.android:   {v: "No: no Android target is listed; the look and feels name Windows and GTK+ only", r: win, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  reach.web:       {v: "No: no browser target is listed", r: win, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  lang.primary:    {v: "Java", r: par, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  lang.python:     {v: "No: Java is the only application language the tutorial describes", r: win, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  ui.model:        {v: "Lightweight components written in Java, drawn by Swing and working the same on all platforms", r: par, src: "https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/package-summary.html", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: no iOS target, so no iOS build from any machine", r: win, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  ui.stability: {v: "No: lightweight components are drawn by Swing in Java and work the same on all platforms", r: par, src: "https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/package-summary.html", at: 2026-12-16}
-strengths:
-  - {claim: "Components are all-Java lightweight components that the package documentation says work the same on all platforms", src: "https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/package-summary.html", at: 2026-12-16}
-  - {claim: "Pluggable look-and-feel architecture: Metal and Nimbus, plus the native platform look and feels, selected at run time", src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
-  - {claim: "Ships in the Java SE platform, so a desktop Java application needs no separate UI toolkit dependency", src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
+  reach.windows:
+    v: 'Yes: Windows, with the Windows look and feel'
+    r: par
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux, with the GTK+ look and feel'
+    r: par
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: no iOS target is listed; the look and feels name Windows and GTK+ only'
+    r: win
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-16
+  reach.android:
+    v: 'No: no Android target is listed; the look and feels name Windows and GTK+ only'
+    r: win
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no browser target is listed'
+    r: win
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-16
+  lang.primary:
+    v: Java
+    r: par
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Java is the only application language the tutorial describes'
+    r: win
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-16
+  ui.model:
+    v: Lightweight components written in Java, drawn by Swing and working the same on all platforms
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/package-summary.html
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: lightweight components are drawn by Swing in Java and work the same on all platforms'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/package-summary.html
+    at: 2026-12-16
+  perf.app_size:
+    v: '58.8 MB unpacked, 34.5 MB gzipped: a jlink runtime in a jpackage app image, same list app'
+    r: win
+    src: ev:desktop-bench-2026-12
+  perf.memory:
+    v: 74.1 MB PSS idle, 91.6 MB after 50 filters, same list app
+    r: win
+    src: ev:desktop-bench-2026-12
+  perf.startup:
+    v: On the default JVM, slower to first frame than the native build in 8 of 8 Swing and JavaFX samples
+      measured (Linux cold start)
+    r: win
+    src: ev:desktop-compat-linux-startup-cold
+  migrate.import:
+    v: 'Not applicable: Swing is the source Codename One imports'
+    r: na
+    src: ev:doc-desktop-interop
 edge:
-  - {claim: "SwingSet2, the JDK demo, zipped: native build 8.2 MB against a 34.1 MB JVM image, 4.2x smaller.", src: ev:swing-javafx-phones-blog-2026-11}
-  - {claim: "Against the default JVM, the native build starts quicker in 8 of 8 Swing and JavaFX samples measured on Linux.", src: ev:desktop-compat-linux-startup-cold}
-  - {claim: "Codename One targets iOS and Android from the same source; Swing has no phone target.", src: ev:doc-ios}
-when_they_win:
-  - "An existing Swing desktop application that will stay on Windows and Linux and has no phone or browser requirement."
-  - "A Java team that wants no toolkit beyond the Java SE platform for a desktop-only product."
-faq:
-  - {q: "Can Codename One run an existing Swing application?", a: "Codename One imports Swing projects, as it does JavaFX, Android, Unity and Kotlin Multiplatform projects. The imported application builds for the Codename One targets."}
-  - {q: "Does Swing run on iOS or Android?", a: "No. The Swing tutorial's look-and-feel section names Windows and GTK+ only, and no iOS or Android target is listed."}
-  - {q: "Do Swing components look the same on every platform?", a: "The Swing package documentation says its lightweight components work the same on all platforms. The look and feel selects the theme."}
+- claim: Bring the Swing app along. cn1:import-desktop-project imports a Swing project; the code keeps
+    compiling against the Swing API and builds natively for desktop, iOS, Android and the web.
+  src: ev:doc-desktop-interop
+- claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
+    in nine stacks on Linux, the Codename One build was 8.9 MB unpacked (3.2 MB gzipped); the Swing app
+    as a jlink image was 58.8 MB (34.5 MB gzipped), 6.6x larger.
+  src: ev:desktop-bench-2026-12
+- claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
+    in nine stacks on Linux, Codename One idled at 40.8 MB PSS in one process; Swing used 74.1 MB, and
+    91.6 MB against 49.8 after 50 filters.
+  src: ev:desktop-bench-2026-12
+- claim: Starts sooner than the JVM. Across eight Swing and JavaFX samples on Linux, the native build
+    reached its first frame sooner than the default JVM in all eight.
+  src: ev:desktop-compat-linux-startup-cold
+- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend

@@ -31,6 +31,7 @@ groups:
 # The rows a category's pages show, in place of every row. A server framework is
 # compared with Codename One's backend, not with its client targets.
 views:
+  desktop: [reach.windows, reach.macos, reach.linux, reach.ios, reach.android, reach.web, reach.server, lang.primary, lang.python, ui.model, ui.stability, perf.app_size, perf.startup, perf.memory, perf.runtime, migrate.import, supply.deps, dev.reload, dev.ai]
   backend: [lang.primary, lang.python, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, dev.ai]
 
 dimensions:
@@ -57,9 +58,9 @@ dimensions:
   - {id: ui.styling, group: ui, label: Styling, cn1: {v: "CSS, compiled at build time", src: "ev:doc-css"}}
   - {id: ui.components, group: ui, label: Built-in component breadth, cn1: {v: "3,123 public API entries in 107 areas", src: "ev:cap-index"}}
 
-  - {id: perf.app_size, group: perf, label: Release app size, cn1: {v: "Android executable 4.7 MB, against Flutter's 20.6 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}}
-  - {id: perf.startup, group: perf, label: Cold start, cn1: {v: "Android cold start 395 ms, against Flutter's 1,247 ms for the same app", src: "ev:flutter-gallery-blog-2026-10"}}
-  - {id: perf.memory, group: perf, label: Idle memory, cn1: {v: "Android 46 MB at rest, against Flutter's 79 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}}
+  - {id: perf.app_size, group: perf, label: Release app size, cn1: {v: "Android executable 4.7 MB, against Flutter's 20.6 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}, by_category: {desktop: {v: "8.9 MB unpacked, 3.2 MB gzipped, for the same list app built in nine desktop stacks (Linux)", src: "ev:desktop-bench-2026-12"}}}
+  - {id: perf.startup, group: perf, label: Cold start, cn1: {v: "Android cold start 395 ms, against Flutter's 1,247 ms for the same app", src: "ev:flutter-gallery-blog-2026-10"}, by_category: {desktop: {v: "189 ms cold, 92 ms warm, from process start to first frame of the same list app on a quiet Linux host", src: "ev:desktop-bench-quiet-2026-12"}}}
+  - {id: perf.memory, group: perf, label: Idle memory, cn1: {v: "Android 46 MB at rest, against Flutter's 79 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}, by_category: {desktop: {v: "40.8 MB PSS idle and 49.8 MB after 50 filters, in one process, for the same list app (Linux)", src: "ev:desktop-bench-2026-12"}}}
   - {id: perf.compute, group: perf, label: CPU-bound throughput, cn1: {v: "ParparVM geomean 1.00x of warmed HotSpot", src: "ev:parparvm-hotspot-2026-07"}}
   - {id: perf.runtime, group: perf, label: What ships inside the app, cn1: {v: "No VM in the app: bytecode compiled to C on iOS, desktop, web and server; Android runs it on the OS's own ART", src: "ev:casts-parparvm"}}
   - {id: perf.gc, group: perf, label: Memory management, cn1: {v: "Concurrent garbage collector", src: "ev:casts-parparvm"}, by_category: {backend: {v: "Concurrent garbage collector; latency-critical loops run on real-time threads the collector never stops, on the backend too", src: "ev:doc-realtime"}}}
@@ -85,7 +86,7 @@ dimensions:
   - {id: dev.ide, group: dev, label: IDE support, cn1: {v: "IntelliJ IDEA, VS Code, Eclipse, NetBeans", src: "ev:cap-index"}}
   - {id: dev.ai, group: dev, label: AI agent tooling (MCP, skills), cn1: {v: "MCP servers for the app, the backend and BuildCloud; an agent skill in every project", src: "ev:doc-buildcloud-mcp"}}
 
-  - {id: migrate.import, group: migrate, label: Imports existing projects, cn1: {v: "Imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects", src: "ev:doc-android-interop"}}
+  - {id: migrate.import, group: migrate, label: Imports existing projects, cn1: {v: "Imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects", src: "ev:doc-android-interop"}, by_category: {desktop: {v: "Imports a Swing or JavaFX project with cn1:import-desktop-project; the same source then builds for iOS, Android, web and desktop", src: "ev:doc-desktop-interop"}}}
 
   - {id: backend.model, group: backend, label: Programming model, cn1: {v: "Annotated controllers, ORM, DI, compiled to a native binary", src: "ev:doc-backend"}}
   - {id: backend.dev_loop, group: backend, label: Development loop, cn1: {v: "Run and debug the server on the JVM with any Java debugger, then build the same code into a native binary", src: "ev:doc-backend"}}

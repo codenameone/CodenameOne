@@ -3,41 +3,78 @@ slug: swt
 category: desktop
 vendor: Eclipse Foundation
 license: EPL-2.0
-languages: [Java]
+languages:
+- Java
 website: https://eclipse.dev/eclipse/swt/
-traction:
-  value: "206 GitHub stars on eclipse-platform/eclipse.platform.swt"
-  src: https://github.com/eclipse-platform/eclipse.platform.swt
-  at: 2026-12-16
-summary: >-
-  Java widget toolkit that wraps the user-interface facilities of Windows, macOS and Linux GTK through a separate implementation per OS.
+summary: Java widget toolkit that wraps the user-interface facilities of Windows, macOS and Linux GTK
+  through a separate implementation per OS.
+blurb: Java widget toolkit over each OS's controls. Codename One draws its own UI from the same Java and
+  also builds for phones, the web and a native server.
 cells:
-  reach.windows: {v: "Yes: Win32 implementation, shipped as a platform-specific jar", r: par, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  reach.macos: {v: "Yes: Mac/Cocoa implementation", r: par, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  reach.linux: {v: "Yes: Linux/GTK implementation, x86 64-bit and ppcle 64-bit", r: par, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  reach.ios: {v: "No: the listed platforms are Windows, Mac/Cocoa and Linux/GTK; no iOS implementation is listed", r: win, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  reach.android: {v: "No: the listed platforms are Windows, Mac/Cocoa and Linux/GTK; no Android implementation is listed", r: win, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  reach.web: {v: "No: no web implementation is listed", r: win, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  lang.primary: {v: "Java", r: par, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  lang.python: {v: "No: a Java library; no Python binding is listed", r: win, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  lang.static_typing: {v: "Yes (Java)", r: par, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  ui.model: {v: "Native OS widgets: designed to give portable access to the user-interface facilities of the operating systems", r: loss, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  ui.stability: {v: "Yes: widgets are the operating system's own controls, so an OS theme or update can restyle them", r: win, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  build.tool: {v: "Maven: one platform-specific SWT fragment per OS from Maven Central", r: par, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  supply.registry: {v: "Maven Central", r: loss, src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  biz.license: {v: "EPL-2.0", r: par, src: "https://github.com/eclipse-platform/eclipse.platform.swt", at: 2026-12-16}
-  biz.cost: {v: "Free: open source under EPL-2.0", r: par, src: "https://github.com/eclipse-platform/eclipse.platform.swt", at: 2026-12-16}
-strengths:
-  - {claim: "Each OS's own controls draw the UI, so the app takes the installed theme", src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  - {claim: "Platform-specific SWT fragments are published to Maven Central for each supported OS", src: "https://eclipse.dev/eclipse/swt/", at: 2026-12-16}
-  - {claim: "Maintained by the Eclipse Foundation under EPL-2.0 as an open source project", src: "https://github.com/eclipse-platform/eclipse.platform.swt", at: 2026-12-16}
+  reach.windows:
+    v: 'Yes: Win32 implementation, shipped as a platform-specific jar'
+    r: par
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: Mac/Cocoa implementation'
+    r: par
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux/GTK implementation, x86 64-bit and ppcle 64-bit'
+    r: par
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the listed platforms are Windows, Mac/Cocoa and Linux/GTK; no iOS implementation is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the listed platforms are Windows, Mac/Cocoa and Linux/GTK; no Android implementation is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no web implementation is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  lang.primary:
+    v: Java
+    r: par
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: a Java library; no Python binding is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  ui.model:
+    v: 'Native OS widgets: designed to give portable access to the user-interface facilities of the operating
+      systems'
+    r: loss
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: widgets are the operating system''s own controls, so an OS theme or update can restyle them'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One builds one project for iOS, Android, web and desktop; SWT lists desktop platforms only", src: ev:doc-intro}
-  - {claim: "Codename One has 11 client targets plus a server from one codebase", src: ev:doc-intro}
-  - {claim: "Codename One builds iOS without a Mac through a cloud build", src: ev:doc-intro}
-when_they_win:
-  - "A Java desktop application for Windows, macOS and Linux that must use the operating system's own controls."
-  - "An Eclipse plug-in or Eclipse-based tool that already depends on SWT."
-faq:
-  - {q: "Is SWT a mobile toolkit?", a: "No. The SWT page lists Windows, Mac/Cocoa and Linux/GTK. Codename One targets iOS and Android from the same Java project."}
-  - {q: "Does SWT draw its own widgets?", a: "No. The SWT page describes portable access to the user-interface facilities of the operating systems, through a separate implementation for each OS. Codename One renders its own UI."}
+- claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
+    with no VM, browser engine or interpreter inside.
+  src: ev:casts-parparvm
+- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
+    one framework artifact instead of a package tree.
+  src: ev:cap-index
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend
+- claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
+    app, the backend and the build service.
+  src: ev:doc-buildcloud-mcp

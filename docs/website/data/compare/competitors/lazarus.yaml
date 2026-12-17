@@ -3,39 +3,71 @@ slug: lazarus
 category: desktop
 vendor: Lazarus team (Free Pascal project)
 license: GPL/LGPL
-languages: [Object Pascal]
+languages:
+- Object Pascal
 website: https://www.lazarus-ide.org
-summary: >-
-  Free Pascal RAD IDE and Lazarus Component Library (LCL), Delphi compatible and cross-platform.
+summary: Free Pascal RAD IDE and Lazarus Component Library (LCL), Delphi compatible and cross-platform.
+blurb: Object Pascal RAD IDE and component library. Codename One is Java or Kotlin, draws its own UI and
+  builds for phones and the web from one codebase.
 cells:
-  reach.windows: {v: "Yes: the Lazarus 4.8 downloads list Windows 32 and 64 bit builds", r: par, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.macos: {v: "Yes: the Lazarus 4.8 downloads list macOS aarch64 and x86_64 builds", r: par, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.linux: {v: "Yes: the Lazarus 4.8 downloads list Linux DEB and RPM builds, 32 and 64 bit", r: par, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.embedded: {v: "Yes: the Lazarus 4.8 downloads list a Linux Raspberry Pi build", r: par, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.ios: {v: "No: the Lazarus 4.8 downloads list no iOS build", r: win, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.android: {v: "No: the Lazarus 4.8 downloads list no Android build", r: win, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.web: {v: "No: the Lazarus 4.8 downloads list no web build", r: win, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.watch: {v: "No: the Lazarus 4.8 downloads list no watch build", r: win, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.tv: {v: "No: the Lazarus 4.8 downloads list no TV build", r: win, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  reach.count: {v: "4 platforms in the Lazarus 4.8 downloads: Windows, Linux, macOS and Raspberry Pi", r: win, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  lang.primary: {v: "Object Pascal (Free Pascal), Delphi compatible", r: par, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  lang.python: {v: "No: the Lazarus site names Free Pascal as the language and no Python support", r: win, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  ui.model: {v: "Component model similar to Delphi's VCL, per the LCL wiki page", r: par, src: "https://wiki.freepascal.org/LCL", at: 2026-12-16}
-  biz.license: {v: "GPL/LGPL, per the Lazarus site", r: par, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  biz.cost: {v: "Free: open source", r: par, src: "https://www.lazarus-ide.org", at: 2026-12-16}
-strengths:
-  - {claim: "Delphi compatible RAD IDE for Free Pascal, as the site describes it", src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  - {claim: "Native desktop builds for Windows, Linux (including Raspberry Pi) and macOS on both Intel and Apple Silicon, per the 4.8 downloads", src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  - {claim: "Free and open source, with no per-seat cost", src: "https://www.lazarus-ide.org", at: 2026-12-16}
+  reach.windows:
+    v: 'Yes: the Lazarus 4.8 downloads list Windows 32 and 64 bit builds'
+    r: par
+    src: https://www.lazarus-ide.org
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the Lazarus 4.8 downloads list macOS aarch64 and x86_64 builds'
+    r: par
+    src: https://www.lazarus-ide.org
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the Lazarus 4.8 downloads list Linux DEB and RPM builds, 32 and 64 bit'
+    r: par
+    src: https://www.lazarus-ide.org
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the Lazarus 4.8 downloads list no iOS build'
+    r: win
+    src: https://www.lazarus-ide.org
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the Lazarus 4.8 downloads list no Android build'
+    r: win
+    src: https://www.lazarus-ide.org
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the Lazarus 4.8 downloads list no web build'
+    r: win
+    src: https://www.lazarus-ide.org
+    at: 2026-12-16
+  lang.primary:
+    v: Object Pascal (Free Pascal), Delphi compatible
+    r: par
+    src: https://www.lazarus-ide.org
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the Lazarus site names Free Pascal as the language and no Python support'
+    r: win
+    src: https://www.lazarus-ide.org
+    at: 2026-12-16
+  ui.model:
+    v: Component model similar to Delphi's VCL, per the LCL wiki page
+    r: par
+    src: https://wiki.freepascal.org/LCL
+    at: 2026-12-16
 edge:
-  - {claim: "The Lazarus downloads list no iOS build; Codename One builds iOS from the same Java codebase as Android (ev:doc-ios).", src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  - {claim: "The Lazarus downloads list no Android or web build; Codename One ships to Android and the web target (ev:doc-javascript).", src: "https://www.lazarus-ide.org", at: 2026-12-16}
-  - {claim: "The Lazarus site names no Python support; Codename One runs Python apps on the same targets (ev:doc-python).", src: "https://www.lazarus-ide.org", at: 2026-12-16}
-when_they_win:
-  - "A team with existing Delphi or Free Pascal code that targets Windows, Linux and macOS desktops."
-  - "A desktop tool for Raspberry Pi and Linux that needs a free RAD IDE."
-  - "A team that wants a VCL-style designer in an open-source IDE."
-faq:
-  - {q: "Does Lazarus build iOS or Android apps?", a: "The Lazarus 4.8 downloads list Windows, Linux, macOS and Raspberry Pi builds, and no iOS or Android build."}
-  - {q: "What license does Lazarus use?", a: "The Lazarus site lists the project as open source under GPL/LGPL."}
-  - {q: "Can Codename One replace Lazarus for a Pascal app?", a: "Codename One apps are written in Java, Kotlin or Python, so Pascal code is not reused (lang.primary)."}
+- claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
+    with no VM, browser engine or interpreter inside.
+  src: ev:casts-parparvm
+- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
+    one framework artifact instead of a package tree.
+  src: ev:cap-index
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend
+- claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
+    app, the backend and the build service.
+  src: ev:doc-buildcloud-mcp

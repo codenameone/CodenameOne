@@ -3,39 +3,75 @@ slug: javafx
 category: desktop
 vendor: OpenJFX project
 license: GPL-2.0 with Classpath Exception
-languages: [Java]
+languages:
+- Java
 website: https://openjfx.io
-traction:
-  value: "3.3k GitHub stars"
-  src: https://github.com/openjdk/jfx
-  at: 2026-12-16
-summary: >-
-  Java UI toolkit for desktop, mobile and embedded applications, with FXML layout documents and its own rendering pipelines.
+summary: Java UI toolkit for desktop, mobile and embedded applications, with FXML layout documents and
+  its own rendering pipelines.
+blurb: Java's scene-graph UI toolkit. Codename One imports a JavaFX project and builds it as a native
+  app, measured at under a quarter of the JavaFX memory, for desktop, phones and the web.
 cells:
-  reach.embedded:  {v: "Yes: embedded systems, measured here on embedded Linux with the software pipeline", r: par, src: "https://openjfx.io/", at: 2026-12-16}
-  reach.ios:       {v: "Via Gluon Mobile, a third-party toolchain; the OpenJFX page names no iOS target", r: win, src: "https://gluonhq.com/products/mobile/", at: 2026-12-16}
-  reach.android:   {v: "Via Gluon Mobile, a third-party toolchain; the OpenJFX page names no Android target", r: win, src: "https://gluonhq.com/products/mobile/", at: 2026-12-16}
-  lang.primary:    {v: "Java, with FXML documents for layout", r: par, src: "https://openjfx.io/", at: 2026-12-16}
-  ui.model:        {v: "Its own rendering pipelines, with a software pipeline measured on embedded Linux", r: par, src: ev:embedded-gauge-2026, at: 2026-12-16}
-  perf.startup:    {v: "JavaFX 26, software pipeline: first frame 7.1 times Codename One's cold, 8.8 times warm (same arm64 container, 2 pinned cores, no GPU)", r: win, src: ev:embedded-gauge-2026, at: 2026-12-16}
-  perf.memory:     {v: "JavaFX 26, software pipeline: PSS 6.4 times Codename One's, private memory 6.8 times, files mapped 6.8 times (same arm64 container, 2 pinned cores, no GPU)", r: win, src: ev:embedded-gauge-2026, at: 2026-12-16}
-  biz.license:     {v: "GPL with the class path exception", r: par, src: "https://openjfx.io/", at: 2026-12-16}
-  biz.traction:    {v: "3.3k GitHub stars", r: loss, src: "https://github.com/openjdk/jfx", at: 2026-12-16}
-  lang.python:     {v: "No: the page says JavaFX is built on Java and names no Python API", r: win, src: "https://openjfx.io/", at: 2026-12-16}
-  reach.console:   {v: "No: the page names desktop, mobile and embedded targets and no console", r: par, src: "https://openjfx.io/", at: 2026-12-16}
-strengths:
-  - {claim: "The OpenJFX page says JavaFX applications can target desktop, mobile and embedded systems", src: "https://openjfx.io/", at: 2026-12-16}
-  - {claim: "Declarative FXML documents separate layout from application code", src: "https://openjfx.io/", at: 2026-12-16}
-  - {claim: "Gluon Mobile ships native iOS and Android binaries from one Java codebase with the JavaFX UI framework", src: "https://gluonhq.com/products/mobile/", at: 2026-12-16}
+  reach.ios:
+    v: Via Gluon Mobile, a third-party toolchain; the OpenJFX page names no iOS target
+    r: win
+    src: https://gluonhq.com/products/mobile/
+    at: 2026-12-16
+  reach.android:
+    v: Via Gluon Mobile, a third-party toolchain; the OpenJFX page names no Android target
+    r: win
+    src: https://gluonhq.com/products/mobile/
+    at: 2026-12-16
+  lang.primary:
+    v: Java, with FXML documents for layout
+    r: par
+    src: https://openjfx.io/
+    at: 2026-12-16
+  ui.model:
+    v: Its own rendering pipelines, with a software pipeline measured on embedded Linux
+    r: par
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+  perf.startup:
+    v: 'javafx-gallery sample, Linux cold start: 637 ms on the default JVM and 422 ms tuned, against 116
+      ms for the Codename One native build'
+    r: win
+    src: ev:desktop-compat-linux-startup-cold
+  perf.memory:
+    v: 185.9 MB PSS idle, 188.1 MB after 50 filters, same list app
+    r: win
+    src: ev:desktop-bench-2026-12
+  lang.python:
+    v: 'No: the page says JavaFX is built on Java and names no Python API'
+    r: win
+    src: https://openjfx.io/
+    at: 2026-12-16
+  perf.app_size:
+    v: '66.2 MB unpacked, 41.0 MB gzipped: a jlink runtime with OpenJFX in a jpackage app image, same
+      list app'
+    r: win
+    src: ev:desktop-bench-2026-12
+  migrate.import:
+    v: 'Not applicable: JavaFX is the source Codename One imports'
+    r: na
+    src: ev:doc-desktop-interop
 edge:
-  - {claim: "Embedded Linux animated gauge: JavaFX 26, software pipeline, takes 7.1 times as long as Codename One to a cold first frame (same arm64 container, 2 pinned cores, no GPU).", src: ev:embedded-gauge-2026}
-  - {claim: "Embedded Linux animated gauge: JavaFX 26 uses 6.4 times Codename One's PSS memory on the same gauge (same arm64 container, 2 pinned cores, no GPU).", src: ev:embedded-gauge-2026}
-  - {claim: "Linux cold start, JavaFX gallery sample: native build 100 ms against 603 ms on the default JVM.", src: ev:desktop-compat-linux-startup-cold}
-  - {claim: "Linux memory after 10 seconds, Address book (JavaFX): native build 55.6 MB against 233.6 MB on the default JVM.", src: ev:desktop-compat-linux-memory-idle}
-when_they_win:
-  - "A JavaFX desktop application that stays on desktop and needs the JavaFX rendering pipelines unchanged."
-  - "A Java team that wants Gluon's mobile toolchain for JavaFX code on iOS and Android rather than a second UI framework."
-faq:
-  - {q: "Can Codename One run a JavaFX application?", a: "Codename One imports JavaFX projects alongside Swing, Android, Unity and Kotlin Multiplatform projects."}
-  - {q: "Is JavaFX faster to start than Codename One on embedded Linux?", a: "No. In the embedded measurement, JavaFX 26's software pipeline reached its first frame in 327 ms cold, against 46 ms for Codename One on the same gauge."}
-  - {q: "Does JavaFX run on iPhone?", a: "The OpenJFX page names no iOS target. Gluon Mobile describes native iOS and Android binaries built from JavaFX code with its own tooling."}
+- claim: Bring the JavaFX app along. cn1:import-desktop-project imports a JavaFX project; the code keeps
+    compiling against the JavaFX API and builds natively for desktop, iOS, Android and the web.
+  src: ev:doc-desktop-interop
+- claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
+    in nine stacks on Linux, Codename One idled at 40.8 MB PSS in one process; JavaFX used 185.9 MB, 4.6x
+    more.
+  src: ev:desktop-bench-2026-12
+- claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
+    in nine stacks on Linux, the Codename One build was 8.9 MB unpacked (3.2 MB gzipped); the JavaFX app
+    as a jlink image was 66.2 MB (41.0 MB gzipped), 7.4x larger.
+  src: ev:desktop-bench-2026-12
+- claim: Starts sooner than the JVM. The JavaFX gallery sample reached its first frame in 116 ms native
+    against 637 ms on the default JVM (Linux cold start).
+  src: ev:desktop-compat-linux-startup-cold
+- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend

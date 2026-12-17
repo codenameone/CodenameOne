@@ -3,50 +3,85 @@ slug: wxwidgets
 category: desktop
 vendor: wxWidgets project (open source, no single company)
 license: wxWindows Library Licence (a modified LGPL)
-languages: [C++]
+languages:
+- C++
 website: https://www.wxwidgets.org
-traction:
-  value: "7.3k GitHub stars"
-  src: "https://github.com/wxWidgets/wxWidgets"
-  at: 2026-12-16
-summary: >-
-  C++ library for desktop GUI applications that wraps each platform's own controls on Windows, macOS and GTK-based Unix.
+summary: C++ library for desktop GUI applications that wraps each platform's own controls on Windows,
+  macOS and GTK-based Unix.
+blurb: C++ wrapper over each platform's controls. Codename One is garbage-collected Java or Kotlin, draws
+  its own UI and also builds for phones and the web.
 cells:
-  reach.ios: {v: "Preview: wxiOS, which the port's readme calls far from a full supported port and usable as a base for simple applications", r: win, src: "https://wxwidgets.org/wxWidgets/docs/ios/readme.txt", at: 2026-12-16}
-  reach.android: {v: "No: the README's platform list names Windows, GTK-based Unix and macOS only", r: win, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.web: {v: "No: the README's platform list names no web target", r: win, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.windows: {v: "Yes: Windows 7, 8, 10 and 11, 32 and 64 bit Intel and ARM64", r: par, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.macos: {v: "Yes: macOS 10.10 or newer, on Cocoa, for amd64 and ARM", r: par, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.linux: {v: "Yes: most Unix variants using the GTK+ toolkit, version 2.6 or newer, or GTK 3", r: par, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.watch: {v: "No: the README's platform list names no watch target", r: win, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.tv: {v: "No: the README's platform list names no TV target", r: win, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.embedded: {v: "No: the README's platform list names no embedded target", r: win, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.console: {v: "No: the README's platform list names no console target", r: par, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.server: {v: "No: a GUI library; the README names no server target", r: win, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  reach.count: {v: "3 desktop platform families named in the README: Windows, macOS and GTK-based Unix", r: win, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  lang.primary: {v: "C++", r: par, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  lang.python: {v: "Community: wxPython, a separate Python project; its 4.4.0 release (2026-12-14) names wxWidgets 3.4.0 in its notes", r: win, src: "https://www.wxpython.org/", at: 2026-12-16}
-  lang.static_typing: {v: "Yes: C++ is statically typed", r: par, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  ui.model: {v: "Native controls: each port wraps the platform's own widget toolkit, as the README says ('using native controls')", r: loss, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  ui.stability: {v: "Yes: the controls belong to the OS, so an OS update restyles the shipped UI", r: win, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  biz.license: {v: "wxWindows Library Licence, which the README describes as a modified LGPL that allows not distributing application sources even when statically linked", r: par, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  biz.cost: {v: "Free and open source", r: par, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  biz.traction: {v: "7.3k GitHub stars", r: loss, src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-strengths:
-  - {claim: "Uses each platform's own controls on Windows, macOS and GTK-based Unix, so the widgets match the host", src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  - {claim: "Desktop coverage that includes Windows 7 through 11 on ARM64 and macOS 10.10 and newer", src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  - {claim: "Licence that does not require distributing application sources, even when the library is statically linked", src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  - {claim: "A Python binding, wxPython, that runs on Windows, macOS and Linux", src: "https://www.wxpython.org/", at: 2026-12-16}
+  reach.ios:
+    v: 'Preview: wxiOS, which the port''s readme calls far from a full supported port and usable as a
+      base for simple applications'
+    r: win
+    src: https://wxwidgets.org/wxWidgets/docs/ios/readme.txt
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the README''s platform list names Windows, GTK-based Unix and macOS only'
+    r: win
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the README''s platform list names no web target'
+    r: win
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows 7, 8, 10 and 11, 32 and 64 bit Intel and ARM64'
+    r: par
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS 10.10 or newer, on Cocoa, for amd64 and ARM'
+    r: par
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: most Unix variants using the GTK+ toolkit, version 2.6 or newer, or GTK 3'
+    r: par
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
+  reach.server:
+    v: 'No: a GUI library; the README names no server target'
+    r: win
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
+  lang.primary:
+    v: C++
+    r: par
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
+  lang.python:
+    v: 'Community: wxPython, a separate Python project; its 4.4.0 release (2026-12-14) names wxWidgets
+      3.4.0 in its notes'
+    r: win
+    src: https://www.wxpython.org/
+    at: 2026-12-16
+  ui.model:
+    v: 'Native controls: each port wraps the platform''s own widget toolkit, as the README says (''using
+      native controls'')'
+    r: loss
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the controls belong to the OS, so an OS update restyles the shipped UI'
+    r: win
+    src: https://github.com/wxWidgets/wxWidgets
+    at: 2026-12-16
 edge:
-  - {claim: "No Android target is named in the wxWidgets README; Codename One ships to iOS and Android from one codebase.", src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  - {claim: "wxiOS is described by its own readme as far from a full supported port; Codename One's iOS build is a supported target.", src: "https://wxwidgets.org/wxWidgets/docs/ios/readme.txt", at: 2026-12-16}
-  - {claim: "No web target is named in the wxWidgets README; Codename One compiles the same code to JavaScript.", src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-  - {claim: "The UI is drawn by the OS controls, which an OS update can restyle; Codename One's UI ships inside the app and an OS update cannot restyle it.", src: "https://github.com/wxWidgets/wxWidgets", at: 2026-12-16}
-when_they_win:
-  - "A C++ desktop application that must use the Windows, macOS or GTK controls its users already know."
-  - "An existing wxWidgets codebase with no mobile or web target planned."
-  - "A Python desktop tool built with wxPython, where no phone or browser build is needed."
-faq:
-  - {q: "Does wxWidgets run on Android or in the browser?", a: "The README's platform list names Windows, GTK-based Unix and macOS only. The iOS port's readme calls wxiOS far from a full supported port."}
-  - {q: "Can Codename One replace wxWidgets for a desktop app?", a: "Codename One builds native executables for Windows and Linux and a native .app for macOS, and it renders its own UI rather than the platform's controls."}
-  - {q: "Is there a Python version of wxWidgets?", a: "wxPython is a separate Python project. Its 4.4.0 release was dated 2026-12-14 and its page says it runs on Windows, macOS and Linux."}
+- claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
+    with no VM, browser engine or interpreter inside.
+  src: ev:casts-parparvm
+- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
+    one framework artifact instead of a package tree.
+  src: ev:cap-index
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend
+- claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
+    app, the backend and the build service.
+  src: ev:doc-buildcloud-mcp
