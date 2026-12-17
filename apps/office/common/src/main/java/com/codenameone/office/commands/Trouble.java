@@ -245,7 +245,7 @@ public final class Trouble {
         // cut the explanation off: give it the lines it wraps to at the dialog's width.
         int usable = Math.max(1, width - CN.convertToPixels(14));
         message.setGrowByContent(false);
-        message.setRows(Math.max(1, message.getStyle().getFont().stringWidth(text) / usable + 2));
+        message.setRows(wrappedLines(message.getStyle().getFont(), text, usable));
         body.add(message);
         Button toggle = null;
         if (details != null && details.length() > 0) {
@@ -284,7 +284,17 @@ public final class Trouble {
         }
         // the toggle sits beside the answers: in the body it was measured before the
         // message wrapped and its last line was cut off
-        d.add(BorderLayout.SOUTH, toggle == null ? row : BorderLayout.centerEastWest(null, row, toggle));
+        // both halves centred on one line: the link and the raised button differ in height,
+        // and a side of a BorderLayout puts its text at the top of the row
+        ((FlowLayout) row.getLayout()).setValign(Component.CENTER);
+        Container left = null;
+        if (toggle != null) {
+            FlowLayout lf = new FlowLayout(Component.LEFT);
+            lf.setValign(Component.CENTER);
+            left = new Container(lf);
+            left.add(toggle);
+        }
+        d.add(BorderLayout.SOUTH, toggle == null ? row : BorderLayout.centerEastWest(row, null, left));
         d.setBackCommand(new Command("Close") {
             @Override
             public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
@@ -296,5 +306,27 @@ public final class Trouble {
         d.getContentPane().setPreferredW(width);
         d.showPacked(BorderLayout.CENTER, true);
         return again[0];
+    }
+
+    /// The lines `text` wraps to at `width` pixels, word by word as a text area breaks it:
+    /// a character count divided by the width under-counts the breaks, and the margin added
+    /// for that left blank lines under a short message.
+    static int wrappedLines(com.codename1.ui.Font f, String text, int width) {
+        int lines = 0;
+        for (String para : com.codename1.util.StringUtil.tokenize(text, '\n')) {
+            lines++;
+            int x = 0;
+            for (String word : com.codename1.util.StringUtil.tokenize(para, ' ')) {
+                int w = f.stringWidth(word);
+                int space = x == 0 ? 0 : f.charWidth(' ');
+                if (x > 0 && x + space + w > width) {
+                    lines++;
+                    x = w;
+                } else {
+                    x += space + w;
+                }
+            }
+        }
+        return Math.max(1, lines);
     }
 }

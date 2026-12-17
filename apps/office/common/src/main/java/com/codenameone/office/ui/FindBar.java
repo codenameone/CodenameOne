@@ -85,7 +85,15 @@ public final class FindBar extends Container {
         nav.add(icon("find.close", "Close find", FontImage.MATERIAL_CLOSE, this::close));
         top.add(BorderLayout.EAST, nav);
         add(top);
-        Container opts = new Container(new FlowLayout());
+        // On a phone the options are one row that scrolls sideways: wrapped to a second row
+        // the bar grew past the editor's own title and tool bars it floats over and hid the
+        // top of the document (the formula bar, the slide strip's first thumbnail).
+        boolean narrow = HomeScreen.isNarrow();
+        Container opts = new Container(narrow ? BoxLayout.x() : new FlowLayout());
+        if (narrow) {
+            opts.setScrollableX(true);
+            opts.setScrollVisible(false);
+        }
         opts.add(matchCase).add(wholeWords).add(wildcards);
         String label = target.optionLabel();
         if (label != null) {

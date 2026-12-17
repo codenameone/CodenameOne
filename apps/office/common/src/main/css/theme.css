@@ -220,7 +220,8 @@ DialogButton.pressed {
 
 /* The shadow is what lifts a popup off the page, and the CSS compiler draws border, radius
    and shadow together only as a 9-piece image: GuiLint's IMAGE-BORDER on PopupDialog is that
-   trade, made on purpose. A menu (PopoverMenu below) has no shadow and stays a vector. */
+   trade, made on purpose, and the screen tour accepts it by name (--allow in office.yml).
+   A menu (PopoverMenu below) has no shadow and stays a vector. */
 PopupDialog {
     background-color: #ffffff;
     border: 1px solid #e2e5ea;
@@ -694,7 +695,8 @@ EmptyTitle {
 
 /* The editor's title bar is a surface of its own, painted over the window like a Mac
    title bar, so it is opaque with no border on purpose (GuiLint's OPAQUE-CONTAINER on
-   TopBar); the command bar under it carries the dividing line. */
+   TopBar, accepted by name with --allow in office.yml); the command bar under it carries
+   the dividing line. */
 TopBar {
     background-color: #ffffff;
     padding: 1.5mm 3mm 0.5mm 2mm;

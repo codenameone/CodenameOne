@@ -46,10 +46,20 @@ class SlideViewThumbnailScrollTest extends UITestBase {
         assertEquals(400, SlideView.navigatorWidth(10, 2560));
         // a narrow window keeps four fifths of itself for the slide
         assertEquals(200, SlideView.navigatorWidth(10, 1000));
-        // a phone, 65mm wide: a fifth of it, not a third at a 16mm floor
-        assertEquals(78, SlideView.navigatorWidth(6, 390));
+        // a phone, 65mm wide: an eighth of it
+        assertEquals(48, SlideView.navigatorWidth(6, 390));
         // the floor still holds on a tiny window
-        assertEquals(60, SlideView.navigatorWidth(6, 200));
+        assertEquals(42, SlideView.navigatorWidth(6, 200));
+    }
+
+    @org.junit.jupiter.api.Test
+    void phoneNavigatorIsANarrowStrip() {
+        // the whole strip, gaps included, took 138 of a phone's 390 pixels: over a third
+        int strip = SlideView.navigatorStripWidth(6, 390);
+        assertEquals(75, strip);
+        assertTrue(strip * 5 < 390, "the strip leaves the slide four fifths of a phone");
+        // a desktop keeps its gaps and the room for the scroll bar
+        assertEquals(400 + 20 * 5, SlideView.navigatorStripWidth(10, 2560));
     }
 
     private SlideView deck(int slides) {

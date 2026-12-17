@@ -182,10 +182,12 @@ It also reports a `Button` stretched across a desktop-width `BoxLayout.Y` column
 number of models.
 
 ```bash
-java tools/GuiLint.java target/form-model.tsv [more.tsv ...]
+java tools/GuiLint.java [--allow RULE:UIID,...] target/form-model.tsv [more.tsv ...]
 ```
 
-Exit `0` clean, `1` issues found.
+`--allow IMAGE-BORDER:PopupDialog` accepts a finding made on purpose, by rule and exact UIID:
+the same rule on another UIID still fails, and the accepted ones are counted. Write why next to
+the style it excuses. Exit `0` clean, `1` issues found.
 
 ### `UiLint.java`
 
@@ -227,8 +229,12 @@ theme's UIIDs).
 ```bash
 java tools/UiShots.java com.example.myapp.MyApp --cp "$CP" [--out target/ui-shots] \
      [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark] [--forms a.B,a.C] \
-     [--tour a.ScreenTour]
+     [--tour a.ScreenTour] [--allow RULE:UIID,...]
 ```
+
+`--allow` goes to GuiLint. Exit `0` when every screen was captured and both linters are clean,
+so a run can be a CI gate; `1` for findings or a screen that could not be shown (an anonymous
+or local `Form` subclass is part of its outer screen and is not counted).
 
 Dark mode is the platform's appearance, set before the app starts, so an app whose own
 appearance setting follows the system (and resets dark mode at startup) still comes out dark.

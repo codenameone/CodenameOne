@@ -22,7 +22,6 @@
  */
 package com.codenameone.office.edit;
 
-import com.codename1.components.SpanLabel;
 import com.codenameone.office.commands.Trouble;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.presentation.Presentation;
@@ -183,7 +182,9 @@ public final class SlideExportDialog {
         } else if (IMAGES.equals(t)) {
             c.addAll(row("Format:", imageFormat), imageSkipped);
         } else {
-            c.add(new SpanLabel("A PowerPoint file (.pptx) opens in PowerPoint and Keynote."));
+            // two short lines: a SpanLabel asks for its text's whole width as one line, and
+            // the packed dialog grew to the edges of a phone for it
+            c.addAll(new Label("A PowerPoint file (.pptx)"), new Label("opens in PowerPoint and Keynote."));
         }
         body.add(BorderLayout.CENTER, c);
         if (dialog.isVisible()) {

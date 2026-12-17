@@ -1388,10 +1388,30 @@ public class SlideView extends Container {
 
     /// The width of a navigator thumbnail: 40mm, as wide as Keynote's navigator draws one, so
     /// the titles on it read, but never more than a fifth of the window on a narrow screen.
-    /// It was 22mm, where a slide's body text came out two pixels high. The floor is 10mm: at
-    /// 16mm a phone's strip took a third of the screen and left the slide a sliver.
+    /// It was 22mm, where a slide's body text came out two pixels high. The floor is 10mm.
+    /// A phone (see `#isPhoneWidth(int, int)`) gets a narrow strip instead, an eighth of the
+    /// window with a 7mm floor: a fifth plus the gaps around it took over a third of the
+    /// screen and left the slide a sliver.
     static int navigatorWidth(int pixelsPerMm, int displayWidth) {
+        if (isPhoneWidth(pixelsPerMm, displayWidth)) {
+            return Math.max(pixelsPerMm * 7, displayWidth / 8);
+        }
         return Math.max(pixelsPerMm * 10, Math.min(pixelsPerMm * 40, displayWidth / 5));
+    }
+
+    /// True for a window under 100mm wide, a phone held upright, where the navigator is a
+    /// narrow strip with tight gaps.
+    static boolean isPhoneWidth(int pixelsPerMm, int displayWidth) {
+        return displayWidth < pixelsPerMm * 100;
+    }
+
+    /// The whole width of the navigator strip: the thumbnail, two gaps on the left for the
+    /// slide number, and on the right one gap, or three where the scroll bar draws over the
+    /// strip on a desktop and covered the thumbnails.
+    static int navigatorStripWidth(int pixelsPerMm, int displayWidth) {
+        boolean phone = isPhoneWidth(pixelsPerMm, displayWidth);
+        int gap = phone ? pixelsPerMm * 3 / 2 : pixelsPerMm * 2;
+        return navigatorWidth(pixelsPerMm, displayWidth) + gap * (phone ? 3 : 5);
     }
 
     /// The slides as a column of thumbnails; tap one to edit it.
@@ -1468,14 +1488,16 @@ public class SlideView extends Container {
         }
 
         private int gap() {
-            return Display.getInstance().convertToPixels(2);
+            int mm = Display.getInstance().convertToPixels(1);
+            // a phone's gaps are tighter, but still clear the selection tint and the number
+            return isPhoneWidth(mm, Display.getInstance().getDisplayWidth()) ? mm * 3 / 2 : mm * 2;
         }
 
         @Override
         protected Dimension calcPreferredSize() {
             int n = getSlideCount();
-            // two more gaps on the right: the scroll bar draws there and covered the thumbnails
-            return new Dimension(thumbWidth() + gap() * 5, n * (thumbHeight() + gap()) + gap());
+            return new Dimension(navigatorStripWidth(Display.getInstance().convertToPixels(1),
+                    Display.getInstance().getDisplayWidth()), n * (thumbHeight() + gap()) + gap());
         }
 
         @Override

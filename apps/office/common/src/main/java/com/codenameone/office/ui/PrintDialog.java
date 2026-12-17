@@ -216,9 +216,22 @@ public final class PrintDialog {
         // the first preview is drawn before the dialog has a size: a layout at a new size
         // draws it again, fitted to that
         final Runnable[] again = new Runnable[1];
+        final boolean narrow = HomeScreen.isNarrow();
+        // a phone shows the preview over the settings, one page high: the share of the
+        // screen it may take
+        final int previewMax = com.codename1.ui.CN.getDisplayHeight() * 28 / 100;
         final Container preview = new Container(BoxLayout.y()) {
             private int drawnW = -1;
             private int drawnH = -1;
+
+            @Override
+            protected com.codename1.ui.geom.Dimension calcPreferredSize() {
+                com.codename1.ui.geom.Dimension d = super.calcPreferredSize();
+                if (narrow && d.getHeight() > previewMax) {
+                    d.setHeight(previewMax);
+                }
+                return d;
+            }
 
             @Override
             protected void laidOut() {
@@ -230,7 +243,9 @@ public final class PrintDialog {
                 }
             }
         };
-        preview.setScrollableY(true);
+        // the desktop's preview scrolls through the pages; a phone's is one page high and
+        // fixed, above settings that take the rest
+        preview.setScrollableY(!narrow);
         // no scroll thumb, as in the app's side panels: it drew a thick black bar
         preview.setScrollVisible(false);
         final Label count = new Label();
@@ -253,7 +268,7 @@ public final class PrintDialog {
                     if (avail <= 0) {
                         avail = com.codename1.ui.CN.convertToPixels(60);
                     }
-                    int tall = form.getPreferredH()
+                    int tall = (narrow ? previewMax : form.getPreferredH())
                             - preview.getStyle().getVerticalPadding()
                             - page.getStyle().getVerticalPadding() - page.getStyle().getVerticalMargins();
                     double k = avail / v.getPageWidth(i);
@@ -325,15 +340,14 @@ public final class PrintDialog {
         form.setScrollableY(true);
         form.setScrollVisible(false);
         Container body;
-        if (HomeScreen.isNarrow()) {
+        if (narrow) {
             // a phone: the preview over the settings; side by side each got half of a
             // narrow screen, the page was a thumbnail and the choices wrapped a word a line.
-            // The rows share the height by proportion: a scroller's preferred height is a guess.
-            com.codename1.ui.table.TableLayout tl = new com.codename1.ui.table.TableLayout(2, 1);
-            tl.setGrowHorizontally(true);
-            body = new Container(tl);
-            body.add(tl.createConstraint().heightPercentage(30).widthPercentage(100), preview);
-            body.add(tl.createConstraint().heightPercentage(70).widthPercentage(100), form);
+            // The preview is one page high and the settings take what they need, so the
+            // packed dialog ends under its buttons (fixed shares left a third of it empty).
+            body = new Container(new BorderLayout());
+            body.add(BorderLayout.NORTH, preview);
+            body.add(BorderLayout.CENTER, form);
         } else {
             body = new Container(new GridLayout(1, 2));
             body.add(preview).add(form);

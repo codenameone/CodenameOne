@@ -26,6 +26,10 @@ on:
       - '.github/workflows/office.yml'
       # the UI lint the app job runs
       - 'scripts/initializr/common/src/main/resources/skill/tools/UiLint.java'
+      # the screen tour the app job runs
+      - 'scripts/initializr/common/src/main/resources/skill/tools/UiShots.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/GuiLint.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java'
       # the database job's runner (its schema reset and per-class loop)
       - 'scripts/ci/sample-server-tests-on-database.sh'
   workflow_dispatch:
@@ -211,7 +215,8 @@ jobs:
   app:
     name: App tests and static analysis
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # the screen tour adds about ten minutes
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v6
       - name: Use Google's copy of Maven Central first
@@ -303,6 +308,31 @@ jobs:
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         env:
           JAVA_HOME: ${{ env.JDK_17_HOME }}
+      - name: Tour every screen and dialog at phone and desktop size
+        # OfficeScreenTour opens every editor, dialog and panel, light and dark, and
+        # UiShots runs GuiLint over each screen's model and UiLint over the classes.
+        # It exits non-zero on any finding or a screen it could not show. Two findings
+        # are trades made on purpose and are accepted by exact UIID, with the reason in
+        # theme.css: the popup's shadow, which the CSS compiler draws only as a 9-piece
+        # image, and the editor's opaque title bar.
+        working-directory: apps/office/common
+        run: |
+          # shared is resolved from the reactor (the build above verified it but did not
+          # install it); each module writes the file, common last
+          (cd .. && mvn -B -q -pl common -am dependency:build-classpath \
+            -Dmdep.outputFile="$RUNNER_TEMP/office-cp.txt" -Dmdep.includeScope=test \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo")
+          T="$GITHUB_WORKSPACE/scripts/initializr/common/src/main/resources/skill/tools"
+          CP="target/classes:target/test-classes:$(cat "$RUNNER_TEMP/office-cp.txt")"
+          for size in phone=390x844@6 desktop=1280x800@3.78; do
+            xvfb-run -a -s "-screen 0 1700x1024x24" \
+              "$JAVA_HOME/bin/java" "$T/UiShots.java" com.codenameone.office.OfficeApp --cp "$CP" \
+              --classes target/classes --tools "$T" --out "target/screen-tour/${size%%=*}" \
+              --sizes "$size" --tour com.codenameone.office.OfficeScreenTour \
+              --allow IMAGE-BORDER:PopupDialog,OPAQUE-CONTAINER:TopBar
+          done
+        env:
+          JAVA_HOME: ${{ env.JDK_17_HOME }}
       - name: Check the user guide and its screenshots
         # UsageGuideTest (the documentation gate and the generator) and UsageScreensTest
         # (every scene in four variants) ran in the xvfb pass above; this only holds the
@@ -329,6 +359,7 @@ jobs:
             apps/office/*/target/surefire-reports
             apps/office/common/target/screens
             apps/office/common/target/usage-guide
+            apps/office/common/target/screen-tour
 
   web:
     name: Web app hosted by the server (headless browser)

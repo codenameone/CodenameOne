@@ -62,10 +62,13 @@ import javax.imageio.ImageIO;
 ///     java tools/UiShots.java com.example.myapp.MyApp --cp "$CP" [--classes common/target/classes]
 ///          [--out target/ui-shots] [--forms com.example.A,com.example.B]
 ///          [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark]
-///          [--tour com.example.myapp.ScreenTour]
+///          [--tour com.example.myapp.ScreenTour] [--allow RULE:UIID,...]
 ///   `--tour` names a class that opens the screens a Form list cannot reach (an
 ///   editor with a file in it, dialogs, panels); see `DumpForm`'s `--tour` for the
 ///   contract. Put it in the test sources and add their output to `--cp`.
+///   `--allow` is passed to GuiLint: a finding made on purpose, by rule and exact
+///   UIID (see GuiLint). An anonymous or local Form subclass is never a screen of
+///   its own and is not listed.
 ///   A size is `name=WIDTHxHEIGHT@PIXELS_PER_MM`; fixing the density keeps shots
 ///   identical across machines. A form whose constructor needs arguments, or throws,
 ///   is listed as skipped -- show it from the app and capture it with DumpForm.
@@ -79,7 +82,7 @@ public class UiShots {
         String main = null, cp = null, classes = "common/target/classes", out = "target/ui-shots", tools = null;
         String sizesArg = "phone=390x844@6,desktop=1280x800@3.78", modesArg = "light,dark";
         List<String> forms = null;
-        String tour = null;
+        String tour = null, allow = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--cp": cp = args[++i]; break;
@@ -89,6 +92,7 @@ public class UiShots {
                 case "--sizes": sizesArg = args[++i]; break;
                 case "--modes": modesArg = args[++i]; break;
                 case "--tour": tour = args[++i]; break;
+                case "--allow": allow = args[++i]; break;
                 case "--forms":
                     forms = new ArrayList<>();
                     for (String f : args[++i].split(",")) if (!f.isBlank()) forms.add(f.trim());
@@ -184,6 +188,7 @@ public class UiShots {
         try (Stream<Path> st = Files.walk(outDir)) {
             st.filter(p -> p.toString().endsWith(".tsv")).sorted().forEach(p -> models.add(p.toString()));
         }
+        if (allow != null) { models.add(0, allow); models.add(0, "--allow"); }
         int guiRc = run(report, "GuiLint", java, toolsDir, models);
         List<String> uiArgs = new ArrayList<>(List.of(classes, "--theme-uiids", uiids.toString()));
         int uiRc = run(report, "UiLint", java, toolsDir, uiArgs);
@@ -299,6 +304,11 @@ public class UiShots {
         TreeSet<String> needsArgs = new TreeSet<>();
         for (var e : info.entrySet()) {
             if (!app.contains(e.getKey())) continue;
+            // an anonymous or local class (Outer$1, Outer$1Local) has no name to
+            // construct it by: it is a part of the screen its outer class opens
+            String simple = e.getKey().substring(e.getKey().lastIndexOf('/') + 1);
+            int dollar = simple.lastIndexOf('$');
+            if (dollar >= 0 && dollar + 1 < simple.length() && Character.isDigit(simple.charAt(dollar + 1))) continue;
             String s = e.getValue()[0];
             boolean form = false;
             for (int guard = 0; s != null && guard < 32; guard++) {
