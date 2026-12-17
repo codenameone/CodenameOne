@@ -37,7 +37,7 @@ import java.util.Map;
 /// or `Extension.requestHostPermission(String)`), or for the active tab right after the user
 /// invoked the extension from its toolbar button, context menu or a keyboard command.
 ///
-/// ```java
+/// ```java {class="cn1-no-try"}
 /// Page page = Extension.getActiveTab().getPage();
 /// String total = page.read(Locator.label("Total"));
 /// page.highlight(Locator.role("button", "Checkout"), "Total is " + total);

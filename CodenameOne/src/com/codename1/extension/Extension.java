@@ -24,6 +24,7 @@ package com.codename1.extension;
 
 import com.codename1.impl.ExtensionTransport;
 import com.codename1.io.JSONParser;
+import com.codename1.io.Log;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
@@ -416,6 +417,9 @@ public final class Extension {
         try {
             m = Json.map(JSONParser.parseStrict(json));
         } catch (Exception e) {
+            // The runtime writes these events itself; one that does not parse is dropped,
+            // never allowed to stop the events after it.
+            Log.e(e);
             return;
         }
         if (m == null) {

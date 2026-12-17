@@ -9,12 +9,12 @@ The JavaScript port builds browser extensions for Chrome, Edge, and Firefox, fro
 
 Extend `ExtensionApplication` and override the callbacks the extension needs. The class below adds a context menu item that saves the current page, reminds the user once a day, and lists the saved pages in its popup:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=application,indent=0]
 ----
 
-The build finds the class by itself; an application has at most one. It writes the popup, options page or side panel for each of `createPopup`, `createOptions` and `createSidePanel` that the class overrides, and asks the browser for the permissions that the `Extension` methods it calls need, and for no others. `getTabs()` is the one to think twice about: reading every tab's address needs the `tabs` permission, which browsers present to the user as access to the browsing history, while `getActiveTab()` needs only access to the tab the user invoked the extension on. When the main class is itself the `ExtensionApplication`, the project is the extension alone: the build translates it once, for the extension, and the web bundle it still writes beside the zip is not an application to deploy.
+The build finds the class by itself; an application has at most one. It writes the popup, options page or side panel for each of `createPopup`, `createOptions` and `createSidePanel` that the class overrides, and asks the browser for the permissions that the `Extension` methods it calls need, and for no others. `getTabs()` is the one to think twice about: reading every tab's address needs the `tabs` permission, which browsers present to the user as access to the browsing history, while `getActiveTab()` needs only access to the tab the user invoked the extension on. When the main class is itself the `ExtensionApplication`, the project is the extension alone: the build translates it once, for the extension, and the web bundle it still writes beside the zip isn't an application to deploy.
 
 ==== The background is short-lived
 
@@ -26,7 +26,7 @@ Callbacks run one at a time, and a call such as `Extension.getActiveTab()` waits
 
 `Extension.send` sends a message from a page to the background, or from the background to the open pages, and waits for the reply. The receiver gets an `ExtensionMessage` in `onMessage` and answers with `reply`:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=messaging,indent=0]
 ----
@@ -37,7 +37,7 @@ A web application paired with the extension through `appUrls` reaches the backgr
 
 A `Page` is the document in one tab. It reads text and values, waits for an element to appear, outlines an element with a note beside it, reports clicks on elements it watches, and shows a small panel of text, fields and buttons on the page. The panel is an extension page in its own frame, so the site's scripts can't read what the user types in it. Events from pages arrive in `onPageEvent`:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=page,indent=0]
 ----
@@ -48,7 +48,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/extension/
 
 An `ExtensionApplication` runs guides with `Extension.startGuide`. Progress and the outcome come back as `onGuideStep`, `onGuideComplete` and `onGuideCancelled`, which name the session that `startGuide` returned:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=guide,indent=0]
 ----

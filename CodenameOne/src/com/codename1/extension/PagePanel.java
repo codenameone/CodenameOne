@@ -31,7 +31,7 @@ import java.util.Map;
 /// text fields and buttons. It is plain markup rather than a Codename One form, because no Java
 /// runs in the page.
 ///
-/// ```java
+/// ```java {class="cn1-no-try"}
 /// page.showPanel(new PagePanel("Save this page")
 ///         .setText("Add a note to keep with it.")
 ///         .addField("note", "Note", "")
