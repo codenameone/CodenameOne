@@ -271,7 +271,7 @@ public final class ScriptConsole {
         Container actions = new Container(new BorderLayout());
         // the buttons wrap in what the More button leaves: in WEST a phone's panel cut Save
         // in half and pushed More off its edge
-        actions.add(BorderLayout.CENTER, com.codename1.ui.layouts.FlowLayout.encloseIn(runButton, debug, save));
+        actions.add(BorderLayout.CENTER, FlowLayout.encloseIn(runButton, debug, save));
         actions.add(BorderLayout.EAST, more);
 
         // the examples: a sentence each and a Try it that loads and runs it
