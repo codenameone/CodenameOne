@@ -88,6 +88,9 @@ public final class HttpServer {
         private byte[] bodyBytes;
         /// [#getBodyBytes] of a text body, encoded once on first ask.
         private byte[] encodedBody;
+        /// The body array already checked to be UTF-8, compared by identity; see
+        /// [#isBodyText].
+        private byte[] textBytes;
         /// The parts of a multipart body, split on first ask; see [#getParts].
         private List parts;
         /// A binary body too large to keep in memory, on disk until [#release];
@@ -654,6 +657,7 @@ public final class HttpServer {
             this.body = null;
             this.bodyBytes = null;
             this.encodedBody = null;
+            this.textBytes = null;
             this.parts = null;
             this.headers = null;
             this.session = null;
@@ -912,6 +916,7 @@ public final class HttpServer {
             this.body = null;
             this.bodyBytes = null;
             this.encodedBody = null;
+            this.textBytes = null;
             this.parts = null;
             this.bodySpool = spooled;
         }
@@ -1383,7 +1388,7 @@ public final class HttpServer {
                 getBodyBytes();
             }
             if (body == null && bodyBytes != null) {
-                if (!Utf8.isValid(bodyBytes, 0, bodyBytes.length)) {
+                if (bodyBytes != textBytes && !Utf8.isValid(bodyBytes, 0, bodyBytes.length)) {
                     throw new IllegalStateException("The request body is binary ("
                             + getHeader("Content-Type") + "); read it with getBodyBytes()");
                 }
@@ -1394,6 +1399,29 @@ public final class HttpServer {
                 }
             }
             return body;
+        }
+
+        /// Whether [#getBody] would answer rather than throw: true for a request
+        /// with no body and for one whose bytes are UTF-8, without decoding them.
+        /// A generated router asks this before it binds a body, and it then reads
+        /// the bytes; asking by calling [#getBody] built a String of the whole body
+        /// that nothing read, which for a 2.5KB JSON order was the largest single
+        /// allocation of the request.
+        public boolean isBodyText() {
+            if (body != null) {
+                return true;
+            }
+            if (bodyBytes == null && bodySpool != null) {
+                getBodyBytes();
+            }
+            if (bodyBytes == null || bodyBytes == textBytes) {
+                return true;
+            }
+            if (!Utf8.isValid(bodyBytes, 0, bodyBytes.length)) {
+                return false;
+            }
+            textBytes = bodyBytes;
+            return true;
         }
 
         /// The body as bytes, or null when the request has none: a binary body as
@@ -12589,6 +12617,9 @@ public final class HttpServer {
         // malloc'd objects entered in the collector's heap index under its lock.
         byte[] copy = new byte[length];
         System.arraycopy(data, offset, copy, 0, length);
+        // Remembered by identity, so the request does not scan them again to answer
+        // isBodyText() or getBody(); any other array put in their place is checked.
+        request.textBytes = copy;
         return new Object[] {null, copy};
     }
 

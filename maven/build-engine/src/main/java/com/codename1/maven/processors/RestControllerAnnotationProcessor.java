@@ -2777,7 +2777,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 test = "request.getBodyBytes() == null || request.getBodyBytes().length == 0";
                 what = "request body";
             } else if ("BODY".equals(p.kind)) {
-                test = "request.getBody() == null || request.getBody().length() == 0";
+                // Asked of the bytes: bodyIsText() has passed by now, so they are
+                // the text, and an empty String is exactly an empty array.
+                test = "request.getBodyBytes() == null || request.getBodyBytes().length == 0";
                 what = "request body";
             } else {
                 // A path variable cannot be absent: the route only matched because
@@ -3558,9 +3560,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         sb.append("        }\n");
         sb.append("    }\n\n");
         sb.append("    private static boolean bodyIsText(com.codename1.backend.HttpServer.Request request) {\n");
+        // isBodyText(), not getBody(): the question is whether the bytes are
+        // UTF-8, and getBody() answered it by building a String of the whole body
+        // that a codec binding, which reads the bytes, then never looked at.
         sb.append("        try {\n");
-        sb.append("            request.getBody();\n");
-        sb.append("            return true;\n");
+        sb.append("            return request.isBodyText();\n");
         sb.append("        } catch (IllegalStateException binary) {\n");
         sb.append("            return false;\n");
         sb.append("        }\n");
