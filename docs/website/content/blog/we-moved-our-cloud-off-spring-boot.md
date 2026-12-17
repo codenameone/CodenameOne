@@ -142,7 +142,7 @@ We still had the last Spring Boot build, so this week we put the two side by sid
 
 We win where a deployment lives: a binary six times smaller, a boot five to seven times faster, idle memory seven times lower, and a native build that no longer needs a workstation's worth of RAM. On dynamic pages the two are level.
 
-Spring wins three rows, and I'm printing them. It serves static files about 1.7 times faster. Its tail latency is steadier, with a p99 two to five times lower on two of the three endpoints we tried. And under sustained load it peaked at about half our memory. Tomcat has had twenty years of tuning on exactly those paths. We've had months, and now we have a list.
+Spring wins three rows. It serves static files about 1.7 times faster. Its tail latency is steadier, with a p99 two to five times lower on two of the three endpoints we tried. And under sustained load it peaked at about half our memory. Tomcat has had twenty years of tuning on exactly those paths. We've had months, and now we have a list.
 
 Read these as a rough picture. The laptop was busy with other builds, throughput swung up to two times between rounds of the same binary, the load generator shared the machine and neither runtime was tuned.
 
@@ -157,7 +157,7 @@ Know the limits before you start:
 - Native builds target Linux.
 - The class library is ours, so a library that needs all of Java SE won't come along.
 - Kotlin isn't wired into native packaging for servers yet.
-- There's one backend per process.
+- One process runs one server. You can't start a second one, on another port say, inside the same process.
 
 Beta means the API is settling and we run it in production ourselves. It also means we'll still break something now and then, and you'll hear about it here first.
 
