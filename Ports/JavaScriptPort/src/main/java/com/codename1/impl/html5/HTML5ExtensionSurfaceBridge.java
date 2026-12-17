@@ -74,6 +74,9 @@ final class HTML5ExtensionSurfaceBridge implements SurfaceBridge {
     }
 
     @Override
+    // The id is returned before the extension stores the activity, as on every other port: the
+    // start is fire-and-forget there too, and waiting for an acknowledgement would block the EDT
+    // or change the SurfaceBridge contract. A rejected write is reported in the extension.
     public String startLiveActivity(String descriptorJson, Map<String, byte[]> images) {
         if (!BrowserExtension.isInstalled()) {
             return null;

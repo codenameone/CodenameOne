@@ -58,7 +58,7 @@ public final class GuideSession {
     ///
     /// #### Returns
     ///
-    /// the guide
+    /// the guide, or null for an outcome delivered to the recovery listener
     public Guide getGuide() {
         return guide;
     }

@@ -50,6 +50,8 @@ public final class BrowserExtension {
     private static long lastProbe;
     private static int sessionCounter;
     private static boolean probing;
+    private static GuideListener recoveryListener;
+    private static final List<Map<?, ?>> RECOVERED = new ArrayList<Map<?, ?>>();
     private static final Random RANDOM = new Random();
     private static final Map<String, GuideSession> SESSIONS = new HashMap<String, GuideSession>();
 
@@ -170,6 +172,9 @@ public final class BrowserExtension {
         synchronized (SESSIONS) {
             SESSIONS.put(id, session);
         }
+        // No deadline: a guide runs as long as the user takes, so a timeout cannot tell a slow
+        // user from a lost start. A start the extension cannot honour is answered with
+        // guide.cancelled, and cancel() always ends the session here.
         Map<String, Object> m = message("guide.start");
         m.put("session", id);
         m.put("guide", body);
@@ -259,6 +264,9 @@ public final class BrowserExtension {
             }
         }
         if (session == null) {
+            if (id != null && !"guide.step".equals(type)) {
+                recover(id, m);
+            }
             return;
         }
         if ("guide.step".equals(type)) {
@@ -270,18 +278,66 @@ public final class BrowserExtension {
                 Log.e(e);
             }
         } else if ("guide.complete".equals(type)) {
-            Map<String, String> values = new LinkedHashMap<String, String>();
-            Object v = m.get("values");
-            if (v instanceof Map) {
-                for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
-                    values.put(String.valueOf(e.getKey()), e.getValue() == null ? "" : String.valueOf(e.getValue()));
-                }
-            }
-            end(session, GuideSession.STATE_COMPLETED, values, null);
+            end(session, GuideSession.STATE_COMPLETED, valuesOf(m), null);
         } else {
             String reason = GuideStep.string(m.get("reason"));
             end(session, GuideSession.STATE_CANCELLED, null, reason == null ? "user" : reason);
         }
+    }
+
+    /// Sets the listener for guide outcomes that belong to no session of this run: a guide
+    /// finished while the application's tab was closed, and the extension delivered the result
+    /// when the application opened again. The session it receives has the original id and no
+    /// guide. Outcomes that arrive before a listener is set are held for it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener, or null to hold outcomes again
+    public static void setRecoveryListener(GuideListener listener) {
+        List<Map<?, ?>> held;
+        synchronized (SESSIONS) {
+            recoveryListener = listener;
+            if (listener == null || RECOVERED.isEmpty()) {
+                return;
+            }
+            held = new ArrayList<Map<?, ?>>(RECOVERED);
+            RECOVERED.clear();
+        }
+        for (Map<?, ?> m : held) {
+            recover(GuideStep.string(m.get("session")), m);
+        }
+    }
+
+    private static void recover(String id, Map<?, ?> m) {
+        GuideListener l;
+        synchronized (SESSIONS) {
+            l = recoveryListener;
+            if (l == null) {
+                // Bounded: a page that never sets a listener must not grow without limit.
+                if (RECOVERED.size() < 20) {
+                    RECOVERED.add(m);
+                }
+                return;
+            }
+        }
+        GuideSession session = new GuideSession(id, null, l);
+        if ("guide.complete".equals(GuideStep.string(m.get("type")))) {
+            end(session, GuideSession.STATE_COMPLETED, valuesOf(m), null);
+        } else {
+            String reason = GuideStep.string(m.get("reason"));
+            end(session, GuideSession.STATE_CANCELLED, null, reason == null ? "user" : reason);
+        }
+    }
+
+    private static Map<String, String> valuesOf(Map<?, ?> m) {
+        Map<String, String> values = new LinkedHashMap<String, String>();
+        Object v = m.get("values");
+        if (v instanceof Map) {
+            for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
+                values.put(String.valueOf(e.getKey()), e.getValue() == null ? "" : String.valueOf(e.getValue()));
+            }
+        }
+        return values;
     }
 
     private static void end(GuideSession session, int state, Map<String, String> values, String reason) {

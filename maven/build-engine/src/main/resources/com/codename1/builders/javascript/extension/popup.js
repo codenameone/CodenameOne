@@ -32,6 +32,24 @@
   var tickers = [];
   var appName = ext.runtime.getManifest().name;
 
+  // The popup closes only once the worker has done what was asked; a failure stays on screen so
+  // the user can try again.
+  function closeIfDone(answer) {
+    if (answer && answer.error) {
+      failed(answer.error);
+    } else {
+      window.close();
+    }
+  }
+
+  function failed(err) {
+    var note = document.getElementById('cn1-error') || document.createElement('div');
+    note.id = 'cn1-error';
+    note.className = 'notice';
+    note.textContent = 'That did not work: ' + err;
+    document.body.appendChild(note);
+  }
+
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) {
@@ -53,9 +71,7 @@
       tickers: tickers,
       onAction: function(actionId, params) {
         ext.runtime.sendMessage({ cn1: 'popup.action', source: source, action: actionId, params: params })
-          .then(function() {
-            window.close();
-          });
+          .then(closeIfDone, failed);
       }
     };
     var surface = R.render(node, ctx, null);
@@ -77,9 +93,7 @@
       var show = el('button', null, 'Show');
       show.type = 'button';
       show.addEventListener('click', function() {
-        ext.runtime.sendMessage({ cn1: 'popup.guide', session: g.id }).then(function() {
-          window.close();
-        });
+        ext.runtime.sendMessage({ cn1: 'popup.guide', session: g.id }).then(closeIfDone, failed);
       });
       row.appendChild(show);
       root.appendChild(row);
@@ -112,9 +126,7 @@
     var open = el('button', 'primary', 'Open ' + appName);
     open.type = 'button';
     open.addEventListener('click', function() {
-      ext.runtime.sendMessage({ cn1: 'popup.open' }).then(function() {
-        window.close();
-      });
+      ext.runtime.sendMessage({ cn1: 'popup.open' }).then(closeIfDone, failed);
     });
     root.appendChild(open);
     document.body.dataset.renderMs = performance.now().toFixed(1);

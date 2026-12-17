@@ -78,24 +78,24 @@
     // An exact match cannot hide in a long text, and textContent of the outer elements of a
     // large page is long: skip those without normalizing them.
     var limit = loc.partial ? Infinity : String(loc.value).length * 4 + 64;
+    // Padding is not text: a long raw string may still normalize under the limit. Beyond 16
+    // times the limit the normalizing is not worth it on a page's outer elements.
     var walker = scope.ownerDocument.createTreeWalker(scope, 1);
     var node = walker.currentNode;
     while (node) {
       var raw = node.textContent;
       if (node.nodeType === 1 && node.tagName !== 'SCRIPT' && node.tagName !== 'STYLE'
-          && raw.length <= limit && same(raw, loc.value, loc.partial)) {
+          && (raw.length <= limit || raw.length <= limit * 16 && norm(raw).length <= limit)
+          && same(raw, loc.value, loc.partial) && visible(node)) {
         hits.push(node);
       }
       node = walker.nextNode();
     }
-    // Innermost only: an element whose child carries the same text is a wrapper.
-    return hits.filter(function(el) {
-      for (var i = 0; i < hits.length; i++) {
-        if (hits[i] !== el && el.contains(hits[i])) {
-          return false;
-        }
-      }
-      return true;
+    // Innermost only: an element whose child carries the same text is a wrapper. Hits are in
+    // document order, so a hit inside el is always the very next hit: one pass, not n squared.
+    // Hidden hits were left out above, so a hidden copy cannot make its visible wrapper vanish.
+    return hits.filter(function(el, i) {
+      return !(i + 1 < hits.length && el.contains(hits[i + 1]));
     });
   }
 
@@ -224,12 +224,17 @@
         }
       }
       if (el.tagName === 'TH' || el.tagName === 'TD') {
+        var row = el.parentElement;
+        // In a header row (in a thead, or all th) the value is below the label, not beside it:
+        // "Order | Status" above "42 | Ready" makes Order read 42, not Status.
+        var headerRow = row && (row.parentElement && row.parentElement.tagName === 'THEAD'
+            || Array.prototype.every.call(row.children, function(c) {
+              return c.tagName === 'TH';
+            }));
         var cell = el.nextElementSibling;
-        if (cell) {
+        if (cell && !headerRow) {
           return cell;
         }
-        // A header row: the value is the cell in the same column of the next row.
-        var row = el.parentElement;
         var next = row && row.nextElementSibling;
         if (!next && row && row.parentElement && row.parentElement.tagName === 'THEAD') {
           var body = row.parentElement.nextElementSibling;
@@ -237,6 +242,9 @@
         }
         if (next && next.children[el.cellIndex]) {
           return next.children[el.cellIndex];
+        }
+        if (cell) {
+          return cell;
         }
       }
       var sibling = nextWithContent(el);

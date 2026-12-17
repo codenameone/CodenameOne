@@ -207,4 +207,19 @@ class BrowserExtensionTest {
         Map<String, Object> parsed = com.codename1.io.JSONParser.parseJSON(json.toString());
         assertThrows(IllegalArgumentException.class, () -> Locator.fromMap(parsed));
     }
+
+    @Test
+    void outcomesOfAnEarlierRunGoToTheRecoveryListener() {
+        Recorder held = new Recorder();
+        BrowserExtension.setRecoveryListener(held);
+        BrowserExtension.setRecoveryListener(null);
+        BrowserExtension.dispatchMessage("{\"type\":\"guide.complete\",\"session\":\"earlier\","
+                + "\"values\":{\"keyId\":\"K1\"}}");
+        Recorder r = new Recorder();
+        BrowserExtension.setRecoveryListener(r);
+        assertEquals("K1", r.values.get("keyId"));
+        BrowserExtension.dispatchMessage("{\"type\":\"guide.cancelled\",\"session\":\"later\",\"reason\":\"closed\"}");
+        assertEquals("closed", r.reason);
+        BrowserExtension.setRecoveryListener(null);
+    }
 }

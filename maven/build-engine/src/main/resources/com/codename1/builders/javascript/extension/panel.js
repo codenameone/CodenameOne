@@ -31,6 +31,11 @@
   var MAX_FILE = 1024 * 1024;
   var state = null;
   var timers = {};
+  // Pending typed edits, by field, so Next and Send never overtake the value they depend on.
+  var pendingEdits = {};
+  // The latest file selection per field; an older read finishing later must not overwrite it.
+  var fileGeneration = {};
+  var readsInFlight = 0;
 
   function $(id) {
     return document.getElementById(id);
@@ -63,13 +68,23 @@
 
   function setValue(name, value, immediate) {
     clearTimeout(timers[name]);
+    delete pendingEdits[name];
     if (immediate) {
       act('value', { name: name, value: value });
     } else {
+      pendingEdits[name] = value;
       timers[name] = setTimeout(function() {
+        delete pendingEdits[name];
         act('value', { name: name, value: value });
       }, 300);
     }
+  }
+
+  // Sends every typed edit still waiting for its timer; messages reach the worker in order.
+  function flushEdits() {
+    Object.keys(pendingEdits).forEach(function(name) {
+      setValue(name, pendingEdits[name], true);
+    });
   }
 
   function fieldLabel(f) {
@@ -115,10 +130,28 @@
         status.textContent = 'That file is larger than 1 MB.';
         return;
       }
+      var generation = (fileGeneration[f.name] || 0) + 1;
+      fileGeneration[f.name] = generation;
       var reader = new FileReader();
+      readsInFlight++;
+      $('next').disabled = true;
+      var finish = function() {
+        readsInFlight--;
+      };
       reader.onload = function() {
+        finish();
+        if (fileGeneration[f.name] !== generation) {
+          return;
+        }
         var url = String(reader.result);
         setValue(f.name, url.substring(url.indexOf(',') + 1), true);
+      };
+      reader.onerror = function() {
+        finish();
+        if (fileGeneration[f.name] === generation) {
+          status.textContent = 'The file could not be read. Choose it again.';
+          $('next').disabled = false;
+        }
       };
       reader.readAsDataURL(file);
     };
@@ -259,6 +292,10 @@
   }
 
   $('next').addEventListener('click', function() {
+    if (readsInFlight > 0) {
+      return;
+    }
+    flushEdits();
     act($('next').dataset.action || 'next');
   });
   $('back').addEventListener('click', function() {

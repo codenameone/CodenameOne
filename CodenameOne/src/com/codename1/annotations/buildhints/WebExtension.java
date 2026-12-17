@@ -78,4 +78,11 @@ public @interface WebExtension {
 
     /// The Firefox add-on id, `name@domain` or a `{GUID}`. Default: `<package>@extension`.
     String geckoId() default "";
+
+    /// What the extension declares to Firefox as the data it sends off the device, as Mozilla's
+    /// `data_collection_permissions` names it: `none`, or categories such as `websiteContent`
+    /// and `personallyIdentifyingInfo`. Guide values reach the application, so an application
+    /// that sends them to its server declares what they are. Unset, the build declares `none`.
+    @Hint(separator = ",", valuePattern = "[A-Za-z]+(,[A-Za-z]+)*")
+    String[] dataCollection() default {};
 }

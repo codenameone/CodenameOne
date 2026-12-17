@@ -39,6 +39,7 @@
   var outline = null;
   var frame = null;
   var lastReport = null;
+  var ended = {};
   var timer = null;
   var observer = null;
   var scrolledTo = null;
@@ -64,7 +65,7 @@
     frame = document.createElement('iframe');
     frame.src = ext.runtime.getURL('panel.html') + '?session=' + encodeURIComponent(state.id);
     frame.title = 'Guide';
-    frame.style.cssText = 'position:fixed;right:16px;bottom:16px;width:360px;height:460px;'
+    frame.style.cssText = 'position:fixed;right:16px;bottom:16px;width:360px;max-width:calc(100vw - 32px);height:460px;'
         + 'max-height:calc(100vh - 32px);border:0;border-radius:12px;pointer-events:auto;'
         + 'box-shadow:0 8px 32px rgba(0,0,0,.3);background:transparent;color-scheme:normal;';
     root.appendChild(outline);
@@ -153,7 +154,17 @@
     var text = JSON.stringify(report);
     if (text !== lastReport) {
       lastReport = text;
-      ext.runtime.sendMessage(report).catch(function() {});
+      // A report the worker did not store must be sent again, or a satisfied step stays blocked.
+      var retry = function() {
+        if (lastReport === text) {
+          lastReport = null;
+        }
+      };
+      ext.runtime.sendMessage(report).then(function(answer) {
+        if (answer && answer.error) {
+          retry();
+        }
+      }, retry);
     }
   }
 
@@ -176,11 +187,15 @@
       return false;
     }
     if (request.cn1 === 'guide.state' && request.state) {
-      if (!state || state.id === request.state.id) {
+      // A state sent before the end can arrive after it; an ended guide stays ended.
+      if (!ended[request.state.id] && (!state || state.id === request.state.id)) {
         apply(request.state);
       }
-    } else if (request.cn1 === 'guide.end' && state && state.id === request.session) {
-      unmount();
+    } else if (request.cn1 === 'guide.end' && typeof request.session === 'string') {
+      ended[request.session] = true;
+      if (state && state.id === request.session) {
+        unmount();
+      }
     }
     return false;
   });

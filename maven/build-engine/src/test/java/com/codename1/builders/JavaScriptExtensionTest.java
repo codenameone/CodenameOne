@@ -77,6 +77,28 @@ class JavaScriptExtensionTest {
     }
 
     @Test
+    void storeRulesForHostsVersionsAndFirefox() throws Exception {
+        BuildRequest r = request();
+        r.putArgument("javascript.extension.appUrls", "https://APP.Example.com/Path/*");
+        r.putArgument("javascript.extension.guideHosts", "https://portal.example.org/app/*");
+        JSONObject m = new JSONObject(JavaScriptExtension.manifest(r));
+        assertEquals("https://app.example.com/Path/*",
+                m.getJSONArray("content_scripts").getJSONObject(0).getJSONArray("matches").getString(0));
+        assertEquals("https://portal.example.org/*", m.getJSONArray("web_accessible_resources")
+                .getJSONObject(0).getJSONArray("matches").getString(0));
+        assertEquals("none", m.getJSONObject("browser_specific_settings").getJSONObject("gecko")
+                .getJSONObject("data_collection_permissions").getJSONArray("required").getString(0));
+        r.putArgument("javascript.extension.dataCollection", "none,websiteContent");
+        assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r));
+        r.putArgument("javascript.extension.dataCollection", "");
+        r.putArgument("javascript.extension.version", "0.0");
+        assertThrows(IOException.class, () -> JavaScriptExtension.version(r));
+        r.putArgument("javascript.extension.version", "");
+        r.setVersion("0.0.0");
+        assertEquals("1.0", JavaScriptExtension.version(r));
+    }
+
+    @Test
     void withoutGuideHostsThereIsNoGuideScript() throws Exception {
         BuildRequest r = request();
         r.putArgument("javascript.extension.guideHosts", "");

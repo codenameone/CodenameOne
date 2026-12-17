@@ -231,7 +231,7 @@ final class JavaScriptExtension {
             scripts.add(guide);
             Map<String, Object> war = new LinkedHashMap<String, Object>();
             war.put("resources", Collections.singletonList("panel.html"));
-            war.put("matches", guideHosts);
+            war.put("matches", origins(guideHosts));
             // Chrome serves the panel at a per-session URL, so a site cannot frame its own copy.
             war.put("use_dynamic_url", Boolean.TRUE);
             m.put("web_accessible_resources", Collections.singletonList(war));
@@ -247,8 +247,29 @@ final class JavaScriptExtension {
         // Host permissions an MV3 add-on asks for are granted at install from 128 on; before
         // that they waited for the user to grant them by hand and the content scripts never ran.
         gecko.put("strict_min_version", "128.0");
+        // addons.mozilla.org requires the declaration of every new extension, including one
+        // that collects nothing; Firefox before 140 ignores the key.
+        gecko.put("data_collection_permissions", Collections.singletonMap("required", dataCollection(request)));
         m.put("browser_specific_settings", Collections.singletonMap("gecko", gecko));
         return m;
+    }
+
+    static List<String> dataCollection(BuildRequest request) throws IOException {
+        String raw = trim(request.getArg(HINT + ".dataCollection", null));
+        List<String> out = new ArrayList<String>();
+        for (String part : (raw == null ? "none" : raw).split(",")) {
+            String p = part.trim();
+            if (!p.matches("[A-Za-z]+")) {
+                throw new IOException(HINT + ".dataCollection has an invalid category '" + p + "'");
+            }
+            if (!out.contains(p)) {
+                out.add(p);
+            }
+        }
+        if (out.size() > 1 && out.contains("none")) {
+            throw new IOException(HINT + ".dataCollection cannot combine none with other categories");
+        }
+        return out;
     }
 
     /** A comma-separated list of match patterns. */
@@ -279,6 +300,10 @@ final class JavaScriptExtension {
                         + "scheme://host/path such as https://app.example.com/* -- without a port, "
                         + "which a match pattern does not take: it matches every port");
             }
+            // Browsers report hosts in lower case and the extension compares case-sensitively.
+            int hostStart = p.indexOf("://") + 3;
+            int hostEnd = p.indexOf('/', hostStart);
+            p = p.substring(0, hostStart) + asciiLower(p.substring(hostStart, hostEnd)) + p.substring(hostEnd);
             if (!out.contains(p)) {
                 out.add(p);
             }
@@ -295,7 +320,7 @@ final class JavaScriptExtension {
         if (explicit != null) {
             if (!validVersion(explicit)) {
                 throw new IOException(HINT + ".version '" + explicit + "' is not 1 to 4 dot-separated "
-                        + "numbers up to 65535");
+                        + "numbers up to 65535, not all zero");
             }
             return explicit;
         }
@@ -313,9 +338,30 @@ final class JavaScriptExtension {
                 }
                 sb.append(sb.length() == 0 ? "" : ".").append(digits);
             }
-            return sb.toString();
+            return validVersion(sb.toString()) ? sb.toString() : "1.0";
         }
         return "1.0";
+    }
+
+    /** Web-accessible resources take an origin only: Chrome rejects any path but {@code /*}. */
+    static List<String> origins(List<String> patterns) {
+        List<String> out = new ArrayList<String>();
+        for (String p : patterns) {
+            String origin = p.substring(0, p.indexOf('/', p.indexOf("://") + 3)) + "/*";
+            if (!out.contains(origin)) {
+                out.add(origin);
+            }
+        }
+        return out;
+    }
+
+    private static String asciiLower(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return sb.toString();
     }
 
     private static boolean validVersion(String v) {
@@ -323,12 +369,15 @@ final class JavaScriptExtension {
         if (parts.length < 1 || parts.length > 4) {
             return false;
         }
+        boolean nonZero = false;
         for (String p : parts) {
             if (!p.matches("0|[1-9]\\d{0,4}") || Integer.parseInt(p) > 65535) {
                 return false;
             }
+            nonZero |= !"0".equals(p);
         }
-        return true;
+        // The stores reject 0, 0.0 and every other all-zero version.
+        return nonZero;
     }
 
     /** Where the popup's Open button goes: the hint, else the first app pattern made concrete. */

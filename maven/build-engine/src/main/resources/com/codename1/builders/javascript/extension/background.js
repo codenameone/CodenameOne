@@ -123,6 +123,9 @@ function appTabs() {
 
 // Delivers to the preferred tab, else to any open tab of the application, else keeps the
 // message until a tab of the application says hello.
+// A result queued while an app tab is starting waits for that tab's hello. The page host says
+// hello again whenever it next probes or starts, so the narrow window between the tab query and
+// the enqueue delays delivery rather than losing it; no second query is made for it.
 function toApp(msg, preferredTabId) {
   var tryTabs = function(ids) {
     if (!ids.length) {
@@ -268,7 +271,15 @@ function validateGuide(guide) {
   var bad = null;
   guide.steps.forEach(function(step) {
     (step.values || []).forEach(function(f) {
-      if (f.pattern == null || bad) {
+      if (bad) {
+        return;
+      }
+      // Values live in plain objects: a name like __proto__ would read as filled and never store.
+      if (typeof f.name !== 'string' || !f.name || f.name in Object.prototype) {
+        bad = 'A value has no usable name: ' + f.name;
+        return;
+      }
+      if (f.pattern == null) {
         return;
       }
       if (typeof f.pattern !== 'string' || f.pattern.length > 200) {
@@ -423,6 +434,10 @@ function endGuide(session, outcome, reason) {
   return Promise.all(done);
 }
 
+// Sessions the application cancelled while their tab was still opening. The cancel finds no
+// session to end, so the start must notice it instead of activating the guide afterwards.
+var cancelledWhileOpening = {};
+
 function startGuide(msg, appTab) {
   var problem = validateGuide(msg.guide);
   if (problem) {
@@ -432,6 +447,17 @@ function startGuide(msg, appTab) {
     .then(function(tab) {
       return serialized(function() {
         return sessions().then(function(all) {
+          if (cancelledWhileOpening[msg.session]) {
+            delete cancelledWhileOpening[msg.session];
+            ext.tabs.remove(tab.id).catch(function() {});
+            return null;
+          }
+          if (all[msg.session]) {
+            // Never replace a live session: its tab would be orphaned and its values lost.
+            ext.tabs.remove(tab.id).catch(function() {});
+            return toApp({ type: 'guide.cancelled', session: msg.session,
+                reason: 'A guide with this session is already running' }, appTab);
+          }
           all[msg.session] = {
             id: msg.session,
             guide: msg.guide,
@@ -445,6 +471,11 @@ function startGuide(msg, appTab) {
           return saveSessions(all).then(function() {
             // The page may have loaded and asked before the session existed.
             broadcast(all[msg.session]);
+          }, function(err) {
+            // Not registered, so nothing would ever close the tab or tell the application.
+            ext.tabs.remove(tab.id).catch(function() {});
+            return toApp({ type: 'guide.cancelled', session: msg.session,
+                reason: 'The guide could not be saved: ' + err }, appTab);
           });
         });
       }).then(function() {
@@ -458,6 +489,9 @@ function startGuide(msg, appTab) {
 
 // Applies ``change`` to one session and then broadcasts it, or ends it when ``change``
 // answers an outcome.
+// Step notifications go out with the change rather than after the write: a failed session write
+// is a full storage area, which also ends delivery of everything else, and a step the app heard
+// about once more than the worker kept is harmless next to holding every step back.
 function updateSession(id, change) {
   var ended = null;
   var current = null;
@@ -549,7 +583,13 @@ function panelAction(msg) {
         }
         return null;
       case 'send':
-        if (s.step >= steps.length) {
+        // The panel disables Send while a value is missing, but a clear can still be in flight
+        // when Send is pressed; the stored values decide.
+        if (s.step >= steps.length && steps.every(function(step) {
+          return (step.values || []).every(function(f) {
+            return valueComplete(f, s.values);
+          });
+        })) {
           return { outcome: 'complete' };
         }
         return null;
@@ -597,6 +637,12 @@ function fromApp(msg, sender) {
         return null;
       });
     case 'guide.cancel':
+      if (typeof msg.session === 'string') {
+        cancelledWhileOpening[msg.session] = true;
+        setTimeout(function() {
+          delete cancelledWhileOpening[msg.session];
+        }, 60000);
+      }
       return updateSession(msg.session, function() {
         return { outcome: 'app', reason: 'app' };
       });
@@ -661,7 +707,16 @@ function handle(request, sender) {
           var s = r[3][id];
           guides.push({ id: id, title: s.guide.title, step: s.step, steps: s.guide.steps.length, tab: s.guideTab });
         });
-        return { timelines: r[0], activities: r[1], kinds: r[2], guides: guides };
+        // An ended activity is shown for four hours even if nothing prunes the store meanwhile.
+        var now = Date.now();
+        var activities = {};
+        Object.keys(r[1]).forEach(function(id) {
+          var a = r[1][id];
+          if (!(a && a.ended && now - a.ended > 4 * 3600 * 1000)) {
+            activities[id] = a;
+          }
+        });
+        return { timelines: r[0], activities: activities, kinds: r[2], guides: guides };
       });
     case 'popup.open':
       return showApp().then(function() {
