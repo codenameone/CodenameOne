@@ -6633,6 +6633,9 @@ public final class HttpServer {
         boolean sniffing;
         final int fd;
         final long session;
+        /// The previous request's body array, for the next one of the same length
+        /// to be copied into; see readRequestOnce.
+        byte[] bodyScratch;
         byte[] buffer = new byte[0];
         int pos;
         /// True while `buffer` is the thread's shared buffer rather than ours.
@@ -12529,9 +12532,21 @@ public final class HttpServer {
                 return null;
             }
             if (declaredLength > 0) {
-                Object[] content = bodyContent(request, conn.buffer, conn.pos, declaredLength);
+                Object[] content = bodyContent(request, conn.buffer, conn.pos, declaredLength,
+                        conn.bodyScratch);
                 body = (String) content[0];
                 binary = (byte[]) content[1];
+                // The next request on this connection may take this one's array.
+                // Requests on an HTTP/1.1 connection are read one after another,
+                // and getBodyBytes() lends the array for the length of the handler
+                // only, so by then nothing may hold it. Taken only when the lengths
+                // are equal, because the array's length IS the body's length to
+                // every reader. A client that posts records of one size -- the
+                // steady case for a JSON API -- then allocates no body at all, and
+                // at 2.5KB that body was the request's one allocation too large for
+                // a heap page: a malloc, a row in the collector's table and a free.
+                conn.bodyScratch = binary != null && binary.length <= BODY_SCRATCH_MAX
+                        ? binary : null;
                 conn.pos += declaredLength;
             }
         }
@@ -12584,6 +12599,17 @@ public final class HttpServer {
     /// body for the same request.
     static Object[] bodyContent(Request request, byte[] data, int offset, int length)
             throws ProtocolException {
+        return bodyContent(request, data, offset, length, null);
+    }
+
+    /// The largest body array a connection keeps for its next request.
+    private static final int BODY_SCRATCH_MAX = 64 * 1024;
+
+    /// [#bodyContent(Request, byte[], int, int)] with an array the copy may be made
+    /// into instead of a new one, when it is exactly the body's length: the array
+    /// of the connection's previous request, which nothing may hold any more.
+    static Object[] bodyContent(Request request, byte[] data, int offset, int length, byte[] spare)
+            throws ProtocolException {
         // The listener refuses an oversized body from its Content-Length before
         // reading it; checked here as well so every other way in -- MockMvc's
         // in-process dispatch -- refuses what production refuses.
@@ -12601,8 +12627,11 @@ public final class HttpServer {
                 throw new ProtocolException(415, "unsupported Content-Encoding");
             }
         }
+        if (spare != null && spare.length != length) {
+            spare = null;
+        }
         if (isBinaryType(request.getHeader("Content-Type"))) {
-            byte[] copy = new byte[length];
+            byte[] copy = spare != null ? spare : new byte[length];
             System.arraycopy(data, offset, copy, 0, length);
             return new Object[] {null, copy};
         }
@@ -12615,7 +12644,7 @@ public final class HttpServer {
         // then getBodyBytes re-encoding it for the generated codec's JsonStream --
         // and at 2.5KB each of those is past the 2KB BiBOP limit, so both were
         // malloc'd objects entered in the collector's heap index under its lock.
-        byte[] copy = new byte[length];
+        byte[] copy = spare != null ? spare : new byte[length];
         System.arraycopy(data, offset, copy, 0, length);
         // Remembered by identity, so the request does not scan them again to answer
         // isBodyText() or getBody(); any other array put in their place is checked.
