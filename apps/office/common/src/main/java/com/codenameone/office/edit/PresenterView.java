@@ -112,6 +112,9 @@ public final class PresenterView extends Container {
         super(new LayeredLayout());
         this.audience = audience;
         setName("presenterView");
+        // own UIIDs, not the shared "Container" the code would otherwise restyle; the colours
+        // stay in code because the presenter is dark whatever the app's mode
+        setUIID("PresenterSurface");
         getAllStyles().setBgColor(PANEL);
         getAllStyles().setBgTransparency(255);
         startedAt = now();
@@ -131,7 +134,7 @@ public final class PresenterView extends Container {
         ns.setPadding(0, 0, 0, 0);
         ns.setMarginUnit(Style.UNIT_TYPE_DIPS);
         ns.setMargin(0, 0, 0, 0);
-        notesBox = new Container(BoxLayout.y());
+        notesBox = new Container(BoxLayout.y(), "PresenterNotesWell");
         // Keynote's notes sit in their own darker well, with room around the text
         Style nb = notesBox.getAllStyles();
         nb.setBgColor(0x101215);
@@ -149,7 +152,15 @@ public final class PresenterView extends Container {
 
         Button smaller = small("presenterNotesSmaller", "A-", () -> notesSize(-1));
         Button bigger = small("presenterNotesBigger", "A+", () -> notesSize(1));
-        Button customize = small("presenterCustomize", "Customize", () -> setOptionsShown(!isOptionsShown()));
+        boolean narrow = com.codenameone.office.ui.HomeScreen.isNarrow();
+        // a phone's header holds the counter and the controls only with Customize as a gear:
+        // spelled out, the row ran past both edges of the screen
+        Button customize = small("presenterCustomize", narrow ? "" : "Customize",
+                () -> setOptionsShown(!isOptionsShown()));
+        if (narrow) {
+            customize.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_TUNE, 3.5f);
+            customize.setAccessibilityText("Customize");
+        }
         Button keys = small("presenterKeys", "?", () -> setHelpShown(!isHelpShown()));
         // Keynote's header: the time of day at the left, the timer large in the middle, the
         // slide counter and the controls at the right. Hidden parts are setHidden too, so
@@ -332,6 +343,7 @@ public final class PresenterView extends Container {
     }
 
     private static void panelStyle(Container p) {
+        p.setUIID("PresenterPanel");
         Style s = p.getAllStyles();
         s.setBgColor(0x262b31);
         s.setBgTransparency(245);

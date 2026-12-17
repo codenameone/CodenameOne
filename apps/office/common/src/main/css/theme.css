@@ -218,6 +218,9 @@ DialogButton.pressed {
     background-color: #eceefd;
 }
 
+/* The shadow is what lifts a popup off the page, and the CSS compiler draws border, radius
+   and shadow together only as a 9-piece image: GuiLint's IMAGE-BORDER on PopupDialog is that
+   trade, made on purpose. A menu (PopoverMenu below) has no shadow and stays a vector. */
 PopupDialog {
     background-color: #ffffff;
     border: 1px solid #e2e5ea;
@@ -568,6 +571,13 @@ PageCard {
     margin: 0 4mm 2mm 4mm;
 }
 
+/* the sentence over the onboarding's cards, inset as the cards are */
+OnboardingIntro {
+    background-color: transparent;
+    padding: 2mm 4mm 2mm 4mm;
+    margin: 0;
+}
+
 /* a tile's big figure, inset like the label over it and the note under it */
 TileFigure {
     color: #1a1d23;
@@ -682,6 +692,9 @@ EmptyTitle {
     text-align: center;
 }
 
+/* The editor's title bar is a surface of its own, painted over the window like a Mac
+   title bar, so it is opaque with no border on purpose (GuiLint's OPAQUE-CONTAINER on
+   TopBar); the command bar under it carries the dividing line. */
 TopBar {
     background-color: #ffffff;
     padding: 1.5mm 3mm 0.5mm 2mm;
@@ -1290,6 +1303,87 @@ SettingsVersion {
     padding: 2mm 0;
     margin: 0;
     text-align: center;
+}
+
+/* the assistant's conversation (ChatView) sits on the side panel's own surface: the native
+   theme's window grey showed as a white block in the dark panel */
+ChatView, ChatViewMessages, ChatInput, ChatBubbleRow, ChatRowContinued {
+    background-color: transparent;
+    margin: 0;
+}
+
+ChatViewMessages, ChatBubbleRow {
+    padding: 1mm 0;
+}
+
+ChatInput {
+    padding: 1mm 0;
+}
+
+/* a tint, not the accent: the bubble's text is a ChatBubbleText label in the mode's own text
+   colour, which white-on-accent would not match */
+ChatBubbleUser {
+    color: #1a1d23;
+    background-color: #e4e6ff;
+    padding: 2mm 3mm;
+    margin: 0.5mm 0;
+    border-radius: 2.8mm;
+}
+
+ChatBubbleAssistant {
+    color: #1a1d23;
+    background-color: #eef0f3;
+    padding: 2mm 3mm;
+    margin: 0.5mm 0;
+    border-radius: 2.8mm;
+}
+
+ChatBubbleSystem {
+    color: #656b78;
+    background-color: transparent;
+    padding: 1mm 2mm;
+    margin: 0.5mm 0;
+}
+
+/* the message box and its Send button, as the app's own field and button: the native
+   theme's white field stayed white in the dark panel */
+ChatInputField {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: 1px solid #cfd4dc;
+    border-radius: 1.2mm;
+    padding: 1.5mm 2mm;
+    margin: 0.5mm;
+}
+
+ChatSendButton {
+    color: #4f5bd5;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    padding: 1.5mm 2mm;
+    margin: 0.5mm;
+}
+
+/* the assistant's "..." while a reply is coming: text on the chat's surface, not a box */
+ChatTypingIndicator {
+    color: #656b78;
+    background-color: transparent;
+    padding: 1mm 3mm;
+    margin: 0;
+}
+
+/* the number stepper's capsule around its two arrows, as NSStepper draws it; without a rule
+   SettingsPanel falls back to restyling a bare "Container" in code */
+SettingsStepperCapsule {
+    background-color: transparent;
+    border: 1px solid #b4b8c0;
+    border-radius: 1.2mm;
+    padding: 1mm 0;
+    margin: 1mm 0 1mm 2mm;
 }
 
 /* switches: the accent track with a white knob when on, a grey track with a
@@ -2433,9 +2527,11 @@ TroubleDetails {
 }
 
 /* Docs find and replace: a bar over the page */
+/* floats over the top of the editor; on a phone it spans the width and covers part of the
+   row under the toolbar, so its lower edge has to read as an edge */
 FindBar {
     background-color: #ffffff;
-    border-bottom: 1px solid #e2e5ea;
+    border-bottom: 1px solid #c3c8d0;
     padding: 1mm 2mm;
     margin: 0;
 }
@@ -2515,7 +2611,7 @@ SearchResultTitle.pressed {
 @media (prefers-color-scheme: dark) {
     FindBar {
         background-color: #1c1f25;
-        border-bottom: 1px solid #2c3038;
+        border-bottom: 1px solid #3a404b;
     }
     FindBarCount {
         color: #a0a7b4;
@@ -2617,6 +2713,47 @@ SearchResultTitle.pressed {
 
     SettingsVersion {
         color: #6f7683;
+    }
+
+    ChatView, ChatViewMessages, ChatInput, ChatBubbleRow, ChatRowContinued {
+        background-color: transparent;
+    }
+
+    ChatBubbleUser {
+        color: #e8eaef;
+        background-color: #2a2f6b;
+    }
+
+    ChatBubbleAssistant {
+        color: #e8eaef;
+        background-color: #262a33;
+    }
+
+    ChatBubbleSystem {
+        color: #a0a7b4;
+    }
+
+    ChatInputField {
+        color: #e8eaef;
+        background-color: #171a20;
+        border: 1px solid #3a404b;
+        border-radius: 1.2mm;
+    }
+
+    ChatSendButton {
+        color: #b4b9ff;
+        background-color: transparent;
+    }
+
+    ChatTypingIndicator {
+        color: #a0a7b4;
+        background-color: transparent;
+    }
+
+    SettingsStepperCapsule {
+        background-color: transparent;
+        border: 1px solid #4a505b;
+        border-radius: 1.2mm;
     }
 
     Switch {
@@ -3819,6 +3956,12 @@ PresenterNotes {
     margin: 0;
 }
 
+PresenterSurface, PresenterNotesWell, PresenterPanel {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
 LabelBadge {
     color: #3a45b8;
     background-color: #e4e6ff;
@@ -3840,6 +3983,22 @@ LabelBadgeWarn {
 }
 
 @media (prefers-color-scheme: dark) {
+    /* the presenter is dark in both modes, so its dark rules repeat the light ones: a
+       dark-mode lookup must not fall back to a bare Label's colours */
+    PresentControlBar {
+        background-color: transparent;
+    }
+    PresentControl {
+        color: #ffffff;
+        background-color: transparent;
+    }
+    PresenterNotes {
+        color: #e8eaed;
+        background-color: transparent;
+    }
+    PresenterSurface, PresenterNotesWell, PresenterPanel {
+        background-color: transparent;
+    }
     LabelBadge {
         color: #c9ccff;
         background-color: #2a2f6b;

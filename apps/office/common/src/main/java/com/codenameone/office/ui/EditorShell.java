@@ -210,6 +210,13 @@ public final class EditorShell {
         this.host = host;
         final boolean narrow = HomeScreen.isNarrow();
         Container titleBlock = BoxLayout.encloseXCenter(title, saveStatus);
+        if (narrow) {
+            // a phone's bar has room for the name and its icons only: "Saved to On this
+            // device" was cut mid-word under the mic. The status keeps its text for
+            // getSaveStatus, and a phone saves on its own, as Pages on an iPhone does
+            saveStatus.setHidden(true);
+            saveStatus.setVisible(false);
+        }
         // a phone reaches all files through the side menu, so the title gets the tile's room
         Container west = narrow ? titleBlock : BoxLayout.encloseXCenter(tile);
         Container east;

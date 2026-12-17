@@ -614,7 +614,12 @@ public final class ToolStrips {
             DataGrid g = ((PartEditors.SheetEditor) editor).getGrid();
             int r = SheetData.selectedRow(g);
             int c = g.getSelectedColumn();
-            return r < 0 || c < 0 ? "Sheet1" : column(c) + (r + 1);
+            if (r >= 0 && c >= 0) {
+                return column(c) + (r + 1);
+            }
+            // the sheet shown, by its own name: "Sheet1" was printed under a tab named Budget
+            Sheet shown = g instanceof ChartGrid ? ((ChartGrid) g).getSheet() : null;
+            return shown != null ? shown.getName() : "Sheet1";
         }
         return "Drawing";
     }

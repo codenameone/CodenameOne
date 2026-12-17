@@ -73,8 +73,11 @@ public final class MarkupExportWizard {
         d.setDisposeWhenPointerOutOfBounds(false);
         Label title = new Label("Save as " + name, "DialogTitle");
         title.getAllStyles().setPaddingLeft(0);
-        Label intro = new Label(issues.size() + (issues.size() == 1 ? " place uses" : " places use")
-                + " formatting " + name + " cannot hold. Pick one to see it on the page.", "SecondaryLabel");
+        // wrapped: a phone's window cut the one-line sentence off mid-word
+        com.codename1.components.SpanLabel intro = new com.codename1.components.SpanLabel(issues.size()
+                + (issues.size() == 1 ? " place uses" : " places use")
+                + " formatting " + name + " cannot hold. Pick one to see it on the page.");
+        intro.setTextUIID("SecondaryLabel");
         Container list = new Container(BoxLayout.y());
         list.setScrollableY(true);
         Map<MarkupProfile.Feature, List<MarkupIssue>> byKind = new LinkedHashMap<MarkupProfile.Feature, List<MarkupIssue>>();

@@ -29,6 +29,7 @@ import com.codename1.presentation.Presentation;
 import com.codename1.presentation.SlideMovieExport;
 import com.codename1.presentation.SlidePdfExport;
 import com.codename1.ui.Button;
+import com.codenameone.office.ui.HomeScreen;
 import com.codename1.ui.CheckBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -99,12 +100,18 @@ public final class SlideExportDialog {
         this.deck = deck;
         this.handler = handler;
         dialog.setName("slideExportDialog");
-        Container strip = new Container(new GridLayout(1, TABS.length));
+        // Keynote's format tabs as the app's segmented control: as bare toggles they showed no
+        // choice at all and cut "PowerPoint" on a phone
+        Container strip = new Container(new GridLayout(1, TABS.length), "Segmented");
         ButtonGroup g = new ButtonGroup();
         for (int i = 0; i < TABS.length; i++) {
             final String t = TABS[i];
             tabs[i] = RadioButton.createToggle(TAB_TITLES[i], g);
             tabs[i].setName("exportTab" + TAB_TITLES[i]);
+            if (HomeScreen.isNarrow() && TAB_TITLES[i].length() > 6) {
+                // four segments do not fit "PowerPoint" across a phone; the file type does
+                tabs[i].setText("PPTX");
+            }
             tabs[i].addActionListener(e -> select(t));
             strip.add(tabs[i]);
         }
@@ -159,6 +166,9 @@ public final class SlideExportDialog {
     private void select(String t) {
         tab = t;
         tabs[indexOf(t)].setSelected(true);
+        for (int i = 0; i < TABS.length; i++) {
+            tabs[i].setUIID(TABS[i].equals(t) ? "SegmentSelected" : "Segment");
+        }
         body.removeAll();
         Container c = BoxLayout.encloseY();
         if (PDF.equals(t)) {

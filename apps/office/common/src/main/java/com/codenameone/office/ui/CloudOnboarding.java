@@ -30,7 +30,6 @@ import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.TextField;
-import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.server.OfficeServer;
 import com.codenameone.office.storage.CloudAccounts;
@@ -190,8 +189,17 @@ public final class CloudOnboarding {
     /// - `l`: where each choice leads
     public static void show(Listener l) {
         final Form previous = com.codename1.ui.CN.getCurrentForm();
-        Form f = new Form("Where your documents live", new BorderLayout());
-        f.add(BorderLayout.CENTER, panel(l));
+        // a column that scrolls: in a BorderLayout's centre the cards were squeezed into the
+        // window's height, and the last card's buttons came out at a negative height
+        Form f = new Form("Where your documents live", BoxLayout.y());
+        Container p = panel(l);
+        if (!HomeScreen.isNarrow()) {
+            // a readable column on a wide window, not cards and buttons 1200 pixels wide
+            int side = Math.max(0, (com.codename1.ui.Display.getInstance().getDisplayWidth() - Shell.mm(170)) / 2);
+            p.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+            p.getAllStyles().setPadding(0, 0, side, side);
+        }
+        f.add(p);
         f.getContentPane().setScrollableY(true);
         if (previous != null) {
             f.getToolbar().setBackCommand("Back", e -> previous.showBack());
@@ -211,10 +219,13 @@ public final class CloudOnboarding {
     public static Container panel(final Listener l) {
         Container out = new Container(BoxLayout.y());
         out.setName("CloudOnboarding");
-        out.add(new SpanLabel("Quantum Office works on its own. A Quantum Office server adds "
+        SpanLabel intro = new SpanLabel("Quantum Office works on its own. A Quantum Office server adds "
                 + "what one device cannot: documents shared with colleagues and edited together, "
                 + "end-to-end encrypted; your organization's sign-in; and policies your "
-                + "administrator sets. Choose one; you can change it later."));
+                + "administrator sets. Choose one; you can change it later.");
+        // inset like the cards under it; bare, it ran into the window's edge
+        intro.setUIID("OnboardingIntro");
+        out.add(intro);
 
         out.add(card(FontImage.MATERIAL_LAPTOP, "On this device only",
                 "Documents stay in this device's files. No account and no server. You can still "

@@ -81,7 +81,10 @@ public final class TourBanner {
         Preferences.set(PREF + kind.name(), true);
         Container banner = new Container(new BorderLayout(), "StatusBar");
         banner.setName(NAME);
-        Label text = new Label("New to " + kind.getAppName() + "? Take a quick tour.", "StatusText");
+        // a phone has room beside the buttons for two words: the long sentence was cut to
+        // "New to Quantum Docs? T" there
+        Label text = new Label(HomeScreen.isNarrow() ? "New here?"
+                : "New to " + kind.getAppName() + "? Take a quick tour.", "StatusText");
         text.setMaterialIcon(FontImage.MATERIAL_TOUR);
         Button go = new Button("Take the tour", "ToolLabel");
         go.setName(NAME + ".start");

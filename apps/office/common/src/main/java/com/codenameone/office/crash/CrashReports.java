@@ -222,9 +222,16 @@ public final class CrashReports {
             shown = null;
             return;
         }
-        Container pane = f.getLayeredPane(CrashReports.class, true);
-        pane.setLayout(new BorderLayout());
-        pane.add(BorderLayout.SOUTH, banner);
+        // in the window's own layout where its foot is free, so what was at the bottom (the
+        // sidebar's Settings) moves up instead of going under the banner; a layer otherwise
+        Container cp = f.getContentPane();
+        if (cp.getLayout() instanceof BorderLayout && ((BorderLayout) cp.getLayout()).getSouth() == null) {
+            cp.add(BorderLayout.SOUTH, banner);
+        } else {
+            Container pane = f.getLayeredPane(CrashReports.class, true);
+            pane.setLayout(new BorderLayout());
+            pane.add(BorderLayout.SOUTH, banner);
+        }
         f.revalidate();
     }
 

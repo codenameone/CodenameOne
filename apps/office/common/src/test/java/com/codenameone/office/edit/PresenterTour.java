@@ -40,6 +40,22 @@ public final class PresenterTour {
     }
 
     /// Shows the presenter view of the running show.
+    /// The audience's screen in the main window: on a desktop the show runs in a borderless
+    /// window of its own, which a capture of the main window never sees.
+    public static void audience() {
+        Presenting p = Presenting.active();
+        if (p == null) {
+            throw new IllegalStateException("no show is running");
+        }
+        PresentShow seen = new PresentShow(p.getShow().getPresentation());
+        seen.follow(p.getShow());
+        Form f = new Form(new BorderLayout());
+        f.getToolbar().hideToolbar();
+        f.setUIID("SlideShowForm");
+        f.add(BorderLayout.CENTER, seen);
+        f.show();
+    }
+
     public static void show() {
         Presenting p = Presenting.active();
         if (p == null) {
@@ -47,7 +63,7 @@ public final class PresenterTour {
         }
         PresentShow next = new PresentShow(p.getShow().getPresentation());
         next.follow(p.getShow());
-        Form f = new Form("Presenter", new BorderLayout());
+        Form f = new Form(new BorderLayout());
         f.getToolbar().hideToolbar();
         f.setUIID("SlideShowForm");
         f.add(BorderLayout.CENTER, new PresenterView(p.getShow(), next));

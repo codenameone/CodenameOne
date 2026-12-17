@@ -801,6 +801,8 @@ public final class CommandBar extends Container {
             }
         }
 
+        // a tool that does not fit is hidden AND sized 0x0, so its stale bounds can never take
+        // a click; the overflow button lists it
         private void hide(Component c) {
             c.setVisible(false);
             c.setX(0);

@@ -59,6 +59,17 @@ import java.util.List;
 ///     --cp "target/classes:target/test-classes:$CP" ...
 /// ```
 public final class OfficeScreenTour implements Iterator<String> {
+    // the export dialogs' save target in the tour: nothing is written
+    private static final com.codenameone.office.edit.SlideExportDialog.Handler STUB_EXPORT =
+            new com.codenameone.office.edit.SlideExportDialog.Handler() {
+                @Override
+                public void save(String ext, byte[] data) {
+                }
+
+                @Override
+                public void plain(String ext) {
+                }
+            };
     private final List<Object[]> steps = new ArrayList<Object[]>();
     private int at;
     // a step that failed after next() returned; the next call reports it
@@ -101,7 +112,7 @@ public final class OfficeScreenTour implements Iterator<String> {
             com.codenameone.office.edit.PresenterTour.begin();
             command("slide.present");
         });
-        step("slides-show", () -> { });
+        step("slides-show", com.codenameone.office.edit.PresenterTour::audience);
         step("slides-presenter", com.codenameone.office.edit.PresenterTour::show);
         step(null, com.codenameone.office.edit.PresenterTour::exit);
         closeDoc();
@@ -134,6 +145,13 @@ public final class OfficeScreenTour implements Iterator<String> {
                 bar.close();
             }
         });
+        // the export dialogs, over a stub save target: Next and Save write nowhere
+        if ("docs".equals(name)) {
+            step("docs-export-markdown", () -> com.codenameone.office.edit.MarkupExportWizard.run(
+                    com.codenameone.office.edit.EditorTools.documentView(app().journeyEditor()),
+                    com.codename1.wordprocessing.Document.Format.MARKDOWN, () -> { }));
+            close();
+        }
         if (full) {
             step(name + "-info", () -> command("file.info"));
             close();
@@ -148,9 +166,22 @@ public final class OfficeScreenTour implements Iterator<String> {
             step(name + "-assistant", () -> app().journeyAssistant());
             close();
             step(name + "-macros", () -> command("tools.macros"));
+            step(null, OfficeScreenTour::closePanel);
             close();
             step(name + "-tour", () -> Tours.play(CN.getCurrentForm(), PartKind.DOCUMENT, null));
             close();
+        }
+        if ("slides".equals(name)) {
+            // a deck's comments dock as a document's do; on a phone the panel takes the screen
+            step("slides-comments", () -> command("view.comments"));
+            step(null, OfficeScreenTour::closePanel);
+            for (String tab : new String[] {"pdf", "movie", "images", "pptx"}) {
+                final String t = tab;
+                step("slides-export-" + t, () -> com.codenameone.office.edit.SlideExportDialog.show(
+                        com.codenameone.office.edit.EditorTools.slideView(app().journeyEditor())
+                                .getModel().getPresentation(), t, STUB_EXPORT));
+                close();
+            }
         }
         if (!"slides".equals(name)) {
             closeDoc();
@@ -225,6 +256,14 @@ public final class OfficeScreenTour implements Iterator<String> {
         if (menus.getComponentCount() > 0) {
             menus.removeAll();
             f.revalidate();
+        }
+    }
+
+    // closes the panel docked beside the document, as its Close button does
+    private static void closePanel() {
+        com.codenameone.office.ui.DockedPanel p = com.codenameone.office.ui.DockedPanel.current(CN.getCurrentForm());
+        if (p != null) {
+            p.close();
         }
     }
 

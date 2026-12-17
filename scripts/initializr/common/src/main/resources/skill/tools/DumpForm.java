@@ -426,6 +426,12 @@ public class DumpForm {
     }
 
     private static void dump(Component c, int depth, StringBuilder out) {
+        // the model is what is on screen: a component hidden or made invisible (a toolbar
+        // tool collapsed into an overflow menu, details behind "Show details") is not, and
+        // listing it made GuiLint report its deliberate 0x0 size as a clipped label
+        if (depth > 0 && (!c.isVisible() || c.isHidden())) {
+            return;
+        }
         Style s = c.getStyle();
         Border b = s.getBorder();
         String[] bt = borderType(b);

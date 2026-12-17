@@ -124,6 +124,9 @@ public class ArtEditor extends Container implements ArtListener {
         this.model = model;
         view = new ArtView(model);
         toolbar.setScrollableX(true);
+        // a strip of tools swiped sideways where it does not fit: its scroll bar drew as a
+        // stray line along the strip's lower edge
+        toolbar.setScrollVisible(false);
         toolbar.setUIID("ArtEditorToolbar");
         side.setScrollableY(true);
         side.setUIID("ArtEditorPanel");
