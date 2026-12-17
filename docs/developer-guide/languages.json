@@ -1,0 +1,49 @@
+{
+  "_comment": [
+    "The languages the developer guide is published in. One source, one edition per entry.",
+    "Every tool that renders or checks the guide reads this file; none names a language itself.",
+    "",
+    "source      the language the guide is written in; its snippets are the ones the chapters include.",
+    "traits      what a language shares with others. A chapter or block marked only=<trait or id>",
+    "            renders in each language that has that trait or id: only=jvm is the Maven, Gradle and",
+    "            backend material, so a Kotlin edition would be one entry with traits [\"jvm\"].",
+    "site        where the website generator writes the edition; legacy_links: the old /manual/ URLs",
+    "            are routed to this edition (only one may say so).",
+    "pdf         the file name of the edition's PDF.",
+    "attributes  document attributes for this edition (title, description).",
+    "snippets    where this language's twin of a source snippet lives: <dir>/<tag, dashes as underscores><extension>,",
+    "            between '<comment> tag::<tag>[]' and '<comment> end::<tag>[]' lines. A snippet with no twin",
+    "            renders in the source language, titled with its name. complete: chapters that must keep",
+    "            every twin; source_only: tags that are shown in the source language on purpose, with why.",
+    "            check: the script that proves every twin builds (run by check-snippet-twins.py)."
+  ],
+  "source": "java",
+  "languages": {
+    "java": {
+      "name": "Java",
+      "traits": ["jvm"],
+      "site": { "base": "/developer-guide", "data": "developer-guide", "legacy_links": true },
+      "pdf": "developer-guide.pdf",
+      "attributes": {}
+    },
+    "python": {
+      "name": "Python",
+      "traits": [],
+      "site": { "base": "/python/developer-guide", "data": "developer-guide-python" },
+      "pdf": "developer-guide-python.pdf",
+      "attributes": {
+        "doctitle": "Codename One Developer Guide for Python",
+        "description": "Build native apps, servers and tools in Python"
+      },
+      "snippets": {
+        "dir": "docs/demos/common/src/main/python/developer_guide/snippets",
+        "extension": ".py",
+        "comment": "#",
+        "highlight": "python",
+        "complete": "scripts/developer-guide/python-twin-complete.txt",
+        "source_only": "scripts/developer-guide/python-twin-java-only.txt",
+        "check": "scripts/developer-guide/check-python-twins.sh"
+      }
+    }
+  }
+}

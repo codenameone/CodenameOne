@@ -154,7 +154,7 @@ public final class HugoDoclet implements Doclet {
                 new SimpleOption("--url-root", "<path>",
                         "Site path the generated pages are published under (default /javadoc/)",
                         value -> urlRoot = Refs.normalizeRoot(value)),
-                new SimpleOption("--audience", "client|backend",
+                new SimpleOption("--audience", "client|backend|python",
                         "Which API this reference documents (default client)",
                         value -> audience = Audience.parse(value)),
                 new SimpleOption("--counterpart-root", "<path>",
@@ -176,7 +176,13 @@ public final class HugoDoclet implements Doclet {
         CLIENT("client", "Client API", "Codename One API",
                 "Codename One client API reference"),
         BACKEND("backend", "Backend API", "Codename One Backend API",
-                "Codename One backend API reference");
+                "Codename One backend API reference"),
+        /**
+         * The client API as Python code calls it: the same classes, imported under
+         * the {@code java.} prefix, with Python's spelling of every type.
+         */
+        PYTHON("python", "Python API", "Codename One API for Python",
+                "Codename One API reference for Python");
 
         final String id;
         /** The short label every page carries, and the suffix of its SEO title. */
@@ -199,7 +205,7 @@ public final class HugoDoclet implements Doclet {
                     return candidate;
                 }
             }
-            throw new IllegalArgumentException("--audience must be client or backend, not " + value);
+            throw new IllegalArgumentException("--audience must be client, backend or python, not " + value);
         }
     }
 
@@ -219,7 +225,7 @@ public final class HugoDoclet implements Doclet {
         this.refs = new Refs(types);
 
         CommentRenderer.Links links = this::urlOf;
-        this.typeNames = new TypeNames(links);
+        this.typeNames = new TypeNames(links, audience == Audience.PYTHON);
         this.docReader = new DocReader(environment.getDocTrees(), elements, types,
                 new CommentRenderer(environment.getDocTrees(), links));
 
@@ -449,6 +455,10 @@ public final class HugoDoclet implements Doclet {
      * declaration and a nested type is shared along with it.
      */
     private boolean isShared(TypeElement type) {
+        if (audience == Audience.PYTHON) {
+            // The Python reference has no backend counterpart to badge or link.
+            return false;
+        }
         Element outermost = type;
         while (outermost.getEnclosingElement() instanceof TypeElement outer) {
             outermost = outer;
@@ -482,6 +492,22 @@ public final class HugoDoclet implements Doclet {
             }
         }
         return false;
+    }
+
+    /**
+     * The line that brings a type into Python code. Any class on the class path
+     * imports under the {@code java.} prefix; a nested type comes with its
+     * outermost type and is reached through it ({@code Form.TabIterator}).
+     */
+    static String pythonImport(TypeElement type) {
+        TypeElement outermost = type;
+        while (outermost.getEnclosingElement() instanceof TypeElement outer) {
+            outermost = outer;
+        }
+        String qualified = outermost.getQualifiedName().toString();
+        int dot = qualified.lastIndexOf('.');
+        return dot < 0 ? "import java." + qualified
+                : "from java." + qualified.substring(0, dot) + " import " + qualified.substring(dot + 1);
     }
 
     /** What a page is labelled with: its own reference, or both for a shared type. */
@@ -545,7 +571,11 @@ public final class HugoDoclet implements Doclet {
         // "public final enum E" and "public abstract annotation A" are not
         // declarations Java would accept: final is implicit on an enum and
         // abstract on an annotation, and the keyword is @interface.
-        api.put("modifiers", TypeNames.declarationModifiers(type));
+        // Python has no access modifiers; abstract stays, it says the class cannot be called.
+        api.put("modifiers", audience == Audience.PYTHON
+                ? (type.getModifiers().contains(javax.lang.model.element.Modifier.ABSTRACT)
+                        && type.getKind() == ElementKind.CLASS ? "abstract" : "")
+                : TypeNames.declarationModifiers(type));
         api.put("keyword", keywordOf(type));
         // @Target and @Retention define how an annotation may be used at all, and
         // AppIntent published neither. Only annotations that ask to be documented
@@ -646,6 +676,9 @@ public final class HugoDoclet implements Doclet {
         // No alias: the .html spelling redirects here on its own, and the
         // directory spelling IS this page now.
         frontMatter.put("aliases", List.of());
+        if (audience == Audience.PYTHON) {
+            api.put("pyImport", pythonImport(type));
+        }
         frontMatter.put("javadoc", api);
 
         write(contentRoot.resolve(Refs.typeContentPath(type)), Json.write(frontMatter));
@@ -1018,7 +1051,15 @@ public final class HugoDoclet implements Doclet {
         // Javadoc answers to both the declared and the erased spelling of a
         // signature containing a type variable, and links in the wild use both.
         row.put("anchors", anchors);
-        row.put("modifiers", TypeNames.modifiers(member));
+        if (audience == Audience.PYTHON) {
+            // Python spells only what changes how a member is called.
+            row.put("python", true);
+            row.put("modifiers", member.getKind() == ElementKind.METHOD
+                    && member.getModifiers().contains(javax.lang.model.element.Modifier.STATIC)
+                    ? "@staticmethod" : "");
+        } else {
+            row.put("modifiers", TypeNames.modifiers(member));
+        }
         row.put("deprecated", doc.deprecated);
         row.put("deprecatedText", doc.deprecatedText);
         row.put("description", doc.description);

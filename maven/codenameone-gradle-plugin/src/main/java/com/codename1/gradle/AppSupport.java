@@ -1351,6 +1351,14 @@ final class AppSupport {
                     File javaDir = pythonJavaDir;
                     t.getJavaSourceDirectory().set(javaDir);
                     t.getJavaSources().from(project.fileTree(javaDir, f -> f.include("**/*.java")));
+                    // And the tests beside it: the builder keeps what their
+                    // string literals name (PythonProjectBuilder.javaNames),
+                    // so a test-only change must run the transpile again.
+                    File srcDir = javaDir.getParentFile() == null ? null : javaDir.getParentFile().getParentFile();
+                    if (srcDir != null) {
+                        t.getJavaSources().from(project.fileTree(new File(srcDir, "test/java"),
+                                f -> f.include("**/*.java")));
+                    }
                     t.getJavaImportsDirectory().set(new File(layout.buildDir(), "cn1-python-java-imports"));
                     t.getPackageDataDirectory().set(new File(layout.buildDir(), "cn1-python-resources"));
                 });

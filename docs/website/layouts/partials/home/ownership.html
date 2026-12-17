@@ -1,0 +1,31 @@
+{{- /* The rendering argument holds for every language: shared. */ -}}
+<section class="cn1-v2-section cn1-v2-ownership" id="ownership">
+  <div class="cn1-v2-section__intro">
+    <p class="cn1-eyebrow">Own the result</p>
+    <h2>The screen you test is the screen you ship.</h2>
+    <p>Codename One draws its own components. The runtime and theme are packaged with the application, so an OS update does not silently swap in a different widget implementation.</p>
+  </div>
+  <figure class="cn1-home-themes">
+    <img src="/proof/tab-morph-native-vs-cn1.png" alt="Native iOS 26 and Codename One tab states, in light and dark themes" width="900" height="323" loading="lazy">
+    <img src="/proof/android-material3-showcase.png" alt="Codename One Material 3 theme in light and dark appearance" width="800" height="600" loading="lazy">
+    <figcaption>Liquid Glass and Material 3, captured from the running UI. <a href="/blog/liquid-glass-material-3-modern-native-themes/" data-cn1-conversion="{{ .events }}-ui-control">Explore the themes →</a></figcaption>
+  </figure>
+  <div class="cn1-v2-ownership__grid">
+    <article class="cn1-v2-feature cn1-v2-feature--accent">
+      <svg class="cn1-v2-feature__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M7 14v6"/></svg>
+      <h3>Control the pixels</h3>
+      <p>Theme the shared UI with CSS, draw directly when you need to, and keep brand behavior consistent across targets.</p>
+    </article>
+    <article class="cn1-v2-feature">
+      <svg class="cn1-v2-feature__icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7" height="14" rx="2"/><rect x="14" y="5" width="7" height="14" rx="2"/><path d="M10 12h4"/></svg>
+      <h3>Ship one behavior</h3>
+      <p>Fix shared application logic and UI once instead of maintaining separate screen implementations for each platform.</p>
+    </article>
+    <article class="cn1-v2-feature">
+      <svg class="cn1-v2-feature__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/></svg>
+      <h3>Drop to native when it matters</h3>
+      <p>Call platform SDKs through native interfaces. Embed a map, web view, camera surface, or other heavyweight view with <code>PeerComponent</code>.</p>
+    </article>
+  </div>
+
+</section>

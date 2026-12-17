@@ -133,6 +133,8 @@ TEMPLATE=""
 prev=""
 for a in "$@"; do
   [ "$prev" = "--template" ] && TEMPLATE="$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')"
+  # A Python edition (ledge_python) is in its Java template's jar.
+  TEMPLATE="${TEMPLATE%_python}"
   prev="$a"
 done
 if [ -n "$TEMPLATE" ]; then

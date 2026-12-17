@@ -1,0 +1,84 @@
+[[python-backend-web]]
+== Routing, views and sockets
+
+=== Routes in Flask
+
+A Flask application declares its routes with decorators, as it does under CPython. Converters such as `<int:note_id>` turn a path segment into a value, `request.get_json()` reads a JSON body, `jsonify` writes one, and `abort` ends the request with a status:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_flask.py[tag=python-backend-flask-routes,indent=0]
+----
+
+Blueprints, `before_request`, `after_request` and `teardown_request` hooks, `errorhandler` for a status or an exception class, `url_for` and `redirect` work as they do in Flask. Flask's default error pages are served for a status no handler claims.
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_flask.py[tag=python-backend-flask-errors,indent=0]
+----
+
+`jsonify` sorts a document's keys, as Flask's does. A server whose clients read keys in the order they were built, as the sample templates' Java clients do for their data transfer objects, writes the body with `json.dumps` and a `Response` instead, which keeps the order the dictionary was built in.
+
+=== Routes in FastAPI
+
+FastAPI's path, query, body and header parameters, dependencies, `response_model`, `HTTPException` and generated OpenAPI documents are supported. A handler can be a plain function or an `async def`:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_fastapi.py[tag=python-backend-fastapi-routes,indent=0]
+----
+
+Middleware works as in Starlette: `@app.middleware("http")`, `BaseHTTPMiddleware` subclasses, `CORSMiddleware`, `GZipMiddleware` and `TrustedHostMiddleware`, and pure ASGI middleware, which sees WebSocket connections as it does in Starlette:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_fastapi.py[tag=python-backend-fastapi-middleware,indent=0]
+----
+
+=== Views and templates
+
+Flask's `render_template_string` and `render_template` use Jinja: `extends` and `block`, `include`, macros, `call`, `import`, `filter` blocks, loops, conditions and the common filters, with autoescaping. The request, the session and `get_flashed_messages` are in a template's context:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_flask.py[tag=python-backend-flask-pages,indent=0]
+----
+
+`render_template` reads files with a Jinja `FileSystemLoader` over the application's `templates` folder, found beside the module that created the application, or over the folder `template_folder` names. Giving `app.jinja_env.loader` a `DictLoader` instead keeps the templates in the code, which is what the platform's own tests do. Autoescaping applies to names ending in `.html`, `.htm`, `.xml`, `.xhtml` or `.svg` and to strings. Plaza serves its web pages from plain functions that build the markup and escape every value that came from a person, in place of the Thymeleaf templates of the Java edition.
+
+=== Uploads and streamed responses
+
+A multipart upload arrives in `request.files`: `request.files["doc"]` is a file with `filename`, `content_type` and `read()`, `request.files.getlist("extra")` gives every file of a field, and the other fields are in `request.form`.
+
+A response built from a generator is streamed. The server writes each chunk as the generator yields it, so a client reading line by line sees the first line before the generator finishes:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_flask.py[tag=python-backend-flask-stream,indent=0]
+----
+
+[[python-backend-websockets]]
+=== WebSockets
+
+A FastAPI WebSocket endpoint runs on a real asyncio event loop, so it can await `asyncio.sleep`, tasks and queues while its socket is open. A client that disconnects raises `WebSocketDisconnect`:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_fastapi.py[tag=python-backend-websocket,indent=0]
+----
+
+An endpoint can refuse a connection before accepting it, and the client then sees the status the endpoint or the middleware chose, such as 403. `TestClient.websocket_connect` opens the socket in a test.
+
+Flask has no sockets. A server written in Flask that needs one serves a FastAPI application with the Flask one mounted under it. Every HTTP route stays Flask code, and the socket is the only new part. This is how Tells, Dash, Skirmish, Parley, Lingo, Fieldline, Plaza and Slate serve their live channels:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_fastapi.py[tag=python-backend-mount,indent=0]
+----
+
+Four rules from those servers:
+
+* The handler is `async` and owns the receive loop. Game or business code that sends from other threads, such as a ticker or an HTTP route, mustn't await. Give each connection an `asyncio.Queue`, feed it with `loop.call_soon_threadsafe`, and drain it in a writer task. Closing is a queued item too.
+* Close codes and reasons are part of the protocol the app reads. Keep the ones the Java server used, such as 4401 for a bad ticket and 1003 for a binary frame.
+* A ticker that the Java server ran as `@Scheduled` is a daemon thread started when the whole server is built, never when the Flask application is built, so the HTTP tests stay single threaded.
+* Test the socket with FastAPI's `TestClient` over the server that has it mounted.

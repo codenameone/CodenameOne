@@ -45,6 +45,11 @@
     <strong>Client and backend.</strong>
     This class is shared: the same code is compiled into your app and into your
     server, so everything on this page works in both.
+    {{- else if eq $j.audience "python" }}
+    <strong>Python API.</strong>
+    The Codename One framework as Python code calls it: import a class under the
+    <code>java.</code> prefix, pass a function wherever a listener is expected,
+    and use Python's own types for strings, numbers, lists and dictionaries.
     {{- else if $isBackend }}
     <strong>Backend API.</strong>
     Server-side code: this runs in a Codename One backend, not in the app on the

@@ -62,6 +62,13 @@ public final class PyJavaClass extends PyObject {
         return bridge.className(id);
     }
 
+    /// The class itself, where Java takes a `Class`: `RestClients.create(Api, url)`.
+    @Override
+    public Object toJava() {
+        Object c = bridge.classObject(id);
+        return c == null ? this : c;
+    }
+
     @Override
     public String repr() {
         return "<java class '" + name() + "'>";
@@ -88,14 +95,35 @@ public final class PyJavaClass extends PyObject {
         if (bridge.hasStatic(id, name)) {
             return new PyJavaMethod(bridge, this, null, name);
         }
+        int nested = bridge.nestedClass(id, name);
+        if (nested >= 0) {
+            return of(bridge, nested);
+        }
         if ("__name__".equals(name) || "__qualname__".equals(name)) {
             return name();
+        }
+        String bare = PyJavaObject.keywordMember(name);
+        if (bare != null) {
+            return getAttrOrNull(bare);
         }
         return super.getAttrOrNull(name);
     }
 
     boolean isInstance(Object o) {
-        return o instanceof PyJavaObject && bridge.isInstance(id, ((PyJavaObject) o).value);
+        if (o instanceof PyJavaObject) {
+            return bridge.isInstance(id, ((PyJavaObject) o).value);
+        }
+        // An instance of a Python class extending a Java class is an
+        // instance of that class, its superclasses and its interfaces.
+        return o instanceof PyInstance && isSubclass(Py.typeOf(o));
+    }
+
+    /// `issubclass(c, this)`: true when Python class `c` extends a Java
+    /// class that is or extends this one. Its Java base is the `_cn1_base`
+    /// number of the peer stub the transpiler put in its bases.
+    boolean isSubclass(PyType c) {
+        Object base = c.lookup("_cn1_base");
+        return base != null && JavaBridge.isInt(base) && bridge.peerExtends((int) JavaBridge.asLong(base), id);
     }
 
     @Override

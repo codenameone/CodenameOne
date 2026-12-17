@@ -731,6 +731,12 @@ jobs:
       - name: Build CLDC11 JAR
         if: ${{ matrix.java-version == 8 }}
         run: ant -noinput -buildfile Ports/CLDC11/build.xml jar
+      - name: Fetch codenameone-skins
+        if: ${{ matrix.java-version == 8 }}
+        # build.xml's get-codenameone-skins reuses this file. GitHub's archive
+        # endpoint answered 504 three times in a row and failed the job; retry
+        # with a delay instead of Ant's three immediate attempts.
+        run: curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o codenameone-skins-master.zip https://github.com/codenameone/codenameone-skins/archive/master.zip
       - name: Build with Ant
         if: ${{ matrix.java-version == 8 }}
         run: |

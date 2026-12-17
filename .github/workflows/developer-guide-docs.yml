@@ -47,6 +47,11 @@ jobs:
               # screenshot check ever running it.
               - 'scripts/developer-guide/**'
               - '.github/workflows/developer-guide-docs.yml'
+              # The Python twins of the snippets are linted, transpiled and
+              # compiled here, so the toolchain that does it triggers it too.
+              - 'maven/python-transpiler/**'
+              - 'maven/python-runtime/**'
+              - 'tools/python-cli/**'
               # Triggering the workflow is not enough on its own: the HTML and PDF
               # build and the steps beside it are gated on this filter, so the
               # SAME four inputs listed under on.pull_request.paths have to
@@ -133,7 +138,7 @@ jobs:
           # here pulls in; they are
           # in the reactor because this job runs on JDK 17 (the flutter-modules profile).
           RETRY_ONLY_MATCHING=transient xvfb-run -a bash scripts/ci/retry.sh mvn -B -ntp -f maven/pom.xml \
-            -pl core,javase,android,css-compiler,codenameone-maven-plugin,annotation-processor,backend,backend-test,dart-runtime,flutter-runtime,python-runtime,rive-runtime \
+            -pl core,javase,android,css-compiler,codenameone-maven-plugin,annotation-processor,backend,backend-test,dart-runtime,flutter-runtime,python-runtime,python-transpiler,rive-runtime \
             -am install \
             -Plocal-dev-javase \
             -DskipTests \
@@ -219,6 +224,22 @@ jobs:
           set -euo pipefail
           python3 scripts/developer-guide/validate-guide-snippets.py
 
+      - name: Check the guide's snippet twins in every language
+        if: github.event_name != 'pull_request' || steps.changes.outputs.docs == 'true' || steps.changes.outputs.demos == 'true' || steps.changes.outputs.workflow == 'true'
+        run: |
+          set -euo pipefail
+          # Each language edition with snippets (docs/developer-guide/
+          # languages.json) shows its twins in place of the source snippets;
+          # the language's own check proves every twin builds, and the
+          # coverage report fails when a chapter listed as complete loses a
+          # twin or a twin's callouts drift from the source.
+          # CN1_MAVEN_REPO_LOCAL is the repository validate-guide-snippets.py
+          # reads too (pre-push-gates.sh points both at the checkout's own).
+          export MAVEN_REPO_LOCAL="${CN1_MAVEN_REPO_LOCAL:-$HOME/.m2/repository}"
+          for lang in $(python3 scripts/developer-guide/guide_languages.py twins); do
+            "$(python3 scripts/developer-guide/guide_languages.py get "$lang" snippets check)"
+          done
+
       - name: Determine publication metadata
         run: |
           set -euo pipefail
@@ -303,17 +324,25 @@ jobs:
           REPORT_DIR="build/developer-guide/reports"
           REPORT_FILE="${REPORT_DIR}/asciidoc-lint-report.txt"
           mkdir -p "$REPORT_DIR"
-          set +e
-          asciidoctor \
-            --require rouge \
-            --failure-level WARN \
-            --verbose \
-            --trace \
-            -o /dev/null \
-            docs/developer-guide/developer-guide.asciidoc \
-            2>&1 | tee "$REPORT_FILE"
-          STATUS=${PIPESTATUS[0]}
-          set -e
+          : > "$REPORT_FILE"
+          STATUS=0
+          # Every language edition (docs/developer-guide/languages.json): each
+          # drops and keeps different chapters, blocks and snippets.
+          for lang in $(python3 scripts/developer-guide/guide_languages.py ids); do
+            echo "== ${lang} edition" | tee -a "$REPORT_FILE"
+            set +e
+            scripts/developer-guide/render-guide.sh "$lang" asciidoctor \
+              --require rouge \
+              --failure-level WARN \
+              --verbose \
+              --trace \
+              -o /dev/null \
+              docs/developer-guide/developer-guide.asciidoc \
+              2>&1 | tee -a "$REPORT_FILE"
+            rc=${PIPESTATUS[0]}
+            set -e
+            [ "$rc" -eq 0 ] || STATUS=$rc
+          done
           echo "ASCII_DOC_LINT_REPORT=$REPORT_FILE" >> "$GITHUB_ENV"
           echo "ASCII_DOC_LINT_STATUS=$STATUS" >> "$GITHUB_ENV"
           if [ "$STATUS" -ne 0 ]; then
@@ -362,20 +391,24 @@ jobs:
           GENERATED_COVER_SVG="${GENERATED_COVER_SVG:-}"
           echo "Building with cover image attribute: ${COVER_IMAGE_ATTR_VALUE}" >&2
           mkdir -p "$HTML_BUILD_DIR" "$PDF_BUILD_DIR"
-          asciidoctor \
+          SOURCE_LANG="$(python3 scripts/developer-guide/guide_languages.py ids | head -1)"
+          scripts/developer-guide/render-guide.sh "$SOURCE_LANG" asciidoctor \
             -a revdate="$REV_DATE" \
             -a revnumber="$REV_NUMBER" \
             -a cover-image="$COVER_IMAGE_ATTR_VALUE" \
             -D "$HTML_BUILD_DIR" \
             -o developer-guide.html \
             docs/developer-guide/developer-guide.asciidoc
-          asciidoctor-pdf \
-            -a revdate="$REV_DATE" \
-            -a revnumber="$REV_NUMBER" \
-            -a cover-image="$COVER_IMAGE_ATTR_VALUE" \
-            -D "$PDF_BUILD_DIR" \
-            -o developer-guide.pdf \
-            docs/developer-guide/developer-guide.asciidoc
+          # One PDF per language edition (docs/developer-guide/languages.json).
+          for lang in $(python3 scripts/developer-guide/guide_languages.py ids); do
+            scripts/developer-guide/render-guide.sh "$lang" asciidoctor-pdf \
+              -a revdate="$REV_DATE" \
+              -a revnumber="$REV_NUMBER" \
+              -a cover-image="$COVER_IMAGE_ATTR_VALUE" \
+              -D "$PDF_BUILD_DIR" \
+              -o "$(python3 scripts/developer-guide/guide_languages.py get "$lang" pdf)" \
+              docs/developer-guide/developer-guide.asciidoc
+          done
           rm -rf "$PACKAGE_DIR"
           mkdir -p "$PACKAGE_DIR"
           if [ -n "$GENERATED_COVER_IMAGE" ] && [ -f "$GENERATED_COVER_IMAGE" ]; then
@@ -589,7 +622,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: developer-guide-pdf
-          path: build/developer-guide/pdf/developer-guide.pdf
+          path: |
+            build/developer-guide/pdf/*.pdf
           if-no-files-found: warn
 
       - name: Upload AsciiDoc linter report
@@ -833,4 +867,4 @@ jobs:
         with:
           files: |
             build/developer-guide/developer-guide-html.zip
-            build/developer-guide/pdf/developer-guide.pdf
+            build/developer-guide/pdf/*.pdf

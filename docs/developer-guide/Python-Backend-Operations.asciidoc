@@ -1,0 +1,37 @@
+[[python-backend-operations]]
+== Configuring and running a Python server
+
+=== Settings
+
+The sample servers read a setting from the environment first, then from the defaults of the profile that `CN1_PROFILE` names, and then from their base defaults. A key is spelled in the environment the way the Java server's relaxed binding spells it: dots and dashes become underscores and the letters become capitals, so `cn1.datasource.url` is `CN1_DATASOURCE_URL` and `ledge.iap.provider` is `LEDGE_IAP_PROVIDER`. The database URL also reads `DATABASE_URL`. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers, where the demo data and the fake providers are allowed. No other profile creates demo data.
+
+That's `config.py` in each sample, a short module that you can copy.
+
+The port is the argument the server was started with, else `CN1_SERVER_PORT`, else 8080.
+
+=== Building the executable
+
+`cn1 build` compiles a server project into one native executable in `dist`, named after the project, with no JVM or Python to install beside it:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-server,indent=0]
+----
+
+The executable is built for the machine it was built on. It links the system's OpenSSL and nghttp2, so the server it runs on needs those libraries, and <<deployment,Deployment>> covers packaging it in a container or as a service.
+
+[[python-backend-stack]]
+=== Stack size
+
+Every request runs on a virtual thread with 1MB of C stack, because transpiled Python frames are large and `re` recurses. A handler that recurses deeper than that fails. Raise the stack with a build hint in `codenameone_settings.properties`, in bytes or with a `KB` or `MB` suffix:
+
+[source,properties]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-backend.properties[tag=python-backend-properties-001,indent=0]
+----
+
+`CN1_HTTP_VT_STACK` can still raise it when the server starts, and the larger of the two applies.
+
+=== What has no counterpart
+
+The sample servers expose no health, metrics or tracing endpoints, because those came from the Java backend's starters. Add a route such as `/health` for a load balancer. The Java edition's chapters on observability and operations describe what the Java server provides.

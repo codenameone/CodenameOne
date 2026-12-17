@@ -106,6 +106,28 @@ class DirectivesTest {
     }
 
     @Test
+    void aNameTheProjectsJavaLooksUpIsKept() {
+        // The project's Java (a test steering the app, say) reaches Python
+        // by name -- Py.getattr(view, "setHook") -- from sources compiled
+        // after the transpile, so only their string literals can show it.
+        String main = "class View:\n    def __init__(self):\n        self.hook = None\n"
+                + "    def setHook(self, h):\n        self.hook = h\n    def tick(self):\n"
+                + "        if self.hook is not None:\n            self.hook()\n"
+                + "    def unnamed(self):\n        return 2\n\nView().tick()\n";
+        Map<String, String> sources = new java.util.HashMap<String, String>();
+        sources.put("main.py", main);
+        String left = module(PythonTranspiler.transpile(new java.util.HashMap<String, String>(sources), "main",
+                classPath()), "main");
+        assertFalse(left.contains("setHook"), "nothing names it, so it is not compiled");
+        String kept = module(PythonTranspiler.transpile(new java.util.HashMap<String, String>(sources), "main",
+                classPath(), java.util.Collections.<String, String>emptyMap(), 1 << 20,
+                java.util.Collections.<String>emptySet(), null,
+                new java.util.HashSet<String>(java.util.Arrays.asList("setHook", "Py"))), "main");
+        assertTrue(kept.contains("M_L1_View_setHook"), "the Java names it");
+        assertFalse(kept.contains("unnamed"), "only the named one is kept");
+    }
+
+    @Test
     void keepCompilesWhatNothingReaches() {
         PythonSyntaxError e = assertThrows(PythonSyntaxError.class, () -> PythonTranspiler.transpile(
                 program("from pkg import tools\nprint(tools.fine(1))\n", "keep=pkg.tools.drop_everything\n"), "main",

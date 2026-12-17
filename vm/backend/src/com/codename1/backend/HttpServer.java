@@ -4629,6 +4629,9 @@ public final class HttpServer {
         /// only record of it. Only the owning host reads or writes it, which is the
         /// same single-writer rule the tables beside it follow.
         boolean[] armedByFd = new boolean[1024];
+        /// Connections whose virtual thread has handed them back to the poller as
+        /// its last act and is about to finish; see armConnection. Same owner rule.
+        boolean[] rearmByFd = new boolean[1024];
         /// Which descriptors are websockets rather than HTTP connections.
         ///
         /// advance() arms SOCKET_TIMEOUT_MILLIS on every park, which is right for a
@@ -4689,6 +4692,9 @@ public final class HttpServer {
             boolean[] grownArmed = new boolean[size];
             System.arraycopy(armedByFd, 0, grownArmed, 0, armedByFd.length);
             armedByFd = grownArmed;
+            boolean[] grownRearm = new boolean[size];
+            System.arraycopy(rearmByFd, 0, grownRearm, 0, rearmByFd.length);
+            rearmByFd = grownRearm;
             boolean[] grownWebSockets = new boolean[size];
             System.arraycopy(webSocketByFd, 0, grownWebSockets, 0, webSocketByFd.length);
             webSocketByFd = grownWebSockets;
@@ -4743,6 +4749,7 @@ public final class HttpServer {
             deadlineByFd[fd] = 0;
             connByFd[fd] = null;
             armedByFd[fd] = false;
+            rearmByFd[fd] = false;
             webSocketByFd[fd] = false;
         }
 
@@ -4760,6 +4767,7 @@ public final class HttpServer {
                 // a registration that the next connection to reuse this number
                 // would not have.
                 armedByFd[fd] = false;
+                rearmByFd[fd] = false;
                 // Same reason: the next connection on this number is HTTP until it
                 // says otherwise, and inheriting this flag would give it a
                 // websocket's idle allowance.
@@ -4795,6 +4803,22 @@ public final class HttpServer {
                 ensureCapacity(fd);
                 armedByFd[fd] = armed;
             }
+        }
+
+        void setRearm(int fd) {
+            if (fd >= 0) {
+                ensureCapacity(fd);
+                rearmByFd[fd] = true;
+            }
+        }
+
+        /// Answers and clears the request setRearm left.
+        boolean takeRearm(int fd) {
+            if (fd < 0 || fd >= rearmByFd.length || !rearmByFd[fd]) {
+                return false;
+            }
+            rearmByFd[fd] = false;
+            return true;
         }
     }
 
@@ -5192,6 +5216,19 @@ public final class HttpServer {
             privatiseBorrowedBuffer(me.connOf(fd));
         }
         if (state == VirtualThread.FINISHED) {
+            // The thread handed its connection back (armConnection) and has now
+            // really finished: watch it for the next request. drop() clears the
+            // request, so a closed or reused number is never registered here.
+            if (me.handleFor(fd) == handle && me.takeRearm(fd) && !me.isArmed(fd)) {
+                try {
+                    me.poller.add(fd, CONN_EVENTS);
+                    me.setArmed(fd, true);
+                } catch (IOException err) {
+                    System.err.println("could not re-arm fd=" + fd
+                            + " after its turn, so the connection was dropped: " + err);
+                    drop(fd);
+                }
+            }
             // Only the handle, and only if it is still ours. Everything else this
             // host held for the descriptor was cleared by drop() BEFORE the close,
             // which is the only moment at which the number is still guaranteed to
@@ -5358,11 +5395,23 @@ public final class HttpServer {
             vtHosts[host].setDeadline(fd, System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS);
             return;
         }
-        // Re-arm has to name the SAME poller: an epoll set that does not hold
-        // this descriptor answers a modify with ENOENT, and before connections
-        // were distributed this was reached through `reactor` and happened to be
-        // right for every fd.
-        ownerOf(fd).poller.modify(fd, CONN_EVENTS);
+        // A virtual thread that hands its connection back here is about to
+        // FINISH (an HTTP/2 turn, an HTTP/1 exchange with nothing pipelined), and
+        // the poller is what starts the next one. Registering the descriptor NOW,
+        // from the thread, lost connections: it still has to run its finally
+        // blocks, and anything that makes it yield before it finishes -- a GC
+        // stop and resume, allocation backpressure, the nap closeHttp2Wake takes
+        // while a handler is still signalling -- lands it in advance() as
+        // RUNNABLE, which takes the descriptor OFF the poller so the ring alone
+        // resumes it. The thread then finished with nothing watching its
+        // connection, and the client's next request was never read: an h2 stream
+        // sent after its siblings were answered (http2PeerResetOfARunningStream-
+        // SparesItsSiblings) timed out on CI, only under load and only on Linux
+        // because nothing else contends for the host there. So the thread only
+        // asks, and advance() registers the descriptor once the thread really has
+        // FINISHED, when nothing can disarm it again. Re-arm has to name the SAME
+        // poller, the owning host's, which is also the thread running this.
+        ownerOf(fd).setRearm(fd);
     }
 
     private void acceptAll() {
