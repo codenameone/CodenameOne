@@ -102,7 +102,7 @@ Here's the list.
 
 **One you never saw.** Under a burst of push notifications the garbage collector could freeze the process. Soak testing caught it before release.
 
-**One slow stream held up its neighbors.** A slow connection on HTTP/2 could hold up every other request multiplexed on it. Streams of one connection now run concurrently, within a budget, and a stream over that budget is refused instead of queued.
+**One slow stream held up its neighbors.** A slow connection on HTTP/2 could hold up every other request multiplexed on it. In this week's release the streams of one connection run concurrently, within a budget, and a stream over that budget is refused instead of queued. Our production picks that up on its next update, along with you.
 
 {{< mermaid >}}
 flowchart TD
@@ -110,8 +110,8 @@ flowchart TD
     B --> C[Dec 8: slow clients pin every thread, site unreachable]
     C --> D[Runtime fix: waiting connections hold no thread]
     D --> E[Dec 13: schema check crash loop, 4 minutes]
-    E --> F[HTTP/2 streams run concurrently]
-    F --> G[Stable, backend declared beta]
+    E --> F[Stable, backend declared beta]
+    F --> G[This release: HTTP/2 streams run concurrently]
 {{< /mermaid >}}
 
 Every item on that list is a bug in our runtime that our production found before yours did. It's why this beta label means something. A framework vendor that doesn't run its own framework is guessing.
@@ -124,7 +124,7 @@ Every item on that list is a bug in our runtime that our production found before
 
 **Failures moved to build time.** The mistakes that used to surface as a runtime exception in an untested corner now stop the build. That's the same closed world idea behind our mobile compiler, pointed at a server.
 
-**One artifact.** A single binary of about 48 MB that boots in two to three seconds and carries the whole service.
+**One artifact.** A single binary that carries the whole service. When we measured it in late November it was about 48 MB and booted in two to three seconds.
 
 I don't have before and after numbers for memory or response time that I'd stand behind, because we never measured the Spring version carefully enough to compare. What I can say is that nothing got slower in a way anyone has reported, with one exception: an internal metrics export that now takes over a minute. That one's on my list.
 
