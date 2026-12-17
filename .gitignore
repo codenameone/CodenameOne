@@ -228,3 +228,4 @@ docs/website/data/port_status_flutter_benchmark.json
 docs/website/data/port_status_jdk25.json
 # The Skin Designer bundle scripts/website/build.sh builds into the site.
 /docs/website/static/skindesigner-app/
+/codenameone-skins-master.zip

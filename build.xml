@@ -18,8 +18,13 @@
     </target>
 
     <target name="get-codenameone-skins" unless="codenameone.skins">
-      <get src="https://github.com/codenameone/codenameone-skins/archive/master.zip" dest="master.zip"/>
-      <unzip src="master.zip" dest=".."/>
+      <!-- skipexisting: CI downloads this archive itself first, with backoff
+           (pr.yml "Fetch codenameone-skins"), because GitHub's archive endpoint
+           answers 504 for minutes at a time and get's three immediate retries
+           failed the whole build. Its own file name, so cn1-binaries'
+           master.zip is never taken for it. -->
+      <get src="https://github.com/codenameone/codenameone-skins/archive/master.zip" dest="codenameone-skins-master.zip" skipexisting="true"/>
+      <unzip src="codenameone-skins-master.zip" dest=".."/>
       <move file="../codenameone-skins-master" tofile="../codenameone-skins" />
       <ant dir="../codenameone-skins" inheritAll="false" useNativeBasedir="true">
         <property name="cn1.path" location="."/>
