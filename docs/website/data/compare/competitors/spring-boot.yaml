@@ -31,9 +31,9 @@ strengths: []
 edge:
 - claim: Survives a small container. In a 128 MB container Spring Boot 3.3 on the JVM was OOM-killed during startup in 27
     of 30 cells. Its GraalVM native image served 26.9k GETs, 14.0k POSTs and 2.9k lists of 100 a second at 8 connections;
-    Codename One served 182k, 42k and 4.4k.
+    Codename One served 206k, 64k and 9.4k.
   src: ev:orders-grid-2026-12
-- claim: Smaller and quicker to start. Codename One is a 12.5 MB binary that idles at 28 MB and answers 8 ms after launch;
+- claim: Smaller and quicker to start. Codename One is a 12.5 MB binary that idles at 33 MB and answers 13 ms after launch;
     Spring's native image is 91.4 MB, idles at 98 MB and answers after 156 ms.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One

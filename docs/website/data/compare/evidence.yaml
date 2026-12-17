@@ -54,8 +54,11 @@ evidence:
     harness: scripts/compare/backend-bench
     competitors: [actix-web, go-net-http, gin, nodejs-express, nestjs, fastapi, aspnet-core, spring-boot, quarkus, micronaut, graalvm-native-image]
     numbers:
-      - "Codename One (re-run at b8731d1f91 beside Actix, Go and ASP.NET AOT, 5 rounds): GET c1 22,431, GET c8 181,932, POST c1 15,364, POST c8 42,469, list c8 4,412 req/s; start 8 ms (polling floor); idle RSS 28.1 MB; 1.9% CPU at 200 req/s; 12.5 MB binary; 0 runtime deps"
-      - "Same run, GET c8: Actix 181,409, Go 128,425, ASP.NET AOT 145,558; POST c8: Actix 208,963, Go 46,362, ASP.NET 59,607; list c8: Actix 8,097, Go 7,027, ASP.NET 4,267"
+      - "Codename One (re-run at runtime commit e4898c0351 beside Actix, Go and ASP.NET AOT, 6 rounds): GET c1 22,381, GET c8 205,858, GET c64 208,766; POST c1 16,456, POST c8 63,703, POST c64 62,633; list of 100 c1 3,999, c8 9,378, c64 8,281 req/s; p99 at c8 0.07 ms GET, 1.83 ms POST, 1.47 ms list"
+      - "Codename One footprint, same run: start 13 ms (polling floor); idle RSS 32.5 MB, PSS 32.6 MB; 1.6% CPU and 27.1 MB PSS at a steady 200 req/s; peak PSS under POST 40.7 MB at c8 and 46.1 MB at c64; 12.5 MB binary (13,141,424 bytes); 0 runtime deps"
+      - "Same run, GET c8: Actix 164,582, Go 115,310, ASP.NET AOT 117,152; POST c8: Actix 183,654, Go 42,186, ASP.NET 53,307; POST c64: Actix 193,062, Go 51,679, ASP.NET 65,474; list c8: Actix 7,892, Go 6,673, ASP.NET 4,037"
+      - "Same run, p99 ms at c8 (GET / POST / list): Actix 0.10 / 0.11 / 1.31, Go 0.23 / 0.72 / 2.77, ASP.NET 0.15 / 0.68 / 5.13; footprint: Actix start 9 ms, idle 7.7 MB, 0.8% CPU, 3.5 MB binary; Go 13 ms, 12.4 MB, 2.4%, 5.2 MB; ASP.NET 36 ms, 24.4 MB, 5.4%, 10.8 MB"
+      - "Earlier re-run at runtime f6330a67bd (5 rounds): Codename One GET c8 181,932, POST c8 42,469, list c8 4,412 req/s, idle RSS 28.1 MB"
       - "Grid run (3 rounds, same harness, CN1 not in it), GET c8: Gin 122,704, FastAPI 15,425, Spring native 26,882, Quarkus native 40,565, Micronaut JVM 10,430, Express 35, NestJS 20; Spring JVM OOM-killed in 27 of 30 cells"
   - id: embedded-json-service-2026
     title: Embedded JSON service on two cores, Codename One backend vs Rust, Go, Node.js, Python, Spring Boot

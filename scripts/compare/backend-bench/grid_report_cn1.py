@@ -3,7 +3,7 @@
 #   python3 -I grid_report_cn1.py [--write]
 import json, os, sys
 H = os.path.dirname(os.path.abspath(__file__)); R = json.load(open(H + "/orders-grid-cn1-results.json")); M = R["medians"]; ARMS = R["arms"]
-SIZE_KB = {"cn1": 12822, "actix": 3589, "go-std": 5312, "dotnet": 11037}; DEPS = {"cn1": 0, "actix": 156, "go-std": 0, "dotnet": 0}
+SIZE_KB = {"cn1": 12833, "actix": 3589, "go-std": 5312, "dotnet": 11037}; DEPS = {"cn1": 0, "actix": 156, "go-std": 0, "dotnet": 0}
 LABEL = {"cn1": "Codename One backend (ParparVM, musl)", "actix": "Actix Web 4 (Rust)", "go-std": "Go net/http + encoding/json", "dotnet": "ASP.NET Core 8 minimal API, Native AOT"}
 def f(x, d=0): return "-" if x is None else ("{:,.%df}" % d).format(x)
 CELLS = [("POST_orders_c1", "POST c1"), ("POST_orders_c8", "POST c8"), ("POST_orders_c64", "POST c64"), ("GET_orders_500_c1", "GET c1"), ("GET_orders_500_c8", "GET c8"),
@@ -19,5 +19,6 @@ print("\n".join(out))
 if "--write" in sys.argv:
     J = json.load(open(H + "/results.json")); J["orders_grid"]["cn1"] = "see cn1_rerun"
     J["orders_grid"]["cn1_rerun"] = {"rounds_run": R["rounds_run"], "rounds_kept": R["rounds_kept"], "arms": ARMS, "medians": M, "runtime_commit": os.environ.get("RT_COMMIT", ""),
-        "artifact_kb": SIZE_KB, "deps": DEPS, "before_runtime_fixes": "orders-cells-results.json (e.g. POST c8 22,338 req/s, list c8 1,348 req/s)"}
+        "artifact_kb": SIZE_KB, "deps": DEPS, "before_runtime_fixes": "orders-cells-results.json (e.g. POST c8 22,338 req/s, list c8 1,348 req/s)",
+        "earlier_rerun": "runtime f6330a67bd (5 rounds): POST c8 42,469, GET c8 181,932, list c8 4,412 req/s; idle RSS 28.1 MB; steady 1.9% CPU / 51.9 MB PSS; Actix, Go, ASP.NET beside it"}
     json.dump(J, open(H + "/results.json", "w"), indent=1)

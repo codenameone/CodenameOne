@@ -8,18 +8,18 @@ languages:
 website: https://learn.microsoft.com/en-us/aspnet/core/
 summary: Cross-platform .NET framework for web applications and APIs, with Native AOT publishing for minimal APIs, gRPC and
   worker services.
-blurb: .NET's server framework. Codename One beat its Native AOT build on GETs and single POSTs at a third of the CPU.
+blurb: .NET's server framework. Codename One beat its Native AOT build on GETs, lists and POSTs at a third of the CPU.
 cells:
   backend.throughput:
-    v: GET 145,558 req/s, POST 59,607, list of 100 4,267 at 8 connections; GET 21,320 at one connection
+    v: GET 117,152 req/s, POST 53,307, list of 100 4,037 at 8 connections; GET 19,276 at one connection
     r: win
     src: ev:orders-grid-2026-12
   backend.rss:
-    v: 24.4 MB idle; 5.3% CPU at a steady 200 req/s
+    v: 24.4 MB idle; 5.4% CPU at a steady 200 req/s
     r: par
     src: ev:orders-grid-2026-12
   backend.startup:
-    v: 31 ms to first response (.NET 8 Native AOT)
+    v: 36 ms to first response (.NET 8 Native AOT)
     r: win
     src: ev:orders-grid-2026-12
   lang.primary:
@@ -38,12 +38,14 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Ahead of Native AOT on reads. At one connection Codename One served 22.4k GETs and 15.4k validated POSTs a second
-    to ASP.NET Core 8 Native AOT's 21.3k and 14.6k; at 8 connections 182k GETs to 146k and 4.4k lists of 100 to 4.3k. ASP.NET
-    leads on POST at 8 and 64 connections (60k and 71k to 42k and 38k).
+- claim: Ahead of Native AOT on 8 of 9 cells. GET of a 2.4 KB order 22.4k, 206k and 209k requests a second at 1, 8 and 64
+    connections to ASP.NET Core 8 Native AOT's 19.3k, 117k and 132k; list of 100 4.0k, 9.4k and 8.3k to 2.1k, 4.0k and 4.1k; validated
+    POST 16.5k and 63.7k to 14.4k and 53.3k at 1 and 8 connections. ASP.NET leads on POST at 64 connections (65.5k to 62.6k) and on
+    the POST p99 at 8 and 64 connections (0.68 ms and 4.6 ms to 1.8 ms and 5.6 ms); the GET and list p99 is lower on Codename One
+    (list at 8 connections 1.5 ms to 5.1 ms).
   src: ev:orders-grid-2026-12
-- claim: Less CPU, quicker start. At a steady 200 req/s Codename One used 1.9% CPU to ASP.NET's 5.3%, and answered 8 ms after
-    launch to its 31 ms.
+- claim: Less CPU, quicker start. At a steady 200 req/s Codename One used 1.6% CPU to ASP.NET's 5.4%, and answered 13 ms after
+    launch to its 36 ms. ASP.NET idles smaller, 24 MB to 33 MB, in a 10.8 MB binary to 12.5 MB.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint

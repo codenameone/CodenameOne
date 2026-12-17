@@ -30,11 +30,11 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Faster than Quarkus native. At 8 connections in a 128 MB container Codename One served 182k GETs, 42k POSTs and 4.4k
+- claim: Faster than Quarkus native. At 8 connections in a 128 MB container Codename One served 206k GETs, 64k POSTs and 9.4k
     lists of 100 a second; Quarkus 3.15 as a GraalVM native image served 40.6k, 22.2k and 2.0k. On the JVM Quarkus idled at
     112 MB and thrashed.
   src: ev:orders-grid-2026-12
-- claim: Smaller. A 12.5 MB binary idling at 28 MB, against Quarkus native's 65 MB image idling at 69 MB.
+- claim: Smaller. A 12.5 MB binary idling at 33 MB, against Quarkus native's 65 MB image idling at 69 MB.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint

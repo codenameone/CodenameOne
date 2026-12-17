@@ -12,8 +12,8 @@ cells: {}
 strengths: []
 edge:
 - claim: Fits a small container. In the orders benchmark the JVM servers measured (Spring Boot, Quarkus and Micronaut on JDK
-    21) idled at 112 MB in a 128 MB container and thrashed or were killed under load; Codename One idled at 28 MB and served
-    a 2.4 KB order 182k times a second at 8 connections.
+    21) idled at 112 MB in a 128 MB container and thrashed or were killed under load; Codename One idled at 33 MB and served
+    a 2.4 KB order 206k times a second at 8 connections.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint

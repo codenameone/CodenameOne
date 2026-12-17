@@ -7,8 +7,8 @@ languages:
 - Go
 website: https://pkg.go.dev/net/http
 summary: Go standard library package that provides HTTP client and server implementations.
-blurb: Go's standard HTTP server. Codename One served more GETs and single POSTs, at under half the CPU, with declarative
-  validation.
+blurb: Go's standard HTTP server. Codename One served more of every request type at every connection count, at two thirds of the
+  CPU, with declarative validation.
 cells:
   lang.primary:
     v: Go
@@ -26,15 +26,15 @@ cells:
     src: https://go.dev/doc/gc-guide
     at: 2026-12-16
   backend.startup:
-    v: 8 ms to first response, the harness polling floor (same as Codename One)
+    v: 13 ms to first response, the harness polling floor (same as Codename One)
     r: par
     src: ev:orders-grid-2026-12
   backend.rss:
-    v: 12.4 MB idle; 4.1% CPU at a steady 200 req/s
+    v: 12.4 MB idle; 2.4% CPU at a steady 200 req/s
     r: par
     src: ev:orders-grid-2026-12
   backend.throughput:
-    v: GET 128,425 req/s, POST 46,362, list of 100 7,027 at 8 connections; POST 11,706 at one connection
+    v: GET 115,310 req/s, POST 42,186, list of 100 6,673 at 8 connections; POST 11,046 at one connection
     r: win
     src: ev:orders-grid-2026-12
   backend.image:
@@ -43,12 +43,13 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Faster on reads and single writes. At one connection Codename One served 22.4k GETs and 15.4k validated POSTs a second
-    to Go net/http's 16.3k and 11.7k; at 8 connections 182k GETs to Go's 128k. Go leads on POST at 8 connections (46k to 42k)
-    and on the list of 100 (7.0k to 4.4k).
+- claim: Faster on every request type. Codename One served more requests a second than Go net/http in all nine cells. GET of a
+    2.4 KB order 22.4k, 206k and 209k at 1, 8 and 64 connections to Go's 16.7k, 115k and 173k; validated POST 16.5k, 63.7k and
+    62.6k to 11.0k, 42.2k and 51.7k; list of 100 4.0k, 9.4k and 8.3k to 2.8k, 6.7k and 6.7k. The p99 is lower on GET and on the
+    list at 8 and 64 connections (list at 8 connections 1.5 ms to 2.8 ms).
   src: ev:orders-grid-2026-12
-- claim: Less CPU under steady load. At a steady 200 req/s Codename One used 1.9% CPU, Go 4.1%. Both start in the harness's
-    8 ms floor and pull in no third-party packages; Go idles smaller, 12 MB to 28 MB.
+- claim: Less CPU under steady load. At a steady 200 req/s Codename One used 1.6% CPU, Go 2.4%. Both pull in no third-party
+    packages. Go leads on the POST p99 at 8 and 64 connections (0.72 ms and 4.4 ms to 1.8 ms and 5.6 ms), and idles smaller, 12 MB to 33 MB.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint

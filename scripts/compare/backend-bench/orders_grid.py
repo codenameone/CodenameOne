@@ -26,7 +26,7 @@ def cell(name, arm, ci):
     try: return json.loads(r.stdout.strip().splitlines()[-1])
     except Exception: return {"failed": True}
 def start(tag):
-    name = "grid-srv-" + tag
+    name = os.environ.get("NAME_PREFIX", "") + "grid-srv-" + tag
     sh(["podman", "run", "-d", "--rm", "--name", name, "--cpus", "3", "--memory", "128m", "-v", WORK + "/apps:/apps:ro", "-v", WORK + "/share:/share", IMAGE,
         "sh", "-c", "mkdir /arms && cp -r /apps/. /arms/ && touch /arms/.ready && sleep 7200"])
     for _ in range(600):

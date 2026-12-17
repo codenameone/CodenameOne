@@ -40,9 +40,9 @@ cells:
 strengths: []
 edge:
 - claim: Works in 128 MB. NestJS 10 on Node 18 idled at 108 MB in a 128 MB container, lost 4 of 30 cells and served 20 GETs
-    and 185 lists of 100 a second at 8 connections; Codename One served 182k and 4.4k.
+    and 185 lists of 100 a second at 8 connections; Codename One served 206k and 9.4k.
   src: ev:orders-grid-2026-12
-- claim: Starts in 8 ms, not 627 ms, with 0 third-party packages against NestJS's 117.
+- claim: Starts in 13 ms, not 627 ms, with 0 third-party packages against NestJS's 117.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint

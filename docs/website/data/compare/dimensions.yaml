@@ -107,9 +107,9 @@ dimensions:
   - {id: backend.dev_loop, group: backend, label: Development loop, cn1: {v: "Run and debug the server on the JVM with any Java debugger, then build the same code into a native binary", src: "ev:doc-backend"}}
   - {id: backend.protocols, group: backend, label: Protocols and concurrency, cn1: {v: "HTTP/1.1, HTTP/2 and TLS built in; every connection runs on its own virtual thread", src: "ev:doc-backend"}}
   - {id: backend.included, group: backend, label: Included in the framework, cn1: {v: "Web controllers, ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability, all from one dependency", src: "ev:doc-backend"}}
-  - {id: backend.startup, group: backend, label: Server cold start, cn1: {v: "8 ms to first response (the harness polling floor)", src: "ev:orders-grid-2026-12"}}
-  - {id: backend.rss, group: backend, label: Server memory, cn1: {v: "28 MB idle under this load harness (1,000 orders prefilled); 1.9% CPU at a steady 200 req/s", src: "ev:orders-grid-2026-12"}}
-  - {id: backend.throughput, group: backend, label: Requests per second, cn1: {v: "GET of a 2.4 KB order 181,932 req/s, validated POST 42,469, list of 100 4,412, at 8 connections on two cores", src: "ev:orders-grid-2026-12"}}
+  - {id: backend.startup, group: backend, label: Server cold start, cn1: {v: "13 ms to first response (the harness polling floor)", src: "ev:orders-grid-2026-12"}}
+  - {id: backend.rss, group: backend, label: Server memory, cn1: {v: "33 MB idle under this load harness (1,000 orders prefilled); 1.6% CPU and 27 MB PSS at a steady 200 req/s", src: "ev:orders-grid-2026-12"}}
+  - {id: backend.throughput, group: backend, label: Requests per second, cn1: {v: "GET of a 2.4 KB order 205,858 req/s, validated POST 63,703, list of 100 9,378, at 8 connections on two cores", src: "ev:orders-grid-2026-12"}}
   - {id: backend.image, group: backend, label: Deployable size, cn1: {v: "12.5 MB static binary, runtime included", src: "ev:orders-grid-2026-12"}}
   - {id: backend.shared_code, group: backend, label: Full stack in one language, cn1: {v: "Yes: the same entity and ORM classes run in the app and on the server", src: "ev:doc-backend"}}
 

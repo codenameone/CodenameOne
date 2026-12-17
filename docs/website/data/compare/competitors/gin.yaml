@@ -6,7 +6,7 @@ languages:
 - Go
 website: https://github.com/gin-gonic/gin
 summary: Go web framework for HTTP APIs, web applications and microservices, with a Martini-style routing API.
-blurb: Popular Go web framework. Codename One served about 1.5 times Gin's GETs and twice its POSTs, with no third-party packages.
+blurb: Popular Go web framework. Codename One served about 1.7 times Gin's GETs, 2.9 times its POSTs and 1.7 times its lists, with no third-party packages.
 cells:
   lang.primary:
     v: Go
@@ -36,8 +36,8 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Faster than Gin. At 8 connections Codename One served 182k GETs and 42k validated POSTs a second to Gin's 123k and
-    22k; at one connection 22.4k GETs to 16.1k. Gin leads on the list of 100 (5.6k to 4.4k).
+- claim: Faster than Gin. At 8 connections Codename One served 206k GETs, 64k validated POSTs and 9.4k lists of 100 a second to
+    Gin's 123k, 22k and 5.6k (Gin from the earlier 3-round grid run); at one connection 22.4k GETs to 16.1k.
   src: ev:orders-grid-2026-12
 - claim: No validator package. Gin's binding tags come from a third-party validator (16 packages in its module graph); Codename
     One generates the checks from annotations with none.

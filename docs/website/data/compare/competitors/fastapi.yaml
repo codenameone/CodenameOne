@@ -38,10 +38,10 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Twelve times FastAPI's reads. At 8 connections Codename One served 182k GETs, 42k POSTs and 4.4k lists of 100 a second;
+- claim: Thirteen times FastAPI's reads. At 8 connections Codename One served 206k GETs, 64k POSTs and 9.4k lists of 100 a second;
     FastAPI with one uvicorn worker on Python 3.11 served 15.4k, 12.1k and 467.
   src: ev:orders-grid-2026-12
-- claim: No interpreter to ship. A 12.5 MB binary that answers in 8 ms and idles at 28 MB, against FastAPI's 314 ms start
+- claim: No interpreter to ship. A 12.5 MB binary that answers in 13 ms and idles at 33 MB, against FastAPI's 314 ms start
     and 59 MB idle, plus a Python runtime.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One

@@ -299,41 +299,43 @@ p99 latency ms (median)
 
 CN1 re-run through the same grid harness (`orders_grid.py`: 128 MB, server on cores 0,1, `oha` on core 2, fresh server per cell, calibration filter),
 with Actix, Go net/http and ASP.NET AOT run again beside it as references. The CN1 server was built fresh from the `backend-orders-perf` branch at
-runtime commit `f6330a67bd` (musl-arm64, `cn1-orders`). All four arms pass the conformance check. Raw samples: `orders-grid-cn1-results.json`;
+runtime commit `e4898c0351` (musl-arm64, `cn1-orders`). All four arms pass the conformance check. Raw samples: `orders-grid-cn1-results.json`;
 tables from `grid_report_cn1.py`.
 
-- **5 rounds, all kept by the calibration filter.** A first batch of 5 ran while the host was loaded (calibration 1.2 s to 7.8 s) and kept only 2
-  rounds, so it was repeated; the table is the second batch. Medians of 5.
-- **Before the runtime fixes** (kept for comparison, from `orders-cells-results.json`): POST c8 22,338 req/s, list c8 1,348 req/s; now POST c8 42,469
-  and list c8 4,412.
-- Start is process start to first 200 on `/hello`, polled, so 8 ms is the polling floor for the native arms, not a measured difference.
+- **6 rounds run, all 6 kept by the calibration filter** (calibration 1.09 s to 1.17 s). Medians of 6.
+- **Earlier re-run** (runtime `f6330a67bd`, 5 rounds, same harness): POST c8 42,469 req/s, GET c8 181,932, list c8 4,412; idle RSS 28.1 MB;
+  steady 1.9% CPU / 51.9 MB PSS; Actix 208,963 POST c8, 8,097 list c8. Before any runtime fix (`orders-cells-results.json`): POST c8 22,338, list c8 1,348.
+- **Footprint, measured per cell:** idle RSS is higher than in the earlier re-run (32.5 MB against 28.1 MB) and steady PSS lower (27.1 MB against 51.9 MB).
+  Peak PSS under POST (median over rounds, c8 / c64): CN1 40.7 / 46.1 MB, Actix 7.2 / 9.1, Go 15.5 / 16.1, ASP.NET 23.9 / 24.7. Binary: CN1 13,141,424 bytes (12.5 MB).
+- Start is process start to first 200 on `/hello`, polled, so 8 to 14 ms is the polling floor for the native arms, not a measured difference.
 - Artifact is the deployable binary; CN1 has no runtime dependencies (the runtime is in the binary). Actix lists the crates in its Cargo.lock.
-- Go and ASP.NET were rebuilt for this run (same sources, `grid/`), Actix from `actix-orders/`.
+- Go and ASP.NET were rebuilt for the earlier re-run (same sources, `grid/`), Actix from `actix-orders/`; the same binaries were used here.
 
 | Arm | start ms | idle RSS / PSS MB | steady 200 req/s: CPU% / PSS MB | OOM or dead cells | artifact MB | runtime deps |
 |---|---|---|---|---|---|---|
-| Codename One backend (ParparVM, musl) | 8 | 28.1 / 28.2 | 1.9 / 51.9 | 0 of 50 | 12.5 | 0 |
-| Actix Web 4 (Rust) | 8 | 7.7 / 7.1 | 1.6 / 7.1 | 0 of 50 | 3.5 | 156 |
-| Go net/http + encoding/json | 8 | 12.4 / 12.6 | 4.1 / 12.4 | 0 of 50 | 5.2 | 0 |
-| ASP.NET Core 8 minimal API, Native AOT | 31 | 24.4 / 23.5 | 5.3 / 23.6 | 0 of 50 | 10.8 | 0 |
+| Codename One backend (ParparVM, musl) | 13 | 32.5 / 32.6 | 1.6 / 27.1 | 0 of 60 | 12.5 | 0 |
+| Actix Web 4 (Rust) | 9 | 7.7 / 7.1 | 0.8 / 7.1 | 0 of 60 | 3.5 | 156 |
+| Go net/http + encoding/json | 13 | 12.4 / 12.5 | 2.4 / 12.4 | 0 of 60 | 5.2 | 0 |
+| ASP.NET Core 8 minimal API, Native AOT | 36 | 24.4 / 23.6 | 5.4 / 23.7 | 0 of 60 | 10.8 | 0 |
 
 req/s (median)
 
 | Arm | POST c1 | POST c8 | POST c64 | GET c1 | GET c8 | GET c64 | list c1 | list c8 | list c64 |
 |---|---|---|---|---|---|---|---|---|---|
-| Codename One backend (ParparVM, musl) | 15,364 | 42,469 | 38,073 | 22,431 | 181,932 | 164,197 | 2,113 | 4,412 | 4,373 |
-| Actix Web 4 (Rust) | 17,279 | 208,963 | 223,018 | 19,694 | 181,409 | 233,875 | 3,348 | 8,097 | 7,578 |
-| Go net/http + encoding/json | 11,706 | 46,362 | 54,443 | 16,302 | 128,425 | 193,625 | 2,958 | 7,027 | 6,960 |
-| ASP.NET Core 8 minimal API, Native AOT | 14,634 | 59,607 | 70,707 | 21,320 | 145,558 | 158,601 | 2,117 | 4,267 | 4,248 |
+| Codename One backend (ParparVM, musl) | 16,456 | 63,703 | 62,633 | 22,381 | 205,858 | 208,766 | 3,999 | 9,378 | 8,281 |
+| Actix Web 4 (Rust) | 17,652 | 183,654 | 193,062 | 20,376 | 164,582 | 205,423 | 3,180 | 7,892 | 7,621 |
+| Go net/http + encoding/json | 11,046 | 42,186 | 51,679 | 16,749 | 115,310 | 173,404 | 2,788 | 6,673 | 6,720 |
+| ASP.NET Core 8 minimal API, Native AOT | 14,447 | 53,307 | 65,474 | 19,276 | 117,152 | 132,306 | 2,075 | 4,037 | 4,060 |
 
 p99 latency ms (median)
 
 | Arm | POST c1 | POST c8 | POST c64 | GET c1 | GET c8 | GET c64 | list c1 | list c8 | list c64 |
 |---|---|---|---|---|---|---|---|---|---|
-| Codename One backend (ParparVM, musl) | 0.11 | 3.58 | 12.01 | 0.07 | 0.08 | 0.97 | 0.60 | 3.11 | 29.09 |
-| Actix Web 4 (Rust) | 0.07 | 0.09 | 0.50 | 0.07 | 0.09 | 0.43 | 0.38 | 1.23 | 9.78 |
-| Go net/http + encoding/json | 0.16 | 0.66 | 4.14 | 0.09 | 0.20 | 1.42 | 0.45 | 2.57 | 26.13 |
-| ASP.NET Core 8 minimal API, Native AOT | 0.12 | 0.47 | 4.51 | 0.07 | 0.11 | 1.05 | 0.56 | 5.23 | 22.95 |
+| Codename One backend (ParparVM, musl) | 0.16 | 1.83 | 5.64 | 0.09 | 0.07 | 1.14 | 0.52 | 1.47 | 15.03 |
+| Actix Web 4 (Rust) | 0.14 | 0.11 | 0.68 | 0.09 | 0.10 | 0.62 | 0.44 | 1.31 | 11.79 |
+| Go net/http + encoding/json | 0.23 | 0.72 | 4.42 | 0.11 | 0.23 | 1.64 | 0.50 | 2.77 | 26.93 |
+| ASP.NET Core 8 minimal API, Native AOT | 0.20 | 0.68 | 4.56 | 0.10 | 0.15 | 1.51 | 0.82 | 5.13 | 24.98 |
+
 
 
 **Files:** `orders_grid.py` (driver), `grid_inner.py` (container halves, from `orders_inner.py`), `grid_meta.sh` (LOC, deps, artifact size), `grid_report.py` (tables and `results.json` merge), `grid/` (the 11 apps; `orders-grid-results.json` has all samples, `grid-meta.json` the static metrics).
