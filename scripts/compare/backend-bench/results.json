@@ -2335,6 +2335,338 @@
     "python3_stdlib": 31
    }
   },
-  "cn1": "pending re-run after runtime fixes; previous numbers are in orders-cells-results.json"
+  "cn1": "see cn1_rerun",
+  "cn1_rerun": {
+   "rounds_run": 5,
+   "rounds_kept": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "arms": [
+    "cn1",
+    "actix",
+    "go-std",
+    "dotnet"
+   ],
+   "medians": {
+    "cn1": {
+     "startup_ms": 8.318795500599663,
+     "idle_rss_mb": 28.05078125,
+     "idle_pss_mb": 28.21484375,
+     "oom_cells": 0,
+     "cells_run": 50,
+     "POST_orders_c1": {
+      "rps": 15364.250060095206,
+      "p50_ms": 0.058249999999999996,
+      "p99_ms": 0.107292,
+      "peak_rss_mb": 59.1015625,
+      "bad_rounds": 0
+     },
+     "POST_orders_c8": {
+      "rps": 42469.25424931402,
+      "p50_ms": 0.096709,
+      "p99_ms": 3.584185,
+      "peak_rss_mb": 62.28125,
+      "bad_rounds": 0
+     },
+     "POST_orders_c64": {
+      "rps": 38072.950617156275,
+      "p50_ms": 0.839796,
+      "p99_ms": 12.008146,
+      "peak_rss_mb": 68.35546875,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c1": {
+      "rps": 22431.392717253213,
+      "p50_ms": 0.041749999999999995,
+      "p99_ms": 0.06774999999999999,
+      "peak_rss_mb": 26.25390625,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c8": {
+      "rps": 181931.6443667278,
+      "p50_ms": 0.036083,
+      "p99_ms": 0.08112599999999999,
+      "peak_rss_mb": 26.84375,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c64": {
+      "rps": 164197.1760277253,
+      "p50_ms": 0.31200100000000003,
+      "p99_ms": 0.97288,
+      "peak_rss_mb": 29.51953125,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c1": {
+      "rps": 2112.500605824571,
+      "p50_ms": 0.461335,
+      "p99_ms": 0.602462,
+      "peak_rss_mb": 47.90625,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c8": {
+      "rps": 4412.188676056498,
+      "p50_ms": 1.354799,
+      "p99_ms": 3.105434,
+      "peak_rss_mb": 47.59375,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c64": {
+      "rps": 4372.9512539711195,
+      "p50_ms": 13.849322,
+      "p99_ms": 29.09229,
+      "peak_rss_mb": 72.21875,
+      "bad_rounds": 0
+     },
+     "steady": {
+      "cpu_pct": 1.888949375466911,
+      "pss_mb": 51.91015625,
+      "oom_rounds": 0
+     }
+    },
+    "actix": {
+     "startup_ms": 7.816270998773689,
+     "idle_rss_mb": 7.650390625,
+     "idle_pss_mb": 7.0615234375,
+     "oom_cells": 0,
+     "cells_run": 50,
+     "POST_orders_c1": {
+      "rps": 17279.39508261705,
+      "p50_ms": 0.058375,
+      "p99_ms": 0.071709,
+      "peak_rss_mb": 7.5625,
+      "bad_rounds": 0
+     },
+     "POST_orders_c8": {
+      "rps": 208963.03050444683,
+      "p50_ms": 0.034666,
+      "p99_ms": 0.091958,
+      "peak_rss_mb": 7.7734375,
+      "bad_rounds": 0
+     },
+     "POST_orders_c64": {
+      "rps": 223018.06326534093,
+      "p50_ms": 0.270252,
+      "p99_ms": 0.495003,
+      "peak_rss_mb": 9.7578125,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c1": {
+      "rps": 19693.564186470605,
+      "p50_ms": 0.051792000000000005,
+      "p99_ms": 0.06579199999999999,
+      "peak_rss_mb": 7.578125,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c8": {
+      "rps": 181409.24795879744,
+      "p50_ms": 0.040584,
+      "p99_ms": 0.09162600000000001,
+      "peak_rss_mb": 7.65625,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c64": {
+      "rps": 233875.01047074224,
+      "p50_ms": 0.267793,
+      "p99_ms": 0.431586,
+      "peak_rss_mb": 8.65625,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c1": {
+      "rps": 3348.2024375347964,
+      "p50_ms": 0.290251,
+      "p99_ms": 0.37983500000000003,
+      "peak_rss_mb": 8.53125,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c8": {
+      "rps": 8096.5394346696075,
+      "p50_ms": 0.9768800000000001,
+      "p99_ms": 1.230048,
+      "peak_rss_mb": 8.91015625,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c64": {
+      "rps": 7578.05915130579,
+      "p50_ms": 8.246084000000002,
+      "p99_ms": 9.781134,
+      "peak_rss_mb": 9.98828125,
+      "bad_rounds": 0
+     },
+     "steady": {
+      "cpu_pct": 1.5927347484087233,
+      "pss_mb": 7.0693359375,
+      "oom_rounds": 0
+     }
+    },
+    "go-std": {
+     "startup_ms": 8.090065000033064,
+     "idle_rss_mb": 12.40625,
+     "idle_pss_mb": 12.556640625,
+     "oom_cells": 0,
+     "cells_run": 50,
+     "POST_orders_c1": {
+      "rps": 11705.82812399476,
+      "p50_ms": 0.081334,
+      "p99_ms": 0.162543,
+      "peak_rss_mb": 13.89453125,
+      "bad_rounds": 0
+     },
+     "POST_orders_c8": {
+      "rps": 46361.76834236726,
+      "p50_ms": 0.126834,
+      "p99_ms": 0.655545,
+      "peak_rss_mb": 16.04296875,
+      "bad_rounds": 0
+     },
+     "POST_orders_c64": {
+      "rps": 54443.47240938025,
+      "p50_ms": 0.9580879999999999,
+      "p99_ms": 4.141604999999999,
+      "peak_rss_mb": 16.0625,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c1": {
+      "rps": 16302.088259619797,
+      "p50_ms": 0.061875,
+      "p99_ms": 0.087084,
+      "peak_rss_mb": 12.36328125,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c8": {
+      "rps": 128425.46847330124,
+      "p50_ms": 0.041833999999999996,
+      "p99_ms": 0.198126,
+      "peak_rss_mb": 14.24609375,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c64": {
+      "rps": 193625.21045615704,
+      "p50_ms": 0.268918,
+      "p99_ms": 1.422174,
+      "peak_rss_mb": 14.6953125,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c1": {
+      "rps": 2957.755912068507,
+      "p50_ms": 0.331127,
+      "p99_ms": 0.447419,
+      "peak_rss_mb": 12.95703125,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c8": {
+      "rps": 7027.471585998073,
+      "p50_ms": 0.908505,
+      "p99_ms": 2.573763,
+      "peak_rss_mb": 14.83203125,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c64": {
+      "rps": 6960.080185801521,
+      "p50_ms": 8.039042,
+      "p99_ms": 26.128552,
+      "peak_rss_mb": 16.92578125,
+      "bad_rounds": 0
+     },
+     "steady": {
+      "cpu_pct": 4.075706301814712,
+      "pss_mb": 12.36328125,
+      "oom_rounds": 0
+     }
+    },
+    "dotnet": {
+     "startup_ms": 30.888347000654903,
+     "idle_rss_mb": 24.359375,
+     "idle_pss_mb": 23.537109375,
+     "oom_cells": 0,
+     "cells_run": 50,
+     "POST_orders_c1": {
+      "rps": 14634.356295444617,
+      "p50_ms": 0.064959,
+      "p99_ms": 0.124251,
+      "peak_rss_mb": 24.3203125,
+      "bad_rounds": 0
+     },
+     "POST_orders_c8": {
+      "rps": 59607.045113669104,
+      "p50_ms": 0.104584,
+      "p99_ms": 0.46846099999999996,
+      "peak_rss_mb": 24.60546875,
+      "bad_rounds": 0
+     },
+     "POST_orders_c64": {
+      "rps": 70706.81502402862,
+      "p50_ms": 0.672253,
+      "p99_ms": 4.511067,
+      "peak_rss_mb": 25.55078125,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c1": {
+      "rps": 21320.262158141042,
+      "p50_ms": 0.046875,
+      "p99_ms": 0.065667,
+      "peak_rss_mb": 24.33203125,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c8": {
+      "rps": 145558.13483801615,
+      "p50_ms": 0.04875,
+      "p99_ms": 0.111458,
+      "peak_rss_mb": 24.40625,
+      "bad_rounds": 0
+     },
+     "GET_orders_500_c64": {
+      "rps": 158601.33121574268,
+      "p50_ms": 0.343335,
+      "p99_ms": 1.047005,
+      "peak_rss_mb": 25.28125,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c1": {
+      "rps": 2116.9761377170953,
+      "p50_ms": 0.473669,
+      "p99_ms": 0.555628,
+      "peak_rss_mb": 24.77734375,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c8": {
+      "rps": 4266.636889958017,
+      "p50_ms": 1.767844,
+      "p99_ms": 5.226944,
+      "peak_rss_mb": 25.69921875,
+      "bad_rounds": 0
+     },
+     "GET_orders_list_c64": {
+      "rps": 4247.636500294283,
+      "p50_ms": 14.764243,
+      "p99_ms": 22.946911,
+      "peak_rss_mb": 35.08203125,
+      "bad_rounds": 0
+     },
+     "steady": {
+      "cpu_pct": 5.262439206497889,
+      "pss_mb": 23.5849609375,
+      "oom_rounds": 0
+     }
+    }
+   },
+   "runtime_commit": "f6330a67bd",
+   "artifact_kb": {
+    "cn1": 12822,
+    "actix": 3589,
+    "go-std": 5312,
+    "dotnet": 11037
+   },
+   "deps": {
+    "cn1": 0,
+    "actix": 156,
+    "go-std": 0,
+    "dotnet": 0
+   },
+   "before_runtime_fixes": "orders-cells-results.json (e.g. POST c8 22,338 req/s, list c8 1,348 req/s)"
+  }
  }
 }
