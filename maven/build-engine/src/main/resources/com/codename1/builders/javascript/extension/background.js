@@ -241,6 +241,8 @@ function surfaceMessage(msg) {
             images: msg.images || {},
             at: now
           };
+        } else if (all[msg.id] && all[msg.id].ended && msg.type !== 'surface.activity.end') {
+          // An ended card shows its final state; a late update must not change it.
         } else if (all[msg.id]) {
           if (msg.state) {
             all[msg.id].state = msg.state;
@@ -331,8 +333,17 @@ function onStepPage(s, url) {
   return !step || stepUrlMatches(step.url, url);
 }
 
+// Sessions that ended while storage refused to drop them. Every read leaves them out, so a
+// reloaded guide tab cannot reattach and the next successful write removes them for good.
+var terminated = {};
+
 function sessions() {
-  return get(sessionArea, 'cn1.guides', {});
+  return get(sessionArea, 'cn1.guides', {}).then(function(all) {
+    Object.keys(terminated).forEach(function(id) {
+      delete all[id];
+    });
+    return all;
+  });
 }
 
 function saveSessions(all) {
@@ -382,7 +393,8 @@ function snapshot(session) {
     onPage: session.seen ? session.seen.onPage !== false : true,
     complete: stepComplete(session),
     manual: step ? stepIsManual(step) : false,
-    review: session.step >= session.guide.steps.length
+    review: session.step >= session.guide.steps.length,
+    revision: session.revision || 0
   };
 }
 
@@ -486,8 +498,12 @@ function startGuide(msg, appTab) {
             if (closedTabs[tab.id]) {
               // Closed before the session existed, so onRemoved found nothing to end.
               delete all[msg.session];
+              var closed = { failed: 'closed', reason: 'closed' };
               return saveSessions(all).then(function() {
-                return { failed: 'closed', reason: 'closed' };
+                return closed;
+              }, function() {
+                terminated[msg.session] = true;
+                return closed;
               });
             }
             // The page may have loaded and asked before the session existed.
@@ -537,12 +553,14 @@ function updateSession(id, change) {
         current = s;
       }
       return saveSessions(all).catch(function(err) {
-        // An ending still ends: the application has already been told (a cancel from Java retires
-        // its session at once), so the panel must close even when storage refuses the removal.
-        // The tab closing makes onRemoved retry the removal later.
-        if (!ended) {
+        // A cancel or close still ends (Java retires an app cancel at once), and the session
+        // is kept out of every later read. A completion is not announced until it is stored:
+        // the panel shows the error and Send can be pressed again.
+        if (!ended || ended.outcome === 'complete') {
+          ended = null;
           throw err;
         }
+        terminated[id] = true;
       });
     });
   }).then(function() {
@@ -586,6 +604,9 @@ function observe(tabId, msg, url) {
       var values = here ? msg.values || {} : {};
       Object.keys(values).forEach(function(name) {
         if (!s.edited[name] && values[name] != null && String(values[name]).length) {
+          if (s.values[name] !== String(values[name])) {
+            s.revision = (s.revision || 0) + 1;
+          }
           s.values[name] = String(values[name]);
         }
       });
@@ -617,12 +638,18 @@ function panelAction(msg) {
         if (typeof msg.name === 'string') {
           s.values[msg.name] = msg.value == null ? '' : String(msg.value);
           s.edited[msg.name] = true;
+          s.revision = (s.revision || 0) + 1;
           if (s.step < steps.length) {
             autoAdvance(s);
           }
         }
         return null;
       case 'send':
+        // Send releases the values the panel showed: a write from another panel (an earlier
+        // document of a reloaded tab) since then means the user has not reviewed these.
+        if (typeof msg.revision === 'number' && msg.revision !== (s.revision || 0)) {
+          return null;
+        }
         // The panel disables Send while a value is missing, but a clear can still be in flight
         // when Send is pressed; the stored values decide.
         if (s.step >= steps.length && steps.every(function(step) {

@@ -349,7 +349,7 @@
         showError('A value was not saved yet, so nothing was sent. Change it to try again.');
         return null;
       }
-      return act(action, { step: step }).catch(function(err) {
+      return act(action, { step: step, revision: state ? state.revision : 0 }).catch(function(err) {
         showError('That did not work: ' + err.message);
       });
     }).then(function() {

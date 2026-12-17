@@ -228,6 +228,12 @@ class BrowserExtensionTest {
         assertEquals("K1", r.values.get("keyId"));
         BrowserExtension.dispatchMessage("{\"type\":\"guide.cancelled\",\"session\":\"later\",\"reason\":\"closed\"}");
         assertEquals("closed", r.reason);
+        // The same ending delivered again is not recovered twice.
+        Recorder again = new Recorder();
+        BrowserExtension.setRecoveryListener(again);
+        BrowserExtension.dispatchMessage("{\"type\":\"guide.complete\",\"session\":\"earlier\","
+                + "\"values\":{\"keyId\":\"K2\"}}");
+        assertNull(again.values);
         BrowserExtension.setRecoveryListener(null);
     }
 }

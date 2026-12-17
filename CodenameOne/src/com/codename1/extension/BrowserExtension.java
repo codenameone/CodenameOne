@@ -55,6 +55,7 @@ public final class BrowserExtension {
     private static GuideListener recoveryListener;
     private static final List<Map<?, ?>> RECOVERED = new ArrayList<Map<?, ?>>();
     private static final Set<String> ISSUED = new HashSet<String>();
+    private static final Set<String> RECOVERED_IDS = new HashSet<String>();
     private static final Random RANDOM = new Random();
     private static final Map<String, GuideSession> SESSIONS = new HashMap<String, GuideSession>();
 
@@ -314,6 +315,10 @@ public final class BrowserExtension {
             }
             held = new ArrayList<Map<?, ?>>(RECOVERED);
             RECOVERED.clear();
+            // Held outcomes were counted when they arrived; let their delivery through.
+            for (Map<?, ?> m : held) {
+                RECOVERED_IDS.remove(GuideStep.string(m.get("session")));
+            }
         }
         final List<Map<?, ?>> drain = held;
         Runnable deliver = new Runnable() {
@@ -335,6 +340,11 @@ public final class BrowserExtension {
     private static void recover(String id, Map<?, ?> m) {
         GuideListener l;
         synchronized (SESSIONS) {
+            // One outcome per session: the extension may deliver an ending twice when storage
+            // failed to drop it, and the listener must not act on the same values again.
+            if (!RECOVERED_IDS.add(id)) {
+                return;
+            }
             l = recoveryListener;
             if (l == null) {
                 // Bounded by what the extension itself holds for a closed app (50 messages), so a
