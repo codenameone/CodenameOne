@@ -17,7 +17,7 @@ Support chat tools charge by the seat, every month, forever. The AI assistant is
 
 All the things it would need to be useful already live in your app and your backend. So we put the support desk there too. It ships with Codename One as of this week.
 
-## Three lines in the app
+## A chat bubble in the app
 
 {{< code-langs >}}
 ```java {class="cn1-no-try"}

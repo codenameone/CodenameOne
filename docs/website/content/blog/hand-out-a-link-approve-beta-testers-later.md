@@ -13,7 +13,7 @@ series: ["release-2026-12-18"]
 
 Someone on a forum says "I'd love to try your app." What happens next decides whether you get a tester.
 
-Today you answer "great, send me the email on your Apple ID." They reply the next morning with a different address from the one on their phone. You paste it into App Store Connect, pick the group and hit invite. An Android user asks the same day, so you open the Play Console and do it again with a different list in a different shape. Multiply that by fifty and you've spent your launch week as a data entry clerk. Most indie developers give up at around a dozen testers, which is far too few to find anything.
+Today you answer "great, send me the email on your Apple ID." They reply the next morning with a different address from the one on their phone. You paste it into App Store Connect, pick the group and hit invite. An Android user asks the same day, so you open the Play Console and do it again with a different list in a different shape. Multiply that by fifty and you've spent your launch week as a data entry clerk.
 
 We had this exact problem last week. We needed testers for {{< post-link path="/blog/run-your-app-on-an-iphone-in-seconds" text="Codename One Instant" >}}, and nobody here wanted to run a spreadsheet. So we built the thing we wanted, and it's in your build console today.
 
@@ -80,7 +80,7 @@ Because the framework was never the hard part of shipping an app.
 
 Last week I wrote about {{< post-link path="/blog/i-see-dead-apps" text="apps that die with four ratings" >}} because nobody planned the launch. Beta testers are where a launch starts. They're your first reviews, your first bug reports and the first people who tell a friend. A toolkit that renders your UI and then leaves you alone with App Store Connect has solved the easy half.
 
-So we keep going past the framework: the build, the signing, the store listing and screenshots, the submission, crash reports, push, analytics, invites, and now the beta. One account, one console, and your agent can drive all of it. That's the job as I see it. You bring the app, and everything between your code and your users is ours to make boring.
+So we keep going past the framework: the build, the signing, the store listing and screenshots, the submission, crash reports, push, analytics, invites, and now the beta. One account, one console, and your agent can drive all of it. You bring the app, and everything between your code and your users is ours to make boring.
 
 Try it on the first program we opened ourselves: [request access to the Codename One Instant beta](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y). The full reference is under [Recruiting beta testers](/developer-guide/#beta-testers) in the developer guide.
 

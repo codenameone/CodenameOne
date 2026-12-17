@@ -108,7 +108,7 @@ form.add(BorderLayout.CENTER, view)
 ```
 {{< /code-langs >}}
 
-Same objects, same constructor arguments, same field names. `SceneView` is an ordinary component, so the 3D sits in a form next to your buttons and lists, and it sizes itself.
+Same objects, same field names, nearly the same constructors. The camera's aspect is 0 because the view supplies it. `SceneView` is an ordinary component, so the 3D sits in a form next to your buttons and lists, and it sizes itself.
 
 The differences are few and deliberate:
 
@@ -130,7 +130,7 @@ JavaScript lets an agent be wrong quietly. A misspelled property is a new proper
 
 Here the same mistake is a compile error with a file and a line, and the agent reads it and fixes it before you see anything. That loop (write, compile, read the error, fix) is the thing agents are best at. three.js gave them the knowledge. Java gives them the feedback.
 
-And the result isn't a web page in a wrapper. It's a native app drawing through Metal on iOS, OpenGL ES on Android, WebGL in the browser and real OpenGL in the desktop simulator.
+And the result isn't a web page in a wrapper. It draws through Metal on iOS, OpenGL ES on Android and real OpenGL in the desktop simulator, and the same code runs on WebGL in the browser.
 
 ## The agent knows what's missing before it guesses
 
@@ -174,7 +174,7 @@ The fourteen unsupported names are mostly one decision. There's no `ShaderMateri
 
 The rest are narrower. FBX and Draco compressed models don't load, so export glTF. Only the brightest directional light casts shadows, and a frame takes up to four extra lights. A geometry holds 65,536 vertices. `OrbitControls` rotates and zooms and doesn't pan yet.
 
-One habit to carry over from every other Codename One app: the animation loop runs on the GPU thread, and your listeners run on the UI thread. Have a listener store a value and let the loop read it. The skill tells your agent this, which is the whole idea.
+One habit to carry over from every other Codename One app: the animation loop runs on the GPU thread, and your listeners run on the UI thread. Have a listener store a value and let the loop read it. The skill tells your agent this.
 
 Point your agent at a three.js demo you like and tell it to port it. Then tell us what it tripped on, because each trip is a row we can fix in that table.
 

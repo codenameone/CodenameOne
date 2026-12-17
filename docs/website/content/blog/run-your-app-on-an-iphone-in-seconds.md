@@ -79,7 +79,7 @@ Instant doesn't use our cloud. It doesn't use anyone's cloud.
 
 The first push prints a six digit code in your terminal. You type it on the phone, press *Pair*, and choose whether to trust that computer once or always. After that the phone and the computer talk directly over your local network, and only a paired computer can send or stop a program. The pairing secret is derived from the code on both sides and is never sent over the wire.
 
-There's no tracking, no analytics and no account. Your projects stay on your device. I know some of you don't want to depend on a cloud service to see your own code on your own phone, even one with a generous free quota that has been running for fourteen years. This one is for you.
+There's no tracking and no analytics, and the app asks you for no account. Your projects stay on your device. I know some of you don't want to depend on a cloud service to see your own code on your own phone, even one with a generous free quota that has been running for fourteen years.
 
 {{< mermaid >}}
 flowchart LR
@@ -106,7 +106,7 @@ Instant isn't only a receiver. It includes a full Java compiler and an editor, s
 
 It's the same compiler that runs the Playground in your browser. It compiles Java 17 source in a fraction of a second, marks errors in the console, and tapping an error jumps to the line. Type a dot after a variable and it lists the methods. When a program a computer pushed is running, *View and edit source* shows you everything that runs, and *Edit* saves it as a project on the device so you can change it and run it again.
 
-That compiler is also why this is allowed. Apple permits apps that run interpreted code as long as the source is there for the user to see, and Instant shows the source of every class it runs.
+That compiler is also the rule we're building to. Apple's guidelines allow an app to run interpreted code when the user can see and edit the source, and Instant shows the source of every class it runs.
 
 ## What you're trading
 
@@ -114,7 +114,7 @@ Your code runs in an interpreter. Only your code: the framework, the Java API an
 
 Your own code runs about a hundred times slower than it does in the app you ship. You'll notice that in a `paint` method that draws a lot, in a game loop, and in heavy computation of your own. So don't measure performance in Instant. A frame rate you read there says nothing about your real app.
 
-That's the trade, and it's a good one. The real build takes longer and gives you the real app. Instant gets you to a real screen, real fonts, a real touch digitizer and a real network in seconds, which is where most layout and behavior bugs show up anyway.
+The real build takes longer and gives you the real app. Instant gets you to a real screen, real fonts, a real touch digitizer and a real network in seconds, which is where most layout and behavior bugs show up anyway.
 
 A lot works: your own class hierarchies, lambdas, threads, blocking dialogs, network calls, your theme and resources. The camera, media, location, Bluetooth, on-device machine learning, AR and the health store all reach the real device APIs.
 

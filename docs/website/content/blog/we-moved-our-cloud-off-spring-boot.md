@@ -11,7 +11,7 @@ series: ["release-2026-12-18"]
 
 ![We moved our production cloud off Spring Boot](/blog/we-moved-our-cloud-off-spring-boot.jpg)
 
-On December 8 our site answered with a Cloudflare 522 page. The server was up. The process was running. It had simply stopped answering anyone, and I was the one who had put it there the day before.
+On December 8 our site answered with a Cloudflare 522 page. The server was up. The process was running. It had simply stopped answering anyone, and I was the one who had put it there.
 
 That was day two of moving the Codename One build cloud off Spring Boot. It's the service that has compiled, signed and delivered your apps since 2012, and for years it has been a Spring Boot application compiled with GraalVM. As of this month it runs on the Codename One backend, the same one we've been asking you to try.
 
@@ -90,7 +90,7 @@ The parts that did change shape were the ones leaning on Spring's ecosystem: a s
 
 Here's the list.
 
-**The first deployment was rolled back.** December 7. Behavior we hadn't caught locally: HTTP/2 handling that differed from what clients expected, an older PKCS#12 encoding in signing certificates, and JSON output that drifted from the Spring version in small ways. We went back to Spring and fixed all three.
+**The first deployment was rolled back.** December 7. Behavior we hadn't caught locally: HTTP/2 handling that differed from what clients expected, an older PKCS#12 encoding in signing certificates, and JSON output that drifted from the Spring version in small ways. We went back to Spring, fixed all three and went out again.
 
 **The site went dark.** December 8, the 522. Idle WebSockets and half finished TLS handshakes were each holding a request thread while they waited for the other side. With enough slow clients, every thread was waiting and nobody was serving. The fix went into the runtime: a connection that's waiting on its peer is parked on the event loop and holds no thread at all. That's now how the server treats slow uploads, slow downloads and stalled handshakes for everyone.
 
@@ -100,9 +100,9 @@ Here's the list.
 
 **The MCP tools were dead.** A resource file was never embedded in the native binary, so every agent tool that depended on it failed until we noticed.
 
-**One more that you never saw.** Under a burst of push notifications the garbage collector could freeze the process. Soak testing caught it before release.
+**One you never saw.** Under a burst of push notifications the garbage collector could freeze the process. Soak testing caught it before release.
 
-And a slow connection on HTTP/2 could hold up every other request multiplexed on it. Streams of one connection now run concurrently, within a budget, and a stream over that budget is refused instead of queued.
+**One slow stream held up its neighbors.** A slow connection on HTTP/2 could hold up every other request multiplexed on it. Streams of one connection now run concurrently, within a budget, and a stream over that budget is refused instead of queued.
 
 {{< mermaid >}}
 flowchart TD
@@ -114,7 +114,7 @@ flowchart TD
     F --> G[Stable, backend declared beta]
 {{< /mermaid >}}
 
-Read that list again as a user of the backend. Every item is a bug in our runtime that our own production found before yours did. That's the point of the exercise, and it's why this beta label means something. A framework vendor that doesn't run its own framework is guessing.
+Every item on that list is a bug in our runtime that our production found before yours did. It's why this beta label means something. A framework vendor that doesn't run its own framework is guessing.
 
 ## What we got
 
@@ -132,7 +132,7 @@ I don't have before and after numbers for memory or response time that I'd stand
 
 If you run Spring Boot today and it works, no. Stay where you are. Spring Boot is good and battle tested, and a migration like ours buys a team with a healthy pipeline very little. Our own guide says the same thing.
 
-Start something new on it, though, and the answer flips. A new service on this backend is one small binary that starts in milliseconds, fits {{< post-link path="/blog/server-for-1-dollar-per-month" text="five to a $5 server" >}}, shares its types with your mobile app, and comes with REST, WebSockets, an ORM for six databases, security, scheduling, messaging, gRPC, GraphQL and observability in the box.
+Start something new on it, though, and the answer flips. A new service on this backend is one small binary that fits {{< post-link path="/blog/server-for-1-dollar-per-month" text="five to a $5 server" >}}, shares its types with your mobile app, and comes with REST, WebSockets, an ORM for six databases, security, scheduling, messaging, gRPC, GraphQL and observability in the box.
 
 Know the limits before you start:
 

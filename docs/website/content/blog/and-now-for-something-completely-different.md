@@ -32,7 +32,7 @@ Consider it an early Christmas present. It took months to wrap, and a few of you
 - [**Flask and FastAPI**](#flask-the-way-java-gets-spring) compile to a native server: 2.7 times the throughput of CPython behind gunicorn, in 30% of the memory.
 - [**Java and Python in one project**](#python-inside-your-java-project): drop Python into a Maven or Gradle project, call it from Java, call Java from it.
 - [**The website speaks Python**](#the-site-speaks-python-now): flip the switch in the header and the guide, the samples and this blog's listings lead with Python.
-- [**It's strict**](#nobody-expects-the-strict-compiler): some code CPython accepts is a compile error here. That's a decision, and I'll defend it below.
+- [**It's strict**](#nobody-expects-the-strict-compiler): some code CPython accepts is a compile error here. That's by design.
 - Also this week: [Instant](#codename-one-instant), [our cloud left Spring Boot](#our-cloud-left-spring-boot), [beta tester links](#beta-tester-links), [a three.js API](#threejs-in-java), [support chat](#support-chat), [AI UI skills](#ai-that-builds-better-uis), [a text positioning fix](#text-sits-on-the-baseline-everywhere) and [zero tap sign-in restore](#google-will-require-credential-restore).
 
 ## Coming This Week
@@ -143,7 +143,7 @@ And it's the full platform, not a mobile toy: iOS, Android, native Mac, Windows 
 
 Python has two worlds. CPython is slow and everything runs on it. PyPy is fast, heavy, and slow to warm up. Then there's the third option everyone reaches for eventually: rewrite the hot part in Rust.
 
-We're a closed world compiler. The build sees your whole program and every package in it at once, so it knows which functions are reachable, what shape each class has, and where an `int` is really an `int`. That's the same advantage Rust has. It's why this works:
+We're a closed world compiler. The build sees your whole program and every package in it at once, so it knows which functions are reachable, what shape each class has, and where an `int` is really an `int`. A Rust compiler works from the same knowledge. It's why this works:
 
 ![AWFY run time of each program relative to CPython for PyPy and Codename One](/blog/media-1218/python-awfy-time.svg)
 
@@ -151,7 +151,7 @@ That's the AWFY suite in a Linux arm64 container, whole process wall clock, star
 
 ![AWFY peak memory of each program on CPython, PyPy and Codename One](/blog/media-1218/python-awfy-rss.svg)
 
-Memory, as a geometric mean: 52.6 MB against PyPy's 71.6. We're lower on 8 of the 13 programs and higher on the allocation heavy ones (CD, DeltaBlue, Storage). CPython is lower than both of us at 16.9 MB, because it's doing a thirteenth of the work per second.
+Memory, as a geometric mean: 52.6 MB against PyPy's 71.6. We're lower on 8 of the 13 programs and higher on the allocation heavy ones (CD, DeltaBlue, Storage). CPython is lower than both of us at 16.9 MB. Reference counting and a small interpreter are frugal, and they're also why it takes eleven times as long.
 
 Small programs are where a native binary embarrasses everyone:
 
@@ -159,7 +159,7 @@ Small programs are where a native binary embarrasses everyone:
 
 A hello world starts in 6.1 ms and peaks at 4.5 MB. CPython needs 18.1 ms and 6.6 MB, PyPy 16.5 ms and 21.9 MB. For a command line tool that's the whole user experience.
 
-So here's my bet. Before you rewrite your Python service in Rust, compile it with this. I expect you'll land close to what the rewrite would have given you, and you'll still have Python. Every script and every raw number behind these charts is in the repository under `scripts/python-bench`, and the [guide](/python/developer-guide/) walks through each one, including the cases we lose.
+Before you rewrite your Python service in Rust, compile it with this. I bet you'll land close to what the rewrite would give you, it takes an afternoon to find out, and you'll still have Python. Every script and every raw number behind these charts is in the repository under `scripts/python-bench`, and the [guide](/python/developer-guide/) walks through each one, including the cases we lose.
 
 ## Flask, the way Java gets Spring
 
@@ -224,7 +224,7 @@ if __name__ == "__main__":
 
 ![Requests per second of the Flask sample behind gunicorn with 8 workers against Codename One](/blog/media-1218/python-flask-fair-rps.svg)
 
-That's a Flask to-do service under 30 seconds of load. We gave CPython and PyPy the production setup, gunicorn with 8 workers, because comparing against bare `app.run()` (699 requests a second) would be a cheap shot. They both land near 9,300 requests a second. The compiled server does 27,117, in 30% of CPython's memory and 12% of PyPy's. The thing you deploy is 35 MB. A CPython image for the same service is 82 MB.
+That's a Flask to-do service under 30 seconds of load. We gave CPython and PyPy the production setup, gunicorn with 8 workers, because comparing against bare `app.run()` (699 requests a second) would be a cheap shot. They both land near 9,300 requests a second. The compiled server does 27,117. Capped at 128 MB it still does 25,619, in 30% of CPython's memory and 12% of PyPy's. The thing you deploy is 35 MB. A CPython image for the same service is 82 MB.
 
 ## Python inside your Java project
 
@@ -285,7 +285,7 @@ The error lists every offending place at once, with file and line, and ends with
 
 This is a departure from every other Python implementation, and I'd make it again. Our first version was flexible. It ran nearly anything, it was slow, and we couldn't tell why, because every operation went through the same generic path and the cost was smeared across the whole program. Once classes had a compiled layout and methods were sealed, typed code called typed code directly, fields stopped being boxed, and the profiler started pointing at actual problems.
 
-Your side of the bargain is small. Annotate the hot path (`int`, `float`, `str`, lists of them, classes with `__slots__`) and it compiles to typed code. Leave annotations off and it still compiles and runs. An untyped value is a type, it's just a slower one.
+Your side of the bargain is small. Annotate the hot path (`int`, `float`, `str`, lists of them, classes with `__slots__`) and it compiles to typed code. Leave annotations off and it still compiles and runs. An unannotated value is an `Object`. It works, slower.
 
 ## A very silly architecture
 
@@ -396,7 +396,7 @@ Wednesday's {{< post-link path="/blog/your-own-support-chat-in-app-and-on-the-we
 
 ### AI that builds better UIs
 
-An agent can produce a working screen in a minute, and you can usually tell an agent made it. We rewrote the UI skills our projects hand to agents, added a lint that catches what they get wrong, and ran both over our own console. There's also a prompt injection guard for anything you build that puts user text in front of a model. Thursday's {{< post-link path="/blog/ai-built-uis-that-dont-look-ai-built" text="article" >}} has the rules and the before and after.
+An agent can produce a working screen in a minute, and you can usually tell an agent made it. We rewrote the UI skills our projects hand to agents, added a lint that catches what they get wrong, and ran both over our own console. There's also a prompt injection guard for anything you build that puts user text in front of a model. Thursday's {{< post-link path="/blog/ai-built-uis-that-dont-look-ai-built" text="article" >}} has the rules and the tools.
 
 ### Text sits on the baseline everywhere
 
@@ -451,7 +451,7 @@ RestoreCredentials.restore().ready(restored)
 
 ## What about other languages?
 
-Python is the fourth language you can write a Codename One app in, and the first one we've given center stage since Java.
+Python is the first language we've given center stage since Java.
 
 Kotlin has been a peer of Java here for years. Compose code from a Kotlin Multiplatform module builds as a Codename One app. There's a Dart path, and an experimental layer that runs Unity's C# scripts. Those exist for compatibility: you have code, we run it.
 
