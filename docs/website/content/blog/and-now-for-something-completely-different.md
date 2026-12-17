@@ -348,7 +348,9 @@ In any other week this would have been the headline.
 
 Getting an app onto a real iPhone has always started with an Apple developer account, a certificate, a provisioning profile and a wait. **Codename One Instant** removes all four. Install it on the device, run `mvn compile cn1:push -Dcn1.push.lan`, and your project is running on the phone seconds later, over your own Wi-Fi. No account, no certificate, no cable, no build, and nothing touches our cloud. You push from Windows, Linux or a Mac.
 
+{{< guide-block >}}
 <video controls playsinline preload="metadata" poster="/blog/media-1218/instant-computer-push.jpg" style="width:100%;max-width:640px;height:auto;display:block;margin:16px auto" aria-label="A project pushed from a computer starting on an iPhone running Codename One Instant"><source src="/blog/media-1218/instant-computer-push.mp4" type="video/mp4"><a href="/blog/media-1218/instant-computer-push.mp4">Download the push video</a>.</video>
+{{< /guide-block >}}
 
 Edit a screen, push, look at the phone. That loop used to take minutes on a good day, and now it's shorter than reading this paragraph. The app also carries a Java compiler and an editor, so you can write and run code on the device itself, on a train, with no computer at all.
 
