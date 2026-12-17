@@ -148,7 +148,7 @@ We're a closed world compiler. The build sees your whole program and every packa
 
 That's the AWFY suite in a Linux arm64 container, with CPython 3.14 as the baseline and PyPy 7.3.20 beside us. Each program runs ten iterations inside one process, and the clock covers the whole process.
 
-**That setup favors PyPy.** Ten iterations give its JIT time to warm up and then spread that cost thin, and they bury the thing an ahead of time binary does best, which is running at full speed from the first instruction. The geometric mean is 0.13 for PyPy and 0.09 for us anyway. We win clearly on CD, Json, List, NBody, and Queens, and PyPy pulls level on Bounce and DeltaBlue.
+**That setup favors PyPy.** Ten iterations give its JIT time to warm up and then spread that cost thin, and they bury what a precompiled binary does best, which is running at full speed from the first instruction. The geometric mean is 0.13 for PyPy and 0.09 for us anyway. We win clearly on CD, Json, List, NBody, and Queens, and PyPy pulls level on Bounce and DeltaBlue.
 
 Run something once, the way most scripts and requests run, and the gap is wider. PyPy's first CD iteration takes 554 ms and its tenth 137. Ours take 145 and 132.
 
@@ -156,7 +156,7 @@ Run something once, the way most scripts and requests run, and the gap is wider.
 
 Memory, as a geometric mean: 52.6 MB against PyPy's 71.6. We're lower on 8 of the 13 programs and higher on the allocation heavy ones (CD, DeltaBlue, Storage). CPython is lower than both of us at 16.9 MB. Reference counting and a small interpreter are frugal, and they're also why it takes eleven times as long.
 
-Startup is where being a native binary shows most:
+A native binary shows most at startup:
 
 ![Startup wall time and peak footprint on CPython, PyPy, GraalPy and Codename One](/blog/media-1218/python-startup.svg)
 
