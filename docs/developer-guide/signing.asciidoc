@@ -82,7 +82,7 @@ When you download a generated `.p12` certificate from the wizard, the *P12 passw
 After the API key is stored, the top toolbar shows *Auto Setup* next to the API key status. This is the recommended path for a normal Codename One project. It creates the common Apple signing assets for the current project and installs the downloaded files into `codenameone_settings.properties`.
 
 .Certificate wizard overview with mocked signing assets
-image::img/certificate-wizard-overview-mock.svg[Certificate wizard overview with mocked signing assets,scaledwidth=80%]
+image::img/certificate-wizard-overview.png[Certificate wizard overview with mocked signing assets,scaledwidth=80%]
 
 Click *Auto Setup*. The wizard reads the current project's `codenameone_settings.properties`, uses `codename1.packageName` as the bundle ID, uses `codename1.displayName` or `codename1.mainName` as the app name, enables push notifications for the bundle ID, and then creates or reuses the signing assets it needs.
 
@@ -101,10 +101,10 @@ The fast path creates the common Apple signing setup:
 Development provisioning requires at least one registered device. If no devices are registered, the wizard defers development profile creation and continues with the App Store signing assets. Register the device in the *Devices* section and run *Auto Setup* again to fill in the debug signing settings.
 
 .Certificate wizard API key screen with mocked values
-image::img/certificate-wizard-api-key-mock.svg[Certificate wizard API key screen with mocked values,scaledwidth=80%]
+image::img/certificate-wizard-api-key.png[Certificate wizard API key screen with mocked values,scaledwidth=80%]
 
 .Certificate wizard profiles screen with mocked values
-image::img/certificate-wizard-profiles-mock.svg[Certificate wizard profiles screen with mocked values,scaledwidth=80%]
+image::img/certificate-wizard-profiles.png[Certificate wizard profiles screen with mocked values,scaledwidth=80%]
 
 The wizard writes downloaded Apple `.p12`, `.mobileprovision` and Mac `.provisionprofile` files into the current project signing configuration. For a development iOS profile it updates the iOS debug settings. For an App Store iOS profile it updates the iOS release settings. For Mac profiles it updates `codename1.mac.certificate`, `codename1.mac.certificatePassword`, `codename1.mac.provision` and the `macos.*` signing hints listed below.
 

@@ -5085,7 +5085,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
             Component stage = canvasHost.getComponentAt(0);
             // Name the file being edited. "theme.css" alone left it ambiguous which stylesheet the
             // canvas was actually showing when the two did not appear to agree.
-            Container editorPane = editorPane(binding.cssFile(), editor,
+            Container editorPane = editorPane(pathInProject(binding.cssFile()), editor,
                     () -> editor.getText(value -> saveCss(value, editor)), this::closeEditorPane);
             activeEditorReopen = this::openCss;
             editor.addChangeListener(event -> {
@@ -5133,6 +5133,23 @@ public class CodenameOneGUIBuilder extends Lifecycle {
                 applyProjectCss(value, editor);
             });
         });
+    }
+
+    /// A project file's path from the project directory, which is how the project names it
+    /// (`src/main/css/theme.css`). The absolute path was shown before, and the pane's header
+    /// cut it off inside the directories above the project, before any part that told two
+    /// stylesheets apart. A file outside the project keeps its whole path.
+    private String pathInProject(String file) {
+        String root = binding == null ? null : binding.projectDir();
+        if (file == null || root == null || root.length() == 0 || !file.startsWith(root)) return file;
+        int at = root.length();
+        char last = root.charAt(at - 1);
+        if (last != '/' && last != '\\') {
+            // "/work/app" is not a parent of "/work/app2/theme.css".
+            if (at >= file.length() || (file.charAt(at) != '/' && file.charAt(at) != '\\')) return file;
+            at++;
+        }
+        return at < file.length() ? file.substring(at) : file;
     }
 
     private void openCompanionSource() {
