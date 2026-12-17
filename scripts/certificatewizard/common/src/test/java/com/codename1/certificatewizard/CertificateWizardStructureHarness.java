@@ -119,7 +119,9 @@ public final class CertificateWizardStructureHarness {
         Form form = app.getForm();
         check(app.getSection() == CertificateWizard.Section.OVERVIEW, "wizard starts on overview section");
         check(find(form, "btn.refresh") != null, "refresh button present");
-        check(find(form, "toggle.darkMode") != null, "dark mode toggle present");
+        check(find(form, "toggle.darkMode") == null,
+                "appearance follows the system; the override is a View menu command, not a button");
+        check(find(form, "chrome.project") != null, "the bar names the project the tool is signing");
         Component autoSetup = find(form, "btn.autoSetup");
         check(autoSetup != null, "auto setup action present on overview");
         check(autoSetup != null && autoSetup.getUIID().contains("CWStatusOff"), "auto setup uses status pill styling");
@@ -275,7 +277,7 @@ public final class CertificateWizardStructureHarness {
         check(selectedSegment(form, "pick.certType.mac_app_development"),
                 "and opens it on the type the profile actually needs");
         String suggested = text(form, "field.certName");
-        check(suggested.contains("MAC APP DEVELOPMENT"),
+        check(suggested.contains("Mac Development"),
                 "the suggested name describes that type, not the dialog's old default");
         fire(form, "pick.certType.ios_development");
         check(!text(form, "field.certName").equals(suggested),
@@ -297,6 +299,8 @@ public final class CertificateWizardStructureHarness {
         check(find(form, "btn.macDeveloperId") != null, "Mac Developer ID setup action present");
         check(find(form, "btn.installMacCert.3") != null, "Mac certificate install action present");
         check(find(form, "btn.installMacProfile.3") != null, "Mac profile install action present");
+        check(find(form, "row.macInstallerIdentity") != null || find(form, "row.macDistribution") != null,
+                "the Mac page reports what is installed in the project");
         fire(form, "nav.android");
         // Generating a keystore writes it into a project's settings, so the form is only offered
         // once the wizard knows which project that is. This harness runs without a binding, which

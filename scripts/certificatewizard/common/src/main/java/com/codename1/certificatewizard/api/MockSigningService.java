@@ -317,6 +317,25 @@ public final class MockSigningService implements SigningService {
     }
 
     public void downloadP12(Long certificateId, String password, String suggestedName, OnComplete<Result<String>> callback) {
+        downloadP12(certificateId, null, password, suggestedName, callback);
+    }
+
+    @Override
+    public void appRecord(String bundleId, OnComplete<Result<Boolean>> callback) {
+        callback.completed(Result.ok(Boolean.FALSE));
+    }
+
+    /// The installer certificate the last download asked to have bundled, or null.
+    public Long lastInstallerId() {
+        return lastInstallerId;
+    }
+
+    private Long lastInstallerId;
+
+    @Override
+    public void downloadP12(Long certificateId, Long installerId, String password, String suggestedName,
+                            OnComplete<Result<String>> callback) {
+        lastInstallerId = installerId;
         callback.completed(Result.ok("/tmp/" + suggestedName));
     }
 

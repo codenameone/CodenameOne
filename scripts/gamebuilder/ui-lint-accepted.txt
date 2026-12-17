@@ -1,0 +1,7 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+explicit-size GameBuilder#buildFormLayout  # the side panels and the asset shelf are user-resizable: the splitters and the shelf's collapse button own these widths and heights, so they are state, not a layout constraint
+explicit-size GameBuilder#applyAssetPanelHeight  # the asset shelf cycles through three user-chosen heights
+explicit-size GameBuilder$Divider#<init>  # the splitter's own grab width; it is a painted handle with no content to size it
+explicit-size GameBuilder$Divider#pointerDragged  # dragging the splitter is what sets the panel's width
+explicit-size GameBuilder#*rebuildInspector*  # false positive: AssetDef.setSize is the asset's size in world units, not a component
+explicit-size EditorController#paintTerrain  # false positive: TerrainGrid.setHeight is a terrain cell's height, not a component

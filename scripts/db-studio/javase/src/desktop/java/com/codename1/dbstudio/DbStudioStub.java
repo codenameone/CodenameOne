@@ -98,7 +98,9 @@ public final class DbStudioStub implements Runnable {
         JavaSEPort.setShowEDTWarnings(false);
         JavaSEPort.setDesktopTitleBarMode("native");
         JavaSEPort.setDesktopInteractiveScrollbars(true);
-        JavaSEPort.setFontFaces(File.separatorChar == '\\' ? "ArialUnicodeMS" : "Arial", "SansSerif", "Monospaced");
+        // No setFontFaces: the desktop native theme picks the platform's own face (Segoe UI
+        // Variable, SF or Cantarell). Arial was pinned here, and on a Mac the whole window was
+        // set in it beside a native menu bar.
         frame = new JFrame(APP_DISPLAY_NAME);
         JavaSEPort.setDefaultPixelMilliRatio(Toolkit.getDefaultToolkit().getScreenResolution() / 25.4
                 * JavaSEPort.getRetinaScale());

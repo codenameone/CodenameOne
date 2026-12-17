@@ -170,6 +170,13 @@ public class MavenLibraryInstaller implements LegacyMavenInstaller {
     }
 
     List<String> command(ProjectBinding binding, File library) throws IOException {
+        // The selected archive always wins over a -Dfile from the Settings invocation.
+        return goalCommand(binding, "cn1:install-cn1lib", "-Dfile=" + library.getAbsolutePath());
+    }
+
+    /// The project's own Maven, with the arguments Settings was started with, running
+    /// `goals` in the common module.
+    List<String> goalCommand(ProjectBinding binding, String... goals) throws IOException {
         File home = mavenHome(binding);
         File[] boot = new File(home, "boot").listFiles((dir, name) ->
                 name.startsWith("plexus-classworlds-") && name.endsWith(".jar"));
@@ -186,9 +193,7 @@ public class MavenLibraryInstaller implements LegacyMavenInstaller {
                 "-cp", boot[0].getPath(), "org.codehaus.plexus.classworlds.launcher.Launcher",
                 "--batch-mode", "--non-recursive"));
         command.addAll(binding.mavenArguments());
-        // The selected archive always wins over a -Dfile from the Settings invocation.
-        command.add("cn1:install-cn1lib");
-        command.add("-Dfile=" + library.getAbsolutePath());
+        command.addAll(Arrays.asList(goals));
         return command;
     }
 

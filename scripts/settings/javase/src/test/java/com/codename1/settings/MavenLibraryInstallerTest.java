@@ -29,6 +29,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -229,6 +230,29 @@ class MavenLibraryInstallerTest {
                 + new File(binding.projectDir()).getCanonicalFile().getParent()));
         assertTrue(command.contains("--non-recursive"));
         assertEquals("cn1:install-cn1lib", command.get(command.size() - 2));
+    }
+
+    @Test void theCertificateWizardIsStartedThroughTheProjectsOwnMaven() throws Exception {
+        ProjectBinding binding = project();
+        List<List<String>> started = new ArrayList<>();
+        List<File> directories = new ArrayList<>();
+        BuildToolLauncher launcher = new BuildToolLauncher(new MavenLibraryInstaller()) {
+            @Override void start(List<String> command, File directory) {
+                started.add(command);
+                directories.add(directory);
+            }
+        };
+        launcher.openCertificateWizard(binding);
+        List<String> command = started.get(0);
+        assertEquals("cn1:certificatewizard", command.get(command.size() - 1));
+        assertTrue(command.contains("-Dmaven.home=" + new File(binding.mavenHome()).getCanonicalPath()));
+        assertEquals(new File(binding.projectDir()), directories.get(0));
+    }
+
+    @Test void aGradleProjectWithoutItsWrapperSaysWhatToRun() {
+        IOException failure = assertThrows(IOException.class,
+                () -> BuildToolLauncher.gradleCommand(root.resolve("no-such-project").toFile()));
+        assertTrue(failure.getMessage().contains("certificateWizard"));
     }
 
     @Test void reportsNonzeroMavenProcessExit() throws Exception {

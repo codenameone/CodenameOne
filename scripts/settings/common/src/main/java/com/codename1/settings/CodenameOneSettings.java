@@ -25,6 +25,7 @@ package com.codename1.settings;
 
 import com.codename1.components.InteractionDialog;
 import com.codename1.components.Switch;
+import com.codename1.components.SpanLabel;
 import com.codename1.components.ToastBar;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.FileSystemStorage;
@@ -37,9 +38,11 @@ import com.codename1.settings.extensions.ExtensionCatalogMerger;
 import com.codename1.settings.extensions.MavenCentralSearch;
 import com.codename1.settings.extensions.MavenDependency;
 import com.codename1.settings.extensions.LegacyMavenInstaller;
+import com.codename1.settings.extensions.ToolLauncher;
 import com.codename1.settings.extensions.DependencyEditor;
 import com.codename1.settings.hints.BuildHintCatalog;
 import com.codename1.settings.hints.BuildHintMetadata;
+import com.codename1.settings.hints.HintDescriptions;
 import com.codename1.settings.hints.BuildHintType;
 import com.codename1.settings.project.ProjectBinding;
 import com.codename1.settings.project.ProjectIO;
@@ -88,7 +91,7 @@ import com.codename1.annotations.buildhints.*;
 @DesktopBuild(height = 820, interactiveScrollbars = Toggle.ON, themeMode = "native", titleBar = DesktopTitleBar.NATIVE, width = 1260)
 @Ios(themeMode = ThemeMode.MODERN)
 public class CodenameOneSettings extends Lifecycle {
-    public enum Section { BASIC, BUILD_HINTS, EXTENSIONS, ADVANCED }
+    public enum Section { BASIC, BUILD_HINTS, EXTENSIONS, SIGNING, ADVANCED }
 
     private static final String PREF_DARK_MODE = "settings.darkMode";
     private static final String PREF_FONT_DELTA = "settings.fontDeltaPx";
@@ -116,12 +119,17 @@ public class CodenameOneSettings extends Lifecycle {
     private String extensionFilter = "";
     private List<ExtensionDescriptor> extensionCatalog;
     private final Map<String, Boolean> expandedExtensions = new LinkedHashMap<String, Boolean>();
-    private Button toolbarMenuButton;
     private static CodenameOneSettings activeSettings;
     private static LegacyMavenInstaller legacyMavenInstaller;
     private boolean legacyInstallRunning;
 
     /// Supplied by the desktop launcher; Maven execution is unavailable on mobile ports.
+    private static ToolLauncher toolLauncher;
+
+    public static void setToolLauncher(ToolLauncher launcher) {
+        toolLauncher = launcher;
+    }
+
     public static void setLegacyMavenInstaller(LegacyMavenInstaller installer) {
         legacyMavenInstaller = installer;
     }
@@ -228,9 +236,6 @@ public class CodenameOneSettings extends Lifecycle {
         installMenuCommands();
         buildShell();
         form.show();
-        if ("true".equals(System.getProperty("settings.openMenu")) && toolbarMenuButton != null) {
-            CN.callSerially(() -> showAppMenu(toolbarMenuButton));
-        }
     }
 
     private void loadProject() {
@@ -315,16 +320,6 @@ public class CodenameOneSettings extends Lifecycle {
         return b;
     }
 
-    private Image toolbarMarkImage() {
-        try {
-            Image image = Image.createImage("/icon.png");
-            int size = CN.convertToPixels(2.05f);
-            return image == null ? null : image.scaled(size, size);
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
     private String toolbarAppName() {
         if (settings == null) {
             return "";
@@ -333,102 +328,55 @@ public class CodenameOneSettings extends Lifecycle {
         return name == null || name.length() == 0 ? "" : name;
     }
 
+    /// The strip under the window title: which project this is and where it lives, and the
+    /// two things done to it as a whole. The window title already names the tool, the menu
+    /// bar carries every command, and the appearance follows the system (View > Toggle Dark
+    /// Mode overrides it) -- so there is no brand, no menu button and no theme button here.
     private Container configureToolbar() {
         Container tb = new Container();
         tb.setLayout(new BorderLayout());
         tb.setUIID("SettingsChrome");
 
         Container left = new Container(BoxLayout.x());
-        Button brand = new Button("Settings", "SettingsToolbarBrand");
-        brand.setMaterialIcon(FontImage.MATERIAL_SETTINGS, 3.8f);
-        left.add(brand);
         String appName = toolbarAppName();
-        if (appName.length() > 0) {
-            Label appNameLabel = new Label(appName, "SettingsAppName");
-            left.add(appNameLabel);
-        }
+        Label title = new Label(appName.length() > 0 ? appName : "Settings", "SettingsTitle");
+        title.setName("chrome.project");
+        left.add(title);
 
-        Container path = new Container(new BorderLayout());
-        path.setUIID("SettingsPathChip");
         Label pathText = new Label(toolbarPathText(), "SettingsPathText");
+        pathText.setName("chrome.path");
         pathText.setEndsWith3Points(true);
-        Label pathIcon = new Label("", "SettingsPathIcon");
-        pathIcon.setMaterialIcon(FontImage.MATERIAL_FOLDER_OPEN, 3.2f);
-        path.add(BorderLayout.WEST, pathIcon);
-        path.add(BorderLayout.CENTER, pathText);
+        pathText.setTextSelectionEnabled(true);
 
         Container right = new Container(BoxLayout.x());
         Button open = toolbarIcon(FontImage.MATERIAL_FOLDER_OPEN);
+        open.setName("btn.openFolder");
+        open.setTooltip("Open the project folder");
         open.addActionListener(e -> openProjectFolder());
         Button save = new Button("Save", "SettingsSave");
-        save.setMaterialIcon(FontImage.MATERIAL_SAVE, 3.2f);
+        save.setName("btn.save");
         save.addActionListener(e -> saveSettings());
-        Button theme = toolbarIcon(darkMode ? FontImage.MATERIAL_BRIGHTNESS_5 : FontImage.MATERIAL_BRIGHTNESS_3);
-        theme.addActionListener(e -> toggleDarkMode());
-        Button menu = toolbarIcon(FontImage.MATERIAL_MENU);
-        menu.addActionListener(e -> showAppMenu(menu));
-        toolbarMenuButton = menu;
-        right.add(open).add(save).add(theme).add(menu);
+        right.add(open).add(save);
 
         tb.add(BorderLayout.WEST, left);
-        tb.add(BorderLayout.CENTER, path);
+        tb.add(BorderLayout.CENTER, pathText);
         tb.add(BorderLayout.EAST, right);
         return tb;
     }
 
+    /// The project directory as a path a person would type, not as the URL the file system
+    /// API takes.
     private String toolbarPathText() {
-        String path = binding == null || binding.projectDir() == null ? "No project selected" : binding.projectDir();
-        if (!path.startsWith("file:") && binding != null && binding.projectDir() != null) {
-            path = "file:" + path;
+        if (binding == null || binding.projectDir() == null) {
+            return "No project selected";
         }
-        if (path.length() <= 86) {
-            return path;
+        String path = binding.projectDir();
+        if (path.startsWith("file://")) {
+            path = path.substring("file://".length());
+        } else if (path.startsWith("file:")) {
+            path = path.substring("file:".length());
         }
-        return path.substring(0, 48) + "..." + path.substring(path.length() - 30);
-    }
-
-    private void showAppMenu(Component anchor) {
-        InteractionDialog d = new InteractionDialog();
-        d.setLayout(new BorderLayout());
-        d.setDisposeWhenPointerOutOfBounds(true);
-        d.setAnimateShow(true);
-        Container menu = new Container(BoxLayout.y());
-        menu.setUIID("SettingsPopupMenu");
-        popupAction(menu, "Update", FontImage.MATERIAL_REFRESH, () -> {
-            d.dispose();
-            extensionCatalog = null;
-            if (section == Section.EXTENSIONS) {
-                renderPage();
-                animatePage();
-            } else {
-                ToastBar.showMessage("Extension catalog will refresh when opened.", FontImage.MATERIAL_REFRESH);
-            }
-        });
-        popupAction(menu, "Save", FontImage.MATERIAL_SAVE, () -> {
-            d.dispose();
-            saveSettings();
-        });
-        popupToggle(menu, "Dark Mode", darkMode, () -> {
-                    d.dispose();
-                    toggleDarkMode();
-                });
-        popupAction(menu, "Close", FontImage.MATERIAL_CANCEL, () -> {
-            d.dispose();
-            Display.getInstance().exitApplication();
-        });
-        d.add(BorderLayout.CENTER, menu);
-        d.setUIID("SettingsPopupMenu");
-        d.getContentPane().setUIID("SettingsPopupMenu");
-        int right = CN.convertToPixels(2f);
-        int top = anchor.getAbsoluteY() + anchor.getHeight() - CN.convertToPixels(0.5f);
-        int menuWidth = Display.getInstance().getDisplayWidth() * 18 / 100;
-        int menuHeight = menu.getStyle().getVerticalPadding() + d.getStyle().getVerticalPadding();
-        for (int i = 0; i < menu.getComponentCount(); i++) {
-            menuHeight += menu.getComponentAt(i).getPreferredH();
-        }
-        int left = Math.max(CN.convertToPixels(1f), Display.getInstance().getDisplayWidth() - menuWidth - right);
-        int bottom = Math.max(CN.convertToPixels(1f), Display.getInstance().getDisplayHeight() - top - menuHeight);
-        d.show(top, bottom, left, right);
+        return path;
     }
 
     private void showAboutDialog() {
@@ -449,7 +397,7 @@ public class CodenameOneSettings extends Lifecycle {
         close.addActionListener(e -> d.dispose());
         content.add(FlowLayout.encloseRight(close));
         d.add(BorderLayout.CENTER, content);
-        d.showPopupDialog(toolbarMenuButton == null ? form : toolbarMenuButton);
+        d.showPacked(BorderLayout.CENTER, true);
     }
 
     private String appVersion() {
@@ -461,49 +409,30 @@ public class CodenameOneSettings extends Lifecycle {
         return value == null || value.length() == 0 ? fallback : value;
     }
 
-    private void popupAction(Container menu, String text, char icon, Runnable action) {
-        Container row = new Container(new BorderLayout());
-        row.setUIID("SettingsPopupItem");
-        Button b = new Button(text, "SettingsPopupLabel");
-        b.addActionListener(e -> action.run());
-        Label iconLabel = new Label("", "SettingsPopupIcon");
-        iconLabel.setMaterialIcon(icon, 2.8f);
-        row.add(BorderLayout.CENTER, b);
-        row.add(BorderLayout.EAST, iconLabel);
-        row.setLeadComponent(b);
-        menu.add(row);
-    }
-
-    private void popupToggle(Container menu, String text, boolean on, Runnable action) {
-        Container row = new Container(new BorderLayout());
-        row.setUIID("SettingsPopupItem");
-        Label label = new Label(text, "SettingsPopupToggleLabel");
-        Switch sw = new Switch();
-        sw.setValue(on);
-        sw.addActionListener(e -> action.run());
-        row.add(BorderLayout.CENTER, label).add(BorderLayout.EAST, sw);
-        menu.add(row);
-    }
-
     private void openProjectFolder() {
         if (binding != null && binding.projectDir() != null) {
             Display.getInstance().execute(ProjectIO.fsUrl(binding.projectDir()));
         }
     }
 
+    /// The sections, as a source list: icon and full name on one line, the way every desktop
+    /// settings window lists its panes. It was an icon rail with the names cut to fit under
+    /// the icons ("Ext"), two sections sharing one icon, and no entry for Advanced at all.
     private Container rail() {
         Container side = new Container(BoxLayout.y());
         side.setUIID("SettingsRail");
         nav(side, Section.BASIC, FontImage.MATERIAL_TUNE, "Basic");
-        nav(side, Section.BUILD_HINTS, FontImage.MATERIAL_TUNE, "Hints");
-        nav(side, Section.EXTENSIONS, FontImage.MATERIAL_EXTENSION, "Ext");
+        nav(side, Section.BUILD_HINTS, FontImage.MATERIAL_BUILD, "Build Hints");
+        nav(side, Section.EXTENSIONS, FontImage.MATERIAL_EXTENSION, "Extensions");
+        nav(side, Section.SIGNING, FontImage.MATERIAL_VERIFIED_USER, "Signing");
+        nav(side, Section.ADVANCED, FontImage.MATERIAL_CODE, "Advanced");
         return side;
     }
 
     private void nav(Container side, Section target, char icon, String text) {
         Button item = new Button(text, section == target ? "SettingsRailItemSelected" : "SettingsRailItem");
-        item.setTextPosition(Component.BOTTOM);
-        item.setMaterialIcon(icon, 3.8f);
+        item.setName("nav." + target.name().toLowerCase());
+        item.setMaterialIcon(icon, 3.4f);
         item.addActionListener(e -> go(target));
         side.add(item);
     }
@@ -518,6 +447,7 @@ public class CodenameOneSettings extends Lifecycle {
             case BASIC -> renderBasic();
             case BUILD_HINTS -> renderBuildHints();
             case EXTENSIONS -> renderExtensions();
+            case SIGNING -> renderSigning();
             case ADVANCED -> renderAdvanced();
         }
         page.revalidate();
@@ -552,7 +482,7 @@ public class CodenameOneSettings extends Lifecycle {
         page.add(grid);
         page.add(iconDrop());
         page.add(divider());
-        Label premiumTitle = new Label("PREMIUM FEATURES", "SettingsSectionTag");
+        Label premiumTitle = new Label("Premium features", "SettingsSectionTag");
         page.add(premiumTitle);
         Container premium = new Container(new GridLayout(1, 2));
         premium.setUIID("SettingsFieldGrid");
@@ -828,7 +758,8 @@ public class CodenameOneSettings extends Lifecycle {
         Label name = new Label(meta.name(), "SettingsRowTitle");
         name.setEndsWith3Points(true);
         Container metaLine = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
-        Label desc = new Label(meta.platform() + " / " + effectiveType, "SettingsRowMeta");
+        Label desc = new Label(meta.platform() + " / "
+                + String.valueOf(effectiveType).toLowerCase(), "SettingsRowMeta");
         metaLine.add(desc);
         if (active) {
             metaLine.add(new Label("Active", "SettingsActiveBadge"));
@@ -893,7 +824,7 @@ public class CodenameOneSettings extends Lifecycle {
             Container controls = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
             controls.setUIID("SettingsHintEditor");
             Button add = new Button("Add", "SettingsOutline");
-            add.setMaterialIcon(FontImage.MATERIAL_ADD, 1.2f);
+            add.setMaterialIcon(FontImage.MATERIAL_ADD, 2.8f);
             String seed = defaultHintValue(meta);
             if (seed != null) {
                 add.addActionListener(e -> {
@@ -950,7 +881,7 @@ public class CodenameOneSettings extends Lifecycle {
         }
         String description = meta.description();
         if (description != null && description.trim().length() > 0) {
-            TextArea details = new TextArea(description);
+            TextArea details = new TextArea(HintDescriptions.plain(description));
             details.setUIID("SettingsRowText");
             details.setEditable(false);
             details.setFocusable(false);
@@ -1037,7 +968,8 @@ public class CodenameOneSettings extends Lifecycle {
     /// this replaced was the reason the conflict row had no way out at all.
     private Button removeHintButton(Container row, BuildHintMetadata meta) {
         Button remove = new Button("", "SettingsSmallIconButton");
-        remove.setMaterialIcon(FontImage.MATERIAL_DELETE, 2.2f);
+        remove.setMaterialIcon(FontImage.MATERIAL_DELETE, 3.2f);
+        remove.setTooltip("Remove " + meta.name() + " from the project");
         remove.addActionListener(e -> {
             settings.removeBuildHint(meta.name());
             if (isBrowsableHint(meta)) {
@@ -1275,8 +1207,10 @@ public class CodenameOneSettings extends Lifecycle {
             }
         }
         if (count == 0) {
-            results.add(new Label(extensionCatalog == null ? "Loading extension catalog..." : "No extensions match the current filter.",
-                    "SettingsRowMeta"));
+            SpanLabel empty = new SpanLabel(extensionCatalog == null ? "Loading extension catalog..."
+                    : "No extensions match the current filter.");
+            empty.setTextUIID("SettingsRowMeta");
+            results.add(empty);
         } else {
             results.add(grid);
         }
@@ -1956,6 +1890,54 @@ public class CodenameOneSettings extends Lifecycle {
         return path.replace(" ", "%20");
     }
 
+    /// Signing is the Certificate Wizard's work, not a form here: it talks to Apple, creates
+    /// certificates and profiles and writes the result into this project. What this page
+    /// does is get the developer there -- the wizard told people to open it from Settings,
+    /// and Settings had no way to.
+    private void renderSigning() {
+        page.add(pageTitle("Signing", "Certificates and provisioning profiles for iOS and Mac builds."));
+        Container c = card("Certificate Wizard");
+        SpanLabel about = new SpanLabel("The Certificate Wizard creates the certificates and provisioning "
+                + "profiles a build needs, for iOS and for the Mac App Store or Developer ID, and installs "
+                + "them into this project. It writes to the same settings file as this window, so unsaved "
+                + "changes here are saved first.");
+        about.setTextUIID("SettingsRowMeta");
+        c.add(about);
+        Button open = new Button("Open Certificate Wizard", "SettingsPrimary");
+        open.setName("btn.openCertificateWizard");
+        open.addActionListener(e -> openCertificateWizard());
+        c.add(FlowLayout.encloseIn(open));
+        SpanLabel terminal = new SpanLabel("From a terminal: " + certificateWizardCommand());
+        terminal.setName("signing.command");
+        terminal.setTextUIID("SettingsRowMeta");
+        terminal.getTextComponent().setTextSelectionEnabled(true);
+        c.add(terminal);
+        page.add(c);
+    }
+
+    private String certificateWizardCommand() {
+        return binding != null && binding.isGradle() ? "./gradlew certificateWizard" : "mvn cn1:certificatewizard";
+    }
+
+    private void openCertificateWizard() {
+        saveSettings();
+        if (toolLauncher == null) {
+            // Not a failure: this build of Settings cannot start a process, so say how.
+            Dialog.show("Open the Certificate Wizard", "Run this in the project directory:\n\n"
+                    + certificateWizardCommand(), "OK", null);
+            return;
+        }
+        try {
+            toolLauncher.openCertificateWizard(binding);
+            ToastBar.showInfoMessage("Opening the Certificate Wizard...");
+        } catch (Exception ex) {
+            Log.e(ex);
+            Dialog.show("Open the Certificate Wizard", ex.getMessage()
+                    + "\n\nYou can also run this in the project directory:\n\n"
+                    + certificateWizardCommand(), "OK", null);
+        }
+    }
+
     private void renderAdvanced() {
         page.add(pageTitle("Advanced", "Open project files directly when the structured editors are not enough."));
         Container c = card("Files");
@@ -1994,7 +1976,9 @@ public class CodenameOneSettings extends Lifecycle {
         }
         Container text = new Container(BoxLayout.y());
         text.add(new Label(projectIconName(), "SettingsRowTitle"));
-        text.add(new Label("Opaque square PNG, 512x512 or 1024x1024.", "SettingsRowMeta"));
+        SpanLabel iconRule = new SpanLabel("Opaque square PNG, 512x512 or 1024x1024.");
+        iconRule.setTextUIID("SettingsRowMeta");
+        text.add(iconRule);
         Button replace = new Button("Replace", "SettingsOutline");
         replace.addActionListener(e -> replaceIcon());
         Container replaceCell = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
@@ -2148,8 +2132,6 @@ public class CodenameOneSettings extends Lifecycle {
         fieldGroup.setUIID("SettingsFieldGroup");
         Label fieldLabel = new Label(label, "SettingsFieldLabel");
         Label val = new Label(value, "SettingsField");
-        val.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL)
-                .derive(CN.convertToPixels(1.75f), Font.STYLE_PLAIN));
         fieldGroup.add(fieldLabel).add(val);
         return fieldGroup;
     }
@@ -2368,9 +2350,9 @@ public class CodenameOneSettings extends Lifecycle {
     private float baseFontMm(String uiid) {
         String id = uiid == null ? "" : uiid;
         if ("SettingsPageTitle".equals(id)) {
-            return 6f;
+            return 5.5f;
         }
-        if ("SettingsTitle".equals(id) || "SettingsToolbarBrand".equals(id)) {
+        if ("SettingsTitle".equals(id)) {
             return 3.6f;
         }
         if ("SettingsMark".equals(id)) {
@@ -2395,7 +2377,7 @@ public class CodenameOneSettings extends Lifecycle {
             return 2.3f;
         }
         if ("SettingsRailItem".equals(id) || "SettingsRailItemSelected".equals(id)) {
-            return 2.4f;
+            return 3.2f;
         }
         if ("SettingsActiveBadge".equals(id) || "SettingsExtensionTags".equals(id)) {
             return 2.2f;
@@ -2420,10 +2402,11 @@ public class CodenameOneSettings extends Lifecycle {
         return 3.4f;
     }
 
+    /// The UIIDs theme.css sets in the bold face: headings. Controls and values are the
+    /// platform's regular weight.
     private boolean isBoldUiid(String uiid) {
         String id = uiid == null ? "" : uiid;
-        return id.indexOf("Title") >= 0 || id.indexOf("Primary") >= 0 || id.indexOf("Save") >= 0
-                || id.indexOf("Outline") >= 0 || id.indexOf("SectionTag") >= 0;
+        return id.indexOf("Title") >= 0;
     }
 
     private void installMenuCommands() {
@@ -2442,6 +2425,9 @@ public class CodenameOneSettings extends Lifecycle {
         form.getToolbar().addCommandToOverflowMenu(menuCommand("Basic", '1', () -> go(Section.BASIC)));
         form.getToolbar().addCommandToOverflowMenu(menuCommand("Build Hints", '2', () -> go(Section.BUILD_HINTS)));
         form.getToolbar().addCommandToOverflowMenu(menuCommand("Extensions", '3', () -> go(Section.EXTENSIONS)));
+        form.getToolbar().addCommandToOverflowMenu(menuCommand("Signing", '4', () -> go(Section.SIGNING)));
+        form.getToolbar().addCommandToOverflowMenu(menuCommand("Advanced", '5', () -> go(Section.ADVANCED)));
+        form.getToolbar().addCommandToOverflowMenu(menuCommand("About Codename One Settings", 'I', () -> showAboutDialog()));
         form.getToolbar().addCommandToOverflowMenu(menuCommand("Toggle Dark Mode", 'D', () -> toggleDarkMode()));
         form.getToolbar().addCommandToOverflowMenu(menuCommand("Increase Font Size", '+', () -> adjustFontSize(2)));
         form.getToolbar().addCommandToOverflowMenu(menuCommand("Decrease Font Size", '-', () -> adjustFontSize(-2)));

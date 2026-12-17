@@ -20,6 +20,12 @@ public final class SettingsProperties {
     private final Map<String, String> properties = new LinkedHashMap<String, String>();
     private String originalText = "";
     private boolean modified;
+    /// What this session changed, and nothing else: a save writes these onto the file as it
+    /// is on disk at that moment. The file is shared -- the Certificate Wizard and the build
+    /// write signing keys into it while this window is open -- and writing back everything
+    /// that was loaded would undo their work.
+    private final Map<String, String> changed = new LinkedHashMap<String, String>();
+    private final java.util.Set<String> removed = new java.util.HashSet<String>();
 
     public SettingsProperties(String path) {
         this.path = path;
@@ -39,6 +45,8 @@ public final class SettingsProperties {
         if (originalText.length() > 0) {
             parseProperties(originalText, properties);
         }
+        changed.clear();
+        removed.clear();
         modified = false;
     }
 
@@ -53,11 +61,15 @@ public final class SettingsProperties {
 
     public void set(String key, String value) {
         properties.put(key, value == null ? "" : value);
+        changed.put(key, value == null ? "" : value);
+        removed.remove(key);
         modified = true;
     }
 
     public void remove(String key) {
         properties.remove(key);
+        changed.remove(key);
+        removed.add(key);
         modified = true;
     }
 
@@ -93,9 +105,9 @@ public final class SettingsProperties {
     }
 
     public void save() throws IOException {
-        write(path, merge(originalText, properties));
-        originalText = read(path);
-        modified = false;
+        write(path, merge(read(path), changed, removed));
+        // Loading again is what shows the keys another tool wrote in the meantime.
+        load();
     }
 
     public static String fullBuildHintKey(String hint) {
@@ -105,7 +117,11 @@ public final class SettingsProperties {
         return hint.startsWith(BUILD_HINT_PREFIX) ? hint : BUILD_HINT_PREFIX + hint;
     }
 
-    static String merge(String original, Map<String, String> values) {
+    /// The file's text with `values` set and `removed` gone. Every other line -- comments,
+    /// and keys this session never touched -- stays as it is. A removed key used to stay
+    /// in the file too: its line matched nothing and was copied through, so a build hint
+    /// deleted here was back the next time the window opened.
+    static String merge(String original, Map<String, String> values, java.util.Set<String> removed) {
         String[] lines = original == null ? new String[0] : original.replace("\r\n", "\n").split("\n");
         StringBuilder out = new StringBuilder(original == null ? 256 : original.length() + 256);
         Map<String, String> remaining = new LinkedHashMap<String, String>();
@@ -115,9 +131,15 @@ public final class SettingsProperties {
             int eq = trimmed.indexOf('=');
             if (eq > 0 && !trimmed.startsWith("#")) {
                 String key = trimmed.substring(0, eq).trim();
-                if (remaining.containsKey(key)) {
-                    out.append(key).append('=').append(escape(remaining.get(key))).append('\n');
-                    remaining.remove(key);
+                if (removed.contains(key)) {
+                    continue;
+                }
+                if (values.containsKey(key)) {
+                    // A key written twice keeps one line.
+                    if (remaining.containsKey(key)) {
+                        out.append(key).append('=').append(escape(remaining.get(key))).append('\n');
+                        remaining.remove(key);
+                    }
                     continue;
                 }
             }

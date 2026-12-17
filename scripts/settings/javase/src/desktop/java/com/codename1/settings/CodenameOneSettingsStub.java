@@ -74,7 +74,9 @@ public class CodenameOneSettingsStub implements Runnable, WindowListener {
     private CodenameOneSettings mainApp;
 
     public static void main(String[] args) {
-        CodenameOneSettings.setLegacyMavenInstaller(new MavenLibraryInstaller());
+        MavenLibraryInstaller maven = new MavenLibraryInstaller();
+        CodenameOneSettings.setLegacyMavenInstaller(maven);
+        CodenameOneSettings.setToolLauncher(new BuildToolLauncher(maven));
         configureDesktopAppIdentity();
         if (System.getProperty("settings.version") == null) {
             System.setProperty("settings.version", APP_VERSION);

@@ -89,6 +89,12 @@ public class CertificateWizard extends Lifecycle {
 
     private static SigningService injectedService;
     private static AndroidKeystoreProvider androidKeystoreProvider;
+    /// Application certificates this session already tried to generate an installer for, so a
+    /// refusal from Apple is reported once and not retried in a loop.
+    private Boolean appRecordExists;
+    private boolean appRecordAsked;
+    private boolean appRecordAnswered;
+    private final java.util.Set<Long> installerAttempted = new java.util.HashSet<Long>();
     private static CertificateWizard activeWizard;
     private static boolean edtErrorHandlerInstalled;
     private static boolean networkErrorHandlerInstalled;
@@ -346,40 +352,45 @@ public class CertificateWizard extends Lifecycle {
         form.revalidate();
     }
 
+    /// The strip under the window title. The window already carries the tool's name, so this
+    /// names what the tool is working on -- the project and its identifier -- and holds the
+    /// account-wide actions. The appearance follows the system; View > Toggle Dark Mode
+    /// overrides it, so there is no button for it here.
     private Container topBar() {
         Container bar = new Container(new BorderLayout());
         bar.setUIID("CWChrome");
-        Container left = new Container(new FlowLayout(Component.LEFT));
-        Label logo = new Label("Codename One");
+        Container left = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
+        ProjectDefaults defaults = projectDefaults();
+        Label logo = new Label(defaults.appName);
         logo.setUIID("CWLogo");
+        logo.setName("chrome.project");
         logo.setTextSelectionEnabled(true);
-        Label title = new Label("Signing");
+        Label title = new Label(firstNonEmpty(projectBundleIdentifier(), ""));
         title.setUIID("CWTitle");
+        title.setName("chrome.bundleId");
         title.setTextSelectionEnabled(true);
         left.add(logo).add(title);
-        Container right = new Container(new FlowLayout(Component.RIGHT));
+        Container right = new Container(new FlowLayout(Component.RIGHT, Component.CENTER));
         right.setUIID("CWToolbarActions");
-        Button status = new Button(state.credential.configured() ? "ASC API Key configured" : "ASC API Key missing");
+        Button status = new Button(state.credential.configured() ? "API key connected" : "API key missing");
         status.setUIID(state.credential.configured() ? "CWStatus" : "CWStatusOff");
         status.setName("pill.credential");
+        status.setTooltip("App Store Connect API key");
         status.addActionListener(e -> go(Section.CREDENTIAL));
         Label email = new Label(userEmail);
         email.setUIID("CWEmail");
         email.setTextSelectionEnabled(true);
         Button refresh = iconButton(FontImage.MATERIAL_REFRESH, "Refresh", "btn.refresh");
         refresh.addActionListener(e -> reload());
-        Button dark = iconButton(darkMode ? FontImage.MATERIAL_WB_SUNNY : FontImage.MATERIAL_BRIGHTNESS_3,
-                darkMode ? "Switch to light mode" : "Switch to dark mode", "toggle.darkMode");
-        dark.setUIID("CWDarkToggle");
-        dark.addActionListener(e -> setDarkMode(!darkMode));
-        right.add(status);
+        right.add(email).add(status);
         if (state.credential.configured()) {
-            Button auto = button("Auto Setup", "btn.autoSetup", "CWStatusOff");
-            FontImage.setMaterialIcon(auto, FontImage.MATERIAL_BOLT, 2.6f);
+            Button auto = button("Auto Setup", "btn.autoSetup", "CWOutline");
+            auto.setMaterialIcon(FontImage.MATERIAL_BOLT, 2.6f);
+            auto.setTooltip("Create and install everything this project needs to be signed");
             auto.addActionListener(e -> autoSetupCurrentProject());
             right.add(auto);
         }
-        right.add(email).add(dark).add(refresh);
+        right.add(refresh);
         bar.add(BorderLayout.WEST, left);
         bar.add(BorderLayout.EAST, right);
         return bar;
@@ -388,32 +399,49 @@ public class CertificateWizard extends Lifecycle {
     private Container sidebar() {
         Container side = new Container(BoxLayout.y());
         side.setUIID("CWSidebar");
-        label(side, "WORKSPACE", "CWNavLabel");
+        label(side, "Workspace", "CWNavLabel");
         nav(side, Section.OVERVIEW, FontImage.MATERIAL_DASHBOARD, "Overview", null);
         nav(side, Section.CREDENTIAL, FontImage.MATERIAL_VPN_KEY, "ASC API Key", null);
-        label(side, "APPLE SIGNING", "CWNavLabel");
+        label(side, "Apple signing", "CWNavLabel");
         nav(side, Section.CERTIFICATES, FontImage.MATERIAL_CARD_MEMBERSHIP, "Certificates", state.certificates.size());
         nav(side, Section.BUNDLES, FontImage.MATERIAL_APPS, "Bundle IDs", state.bundleIds.size());
         nav(side, Section.DEVICES, FontImage.MATERIAL_PHONE_IPHONE, "Devices", state.devices.size());
         nav(side, Section.PROFILES, FontImage.MATERIAL_DESCRIPTION, "Profiles", state.profiles.size());
-        label(side, "PUSH", "CWNavLabel");
+        label(side, "Push", "CWNavLabel");
         nav(side, Section.APNS, FontImage.MATERIAL_NOTIFICATIONS, "APNs Keys", state.apnsKeys.size());
-        label(side, "OTHER PLATFORMS", "CWNavLabel");
+        label(side, "Other platforms", "CWNavLabel");
         nav(side, Section.MAC, FontImage.MATERIAL_LAPTOP_MAC, "Mac", null);
         nav(side, Section.ANDROID, FontImage.MATERIAL_ANDROID, "Android", null);
         nav(side, Section.WINDOWS, FontImage.MATERIAL_DESKTOP_WINDOWS, "Windows", null);
-        label(side, "MAINTENANCE", "CWNavLabel");
+        label(side, "Maintenance", "CWNavLabel");
         nav(side, Section.MAINTENANCE, FontImage.MATERIAL_DELETE_SWEEP, "Clear Signing Data", null);
         return side;
     }
 
+    /// A sidebar row. The count sits at the trailing edge in the secondary colour, the way a
+    /// desktop source list shows one, and the whole row is the button: the count is a label
+    /// inside it, led by the button, so it cannot be a second click target.
     private void nav(Container side, Section target, char icon, String text, Integer count) {
-        Button b = new Button(count == null ? text : text + "  " + count);
+        boolean selected = section == target;
+        Button b = new Button(text);
         b.setName("nav." + target.name().toLowerCase());
-        b.setUIID(section == target ? "CWNavSelected" : "CWNav");
-        FontImage.setMaterialIcon(b, icon, 3.2f);
+        b.setUIID(selected ? "CWNavSelected" : "CWNav");
+        b.setMaterialIcon(icon, 3.2f);
         b.addActionListener(e -> go(target));
-        side.add(b);
+        if (count == null) {
+            side.add(b);
+            return;
+        }
+        Label n = new Label(String.valueOf(count));
+        n.setUIID(selected ? "CWNavCountSelected" : "CWNavCount");
+        n.setName("nav." + target.name().toLowerCase() + ".count");
+        Container row = new Container(new BorderLayout());
+        row.setUIID(selected ? "CWNavRowSelected" : "CWNavRow");
+        b.setUIID(selected ? "CWNavInRowSelected" : "CWNavInRow");
+        row.add(BorderLayout.CENTER, b);
+        row.add(BorderLayout.EAST, n);
+        row.setLeadComponent(b);
+        side.add(row);
     }
 
     private void renderPage() {
@@ -462,9 +490,9 @@ public class CertificateWizard extends Lifecycle {
             b.setUIID("CWBanner");
             Container text = new Container(BoxLayout.y());
             label(text, "Connect your App Store Connect API key to begin", "CWCardTitle");
-            Label copy = new Label("Certificates, bundle IDs, devices and profiles all talk to Apple through this key.");
-            copy.setUIID("CWCardMeta");
-            copy.setTextSelectionEnabled(true);
+            SpanLabel copy = new SpanLabel("Certificates, bundle IDs, devices and profiles all talk to Apple through this key.");
+            copy.setUIID("CWTableCell");
+            copy.setTextUIID("CWCardMeta");
             text.add(copy);
             b.add(BorderLayout.CENTER, text);
             Button connect = primary("Connect key", "btn.connectKey");
@@ -474,8 +502,8 @@ public class CertificateWizard extends Lifecycle {
         } else if (state.expiringCount(System.currentTimeMillis()) > 0) {
             banner(state.expiringCount(System.currentTimeMillis()) + " signing asset(s) expire within 30 days.", true);
         }
-        label(page, "SETUP STATUS", "CWNavLabel");
-        Container setup = new Container(new GridLayout(1, 3));
+        label(page, "Setup status", "CWNavLabel");
+        Container setup = new Container(new GridLayout(1, 4));
         setupCard(setup, "ASC API Key", state.credential.configured() ? "Connected" : "Not configured",
                 state.credential.configured() ? state.credential.keyId() : "-");
         // Each card answers for ITS OWN slot. Both used to show row zero of an unfiltered list,
@@ -497,8 +525,9 @@ public class CertificateWizard extends Lifecycle {
         setupCard(setup, "App Store profile",
                 appStore == null ? "None yet" : "Ready",
                 appStore == null ? "-" : appStore.name());
+        appRecordCard(setup);
         page.add(setup);
-        label(page, "YOUR ASSETS", "CWNavLabel");
+        label(page, "Your assets", "CWNavLabel");
         Container metrics = new Container(new GridLayout(1, 4));
         metric(metrics, "" + state.certificates.size(), "Certificates", () -> go(Section.CERTIFICATES));
         metric(metrics, "" + state.bundleIds.size(), "Bundle IDs", () -> go(Section.BUNDLES));
@@ -512,6 +541,54 @@ public class CertificateWizard extends Lifecycle {
         Button sync = outline("Sync with Apple", "btn.reconcile");
         sync.addActionListener(e -> syncWithApple());
         page.add(actionRow(Component.LEFT, profile, cert, sync));
+    }
+
+    /// Whether App Store Connect knows this app. Signing can be complete and the upload still
+    /// have nowhere to land: Apple has no API that creates the app record, so the one thing the
+    /// wizard can do is say so before a build is spent finding out, and open the page where it
+    /// is created. Asked once a session; the card is filled in when the answer arrives.
+    private void appRecordCard(Container parent) {
+        final String bundleId = projectBundleIdentifier();
+        Container c = card();
+        label(c, "App Store Connect app", "CWCardTitle");
+        final Label meta = new Label(appRecordMeta());
+        meta.setUIID("CWCardMeta");
+        meta.setName("overview.appRecord");
+        c.add(meta);
+        // Short on purpose: the card is a quarter of the row, and the full sentence was cut off
+        // at "Create in App Store Conne" on a real Mac. The card's title already says where.
+        final Button create = outline("Create app record", "btn.createAppRecord");
+        create.addActionListener(e -> CN.execute("https://appstoreconnect.apple.com/apps"));
+        boolean missing = Boolean.FALSE.equals(appRecordExists);
+        create.setHidden(!missing);
+        create.setVisible(missing);
+        c.add(create);
+        parent.add(c);
+        if (appRecordAsked || bundleId == null || !state.credential.configured()) {
+            return;
+        }
+        appRecordAsked = true;
+        service.appRecord(bundleId, r -> {
+            appRecordExists = r.ok ? r.value : null;
+            appRecordAnswered = true;
+            meta.setText(appRecordMeta());
+            boolean none = Boolean.FALSE.equals(appRecordExists);
+            create.setHidden(!none);
+            create.setVisible(none);
+            if (c.getComponentForm() != null) {
+                c.getComponentForm().revalidate();
+            }
+        });
+    }
+
+    private String appRecordMeta() {
+        if (!state.credential.configured()) {
+            return "Needs the API key";
+        }
+        if (appRecordExists == null) {
+            return appRecordAnswered ? "Could not be checked" : "Checking...";
+        }
+        return appRecordExists.booleanValue() ? "Ready" : "No app record yet";
     }
 
     private void setupCard(Container parent, String title, String meta, String value) {
@@ -796,12 +873,12 @@ public class CertificateWizard extends Lifecycle {
         if ("CWNav".equals(id) || "CWNavSelected".equals(id) || "CWCellMain".equals(id)) {
             return 2.65f;
         }
-        if ("CWSub".equals(id)) {
+        if ("CWSub".equals(id) || "CWBanner".equals(id) || "CWBannerWarn".equals(id)) {
             return 2.55f;
         }
         if ("CWStatus".equals(id) || "CWStatusOff".equals(id) || "CWEmail".equals(id)
                 || "CWPrimary".equals(id) || "CWAccent".equals(id) || "CWOutline".equals(id)
-                || "CWDanger".equals(id) || "CWDarkToggle".equals(id)) {
+                || "CWDanger".equals(id)) {
             return 2.45f;
         }
         if ("CWCardMeta".equals(id) || "CWMetricLabel".equals(id) || "CWFieldLabel".equals(id)
@@ -821,14 +898,13 @@ public class CertificateWizard extends Lifecycle {
         return 2.75f;
     }
 
+    /// The UIIDs theme.css sets in the bold face: headings and column headers. Controls, table
+    /// values and pills are the platform's regular weight.
     private boolean isBoldUiid(String uiid) {
         String id = uiid == null ? "" : uiid;
-        return id.indexOf("Title") > -1 || id.indexOf("Logo") > -1 || id.indexOf("Status") > -1
-                || id.indexOf("Selected") > -1 || id.indexOf("Primary") > -1 || id.indexOf("Accent") > -1
-                || id.indexOf("Outline") > -1 || id.indexOf("Danger") > -1 || id.indexOf("Pill") > -1
-                || id.indexOf("Segment") > -1 || id.indexOf("CellMain") > -1
-                || "CWNavLabel".equals(id) || "CWTableHeader".equals(id) || "CWMetricNumber".equals(id)
-                || "CWDarkToggle".equals(id);
+        return "CWPageTitle".equals(id) || "CWModalTitle".equals(id) || "CWCardTitle".equals(id)
+                || "CWLogo".equals(id) || "CWNavLabel".equals(id) || "CWTableHeader".equals(id)
+                || "CWMetricNumber".equals(id);
     }
 
     private void prepareP8TextArea(TextArea p8, int rows) {
@@ -907,49 +983,159 @@ public class CertificateWizard extends Lifecycle {
     }
 
     private void macPage() {
-        pageHead("Mac Signing", "Create Apple signing assets for Mac App Store, Developer ID and notarized builds.");
-        Container info = card();
-        label(info, "Mac native builds use Apple signing assets that are separate from iOS certificates.", "CWCardMeta");
-        label(info, "Use Developer ID for direct distribution and Mac App Distribution/Installer for the Mac App Store.", "CWCardMeta");
-        page.add(info);
-        Button appStore = primary("Generate Mac App Store assets", "btn.macAppStore");
-        appStore.addActionListener(e -> autoSetupMacProject(PROFILE_MAC_STORE));
-        Button direct = outline("Generate Developer ID assets", "btn.macDeveloperId");
-        direct.addActionListener(e -> autoSetupMacProject(PROFILE_MAC_DIRECT));
-        Button cert = outline("Generate Mac certificate", "btn.macCert");
+        pageHead("Mac Signing", "Sign native Mac builds for the Mac App Store or for direct download with Developer ID.");
+        macChannelCard("Mac App Store", PROFILE_MAC_STORE, "btn.macAppStore", true,
+                "Signed with a Mac App Distribution certificate and packaged with a Mac Installer"
+                        + " Distribution certificate. Both travel in one .p12.");
+        macChannelCard("Developer ID", PROFILE_MAC_DIRECT, "btn.macDeveloperId", false,
+                "For apps you distribute yourself. The Developer ID Installer certificate is needed"
+                        + " only when the build produces a .pkg.");
+
+        Button cert = outline("Generate Mac certificate...", "btn.macCert");
         cert.addActionListener(e -> certificateDialog());
-        page.add(actionRow(Component.LEFT, appStore, direct, cert));
+        page.add(actionRow(Component.LEFT, cert));
 
         Container certTable = card();
         label(certTable, "Mac certificates", "CWCardTitle");
+        boolean anyCert = false;
         for (SigningState.Certificate c : state.certificates) {
             if (isMacCertificate(c.certificateType())) {
-                macAssetRow(certTable, typeLabel(c.certificateType()),
+                anyCert = true;
+                // An installer certificate signs a package, never an app, so it is installed
+                // with the application certificate it is paired with and has no button of its
+                // own: on its own it would be matched against a profile it can never be in.
+                boolean installerOnly = WizardDecisions.installerCertificateType(c.certificateType()) == null
+                        && WizardDecisions.signingIdentityName(c.certificateType()) != null;
+                macAssetRow(certTable, certificateTypeName(c.certificateType()),
                         firstNonEmpty(c.displayName(), c.appleCertId(), "-"),
-                        "btn.installMacCert." + c.id(), () -> installCertificate(c));
+                        "btn.installMacCert." + c.id(), installerOnly ? null : () -> installCertificate(c));
             }
+        }
+        if (!anyCert) {
+            label(certTable, "No Mac certificates yet.", "CWCardMeta");
         }
         page.add(certTable);
 
         Container profileTable = card();
         label(profileTable, "Mac profiles", "CWCardTitle");
+        boolean anyProfile = false;
         for (SigningState.Profile p : state.profiles) {
             if (isMacProfile(p.profileType())) {
-                macAssetRow(profileTable, profileTypeLabel(p.profileType()),
+                anyProfile = true;
+                macAssetRow(profileTable, profileTypeName(p.profileType()),
                         firstNonEmpty(p.name(), p.appleProfileId(), "-"),
                         "btn.installMacProfile." + p.id(), () -> installProfile(p));
             }
         }
+        if (!anyProfile) {
+            label(profileTable, "No Mac profiles yet.", "CWCardMeta");
+        }
         page.add(profileTable);
 
         if (binding != null && binding.settings() != null && !binding.settings().trim().isEmpty()) {
+            String settings = binding.settings();
             Container current = card();
-            label(current, "Current Mac project settings", "CWCardTitle");
-            row(current, "Certificate", readSetting(binding.settings(), "codename1.mac.certificate"), null);
-            row(current, "Provisioning profile", readSetting(binding.settings(), "codename1.mac.provision"), null);
-            row(current, "Distribution", readSetting(binding.settings(), "codename1.arg.macNative.distribution"), null);
+            label(current, "Installed in this project", "CWCardTitle");
+            String distribution = firstNonEmpty(readSetting(settings, "codename1.arg.macos.distribution"),
+                    readSetting(settings, "codename1.arg.macNative.distribution"), "");
+            row(current, "Certificate", notSet(readSetting(settings, "codename1.mac.certificate")), "row.macCertificate");
+            row(current, "Provisioning profile", notSet(readSetting(settings, "codename1.mac.provision")), "row.macProfile");
+            row(current, "Distribution", notSet(distribution), "row.macDistribution");
+            row(current, "Bundle identifier", notSet(readSetting(settings, "codename1.arg.macos.bundleId")), "row.macBundleId");
+            if (distribution.length() > 0) {
+                row(current, "Application identity", notSet(readSetting(settings,
+                        "codename1.arg.macos.signingIdentity." + distribution)), "row.macIdentity");
+                row(current, "Installer identity", notSet(readSetting(settings,
+                        "codename1.arg.macos.signingIdentity.installer." + distribution)), "row.macInstallerIdentity");
+            }
             page.add(current);
         }
+    }
+
+    private static String notSet(String value) {
+        return value == null || value.trim().isEmpty() ? "Not set" : value;
+    }
+
+    /// One distribution channel: what it needs, which of those this account already has, and
+    /// the one button that produces and installs the rest. The checklist reads the same state
+    /// the install does ([WizardDecisions#compatibleCertificates], [WizardDecisions#installerFor]),
+    /// so it cannot promise a build the install would not deliver.
+    private void macChannelCard(String title, String profileType, String buttonName, boolean primaryAction,
+                                String explanation) {
+        Container c = card();
+        label(c, title, "CWCardTitle");
+        SpanLabel about = new SpanLabel(explanation);
+        about.setUIID("CWTableCell");
+        about.setTextUIID("CWCardMeta");
+        c.add(about);
+        List<SigningState.Certificate> apps = WizardDecisions.compatibleCertificates(state, profileType);
+        SigningState.Certificate app = apps.isEmpty() ? null : apps.get(0);
+        String appType = WizardDecisions.requiredCertificateType(profileType);
+        String installerType = WizardDecisions.installerCertificateType(appType);
+        SigningState.Certificate installer = app == null ? null : WizardDecisions.installerFor(state, app);
+        String bundleId = projectBundleIdentifier();
+        SigningState.Profile profile = bundleId == null ? null : findProfile(bundleId, profileType);
+        boolean required = WizardDecisions.installerRequired(profileType);
+        macNeed(c, certificateTypeName(appType) + " certificate",
+                app == null ? null : firstNonEmpty(app.displayName(), app.appleCertId(), "Ready"), true);
+        macNeed(c, certificateTypeName(installerType) + " certificate",
+                installer == null ? null : firstNonEmpty(installer.displayName(), installer.appleCertId(), "Ready"),
+                required);
+        macNeed(c, profileTypeName(profileType) + " profile",
+                profile == null ? null : firstNonEmpty(profile.name(), profile.appleProfileId(), "Ready"), true);
+        boolean complete = app != null && profile != null && (installer != null || !required);
+        String text = complete ? "Install in project" : "Set up and install";
+        Button action = primaryAction ? primary(text, buttonName) : outline(text, buttonName);
+        action.addActionListener(e -> autoSetupMacProject(profileType));
+        c.add(actionRow(Component.LEFT, action));
+        page.add(c);
+    }
+
+    private void macNeed(Container c, String what, String have, boolean required) {
+        Container r = new Container(new BorderLayout());
+        r.setUIID("CWCardRow");
+        Label l = new Label(what);
+        l.setUIID("CWCardMeta");
+        r.add(BorderLayout.CENTER, l);
+        Label status = have != null ? pill(have, "CWPillOk")
+                : pill(required ? "Will be generated" : "Optional", required ? "CWPillWarn" : "CWPillMuted");
+        r.add(BorderLayout.EAST, status);
+        c.add(r);
+    }
+
+    /// A certificate type the way Apple's portal names it, for anything a person reads.
+    private String certificateTypeName(String type) {
+        if (type == null) {
+            return "";
+        }
+        if ("IOS_DISTRIBUTION".equals(type)) {
+            return "iOS Distribution";
+        }
+        if ("IOS_DEVELOPMENT".equals(type)) {
+            return "iOS Development";
+        }
+        if ("DISTRIBUTION".equals(type)) {
+            return "Apple Distribution";
+        }
+        if ("DEVELOPMENT".equals(type)) {
+            return "Apple Development";
+        }
+        if ("MAC_APP_DISTRIBUTION".equals(type)) {
+            return "Mac App Distribution";
+        }
+        if ("MAC_APP_DEVELOPMENT".equals(type)) {
+            return "Mac Development";
+        }
+        if ("MAC_INSTALLER_DISTRIBUTION".equals(type)) {
+            return "Mac Installer Distribution";
+        }
+        if ("DEVELOPER_ID_APPLICATION".equals(type) || "DEVELOPER_ID_APPLICATION_G2".equals(type)) {
+            return "Developer ID Application";
+        }
+        if ("DEVELOPER_ID_INSTALLER".equals(type)) {
+            return "Developer ID Installer";
+        }
+        return titleCase(type).replace("Ios", "iOS").replace("Tvos", "tvOS");
     }
 
     private void androidPage() {
@@ -987,11 +1173,13 @@ public class CertificateWizard extends Lifecycle {
         c.add(alias);
         label(c, "Password", "CWFieldLabel");
         c.add(password);
-        label(c, "Certificate details", "CWFieldLabel");
-        c.add(commonName);
-        c.add(twoColumn(orgUnit, organization));
-        c.add(twoColumn(locality, stateName));
-        c.add(country);
+        // Six pre-filled boxes under one "Certificate details" heading gave no way to tell the
+        // organization from the organizational unit, and "MyCompany" went into keystores as it
+        // stood. Each one says what it is.
+        c.add(labelled("Name on the certificate", commonName));
+        c.add(twoColumn(labelled("Organizational unit", orgUnit), labelled("Organization", organization)));
+        c.add(twoColumn(labelled("City or locality", locality), labelled("State or province", stateName)));
+        c.add(labelled("Country code (two letters)", country));
         Button generate = primary("Generate and install", "btn.androidGenerate");
         generate.addActionListener(e -> generateAndroidKeystore(alias.getText(), password.getText(),
                 androidDistinguishedName(commonName.getText(), orgUnit.getText(), organization.getText(),
@@ -1613,7 +1801,13 @@ public class CertificateWizard extends Lifecycle {
         if ("MAC_APP_DEVELOPMENT".equals(profileType)) {
             return "Mac Development";
         }
-        return profileTypeLabel(profileType);
+        if ("IOS_APP_INHOUSE".equals(profileType)) {
+            return "In House";
+        }
+        if (profileType != null && profileType.startsWith("MAC_CATALYST_APP_")) {
+            return "Mac Catalyst " + titleCase(profileType.substring("MAC_CATALYST_APP_".length()));
+        }
+        return titleCase(profileType).replace("Ios", "iOS").replace("Tvos", "tvOS");
     }
 
     private void autoSetupCurrentProject() {
@@ -2638,8 +2832,9 @@ public class CertificateWizard extends Lifecycle {
     private void showLaunchFailure() {
         form = new Form("Codename One Certificate Wizard", new BorderLayout());
         SpanLabel message = new SpanLabel("This tool works on one project's signing identities, "
-                + "and it was not given one. Open it from Codename One Settings for the project "
-                + "you want to sign, and make sure that project's codename1.packageName is set.");
+                + "and it was not given one. Open it from the Signing page of Codename One Settings, "
+                + "or run mvn cn1:certificatewizard (./gradlew certificateWizard) in the project you "
+                + "want to sign, and make sure that project's codename1.packageName is set.");
         message.setName("page.launchError");
         message.getTextComponent().setTextSelectionEnabled(true);
         form.add(BorderLayout.CENTER, message);
@@ -2856,7 +3051,28 @@ public class CertificateWizard extends Lifecycle {
         final String password = generatedP12Password(cert);
         final String p12Name = p12FileName(cert);
         final String profileName = safeFileName(profile.name()) + (mac ? ".provisionprofile" : ".mobileprovision");
-        service.downloadP12(cert.id(), password, p12Name, p12 -> {
+        final SigningState.Certificate installer = mac ? WizardDecisions.installerFor(state, cert) : null;
+        if (mac && installer == null && WizardDecisions.installerRequired(profile.profileType())
+                && !installerAttempted.contains(cert.id())) {
+            // The App Store takes a signed package and the package is signed by a certificate of
+            // its own. Without one the assets install, the project looks configured, and the
+            // build stops at productbuild -- so the missing half is generated here, once, and
+            // the install starts again with it.
+            installerAttempted.add(cert.id());
+            final String type = WizardDecisions.installerCertificateType(cert.certificateType());
+            showPageMessage("Generating the " + certificateTypeName(type)
+                    + " certificate that signs the Mac App Store package...", false);
+            service.createCertificate(type, projectDefaults().appName + " " + certificateTypeName(type), r -> {
+                if (!r.ok) {
+                    showPageMessage("The Mac App Store package is signed by a " + certificateTypeName(type)
+                            + " certificate, and it could not be generated: " + r.message, true);
+                    return;
+                }
+                refreshForAutoSetup(() -> installPair(cert, profile, okMessage, next));
+            });
+            return;
+        }
+        service.downloadP12(cert.id(), installer == null ? null : installer.id(), password, p12Name, p12 -> {
             if (!p12.ok) {
                 showPageMessage(p12.message, true);
                 return;
@@ -2867,7 +3083,7 @@ public class CertificateWizard extends Lifecycle {
                     return;
                 }
                 if (mac) {
-                    installMacSigningAssets(profile.profileType(), p12.value, password, prof.value, okMessage);
+                    installMacSigningAssets(profile, cert, installer, p12.value, password, prof.value, okMessage);
                 } else {
                     installSigningAssets(debug, p12.value, password, prof.value, okMessage);
                 }
@@ -2924,18 +3140,45 @@ public class CertificateWizard extends Lifecycle {
         }
     }
 
-    private void installMacSigningAssets(String profileType, String certificatePath, String password,
-                                         String profilePath, String okMessage) {
+    private void installMacSigningAssets(SigningState.Profile profile, SigningState.Certificate cert,
+                                         SigningState.Certificate installer, String certificatePath,
+                                         String password, String profilePath, String okMessage) {
+        String profileType = profile.profileType();
+        // A development profile signs a build for this developer's own Macs; it belongs to
+        // neither distribution channel, so the channel hints are left as they are.
+        String distribution = isDevelopmentProfile(profileType) ? null
+                : "MAC_APP_DIRECT".equals(profileType) || "MAC_CATALYST_APP_DIRECT".equals(profileType)
+                        ? "developerID" : "appStore";
         try {
             SigningAssetInstaller.applyMacCertificate(binding.settings(), certificatePath, password, profilePath,
-                    "MAC_APP_DIRECT".equals(profileType) || "MAC_CATALYST_APP_DIRECT".equals(profileType)
-                            ? "developerID" : "appStore");
+                    distribution, macBundleIdFor(profile),
+                    identityOf(cert), installer == null ? null : identityOf(installer));
             clearProgressMessage();
             ToastBar.showMessage(okMessage, FontImage.MATERIAL_CHECK);
         } catch (Exception ex) {
             Log.e(ex);
             showPageMessage("Failed to update Mac signing settings: " + friendlyMessage(ex), true);
         }
+    }
+
+    /// The name the build asks the keychain for. The certificate's own common name when the
+    /// service reports it -- it carries the team, so it cannot match another team's identity
+    /// of the same kind -- and otherwise the name Apple gives every certificate of that type,
+    /// which the builder matches as a substring.
+    private static String identityOf(SigningState.Certificate certificate) {
+        String name = certificate.commonName();
+        return name != null && name.trim().length() > 0 ? name.trim()
+                : WizardDecisions.signingIdentityName(certificate.certificateType());
+    }
+
+    /// The identifier the build must use for the profile to match it. A wildcard profile
+    /// covers the project's own identifier, so that is the one written.
+    private String macBundleIdFor(SigningState.Profile profile) {
+        String id = profile.bundleId();
+        if (id == null || id.indexOf('*') >= 0) {
+            return projectBundleIdentifier();
+        }
+        return id;
     }
 
     private void go(Section s) {
@@ -3076,6 +3319,7 @@ public class CertificateWizard extends Lifecycle {
         Label l = new Label(text);
         l.setUIID(warn ? "CWBannerWarn" : "CWBanner");
         l.setTextSelectionEnabled(true);
+        applyScaledFont(l);
         page.add(l);
     }
 
@@ -3338,7 +3582,7 @@ public class CertificateWizard extends Lifecycle {
         clear.setName("filter.clear." + tableSection.name().toLowerCase());
         clear.setUIID("CWFilterClear");
         clear.setTooltip("Clear filter");
-        FontImage.setMaterialIcon(clear, FontImage.MATERIAL_CLOSE, 2.4f);
+        clear.setMaterialIcon(FontImage.MATERIAL_CLOSE, 2.4f);
         clear.setHidden(tableFilter(tableSection).length() == 0);
         clear.setVisible(tableFilter(tableSection).length() > 0);
         filter.addDataChangedListener((type, index) -> {
@@ -3401,9 +3645,9 @@ public class CertificateWizard extends Lifecycle {
         for (SigningState.Certificate c : certificateRows()) {
             Container r = tableRow();
             r.add(detailCell(cell(c.displayName(), c.serialNumber()), () -> certificateDetails(c)));
-            r.add(detailCell(pill(typeLabel(c.certificateType()), c.certificateType().contains("DISTRIBUTION") ? "CWPillOk" : "CWPillMuted"), () -> certificateDetails(c)));
+            r.add(detailCell(plain(typeLabel(c.certificateType())), () -> certificateDetails(c)));
             r.add(detailCell(cell(expiry(c.expiresAt()), ""), () -> certificateDetails(c)));
-            r.add(detailCell(pill(c.status(), statusUIID(c.status())), () -> certificateDetails(c)));
+            r.add(detailCell(pill(statusName(c.status()), statusUIID(c.status())), () -> certificateDetails(c)));
             Button dl = outline("Install", "btn.installCert." + c.id());
             dl.addActionListener(e -> installCertificate(c));
             Button revoke = danger("Revoke", "btn.revokeCert." + c.id());
@@ -3420,7 +3664,7 @@ public class CertificateWizard extends Lifecycle {
             Container r = tableRow();
             r.add(detailCell(cell(b.identifier(), b.id()), () -> bundleDetails(b)));
             r.add(detailCell(cell(b.name(), ""), () -> bundleDetails(b)));
-            r.add(detailCell(pill(b.platform(), "CWPillMuted"), () -> bundleDetails(b)));
+            r.add(detailCell(plain(platformName(b.platform())), () -> bundleDetails(b)));
             r.add(detailCell(pill(pushLabel(b), Boolean.TRUE.equals(b.pushEnabled()) ? "CWPillOk" : "CWPillMuted"),
                     () -> bundleDetails(b)));
             // The one capability the wizard can set on an App ID it did not just create.
@@ -3465,8 +3709,8 @@ public class CertificateWizard extends Lifecycle {
             Container r = tableRow();
             r.add(detailCell(cell(d.name(), d.id()), () -> deviceDetails(d)));
             r.add(detailCell(cell(d.udid(), ""), () -> deviceDetails(d)));
-            r.add(detailCell(pill(d.platform(), "CWPillMuted"), () -> deviceDetails(d)));
-            r.add(detailCell(pill(d.status(), "CWPillOk"), () -> deviceDetails(d)));
+            r.add(detailCell(plain(platformName(d.platform())), () -> deviceDetails(d)));
+            r.add(detailCell(pill(statusName(d.status()), "CWPillOk"), () -> deviceDetails(d)));
             r.add(tableCell(blankCell()));
             body.add(r);
         }
@@ -3477,9 +3721,9 @@ public class CertificateWizard extends Lifecycle {
         for (SigningState.Profile p : profileRows()) {
             Container r = tableRow();
             r.add(detailCell(cell(p.name(), p.appleProfileId()), () -> profileDetails(p)));
-            r.add(detailCell(pill(profileTypeLabel(p.profileType()), "IOS_APP_STORE".equals(p.profileType()) ? "CWPillOk" : "CWPillWarn"), () -> profileDetails(p)));
+            r.add(detailCell(plain(profileTypeLabel(p.profileType())), () -> profileDetails(p)));
             r.add(detailCell(cell(p.bundleId(), ""), () -> profileDetails(p)));
-            r.add(detailCell(cell(expiry(p.expiresAt()), p.status()), () -> profileDetails(p)));
+            r.add(detailCell(cell(expiry(p.expiresAt()), statusName(p.status())), () -> profileDetails(p)));
             Button dl = outline("Install", "btn.installProfile." + p.id());
             dl.addActionListener(e -> installProfile(p));
             Button del = danger("Delete", "btn.deleteProfile." + p.id());
@@ -3602,6 +3846,50 @@ public class CertificateWizard extends Lifecycle {
         return c;
     }
 
+    /// A table value that is a fact about the row and not a state of it.
+    private Label plain(String text) {
+        Label l = new Label(text == null ? "" : text);
+        l.setUIID("CWCellText");
+        l.setTextSelectionEnabled(true);
+        return l;
+    }
+
+    /// Apple's status and platform constants, as words.
+    private String statusName(String status) {
+        return titleCase(status);
+    }
+
+    private String platformName(String platform) {
+        if ("IOS".equals(platform)) {
+            return "iOS";
+        }
+        if ("MAC_OS".equals(platform)) {
+            return "macOS";
+        }
+        return titleCase(platform);
+    }
+
+    private static String titleCase(String constant) {
+        if (constant == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(constant.length());
+        boolean start = true;
+        for (int i = 0; i < constant.length(); i++) {
+            char ch = constant.charAt(i);
+            if (ch == '_' || ch == ' ') {
+                out.append(' ');
+                start = true;
+            } else if (start) {
+                out.append(ch >= 'a' && ch <= 'z' ? (char) (ch - 32) : ch);
+                start = false;
+            } else {
+                out.append(ch >= 'A' && ch <= 'Z' ? (char) (ch + 32) : ch);
+            }
+        }
+        return out.toString();
+    }
+
     private Label pill(String text, String uiid) {
         Label l = new Label(text == null ? "" : text);
         l.setUIID(uiid);
@@ -3694,7 +3982,7 @@ public class CertificateWizard extends Lifecycle {
     }
 
     private void applyChoiceIcon(Button b, boolean selected) {
-        FontImage.setMaterialIcon(b, selected ? FontImage.MATERIAL_RADIO_BUTTON_CHECKED
+        b.setMaterialIcon(selected ? FontImage.MATERIAL_RADIO_BUTTON_CHECKED
                 : FontImage.MATERIAL_RADIO_BUTTON_UNCHECKED, 3.0f);
     }
 
@@ -3754,7 +4042,7 @@ public class CertificateWizard extends Lifecycle {
         b.setTooltip(tooltip);
         b.setAlignment(Component.CENTER);
         b.getAllStyles().setAlignment(Component.CENTER);
-        FontImage.setMaterialIcon(b, icon, 3.2f);
+        b.setMaterialIcon(icon, 3.2f);
         return b;
     }
 
@@ -3782,17 +4070,32 @@ public class CertificateWizard extends Lifecycle {
         c.add(l);
     }
 
+    /// `action` is null for an asset that is never installed by itself.
     private void macAssetRow(Container c, String title, String detail, String buttonName, Runnable action) {
         Container r = new Container(new BorderLayout());
         r.setUIID("CWCardRow");
-        Label l = new Label(title + ": " + (detail == null ? "" : detail));
-        l.setUIID("CWCardMeta");
-        l.setTextSelectionEnabled(true);
-        r.add(BorderLayout.CENTER, l);
-        Button install = outline("Install", buttonName);
-        install.addActionListener(e -> action.run());
-        r.add(BorderLayout.EAST, install);
+        Container text = new Container(BoxLayout.y());
+        text.setUIID("CWTableCell");
+        Label name = new Label(detail == null ? "" : detail);
+        name.setUIID("CWCellMain");
+        name.setTextSelectionEnabled(true);
+        Label kind = new Label(title);
+        kind.setUIID("CWCellSub");
+        text.add(name).add(kind);
+        r.add(BorderLayout.CENTER, text);
+        if (action != null) {
+            Button install = outline("Install", buttonName);
+            install.addActionListener(e -> action.run());
+            r.add(BorderLayout.EAST, FlowLayout.encloseRightMiddle(install));
+        }
         c.add(r);
+    }
+
+    private Container labelled(String text, Component field) {
+        Container out = new Container(BoxLayout.y());
+        label(out, text, "CWFieldLabel");
+        out.add(field);
+        return out;
     }
 
     private Container twoColumn(Component left, Component right) {
@@ -3870,13 +4173,11 @@ public class CertificateWizard extends Lifecycle {
     }
 
     private String typeLabel(String raw) {
-        return raw == null ? "" : raw.replace("IOS_", "").replace("MAC_", "MAC ")
-                .replace("DEVELOPER_ID_", "DEVELOPER ID ").replace('_', ' ');
+        return certificateTypeName(raw);
     }
 
     private String profileTypeLabel(String raw) {
-        return raw == null ? "" : raw.replace("IOS_APP_", "").replace("MAC_CATALYST_APP_", "MAC CATALYST ")
-                .replace("MAC_APP_", "MAC ").replace('_', ' ');
+        return profileTypeName(raw);
     }
 
     private String tableFilter(Section tableSection) {

@@ -85,7 +85,7 @@ import java.util.Set;
 import com.codename1.annotations.buildhints.*;
 
 @Build(nativeTheme = ThemeMode.MODERN)
-@DesktopBuild(height = 900, interactiveScrollbars = Toggle.ON, titleBar = DesktopTitleBar.NATIVE, width = 1440)
+@DesktopBuild(height = 900, interactiveScrollbars = Toggle.ON, themeMode = "native", titleBar = DesktopTitleBar.NATIVE, width = 1440)
 public class CodenameOneGUIBuilder extends Lifecycle {
     private static CodenameOneGUIBuilder active;
     private ProjectBinding binding;
@@ -403,10 +403,8 @@ public class CodenameOneGUIBuilder extends Lifecycle {
         right.add(BorderLayout.NORTH, sectionTitle("INSPECTOR"));
         right.add(BorderLayout.CENTER, inspectorHost);
 
-        SplitPane centerAndInspector = new SplitPane(SplitPane.HORIZONTAL_SPLIT, center, right,
-                "45%", "72%", "90%");
-        SplitPane workspaceSplit = new SplitPane(SplitPane.HORIZONTAL_SPLIT, left, centerAndInspector,
-                "10%", "20%", "40%");
+        SplitPane centerAndInspector = new SplitPane(splitSettings("45%", "72%", "90%"), center, right);
+        SplitPane workspaceSplit = new SplitPane(splitSettings("10%", "20%", "40%"), left, centerAndInspector);
         return workspaceSplit;
     }
 
@@ -454,7 +452,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
         button.setCursor(Component.HAND_CURSOR);
         button.setAlignment(Component.CENTER);
         button.getAllStyles().setAlignment(Component.CENTER);
-        FontImage.setMaterialIcon(button, icon, 3.2f);
+        button.setMaterialIcon(icon, 3.2f);
         button.getSemantics().setIdentifier("guibuilder.selectionAction." + action).setLabel(tooltip);
         button.addActionListener(e -> applySelectionAction(action));
         return button;
@@ -541,6 +539,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
 
     private void refreshForms() {
         formsPanel.removeAll();
+        Button open = null;
         for (String path : guiFiles) {
             String relative = relativeFormName(path);
             String simple = relative.substring(relative.lastIndexOf('.') + 1);
@@ -552,8 +551,13 @@ public class CodenameOneGUIBuilder extends Lifecycle {
             form.setUIID(document != null && path.equals(document.path()) ? "BuilderFormItemSelected" : "BuilderFormItem");
             form.addActionListener(e -> switchForm(path));
             formsPanel.add(form);
+            if (document != null && path.equals(document.path())) open = form;
         }
         formsPanel.revalidate();
+        // The open form's row has to be in view: a project with more forms than the list shows
+        // opened with its selection cut in half at the fold, or out of sight below it.
+        final Button reveal = open;
+        if (reveal != null) com.codename1.ui.CN.callSerially(() -> formsPanel.scrollComponentToVisible(reveal));
     }
 
     private void switchForm(String path) {
@@ -5105,7 +5109,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
                 });
             });
             canvasHost.removeComponent(stage);
-            SplitPane split = new SplitPane(SplitPane.HORIZONTAL_SPLIT, editorPane, stage, "20%", "50%", "80%");
+            SplitPane split = new SplitPane(splitSettings("20%", "50%", "80%"), editorPane, stage);
             canvasHost.removeAll();
             canvasHost.add(BorderLayout.CENTER, split);
             canvasHost.revalidate();
@@ -5163,7 +5167,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
             canvasHost.removeComponent(stage);
             canvasHost.removeAll();
             canvasHost.add(BorderLayout.CENTER,
-                    new SplitPane(SplitPane.HORIZONTAL_SPLIT, editorPane, stage, "20%", "58%", "85%"));
+                    new SplitPane(splitSettings("20%", "58%", "85%"), editorPane, stage));
             canvasHost.revalidate();
             setStatus("Editing generated PropertyBusinessObject binding model");
         } catch (IOException ex) {
@@ -5222,7 +5226,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
                     () -> editor.getText(value -> saveSourceAndModel(sourcePath, value)), this::closeEditorPane);
             activeEditorReopen = () -> openSourceEditor(reopenHandler);
             canvasHost.removeComponent(stage);
-            SplitPane split = new SplitPane(SplitPane.HORIZONTAL_SPLIT, editorPane, stage, "20%", "58%", "85%");
+            SplitPane split = new SplitPane(splitSettings("20%", "58%", "85%"), editorPane, stage);
             canvasHost.removeAll();
             canvasHost.add(BorderLayout.CENTER, split);
             canvasHost.revalidate();
@@ -8145,6 +8149,16 @@ public class CodenameOneGUIBuilder extends Lifecycle {
         String result = element == null ? null : element.getAttribute(attribute);
         return result == null ? fallback : result;
     }
+    /// Settings for the builder's own split panes. Naming the divider UIID hands the divider to
+    /// the theme (a hairline in the platform's separator colour); with none, SplitPane draws a
+    /// bevel of its own in fixed colours that reads as two black rules on a desktop theme.
+    private static SplitPane.Settings splitSettings(String min, String preferred, String max) {
+        return new SplitPane.Settings(SplitPane.HORIZONTAL_SPLIT, min, preferred, max)
+                .dividerUIID("SplitPaneDivider")
+                .buttonUIIDs("SplitPaneDragHandle")
+                .dragHandleUIID("SplitPaneDragHandle");
+    }
+
     private FontImage material(char icon, String uiid) { return FontImage.createMaterial(icon, UIManager.getInstance().getComponentStyle(uiid)); }
     private void setStatus(String message) {
         String previous = status == null ? null : status.getText();

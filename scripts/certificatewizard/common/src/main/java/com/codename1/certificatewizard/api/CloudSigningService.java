@@ -325,9 +325,23 @@ public final class CloudSigningService implements SigningService {
     }
 
     public void downloadP12(Long certificateId, String password, String suggestedName, OnComplete<Result<String>> callback) {
+        downloadP12(certificateId, null, password, suggestedName, callback);
+    }
+
+    /// `installerId` implies the server's `withInstaller`; both are sent so a server that reads
+    /// only one of them still pairs. A server that reads neither answers with the application
+    /// identity alone, and the build then says which installer identity it could not find.
+    @Override
+    public void downloadP12(Long certificateId, Long installerId, String password, String suggestedName,
+                            OnComplete<Result<String>> callback) {
         String url = baseUrl + "/appsec/7.0/apple/certificates/" + certificateId + "/p12";
-        Rest.get(url).queryParam("password", password == null ? "" : password)
-                .header("Authorization", bearerToken)
+        com.codename1.io.rest.RequestBuilder request = Rest.get(url)
+                .queryParam("password", password == null ? "" : password);
+        if (installerId != null) {
+            request = request.queryParam("withInstaller", "true")
+                    .queryParam("installerId", String.valueOf(installerId));
+        }
+        request.header("Authorization", bearerToken)
                 .onError(evt -> {
                     evt.consume();
                     callback.completed(Result.<String>fail(networkError(evt)));
@@ -410,6 +424,17 @@ public final class CloudSigningService implements SigningService {
         return SigningError.from(evt.getResponseCode(), null, message);
     }
 
+    @Override
+    public void appRecord(String bundleId, OnComplete<Result<Boolean>> callback) {
+        credentialApi.appRecord(bundleId, bearerToken, r -> {
+            if (!ok(r) || r.getResponseData() == null) {
+                callback.completed(Result.<Boolean>fail(error(r)));
+                return;
+            }
+            callback.completed(Result.ok(r.getResponseData().appRecordExists()));
+        });
+    }
+
     private static void done(Response<?> r, OnComplete<Result<Void>> callback) {
         callback.completed(ok(r) ? Result.<Void>ok(null) : Result.<Void>fail(error(r)));
     }
@@ -422,7 +447,7 @@ public final class CloudSigningService implements SigningService {
             for (CertDTO c : certs) {
                 outCerts.add(new SigningState.Certificate(c.id(), c.appleCertId(), c.certificateType(),
                         c.displayName(), c.serialNumber(), c.expiresAt(), c.status(),
-                        Boolean.TRUE.equals(c.privateKeyPresent())));
+                        Boolean.TRUE.equals(c.privateKeyPresent()), c.commonName()));
             }
         }
         List<SigningState.BundleId> outBundles = new ArrayList<SigningState.BundleId>();

@@ -46,7 +46,7 @@ You would recommend it for all platforms for simplicity but some developers pref
 [[certificate-wizard]]
 === Certificate Wizard
 
-Codename One features a standalone Certificate Wizard to manage signing assets for Apple, Android and desktop targets. It replaces the old certificate wizard inside `CodenameOneSettings` and is launched as a Maven tool bound to the current project.
+Codename One features a standalone Certificate Wizard to manage signing assets for Apple, Android and desktop targets. It replaces the old certificate wizard inside `CodenameOneSettings` and is launched as a build tool goal bound to the current project. The *Signing* page of Codename One Settings opens it for the project you are editing.
 
 Run the wizard from a Codename One Maven project:
 
@@ -106,19 +106,26 @@ image::img/certificate-wizard-api-key-mock.svg[Certificate wizard API key screen
 .Certificate wizard profiles screen with mocked values
 image::img/certificate-wizard-profiles-mock.svg[Certificate wizard profiles screen with mocked values,scaledwidth=80%]
 
-The wizard writes downloaded Apple `.p12`, `.mobileprovision` and Mac `.provisionprofile` files into the current project signing configuration. For a development iOS profile it updates the iOS debug settings. For an App Store iOS profile it updates the iOS release settings. For Mac profiles it updates `codename1.mac.certificate`, `codename1.mac.certificatePassword`, `codename1.mac.provision` and the relevant `macNative.*` hints.
+The wizard writes downloaded Apple `.p12`, `.mobileprovision` and Mac `.provisionprofile` files into the current project signing configuration. For a development iOS profile it updates the iOS debug settings. For an App Store iOS profile it updates the iOS release settings. For Mac profiles it updates `codename1.mac.certificate`, `codename1.mac.certificatePassword`, `codename1.mac.provision` and the `macos.*` signing hints listed below.
 
 ==== Mac signing and notarization
 
 The *Mac* section uses the same App Store Connect API key and the unified Apple signing API. It supports Mac App Store certificates/profiles and Developer ID certificates for direct distribution. Developer ID builds can use notarization credentials derived from the stored App Store Connect key when the build server performs notarization.
 
+A Mac App Store upload is an installer package, and Apple signs it with a second certificate: the app is signed with _Mac App Distribution_ and the package with _Mac Installer Distribution_. The Mac page shows both as one checklist per channel. When you install a Mac App Store profile the wizard creates the installer certificate if the account has none, and downloads both identities in a single `.p12`. A build that has the application certificate and no installer certificate signs the app and then fails when it packages it.
+
+The same page checks that App Store Connect has an app record for the Mac bundle ID. Apple offers no API to create that record, so when it's missing the wizard links to the page where you create it.
+
 Mac native signing uses the project settings documented in the Mac native chapter:
 
-* `codename1.mac.certificate`: The generated or imported Mac `.p12`.
+* `codename1.mac.certificate`: The generated or imported Mac `.p12`. For the Mac App Store it holds the application and the installer identity.
 * `codename1.mac.certificatePassword`: The password for that `.p12`.
 * `codename1.mac.provision`: The Mac `.provisionprofile`.
-* `codename1.arg.macNative.enabled=true`: Enables the Mac native signing path.
-* `codename1.arg.macNative.distribution=appStore` or `developerID`: Chooses the signing channel.
+* `codename1.arg.macos.distribution=appStore` or `developerID`: Chooses the signing channel. A development profile leaves it unset.
+* `codename1.arg.macos.signing.style=manual`: Signs with the identities below.
+* `codename1.arg.macos.signingIdentity.appStore` or `.developerID`: The name of the application certificate, as the keychain shows it.
+* `codename1.arg.macos.signingIdentity.installer.appStore`: The name of the installer certificate.
+* `codename1.arg.macos.bundleId`: Written when the Mac bundle ID differs from the project's package name.
 
 ==== Android signing
 

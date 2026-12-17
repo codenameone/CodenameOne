@@ -69,13 +69,55 @@ public final class SigningAssetInstaller {
 
     public static void applyMacCertificate(String settingsPath, String p12Path, String password,
                                            String profilePath, String distribution) throws IOException {
+        applyMacCertificate(settingsPath, p12Path, password, profilePath, distribution, null, null, null);
+    }
+
+    /// Writes everything a native macOS build needs to be signed from the installed assets.
+    ///
+    /// The certificate, its password and the profile alone were not enough, and each gap was a
+    /// build that failed on the server with the project looking configured:
+    ///
+    ///  - The builder's default App Store identity is "Apple Distribution". The certificate the
+    ///    wizard generates for a Mac App Store profile is "3rd Party Mac Developer Application",
+    ///    so `applicationIdentity` names the one the PKCS#12 really holds.
+    ///  - `productbuild` signs the package with a separate installer certificate and the builder
+    ///    refuses to produce an unsigned one, so `installerIdentity` is written whenever the
+    ///    PKCS#12 carries it.
+    ///  - The builder's default bundle identifier for a project new to this target is the
+    ///    package name with `.mac` appended. The profile was issued for `bundleId`, so that is
+    ///    written too, or the profile would not match the app it is embedded in.
+    ///
+    /// They are written under the `macos.*` names and per channel, so a project that ships both
+    /// channels keeps the other one's identities. The signing style is stated as manual because
+    /// that is what a build from an installed certificate is; a project carrying the legacy
+    /// `macNative.enabled` switch would otherwise default to automatic signing, which asks a
+    /// build server to sign in to Xcode. That switch itself is left as it is found: it also adds
+    /// a Catalyst slice to iOS builds, which is not this method's to turn on or off.
+    public static void applyMacCertificate(String settingsPath, String p12Path, String password,
+                                           String profilePath, String distribution, String bundleId,
+                                           String applicationIdentity, String installerIdentity)
+            throws IOException {
         Map<String, String> updates = new HashMap<String, String>();
         updates.put("codename1.mac.certificate", p12Path == null ? "" : p12Path);
         updates.put("codename1.mac.certificatePassword", password == null ? "" : password);
         updates.put("codename1.mac.provision", profilePath == null ? "" : profilePath);
-        updates.put("codename1.arg.macNative.enabled", "true");
-        if (distribution != null && distribution.length() > 0) {
-            updates.put("codename1.arg.macNative.distribution", distribution);
+        boolean hasDistribution = distribution != null && distribution.length() > 0;
+        if (hasDistribution) {
+            updates.put("codename1.arg.macos.distribution", distribution);
+            updates.put("codename1.arg.macos.signing.style", "manual");
+        }
+        if (bundleId != null && bundleId.length() > 0) {
+            updates.put("codename1.arg.macos.bundleId", bundleId);
+        }
+        if (hasDistribution && applicationIdentity != null && applicationIdentity.length() > 0) {
+            updates.put("codename1.arg.macos.signingIdentity." + distribution, applicationIdentity);
+        }
+        if (hasDistribution) {
+            // Blank when this PKCS#12 holds no installer identity: a name left by an earlier
+            // install would send the build looking for a certificate this file does not have.
+            // A blank hint reads as unset.
+            updates.put("codename1.arg.macos.signingIdentity.installer." + distribution,
+                    installerIdentity == null ? "" : installerIdentity);
         }
         update(settingsPath, updates);
     }

@@ -40,6 +40,7 @@ import com.codename1.gaming.level.Layer;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.Button;
 import com.codename1.ui.CheckBox;
+import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -85,7 +86,7 @@ import com.codename1.annotations.buildhints.*;
 /// (EditorControllerTest, GameBuilderStructureHarness).
 @Android(themeMode = ThemeMode.MODERN)
 @Build(nativeTheme = ThemeMode.MODERN)
-@DesktopBuild(height = 800, titleBar = DesktopTitleBar.NATIVE, width = 1280)
+@DesktopBuild(height = 800, themeMode = "native", titleBar = DesktopTitleBar.NATIVE, width = 1280)
 @Ios(themeMode = ThemeMode.MODERN)
 public class GameBuilder extends Lifecycle {
 
@@ -114,33 +115,7 @@ public class GameBuilder extends Lifecycle {
     private int thumb;
 
     // light / dark mode (the editor ships dark; this overlays a light palette)
-    private boolean darkMode = true;
-    private final java.util.Map<String, String> darkColors = new java.util.HashMap<>();
-    private static final String[][] LIGHT_PALETTE = {
-        {"GBForm", "EEF2FA", "1B2740"}, {"GBChrome", "EEF2FA", null}, {"GBSidebar", "E6ECF6", null},
-        {"GBRail", "DCE4F2", null}, {"GBTopBar", "E3E9F5", null}, {"GBPanel", "FFFFFF", null},
-        {"GBPanelHeaderRow", "F4F7FC", null}, {"GBPanelHeader", null, "47526A"},
-        {"GBProject", "DCE4F2", "1B2740"}, {"GBChromeBtn", "E3E9F5", "33415F"},
-        {"GBField", "FFFFFF", "1B2740"}, {"GBPicker", "EEF3FB", "1B2740"},
-        {"GBPropLabel", null, "5C6B86"}, {"GBPropValue", null, "1B2740"},
-        {"GBInspectorTitleRow", "E3E9F5", null}, {"GBInspectorTitle", null, "1B2740"},
-        {"GBSection", "EEF3FB", null}, {"GBSectionTitle", null, "1B2740"}, {"GBSectionChev", null, "5C6B86"},
-        {"GBLayer", "FFFFFF", null}, {"GBLayerActive", "E3E9F5", null}, {"GBLayerName", null, "1B2740"},
-        {"GBLayerNameOff", null, "A6B0C4"}, {"GBCount", null, "6B7790"}, {"GBRowIcon", null, "6B7790"},
-        {"GBChevron", null, "6B7790"}, {"GBEntity", "FFFFFF", "1B2740"}, {"GBEntityActive", "E3E9F5", "1B2740"},
-        {"GBHint", null, "5C6B86"}, {"GBTab", "DCE4F2", "33415F"}, {"GBAsset", "EEF3FB", "1B2740"},
-        {"GBAssetCount", null, "5C6B86"}, {"GBZoom", null, "1B2740"}, {"GBCheck", null, "1B2740"},
-        {"GBStepper", "E3E9F5", "33415F"}, {"GBSceneCard", "FFFFFF", "1B2740"},
-        {"GBPropRow", "FFFFFF", null}, {"GBTool", "DCE4F2", "33415F"}, {"GBTabs", "FFFFFF", null},
-        {"GBInspectorTitle", "EAF1FF", "1B2740"},
-        {"GBSceneCardActive", "E3E9F5", "1B2740"},
-        {"GBDialog", "FFFFFF", null}, {"GBDialogTitle", null, "1B2740"},
-        {"GBMini", "E3E9F5", "33415F"}, {"GBLayerEditor", "EEF3FB", null},
-        {"GBAssetSel", "DCE4F2", "1B2740"}, {"GBBadge", "F0E2C0", "8A5A00"},
-        {"GBCode", "F4F7FC", "33415F"}, {"GBAssetCount", null, "5C6B86"},
-        {"GBDivider", "C2CEE4", null}, {"GBHintBox", "EEF3FB", null}
-    };
-
+    private boolean darkMode;
     // editor text-size toggle (S / M / L)
     private int fontStep = 1;
     private static final float[] FONT_SCALES = {0.85f, 1f, 1.25f};
@@ -157,6 +132,15 @@ public class GameBuilder extends Lifecycle {
     @Override
     public void runApp() {
         Toolbar.setGlobalToolbar(true);
+        // On the desktop CN.isDarkMode() is the OS appearance; gamebuilder.darkMode forces
+        // either one, which is how both are rendered headless.
+        darkMode = Boolean.TRUE.equals(CN.isDarkMode());
+        String forcedDark = System.getProperty("gamebuilder.darkMode");
+        if ("true".equals(forcedDark) || "false".equals(forcedDark)) {
+            darkMode = "true".equals(forcedDark);
+        }
+        CN.setDarkMode(Boolean.valueOf(darkMode));
+        UIManager.getInstance().refreshTheme();
         TooltipManager.enableTooltips();   // hover tooltips on every control (desktop hover is
                                            // armed by GameBuilderLauncher in the javase module)
         Display.getInstance().setDragStartPercentage(0);   // drags fire on the first pixel (move/divider/3D)
@@ -390,10 +374,10 @@ public class GameBuilder extends Lifecycle {
         bar.setUIID("GBTopBar");
 
         Label logo = new Label("", "GBLogoMark");
-        FontImage.setMaterialIcon(logo, FontImage.MATERIAL_VIDEOGAME_ASSET, 5.5f);
+        logo.setMaterialIcon(FontImage.MATERIAL_VIDEOGAME_ASSET, 5.5f);
         Button project = new Button(controller.model().getSceneName(), "GBProject");
         project.setName("btn.project");
-        FontImage.setMaterialIcon(project, FontImage.MATERIAL_ARROW_DROP_DOWN, 5f);
+        project.setMaterialIcon(FontImage.MATERIAL_ARROW_DROP_DOWN, 5f);
         project.setTextPosition(Component.LEFT);
         project.setTooltip("Project / scene — open, rename, or start a new game type");
         project.addActionListener(e -> openProjectDialog());
@@ -442,14 +426,14 @@ public class GameBuilder extends Lifecycle {
 
         Button live = new Button(playing ? "Stop" : "Live", playing ? "GBLiveActive" : "GBLive");
         live.setName("btn.live");
-        FontImage.setMaterialIcon(live, playing ? FontImage.MATERIAL_STOP : FontImage.MATERIAL_FIBER_MANUAL_RECORD, 4.5f);
+        live.setMaterialIcon(playing ? FontImage.MATERIAL_STOP : FontImage.MATERIAL_FIBER_MANUAL_RECORD, 4.5f);
         live.setTextPosition(Component.RIGHT);
         live.setGap(Display.getInstance().convertToPixels(1.6f));
         live.setTooltip("Play the level in place (Stop to return) — Cmd+R");
         live.addActionListener(e -> toggleLive());
         Button save = new Button("Save", "GBBuild");
         save.setName("btn.save");
-        FontImage.setMaterialIcon(save, FontImage.MATERIAL_SAVE, 4.5f);
+        save.setMaterialIcon(FontImage.MATERIAL_SAVE, 4.5f);
         save.setGap(Display.getInstance().convertToPixels(1.6f));
         save.setTooltip("Save the level to the project (Cmd+S)");
         save.addActionListener(e -> save());
@@ -516,7 +500,7 @@ public class GameBuilder extends Lifecycle {
             }
             Button b = new Button("", controller.model().getTool() == t ? "GBToolActive" : "GBTool");
             b.setName("tool." + t.name());
-            FontImage.setMaterialIcon(b, t.icon(), 5f);
+            b.setMaterialIcon(t.icon(), 5f);
             b.setTooltip(toolTip(t));
             b.addActionListener(e -> { controller.model().setTool(t); refresh(); });
             rail.add(b);
@@ -552,7 +536,7 @@ public class GameBuilder extends Lifecycle {
         if (name != null) {
             b.setName(name);
         }
-        FontImage.setMaterialIcon(b, icon, 4.5f);
+        b.setMaterialIcon(icon, 4.5f);
         if (tooltip != null) {
             b.setTooltip(tooltip);
         }
@@ -624,7 +608,7 @@ public class GameBuilder extends Lifecycle {
         Button scene = new Button(m.getSceneName() + " Scene   Form " + level.getCols() + "×" + level.getRows(),
                 m.getSelection() == null ? "GBSceneCardActive" : "GBSceneCard");
         scene.setName("scene.card");
-        FontImage.setMaterialIcon(scene, FontImage.MATERIAL_DASHBOARD, 5.5f);
+        scene.setMaterialIcon(FontImage.MATERIAL_DASHBOARD, 5.5f);
         scene.setTextPosition(Component.RIGHT);
         scene.setTooltip("Scene settings (grid, gravity, background)");
         scene.addActionListener(e -> { m.setSelection(null); refresh(); });
@@ -657,7 +641,7 @@ public class GameBuilder extends Lifecycle {
         row.setName("layer." + layer.getName());
 
         Button chev = new Button("", "GBChevron");
-        FontImage.setMaterialIcon(chev, open ? FontImage.MATERIAL_KEYBOARD_ARROW_DOWN : FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT, 4.5f);
+        chev.setMaterialIcon(open ? FontImage.MATERIAL_KEYBOARD_ARROW_DOWN : FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT, 4.5f);
         chev.addActionListener(e -> {
             if (open) {
                 collapsedLayers.add(layer.getName());
@@ -900,8 +884,9 @@ public class GameBuilder extends Lifecycle {
         header.add(BorderLayout.EAST, east);
         assetLib.add(header);
 
-        Label hint = new Label("Click an asset then click the stage, or drag it onto the stage. "
-                + "Use the ⌄ button to expand and see every asset.", "GBHint");
+        com.codename1.components.SpanLabel hint = new com.codename1.components.SpanLabel("Click an asset then click the stage, or drag it onto the stage. "
+                + "Use the ⌄ button to expand and see every asset.");
+        hint.setTextUIID("GBHint");
         hint.setName("asset.hint");
         assetLib.add(hint);
 
@@ -1277,8 +1262,7 @@ public class GameBuilder extends Lifecycle {
             boolean isPlayer = sel.getBoolean("player", false) || isPlayerAsset(sel.getAssetId());
             Button playerBtn = new Button("This is the player", isPlayer ? "GBToggleOn" : "GBChromeBtn");
             playerBtn.setName("cb.player");
-            FontImage.setMaterialIcon(playerBtn,
-                    isPlayer ? FontImage.MATERIAL_CHECK_CIRCLE : FontImage.MATERIAL_RADIO_BUTTON_UNCHECKED, 4f);
+            playerBtn.setMaterialIcon(isPlayer ? FontImage.MATERIAL_CHECK_CIRCLE : FontImage.MATERIAL_RADIO_BUTTON_UNCHECKED, 4f);
             playerBtn.setTooltip("Mark this element as the player the preview and arrow keys control");
             playerBtn.addActionListener(e -> {
                 sel.setProperty("player", !(sel.getBoolean("player", false) || isPlayerAsset(sel.getAssetId())));
@@ -1315,7 +1299,7 @@ public class GameBuilder extends Lifecycle {
         }
         Button del = new Button("Delete", "GBDanger");
         del.setName("btn.delete");
-        FontImage.setMaterialIcon(del, FontImage.MATERIAL_DELETE, 4.5f);
+        del.setMaterialIcon(FontImage.MATERIAL_DELETE, 4.5f);
         del.addActionListener(e -> { controller.deleteSelection(); refresh(); });
         inspector.add(del);
     }
@@ -1393,7 +1377,7 @@ public class GameBuilder extends Lifecycle {
         protected void paintBackground(Graphics g) {
             super.paintBackground(g);
             // a little grip so it reads as a draggable handle
-            g.setColor(0x9fb4dd);
+            g.setColor(getStyle().getFgColor());
             int cx = getX() + getWidth() / 2;
             int cy = getY() + getHeight() / 2;
             for (int i = -2; i <= 2; i++) {
@@ -1402,53 +1386,17 @@ public class GameBuilder extends Lifecycle {
         }
     }
 
-    /// Toggles between the dark (default) and a light palette by overlaying color props.
+    /// Flips the appearance. The theme is the platform's native one, whose dark styles are
+    /// resolved from this flag, so no colors are set here.
     private void toggleLightDark() {
         darkMode = !darkMode;
-        applyColorTheme(darkMode);
-        buildFormLayout();   // recreate every container + baked icon under the new palette
+        CN.setDarkMode(Boolean.valueOf(darkMode));
+        UIManager.getInstance().refreshTheme();
+        buildFormLayout();
+        form.refreshTheme(false);
         refresh();
         form.revalidateLater();
         ToastBar.showMessage(darkMode ? "Dark mode" : "Light mode", FontImage.MATERIAL_BRIGHTNESS_6);
-    }
-
-    private void applyColorTheme(boolean dark) {
-        UIManager u = UIManager.getInstance();
-        java.util.Hashtable<String, Object> props = new java.util.Hashtable<>();
-        for (String[] row : LIGHT_PALETTE) {
-            String id = row[0];
-            Style s = u.getComponentStyle(id);
-            if (!darkColors.containsKey(id + ".bg")) {
-                darkColors.put(id + ".bg", hex6(s.getBgColor()));
-                darkColors.put(id + ".fg", hex6(s.getFgColor()));
-            }
-            if (row[1] != null) {
-                String v = dark ? darkColors.get(id + ".bg") : row[1];
-                props.put(id + ".bgColor", v);
-                props.put(id + ".sel#bgColor", v);
-                props.put(id + ".press#bgColor", v);
-                props.put(id + ".dis#bgColor", v);
-            }
-            if (row[2] != null) {
-                String v = dark ? darkColors.get(id + ".fg") : row[2];
-                props.put(id + ".fgColor", v);
-                props.put(id + ".sel#fgColor", v);
-                props.put(id + ".press#fgColor", v);
-                props.put(id + ".dis#fgColor", v);
-            }
-        }
-        u.addThemeProps(props);
-        if (form != null) {
-            form.refreshTheme(false);   // re-derive styles for ALL components (incl. static chrome)
-        }
-    }
-
-    private static String hex6(int c) {
-        String s = Integer.toHexString(c & 0xffffff);
-        while (s.length() < 6) {
-            s = "0" + s;
-        }
-        return s;
     }
 
     /// Cycles the editor text size (Small / Medium / Large) and re-applies it.
@@ -1655,7 +1603,7 @@ public class GameBuilder extends Lifecycle {
         Container row = new Container(new BorderLayout());
         row.setUIID("GBSection");
         Label chev = new Label("", "GBSectionChev");
-        FontImage.setMaterialIcon(chev, open ? FontImage.MATERIAL_KEYBOARD_ARROW_DOWN : FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT, 4.5f);
+        chev.setMaterialIcon(open ? FontImage.MATERIAL_KEYBOARD_ARROW_DOWN : FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT, 4.5f);
         row.add(BorderLayout.WEST, chev);
         row.add(BorderLayout.CENTER, new Label(title, "GBSectionTitle"));
         row.addPointerReleasedListener(e -> {

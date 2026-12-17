@@ -70,7 +70,8 @@ public final class CodenameOneGUIBuilderStub implements Runnable, WindowListener
         JavaSEPort.setShowEDTWarnings(false);
         JavaSEPort.setDesktopTitleBarMode("native");
         JavaSEPort.setDesktopInteractiveScrollbars(true);
-        JavaSEPort.setFontFaces(File.separatorChar == '\\' ? "ArialUnicodeMS" : "Arial", "SansSerif", "Monospaced");
+        // No setFontFaces: the desktop native theme picks the platform's own face (Segoe UI
+        // Variable, SF, Cantarell), and pinning Arial here overrode it.
         frame = new JFrame(APP_DISPLAY_NAME);
         JavaSEPort.setDefaultPixelMilliRatio(Toolkit.getDefaultToolkit().getScreenResolution() / 25.4 * JavaSEPort.getRetinaScale());
         Display.init(frame.getContentPane());
