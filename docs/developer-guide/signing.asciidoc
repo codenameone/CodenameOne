@@ -172,14 +172,14 @@ NOTE: Apple allows up to 100 devices per device type (iPhone, iPad, Apple Watch,
 
 IMPORTANT: If you already have iOS development and distribution certificates, reuse them for all the apps of that account. Don't generate new ones for each app.
 
-The *Certificates* section lists the certificates of the account with their type, the days left before they expire and their status. *Auto Setup* reuses a compatible active certificate when the signing service holds its private key, and generates one only when there is none.
+The *Certificates* section lists the certificates of the account with their type, when they expire and their status. *Auto Setup* reuses a compatible active certificate when the signing service holds its private key, and generates one only when there is none.
 
 .Certificates on the account
 image::img/certificate-wizard-certificates.png[Certificate wizard Certificates section with install and revoke actions,scaledwidth=80%]
 
 * *Generate* creates a certificate of the type you pick: iOS development or distribution, or one of the Mac types.
 * *Sync with Apple* reads the account again, so certificates created or revoked in the Apple Developer portal show up.
-* *Install* asks for a new password and downloads the certificate as a `.p12` file protected by it.
+* *Install* pairs the certificate with a compatible provisioning profile and installs both into the project. Create the profile first; without one the wizard says so and installs nothing.
 * *Revoke* revokes the certificate at Apple, after a confirmation.
 
 TIP: Each Apple Developer account can have three active iOS Development certificates and three active iOS Distribution certificates at a time. Reuse existing certificates whenever possible to avoid hitting this limit.
@@ -206,7 +206,7 @@ The *Bundle IDs* section lists the App IDs of the account. *Auto Setup* register
 .App IDs on the account
 image::img/certificate-wizard-bundle-ids.png[Certificate wizard Bundle IDs section with the push capability of each App ID,scaledwidth=80%]
 
-In the *Profiles* section, *New profile* creates a development, ad hoc or App Store profile from a bundle ID, a certificate and, for the first two, the devices it covers.
+In the *Profiles* section, *New profile* creates an iOS development, ad hoc or App Store profile, or one of the Mac profile types, from a bundle ID, a certificate and, for development and ad hoc profiles, the devices it covers.
 
 .Wildcard Card Provisioning
 ****
@@ -215,7 +215,7 @@ Wildcard IDs such as `com.mycompany.*` or even `*` allow one generic development
 
 ==== Installing into the project
 
-*Auto Setup* installs what it creates. When you download a certificate and a profile yourself, the wizard offers to install the pair into the project: it writes them to `codenameone_settings.properties` as the debug or the release signing settings. It suggests debug for a development pair and release for a distribution one, and you can pick the other.
+*Auto Setup* installs what it creates. To install a specific pair yourself, click *Install* on a certificate in the *Certificates* section or on a profile in the *Profiles* section. The wizard finds the matching profile or certificate, downloads both and writes them to `codenameone_settings.properties`: a development pair becomes the debug signing settings and a distribution pair the release settings. The wizard has to be opened from a project for this.
 
 TIP: You can see the password for the P12 files in the `codenameone_settings.properties` file. You can use the values defined there when creating a new application
 

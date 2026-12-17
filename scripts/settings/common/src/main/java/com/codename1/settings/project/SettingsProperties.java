@@ -228,42 +228,27 @@ public final class SettingsProperties {
 
     static void parseProperties(String text, Map<String, String> out) {
         String[] lines = text.replace("\r\n", "\n").split("\n");
-        String pendingKey = null;
-        StringBuilder pendingValue = new StringBuilder();
-        for (String line : lines) {
-            String trimmed = line.trim();
-            // Before the comment test: inside a continued value a line is never a comment,
-            // and a blank one ends the value. Skipping them here read the NEXT key's line as
-            // the end of this value, where the build sees a key of its own.
-            if (pendingKey == null && skipped(trimmed)) {
+        for (int i = 0; i < lines.length; i++) {
+            String logical = lines[i].trim();
+            if (skipped(logical)) {
                 continue;
             }
-            if (pendingKey != null) {
-                boolean continued = continues(trimmed);
-                pendingValue.append(continued ? trimmed.substring(0, trimmed.length() - 1) : trimmed);
-                if (!continued) {
-                    out.put(pendingKey, unescape(pendingValue.toString()));
-                    pendingKey = null;
-                    pendingValue.setLength(0);
+            // The whole logical line first, the separator second, as java.util.Properties
+            // (which the build reads this file with) takes it: the line after a backslash is
+            // the rest of this one whatever it holds -- a '#', nothing, or the end of a key
+            // that has not reached its separator yet. merge() draws the same boundaries.
+            while (continues(logical)) {
+                logical = logical.substring(0, logical.length() - 1);
+                if (i + 1 >= lines.length) {
+                    break;
                 }
-                continue;
+                logical += lines[++i].trim();
             }
-            int split = separatorIndex(line);
+            int split = separatorIndex(logical);
             if (split <= 0) {
                 continue;
             }
-            String key = line.substring(0, split).trim();
-            String value = line.substring(split + 1).trim();
-            boolean continued = continues(value);
-            if (continued) {
-                pendingKey = key;
-                pendingValue.append(value.substring(0, value.length() - 1));
-            } else {
-                out.put(key, unescape(value));
-            }
-        }
-        if (pendingKey != null) {
-            out.put(pendingKey, unescape(pendingValue.toString()));
+            out.put(logical.substring(0, split).trim(), unescape(logical.substring(split + 1).trim()));
         }
     }
 

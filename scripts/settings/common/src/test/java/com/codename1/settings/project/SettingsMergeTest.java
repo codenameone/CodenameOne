@@ -125,7 +125,7 @@ public class SettingsMergeTest {
         // The build loads this file with java.util.Properties; what Settings shows has to
         // be what the build will see.
         for (String text : new String[] {"k=a\\\n#note\nz=1\nq=2\n", "k=a\\\n\nz=1\n", "k=a\\\n  b\\\n  c\nz=1\n",
-                "k=a\\\\\nz=1\n"}) {
+                "k=a\\\\\nz=1\n", "k=a\\", "k=a\\\r\n  b\r\nz=1\r\n", "ke\\\ny=1\nz=2\n"}) {
             java.util.Properties jdk = new java.util.Properties();
             jdk.load(new java.io.StringReader(text));
             Map<String, String> ours = new LinkedHashMap<String, String>();
