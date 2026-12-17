@@ -311,7 +311,13 @@
     if (focused) {
       var again = body.querySelector('input[name="' + focused + '"]');
       if (again) {
-        again.value = typed;
+        // Keep what is in the box only when it is the user's draft, still waiting to be sent
+        // or not yet saved; otherwise show the stored value, which is what Send would release.
+        var draft = Object.prototype.hasOwnProperty.call(pendingEdits, focused)
+            || Object.prototype.hasOwnProperty.call(unsaved, focused);
+        if (draft) {
+          again.value = typed;
+        }
         again.focus();
         if (caret != null) {
           again.setSelectionRange(caret, caret);
