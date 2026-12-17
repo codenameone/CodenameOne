@@ -227,7 +227,8 @@
         var row = el.parentElement;
         // In a header row (in a thead, or all th) the value is below the label, not beside it:
         // "Order | Status" above "42 | Ready" makes Order read 42, not Status.
-        var headerRow = row && (row.parentElement && row.parentElement.tagName === 'THEAD'
+        // An explicit row header labels the cell beside it, whatever the rest of the row is.
+        var headerRow = el.getAttribute('scope') !== 'row' && row && (row.parentElement && row.parentElement.tagName === 'THEAD'
             || Array.prototype.every.call(row.children, function(c) {
               return c.tagName === 'TH';
             }));

@@ -445,18 +445,19 @@ function startGuide(msg, appTab) {
   }
   return ext.tabs.create({ url: msg.guide.start, openerTabId: appTab == null ? undefined : appTab })
     .then(function(tab) {
+      // The serialized part only decides and stores; what the application hears is sent after
+      // it, so a slow or absent app tab never holds the queue every other change waits on.
       return serialized(function() {
         return sessions().then(function(all) {
           if (cancelledWhileOpening[msg.session]) {
             delete cancelledWhileOpening[msg.session];
             ext.tabs.remove(tab.id).catch(function() {});
-            return null;
+            return { silent: true };
           }
           if (all[msg.session]) {
             // Never replace a live session: its tab would be orphaned and its values lost.
             ext.tabs.remove(tab.id).catch(function() {});
-            return toApp({ type: 'guide.cancelled', session: msg.session,
-                reason: 'A guide with this session is already running' }, appTab);
+            return { failed: 'A guide with this session is already running' };
           }
           all[msg.session] = {
             id: msg.session,
@@ -471,14 +472,20 @@ function startGuide(msg, appTab) {
           return saveSessions(all).then(function() {
             // The page may have loaded and asked before the session existed.
             broadcast(all[msg.session]);
+            return {};
           }, function(err) {
             // Not registered, so nothing would ever close the tab or tell the application.
             ext.tabs.remove(tab.id).catch(function() {});
-            return toApp({ type: 'guide.cancelled', session: msg.session,
-                reason: 'The guide could not be saved: ' + err }, appTab);
+            return { failed: 'The guide could not be saved: ' + err };
           });
         });
-      }).then(function() {
+      }).then(function(result) {
+        if (result.silent) {
+          return null;
+        }
+        if (result.failed) {
+          return toApp({ type: 'guide.cancelled', session: msg.session, reason: result.failed }, appTab);
+        }
         return toApp({ type: 'guide.step', session: msg.session, step: 0 }, appTab);
       });
     }, function(err) {

@@ -254,13 +254,20 @@ final class JavaScriptExtension {
         return m;
     }
 
+    /** What Firefox accepts under {@code data_collection_permissions.required}. */
+    private static final List<String> REQUIRED_DATA_CATEGORIES = Arrays.asList("none",
+            "authenticationInfo", "bookmarksInfo", "browsingActivity", "financialAndPaymentInfo",
+            "healthInfo", "locationInfo", "personalCommunications", "personallyIdentifyingInfo",
+            "searchTerms", "websiteActivity", "websiteContent");
+
     static List<String> dataCollection(BuildRequest request) throws IOException {
         String raw = trim(request.getArg(HINT + ".dataCollection", null));
         List<String> out = new ArrayList<String>();
         for (String part : (raw == null ? "none" : raw).split(",")) {
             String p = part.trim();
-            if (!p.matches("[A-Za-z]+")) {
-                throw new IOException(HINT + ".dataCollection has an invalid category '" + p + "'");
+            if (!REQUIRED_DATA_CATEGORIES.contains(p)) {
+                throw new IOException(HINT + ".dataCollection has '" + p + "', which Firefox does not take "
+                        + "as required data; use one of " + REQUIRED_DATA_CATEGORIES);
             }
             if (!out.contains(p)) {
                 out.add(p);

@@ -60,22 +60,53 @@
       }
     }
     return ext.runtime.sendMessage(msg).then(function(snapshot) {
+      if (snapshot && snapshot.error) {
+        throw new Error(snapshot.error);
+      }
       if (snapshot && snapshot.id) {
         render(snapshot);
       }
     });
   }
 
+  // Value writes not yet acknowledged, and values the worker refused. Next and Send wait for the
+  // first and refuse to go while any of the second remain, or Send could take an older value.
+  var valueWrites = [];
+  var unsaved = {};
+
+  function saveValue(name, value) {
+    unsaved[name] = value;
+    var write = act('value', { name: name, value: value }).then(function() {
+      if (unsaved[name] === value) {
+        delete unsaved[name];
+      }
+    }, function(err) {
+      showError('The value of ' + name + ' was not saved (' + err.message + '). Change it to try again.');
+    });
+    valueWrites.push(write);
+    write.then(function() {
+      valueWrites.splice(valueWrites.indexOf(write), 1);
+    });
+    return write;
+  }
+
+  function showError(text) {
+    var note = document.getElementById('cn1-error') || el('div', 'notice');
+    note.id = 'cn1-error';
+    note.textContent = text;
+    document.body.appendChild(note);
+  }
+
   function setValue(name, value, immediate) {
     clearTimeout(timers[name]);
     delete pendingEdits[name];
     if (immediate) {
-      act('value', { name: name, value: value });
+      saveValue(name, value);
     } else {
       pendingEdits[name] = value;
       timers[name] = setTimeout(function() {
         delete pendingEdits[name];
-        act('value', { name: name, value: value });
+        saveValue(name, value);
       }, 300);
     }
   }
@@ -296,7 +327,16 @@
       return;
     }
     flushEdits();
-    act($('next').dataset.action || 'next');
+    var action = $('next').dataset.action || 'next';
+    Promise.all(valueWrites.slice()).then(function() {
+      if (Object.keys(unsaved).length) {
+        showError('A value was not saved yet, so nothing was sent. Change it to try again.');
+        return;
+      }
+      act(action).catch(function(err) {
+        showError('That did not work: ' + err.message);
+      });
+    });
   });
   $('back').addEventListener('click', function() {
     act('back');

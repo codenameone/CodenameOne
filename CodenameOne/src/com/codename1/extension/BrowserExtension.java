@@ -30,10 +30,12 @@ import com.codename1.ui.Display;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
-import java.util.Random;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 
 /// The application's side of its companion browser extension. See the package documentation for
 /// what the extension offers and how it is built.
@@ -52,6 +54,7 @@ public final class BrowserExtension {
     private static boolean probing;
     private static GuideListener recoveryListener;
     private static final List<Map<?, ?>> RECOVERED = new ArrayList<Map<?, ?>>();
+    private static final Set<String> ISSUED = new HashSet<String>();
     private static final Random RANDOM = new Random();
     private static final Map<String, GuideSession> SESSIONS = new HashMap<String, GuideSession>();
 
@@ -163,6 +166,9 @@ public final class BrowserExtension {
             // Not a counter, so a script on the page cannot simply guess another session's id.
             id = "g" + (RANDOM.nextLong() & Long.MAX_VALUE) + "-" + sessionCounter;
         }
+        synchronized (SESSIONS) {
+            ISSUED.add(id);
+        }
         GuideSession session = new GuideSession(id, guide, listener);
         ExtensionBridge b = bridgeInternal();
         if (b == null || !isInstalled()) {
@@ -264,7 +270,13 @@ public final class BrowserExtension {
             }
         }
         if (session == null) {
-            if (id != null && !"guide.step".equals(type)) {
+            boolean thisRun;
+            synchronized (SESSIONS) {
+                thisRun = id != null && ISSUED.contains(id);
+            }
+            // A late outcome of a session this run started and already ended (cancelled, say)
+            // is not an earlier run's result; only those go to the recovery listener.
+            if (id != null && !thisRun && !"guide.step".equals(type)) {
                 recover(id, m);
             }
             return;
@@ -303,8 +315,20 @@ public final class BrowserExtension {
             held = new ArrayList<Map<?, ?>>(RECOVERED);
             RECOVERED.clear();
         }
-        for (Map<?, ?> m : held) {
-            recover(GuideStep.string(m.get("session")), m);
+        final List<Map<?, ?>> drain = held;
+        Runnable deliver = new Runnable() {
+            @Override
+            public void run() {
+                for (Map<?, ?> m : drain) {
+                    recover(GuideStep.string(m.get("session")), m);
+                }
+            }
+        };
+        // Listeners run on the EDT, whichever thread sets the listener.
+        if (Display.isInitialized() && !Display.getInstance().isEdt()) {
+            Display.getInstance().callSerially(deliver);
+        } else {
+            deliver.run();
         }
     }
 
@@ -313,8 +337,9 @@ public final class BrowserExtension {
         synchronized (SESSIONS) {
             l = recoveryListener;
             if (l == null) {
-                // Bounded: a page that never sets a listener must not grow without limit.
-                if (RECOVERED.size() < 20) {
+                // Bounded by what the extension itself holds for a closed app (50 messages), so a
+                // page that never sets a listener cannot grow without limit and none is dropped.
+                if (RECOVERED.size() < 50) {
                     RECOVERED.add(m);
                 }
                 return;

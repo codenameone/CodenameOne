@@ -169,6 +169,10 @@
   }
 
   function apply(next) {
+    // Both the attach reply and a state message can arrive after the guide ended.
+    if (next && ended[next.id]) {
+      return;
+    }
     if (!next) {
       unmount();
       return;

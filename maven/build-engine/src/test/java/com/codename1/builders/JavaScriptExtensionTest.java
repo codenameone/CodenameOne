@@ -90,6 +90,8 @@ class JavaScriptExtensionTest {
                 .getJSONObject("data_collection_permissions").getJSONArray("required").getString(0));
         r.putArgument("javascript.extension.dataCollection", "none,websiteContent");
         assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r));
+        r.putArgument("javascript.extension.dataCollection", "technicalAndInteraction");
+        assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r));
         r.putArgument("javascript.extension.dataCollection", "");
         r.putArgument("javascript.extension.version", "0.0");
         assertThrows(IOException.class, () -> JavaScriptExtension.version(r));
