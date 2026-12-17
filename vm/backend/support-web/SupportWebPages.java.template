@@ -1,0 +1,288 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.messaging.support;
+
+import com.codename1.backend.HttpServer;
+import com.codename1.backend.Json;
+
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/// The HTML side of [SupportHandler]: the chat widget a web site embeds.
+///
+/// This file is generated. The scripts and styles live in
+/// `vm/backend/support-web`; edit them there and run its `gen.py`.
+///
+/// It is a static shell with inline styles and scripts that talks to the
+/// visitor routes of [SupportHandler] with `fetch` and `EventSource`. Agents
+/// answer from the Codename One inbox (`com.codename1.messaging.support.SupportInbox`),
+/// never from a browser page. Every value from a visitor or agent is
+/// put on the page as text by the scripts (never as markup), and the initial
+/// state the server embeds is JSON with `<`, `>` and `&` escaped, so no data
+/// can close the script element that carries it. Nothing loads from a CDN,
+/// so there is nothing to deploy beside the server.
+final class SupportWebPages {
+    private static final String HTML = "text/html; charset=utf-8";
+
+    private final SupportHandler handler;
+
+    SupportWebPages(SupportHandler handler) {
+        this.handler = handler;
+    }
+
+    private SupportService service() {
+        return handler.getService();
+    }
+
+    private String p() {
+        return handler.getPrefix();
+    }
+
+    // ------------------------------------------------------------------ widget
+
+    HttpServer.Response widget(HttpServer.Request request, String method, String rest)
+            throws IOException {
+        if ("widget.js".equals(rest) && "GET".equals(method)) {
+            // The proactive rules ride on the loader, so a page that never
+            // opens the chat makes no other request for them.
+            String rules = "window.cn1SupportProactive=" + scriptJson(Json.write(service().proactiveJson()))
+                    + ";window.cn1SupportText=" + scriptJson(Json.write(handler.loaderText())) + ";";
+            return new HttpServer.Response(200, "text/javascript; charset=utf-8",
+                    utf8(rules + LOADER_JS)).header("Cache-Control", "public, max-age=300");
+        }
+        if ("widget/signed-in".equals(rest) && "GET".equals(method)) {
+            return html(200, signedInPage(request));
+        }
+        if ("widget".equals(rest) && "GET".equals(method)) {
+            return framable(html(200, widgetPage(request, service().get(request.param("c")))));
+        }
+        return html(404, "");
+    }
+
+    /// The script a site includes; kept for callers that render it themselves.
+    String loaderScript() {
+        return LOADER_JS;
+    }
+
+    String widgetPage(HttpServer.Request request, SupportConversation c) {
+        Map<String, Object> cfg = new LinkedHashMap<String, Object>();
+        cfg.put("prefix", p());
+        cfg.put("team", service().getTeamName());
+        cfg.put("assistantName", service().getAssistantName());
+        cfg.put("ai", Boolean.valueOf(service().getAssistant() != null && service().isAssistantEnabled()));
+        cfg.put("greeting", service().getGreeting());
+        cfg.put("text", handler.widgetText(request));
+        cfg.put("shareDrafts", Boolean.valueOf(handler.isShareDrafts()));
+        cfg.put("maxFile", Integer.valueOf(SupportService.MAX_FILE_BYTES));
+        if (handler.getLoginUrl() != null) {
+            cfg.put("login", handler.getLoginUrl());
+        }
+        if (service().isAway()) {
+            cfg.put("away", Boolean.TRUE);
+            if (service().backAt() > 0) {
+                cfg.put("backAt", Long.valueOf(service().backAt()));
+            }
+        }
+        // A signed-in visitor's conversation is never put in the page: the
+        // frame's address carries no proof of the account, and the script
+        // loads it with the visitor's token instead.
+        if (c != null && c.getAccount() == null) {
+            cfg.put("conv", handler.conversationJson(c, service().visitorMessages(c, 0), false));
+        }
+        StringBuilder b = new StringBuilder(40000);
+        head(b, service().getTeamName(), COMMON_CSS + WIDGET_CSS);
+        b.append("<body class=\"w\">");
+        config(b, cfg);
+        b.append("<header class=\"wh\" id=\"wh\"></header>")
+                .append("<div class=\"trust\" id=\"trust\" role=\"note\" hidden></div>")
+                .append("<div class=\"human\" id=\"human\" hidden></div>")
+                .append("<div class=\"offline\" id=\"offline\" role=\"status\" hidden></div>")
+                .append("<main id=\"log\" aria-live=\"off\"></main>")
+                .append("<div class=\"sr\" id=\"status\" role=\"status\" aria-live=\"polite\"></div>")
+                .append("<div class=\"emailbar\" id=\"emailbar\" hidden></div>")
+                .append("<button type=\"button\" class=\"mailchip\" id=\"mailchip\" hidden>"
+                        + "Get replies by email</button>")
+                .append("<div class=\"werr\" id=\"werr\" role=\"alert\" hidden></div>")
+                .append("<div class=\"editing\" id=\"editing\" hidden></div>")
+                .append("<div class=\"emoji\" id=\"emoji\" role=\"group\" aria-label=\"Emoji\" hidden></div>")
+                .append("<div class=\"wc\"><input type=\"file\" id=\"file\" hidden"
+                        + " accept=\"image/*,application/pdf\">")
+                .append("<button type=\"button\" class=\"ib\" id=\"attach\" aria-label=\"Attach a file\""
+                        + " title=\"Attach a file\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\""
+                        + " fill=\"currentColor\" aria-hidden=\"true\"><path d=\"")
+                .append(CLIP_PATH).append("\"/></svg></button>")
+                .append("<button type=\"button\" class=\"ib\" id=\"emojibtn\" aria-label=\"Emoji\""
+                        + " aria-expanded=\"false\" title=\"Emoji\"><svg width=\"18\" height=\"18\""
+                        + " viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"")
+                .append(SMILE_PATH).append("\"/></svg></button>")
+                .append("<textarea id=\"text\" rows=\"1\" maxlength=\"4000\" aria-label=\"Message\""
+                        + " placeholder=\"Write a message...\"></textarea>")
+                .append("<button type=\"button\" class=\"sb\" id=\"send\" aria-label=\"Send\">"
+                        + "<svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\""
+                        + " aria-hidden=\"true\"><path d=\"M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z\"/>"
+                        + "</svg></button></div><div class=\"foot\" id=\"foot\"></div>");
+        script(b, SHARED_JS + WIDGET_JS);
+        b.append("</body></html>");
+        return b.toString();
+    }
+
+    /// Where the login page returns to, in the sign-in popup. It is a page of
+    /// this server, so the visitor's session with it is first-party here even
+    /// where the widget's frame gets no cookies; it trades that session for a
+    /// widget token and hands it to the frame, on this same origin only.
+    String signedInPage(HttpServer.Request request) {
+        StringBuilder b = new StringBuilder(2000);
+        head(b, service().getTeamName(), COMMON_CSS);
+        b.append("<body><p id=\"m\" style=\"font:15px system-ui;margin:32px;text-align:center\">"
+                + "Signing you in\u2026</p>");
+        Map<String, Object> cfg = new LinkedHashMap<String, Object>();
+        cfg.put("prefix", p());
+        cfg.put("text", handler.widgetText(request));
+        config(b, cfg);
+        script(b, SHARED_JS + SIGNED_IN_JS);
+        b.append("</body></html>");
+        return b.toString();
+    }
+
+    // ------------------------------------------------------------------ shared
+
+    private static void head(StringBuilder b, String title, String css) {
+        b.append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
+                .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+                .append("<meta name=\"referrer\" content=\"same-origin\">")
+                .append("<title>").append(esc(title)).append("</title>")
+                .append("<style>").append(css).append("</style></head>");
+    }
+
+    /// Embeds the page's initial state for its script to read.
+    private static void config(StringBuilder b, Map<String, Object> cfg) {
+        b.append("<script type=\"application/json\" id=\"cn1cfg\">").append(scriptJson(Json.write(cfg)))
+                .append("</script>");
+    }
+
+    private static void script(StringBuilder b, String js) {
+        b.append("<script>(function(){'use strict';").append(js).append("})();</script>");
+    }
+
+    /// JSON made safe inside a script element: nothing in it can form `</script`
+    /// or `<!--`, and the two line separators JavaScript once rejected are escaped.
+    static String scriptJson(String json) {
+        StringBuilder b = new StringBuilder(json.length() + 32);
+        for (int i = 0; i < json.length(); i++) {
+            char c = json.charAt(i);
+            switch (c) {
+                case '<':
+                    b.append("\\u003c");
+                    break;
+                case '>':
+                    b.append("\\u003e");
+                    break;
+                case '&':
+                    b.append("\\u0026");
+                    break;
+                case (char) 0x2028:
+                    b.append("\\u2028");
+                    break;
+                case (char) 0x2029:
+                    b.append("\\u2029");
+                    break;
+                default:
+                    b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    private HttpServer.Response framable(HttpServer.Response r) {
+        return r.header("Content-Security-Policy", "frame-ancestors " + handler.getFrameAncestors());
+    }
+
+    private HttpServer.Response html(int status, String body) throws UnsupportedEncodingException {
+        return new HttpServer.Response(status, HTML, utf8(body)).header("Cache-Control", "no-store");
+    }
+
+    private static byte[] utf8(String s) throws UnsupportedEncodingException {
+        return s.getBytes("UTF-8");
+    }
+
+    static String esc(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '<':
+                    b.append("&lt;");
+                    break;
+                case '>':
+                    b.append("&gt;");
+                    break;
+                case '&':
+                    b.append("&amp;");
+                    break;
+                case '"':
+                    b.append("&quot;");
+                    break;
+                case '\'':
+                    b.append("&#39;");
+                    break;
+                default:
+                    b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /// Escaped, with line breaks kept as `<br>`.
+    static String escMultiline(String s) {
+        String e = esc(s);
+        StringBuilder b = new StringBuilder(e.length());
+        for (int i = 0; i < e.length(); i++) {
+            char c = e.charAt(i);
+            if (c == '\n') {
+                b.append("<br>");
+            } else if (c != '\r') {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    // ------------------------------------------------------------------ assets
+    //
+    // The styles and scripts below are plain ASCII; characters beyond it are
+    // written as JavaScript or CSS escapes. Each is split across several
+    // constants because the compiler folds a concatenation of literals into
+    // one constant, and a class file constant holds at most 64KB.
+
+    private static final String SMILE_PATH = "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16"
+            + " 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0"
+            + " 0 3zM12 17.5a5.5 5.5 0 0 0 5.1-3.5H6.9a5.5 5.5 0 0 0 5.1 3.5z";
+    private static final String CLIP_PATH = "M16.5 6.5v9.6a4.5 4.5 0 0 1-9 0V5.6a3 3 0 0 1 6 0v9.9a1.5 1.5 0"
+            + " 0 1-3 0V6.5H9v9a3 3 0 0 0 6 0V5.6a4.5 4.5 0 0 0-9 0v10.5a6 6 0 0 0 12 0V6.5z";
+@@ASSETS@@
+}

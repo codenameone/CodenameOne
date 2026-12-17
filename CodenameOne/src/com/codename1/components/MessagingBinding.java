@@ -253,7 +253,32 @@ public final class MessagingBinding {
                 }));
             }
         }
-        if (account.supports(Capability.DELETE) && m.getDirection() == Direction.OUTGOING) {
+        if (account.supports(Capability.EDIT) && m.getDirection() == Direction.OUTGOING
+                && account.canChange(m) && text != null && text.length() > 0 && m.getAttachments().isEmpty()) {
+            out.add(Command.createMaterial("Edit", FontImage.MATERIAL_EDIT, new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    com.codename1.ui.TextArea field = new com.codename1.ui.TextArea(text, 3, 30);
+                    Command save = new Command("Save");
+                    Command picked = com.codename1.ui.Dialog.show("Edit message", field,
+                            new Command[] {new Command("Cancel"), save});
+                    String t = field.getText();
+                    if (picked == save && t != null //NOPMD CompareObjectsWithEquals - identity of the pressed command
+                            && t.trim().length() > 0 && !t.equals(text)) {
+                        account.edit(m, t).ready(new SuccessCallback<Boolean>() {
+                            @Override
+                            public void onSucess(Boolean ok) {
+                                if (bound) {
+                                    view.updateMessage(m);
+                                }
+                            }
+                        });
+                    }
+                }
+            }));
+        }
+        if (account.supports(Capability.DELETE) && m.getDirection() == Direction.OUTGOING
+                && account.canChange(m)) {
             out.add(Command.createMaterial("Delete", FontImage.MATERIAL_DELETE,
                     new ActionListener() {
                         @Override

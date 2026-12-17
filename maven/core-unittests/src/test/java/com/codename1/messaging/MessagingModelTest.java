@@ -23,6 +23,7 @@
 package com.codename1.messaging;
 
 import com.codename1.ai.ChatMessage;
+import com.codename1.ai.ChatMessageEntry;
 import com.codename1.ai.ImagePart;
 import com.codename1.ai.MessagePart;
 import com.codename1.ai.Role;
@@ -37,19 +38,19 @@ class MessagingModelTest {
 
     @Test
     void aiTurnsMapToDirections() {
-        assertEquals(Direction.OUTGOING, ChatMessage.user("hi").getDirection());
-        assertEquals(Direction.INCOMING, ChatMessage.assistant("yo").getDirection());
-        assertEquals(Direction.SYSTEM, ChatMessage.system("be nice").getDirection());
-        assertEquals(DeliveryStatus.SENT, ChatMessage.user("hi").getStatus());
+        assertEquals(Direction.OUTGOING, new ChatMessageEntry(ChatMessage.user("hi")).getDirection());
+        assertEquals(Direction.INCOMING, new ChatMessageEntry(ChatMessage.assistant("yo")).getDirection());
+        assertEquals(Direction.SYSTEM, new ChatMessageEntry(ChatMessage.system("be nice")).getDirection());
+        assertEquals(DeliveryStatus.SENT, new ChatMessageEntry(ChatMessage.user("hi")).getStatus());
         assertTrue(ChatMessage.user("hi").getTimestamp() > 0);
     }
 
     @Test
     void aiImagePartsBecomeAttachments() {
         byte[] png = {1, 2, 3};
-        ChatMessage m = new ChatMessage(Role.USER, Arrays.<MessagePart>asList(
+        ChatMessageEntry m = new ChatMessageEntry(new ChatMessage(Role.USER, Arrays.<MessagePart>asList(
                 new TextPart("look"), new ImagePart(png, "image/png"),
-                new ImagePart("https://example.com/a.jpg")));
+                new ImagePart("https://example.com/a.jpg"))));
         assertEquals(2, m.getAttachments().size());
         assertArrayEquals(png, m.getAttachments().get(0).getData());
         assertTrue(m.getAttachments().get(0).isImage());
