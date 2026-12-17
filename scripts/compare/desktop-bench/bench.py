@@ -16,7 +16,16 @@ APPS = {
     'electron': (['/w/electron-out/benchapp-linux-arm64/benchapp', '--no-sandbox'], {'BENCH': '1'},
                  '/w/electron-out/benchapp-linux-arm64'),
     'tauri': (['/w/tauri/src-tauri/target/release/bench-app'], {}, '/w/tauri/src-tauri/target/release/bench-app'),
+    # Arms from Containerfile.arms; an arm whose build was skipped is left out below.
+    'swing': (['/w/swing/benchswing/bin/benchswing'], {'BENCH': '1'}, '/w/swing/benchswing'),
+    'javafx': (['/w/javafx/benchfx/bin/benchfx'], {'BENCH': '1'}, '/w/javafx/benchfx'),
+    'qt': (['/w/qt/bench-qt'], {'BENCH': '1', 'LD_LIBRARY_PATH': '/w/qt/lib', 'QT_QPA_PLATFORM_PLUGIN_PATH': '/w/qt/platforms',
+                                'QT_QPA_PLATFORM': 'xcb'}, '/w/qt'),
+    'fyne': (['/w/fyne/bench-fyne'], {'BENCH': '1'}, '/w/fyne/bench-fyne'),
+    'avalonia': (['/w/avalonia/bench-avalonia'], {'BENCH': '1'}, '/w/avalonia'),
+    'flutter': (['/w/flutter/bench_app'], {'BENCH': '1'}, '/w/flutter'),
 }
+APPS = {k: v for k, v in APPS.items() if os.path.exists(v[2])}
 
 def tree(root):
     kids = {}

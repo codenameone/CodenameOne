@@ -1,0 +1,78 @@
+// Qt 6 Widgets arm of the desktop benchmark: same records, filter and detail pane as the other apps.
+#include <QtWidgets>
+#include <cstdio>
+
+static void mark(const char *n) {
+    std::printf("BENCH %s_epoch_ms=%lld\n", n, (long long)QDateTime::currentMSecsSinceEpoch());
+    std::fflush(stdout);
+}
+
+class Win : public QWidget {
+public:
+    QLineEdit *q = new QLineEdit;
+    QListWidget *list = new QListWidget;
+    QLabel *d[5];
+    QList<QJsonObject> all, shown;
+    bool first = false;
+
+    Win() {
+        QFile f(":/records.json");
+        f.open(QIODevice::ReadOnly);
+        for (const QJsonValue &v : QJsonDocument::fromJson(f.readAll()).array()) all.append(v.toObject());
+        q->setPlaceholderText("Filter");
+        auto *left = new QVBoxLayout;
+        left->addWidget(q);
+        left->addWidget(list);
+        auto *right = new QVBoxLayout;
+        for (auto &l : d) { l = new QLabel; right->addWidget(l); }
+        right->addStretch();
+        auto *lw = new QWidget;
+        lw->setLayout(left);
+        lw->setFixedWidth(360);
+        auto *root = new QHBoxLayout(this);
+        root->addWidget(lw);
+        root->addLayout(right, 1);
+        connect(q, &QLineEdit::textChanged, [this] { refill(); });
+        connect(list, &QListWidget::currentRowChanged, [this](int i) {
+            if (i < 0 || i >= shown.size()) return;
+            const char *k[] = {"name", "email", "company", "city", "notes"};
+            for (int j = 0; j < 5; j++) d[j]->setText(shown[i][k[j]].toString());
+        });
+        refill();
+        resize(900, 600);
+        setWindowTitle("Records");
+    }
+
+    void refill() {
+        QString s = q->text().toLower();
+        list->setUpdatesEnabled(false);
+        list->clear();
+        shown.clear();
+        for (const QJsonObject &r : all) {
+            QString n = r["name"].toString();
+            if (s.isEmpty() || n.toLower().contains(s)) { shown.append(r); list->addItem(n); }
+        }
+        list->setUpdatesEnabled(true);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *e) override {
+        QWidget::paintEvent(e);
+        if (!first) { first = true; mark("first_frame"); }
+    }
+};
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    Win w;
+    w.show();
+    if (qEnvironmentVariableIsSet("BENCH")) {
+        QTimer::singleShot(6000, [&w] {
+            const char *qs[] = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
+            for (int i = 0; i < 50; i++) w.q->setText(qs[i % 10]);
+            w.q->setText("");
+            QTimer::singleShot(0, [] { mark("filtered"); });
+        });
+    }
+    return app.exec();
+}

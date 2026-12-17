@@ -1,0 +1,88 @@
+import java.awt.BorderLayout;
+import java.awt.Graphics;
+import java.awt.GridLayout;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+
+/** Swing arm of the desktop benchmark: same records, filter and detail pane as the other apps. */
+public class BenchApp {
+    static final List<String[]> all = new ArrayList<>();
+    static final List<String[]> shown = new ArrayList<>();
+    static boolean first;
+
+    static void mark(String n) {
+        System.out.println("BENCH " + n + "_epoch_ms=" + System.currentTimeMillis());
+        System.out.flush();
+    }
+
+    public static void main(String[] a) throws IOException {
+        String s = new String(BenchApp.class.getResourceAsStream("/records.json").readAllBytes(), "UTF-8");
+        Matcher m = Pattern.compile("\"name\":\"(.*?)\",\"email\":\"(.*?)\",\"company\":\"(.*?)\",\"city\":\"(.*?)\",\"notes\":\"(.*?)\"").matcher(s);
+        while (m.find()) {
+            all.add(new String[] {m.group(1), m.group(2), m.group(3), m.group(4), m.group(5)});
+        }
+        SwingUtilities.invokeLater(BenchApp::show);
+    }
+
+    static void show() {
+        JFrame f = new JFrame("Records");
+        f.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        JPanel root = new JPanel(new BorderLayout()) {
+            @Override public void paint(Graphics g) {
+                super.paint(g);
+                if (!first) { first = true; mark("first_frame"); }
+            }
+        };
+        DefaultListModel<String> model = new DefaultListModel<>();
+        JList<String> list = new JList<>(model);
+        JTextField q = new JTextField();
+        JLabel[] d = {new JLabel(), new JLabel(), new JLabel(), new JLabel(), new JLabel()};
+        Runnable refill = () -> {
+            String s = q.getText().toLowerCase();
+            model.clear();
+            shown.clear();
+            for (String[] r : all) {
+                if (s.isEmpty() || r[0].toLowerCase().contains(s)) { shown.add(r); model.addElement(r[0]); }
+            }
+        };
+        q.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { refill.run(); }
+            public void removeUpdate(DocumentEvent e) { refill.run(); }
+            public void changedUpdate(DocumentEvent e) { refill.run(); }
+        });
+        list.addListSelectionListener(e -> {
+            int i = list.getSelectedIndex();
+            if (i >= 0 && i < shown.size()) {
+                for (int k = 0; k < 5; k++) d[k].setText(shown.get(i)[k]);
+            }
+        });
+        JPanel left = new JPanel(new BorderLayout());
+        left.add(q, BorderLayout.NORTH);
+        left.add(new JScrollPane(list), BorderLayout.CENTER);
+        JPanel detail = new JPanel(new GridLayout(5, 1));
+        for (JLabel l : d) detail.add(l);
+        root.add(left, BorderLayout.WEST);
+        root.add(detail, BorderLayout.CENTER);
+        left.setPreferredSize(new java.awt.Dimension(360, 600));
+        f.setContentPane(root);
+        refill.run();
+        f.setSize(900, 600);
+        f.setVisible(true);
+        if (System.getenv("BENCH") != null) {
+            Timer t = new Timer(6000, e -> {
+                String[] qs = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
+                for (int i = 0; i < 50; i++) q.setText(qs[i % qs.length]);
+                q.setText("");
+                SwingUtilities.invokeLater(() -> mark("filtered"));
+            });
+            t.setRepeats(false);
+            t.start();
+        }
+    }
+}

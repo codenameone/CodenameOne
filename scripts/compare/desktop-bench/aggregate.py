@@ -1,12 +1,27 @@
 #!/usr/bin/env python3
-import json, statistics as st, sys
+"""Usage: aggregate.py runs.jsonl results.json RESULTS.md  -- RESULTS.md = head.md (hand-written analysis) + table + notes."""
+import json, os, statistics as st, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
 runs, sizes = [], {}
 for l in open(sys.argv[1]):
     d = json.loads(l)
     if 'sizes' in d: sizes = d['sizes']
     else: runs.append(d)
-NOTES = "Notes and limits\n\n- Host: Apple silicon Mac, podman machine (12 vCPU, 48 GiB), arm64 Debian bookworm, Xvfb 1280x800, software GL. Numbers are from a VM and a virtual display; only the ratios travel. Caches for cold runs are dropped in the VM by run.sh.\n- Method follows scripts/embedded/bench/run.sh: PSS and RSS from smaps_rollup summed over the app's whole process tree (Electron main, zygote, GPU, renderer, utility; Tauri plus the WebKit web and network processes). Start is measured from exec to a wall-clock first-frame marker the app prints itself (Codename One: first paint; Electron and Tauri: second animation frame after the list renders).\n- Cold and warm start come from separate runs; memory columns are from the warm runs.\n- Sizes: the unpacked application directory or executable, and its .tar.gz. Tauri and Codename One rely on system GTK, WebKitGTK and X11 (not counted); Electron ships Chromium. No installer is built: Tauri is a cargo release build, not the tauri CLI bundler.\n- Codename One is the native Linux desktop build (ParparVM to C, GTK window), not a packaged JVM. The binary links the optional webkit2gtk, but nothing here opens a WebView.\n- Tauri idle CPU of about 78% is measured: WebKitGTK under Xvfb with software rendering keeps repainting. Probably a property of this environment (no GPU, no compositor); it may be lower on a real desktop and was not investigated or tuned. No framework got extra flags beyond --no-sandbox for Electron as root.\n- Not measured: macOS or Windows builds, a real GPU, installers (.deb, .dmg, .msi), battery.\n"
-FW = ['codenameone', 'electron', 'tauri']
+LABEL = {'codenameone': 'Codename One', 'electron': 'Electron', 'tauri': 'Tauri', 'swing': 'Swing', 'javafx': 'JavaFX',
+         'qt': 'Qt 6', 'fyne': 'Fyne', 'avalonia': 'Avalonia', 'flutter': 'Flutter'}
+ORDER = list(LABEL)
+FW = [f for f in ORDER if f in sizes]
+# Hand-written application source per arm (non-blank lines), counted from the files in this directory.
+SRC = {'codenameone': ['cn1/src_BenchApp.java'], 'electron': ['electron/index.html', 'electron/main.js', 'electron/preload.js'],
+       'tauri': ['tauri/src/index.html', 'tauri/src-tauri/src/main.rs'], 'swing': ['swing/BenchApp.java'],
+       'javafx': ['javafx/BenchFx.java'], 'qt': ['qt/main.cpp'], 'fyne': ['fyne/main.go'],
+       'avalonia': ['avalonia/Program.cs'], 'flutter': ['flutter/lib/main.dart']}
+def loc(fw):
+    n = 0
+    for p in SRC[fw]:
+        try: n += sum(1 for l in open(os.path.join(HERE, p)) if l.strip())
+        except OSError: return None
+    return n
 def vals(fw, key, mode=None):
     return [r[key] for r in runs if r['framework'] == fw and key in r and (mode is None or r['mode'] == mode)]
 def stat(v): return {'median': st.median(v), 'min': min(v), 'max': max(v), 'n': len(v)} if v else None
@@ -18,7 +33,7 @@ M = [('cold_start_ms', 'start_ms', 'cold', 'Cold start to first frame (ms)'),
      ('filtered_rss_mb', 'filtered_rss_kb', 'warm', 'RSS after 50 filters (MB)'),
      ('idle_cpu_pct', 'idle_cpu_pct', 'warm', 'Idle CPU (% of one core)'),
      ('processes', 'procs', 'warm', 'Processes')]
-out = {'sizes': sizes, 'metrics': {}, 'errors': [r for r in runs if 'error' in r]}
+out = {'sizes': sizes, 'loc': {f: loc(f) for f in FW}, 'metrics': {}, 'errors': [r for r in runs if 'error' in r]}
 for name, key, mode, _ in M:
     out['metrics'][name] = {}
     for fw in FW:
@@ -26,17 +41,27 @@ for name, key, mode, _ in M:
         if key.endswith('_kb'): v = [x / 1024 for x in v]
         out['metrics'][name][fw] = stat(v)
 json.dump(out, open(sys.argv[2], 'w'), indent=1)
-def cell(s, p=1): return 'n/a' if not s else '%.*f (%.*f-%.*f)' % (p, s['median'], p, s['min'], p, s['max'])
-L = ['# Desktop app benchmark: Codename One vs Electron vs Tauri', '',
-     'Median over %d interleaved rounds, (min-max) in brackets. Last column: Electron / Codename One and Tauri / Codename One.' % max([len(vals(f, 'start_ms', 'warm')) for f in FW]), '',
-     '| Metric | Codename One | Electron | Tauri | Electron / CN1 | Tauri / CN1 |', '|---|---|---|---|---|---|']
-def ratio(a, b): return 'n/a' if not a or not b or not b['median'] else '%.1fx' % (a['median'] / b['median'])
-for fw_key, label in [('unpacked_bytes', 'Unpacked size (MB)'), ('tar_gz_bytes', 'Compressed .tar.gz (MB)')]:
-    s = {f: {'median': sizes[f][fw_key] / 1048576, 'min': sizes[f][fw_key] / 1048576, 'max': sizes[f][fw_key] / 1048576} for f in FW if f in sizes}
-    L.append('| %s | %s | %s | %s | %s | %s |' % (label, *[('%.1f' % s[f]['median']) if f in s else 'n/a' for f in FW], ratio(s.get('electron'), s.get('codenameone')), ratio(s.get('tauri'), s.get('codenameone'))))
+def med(name, fw, p=1):
+    s = out['metrics'][name].get(fw); return None if not s else s['median']
+rows = []  # (label, {fw: median}, decimals)
+for k, label in [('unpacked_bytes', 'Unpacked size (MB)'), ('tar_gz_bytes', 'Compressed .tar.gz (MB)')]:
+    rows.append((label, {f: sizes[f][k] / 1048576 for f in FW}, 1))
 for name, _, _, label in M:
-    m = out['metrics'][name]
-    L.append('| %s | %s | %s | %s | %s | %s |' % (label, cell(m['codenameone'], 2 if 'cpu' in name else 1), cell(m['electron'], 2 if 'cpu' in name else 1), cell(m['tauri'], 2 if 'cpu' in name else 1), ratio(m['electron'], m['codenameone']), ratio(m['tauri'], m['codenameone'])))
-L += ['', 'Errors: %d runs.' % len(out['errors']), '', NOTES]
-open(sys.argv[3], 'w').write('\n'.join(L))
+    rows.append((label, {f: med(name, f) for f in FW}, 2 if 'cpu' in name else 1))
+rows.append(('App source (non-blank lines)', {f: out['loc'][f] for f in FW}, 0))
+def num(x, p): return 'n/a' if x is None else '%.*f' % (p, x)
+def ratio(x, base): return 'n/a' if x is None or not base else '%.1fx' % (x / base)
+L = ['## Medians over %d interleaved rounds' % max([len(vals(f, 'start_ms', 'warm')) for f in FW]), '',
+     'Each cell is the median. The second table divides each arm by Codename One (1.0x; above 1 is worse than Codename One).', '',
+     '| Metric | ' + ' | '.join(LABEL[f] for f in FW) + ' |', '|---|' + '---|' * len(FW)]
+for label, d, p in rows:
+    L.append('| %s | %s |' % (label, ' | '.join(num(d[f], p) for f in FW)))
+L += ['', '| Ratio to Codename One | ' + ' | '.join(LABEL[f] for f in FW) + ' |', '|---|' + '---|' * len(FW)]
+for label, d, p in rows:
+    L.append('| %s | %s |' % (label, ' | '.join(ratio(d[f], d.get('codenameone')) for f in FW)))
+L += ['', 'Min-max per metric is in results.json. Errors: %d runs.' % len(out['errors'])]
+for e in out['errors'][:6]: L.append('- %s %s round %s: %s' % (e['framework'], e['mode'], e.get('round'), e['error']))
+head = open(os.path.join(HERE, 'head.md')).read() if os.path.exists(os.path.join(HERE, 'head.md')) else '# Desktop app benchmark\n'
+notes = open(os.path.join(HERE, 'notes.md')).read() if os.path.exists(os.path.join(HERE, 'notes.md')) else ''
+open(sys.argv[3], 'w').write(head.rstrip() + '\n\n' + '\n'.join(L) + '\n\n' + notes)
 print('\n'.join(L))
