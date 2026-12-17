@@ -11,7 +11,7 @@ series: ["release-2026-12-18"]
 
 ![AI built UIs that don't look AI built](/blog/ai-built-uis-that-dont-look-ai-built.jpg)
 
-You can spot an AI built screen from across the room. The icons stay black when you switch to dark mode. A sentence is cut off with three dots. One button stretches the full width of a 27 inch monitor. There's a white box around a card that should have blended in.
+You can spot an AI built screen from across the room. The icons stay black when you switch to dark mode. A sentence is cut off with three dots. One button stretches the full width of a 27-inch monitor. There's a white box around a card that should have blended in.
 
 The screen "works". The agent ran the code, nothing crashed, and it told you it was done. It never looked.
 
@@ -113,7 +113,7 @@ flowchart LR
     E -->|clean| F[Agent reads the contact sheet, then reports]
 {{< /mermaid >}}
 
-Four renders of every screen is what a careful designer checks and what an agent never did unprompted. Now it's one command, and the skill tells the agent that UI work isn't done until it has run.
+A careful designer checks all four renders of every screen. An agent never did, unprompted. Now it's one command, and the skill tells the agent that UI work isn't done until it has run.
 
 New projects from the [Initializr](https://start.codenameone.com) carry the skill and the tools under `.agent-skills/codename-one`. For a project you already have, `java tools/UpdateSkills.java` pulls the current version.
 
@@ -136,7 +136,7 @@ The dark rule now inherits the radius. A `SpanLabel` used to shift after a theme
 
 Your app probably has a model in it by now, or will soon: a summary, a search, an assistant. The moment user text reaches a model, so does every attempt to hijack it.
 
-The guard we built for the {{< post-link path="/blog/your-own-support-chat-in-app-and-on-the-web" text="support chat" >}} is a public API, and it works for any feature:
+We built a guard for the {{< post-link path="/blog/your-own-support-chat-in-app-and-on-the-web" text="support chat" >}}. It's a public API, and it works for any feature:
 
 ```java {class="cn1-no-try"}
 PromptGuard guard = PromptGuard.defaults();
@@ -168,6 +168,6 @@ No filter catches every injection, and anyone who tells you theirs does is selli
 
 ## That's the week
 
-Python on Friday, a phone that runs your project in seconds, a cloud that left Spring Boot, beta testers, 3D, support chat, and today's tools for making agents do better work. It's a lot for one week, and most of it comes from a single idea: the more of the job we take on, the less of it you and your agent have to get right by hand.
+Python on Friday, a phone that runs your project in seconds, a cloud that left Spring Boot, beta testers, 3D, support chat, and today's tools for making agents do better work. It's a lot for one week, and most of it comes from a single idea: we take on more of the job, so you and your agent have less to get right by hand.
 
 Merry Christmas to those celebrating, and a good break to everyone. We'll be back after the holidays.

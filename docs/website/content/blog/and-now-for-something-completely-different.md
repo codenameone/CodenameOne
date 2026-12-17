@@ -21,7 +21,7 @@ cn1 run
 
 That's a Python project. `cn1 build ios` turns it into a native iPhone app. `cn1 build android`, `mac`, `windows`, `linux` and `web` do what they say. There's no interpreter inside any of them, no bundled CPython, no WebView. Your Python is compiled ahead of time into the same native code our Java apps get.
 
-It's also fast. On the Are We Fast Yet suite, thirteen unmodified Python programs, the native binary takes 9% of CPython's time. PyPy takes 13%. We use less memory than PyPy while doing it.
+It's also fast. On the AWFY benchmark suite, thirteen unmodified Python programs, the native binary takes 9% of CPython's time. PyPy takes 13%. We use less memory than PyPy while doing it.
 
 Consider it an early Christmas present. It took months to wrap, and a few of you already shook the box.
 
@@ -147,7 +147,7 @@ We're a closed world compiler. The build sees your whole program and every packa
 
 ![AWFY run time of each program relative to CPython for PyPy and Codename One](/blog/media-1218/python-awfy-time.svg)
 
-That's the AWFY suite in a Linux arm64 container, whole process wall clock, startup included, CPython 3.14 as the baseline and PyPy 7.3.20 beside us. The geometric mean is 0.13 for PyPy and 0.09 for us. We win clearly on CD, Json, List, NBody and Queens. PyPy pulls level on Bounce and DeltaBlue once it has warmed up, which is the difference between a JIT and a compiler: PyPy's first CD iteration takes 554 ms and its tenth 137. Ours take 145 and 132.
+That's the AWFY suite in a Linux arm64 container, whole process wall clock, startup included, CPython 3.14 as the baseline and PyPy 7.3.20 beside us. The geometric mean is 0.13 for PyPy and 0.09 for us. We win clearly on CD, Json, List, NBody, and Queens. PyPy pulls level on Bounce and DeltaBlue once it has warmed up, which is the difference between a JIT and a compiler: PyPy's first CD iteration takes 554 ms and its tenth 137. Ours take 145 and 132.
 
 ![AWFY peak memory of each program on CPython, PyPy and Codename One](/blog/media-1218/python-awfy-rss.svg)
 
@@ -220,7 +220,7 @@ if __name__ == "__main__":
 ```
 {{< /code-langs >}}
 
-`cn1 new hello-server --kind server`, then `cn1 build`, and `./dist/hello-server` is one executable. `app.run()` lands on our native HTTP server. SQLAlchemy talks to SQLite, PostgreSQL, MySQL and MariaDB. Jinja templates compile. FastAPI brings WebSockets.
+`cn1 new hello-server --kind server`, then `cn1 build`, and `./dist/hello-server` is one executable. `app.run()` lands on our native HTTP server. SQLAlchemy talks to SQLite, PostgreSQL, MySQL, and MariaDB. Jinja templates compile. FastAPI brings WebSockets.
 
 ![Requests per second of the Flask sample behind gunicorn with 8 workers against Codename One](/blog/media-1218/python-flask-fair-rps.svg)
 
@@ -255,7 +255,7 @@ new NativeModule("markupsafe._speedups")
         .install();
 ```
 
-That's a "C extension" on Codename One. It's memory safe, it runs on every platform we target with no cross compiler, and you can step through it in a debugger. Most C extensions are small accelerators, so the Java is usually short, and often it's one call into an API we already have. Packages that guard their accelerator with `try: ... except ImportError:` need nothing; the pure Python path runs, compiled.
+That's a "C extension" on Codename One. It's memory safe, it runs on every platform we target with no cross-compiler, and you can step through it in a debugger. Most C extensions are small accelerators, so the Java is usually short, and often it's one call into an API we already have. Packages that guard their accelerator with `try: ... except ImportError:` need nothing; the pure Python path runs, compiled.
 
 We did this work up front for the packages people reach for first. The build carries its own Java backed versions of pieces of `numpy`, `pandas`, `PIL`, `lxml`, `pydantic`, `cryptography`, `yaml`, `requests` and `httpx`, among others.
 
@@ -304,7 +304,7 @@ flowchart LR
     B --> S[JVM: simulator and debugger]
 {{< /mermaid >}}
 
-Python becomes Java source. Java becomes bytecode. Bytecode becomes C. C becomes your binary. That's four languages for a hello world.
+Python becomes Java source. Java becomes bytecode. The bytecode becomes C. C becomes your binary. That's four languages for a hello world.
 
 Wouldn't it make more sense to compile Python straight to native code? No.
 
@@ -315,7 +315,7 @@ Wouldn't it make more sense to compile Python straight to native code? No.
 
 And performance is much better this way, which surprised me too. Lowering Python to Java source makes every gap in type inference visible. A boxed integer is a line of Java you can read. We ran the generated code on HotSpot with a decade of JVM profilers pointed at it, saw exactly where a value fell back to `Object`, fixed the inference, and the C improved with it. A direct Python to machine code compiler hides those same mistakes inside its own intermediate form, where only its authors can find them.
 
-The splitters in the People's Front of Direct Compilation are welcome to disagree. Life of Brian is my all time favorite movie, and damn those splitters from the Holy Grail camp.
+The splitters in the People's Front of Direct Compilation are welcome to disagree. Life of Brian is my all-time favorite movie, and damn those splitters from the Holy Grail camp.
 
 ## What got ported
 

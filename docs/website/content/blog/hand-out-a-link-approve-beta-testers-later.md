@@ -28,13 +28,13 @@ The person who taps it sees one short form. First name, the email of their Apple
 {{< guide-block >}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;align-items:start;margin:24px auto;max-width:620px">
 <figure style="margin:0"><img src="/blog/media-1218/beta-tester-signup.png" alt="The tester signup form on a phone asking for a name, an email address and a note" loading="lazy" style="width:100%;height:auto" /><figcaption>What your tester sees.</figcaption></figure>
-<figure style="margin:0"><img src="/blog/media-1218/beta-tester-thanks.png" alt="The thank you page a tester sees after requesting access" loading="lazy" style="width:100%;height:auto" /><figcaption>And what they see ten seconds later.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/beta-tester-thanks.png" alt="The confirmation page a tester sees after requesting access" loading="lazy" style="width:100%;height:auto" /><figcaption>And what they see ten seconds later.</figcaption></figure>
 </div>
 {{< /guide-block >}}
 
 ## You approve when you have a minute
 
-Requests collect under *Pending*, each with the note the tester wrote. That note turns out to matter. "I run the planner on an iPad mini every day" tells you more about a tester than an email address ever will.
+Requests collect under *Pending*, each with the note the tester wrote. That note turns out to matter. "I run the planner on a small iPad every day" tells you more about a tester than an email address ever will.
 
 ![The Beta testers page with pending requests and Approve, Decline and Block buttons](/blog/media-1218/beta-console-programs.png)
 
@@ -64,7 +64,7 @@ The open signup page is one link for everybody. It's the one you post in public,
 
 ## Spam is our problem
 
-A public form attracts garbage, and we've run public forms for a long time. Requests are rate limited per network. Disposable email domains are refused. A bot that submits the form gets the same thank you page a human gets, so it never learns it failed.
+A public form attracts garbage, and we've run public forms for a long time. Requests are rate limited per network. Disposable email domains are refused. A bot that submits the form gets the same confirmation page a human gets, so it never learns it failed.
 
 Pro and Enterprise accounts can also require email verification. The request reaches you only after the tester clicks a link in a confirmation email, which means every pending request is a working address that a person reads.
 

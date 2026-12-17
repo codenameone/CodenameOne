@@ -145,13 +145,13 @@ java tools/ThreeToCn1.java scene.js com.example.MyScene \
     > common/src/main/java/com/example/MyScene.java
 ```
 
-It renames the classes, turns option objects into field assignments, types the locals, adds the `f` to literals, moves `animate()` into `setAnimationLoop` and drops the renderer and resize boilerplate. Anything that needs a decision is left as a `// TODO(three-port)` comment keyed to its row in the parity table, and the exit status says how many are left. The agent's job shrinks to resolving the TODOs, compiling and looking at the result.
+It renames the classes, turns option objects into field assignments, types the locals, adds the `f` to literals, moves `animate()` into `setAnimationLoop` and drops the renderer and resize boilerplate. Anything that needs a decision is left as a `// TODO(three-port)` comment keyed to its row in the parity table, and the exit status says how many are left. The agent's job shrinks to resolving those markers, compiling and looking at the result.
 
 {{< mermaid >}}
 flowchart LR
     A[three.js source or a prompt] --> B[Agent with the Codename One skill]
     B --> C[ThreeToCn1 first pass]
-    C --> D[Parity table resolves each TODO]
+    C --> D[Parity table resolves each marker]
     D --> E[Compile]
     E -->|errors| B
     E -->|clean| F[Run in the simulator]
@@ -161,7 +161,7 @@ flowchart LR
 ## What's in the box
 
 - **Geometry**: box, sphere, plane, cylinder, cone, capsule, torus, torus knot, the polyhedra, lathe, tube, extrude, shapes, 3D text from a TrueType font, and `BufferGeometry` for your own.
-- **Materials**: basic, Lambert, Phong, standard and physical PBR, toon, matcap, plus line, point and sprite materials.
+- **Materials**: basic, Lambert, Phong, standard and physical PBR, toon, plus line, point and sprite materials.
 - **Lights**: ambient, hemisphere, directional, point and spot, with shadows from the main directional light.
 - **Models**: glTF and `.glb` with skinning and animation through `AnimationMixer`, and OBJ.
 - **Interaction**: orbit, trackball, fly, drag and transform controls, and a `Raycaster` for picking.
