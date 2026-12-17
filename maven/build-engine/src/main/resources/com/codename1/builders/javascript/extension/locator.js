@@ -257,6 +257,26 @@
     return null;
   }
 
+  // A value element may be display:contents (a dd in a styled list) and have no box of its
+  // own; it is shown when something inside it is.
+  function shown(el) {
+    if (visible(el)) {
+      return true;
+    }
+    var view = el.ownerDocument.defaultView;
+    if (!view || view.getComputedStyle(el).display !== 'contents') {
+      return false;
+    }
+    for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
+      if (shown(c)) {
+        return true;
+      }
+    }
+    var range = el.ownerDocument.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length > 0 && norm(el.textContent).length > 0;
+  }
+
   function candidates(scope, loc) {
     switch (loc.by) {
       case 'text':
@@ -268,7 +288,7 @@
         byText(scope, loc).filter(visible).forEach(function(lab) {
           var v = valueOfLabel(lab);
           // The label being visible says nothing about the field it names.
-          if (v && visible(v) && out.indexOf(v) < 0) {
+          if (v && shown(v) && out.indexOf(v) < 0) {
             out.push(v);
           }
         });
