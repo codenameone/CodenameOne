@@ -1,0 +1,4 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+baked-icon CodenameOneGUIBuilder#updatePreviewAttribute  # redraws the check box / radio marker of a component in the PREVIEW of the user's form; the preview draws the marker itself in the project theme's style and is rebuilt whenever that theme or the appearance changes
+baked-icon ComponentPreviewFactory#create  # same marker, where the previewed CheckBox / RadioButton is first built from the project's style
+explicit-size CodenameOneGUIBuilder#buildGuidedSimulation  # an off-screen copy of the preview, never added to a form, is given the on-screen preview's bounds so a drag can be laid out and measured before it is committed; no layout manager owns it
