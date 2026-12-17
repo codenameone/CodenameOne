@@ -75,9 +75,13 @@ jobs:
       app: ${{ steps.select.outputs.app }}
       rules: ${{ steps.select.outputs.rules }}
     steps:
+    # History only where it is read: the diff below is a pull request's. A
+    # nightly or a dispatch selects every sample, and fetching every branch and
+    # tag for that failed a whole night of samples on one "early EOF" from the
+    # promisor remote, before anything had run.
     - uses: actions/checkout@v6
       with:
-        fetch-depth: 0
+        fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
         filter: blob:none
         persist-credentials: false
     - name: Use Google's copy of Maven Central first
