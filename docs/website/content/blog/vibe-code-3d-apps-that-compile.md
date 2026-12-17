@@ -201,7 +201,7 @@ flowchart LR
 
 ## What's not
 
-Fourteen names are unsupported, and the one you'll miss first is a decision. three.js's GLSL `ShaderMaterial` doesn't port, because there's no GLSL. One shader language can't run on Metal, OpenGL ES, WebGL and Direct3D, so custom shading goes through the node graph in `com.codename1.gpu.shader`, which compiles to each of them.
+Fourteen names are unsupported, and the one you'll miss first is a decision. The GLSL `ShaderMaterial` of three.js doesn't port, because there's no GLSL. One shader language can't run on Metal, OpenGL ES, WebGL and Direct3D, so custom shading goes through the node graph in `com.codename1.gpu.shader`, which compiles to each of them.
 
 The rest are narrower. FBX and Draco compressed models don't load, so export glTF. Only the brightest directional light casts shadows, and a frame takes up to four extra lights. A geometry holds 65,536 vertices. `OrbitControls` rotates and zooms and doesn't pan yet.
 
