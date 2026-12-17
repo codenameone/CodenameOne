@@ -1,17 +1,81 @@
 == Browser extensions
 
-A web application built with the JavaScript port can come with a companion browser extension for Chrome, Edge, and Firefox. The extension does two things a web page can't do alone:
+The JavaScript port builds browser extensions for Chrome, Edge, and Firefox, from the same Java code and the same package for all three. An extension comes in one of two forms, and an application can have both:
 
-* It shows the application's widgets and live activities in the toolbar popup, and a badge on the toolbar icon, even when no tab of the application is open.
-* It runs *guides*: step-by-step walkthroughs on another website that the user has to visit to finish a task. A guide points out what to click, reads values off the page, collects files the user downloaded, and sends the results back to the application.
+* *An extension written in Java.* A class that extends `com.codename1.extension.ExtensionApplication` is the extension. Its code runs in the extension's background, where it reacts to browser events, and in its popup, options page and side panel, which show a `Form`. It uses the browser's extension APIs through `com.codename1.extension.Extension`, and reads and points out parts of web pages through `com.codename1.extension.Page`.
+* *A companion to a web application.* A web application built with the JavaScript port gets an extension that shows its widgets and live activities in the toolbar popup, and that runs *guides*: step-by-step walkthroughs on another website the user has to visit to finish a task. The web application controls it at run time through `com.codename1.extension.BrowserExtension`, so changing a guide or a widget never requires publishing a new version of the extension.
 
-The extension contains no application code. It's a generic runtime that the build writes next to the web bundle, and the application controls it at run time through `com.codename1.extension.BrowserExtension`. A guide or a widget is data the application sends, so changing one never requires publishing a new version of the extension.
+=== An extension written in Java
+
+Extend `ExtensionApplication` and override the callbacks the extension needs. The class below adds a context menu item that saves the current page, reminds the user once a day, and lists the saved pages in its popup:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=application,indent=0]
+----
+
+The build finds the class by itself; an application has at most one. It writes the popup, options page or side panel for each of `createPopup`, `createOptions` and `createSidePanel` that the class overrides, and asks the browser for the permissions that the `Extension` methods it calls need, and for no others. When the main class is itself the `ExtensionApplication`, the build produces the extension alone, without a web application.
+
+==== The background is short-lived
+
+The background runs while there is something to handle and is stopped when it's idle, in Chrome after about 30 seconds. Every event starts it again if needed, so the callbacks keep working, but fields don't survive between them. Keep state in `Extension.storage()`, which stays on the device, or in `Extension.syncStorage()`, which follows the user's browser profile. The pages run only while they're open.
+
+Callbacks run one at a time, and a call such as `Extension.getActiveTab()` waits for the browser's answer without blocking the browser. A callback that throws an exception is reported to the console and doesn't stop later events.
+
+==== Talking between the pages and the background
+
+`Extension.send` sends a message from a page to the background, or from the background to the open pages, and waits for the reply. The receiver gets an `ExtensionMessage` in `onMessage` and answers with `reply`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=messaging,indent=0]
+----
+
+A web application paired with the extension through `appUrls` reaches the background with `BrowserExtension.send`, and the background answers with `Extension.sendToApp`. Its messages arrive with the source `ExtensionMessage.SOURCE_APP`.
+
+==== Working with web pages
+
+A `Page` is the document in one tab. It reads text and values, waits for an element to appear, outlines an element with a note beside it, reports clicks on elements it watches, and shows a small panel of text, fields and buttons on the page. The panel is an extension page in its own frame, so the site's scripts can't read what the user types in it. Events from pages arrive in `onPageEvent`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=page,indent=0]
+----
+
+`Page` finds elements with the same `Locator` that guides use, described under "Guides" later in this chapter. It never clicks, types or submits anything for the user. The extension can reach a tab the user invoked it on (the toolbar button, a context menu item or a keyboard command) and the sites listed in the `hosts` build hint. Sites listed in `optionalHosts` are asked for at run time with `Extension.requestHostPermission`.
+
+==== Running guides
+
+An `ExtensionApplication` runs guides with `Extension.startGuide`. Progress and the outcome come back as `onGuideStep`, `onGuideComplete` and `onGuideCancelled`, which name the session that `startGuide` returned:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=guide,indent=0]
+----
+
+==== Build hints
+
+[cols="1,3",options="header"]
+|===
+|Hint |Meaning
+
+|`javascript.extension.hosts`
+|The sites the extension may read and run guides on, as match patterns.
+
+|`javascript.extension.optionalHosts`
+|Sites the extension may ask the user for at run time.
+
+|`javascript.extension.commands`
+|Keyboard commands, such as `toggle:Ctrl+Shift+Y`, delivered to `onCommand`. At most four.
+|===
+
+They're also attributes of `@WebExtension`, with the store name, description and version described in the next section.
 
 === Building the extension
 
-A JavaScript build writes the extension, `<MainClass>-extension.zip`, next to the web bundle whenever the application uses `BrowserExtension`. The zip is ready to upload to the Chrome Web Store, Microsoft Edge Add-ons, and addons.mozilla.org, and the same package works in all three browsers.
+A JavaScript build writes the extension, `<MainClass>-extension.zip`, next to the web bundle whenever the application has an `ExtensionApplication` or uses `BrowserExtension`. The zip is ready to upload to the Chrome Web Store, Microsoft Edge Add-ons, and addons.mozilla.org, and the same package works in all three browsers.
 
-The extension needs to know where the application lives, and which sites guides may visit. Declare both on the main class:
+A companion extension needs to know where the application lives, and which sites guides may visit. Declare both on the main class:
 
 [source,java]
 ----
@@ -20,7 +84,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/extension/
 
 Both take browser match patterns, `scheme://host/path`, without a port. The build rejects a pattern that would match every site: store reviewers reject extensions that ask for that kind of access, and a guide doesn't need it. `@WebExtension` also sets the store name and description, the version, the address the popup's *Open* button loads, and the Firefox add-on ID. Each has a default, listed in the build hints reference.
 
-When the application uses `BrowserExtension` but doesn't set `appUrls`, the build fails and says what to add. Setting `appUrls` builds the extension too, for an application that only publishes widgets and never calls `BrowserExtension`. To build without the extension, set the `javascript.extension` build hint to `false`.
+When the application uses `BrowserExtension`, has no `ExtensionApplication`, and doesn't set `appUrls`, the build fails and says what to add. Setting `appUrls` builds the extension too, for an application that only publishes widgets and never calls `BrowserExtension`. To build without the extension, set the `javascript.extension` build hint to `false`.
 
 === Detecting the extension and setting the badge
 
