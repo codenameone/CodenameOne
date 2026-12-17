@@ -106,13 +106,44 @@ view.setAnimationLoop { t ->
 }
 form.add(BorderLayout.CENTER, view)
 ```
+```python
+scene = Scene()
+scene.background = 0x101018
+camera = PerspectiveCamera(60, 0, 0.1, 100)
+camera.position.set(3, 2, 5)
+cubes = []
+for i in range(5):
+    mat = MeshStandardMaterial()
+    mat.color = 0x3388ff
+    mat.metalness = 0.3
+    mat.roughness = 0.4
+    m = MeshNode(BoxGeometry(0.8, 0.8, 0.8), mat)
+    m.position.x = (i - 2) * 1.2
+    scene.add(m)
+    cubes.append(m)
+scene.add(HemisphereLight(0xffffff, 0x334455, 0.6))
+sun = DirectionalLight(0xffffff, 1.5)
+sun.position.set(4, 6, 3)
+scene.add(sun)
+view = SceneView(scene, camera)
+view.enableOrbitControls()
+
+
+def spin(t):
+    for i, cube in enumerate(cubes):
+        cube.rotation.y = t + i
+
+
+view.setAnimationLoop(spin)
+form.add(BorderLayout.CENTER, view)
+```
 {{< /code-langs >}}
 
 Same objects, same field names, nearly the same constructors. The camera's aspect is 0 because the view supplies it. `SceneView` is an ordinary component, so the 3D sits in a form next to your buttons and lists, and it sizes itself.
 
 The differences are few and deliberate:
 
-- Numbers are `float`.
+- Numbers are `float`. Python has only the one kind, so that listing loses the `f` suffixes and reads closest to the original.
 - A color is a `0xRRGGBB` int, not a `Color` object.
 - three.js `Mesh` is `MeshNode` here, because `Mesh` was already the engine's vertex buffer.
 - There's no renderer object to create or resize. The animation loop gets time in seconds.

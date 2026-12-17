@@ -15,7 +15,7 @@ You can spot an AI built screen from across the room. The icons stay black when 
 
 The screen "works". The agent ran the code, nothing crashed, and it told you it was done. It never looked.
 
-We found this out on ourselves. We polished our own build console and eighteen of our sample apps with agents over the past weeks, and the same handful of mistakes kept coming back. So we wrote them down as rules, built a lint that catches them, and shipped both in the skill every Codename One project gives its agent.
+We found this out on ourselves. We polished our own build console, our sample apps and our desktop tools with agents over the past weeks, and the same handful of mistakes kept coming back. So we wrote them down as rules, built a lint that catches them, and shipped both in the skill every Codename One project gives its agent.
 
 ## Ugly is checkable
 
@@ -58,7 +58,20 @@ button.setMaterialIcon(FontImage.MATERIAL_SETTINGS)
 ```
 {{< /code-langs >}}
 
-We moved about 170 icon calls in our own templates from the first form to the second. Every one of them was a dark mode bug waiting for a user to find it.
+We moved the icon calls in our own templates from the first form to the second. Every one of them was a dark mode bug waiting for a user to find it.
+
+Rule one is the one you can see from across the room. These are our own desktop tools, before and after the same treatment. On the left, a private theme repainting every control. On the right, the native theme with a handful of styles on top:
+
+{{< guide-block >}}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;align-items:start;margin:24px auto">
+<figure style="margin:0"><img src="/blog/media-1218/tools-gamebuilder-editor-before.png" alt="The Game Builder editor before, with a fixed navy theme and oversized controls" loading="lazy" style="width:100%;height:auto" /><figcaption>Game Builder, before.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/tools-gamebuilder-editor-after.png" alt="The Game Builder editor after, using the native desktop theme with a larger stage and readable panels" loading="lazy" style="width:100%;height:auto" /><figcaption>Game Builder, after.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/tools-codename-one-settings-basic-before.png" alt="Codename One Settings before, with its own custom theme" loading="lazy" style="width:100%;height:auto" /><figcaption>Codename One Settings, before.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/tools-codename-one-settings-basic-after.png" alt="Codename One Settings after, using the native desktop theme" loading="lazy" style="width:100%;height:auto" /><figcaption>Codename One Settings, after.</figcaption></figure>
+</div>
+{{< /guide-block >}}
+
+The stage got bigger, the hierarchy became readable and the text stopped clipping, mostly by deleting styles. The restyled tools are landing now.
 
 ## A lint that runs in a second
 

@@ -55,7 +55,7 @@ Your marketing site isn't a Codename One app, and it shouldn't have to become on
 <script src="https://api.example.com/support/widget.js" async></script>
 ```
 
-That's a small plain JavaScript widget served by your own backend. It pulls in none of Codename One, loads nothing from a CDN, and works on a static site, a Hugo blog, an HTMX page or whatever you have. Color, label, position, theme and language are `data-` attributes on the tag, and `window.cn1Support` lets the page open the chat, identify a signed-in user or pass along context such as the current cart.
+That's a small plain JavaScript widget served by your own backend. It pulls in none of Codename One, loads nothing from a CDN, and works on a static site, a Hugo blog, a page rendered by the backend's own Thymeleaf style templates or whatever you have. Color, label, position, theme and language are `data-` attributes on the tag, and `window.cn1Support` lets the page open the chat, identify a signed-in user or pass along context such as the current cart.
 
 A visitor who starts on the website and continues in the app is one conversation in one inbox.
 
@@ -137,14 +137,14 @@ A blocked message goes to your team with the findings attached. And the server's
 
 ## Are we moving off Crisp?
 
-We want to. This site and our console run on Crisp today, and I like Crisp a lot, as a tool and as a company. That's not something I'd say about Intercom, which is horrible on both counts.
+We want to. This site and our console run on Crisp today, and I like Crisp a lot, as a tool and as a company. That's not something I'd say about Intercom, which is horrible on both counts. I wrote up [why we dumped Intercom and moved to Crisp](https://medium.com/@Codename_One/why-we-dumped-intercom-and-moved-to-crisp-and-so-should-you-e991a3b07411) when we made that move, and I stand by it.
 
 But we have more than a decade of conversations in there, and a migration of that size deserves care. So we'll move in steps, and I'll write about it when we do. If you're starting fresh you have no such baggage. You can own your support desk from the first conversation.
 
 What you should know before you start:
 
 - It needs a Codename One backend to get the inbox, the server assistant and the website widget. With no backend, the in-app chat still works, with the assistant running in the app.
-- Attachments are 5 MB each, ten per conversation.
+- Attachments are 5 MB each.
 - Office hours and proactive rules are set in code.
 - The inbox is an app screen. Agents don't answer from a browser page.
 

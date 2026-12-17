@@ -141,9 +141,9 @@ And it's the full platform, not a mobile toy: iOS, Android, native Mac, Windows 
 
 ## Faster than PyPy, in less memory
 
-Python has two worlds. CPython is slow and everything runs on it. PyPy is fast, heavy, and slow to warm up. Then there's the third option everyone reaches for eventually: rewrite the hot part in Rust.
+Python has two worlds. CPython is slow and everything runs on it. PyPy is fast, heavy, and slow to warm up.
 
-We're a closed world compiler. The build sees your whole program and every package in it at once, so it knows which functions are reachable, what shape each class has, and where an `int` is really an `int`. A Rust compiler works from the same knowledge. It's why this works:
+We're a closed world compiler. The build sees your whole program and every package in it at once, so it knows which functions are reachable, what shape each class has, and where an `int` is really an `int`. It's why this works:
 
 ![AWFY run time of each program relative to CPython for PyPy and Codename One](/blog/media-1218/python-awfy-time.svg)
 
@@ -159,7 +159,17 @@ Small programs are where a native binary embarrasses everyone:
 
 A hello world starts in 6.1 ms and peaks at 4.5 MB. CPython needs 18.1 ms and 6.6 MB, PyPy 16.5 ms and 21.9 MB. For a command line tool that's the whole user experience.
 
-Before you rewrite your Python service in Rust, compile it with this. I bet you'll land close to what the rewrite would give you, it takes an afternoon to find out, and you'll still have Python. Every script and every raw number behind these charts is in the repository under `scripts/python-bench`, and the [guide](/python/developer-guide/) walks through each one, including the cases we lose.
+### What about Nuitka, Cython, mypyc and Codon?
+
+Python has a row of compilers already, and you'll ask where this one sits. We haven't benchmarked against them yet. This is new, and a number I ran last week isn't one I'd publish. So here's the design difference instead.
+
+- **Nuitka** compiles your program to C and links it against CPython. Everything works because the interpreter's runtime is still in there, which is also why the speedup is modest.
+- **Cython** and **mypyc** compile modules into extensions that CPython loads. They speed up the part you point them at. The rest of the program and the deployment stay CPython.
+- **Codon** drops CPython, compiles ahead of time and goes after real speed. That's the family we belong to. We made the same trade: a strict subset in exchange for performance.
+
+Where we part from Codon is everything around the compiler. Your Python calls Java and Kotlin classes directly, and they call yours. The output isn't only a Linux or Mac executable. It's an iPhone app, an Android app, a Windows program, a page in the browser and a server. And it arrives with a platform that has been shipping apps for fourteen years: the UI toolkit, the device APIs, the build cloud and the libraries.
+
+Before you rewrite a slow Python service in another language, compile it with this. It takes an afternoon to find out. Every script and every raw number behind these charts is in the repository under `scripts/python-bench`, and the [guide](/python/developer-guide/) walks through each one, including the cases we lose.
 
 ## Flask, the way Java gets Spring
 
