@@ -72,6 +72,20 @@ public class ByteSink {
         data = grown;
     }
 
+    /// Counts `count` bytes as written that the caller put into [#bytes] itself,
+    /// from [#length] on, after an [#ensure] that made room for them. For a
+    /// writer that fills the array directly -- a bulk copy, a native encoder --
+    /// instead of a [#put(int)] per byte.
+    ///
+    /// @param count how many bytes were written; no more than the last
+    ///     [#ensure] asked for
+    public void advance(int count) {
+        if (count < 0 || count > data.length - length) {
+            throw new IllegalArgumentException("advance past the buffer: " + count);
+        }
+        length += count;
+    }
+
     public void put(int b) {
         ensure(1);
         data[length++] = (byte) b;

@@ -36,6 +36,7 @@
  */
 #include "cn1_globals.h"
 #include "cn1_virtual_thread.h"
+#include "java_lang_String.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -1875,4 +1876,60 @@ JAVA_INT com_codename1_backend_ServerSocket_availableProcessorsImpl___R_int(CODE
     // cores the process may use only contend for them.
     return cn1UsableCpuCount();
 #endif
+}
+
+/*
+ * JsonText.copyPlain: a string that is its own JSON spelling, copied into the
+ * response buffer. A list response is thousands of short strings, and reading each
+ * a character at a time, twice -- once looking for an escape, once copying -- was
+ * most of what serializing one cost.
+ *
+ * Eight bytes a step. A word is refused when any byte of it is 0x80 or above,
+ * below 0x20, a quote or a backslash; the three tests are the usual "has a byte
+ * less than n" and "has a zero byte" expressions, which are exact as a yes/no for
+ * the whole word. That is all this needs: a refusal anywhere sends the caller to
+ * the escaping loop for the whole string, so which byte it was does not matter.
+ *
+ * Only a Latin-1 string is read here. A UTF-16 one has, by construction, a
+ * character that needs encoding. The length is the String's count, never a
+ * terminator: a NUL inside is below 0x20 and is refused like any control byte.
+ */
+JAVA_BOOLEAN com_codename1_backend_JsonText_copyPlain___java_lang_String_byte_1ARRAY_int_R_boolean(
+        CODENAME_ONE_THREAD_STATE, JAVA_OBJECT value, JAVA_OBJECT target, JAVA_INT at) {
+    JAVA_INT n;
+    JAVA_INT i = 0;
+    const unsigned char* in;
+    unsigned char* out;
+    const uint64_t ones = 0x0101010101010101ULL;
+    const uint64_t highs = 0x8080808080808080ULL;
+    if(value == JAVA_NULL || target == JAVA_NULL) {
+        return JAVA_FALSE;
+    }
+    n = ((struct obj__java_lang_String*)value)->java_lang_String_count;
+    if(at < 0 || n > ((JAVA_ARRAY)target)->length - at || !cn1StrIsLatin1(value)) {
+        return JAVA_FALSE;
+    }
+    in = (const unsigned char*)cn1StrChars(value);
+    out = (unsigned char*)CN1_ARRAY_DATA(target) + at;
+    for(; i + 8 <= n; i += 8) {
+        uint64_t w;
+        uint64_t quote;
+        uint64_t slash;
+        memcpy(&w, in + i, 8);
+        quote = w ^ (ones * 0x22);
+        slash = w ^ (ones * 0x5c);
+        if(((w | ((w - ones * 0x20) & ~w) | ((quote - ones) & ~quote)
+                | ((slash - ones) & ~slash)) & highs) != 0) {
+            return JAVA_FALSE;
+        }
+        memcpy(out + i, &w, 8);
+    }
+    for(; i < n; i++) {
+        unsigned char c = in[i];
+        if(c < 0x20 || c >= 0x80 || c == '"' || c == '\\') {
+            return JAVA_FALSE;
+        }
+        out[i] = c;
+    }
+    return JAVA_TRUE;
 }

@@ -448,23 +448,23 @@ public final class Json {
 
     private static void writeString(ByteSink out, String value) {
         int n = value.length();
-        // Most strings need no escape and are ASCII: one bulk copy instead of
-        // a bounds-checked put per character, which was most of the time a
-        // list endpoint spent serializing.
-        boolean plain = true;
-        for (int iter = 0 ; iter < n ; iter++) {
-            char c = value.charAt(iter);
-            if (c < 0x20 || c >= 0x80 || c == '"' || c == '\\') {
-                plain = false;
-                break;
-            }
-        }
-        out.put('"');
-        if (plain) {
-            out.putAscii(value);
-            out.put('"');
+        // Most strings need no escape and are ASCII, and such a string is its own
+        // JSON spelling: checked and copied in one pass, straight into the sink's
+        // array, with the two quotes around it. Scanning for an escape and then
+        // copying, a character at a time each, was most of what a list endpoint
+        // spent serializing. The room is taken first, so the copy has nothing to
+        // check but the characters; a refusal leaves the sink's length where it
+        // was and the loop below writes the string again from its start.
+        out.ensure(n + 2);
+        byte[] target = out.bytes();
+        int start = out.length();
+        if (JsonText.copyPlain(value, target, start + 1)) {
+            target[start] = '"';
+            target[start + 1 + n] = '"';
+            out.advance(n + 2);
             return;
         }
+        out.put('"');
         for (int iter = 0 ; iter < n ; iter++) {
             char c = value.charAt(iter);
             switch (c) {
