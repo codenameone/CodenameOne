@@ -5166,14 +5166,13 @@ public final class HttpServer {
                 // accumulate to the process ceiling. Busy is exactly when the
                 // sweep matters.
                 //
-                // And on elapsed time ALONE. An empty poll used to sweep too, and
-                // under load most polls are the non-blocking kind (timeout 0,
-                // because a virtual thread is runnable) that come back empty: the
-                // whole descriptor table was walked several times per request,
-                // an eighth of a POST's user time. An idle poll that waited out
-                // its 250 ms satisfies the interval by itself.
+                // An empty poll sweeps too, but only one that WAITED. Under load
+                // most polls are the non-blocking kind (timeout 0, because a
+                // virtual thread is runnable) and come back empty at once:
+                // sweeping on those walked the whole descriptor table several
+                // times per request.
                 long now = System.currentTimeMillis();
-                if (now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
+                if ((n == 0 && timeout > 0) || now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
                     me.lastSweep = now;
                     sweepDeadlines(me);
                 }
