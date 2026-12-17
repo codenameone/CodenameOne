@@ -44,7 +44,11 @@ public class BuildToolLauncher implements ToolLauncher {
     }
 
     @Override
-    public void openCertificateWizard(ProjectBinding binding) throws Exception {
+    public void openCertificateWizard(ProjectBinding binding, Failed failed) throws Exception {
+        if (binding == null) {
+            throw new IOException("Open a Codename One project in Settings first; the Certificate "
+                    + "Wizard works on a project.");
+        }
         List<String> command;
         File directory;
         if (binding.isGradle()) {
@@ -57,7 +61,7 @@ public class BuildToolLauncher implements ToolLauncher {
             throw new IOException("The Certificate Wizard is opened through Maven or Gradle, "
                     + "and this project uses neither.");
         }
-        start(command, directory);
+        start(command, directory, failed);
     }
 
     static List<String> gradleCommand(File root) throws IOException {
@@ -69,7 +73,9 @@ public class BuildToolLauncher implements ToolLauncher {
         }
         List<String> command = new ArrayList<String>();
         if (windows) {
-            command.addAll(Arrays.asList("cmd", "/c", wrapper.getPath()));
+            // By name, not by path: the process starts in the project root, and a path with
+            // an ampersand or a parenthesis in it is not one argument to cmd.
+            command.addAll(Arrays.asList("cmd", "/c", wrapper.getName()));
         } else {
             command.addAll(Arrays.asList("sh", wrapper.getPath()));
         }
@@ -77,12 +83,31 @@ public class BuildToolLauncher implements ToolLauncher {
         return command;
     }
 
-    /// The wizard outlives this call and usually this window, so nothing waits for it. Its
-    /// output goes where Settings' own does (settings.log).
-    void start(List<String> command, File directory) throws IOException {
+    /// The wizard outlives this call and usually this window, so the caller does not wait for
+    /// it. Its output goes where Settings' own does (settings.log). A daemon thread does wait,
+    /// only to report a build tool that ended in failure: without it a goal the project's
+    /// plugin does not have looked exactly like a wizard that was slow to open.
+    void start(List<String> command, File directory, Failed failed) throws IOException {
         System.out.println("Opening the Certificate Wizard in " + directory);
-        Process process = new ProcessBuilder(command).directory(directory)
+        final Process process = new ProcessBuilder(command).directory(directory)
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.INHERIT).start();
         process.getOutputStream().close();
+        Thread watcher = new Thread(() -> {
+            try {
+                int exit = process.waitFor();
+                if (exit != 0 && failed != null) {
+                    failed.failed(exitMessage(exit));
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        }, "certificate-wizard-exit");
+        watcher.setDaemon(true);
+        watcher.start();
+    }
+
+    static String exitMessage(int exit) {
+        return "The build tool that opens the Certificate Wizard ended with exit code " + exit
+                + ". Its output is in the Settings log.";
     }
 }

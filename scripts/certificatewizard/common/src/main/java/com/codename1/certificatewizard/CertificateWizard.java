@@ -89,11 +89,16 @@ public class CertificateWizard extends Lifecycle {
 
     private static SigningService injectedService;
     private static AndroidKeystoreProvider androidKeystoreProvider;
-    /// Application certificates this session already tried to generate an installer for, so a
-    /// refusal from Apple is reported once and not retried in a loop.
     private Boolean appRecordExists;
-    private boolean appRecordAsked;
+    /// A question to App Store Connect is on its way, so a re-render does not ask again.
+    private boolean appRecordPending;
     private boolean appRecordAnswered;
+    /// The card on screen now. The answer can arrive after the page was rebuilt, and it
+    /// belongs on the card that is showing, not the one that asked.
+    private Label appRecordMetaLabel;
+    private Button appRecordCreate;
+    /// Application certificates this session already generated an installer for, so the
+    /// install that follows cannot generate a second one in a loop.
     private final java.util.Set<Long> installerAttempted = new java.util.HashSet<Long>();
     private static CertificateWizard activeWizard;
     private static boolean edtErrorHandlerInstalled;
@@ -546,7 +551,7 @@ public class CertificateWizard extends Lifecycle {
     /// Whether App Store Connect knows this app. Signing can be complete and the upload still
     /// have nowhere to land: Apple has no API that creates the app record, so the one thing the
     /// wizard can do is say so before a build is spent finding out, and open the page where it
-    /// is created. Asked once a session; the card is filled in when the answer arrives.
+    /// is created. The card is filled in when the answer arrives.
     private void appRecordCard(Container parent) {
         final String bundleId = projectBundleIdentifier();
         Container c = card();
@@ -564,19 +569,26 @@ public class CertificateWizard extends Lifecycle {
         create.setVisible(missing);
         c.add(create);
         parent.add(c);
-        if (appRecordAsked || bundleId == null || !state.credential.configured()) {
+        appRecordMetaLabel = meta;
+        appRecordCreate = create;
+        // Asked again on every visit until the record is there: the developer is sent to App
+        // Store Connect to create it, and coming back has to show that it worked.
+        if (appRecordPending || Boolean.TRUE.equals(appRecordExists) || bundleId == null
+                || !state.credential.configured()) {
             return;
         }
-        appRecordAsked = true;
+        appRecordPending = true;
         service.appRecord(bundleId, r -> {
+            appRecordPending = false;
             appRecordExists = r.ok ? r.value : null;
             appRecordAnswered = true;
-            meta.setText(appRecordMeta());
+            appRecordMetaLabel.setText(appRecordMeta());
             boolean none = Boolean.FALSE.equals(appRecordExists);
-            create.setHidden(!none);
-            create.setVisible(none);
-            if (c.getComponentForm() != null) {
-                c.getComponentForm().revalidate();
+            appRecordCreate.setHidden(!none);
+            appRecordCreate.setVisible(none);
+            Form shown = appRecordMetaLabel.getComponentForm();
+            if (shown != null) {
+                shown.revalidate();
             }
         });
     }
@@ -850,6 +862,10 @@ public class CertificateWizard extends Lifecycle {
         return null;
     }
 
+    /// The sizes theme.css gives each UIID, which zoom scales. Keep the two in step: a UIID
+    /// missing here zooms from the form's size and drifts from its neighbours. The button
+    /// UIIDs take their size from the native theme, which this cannot read, so they zoom from
+    /// the form's size.
     private float baseFontMm(String uiid) {
         String id = uiid == null ? "" : uiid;
         if ("CWMetricNumber".equals(id)) {
@@ -864,38 +880,37 @@ public class CertificateWizard extends Lifecycle {
         if ("CWLogo".equals(id)) {
             return 3.1f;
         }
-        if ("CWTitle".equals(id)) {
-            return 3.0f;
-        }
-        if ("CWCardTitle".equals(id)) {
+        if ("CWCardTitle".equals(id) || id.startsWith("CWNavInRow") || "CWNav".equals(id)
+                || "CWNavSelected".equals(id) || "CWNavRow".equals(id) || "CWNavRowSelected".equals(id)
+                || "CWCellMain".equals(id) || "CWCellText".equals(id)) {
             return 2.8f;
         }
-        if ("CWNav".equals(id) || "CWNavSelected".equals(id) || "CWCellMain".equals(id)) {
-            return 2.65f;
+        if ("CWTitle".equals(id) || "CWSub".equals(id) || "CWChoice".equals(id)
+                || "CWChoiceSelected".equals(id)) {
+            return 2.7f;
         }
-        if ("CWSub".equals(id) || "CWBanner".equals(id) || "CWBannerWarn".equals(id)) {
-            return 2.55f;
-        }
-        if ("CWStatus".equals(id) || "CWStatusOff".equals(id) || "CWEmail".equals(id)
-                || "CWPrimary".equals(id) || "CWAccent".equals(id) || "CWOutline".equals(id)
-                || "CWDanger".equals(id)) {
-            return 2.45f;
+        if ("CWEmail".equals(id) || id.startsWith("CWFilterField")) {
+            return 2.6f;
         }
         if ("CWCardMeta".equals(id) || "CWMetricLabel".equals(id) || "CWFieldLabel".equals(id)
-                || "CWSegment".equals(id) || "CWSegmentSelected".equals(id)) {
-            return 2.35f;
+                || "CWSegment".equals(id) || "CWSegmentSelected".equals(id)
+                || "CWBanner".equals(id) || "CWBannerWarn".equals(id)) {
+            return 2.55f;
+        }
+        if ("CWStatus".equals(id) || "CWStatusOff".equals(id) || id.startsWith("CWNavCount")) {
+            return 2.5f;
         }
         if ("CWCellSub".equals(id)) {
-            return 2.25f;
+            return 2.45f;
         }
         if ("CWPillOk".equals(id) || "CWPillWarn".equals(id) || "CWPillBad".equals(id)
                 || "CWPillMuted".equals(id)) {
-            return 2.2f;
+            return 2.4f;
         }
         if ("CWNavLabel".equals(id) || "CWTableHeader".equals(id)) {
-            return 2.1f;
+            return 2.3f;
         }
-        return 2.75f;
+        return 2.9f;
     }
 
     /// The UIIDs theme.css sets in the bold face: headings and column headers. Controls, table
@@ -1073,7 +1088,7 @@ public class CertificateWizard extends Lifecycle {
         String appType = WizardDecisions.requiredCertificateType(profileType);
         String installerType = WizardDecisions.installerCertificateType(appType);
         SigningState.Certificate installer = app == null ? null : WizardDecisions.installerFor(state, app);
-        String bundleId = projectBundleIdentifier();
+        String bundleId = macBundleIdentifier();
         SigningState.Profile profile = bundleId == null ? null : findProfile(bundleId, profileType);
         boolean required = WizardDecisions.installerRequired(profileType);
         macNeed(c, certificateTypeName(appType) + " certificate",
@@ -2190,18 +2205,19 @@ public class CertificateWizard extends Lifecycle {
         autoSetupWarnings.clear();
         reissuedProfiles.clear();
         final ProjectDefaults defaults = projectDefaults();
+        final String macBundleId = macBundleIdentifier();
         // The Mac capability only: this button is scoped to Mac signing, and asserting the
         // iOS one here would change an App ID this run has no intention of reissuing
         // profiles from. The full run asserts both, because it reissues both.
-        ensurePushCapability(defaults.bundleId, "MAC_OS", () -> {
+        ensurePushCapability(macBundleId, "MAC_OS", () -> {
             // And it reissues one profile type, while a capability change invalidates every
             // profile the App ID ever issued -- both Mac types, and on a UNIVERSAL
             // registration the iOS ones too, since that is one App ID serving both. What
             // this button does not cover, it says, and points at the run that does.
-            if (projectWantsPush("MAC_OS") && hasOtherProfiles(defaults.bundleId, profileType)) {
+            if (projectWantsPush("MAC_OS") && hasOtherProfiles(macBundleId, profileType)) {
                 warnDuringAutoSetup("Only the " + profileTypeName(profileType)
                         + " profile was reissued here. If asserting the push capability changed it,"
-                        + " Apple invalidated the other profiles issued from " + defaults.bundleId
+                        + " Apple invalidated the other profiles issued from " + macBundleId
                         + " -- automatic setup reissues them.");
             }
             autoSetupMacProject(profileType, () -> finishAutoSetup("Mac signing setup completed."));
@@ -2223,6 +2239,7 @@ public class CertificateWizard extends Lifecycle {
 
     private void autoSetupMacProject(String profileType, Runnable next) {
         ProjectDefaults defaults = projectDefaults();
+        final String macBundleId = macBundleIdentifier();
         if (!state.credential.configured()) {
             showPageMessage("Connect an App Store Connect API key before generating Mac signing assets.", true);
             go(Section.CREDENTIAL);
@@ -2231,7 +2248,7 @@ public class CertificateWizard extends Lifecycle {
         if (!canInstallIntoProject()) {
             return;
         }
-        SigningState.BundleId existing = findBundleByIdentifier(defaults.bundleId, "MAC_OS");
+        SigningState.BundleId existing = findBundleByIdentifier(macBundleId, "MAC_OS");
         if (existing == null) {
             // An App ID identifier belongs to the account, not to a platform, so Apple
             // will not register this one a second time for macOS. Asking anyway is what
@@ -2241,27 +2258,27 @@ public class CertificateWizard extends Lifecycle {
             // #5652). Adding macOS to the existing App ID is a portal action the signing
             // API does not offer, so the run says so and carries on with the iOS assets
             // it did produce.
-            SigningState.BundleId taken = findBundleByIdentifier(defaults.bundleId);
+            SigningState.BundleId taken = findBundleByIdentifier(macBundleId);
             if (taken != null) {
-                warnDuringAutoSetup("Mac signing was skipped: the App ID " + defaults.bundleId
+                warnDuringAutoSetup("Mac signing was skipped: the App ID " + macBundleId
                         + " is registered for " + bundlePlatformName(taken.platform())
                         + ", and Apple registers an identifier once. Enable macOS on it in the Apple"
                         + " Developer portal to sign Mac builds with it.");
                 next.run();
                 return;
             }
-            showPageMessage("Creating Mac Bundle ID " + defaults.bundleId + "...", false);
-            service.createBundleId(defaults.bundleId, defaults.appName, "MAC_OS",
+            showPageMessage("Creating Mac Bundle ID " + macBundleId + "...", false);
+            service.createBundleId(macBundleId, defaults.appName, "MAC_OS",
                     projectWantsPush("MAC_OS"), r -> {
                 if (!r.ok) {
                     showPageMessage(r.message, true);
                     return;
                 }
-                refreshForAutoSetup(() -> autoSetupCertificate(defaults.bundleId, defaults.appName,
+                refreshForAutoSetup(() -> autoSetupCertificate(macBundleId, defaults.appName,
                         profileType, next));
             });
         } else {
-            autoSetupCertificate(defaults.bundleId, defaults.appName, profileType, next);
+            autoSetupCertificate(macBundleId, defaults.appName, profileType, next);
         }
     }
 
@@ -3053,7 +3070,15 @@ public class CertificateWizard extends Lifecycle {
         final String profileName = safeFileName(profile.name()) + (mac ? ".provisionprofile" : ".mobileprovision");
         final SigningState.Certificate installer = mac ? WizardDecisions.installerFor(state, cert) : null;
         if (mac && installer == null && WizardDecisions.installerRequired(profile.profileType())
-                && !installerAttempted.contains(cert.id())) {
+                && installerAttempted.contains(cert.id())) {
+            // One was generated and still cannot be paired (Apple has not activated it, or its
+            // key is not held). Installing the application identity alone is the state this
+            // exists to prevent: a project that looks signed and stops at productbuild.
+            showPageMessage("The certificate that signs the Mac App Store package is not ready to use yet. "
+                    + "Open Certificates, check that it is active, and install again.", true);
+            return;
+        }
+        if (mac && installer == null && WizardDecisions.installerRequired(profile.profileType())) {
             // The App Store takes a signed package and the package is signed by a certificate of
             // its own. Without one the assets install, the project looks configured, and the
             // build stops at productbuild -- so the missing half is generated here, once, and
@@ -3064,6 +3089,8 @@ public class CertificateWizard extends Lifecycle {
                     + " certificate that signs the Mac App Store package...", false);
             service.createCertificate(type, projectDefaults().appName + " " + certificateTypeName(type), r -> {
                 if (!r.ok) {
+                    // Nothing was created, so the next install may try again.
+                    installerAttempted.remove(cert.id());
                     showPageMessage("The Mac App Store package is signed by a " + certificateTypeName(type)
                             + " certificate, and it could not be generated: " + r.message, true);
                     return;
@@ -3150,10 +3177,25 @@ public class CertificateWizard extends Lifecycle {
                 : "MAC_APP_DIRECT".equals(profileType) || "MAC_CATALYST_APP_DIRECT".equals(profileType)
                         ? "developerID" : "appStore";
         try {
-            SigningAssetInstaller.applyMacCertificate(binding.settings(), certificatePath, password, profilePath,
-                    distribution, macBundleIdFor(profile),
-                    identityOf(cert), installer == null ? null : identityOf(installer));
+            if (profileType != null && profileType.startsWith("MAC_CATALYST_APP_")) {
+                // A Catalyst slice is built by the iOS build and reads the macNative.* hints
+                // only; the macos.* names below belong to the native Mac target.
+                SigningAssetInstaller.applyMacCatalystCertificate(binding.settings(), certificatePath, password,
+                        profilePath, distribution);
+            } else {
+                SigningAssetInstaller.applyMacCertificate(binding.settings(), certificatePath, password, profilePath,
+                        distribution, macBundleIdFor(profile),
+                        identityOf(cert), installer == null ? null : identityOf(installer));
+            }
             clearProgressMessage();
+            if (distribution == null) {
+                // Not a toast: this has to stay readable. The channel settings still describe
+                // whichever distribution certificate was installed before.
+                showPageMessage(okMessage + ". This is a development profile, so the project's Mac "
+                        + "distribution settings were left as they are; install an App Store or "
+                        + "Developer ID profile before building for either.", false);
+                return;
+            }
             ToastBar.showMessage(okMessage, FontImage.MATERIAL_CHECK);
         } catch (Exception ex) {
             Log.e(ex);
@@ -3167,8 +3209,21 @@ public class CertificateWizard extends Lifecycle {
     /// which the builder matches as a substring.
     private static String identityOf(SigningState.Certificate certificate) {
         String name = certificate.commonName();
-        return name != null && name.trim().length() > 0 ? name.trim()
+        // The settings file is read as ISO-8859-1 by the build tools, so a team name with an
+        // accent in it would reach codesign garbled and match nothing. The type's own name is
+        // plain ASCII and still matches.
+        return name != null && name.trim().length() > 0 && isAscii(name) ? name.trim()
                 : WizardDecisions.signingIdentityName(certificate.certificateType());
+    }
+
+    private static boolean isAscii(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c < 0x20 || c > 0x7e) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// The identifier the build must use for the profile to match it. A wildcard profile
@@ -3176,9 +3231,20 @@ public class CertificateWizard extends Lifecycle {
     private String macBundleIdFor(SigningState.Profile profile) {
         String id = profile.bundleId();
         if (id == null || id.indexOf('*') >= 0) {
-            return projectBundleIdentifier();
+            return macBundleIdentifier();
         }
         return id;
+    }
+
+    /// The identifier this project's Mac build uses: the one its settings already state, and
+    /// otherwise the project's own. A project that ships its Mac app under a different
+    /// identifier keeps it; looking up and generating assets for the package name instead
+    /// would sign a different app and then overwrite the setting with it.
+    private String macBundleIdentifier() {
+        String settings = binding == null ? null : binding.settings();
+        String stated = firstNonEmpty(readSetting(settings, "codename1.arg.macos.bundleId"),
+                readSetting(settings, "codename1.arg.macNative.bundleId"));
+        return stated == null || stated.trim().isEmpty() ? projectBundleIdentifier() : stated.trim();
     }
 
     private void go(Section s) {

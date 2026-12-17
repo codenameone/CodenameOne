@@ -72,6 +72,22 @@ public final class SigningAssetInstaller {
         applyMacCertificate(settingsPath, p12Path, password, profilePath, distribution, null, null, null);
     }
 
+    /// Installs assets for a Mac Catalyst profile. The Catalyst slice is part of the iOS build
+    /// and reads the `macNative.*` hints alone, with no `macos.*` fallback, so these are the
+    /// names written: the switch that adds the slice, and the channel it is signed for.
+    public static void applyMacCatalystCertificate(String settingsPath, String p12Path, String password,
+                                                   String profilePath, String distribution) throws IOException {
+        Map<String, String> updates = new HashMap<String, String>();
+        updates.put("codename1.mac.certificate", p12Path == null ? "" : p12Path);
+        updates.put("codename1.mac.certificatePassword", password == null ? "" : password);
+        updates.put("codename1.mac.provision", profilePath == null ? "" : profilePath);
+        updates.put("codename1.arg.macNative.enabled", "true");
+        if (distribution != null && distribution.length() > 0) {
+            updates.put("codename1.arg.macNative.distribution", distribution);
+        }
+        update(settingsPath, updates);
+    }
+
     /// Writes everything a native macOS build needs to be signed from the installed assets.
     ///
     /// The certificate, its password and the profile alone were not enough, and each gap was a

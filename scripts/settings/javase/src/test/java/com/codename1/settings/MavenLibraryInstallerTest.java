@@ -237,16 +237,31 @@ class MavenLibraryInstallerTest {
         List<List<String>> started = new ArrayList<>();
         List<File> directories = new ArrayList<>();
         BuildToolLauncher launcher = new BuildToolLauncher(new MavenLibraryInstaller()) {
-            @Override void start(List<String> command, File directory) {
+            @Override void start(List<String> command, File directory, com.codename1.settings.extensions.ToolLauncher.Failed failed) {
                 started.add(command);
                 directories.add(directory);
             }
         };
-        launcher.openCertificateWizard(binding);
+        launcher.openCertificateWizard(binding, null);
         List<String> command = started.get(0);
         assertEquals("cn1:certificatewizard", command.get(command.size() - 1));
         assertTrue(command.contains("-Dmaven.home=" + new File(binding.mavenHome()).getCanonicalPath()));
         assertEquals(new File(binding.projectDir()), directories.get(0));
+    }
+
+    @Test void aBuildToolThatFailsAfterStartingIsReported() throws Exception {
+        ProjectBinding binding = project();
+        String jvm = new MavenLibraryInstaller().command(binding, root.resolve("Example.cn1lib").toFile()).get(0);
+        java.util.concurrent.CompletableFuture<String> reported = new java.util.concurrent.CompletableFuture<>();
+        new BuildToolLauncher(new MavenLibraryInstaller()).start(
+                List.of(jvm, "-invalid-settings-test-option"), new File(binding.projectDir()), reported::complete);
+        assertTrue(reported.get(60, java.util.concurrent.TimeUnit.SECONDS).contains("exit code"));
+    }
+
+    @Test void withNoProjectTheLauncherSaysToOpenOne() {
+        IOException failure = assertThrows(IOException.class,
+                () -> new BuildToolLauncher(new MavenLibraryInstaller()).openCertificateWizard(null, null));
+        assertTrue(failure.getMessage().contains("project"));
     }
 
     @Test void aGradleProjectWithoutItsWrapperSaysWhatToRun() {

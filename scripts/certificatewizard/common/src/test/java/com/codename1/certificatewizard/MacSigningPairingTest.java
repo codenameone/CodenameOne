@@ -131,6 +131,29 @@ class MacSigningPairingTest {
         assertEquals("true", p.getProperty("codename1.arg.macNative.enabled"));
     }
 
+    /// The Catalyst slice is built by the iOS build, which reads the macNative names and has
+    /// no fallback to the macos ones.
+    @Test
+    void aCatalystInstallWritesTheHintsTheCatalystSliceReads() throws IOException {
+        File settings = settings("codename1.packageName=com.example.notes\n");
+        SigningAssetInstaller.applyMacCatalystCertificate(settings.getAbsolutePath(), "/c/c.p12", "pw",
+                "/c/c.provisionprofile", "developerID");
+        Properties p = load(settings);
+        assertEquals("/c/c.p12", p.getProperty("codename1.mac.certificate"));
+        assertEquals("true", p.getProperty("codename1.arg.macNative.enabled"));
+        assertEquals("developerID", p.getProperty("codename1.arg.macNative.distribution"));
+        assertNull(p.getProperty("codename1.arg.macos.distribution"));
+        assertNull(p.getProperty("codename1.arg.macos.bundleId"));
+    }
+
+    /// The signing service pairs an installer with three application types and refuses any
+    /// other, so asking for one beside a G2 certificate would fail the whole install.
+    @Test
+    void noInstallerIsPairedWithATypeTheServiceRefuses() {
+        assertNull(WizardDecisions.installerCertificateType("DEVELOPER_ID_APPLICATION_G2"));
+        assertEquals("DEVELOPER_ID_INSTALLER", WizardDecisions.installerCertificateType("DEVELOPER_ID_APPLICATION"));
+    }
+
     private static SigningState.Certificate cert(long id, String type, long expires, String status, boolean key) {
         return new SigningState.Certificate(id, "CERT" + id, type, type, "SER" + id, expires, status, key);
     }

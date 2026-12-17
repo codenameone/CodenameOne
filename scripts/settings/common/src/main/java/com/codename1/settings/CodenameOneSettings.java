@@ -1921,6 +1921,11 @@ public class CodenameOneSettings extends Lifecycle {
 
     private void openCertificateWizard() {
         saveSettings();
+        if (settings != null && settings.isModified()) {
+            // The save failed and said so. The wizard reads the file, so starting it now would
+            // show the project without the changes this page promises are saved first.
+            return;
+        }
         if (toolLauncher == null) {
             // Not a failure: this build of Settings cannot start a process, so say how.
             Dialog.show("Open the Certificate Wizard", "Run this in the project directory:\n\n"
@@ -1928,7 +1933,10 @@ public class CodenameOneSettings extends Lifecycle {
             return;
         }
         try {
-            toolLauncher.openCertificateWizard(binding);
+            toolLauncher.openCertificateWizard(binding, message -> CN.callSerially(() ->
+                    Dialog.show("Open the Certificate Wizard", message
+                            + "\n\nYou can also run this in the project directory:\n\n"
+                            + certificateWizardCommand(), "OK", null)));
             ToastBar.showInfoMessage("Opening the Certificate Wizard...");
         } catch (Exception ex) {
             Log.e(ex);
@@ -2228,6 +2236,15 @@ public class CodenameOneSettings extends Lifecycle {
 
     private void go(Section s) {
         section = s;
+        if (settings != null && !settings.isModified()) {
+            // The Certificate Wizard and the build write this file while the window is open.
+            // With nothing unsaved here there is nothing to lose by showing what they wrote.
+            try {
+                settings.load();
+            } catch (Exception ex) {
+                Log.e(ex);
+            }
+        }
         buildShell();
     }
 

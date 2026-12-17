@@ -114,7 +114,7 @@ The *Mac* section uses the same App Store Connect API key and the unified Apple 
 
 A Mac App Store upload is an installer package, and Apple signs it with a second certificate: the app is signed with _Mac App Distribution_ and the package with _Mac Installer Distribution_. The Mac page shows both as one checklist per channel. When you install a Mac App Store profile the wizard creates the installer certificate if the account has none, and downloads both identities in a single `.p12`. A build that has the application certificate and no installer certificate signs the app and then fails when it packages it.
 
-The same page checks that App Store Connect has an app record for the Mac bundle ID. Apple offers no API to create that record, so when it's missing the wizard links to the page where you create it.
+The Overview page checks that App Store Connect has an app record for the project's bundle ID. Apple offers no API to create that record, so when it's missing the wizard links to the page where you create it.
 
 Mac native signing uses the project settings documented in the Mac native chapter:
 
@@ -124,8 +124,10 @@ Mac native signing uses the project settings documented in the Mac native chapte
 * `codename1.arg.macos.distribution=appStore` or `developerID`: Chooses the signing channel. A development profile leaves it unset.
 * `codename1.arg.macos.signing.style=manual`: Signs with the identities below.
 * `codename1.arg.macos.signingIdentity.appStore` or `.developerID`: The name of the application certificate, as the keychain shows it.
-* `codename1.arg.macos.signingIdentity.installer.appStore`: The name of the installer certificate.
-* `codename1.arg.macos.bundleId`: Written when the Mac bundle ID differs from the project's package name.
+* `codename1.arg.macos.signingIdentity.installer.appStore` and `codename1.arg.macos.signingIdentity.installer.developerID`: The name of the installer certificate for that channel. It's blank when the `.p12` holds none.
+* `codename1.arg.macos.bundleId`: The bundle ID the profile was issued for, so the build and the profile agree. When the project already states one, the wizard looks up and generates assets for that ID.
+
+A Mac Catalyst profile is different. The Catalyst slice is part of the iOS build, so the wizard writes `codename1.arg.macNative.enabled` and `codename1.arg.macNative.distribution` for it and none of the `macos` settings.
 
 ==== Android signing
 

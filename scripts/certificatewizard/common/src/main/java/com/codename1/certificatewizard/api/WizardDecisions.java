@@ -343,8 +343,10 @@ public final class WizardDecisions {
                 || "DISTRIBUTION".equals(applicationCertificateType)) {
             return "MAC_INSTALLER_DISTRIBUTION";
         }
-        if ("DEVELOPER_ID_APPLICATION".equals(applicationCertificateType)
-                || "DEVELOPER_ID_APPLICATION_G2".equals(applicationCertificateType)) {
+        // Not DEVELOPER_ID_APPLICATION_G2: the signing service pairs the three types above
+        // and refuses an installer for any other, which would fail the whole install over a
+        // certificate that channel does not require.
+        if ("DEVELOPER_ID_APPLICATION".equals(applicationCertificateType)) {
             return "DEVELOPER_ID_INSTALLER";
         }
         return null;

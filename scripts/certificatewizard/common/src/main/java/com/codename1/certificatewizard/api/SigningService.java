@@ -60,9 +60,6 @@ public interface SigningService {
     void clearSigningData(OnComplete<Result<Void>> callback);
     void downloadP12(Long certificateId, String password, String suggestedName, OnComplete<Result<String>> callback);
 
-    /// Downloads an application certificate and `installerId`'s installer certificate as ONE
-    /// PKCS#12, which is what a Mac build that produces a `.pkg` is signed from. A null
-    /// `installerId` is the plain download.
     /// Whether App Store Connect has an app record for `bundleId`. An upload to TestFlight or
     /// the App Store has nowhere to go without one, and Apple offers no API to create it. The
     /// value is null when Apple could not be asked.
@@ -70,6 +67,9 @@ public interface SigningService {
         callback.completed(Result.<Boolean>ok(null));
     }
 
+    /// Downloads an application certificate and `installerId`'s installer certificate as ONE
+    /// PKCS#12, which is what a Mac build that produces a `.pkg` is signed from. A null
+    /// `installerId` is the plain download.
     default void downloadP12(Long certificateId, Long installerId, String password, String suggestedName,
                              OnComplete<Result<String>> callback) {
         downloadP12(certificateId, password, suggestedName, callback);

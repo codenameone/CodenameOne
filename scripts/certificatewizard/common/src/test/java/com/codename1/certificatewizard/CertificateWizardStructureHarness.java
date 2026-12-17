@@ -124,7 +124,7 @@ public final class CertificateWizardStructureHarness {
         check(find(form, "chrome.project") != null, "the bar names the project the tool is signing");
         Component autoSetup = find(form, "btn.autoSetup");
         check(autoSetup != null, "auto setup action present on overview");
-        check(autoSetup != null && autoSetup.getUIID().contains("CWStatusOff"), "auto setup uses status pill styling");
+        check(autoSetup != null && autoSetup.getUIID().contains("CWOutline"), "auto setup is a secondary button");
         check(form.getTextSelection().isEnabled(), "form text selection enabled");
         check(find(form, "pill.credential") != null, "credential status pill present");
         String[] navs = {"overview", "credential", "certificates", "bundles", "devices", "profiles", "apns",
@@ -206,7 +206,9 @@ public final class CertificateWizardStructureHarness {
         check(find(form, "pick.device.DEV_1") == null,
                 "an App Store profile does not ask for devices");
         Component requirement = find(form, "modal.profile.requirement");
-        check(requirement instanceof Label && ((Label)requirement).getText().length() > 0,
+        Component submit = find(form, "modal.profile.submit");
+        check(requirement instanceof Label && submit != null
+                        && (submit.isEnabled() || ((Label)requirement).getText().length() > 0),
                 "disabled create action explains what is missing");
         fire(form, "pick.bundle.BID_A1");
         fire(form, "pick.bundle.BID_A1");
@@ -299,16 +301,15 @@ public final class CertificateWizardStructureHarness {
         check(find(form, "btn.macDeveloperId") != null, "Mac Developer ID setup action present");
         check(find(form, "btn.installMacCert.3") != null, "Mac certificate install action present");
         check(find(form, "btn.installMacProfile.3") != null, "Mac profile install action present");
-        check(find(form, "row.macInstallerIdentity") != null || find(form, "row.macDistribution") != null,
-                "the Mac page reports what is installed in the project");
+        check(find(form, "row.macDistribution") != null && find(form, "row.macIdentity") != null
+                        && find(form, "row.macInstallerIdentity") != null,
+                "the Mac page reports the channel and both identities installed in the project");
         fire(form, "nav.android");
-        // Generating a keystore writes it into a project's settings, so the form is only offered
-        // once the wizard knows which project that is. This harness runs without a binding, which
-        // is the case that has to explain itself rather than show an inert form.
-        check(find(form, "field.androidAlias") == null,
-                "Android keystore form is withheld without a project binding");
+        // Generating a keystore writes it into a project's settings. This harness is bound to
+        // one, so the form is offered.
+        check(find(form, "field.androidAlias") != null,
+                "Android keystore form is offered for a bound project");
         check(find(form, "field.androidDname") == null, "Android raw distinguished-name field removed");
-        check(messageText(form).length() > 0, "Android page explains why it cannot install");
         fire(form, "nav.windows");
         check(find(form, "btn.windowsDocs") != null, "Windows signing docs action present");
         fire(form, "nav.maintenance");
@@ -376,7 +377,9 @@ public final class CertificateWizardStructureHarness {
             dir.mkdirs();
             java.io.File settings = new java.io.File(dir, "codenameone_settings.properties");
             write(settings, "codename1.packageName=com.example.myapp\n"
-                    + "codename1.displayName=My App\n");
+                    + "codename1.displayName=My App\n"
+                    // A channel, so the Mac page has identities to report.
+                    + "codename1.arg.macos.distribution=appStore\n");
             java.io.File binding = new java.io.File(dir, "binding.properties");
             write(binding, "projectDir=" + dir.getAbsolutePath() + "\n"
                     + "settings=" + settings.getAbsolutePath() + "\n");
@@ -519,7 +522,8 @@ public final class CertificateWizardStructureHarness {
 
     private static boolean selected(Container root, String name) {
         Component c = find(root, name);
-        return c != null && c.getUIID() != null && c.getUIID().endsWith("CWNavSelected");
+        return c != null && c.getUIID() != null && c.getUIID().startsWith("CWNav")
+                && c.getUIID().endsWith("Selected");
     }
 
     private static void fire(Container root, String name) {

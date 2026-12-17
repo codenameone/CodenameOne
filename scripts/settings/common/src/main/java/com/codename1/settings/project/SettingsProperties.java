@@ -105,7 +105,13 @@ public final class SettingsProperties {
     }
 
     public void save() throws IOException {
-        write(path, merge(read(path), changed, removed));
+        String onDisk = read(path);
+        if (onDisk.length() == 0) {
+            // The file was moved or emptied under this window (a branch switch does it).
+            // Writing this session's changes alone would leave a project file of two keys.
+            onDisk = merge("", properties, new java.util.HashSet<String>());
+        }
+        write(path, merge(onDisk, changed, removed));
         // Loading again is what shows the keys another tool wrote in the meantime.
         load();
     }
@@ -126,26 +132,41 @@ public final class SettingsProperties {
         StringBuilder out = new StringBuilder(original == null ? 256 : original.length() + 256);
         Map<String, String> remaining = new LinkedHashMap<String, String>();
         remaining.putAll(values);
-        for (String line : lines) {
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
             String trimmed = line.trim();
-            int eq = trimmed.indexOf('=');
-            if (eq > 0 && !trimmed.startsWith("#")) {
-                String key = trimmed.substring(0, eq).trim();
-                if (removed.contains(key)) {
-                    continue;
-                }
-                if (values.containsKey(key)) {
-                    // A key written twice keeps one line.
-                    if (remaining.containsKey(key)) {
-                        out.append(key).append('=').append(escape(remaining.get(key))).append('\n');
-                        remaining.remove(key);
-                    }
-                    continue;
-                }
+            if (trimmed.length() == 0) {
+                continue;
             }
-            if (line.length() > 0) {
+            if (trimmed.startsWith("#") || trimmed.startsWith("!")) {
                 out.append(line).append('\n');
+                continue;
             }
+            // The same reading load() gives the file: '=' or ':' separates, and a value ending
+            // in a backslash runs on into the next line. Looking for '=' alone left a removed
+            // "key: value" in the file, and replaced only the first line of a continued value,
+            // leaving the rest behind as a line of its own.
+            int last = i;
+            while (lines[last].trim().endsWith("\\") && last + 1 < lines.length) {
+                last++;
+            }
+            int split = separatorIndex(line);
+            String key = split > 0 ? line.substring(0, split).trim() : null;
+            boolean drop = key != null && removed.contains(key);
+            if (!drop && key != null && values.containsKey(key)) {
+                // A key written twice keeps one line.
+                if (remaining.containsKey(key)) {
+                    out.append(key).append('=').append(escape(remaining.get(key))).append('\n');
+                    remaining.remove(key);
+                }
+                drop = true;
+            }
+            if (!drop) {
+                for (int j = i; j <= last; j++) {
+                    out.append(lines[j]).append('\n');
+                }
+            }
+            i = last;
         }
         ArrayList<String> keys = new ArrayList<String>();
         for (String key : remaining.keySet()) {

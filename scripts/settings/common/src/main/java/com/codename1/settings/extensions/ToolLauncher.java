@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  * This code is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License version 2 only, as
@@ -29,6 +29,13 @@ import com.codename1.settings.project.ProjectBinding;
 /// Certificate Wizard is a separate tool that needs the project handed to it.
 public interface ToolLauncher {
     /// Starts the Certificate Wizard and returns once it is starting; it does not wait for
-    /// the wizard's window to close.
-    void openCertificateWizard(ProjectBinding binding) throws Exception;
+    /// the wizard's window to close. A build tool that starts and then fails -- the project's
+    /// plugin has no such goal, nothing resolves offline -- has no window to say so in, so
+    /// `failed` is told, on whatever thread noticed.
+    void openCertificateWizard(ProjectBinding binding, Failed failed) throws Exception;
+
+    /// Told when the launched build tool ended in failure.
+    interface Failed {
+        void failed(String message);
+    }
 }

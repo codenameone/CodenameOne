@@ -62,4 +62,35 @@ public class SettingsMergeTest {
         changed.put("a", "2");
         assertEquals("a=2\n", SettingsProperties.merge("a=0\na=1\n", changed, new HashSet<String>()));
     }
+
+    @Test
+    public void aKeyWrittenWithAColonIsRemovedAndReplaced() {
+        HashSet<String> removed = new HashSet<String>();
+        removed.add("url");
+        assertEquals("a=1\n", SettingsProperties.merge("a=1\nurl: http://x?a=b\n",
+                new LinkedHashMap<String, String>(), removed));
+        Map<String, String> changed = new LinkedHashMap<String, String>();
+        changed.put("url", "y");
+        assertEquals("a=1\nurl=y\n", SettingsProperties.merge("a=1\nurl: http://x?a=b\n",
+                changed, new HashSet<String>()));
+    }
+
+    @Test
+    public void aContinuedValueGoesWithItsKey() {
+        String disk = "k=a\\\n  b=c\nz=1\n";
+        HashSet<String> removed = new HashSet<String>();
+        removed.add("k");
+        assertEquals("z=1\n", SettingsProperties.merge(disk, new LinkedHashMap<String, String>(), removed));
+        Map<String, String> changed = new LinkedHashMap<String, String>();
+        changed.put("z", "2");
+        assertEquals("k=a\\\n  b=c\nz=2\n", SettingsProperties.merge(disk, changed, new HashSet<String>()));
+    }
+
+    @Test
+    public void anExclamationCommentIsNotAKey() {
+        Map<String, String> changed = new LinkedHashMap<String, String>();
+        changed.put("a", "2");
+        assertEquals("!note a=b\na=2\n", SettingsProperties.merge("!note a=b\na=1\n",
+                changed, new HashSet<String>()));
+    }
 }
