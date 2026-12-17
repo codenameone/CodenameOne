@@ -3,34 +3,69 @@ slug: unity
 category: game
 vendor: Unity Technologies
 license: Proprietary (Unity Personal, Pro and Enterprise plans)
-languages: [C#]
+languages:
+- C#
 website: https://unity.com
-summary: >-
-  Game engine with an editor, a C# scripting API and 2D and 3D runtimes, with Unity Pro targets that include Nintendo Switch, PlayStation and Xbox.
+summary: Game engine with an editor, a C# scripting API and 2D and 3D runtimes, with Unity Pro targets that include Nintendo
+  Switch, PlayStation and Xbox.
+blurb: Unity is the engine many 2D games start in. Codename One imports a Unity 2D project and builds it, with its C# compiled
+  to Java classes, for the targets Codename One reaches.
 cells:
-  lang.primary:    {v: "C#, the scripting language the Unity manual names for scripts", r: par, src: "https://docs.unity.com/en-us/engine/current/manual/scripting", at: 2026-12-16}
-  biz.cost:        {v: "Personal is free for individuals and small businesses with less than $200K USD of revenue or funds raised in the prior 12 months; Unity Pro is listed at $210.00 per month per seat on the pricing page, and from $2,310.00 per year in the comparison table", r: par, src: "https://unity.com/pricing", at: 2026-12-16}
-  reach.ios: {v: "Yes: iOS listed among mobile targets", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
-  reach.android: {v: "Yes: Android listed among mobile targets", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
-  reach.windows: {v: "Yes: Windows listed as a desktop target", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
-  reach.linux: {v: "Yes: Linux listed as a desktop target", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
-  reach.macos: {v: "Yes: macOS listed as a desktop target", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
-  reach.web: {v: "Yes: web, including web on mobile and WebGPU", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
-  reach.console: {v: "Yes: PlayStation, Xbox and Nintendo Switch", r: loss, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
-  biz.license: {v: "Proprietary (Unity Personal, Pro and Enterprise plans)", r: win, src: "https://unity.com/pricing", at: 2026-12-16}
-strengths:
-  - {claim: "The Unity Pro page says Pro lets a team bring games to Nintendo Switch, PlayStation and Xbox platforms", src: "https://unity.com/products/unity-pro", at: 2026-12-16}
-  - {claim: "The Unity Pro page says Pro also covers building 3D spatial apps for Apple Vision Pro", src: "https://unity.com/products/unity-pro", at: 2026-12-16}
-  - {claim: "The pricing page says the Personal plan is free for individuals and small businesses with less than $200K USD of revenue or funds raised in the prior 12 months", src: "https://unity.com/pricing", at: 2026-12-16}
+  lang.primary:
+    v: C#, the scripting language the Unity manual names for scripts
+    r: par
+    src: https://docs.unity.com/en-us/engine/current/manual/scripting
+    at: 2026-12-16
+  reach.ios:
+    v: 'Yes: iOS listed among mobile targets'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android listed among mobile targets'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows listed as a desktop target'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux listed as a desktop target'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS listed as a desktop target'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web, including web on mobile and WebGPU'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.console:
+    v: 'Yes: PlayStation, Xbox and Nintendo Switch'
+    r: loss
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  migrate.import:
+    v: Its own project format; Unity is the source of the import, not a target of it
+    r: par
+    src: ev:doc-unity-interop
+strengths: []
 edge:
-  - {claim: "The Unity 2D interop builds an existing Unity 2D project as a Codename One application, and the interop documentation says no Unity player and no .NET runtime ship with the application", src: ev:doc-unity-interop}
-  - {claim: "The Unity pricing page lists Unity Pro at $210.00 per month per seat, where Codename One's core framework is free under GPL v2 with Classpath Exception", src: "https://unity.com/pricing", at: 2026-12-16}
-  - {claim: "Codename One's cloud build produces iOS apps without a Mac, so a team on Windows or Linux can ship to iOS, per the Codename One introduction", src: ev:doc-intro}
-when_they_win:
-  - "A 3D game, or a 2D game whose team needs Unity's editor and scene tooling beyond the sprite, tile map, 2D physics and animation scope the Codename One interop covers."
-  - "A console release on Nintendo Switch, PlayStation or Xbox, which the Unity Pro page names as targets and which Codename One does not list."
-  - "A team already working in Unity's C# workflow that wants to keep its existing editor and content pipeline."
-faq:
-  - {q: "Can Codename One build an existing Unity 2D project?", a: "Yes. The Unity interop translates the C# scripts, scenes and prefabs of a Unity 2D project into a Codename One application, and the scope is sprites, tile maps, 2D physics, animation controllers, particles, a canvas interface and scripts."}
-  - {q: "Does a Unity project built with Codename One need a Unity license at run time?", a: "The interop documentation says no Unity player and no .NET runtime ship with the application, and the build needs no Unity installation or Unity license."}
-  - {q: "Does Codename One support 3D Unity projects?", a: "No. The interop documentation says meshes, lights, 3D physics, shaders and materials other than the default sprite material are outside the scope, and their components are left out with a warning."}
+- claim: Unity 2D projects come along. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
+    and prefabs are compiled to Java classes at build time, with no reflection at run time.
+  src: ev:doc-unity-interop
+- claim: Physics, tilemaps, animation and particles are compiled from the project's assets into code, so nothing parses
+    scene files on the device.
+  src: ev:doc-unity-interop
+- claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables
+- claim: Java, Kotlin or Python. Game code is written in a mainstream language with a garbage collector, and the same project
+    builds the app's menus, store screens and its server.
+  src: ev:doc-python

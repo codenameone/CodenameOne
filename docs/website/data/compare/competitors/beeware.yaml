@@ -3,42 +3,81 @@ slug: beeware
 category: python
 vendor: BeeWare project (open source)
 license: BSD-3-Clause
-languages: [Python]
+languages:
+- Python
 website: https://beeware.org
-traction:
-  value: "5.4k GitHub stars (beeware/toga)"
-  src: https://github.com/beeware/toga
-  at: 2026-12-16
-summary: >-
-  Open-source Python suite (Toga GUI toolkit and Briefcase packaging tool) that builds Python apps into platform app projects.
+summary: Open-source Python suite (Toga GUI toolkit and Briefcase packaging tool) that builds Python apps into platform
+  app projects.
+blurb: Python toolkit for desktop and mobile apps. Codename One builds the same kinds of Python apps compiled ahead of time,
+  also for the web, with one renderer on every target.
 cells:
-  reach.ios:       {v: "Yes: Toga iOS backend, packaged by Briefcase as an Xcode project", r: par, src: "https://toga.beeware.org/en/stable/", at: 2026-12-16}
-  reach.android:   {v: "Yes: Toga Android backend", r: par, src: "https://toga.beeware.org/en/stable/", at: 2026-12-16}
-  reach.web:       {v: "Yes: single-page web apps through the Toga web backend", r: par, src: "https://toga.beeware.org/en/stable/", at: 2026-12-16}
-  reach.windows:   {v: "Yes: Toga Windows backend", r: par, src: "https://toga.beeware.org/en/stable/", at: 2026-12-16}
-  reach.macos:     {v: "Yes: Toga macOS backend", r: par, src: "https://toga.beeware.org/en/stable/", at: 2026-12-16}
-  reach.linux:     {v: "Yes: Toga Linux backend (GTK or Qt)", r: par, src: "https://toga.beeware.org/en/stable/", at: 2026-12-16}
-  reach.watch:     {v: "No: no watchOS or Wear OS target in the Briefcase platform list", r: win, src: "https://briefcase.beeware.org/en/stable/", at: 2026-12-16}
-  lang.primary:    {v: "Python", r: par, src: "https://beeware.org", at: 2026-12-16}
-  lang.python:     {v: "Yes: Python is the only application language", r: par, src: "https://beeware.org", at: 2026-12-16}
-  ui.model:        {v: "OS native GUI toolkit: each Toga backend wraps the platform's own toolkit (the page says OS native and does not name the widgets)", r: loss, src: "https://github.com/beeware/toga", at: 2026-12-16}
-  ui.stability:    {v: "Yes: OS native backends use the platform's own controls, so an OS update can restyle them", r: win, src: "https://github.com/beeware/toga", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: the Briefcase host table marks macOS as the only supported host for iOS builds", r: win, src: "https://briefcase.beeware.org/en/stable/reference/platforms/iOS/xcode.html", at: 2026-12-16}
-  biz.license:     {v: "BSD-3-Clause", r: par, src: "https://github.com/beeware/toga", at: 2026-12-16}
-  biz.cost:        {v: "Free and open source", r: par, src: "https://beeware.org", at: 2026-12-16}
-strengths:
-  - {claim: "One Python codebase builds for iOS, Android, Windows, macOS, Linux and web through Toga backends", src: "https://toga.beeware.org/en/stable/", at: 2026-12-16}
-  - {claim: "Toga wraps each operating system's own GUI toolkit, so the widgets are the platform's", src: "https://github.com/beeware/toga", at: 2026-12-16}
-  - {claim: "Permissive BSD-3-Clause license on the toolkit repository", src: "https://github.com/beeware/toga", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: Toga iOS backend, packaged by Briefcase as an Xcode project'
+    r: par
+    src: https://toga.beeware.org/en/stable/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Toga Android backend'
+    r: par
+    src: https://toga.beeware.org/en/stable/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: single-page web apps through the Toga web backend'
+    r: par
+    src: https://toga.beeware.org/en/stable/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Toga Windows backend'
+    r: par
+    src: https://toga.beeware.org/en/stable/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: Toga macOS backend'
+    r: par
+    src: https://toga.beeware.org/en/stable/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Toga Linux backend (GTK or Qt)'
+    r: par
+    src: https://toga.beeware.org/en/stable/
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://beeware.org
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: Python is the only application language'
+    r: par
+    src: https://beeware.org
+    at: 2026-12-16
+  ui.model:
+    v: 'OS native GUI toolkit: each Toga backend wraps the platform''s own toolkit (the page says OS native and does not
+      name the widgets)'
+    r: loss
+    src: https://github.com/beeware/toga
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: OS native backends use the platform''s own controls, so an OS update can restyle them'
+    r: win
+    src: https://github.com/beeware/toga
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the Briefcase host table marks macOS as the only supported host for iOS builds'
+    r: win
+    src: https://briefcase.beeware.org/en/stable/reference/platforms/iOS/xcode.html
+    at: 2026-12-16
+strengths: []
 edge:
-  - {claim: "Briefcase's iOS host table lists macOS as the only host; Codename One builds iOS from Windows and Linux", src: ev:doc-ios}
-  - {claim: "Briefcase's platform list has no watch or TV target; Codename One ships watch and TV targets", src: ev:doc-wearables}
-  - {claim: "Toga's widgets are the OS's own, so an OS update can restyle a shipped BeeWare UI; a Codename One UI ships inside the app and an OS update cannot restyle it", src: ev:doc-ios}
-when_they_win:
-  - "A Python-only team that wants widgets that look like the operating system's own on desktop and mobile."
-  - "A pure Python project with no Java or Kotlin code and no interest in a Java runtime."
-  - "A desktop-first app where the team accepts Toga's widget set and its per-platform backend requirements."
-faq:
-  - {q: "Can BeeWare build an iPhone app from Windows?", a: "Briefcase's iOS host table marks macOS as the only supported host, and iOS output is an Xcode project. Codename One builds iOS from Windows and Linux."}
-  - {q: "Does BeeWare draw its own widgets?", a: "Toga's page describes it as an OS native GUI toolkit and does not say it draws its own widgets. Codename One renders its own UI."}
-  - {q: "Is BeeWare free to use commercially?", a: "The toolkit repository is BSD-3-Clause, which places no fee on commercial use."}
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend

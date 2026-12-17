@@ -3,42 +3,70 @@ slug: pyodide
 category: python
 vendor: Pyodide project (open source)
 license: Mozilla Public License 2.0
-languages: [Python, JavaScript]
+languages:
+- Python
+- JavaScript
 website: https://pyodide.org
-traction:
-  value: "15.0k GitHub stars (pyodide/pyodide)"
-  src: https://github.com/pyodide/pyodide
-  at: 2026-12-16
-summary: >-
-  CPython ported to WebAssembly with Emscripten, running Python in the browser and Node.js with access to Web APIs.
+summary: CPython ported to WebAssembly with Emscripten, running Python in the browser and Node.js with access to Web APIs.
+blurb: CPython compiled to WebAssembly for the browser. Codename One builds Python apps for the web and also iOS, Android
+  and desktop, compiled ahead of time.
 cells:
-  reach.ios:       {v: "No: Pyodide runs in the browser and Node.js, and its docs list no iOS app target", r: win, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.android:   {v: "No: Pyodide runs in the browser and Node.js, and its docs list no Android app target", r: win, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.web:       {v: "Yes: Python runs in the browser with full access to the Web APIs", r: par, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.windows:   {v: "No: Pyodide runs in the browser and Node.js, not as a native Windows app", r: win, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.macos:     {v: "No: Pyodide runs in the browser and Node.js, not as a native macOS app", r: win, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.linux:     {v: "No: Pyodide runs in the browser and Node.js, not as a native Linux app", r: win, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.watch:     {v: "No: Pyodide runs in the browser and Node.js, and its docs list no watch target", r: win, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.tv:        {v: "No: Pyodide runs in the browser and Node.js, and its docs list no TV target", r: win, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.embedded:  {v: "No: Pyodide runs in the browser and Node.js, and its docs list no embedded target", r: win, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  reach.server:    {v: "Yes: Pyodide runs under Node.js as a JavaScript-hosted runtime, not as a native server binary", r: par, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  lang.primary:    {v: "Python", r: par, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  lang.python:     {v: "Yes: CPython compiled to WebAssembly; the Python version is not stated on the pages read", r: par, src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  perf.app_size:   {v: "Full distribution: more than 200 MB, per the Pyodide docs", r: na, src: "https://pyodide.org/en/stable/usage/downloading-and-deploying.html", at: 2026-12-16}
-  biz.license:     {v: "Mozilla Public License Version 2.0", r: par, src: "https://github.com/pyodide/pyodide", at: 2026-12-16}
-  biz.traction:    {v: "15.0k GitHub stars (pyodide/pyodide)", r: loss, src: "https://github.com/pyodide/pyodide", at: 2026-12-16}
-strengths:
-  - {claim: "Full access to the Web APIs from Python code running in the browser", src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  - {claim: "One Python distribution for both the browser and Node.js", src: "https://pyodide.org/en/stable/", at: 2026-12-16}
-  - {claim: "Mozilla Public License Version 2.0", src: "https://github.com/pyodide/pyodide", at: 2026-12-16}
+  reach.ios:
+    v: 'No: Pyodide runs in the browser and Node.js, and its docs list no iOS app target'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Pyodide runs in the browser and Node.js, and its docs list no Android app target'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: Python runs in the browser with full access to the Web APIs'
+    r: par
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: Pyodide runs in the browser and Node.js, not as a native Windows app'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: Pyodide runs in the browser and Node.js, not as a native macOS app'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: Pyodide runs in the browser and Node.js, not as a native Linux app'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: Pyodide runs under Node.js as a JavaScript-hosted runtime, not as a native server binary'
+    r: par
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: CPython compiled to WebAssembly; the Python version is not stated on the pages read'
+    r: par
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+strengths: []
 edge:
-  - {claim: "Codename One builds iOS from Windows or Linux through its cloud build", src: "ev:doc-intro"}
-  - {claim: "Codename One Python apps build native iOS and Android binaries; Pyodide runs in the browser and Node.js only", src: "https://pyodide.org/en/stable/"}
-  - {claim: "Codename One Python apps run on iOS, Android, desktop, web, watch and TV from one codebase", src: "ev:doc-python"}
-when_they_win:
-  - "A browser-only Python tool where the code runs client-side and no server is involved."
-  - "A web page that needs the Python package ecosystem inside the page and accepts a full distribution download above 200 MB."
-faq:
-  - {q: "Does Pyodide build native iOS or Android apps?", a: "No. Pyodide describes itself as a Python distribution for the browser and Node.js."}
-  - {q: "How large is Pyodide?", a: "The Pyodide docs state that the full distribution is quite large, at more than 200 megabytes."}
-  - {q: "Which Python version does Pyodide run?", a: "The pages read do not state a Python version. The Pyodide version shown on the home page is 314.0.8."}
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend

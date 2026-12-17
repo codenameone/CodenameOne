@@ -3,44 +3,80 @@ slug: flet
 category: python
 vendor: Flet project (open source)
 license: Apache-2.0
-languages: [Python]
+languages:
+- Python
 website: https://flet.dev
-traction:
-  value: "17.6k GitHub stars"
-  src: https://github.com/flet-dev/flet
-  at: 2026-12-16
-summary: >-
-  Open-source Python framework that builds apps from ready-made controls rendered by Flutter, packaged with flet build.
+summary: Open-source Python framework that builds apps from ready-made controls rendered by Flutter, packaged with flet
+  build.
+blurb: Python UI on Flutter. Codename One builds Python apps for iOS, Android, desktop and the web, compiled ahead of time
+  and drawn by its own renderer.
 cells:
-  reach.ios:       {v: "Yes: ipa and ios-simulator targets in flet build", r: par, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  reach.android:   {v: "Yes: apk and aab targets in flet build", r: par, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  reach.web:       {v: "Yes: web target in flet build", r: par, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  reach.windows:   {v: "Yes: windows target in flet build", r: par, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  reach.macos:     {v: "Yes: macos target in flet build", r: par, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  reach.linux:     {v: "Yes: linux target in flet build", r: par, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  reach.watch:     {v: "No: no watch target among the flet build targets", r: win, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  reach.tv:        {v: "No: no TV target among the flet build targets", r: win, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  lang.primary:    {v: "Python", r: par, src: "https://github.com/flet-dev/flet", at: 2026-12-16}
-  lang.python:     {v: "Yes: Python-only framework, no HTML, CSS or JavaScript", r: par, src: "https://github.com/flet-dev/flet", at: 2026-12-16}
-  ui.model:        {v: "Flutter renders the controls with Impeller, Flutter's default renderer", r: par, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  ui.stability:    {v: "No: Flutter draws the controls inside the app", r: par, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: flet build for iOS can be run on macOS only", r: win, src: "https://flet.dev/docs/publish/ios/", at: 2026-12-16}
-  build.tool:      {v: "Flutter SDK is required to build Flet apps for any platform", r: win, src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/flet-dev/flet", at: 2026-12-16}
-  biz.cost:        {v: "Free and open source", r: par, src: "https://github.com/flet-dev/flet", at: 2026-12-16}
-strengths:
-  - {claim: "Build realtime web, mobile and desktop apps in Python only, with no frontend experience required", src: "https://github.com/flet-dev/flet", at: 2026-12-16}
-  - {claim: "One Flutter renderer (Impeller) draws the same controls on every target", src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-  - {claim: "Apache-2.0 license on the repository", src: "https://github.com/flet-dev/flet", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: ipa and ios-simulator targets in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: apk and aab targets in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web target in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: windows target in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macos target in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: linux target in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://github.com/flet-dev/flet
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: Python-only framework, no HTML, CSS or JavaScript'
+    r: par
+    src: https://github.com/flet-dev/flet
+    at: 2026-12-16
+  ui.model:
+    v: Flutter renders the controls with Impeller, Flutter's default renderer
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: Flutter draws the controls inside the app'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: flet build for iOS can be run on macOS only'
+    r: win
+    src: https://flet.dev/docs/publish/ios/
+    at: 2026-12-16
+strengths: []
 edge:
-  - {claim: "The Flet build targets have no watch or TV entry; Codename One ships watch and TV targets", src: ev:doc-wearables}
-  - {claim: "flet build for iOS runs on macOS only; Codename One builds iOS from Windows and Linux", src: ev:doc-ios}
-  - {claim: "Every Flet build needs the Flutter SDK installed; Codename One builds need no second UI SDK", src: "https://flet.dev/docs/publish/", at: 2026-12-16}
-when_they_win:
-  - "A Python team that wants Flutter's Material look without writing Dart."
-  - "A web-first or desktop-first app where a browser target is the priority."
-  - "A small internal tool where the control catalogue covers the screens."
-faq:
-  - {q: "Does Flet use Flutter?", a: "Yes. The flet build pipeline embeds the packaged Python app in a Flutter app, and Flutter is required for all builds."}
-  - {q: "Can Flet build an iPhone app on Windows?", a: "Flet's documentation states that flet build for iOS runs on macOS only. Codename One builds iOS from Windows and Linux."}
-  - {q: "Which license does Flet use?", a: "Flet is released under the Apache-2.0 license."}
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend

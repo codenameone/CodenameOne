@@ -3,39 +3,80 @@ slug: tkinter
 category: python
 vendor: Python Software Foundation (standard library, Tcl/Tk bindings)
 license: PSF License Version 2
-languages: [Python]
+languages:
+- Python
 website: https://docs.python.org/3/library/tkinter.html
-summary: >-
-  Standard library binding to the Tcl/Tk GUI toolkit, shipped with CPython and used to build desktop windows from Python code.
+summary: Standard library binding to the Tcl/Tk GUI toolkit, shipped with CPython and used to build desktop windows from
+  Python code.
+blurb: Python's standard-library desktop toolkit. Codename One builds Python apps for the desktop and for iOS, Android and
+  the web, compiled ahead of time.
 cells:
-  reach.windows:   {v: "Yes: the tkinter docs state Tk is available on Windows systems", r: par, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  reach.macos:     {v: "Yes: the tkinter docs state Tk is available on macOS", r: par, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  reach.linux:     {v: "Yes: the tkinter docs state Tk is available on most Unix platforms", r: par, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  reach.ios:       {v: "No: the tkinter docs name Unix platforms and Windows only, and the iOS stdlib notes do not name tkinter", r: win, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  reach.android:   {v: "No: the tkinter docs name Unix platforms and Windows only, and the Android stdlib notes do not name tkinter", r: win, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  reach.web:       {v: "No: Pyodide removes tkinter from its standard library to reduce download size", r: win, src: "https://pyodide.org/en/stable/usage/wasm-constraints.html", at: 2026-12-16}
-  reach.watch:     {v: "No: the tkinter docs list no watchOS or Wear OS platform", r: win, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  reach.tv:        {v: "No: the tkinter docs list no tvOS or Android TV platform", r: win, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  lang.primary:    {v: "Python", r: par, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  lang.python:     {v: "Yes: tkinter is a Python module called from Python code", r: par, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  ui.model:        {v: "Tk draws its own widgets; ttk widgets draw through the platform's native theme where one exists", r: loss, src: "https://docs.python.org/3/library/tkinter.ttk.html", at: 2026-12-16}
-  ui.stability:    {v: "Yes: ttk widgets adapt their appearance to the platform's native theme, so an OS update can restyle them", r: win, src: "https://docs.python.org/3/library/tkinter.ttk.html", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: tkinter has no iOS target, so no iOS build exists to run without a Mac", r: win, src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  biz.license:     {v: "PSF License Version 2, the CPython license that the standard library ships under", r: par, src: "https://docs.python.org/3/license.html", at: 2026-12-16}
-  biz.cost:        {v: "Free: the PSF License grants a royalty-free, world-wide license", r: par, src: "https://docs.python.org/3/license.html", at: 2026-12-16}
-strengths:
-  - {claim: "Ships with the official Python binary release, which bundles Tcl/Tk 9.0 on Windows and macOS", src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  - {claim: "Part of the standard library, so a desktop window needs no package beyond Python", src: "https://docs.python.org/3/library/tkinter.html", at: 2026-12-16}
-  - {claim: "ttk widgets adapt their appearance to the platform's native theme", src: "https://docs.python.org/3/library/tkinter.ttk.html", at: 2026-12-16}
+  reach.windows:
+    v: 'Yes: the tkinter docs state Tk is available on Windows systems'
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the tkinter docs state Tk is available on macOS'
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the tkinter docs state Tk is available on most Unix platforms'
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the tkinter docs name Unix platforms and Windows only, and the iOS stdlib notes do not name tkinter'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the tkinter docs name Unix platforms and Windows only, and the Android stdlib notes do not name tkinter'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.web:
+    v: 'No: Pyodide removes tkinter from its standard library to reduce download size'
+    r: win
+    src: https://pyodide.org/en/stable/usage/wasm-constraints.html
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: tkinter is a Python module called from Python code'
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  ui.model:
+    v: Tk draws its own widgets; ttk widgets draw through the platform's native theme where one exists
+    r: loss
+    src: https://docs.python.org/3/library/tkinter.ttk.html
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: ttk widgets adapt their appearance to the platform''s native theme, so an OS update can restyle them'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.ttk.html
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: tkinter has no iOS target, so no iOS build exists to run without a Mac'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+strengths: []
 edge:
-  - {claim: "Codename One builds the same Python app for iOS and Android; tkinter has no mobile target", src: ev:doc-ios}
-  - {claim: "Codename One builds Python apps for the browser; Pyodide removes tkinter from its standard library", src: ev:doc-javascript}
-  - {claim: "Codename One has watch and TV targets; tkinter has none", src: ev:doc-wearables}
-when_they_win:
-  - "A small desktop utility for Windows, macOS or Linux that runs on the interpreter already installed."
-  - "A teaching project where the Tk widget set is the lesson and no packaging is needed."
-  - "An internal script whose users all run Python on a desktop."
-faq:
-  - {q: "Does tkinter run on iOS or Android?", a: "The tkinter documentation names Unix platforms, including macOS, and Windows. It does not name iOS or Android, and the mobile stdlib notes do not mention tkinter."}
-  - {q: "Is tkinter's look native?", a: "Classic tkinter widgets have a fixed appearance. The ttk widgets adapt to the platform's native theme, according to the ttk documentation."}
-  - {q: "What license does tkinter use?", a: "Tkinter is part of the standard library and falls under the PSF License Version 2 of CPython."}
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend

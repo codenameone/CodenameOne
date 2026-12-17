@@ -3,39 +3,99 @@ slug: libgdx
 category: game
 vendor: libGDX project
 license: Apache-2.0
-languages: [Java]
+languages:
+- Java
 website: https://libgdx.com
-traction:
-  value: "25.6k GitHub stars"
-  src: https://github.com/libgdx/libgdx
-  at: 2026-12-16
-summary: >-
-  Java game development framework with one codebase for desktop, Android, iOS and the browser, under the Apache-2.0 license.
+summary: Java game development framework with one codebase for desktop, Android, iOS and the browser, under the Apache-2.0
+  license.
+blurb: Java game framework on the JVM. On one 2D benchmark Codename One used a third of libGDX's memory and had a lower
+  worst step at 5k and 20k entities; libGDX's median step was faster.
 cells:
-  reach.windows:  {v: "Yes: the site lists Windows", r: par, src: "https://libgdx.com/", at: 2026-12-16}
-  reach.macos:    {v: "Yes: the site lists macOS", r: par, src: "https://libgdx.com/", at: 2026-12-16}
-  reach.linux:    {v: "Yes: the site lists Linux, including the Raspberry Pi", r: par, src: "https://libgdx.com/", at: 2026-12-16}
-  reach.android:  {v: "Yes: the site lists Android", r: par, src: "https://libgdx.com/", at: 2026-12-16}
-  reach.ios:      {v: "Yes: the site lists iOS", r: par, src: "https://libgdx.com/", at: 2026-12-16}
-  reach.web:      {v: "Yes: the site lists HTML5 (browser)", r: par, src: "https://libgdx.com/", at: 2026-12-16}
-  reach.watch:    {v: "No: the site names no watch target", r: win, src: "https://libgdx.com/", at: 2026-12-16}
-  reach.tv:       {v: "No: the site names no TV target and no console", r: win, src: "https://libgdx.com/", at: 2026-12-16}
-  lang.primary:   {v: "Java, per the repository description", r: par, src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
-  lang.python:    {v: "No: the site and the repository description name no Python support", r: win, src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
-  biz.license:    {v: "Apache-2.0 license, per the site", r: par, src: "https://libgdx.com/", at: 2026-12-16}
-  biz.cost:       {v: "No price: the site states the license and gives no cost", r: par, src: "https://libgdx.com/", at: 2026-12-16}
-  biz.traction:   {v: "25.6k GitHub stars", r: loss, src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
-strengths:
-  - {claim: "The libGDX site says one codebase works on Windows, macOS, Linux, Android, iOS and the browser", src: "https://libgdx.com/", at: 2026-12-16}
-  - {claim: "The site states that libGDX is licensed under Apache 2.0", src: "https://libgdx.com/", at: 2026-12-16}
-  - {claim: "The repository has 25.6k GitHub stars and describes itself as a Desktop, Android, HTML5 and iOS Java game development framework", src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
+  reach.windows:
+    v: 'Yes: the site lists Windows'
+    r: par
+    src: https://libgdx.com/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the site lists macOS'
+    r: par
+    src: https://libgdx.com/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the site lists Linux, including the Raspberry Pi'
+    r: par
+    src: https://libgdx.com/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: the site lists Android'
+    r: par
+    src: https://libgdx.com/
+    at: 2026-12-16
+  reach.ios:
+    v: 'Yes: the site lists iOS'
+    r: par
+    src: https://libgdx.com/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: the site lists HTML5 (browser)'
+    r: par
+    src: https://libgdx.com/
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: the site names no watch target'
+    r: win
+    src: https://libgdx.com/
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: the site names no TV target and no console'
+    r: win
+    src: https://libgdx.com/
+    at: 2026-12-16
+  lang.primary:
+    v: Java, per the repository description
+    r: par
+    src: https://github.com/libgdx/libgdx
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the site and the repository description name no Python support'
+    r: win
+    src: https://github.com/libgdx/libgdx
+    at: 2026-12-16
+  perf.memory:
+    v: 168 to 232 MB PSS mid-run against Codename One's 61 to 72 MB (2D game benchmark, native Linux build, arm64, software
+      GL)
+    r: win
+    src: ev:game-bench-2026-12
+  perf.app_size:
+    v: 13.1 MB unpacked plus a JDK, against Codename One's 8.6 MB (2D game benchmark, native Linux build, arm64, software
+      GL)
+    r: win
+    src: ev:game-bench-2026-12
+  perf.startup:
+    v: 301 ms cold start against Codename One's 111 ms (2D game benchmark, native Linux build, arm64, software GL)
+    r: win
+    src: ev:game-bench-2026-12
+  perf.frame_tail:
+    v: 10.9 ms at 5,000 entities and 14.4 ms at 20,000, against Codename One's 2.95 and 4.36 ms (2D game benchmark, native
+      Linux build, arm64, software GL)
+    r: win
+    src: ev:game-bench-2026-12
+strengths: []
 edge:
-  - {claim: "The libGDX site names no watch or TV target; Codename One lists Apple Watch, Wear OS, Apple TV and Android TV", src: ev:doc-wearables}
-  - {claim: "The libGDX site names no Python or embedded target; Codename One ships Python applications, and its embedded Linux framebuffer target ran an animated gauge with no GPU", src: ev:embedded-gauge-2026}
-when_they_win:
-  - "A Java team that wants a permissively licensed, mature game framework with a large open-source community and a long record of desktop and mobile releases."
-  - "A 2D or 3D game built on libGDX's own rendering and asset pipeline, where the team wants to write to the framework's API directly."
-faq:
-  - {q: "Can Codename One run a libGDX game?", a: "Not as a libGDX project. Codename One compiles Java applications for its own targets and renders its own UI, and it does not run the libGDX API."}
-  - {q: "Which platforms does libGDX list?", a: "The libGDX site lists Windows, macOS, Linux, Android, iOS and HTML5 (the browser)."}
-  - {q: "Does libGDX have a stated cost?", a: "The site gives no price. It names the Apache-2.0 license."}
+- claim: Memory. With 1,000 to 20,000 moving entities Codename One stayed at 61 to 72 MB PSS; libGDX on OpenJDK 17 used
+    168 to 232 MB.
+  src: ev:game-bench-2026-12
+- claim: A smaller game. 8.6 MB unpacked against libGDX's 13.1 MB, which also needs a JDK beside it.
+  src: ev:game-bench-2026-12
+- claim: A shorter worst step. The slowest step in a minute was 2.95 ms at 5k and 4.36 ms at 20k for Codename One, 10.9
+    and 14.4 ms for libGDX. The JVM collected only 2 to 4 times a run, so this is not shown to be garbage collection.
+  src: ev:game-bench-2026-12
+- claim: 'Where libGDX is faster: its median simulation step was 20 times quicker at 1k entities and 1.6 times at 20k, because
+    HotSpot removes most of the per-step allocations the benchmark makes.'
+  src: ev:game-bench-2026-12
+- claim: No JVM in the shipped game. Codename One compiles the Java to native code and started in 111 ms against libGDX's
+    301 ms.
+  src: ev:game-bench-2026-12
+- claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables

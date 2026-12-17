@@ -3,52 +3,83 @@ slug: cpython
 category: python
 vendor: Python Software Foundation
 license: PSF License Version 2
-languages: [Python]
+languages:
+- Python
 website: https://www.python.org
-traction:
-  value: "76.8k GitHub stars (python/cpython)"
-  src: https://github.com/python/cpython
-  at: 2026-12-16
-summary: >-
-  Reference interpreter for the Python language, maintained by the Python Software Foundation, with PEP 11 tiers for each supported platform.
+summary: Reference interpreter for the Python language, maintained by the Python Software Foundation, with PEP 11 tiers
+  for each supported platform.
+blurb: The reference Python interpreter. Codename One compiles the same Python ahead of time; it started three times faster
+  and ran the Are We Fast Yet suite in a tenth of CPython's time.
 cells:
-  perf.memory: {v: "6.6 MB peak at startup; Codename One 4.5 MB", r: win, src: "ev:python-awfy-2026"}
-  perf.startup: {v: "18.1 ms to start a Python program; Codename One 6.1 ms", r: win, src: "ev:python-awfy-2026"}
-  perf.compute: {v: "Baseline 1.00 on the Are We Fast Yet suite; Codename One runs the same Python programs in 0.09 of CPython's time (geometric mean)", r: win, src: "ev:python-awfy-2026"}
-  reach.ios:       {v: "Yes: PEP 11 tier 3 targets arm64-apple-ios (devices) and arm64-apple-ios-simulator; the x86_64 simulator is best effort only", r: par, src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
-  reach.android:   {v: "Yes: PEP 11 tier 3 targets aarch64-linux-android and x86_64-linux-android; 32-bit Android is best effort only", r: par, src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
-  reach.web:       {v: "No: PEP 11 lists no browser target; its WASI target (wasm32-unknown-wasip3) is tier 2", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  reach.windows:   {v: "Yes: PEP 11 tier 1 i686 and x86_64 MSVC targets; tier 2 aarch64 MSVC", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  reach.macos:     {v: "Yes: PEP 11 tier 1 aarch64-apple-darwin; tier 2 x86_64-apple-darwin", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  reach.linux:     {v: "Yes: PEP 11 tier 1 glibc targets aarch64 and x86_64; tier 3 includes 32-bit and 64-bit Raspberry Pi OS", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  reach.watch:     {v: "No: PEP 11 lists no watchOS or Wear OS target", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  reach.tv:        {v: "No: PEP 11 lists no tvOS or Android TV target", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  reach.embedded:  {v: "Yes: PEP 11 tier 3 Linux targets include 32-bit and 64-bit Raspberry Pi OS", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  reach.server:    {v: "Yes: PEP 11 tier 1 Linux and Windows targets", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  lang.primary:    {v: "Python", r: par, src: "https://docs.python.org/3/", at: 2026-12-16}
-  lang.python:     {v: "Yes: CPython runs Python programs", r: par, src: "https://docs.python.org/3/", at: 2026-12-16}
-  biz.license:     {v: "PSF License Version 2", r: par, src: "https://docs.python.org/3/license.html", at: 2026-12-16}
-  biz.cost:        {v: "Free: the PSF License grants a royalty-free, world-wide license to use, distribute and derive from Python", r: par, src: "https://docs.python.org/3/license.html", at: 2026-12-16}
-  biz.support:     {v: "Community: PEP 11 tier 3 platforms have no response SLA, and their failures do not block a release", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  biz.traction:    {v: "76.8k GitHub stars (python/cpython)", r: loss, src: "https://github.com/python/cpython", at: 2026-12-16}
-  backend.startup: {v: "Cold start of Python, FastAPI and uvicorn on CPython is 6.8 times the Codename One backend's (same arm64 container, 2 pinned cores)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.rss:     {v: "Idle PSS of Python, FastAPI and uvicorn is 4.6 times the Codename One backend's", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.throughput: {v: "Peak requests per second of Python, FastAPI and uvicorn on two cores are 0.018 times the Codename One backend's", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-strengths:
-  - {claim: "Free-threaded build, with the GIL disabled, ships as an optional build in the official macOS and Windows installers from Python 3.13", src: "https://docs.python.org/3/howto/free-threading-python.html", at: 2026-12-16}
-  - {claim: "PEP 11 tier 1 support for Linux on aarch64 and x86_64 (glibc), macOS on aarch64, and Windows on i686 and x86_64", src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
-  - {claim: "Official iOS and Android targets through PEP 730 and PEP 738, both Final for Python 3.13", src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
-  - {claim: "Royalty-free license to use, distribute and derive works from Python", src: "https://docs.python.org/3/license.html", at: 2026-12-16}
+  perf.memory:
+    v: 6.6 MB peak footprint at startup against Codename One's 4.5 MB
+    r: win
+    src: ev:python-awfy-2026
+  perf.startup:
+    v: 18.1 ms startup wall time against Codename One's 6.1 ms (same programs, interleaved rounds)
+    r: win
+    src: ev:python-awfy-2026
+  perf.compute:
+    v: Are We Fast Yet geometric mean 1.00 (the baseline); Codename One 0.09, lower is faster
+    r: win
+    src: ev:python-awfy-2026
+  reach.ios:
+    v: 'Yes: PEP 11 tier 3 targets arm64-apple-ios (devices) and arm64-apple-ios-simulator; the x86_64 simulator is best
+      effort only'
+    r: par
+    src: https://docs.python.org/3.13/whatsnew/3.13.html
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: PEP 11 tier 3 targets aarch64-linux-android and x86_64-linux-android; 32-bit Android is best effort only'
+    r: par
+    src: https://docs.python.org/3.13/whatsnew/3.13.html
+    at: 2026-12-16
+  reach.web:
+    v: 'No: PEP 11 lists no browser target; its WASI target (wasm32-unknown-wasip3) is tier 2'
+    r: win
+    src: https://peps.python.org/pep-0011/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: PEP 11 tier 1 i686 and x86_64 MSVC targets; tier 2 aarch64 MSVC'
+    r: par
+    src: https://peps.python.org/pep-0011/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: PEP 11 tier 1 aarch64-apple-darwin; tier 2 x86_64-apple-darwin'
+    r: par
+    src: https://peps.python.org/pep-0011/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: PEP 11 tier 1 glibc targets aarch64 and x86_64; tier 3 includes 32-bit and 64-bit Raspberry Pi OS'
+    r: par
+    src: https://peps.python.org/pep-0011/
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: PEP 11 tier 1 Linux and Windows targets'
+    r: par
+    src: https://peps.python.org/pep-0011/
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://docs.python.org/3/
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: CPython runs Python programs'
+    r: par
+    src: https://docs.python.org/3/
+    at: 2026-12-16
+strengths: []
 edge:
-  - {claim: "Codename One compiles Python ahead of time: the Are We Fast Yet suite runs in 0.09 of CPython 3.14's time, and a program starts in 6.1 ms against 18.1 ms.", src: "ev:python-awfy-2026"}
-  - {claim: "No VM ships inside a Codename One app: bytecode is compiled to C, or runs on Android ART", src: "ev:casts-parparvm"}
-  - {claim: "One Python codebase builds for iOS, Android, desktop, web, watch and TV", src: "ev:doc-python"}
-  - {claim: "PEP 11 lists no watchOS, Wear OS, tvOS or Android TV target for CPython", src: "https://peps.python.org/pep-0011/"}
-when_they_win:
-  - "A server, command-line or data program on Linux, macOS or Windows that needs the Python package ecosystem directly."
-  - "A Python program for iOS or Android where community-only support for PEP 11 tier 3 platforms is acceptable."
-  - "A program that needs free-threaded parallel threads on Python 3.13 or later, and accepts the experimental build."
-faq:
-  - {q: "Is Codename One faster than CPython?", a: "The measured run is a JSON service on two cores. Python with FastAPI and uvicorn peaked at 6,700 requests per second; the Codename One backend peaked at 379,900. The run measures a web stack, not the interpreter alone."}
-  - {q: "Does CPython support iOS and Android?", a: "Yes, as PEP 11 tier 3 platforms. Tier 3 platforms have no response SLA, and their failures do not block a release."}
-  - {q: "Does CPython run without the GIL?", a: "Only in the free-threaded build, which is optional. The standard build keeps the GIL, and the Python 3.13 release notes call the free-threaded mode experimental."}
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: On the Are We Fast Yet suite Codename One's geometric mean run time was 0.09 of CPython's, against PyPy's 0.13
+    (lower is faster).
+  src: ev:python-awfy-2026
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend

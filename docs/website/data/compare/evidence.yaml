@@ -384,6 +384,19 @@ evidence:
   - {id: blog-flutter-java, kind: doc, title: "Blog: Flutter, better in Java (what ships in the app, dead code elimination)", path: docs/website/content/blog/flutter-better-in-java.md, url: "https://www.codenameone.com/blog/flutter-better-in-java/"}
   - {id: blog-dart-debug, kind: doc, title: "Blog: Debug Dart in a Java debugger (source maps for the one source transpiler we ship)", path: docs/website/content/blog/debug-dart-in-a-java-debugger.md, url: "https://www.codenameone.com/blog/debug-dart-in-a-java-debugger/"}
   - {id: contributing, kind: doc, title: "CONTRIBUTING.md: how to contribute; no contributor license agreement or copyright assignment is requested", path: CONTRIBUTING.md}
+  - id: game-bench-2026-12
+    kind: benchmark
+    title: "2D game benchmark: 1,000 to 20,000 bouncing rectangles with grid collision, Codename One (native Linux build, ordinary 2D drawing, not GameView) vs libGDX, Godot 4.3 GDScript and Bevy 0.14, arm64 Linux with software GL, medians of 5 interleaved rounds"
+    path: scripts/compare/game-bench/RESULTS.md
+    harness: scripts/compare/game-bench
+    date: 2026-12-17
+    competitors: [libgdx, godot, bevy]
+    numbers:
+      - "PSS mid-run: Codename One 61-72 MB, libGDX 168-232 MB, Godot 173-196 MB, Bevy 128-203 MB"
+      - "Unpacked size: Codename One 8.6 MB, libGDX 13.1 MB plus a JDK, Bevy 40.1 MB, Godot 98.8 MB (editor binary, an upper bound)"
+      - "Slowest step at 5k and 20k: Codename One 2.95 and 4.36 ms, libGDX 10.9 and 14.4 ms, Godot 15.0 and 54.2 ms, Bevy 0.25 and 2.88 ms"
+      - "Median step: libGDX 20x faster at 1k to 1.6x at 20k, Bevy 5.7x to 2.5x faster; Godot GDScript 5x to 17x slower than Codename One"
+      - "Cold start: Bevy 86 ms, Codename One 111 ms, libGDX 301 ms, Godot 305 ms"
   - id: python-awfy-2026
     kind: benchmark
     title: "Python on CPython 3.14, PyPy 3.11, GraalPy and Codename One: startup and the Are We Fast Yet suite, interleaved rounds"

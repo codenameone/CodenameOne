@@ -3,40 +3,96 @@ slug: bevy
 category: game
 vendor: Bevy contributors
 license: MIT OR Apache-2.0
-languages: [Rust]
+languages:
+- Rust
 website: https://bevy.org
-traction:
-  value: "50.5k GitHub stars"
-  src: https://github.com/bevyengine/bevy
-  at: 2026-12-16
-summary: >-
-  Open-source game engine written in Rust, built as a set of Rust crates on an entity-component-system architecture, with web builds compiled to WebAssembly.
+summary: Open-source game engine written in Rust, built as a set of Rust crates on an entity-component-system architecture,
+  with web builds compiled to WebAssembly.
+blurb: Rust game engine built on an entity component system. On one 2D benchmark Codename One used half Bevy's memory and
+  a fifth of its disk; Bevy's simulation step was faster.
 cells:
-  reach.ios:       {v: "Yes: the bevy.org page lists iOS among the supported platforms", r: par, src: "https://bevy.org/", at: 2026-12-16}
-  reach.android:   {v: "Yes: the bevy.org page lists Android among the supported platforms", r: par, src: "https://bevy.org/", at: 2026-12-16}
-  reach.web:       {v: "Yes: the bevy.org page lists Web among the supported platforms", r: par, src: "https://bevy.org/", at: 2026-12-16}
-  reach.windows:   {v: "Yes: the bevy.org page lists Windows among the supported platforms", r: par, src: "https://bevy.org/", at: 2026-12-16}
-  reach.macos:     {v: "Yes: the bevy.org page lists Mac among the supported platforms", r: par, src: "https://bevy.org/", at: 2026-12-16}
-  reach.linux:     {v: "Yes: the bevy.org page lists Linux among the supported platforms", r: par, src: "https://bevy.org/", at: 2026-12-16}
-  reach.watch:     {v: "No: the bevy.org platform list names no watch target", r: win, src: "https://bevy.org/", at: 2026-12-16}
-  reach.tv:        {v: "No: the bevy.org platform list names no TV target", r: win, src: "https://bevy.org/", at: 2026-12-16}
-  lang.primary:    {v: "Rust: the setup page says all Bevy app and engine code is written in Rust", r: par, src: "https://bevy.org/learn/quick-start/getting-started/setup/", at: 2026-12-16}
-  lang.python:     {v: "No: the setup page says all Bevy app and engine code is written in Rust", r: win, src: "https://bevy.org/learn/quick-start/getting-started/setup/", at: 2026-12-16}
-  biz.license:     {v: "MIT OR Apache-2.0: the repository states the code is dual-licensed under MIT and Apache License 2.0", r: par, src: "https://github.com/bevyengine/bevy", at: 2026-12-16}
-  biz.cost:        {v: "Free: the repository offers the code under MIT or Apache-2.0", r: par, src: "https://github.com/bevyengine/bevy", at: 2026-12-16}
-  biz.traction:    {v: "50.5k GitHub stars", r: loss, src: "https://github.com/bevyengine/bevy", at: 2026-12-16}
-strengths:
-  - {claim: "The bevy.org page lists Windows, macOS, Linux, Web, iOS and Android as supported platforms", src: "https://bevy.org/", at: 2026-12-16}
-  - {claim: "The repository is dual-licensed under MIT and Apache License 2.0", src: "https://github.com/bevyengine/bevy", at: 2026-12-16}
-  - {claim: "The repository page shows 50.5k GitHub stars", src: "https://github.com/bevyengine/bevy", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: the bevy.org page lists iOS among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: the bevy.org page lists Android among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: the bevy.org page lists Web among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: the bevy.org page lists Windows among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the bevy.org page lists Mac among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the bevy.org page lists Linux among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: the bevy.org platform list names no watch target'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: the bevy.org platform list names no TV target'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-16
+  lang.primary:
+    v: 'Rust: the setup page says all Bevy app and engine code is written in Rust'
+    r: par
+    src: https://bevy.org/learn/quick-start/getting-started/setup/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the setup page says all Bevy app and engine code is written in Rust'
+    r: win
+    src: https://bevy.org/learn/quick-start/getting-started/setup/
+    at: 2026-12-16
+  perf.memory:
+    v: 128 to 203 MB PSS mid-run against Codename One's 61 to 72 MB (2D game benchmark, native Linux build, arm64, software
+      GL)
+    r: win
+    src: ev:game-bench-2026-12
+  perf.app_size:
+    v: 40.1 MB unpacked against Codename One's 8.6 MB (2D game benchmark, native Linux build, arm64, software GL)
+    r: win
+    src: ev:game-bench-2026-12
+  perf.startup:
+    v: 86 ms cold start against Codename One's 111 ms (2D game benchmark, native Linux build, arm64, software GL)
+    r: loss
+    src: ev:game-bench-2026-12
+  perf.frame_tail:
+    v: 0.25 ms at 5,000 entities and 2.88 ms at 20,000, against Codename One's 2.95 and 4.36 ms (2D game benchmark, native
+      Linux build, arm64, software GL)
+    r: loss
+    src: ev:game-bench-2026-12
+strengths: []
 edge:
-  - {claim: "The Bevy setup page lists build dependencies for Linux, Windows and macOS only, with no mobile build steps, while Codename One's introduction describes a cloud build that produces an iOS app without a Mac", src: ev:doc-intro}
-  - {claim: "The bevy.org platform list names no watch or TV target, while Codename One's developer guide covers Apple Watch, Wear OS, Apple TV and Android TV", src: ev:doc-wearables}
-  - {claim: "Codename One ships the same Java codebase to a native server binary, which the Bevy platform list does not name", src: ev:doc-backend}
-when_they_win:
-  - "A Rust team building a game or simulation that wants the engine's ECS and a Cargo-based build."
-  - "A web game compiled to WebAssembly from the same Rust code as the desktop build."
-  - "A team that needs a permissively licensed engine with a large public repository and an active crate ecosystem."
-faq:
-  - {q: "Does Bevy support iOS and Android?", a: "The bevy.org page lists iOS and Android among its supported platforms. The Bevy setup page documents build dependencies for Linux, Windows and macOS, and gives no mobile build steps."}
-  - {q: "What language is Bevy written in?", a: "Rust. The Bevy setup page says all Bevy app and engine code is written in Rust."}
+- claim: Memory. Codename One stayed at 61 to 72 MB PSS with 1,000 to 20,000 moving entities; Bevy 0.14 used 128 to 203
+    MB.
+  src: ev:game-bench-2026-12
+- claim: Size. 8.6 MB unpacked against Bevy's 40.1 MB.
+  src: ev:game-bench-2026-12
+- claim: 'Where Bevy is faster: its median step was 5.7 times quicker at 1k entities and 2.5 times at 20k, its slowest step
+    was lower (2.88 ms against 4.36 ms at 20k), and it started in 86 ms against 111 ms. Rust allocated nothing per step;
+    the benchmark makes Codename One allocate.'
+  src: ev:game-bench-2026-12
+- claim: Java with a garbage collector instead of Rust ownership and lifetimes, and still a native executable with no VM
+    to install.
+  src: ev:casts-parparvm
+- claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables
