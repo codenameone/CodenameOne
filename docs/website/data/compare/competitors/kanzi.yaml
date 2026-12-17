@@ -4,26 +4,41 @@ category: embedded
 vendor: Rightware
 license: Proprietary commercial (Kanzi One software license terms)
 website: https://rightware.com/products/kanzi/
-summary: >-
-  Commercial automotive HMI framework with a visual studio and engine, for building instrument clusters, infotainment and head-up display interfaces on embedded processors.
+summary: Commercial automotive HMI framework with a visual studio and engine, for building instrument clusters,
+  infotainment and head-up display interfaces on embedded processors.
+blurb: Automotive HMI engine and designer. Codename One draws without a GPU on embedded Linux, and the same Java
+  app also builds for phones, desktop and the web.
 cells:
-  reach.embedded:  {v: "Yes: embedded Linux (Wayland, DRM, Vivante fbdev), QNX and Android builds; RTOS and MCU targets are not listed", r: par, src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
-  biz.license:     {v: "Proprietary: Kanzi One software license terms; a production license and a platform support license", r: win, src: "https://docs.kanzi.com/3.9.6/en/licenses/kanzi-one-software-license-terms.html", at: 2026-12-16}
-  biz.cost:        {v: "Royalty per device sold, with the rate agreed in writing and not published; a one-time Perpetual License Fee for a platform support license; maintenance fees in a separate agreement", r: win, src: "https://docs.kanzi.com/3.9.6/en/licenses/kanzi-one-software-license-terms.html", at: 2026-12-16}
-  reach.windows: {v: "Yes: 64-bit Windows (Visual Studio 2017 and 2019)", r: par, src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
-  reach.linux: {v: "Yes: Linux X11 GLX", r: par, src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
-  reach.android: {v: "Yes: Android (ARM, Aarch64, x86, x86_64)", r: par, src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
-strengths:
-  - {claim: "Deployment builds for Android and Linux X11, with embedded QNX and embedded Linux variants available on request, per the Kanzi 3.9.x deployment docs", src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
+  reach.embedded:
+    v: 'Yes: embedded Linux (Wayland, DRM, Vivante fbdev), QNX and Android builds; RTOS and MCU targets are not
+      listed'
+    r: par
+    src: https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux X11 GLX'
+    r: par
+    src: https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: 64-bit Windows (Visual Studio 2017 and 2019)'
+    r: par
+    src: https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android (ARM, Aarch64, x86, x86_64)'
+    r: par
+    src: https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One is one framework dependency: runtime, UI and ports come from a single repository run by one vendor.", src: ev:cap-index}
-  - {claim: "The UI ships inside the app and is drawn by Codename One's own renderer, so an OS update cannot restyle a shipped screen.", src: ev:doc-ios}
-  - {claim: "Codename One's license is GPL v2 with Classpath Exception and free for commercial apps; Kanzi charges a royalty per device under a production license.", src: ev:license}
-when_they_win:
-  - "An automotive OEM or Tier 1 cockpit on QNX, where Kanzi's QNX runtime and automotive support are the required path."
-  - "A product that needs the Kanzi studio's connectivity, maps and particles feature packs for a premium in-vehicle display."
-  - "A team that already has Kanzi assets and skills and ships on Linux or Android hardware Kanzi supports."
-faq:
-  - {q: "Does Kanzi cost money per device?", a: "Yes. Its production license sets a royalty per device sold, and the rate is agreed in writing between Rightware and the licensee rather than published."}
-  - {q: "Can Codename One replace Kanzi on a QNX cockpit?", a: "Not on the evidence in this repository: Codename One has no QNX target, while Rightware's Kanzi deployment docs list QNX builds."}
-  - {q: "How do I move from Kanzi to Codename One?", a: "This repository documents no Kanzi import path. Codename One imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects."}
+- claim: 'No GPU required: Codename One drew an animated gauge on a framebuffer in 18 MB PSS (same arm64 container,
+    2 pinned cores, no GPU).'
+  src: ev:embedded-gauge-2026
+- claim: Plain Java or Kotlin in any Java IDE, rather than a vendor studio.
+  src: ev:cap-index
+- claim: Same code beyond the device. The Java or Kotlin that drives the screen also builds for iOS, Android, desktop
+    and the web, and the device's server side can be the same language compiled to a native binary.
+  src: ev:doc-embedded-linux
+- claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
+    debugger; the device build is a build step.
+  src: ev:doc-gradle

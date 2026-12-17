@@ -3,33 +3,60 @@ slug: altia
 category: embedded
 vendor: Altia
 license: Proprietary commercial (Altia Design and DeepScreen)
-languages: [C]
+languages:
+- C
 website: https://altia.com
-summary: >-
-  Commercial automotive HMI toolchain: a WYSIWYG design tool, Altia Design, and the DeepScreen code generator that emits C for instrument clusters, head-up displays and cockpits.
+summary: 'Commercial automotive HMI toolchain: a WYSIWYG design tool, Altia Design, and the DeepScreen code generator
+  that emits C for instrument clusters, head-up displays and cockpits.'
+blurb: Commercial embedded HMI design tool generating C. Codename One targets embedded Linux, and the app is Java
+  you write that also builds for phones, desktop and the web.
 cells:
-  reach.embedded:  {v: "Yes: automotive MCUs and SoCs (STM32, Infineon PSoC 6, NXP RT1170, Renesas R-Car H3, TI AM62x) with QNX and Green Hills INTEGRITY", r: par, src: "https://altia.com/resources_industry/automotive", at: 2026-12-16}
-  biz.license:     {v: "Proprietary commercial software; no license terms published on the product page", r: win, src: "https://altia.com/automotive/", at: 2026-12-16}
-  biz.cost:        {v: "Product page offers a 'Get It Free' button; production license pricing is not published", r: par, src: "https://altia.com/automotive/", at: 2026-12-16}
-  reach.windows: {v: "Yes: Windows is in the listed operating systems", r: par, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
-  reach.linux: {v: "Yes: Linux is in the listed operating systems", r: par, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
-  reach.android: {v: "Yes: Android is in the listed operating systems", r: par, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
-  reach.ios: {v: "Yes: 'Apple iPhone / iPad' is in the listed targets", r: par, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
-  reach.macos: {v: "No: not in the platform list", r: win, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
-  reach.web: {v: "No: not in the platform list", r: win, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
-strengths:
-  - {claim: "Production-proven ISO 26262 ASIL B-compliant functional safety solutions, per the Altia automotive page", src: "https://altia.com/automotive/", at: 2026-12-16}
-  - {claim: "Code generation for the production hardware of instrument clusters, head-up displays and integrated cockpits, with C output that minimises RAM", src: "https://altia.com/automotive/", at: 2026-12-16}
-  - {claim: "Altia Design 13.5 added multi-display and distributed HMI features for OEMs and Tier 1 suppliers, released January 2026", src: "https://altia.com/2026/02/02/altia-unveils-a-major-evolution-in-automotive-hmi-development-with-altia-design-13-5-uniting-visual-realism-modular-architecture-and-scalable-collab/", at: 2026-12-16}
+  reach.embedded:
+    v: 'Yes: automotive MCUs and SoCs (STM32, Infineon PSoC 6, NXP RT1170, Renesas R-Car H3, TI AM62x) with QNX
+      and Green Hills INTEGRITY'
+    r: par
+    src: https://altia.com/resources_industry/automotive
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux is in the listed operating systems'
+    r: par
+    src: https://altia.com/hardware-targets/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows is in the listed operating systems'
+    r: par
+    src: https://altia.com/hardware-targets/
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: not in the platform list'
+    r: win
+    src: https://altia.com/hardware-targets/
+    at: 2026-12-16
+  reach.ios:
+    v: 'Yes: ''Apple iPhone / iPad'' is in the listed targets'
+    r: par
+    src: https://altia.com/hardware-targets/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android is in the listed operating systems'
+    r: par
+    src: https://altia.com/hardware-targets/
+    at: 2026-12-16
+  reach.web:
+    v: 'No: not in the platform list'
+    r: win
+    src: https://altia.com/hardware-targets/
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One runs one Java codebase on iOS, Android, Windows, macOS, Linux, web, watch and TV; Altia's generated output targets automotive and embedded hardware.", src: ev:doc-intro}
-  - {claim: "Codename One's license is GPL v2 with Classpath Exception and free for commercial apps; Altia's commercial license terms are not published.", src: ev:license}
-  - {claim: "Codename One is one framework dependency: runtime, UI and ports come from a single repository run by one vendor.", src: ev:cap-index}
-when_they_win:
-  - "An OEM or Tier 1 instrument cluster or head-up display that needs ISO 26262 ASIL B-compliant functional safety on a production automotive SoC."
-  - "A cockpit programme on QNX or Green Hills INTEGRITY, where Altia's generated C is the supported path."
-  - "A designer-led HMI where a WYSIWYG tool produces the production code."
-faq:
-  - {q: "Can Codename One build an automotive instrument cluster the way Altia does?", a: "Not on the evidence in this repository. Codename One has no microcontroller target and no ISO 26262 claim, while Altia's automotive page claims ASIL B-compliant functional safety solutions and generated C for production hardware."}
-  - {q: "Is Altia free to ship?", a: "Its product page shows a 'Get It Free' button, but production license terms and pricing are not published, so the cost to ship is not stated here."}
-  - {q: "How do I move from Altia to Codename One?", a: "This repository documents no Altia import path. Codename One imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects."}
+- claim: Codename One drew an animated gauge on embedded Linux in 18 MB PSS and 46 ms to first frame, with no GPU
+    (same arm64 container, 2 pinned cores, no GPU).
+  src: ev:embedded-gauge-2026
+- claim: Plain Java or Kotlin in any Java IDE and your own repository, rather than code generated from a design
+    tool.
+  src: ev:cap-index
+- claim: Same code beyond the device. The Java or Kotlin that drives the screen also builds for iOS, Android, desktop
+    and the web, and the device's server side can be the same language compiled to a native binary.
+  src: ev:doc-embedded-linux
+- claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
+    debugger; the device build is a build step.
+  src: ev:doc-gradle

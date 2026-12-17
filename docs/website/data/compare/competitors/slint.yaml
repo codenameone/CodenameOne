@@ -3,44 +3,97 @@ slug: slint
 category: embedded
 vendor: Slint GmbH
 license: GPLv3, royalty-free or commercial
-languages: [Rust, C++, JavaScript, Python]
+languages:
+- Rust
+- C++
+- JavaScript
+- Python
 website: https://slint.dev
-traction:
-  value: "25012 GitHub stars"
-  src: https://github.com/slint-ui/slint
-  at: 2026-12-16
-summary: >-
-  Declarative UI toolkit with its own markup language, bound to Rust, C++, JavaScript and Python, for desktop, mobile, web and embedded screens.
+summary: Declarative UI toolkit with its own markup language, bound to Rust, C++, JavaScript and Python, for desktop,
+  mobile, web and embedded screens.
+blurb: Declarative UI toolkit for Rust and C++. On one animated gauge Slint used less CPU and disk; Codename One
+  used three quarters of its memory and reached a warm first frame in half the time, in Java.
 cells:
-  reach.embedded:  {v: "Yes: embedded systems under the paid commercial license; the royalty-free tier excludes embedded", r: par, src: "https://slint.dev/pricing", at: 2026-12-16}
-  reach.web:       {v: "Yes: desktop, mobile and web apps under the GPLv3 and royalty-free tiers", r: par, src: "https://slint.dev/pricing", at: 2026-12-16}
-  perf.startup:    {v: "Cold first frame 0.98 times Codename One's, warm 1.9 times, on the embedded gauge (Slint 1.8, software renderer; same arm64 container, 2 pinned cores, no GPU)", r: par, src: "ev:embedded-gauge-2026", at: 2026-12-16}
-  perf.memory:     {v: "PSS 1.3 times Codename One's, private memory 1.3 times, on the embedded gauge (Slint 1.8, software renderer; same arm64 container, 2 pinned cores, no GPU)", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
-  biz.license:     {v: "GPLv3 for open source apps; royalty-free for proprietary desktop, mobile and web apps that show #MadeWithSlint; commercial license for embedded", r: win, src: "https://slint.dev/pricing", at: 2026-12-16}
-  biz.cost:        {v: "Free under GPLv3 or the royalty-free tier; embedded needs a paid plan (Micro Enterprise: fewer than 10 people and up to EUR 2M a year, 1,000 devices a year included)", r: win, src: "https://slint.dev/pricing", at: 2026-12-16}
-  biz.traction:    {v: "25012 GitHub stars", r: loss, src: "https://github.com/slint-ui/slint", at: 2026-12-16}
-  reach.ios: {v: "Yes: 'mobile apps on Android and iOS'", r: par, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
-  reach.android: {v: "Yes: 'mobile apps on Android and iOS'", r: par, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
-  reach.windows: {v: "Yes: desktop on Windows, macOS and Linux", r: par, src: "https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/", at: 2026-12-16}
-  reach.macos: {v: "Yes: desktop on Windows, macOS and Linux", r: par, src: "https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/", at: 2026-12-16}
-  reach.linux: {v: "Yes: desktop on Windows, macOS and Linux", r: par, src: "https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/", at: 2026-12-16}
-  ui.model: {v: "Own renderer chosen at compile time: femtovg (OpenGL ES 2.0), Skia or a CPU software renderer", r: par, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
-  ui.stability: {v: "No: the UI is drawn by Slint's own renderer inside the app", r: par, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
-  lang.python: {v: "Beta: a Python binding, marked Beta in the README", r: win, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
-strengths:
-  - {claim: "Measured CPU for the animated gauge on the embedded harness is a third of Codename One's (same arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026", at: 2026-12-16}
-  - {claim: "Measured files mapped for the embedded gauge are 0.29 times Codename One's (6 files against 15; same arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026", at: 2026-12-16}
-  - {claim: "Cold first frame 0.98 times Codename One's on the embedded gauge, within 2% (same arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026", at: 2026-12-16}
-  - {claim: "Bindings for Rust, C++, JavaScript and Python, with a markup language for the UI", src: "https://slint.dev/pricing", at: 2026-12-16}
+  reach.embedded:
+    v: 'Yes: microcontrollers and embedded Linux'
+    r: par
+    src: https://slint.dev/pricing
+    at: '2026-12-17'
+  reach.linux:
+    v: 'Yes: desktop on Windows, macOS and Linux'
+    r: par
+    src: https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: desktop on Windows, macOS and Linux'
+    r: par
+    src: https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: desktop on Windows, macOS and Linux'
+    r: par
+    src: https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/
+    at: 2026-12-16
+  reach.ios:
+    v: 'Yes: ''mobile apps on Android and iOS'''
+    r: par
+    src: https://raw.githubusercontent.com/slint-ui/slint/master/README.md
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: ''mobile apps on Android and iOS'''
+    r: par
+    src: https://raw.githubusercontent.com/slint-ui/slint/master/README.md
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web apps through WebAssembly'
+    r: par
+    src: https://slint.dev/pricing
+    at: '2026-12-17'
+  lang.python:
+    v: 'Beta: a Python binding, marked Beta in the README'
+    r: win
+    src: https://raw.githubusercontent.com/slint-ui/slint/master/README.md
+    at: 2026-12-16
+  ui.model:
+    v: 'Own renderer chosen at compile time: femtovg (OpenGL ES 2.0), Skia or a CPU software renderer'
+    r: par
+    src: https://raw.githubusercontent.com/slint-ui/slint/master/README.md
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the UI is drawn by Slint''s own renderer inside the app'
+    r: par
+    src: https://raw.githubusercontent.com/slint-ui/slint/master/README.md
+    at: 2026-12-16
+  perf.startup:
+    v: Cold first frame 0.98 times Codename One's, warm 1.9 times, on the embedded gauge (Slint 1.8, software renderer;
+      same arm64 container, 2 pinned cores, no GPU)
+    r: par
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+  perf.memory:
+    v: PSS 1.3 times Codename One's, private memory 1.3 times, on the embedded gauge (Slint 1.8, software renderer;
+      same arm64 container, 2 pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+  perf.app_size:
+    v: 4.3 MB of files mapped (6 files) against Codename One's 15 MB (15 files), on the embedded gauge (Slint 1.8,
+      software renderer; same arm64 container, 2 pinned cores, no GPU)
+    r: loss
+    src: ev:embedded-gauge-2026
 edge:
-  - {claim: "Warm first frame: Slint 1.8 takes 1.9 times as long as Codename One, on the embedded gauge (same arm64 container, 2 pinned cores, no GPU).", src: ev:embedded-gauge-2026}
-  - {claim: "PSS memory: Slint 1.8 uses 1.3 times Codename One's, on the embedded gauge (same arm64 container, 2 pinned cores, no GPU).", src: ev:embedded-gauge-2026}
-  - {claim: "A closed-source embedded product needs a paid Slint plan: the royalty-free tier excludes embedded, and the GPLv3 option requires publishing the product's source. Codename One's Classpath Exception lets a closed-source device app ship free.", src: "https://slint.dev/pricing", at: 2026-12-16}
-when_they_win:
-  - "A Rust or C++ team shipping a small embedded screen where mapped disk size and CPU share matter more than mobile reach."
-  - "A product built around a declarative markup UI that a designer edits directly."
-  - "A desktop or web app under the GPLv3 tier, where the source can be published."
-faq:
-  - {q: "Is Codename One smaller than Slint on disk?", a: "No. On the embedded gauge, files mapped were 15 MB for Codename One (15 files) and 4.3 MB for Slint 1.8 (6 files)."}
-  - {q: "Is Codename One faster than Slint to first frame?", a: "Cold first frame was 46 ms for Codename One and 45 ms for Slint 1.8, which is within noise. Warm first frame was 53 ms against 103 ms."}
-  - {q: "Can Slint ship on an embedded device for free?", a: "The royalty-free tier excludes embedded. Embedded use needs a paid commercial plan, or the GPLv3 tier with source published."}
+- claim: On one animated gauge on embedded Linux (same arm64 container, 2 pinned cores, no GPU), Codename One drew
+    its warm first frame in 53 ms against Slint 1.8's 103 ms, and used 18 MB PSS against 23 MB.
+  src: ev:embedded-gauge-2026
+- claim: 'Slint used less of the device elsewhere on the same gauge: 2% CPU against 6%, and 4.3 MB of files mapped
+    against 15 MB. Cold first frames were 45 and 46 ms.'
+  src: ev:embedded-gauge-2026
+- claim: 'Java with a garbage collector, not Rust ownership or C++ memory management, and no separate markup language
+    for the UI: layout, styling and logic are Java and CSS.'
+  src: ev:doc-css
+- claim: Same code beyond the device. The Java or Kotlin that drives the screen also builds for iOS, Android, desktop
+    and the web, and the device's server side can be the same language compiled to a native binary.
+  src: ev:doc-embedded-linux
+- claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
+    debugger; the device build is a build step.
+  src: ev:doc-gradle

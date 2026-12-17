@@ -1,30 +1,52 @@
 name: Microsoft Power Apps
 slug: power-apps
 category: lowcode
-license: "Proprietary Microsoft subscription; apps run only with a Power Apps license"
+license: Proprietary Microsoft subscription; apps run only with a Power Apps license
 website: https://www.microsoft.com/en-us/power-platform/products/power-apps
-summary: >-
-  Microsoft low-code app builder whose canvas apps run in a web browser, on Windows, and on iOS and Android through the Power Apps mobile player.
+summary: Microsoft low-code app builder whose canvas apps run in a web browser, on Windows, and on iOS and Android
+  through the Power Apps mobile player.
+blurb: Microsoft's hosted app builder. Codename One is code you own, compiled to a native binary that runs offline
+  on the device.
 cells:
-  reach.web:       {v: "Yes: canvas apps run in a web browser", r: par, src: "https://learn.microsoft.com/en-us/power-apps/user/", at: 2026-12-16}
-  reach.windows:   {v: "Yes: canvas apps run on Windows through the Power Apps player", r: par, src: "https://learn.microsoft.com/en-us/power-apps/user/", at: 2026-12-16}
-  reach.ios:       {v: "Yes: iOS, through the Power Apps mobile app or a wrapped IPA", r: par, src: "https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to", at: 2026-12-16}
-  reach.android:   {v: "Yes: Android, through the Power Apps mobile app or a wrapped APK or AAB", r: par, src: "https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to", at: 2026-12-16}
-  perf.runtime:    {v: "Wrapped apps download the published canvas app; republishing updates released wrapped apps automatically", r: win, src: "https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to", at: 2026-12-16}
-  biz.cost:        {v: "Developer Plan free; Premium $20.00 per user per month, paid yearly; $12.00 per user per month with a 2,000-license minimum", r: win, src: "https://www.microsoft.com/en-us/power-platform/products/power-apps/pricing", at: 2026-12-16}
-strengths:
-  - {claim: "Canvas apps run in a web browser, on Windows, and on iOS and Android through the Power Apps mobile player", src: "https://learn.microsoft.com/en-us/power-apps/user/", at: 2026-12-16}
-  - {claim: "Wrap packages a canvas app as a branded IPA, APK or AAB for Google Play, Apple Business Manager or Microsoft Intune", src: "https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to", at: 2026-12-16}
-  - {claim: "Offline use is supported in the native Power Apps mobile players on iOS, Android and Windows", src: "https://learn.microsoft.com/EN-us/power-apps/maker/canvas-apps/offline-apps", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: iOS, through the Power Apps mobile app or a wrapped IPA'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android, through the Power Apps mobile app or a wrapped APK or AAB'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: canvas apps run in a web browser'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/user/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: canvas apps run on Windows through the Power Apps player'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/user/
+    at: 2026-12-16
+  dev.source:
+    v: Exported apps are .msapp or package files only Power Apps imports; editing an exported package is not supported
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package
+    at: '2026-12-17'
+  perf.runtime:
+    v: Wrapped apps download the published canvas app; republishing updates released wrapped apps automatically
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-16
 edge:
-  - {claim: "Browser-based canvas apps do not support offline use; offline needs the native Power Apps mobile player, while a Codename One app runs as a native binary on the device", src: "https://learn.microsoft.com/EN-us/power-apps/maker/canvas-apps/offline-apps", at: 2026-12-16}
-  - {claim: "Exported canvas apps are .msapp or package files that only Power Apps imports, and changes to an exported package file are not supported", src: "https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package", at: 2026-12-16}
-  - {claim: "Premium is $20.00 per user per month; Codename One's framework is free to ship with, and paid plans are per developer", src: "https://www.microsoft.com/en-us/power-platform/products/power-apps/pricing", at: 2026-12-16}
-when_they_win:
-  - "A company already on Microsoft 365 and Dataverse that wants internal forms and data apps for staff."
-  - "Line-of-business apps used on Windows, the web and phones by users who already hold Power Apps licenses."
-  - "A team that wants to connect Microsoft services without writing code."
-faq:
-  - {q: "Can a Power Apps app go to the App Store or Google Play?", a: "Yes, through the Wrap feature, which packages a canvas app as an IPA, APK or AAB. Users of a wrapped app still need a Power Apps license."}
-  - {q: "What does Power Apps cost?", a: "The pricing page lists a Developer Plan at no charge and Premium at $20.00 per user per month, paid yearly. A 2,000-license minimum price is $12.00 per user per month, and a Dataverse capacity add-on is $40.00 per GB per month."}
-  - {q: "Can a Power Apps app run without Microsoft's service?", a: "The export and wrap documentation covers import back into Power Apps and wrapped apps that need a Power Apps license. It describes no standalone runtime."}
+- claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
+    locally or on BuildCloud; nothing runs on a vendor platform.
+  src: ev:doc-intro
+- claim: Browser-based canvas apps do not support offline use; offline needs the native Power Apps mobile player,
+    while a Codename One app runs as a native binary on the device
+  src: https://learn.microsoft.com/EN-us/power-apps/maker/canvas-apps/offline-apps
+  at: 2026-12-16
+- claim: Exported canvas apps are .msapp or package files that only Power Apps imports, and changes to an exported
+    package file are not supported
+  src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package
+  at: 2026-12-16

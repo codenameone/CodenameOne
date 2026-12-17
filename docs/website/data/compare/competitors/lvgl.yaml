@@ -3,40 +3,61 @@ slug: lvgl
 category: embedded
 vendor: LVGL Kft.
 license: MIT
-languages: [C]
+languages:
+- C
 website: https://lvgl.io
-traction:
-  value: "25397 GitHub stars"
-  src: https://github.com/lvgl/lvgl
-  at: 2026-12-16
-summary: >-
-  Open-source C library of UI widgets and graphics for embedded displays, distributed as C and header files.
+summary: Open-source C library of UI widgets and graphics for embedded displays, distributed as C and header files.
+blurb: C graphics library for microcontrollers and displays. Codename One targets embedded Linux, not bare MCUs,
+  and in exchange runs the same Java app on phones, desktop and the web.
 cells:
-  reach.embedded:  {v: "Yes: scalable across MCUs and MPUs, shipped as a collection of C and H files that drop into any project", r: par, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  biz.license:     {v: "MIT", r: par, src: "https://github.com/lvgl/lvgl", at: 2026-12-16}
-  biz.cost:        {v: "Free and open source under MIT", r: par, src: "https://github.com/lvgl/lvgl", at: 2026-12-16}
-  biz.traction:    {v: "25397 GitHub stars", r: loss, src: "https://github.com/lvgl/lvgl", at: 2026-12-16}
-  reach.ios:       {v: "No: the introduction page names MCUs and MPUs as its targets and no iOS target", r: win, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  reach.android:   {v: "No: the introduction page names MCUs and MPUs as its targets and no Android target", r: win, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  reach.web:       {v: "No: the introduction page names no browser target", r: win, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  reach.console:   {v: "No: the introduction page names no console target", r: par, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  lang.python:     {v: "No: the introduction page describes a C library distributed as C and header files", r: win, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  ui.model:        {v: "Own renderer: the page describes a graphics library of UI widgets, not a view over platform controls", r: win, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  ui.stability:    {v: "No: the widgets are drawn by the library itself, so no platform update restyles them", r: par, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: the introduction page names no iOS build target", r: win, src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-strengths:
-  - {claim: "Scales across MCUs, MPUs and vendors, per its own introduction page; Codename One does not run on microcontrollers", src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  - {claim: "Ships as C and H files that any build system compiles, with a small memory footprint", src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  - {claim: "MIT license and 25397 GitHub stars", src: "https://github.com/lvgl/lvgl", at: 2026-12-16}
+  reach.embedded:
+    v: 'Yes: scalable across MCUs and MPUs, shipped as a collection of C and H files that drop into any project'
+    r: par
+    src: https://lvgl.io/docs/open/intro
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the introduction page names MCUs and MPUs as its targets and no iOS target'
+    r: win
+    src: https://lvgl.io/docs/open/intro
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the introduction page names MCUs and MPUs as its targets and no Android target'
+    r: win
+    src: https://lvgl.io/docs/open/intro
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the introduction page names no browser target'
+    r: win
+    src: https://lvgl.io/docs/open/intro
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the introduction page describes a C library distributed as C and header files'
+    r: win
+    src: https://lvgl.io/docs/open/intro
+    at: 2026-12-16
+  ui.model:
+    v: 'Own renderer: the page describes a graphics library of UI widgets, not a view over platform controls'
+    r: win
+    src: https://lvgl.io/docs/open/intro
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the widgets are drawn by the library itself, so no platform update restyles them'
+    r: par
+    src: https://lvgl.io/docs/open/intro
+    at: 2026-12-16
 edge:
-  - {claim: "Application code is C, per its own description as a collection of C and H files; a Codename One app is written in Java or Kotlin and runs on phones, desktops, the web and watches.", src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  - {claim: "One codebase reaches 11 client targets plus a server.", src: ev:doc-intro}
-  - {claim: "Codename One's server runs the same language and classes as the app, which a C UI library does not provide.", src: ev:doc-backend}
-when_they_win:
-  - "Firmware on a microcontroller, where a Java or Kotlin runtime does not fit the device."
-  - "A C codebase with a small display and a tight flash budget."
-  - "A team that wants the largest embedded UI community and its published examples."
-faq:
-  - {q: "Can Codename One run on a microcontroller like LVGL?", a: "No. Codename One targets phones, tablets, desktops, the web, watches, TV and embedded Linux with a framebuffer. Its own introduction page describes LVGL as scaling across MCUs and MPUs, which is the device class Codename One does not target."}
-  - {q: "Is LVGL free?", a: "Yes. LVGL is MIT licensed, and Codename One is also free for commercial apps under GPL with Classpath Exception."}
-  - {q: "Can an LVGL project move to Codename One?", a: "Only if the device runs Java or Kotlin. The LVGL codebase is C, so the UI is rewritten rather than imported."}
+- claim: Codename One needs embedded Linux with a framebuffer, not a microcontroller. Where Linux runs, it drew
+    an animated gauge in 18 MB PSS with no GPU (same arm64 container, 2 pinned cores, no GPU).
+  src: ev:embedded-gauge-2026
+- claim: 'Java with a garbage collector instead of C: no manual memory management, and UI styling in CSS compiled
+    at build time.'
+  src: ev:doc-css
+- claim: Same code beyond the device. The Java or Kotlin that drives the screen also builds for iOS, Android, desktop
+    and the web, and the device's server side can be the same language compiled to a native binary.
+  src: ev:doc-embedded-linux
+- claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
+    debugger; the device build is a build step.
+  src: ev:doc-gradle
+- claim: One dependency. Runtime, UI and every port come from one repository, so a project resolves one framework
+    artifact.
+  src: ev:cap-index

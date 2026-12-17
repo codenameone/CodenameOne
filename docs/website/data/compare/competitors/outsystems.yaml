@@ -1,29 +1,48 @@
 name: OutSystems
 slug: outsystems
 category: lowcode
-license: "Proprietary low-code platform; subscription with Personal Edition free for up to 100 internal users"
+license: Proprietary low-code platform; subscription with Personal Edition free for up to 100 internal users
 website: https://www.outsystems.com
-summary: >-
-  Low-code platform for web and mobile apps that generates standard code and deploys to OutSystems runtimes, Developer Cloud or on-premises.
+summary: Low-code platform for web and mobile apps that generates standard code and deploys to OutSystems runtimes,
+  Developer Cloud or on-premises.
+blurb: 'Hosted low-code platform. Codename One is code you own: a complete Java or Kotlin source tree that compiles
+  as it stands, built where you choose.'
 cells:
-  reach.ios:       {v: "Yes: iOS, from a mobile app package built by the cloud build service; App Store submission needs an Apple Developer Program enrollment", r: par, src: "https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/", at: 2026-12-16}
-  reach.android:   {v: "Yes: Android, from a mobile app package", r: par, src: "https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/", at: 2026-12-16}
-  build.ios_without_mac: {v: "Yes: cloud builds need no Mac; the Transporter upload step needs a Mac according to the O11 docs", r: par, src: "https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/", at: 2026-12-16}
-  perf.runtime:    {v: "Capacitor mobile apps ship pre-built web assets in dist/, inside native android and ios projects", r: win, src: "https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/using_the_capacitor_source_code/", at: 2026-12-16}
-  biz.cost:        {v: "Personal Edition free for up to 100 internal users; paid plans quoted by estimate, priced by Application Objects, non-anonymous end users and add-ons", r: win, src: "https://www.outsystems.com/pricing", at: 2026-12-16}
-strengths:
-  - {claim: "Personal Edition is free, with a development runtime, OutSystems Cloud deployment and up to 100 internal users", src: "https://www.outsystems.com/pricing", at: 2026-12-16}
-  - {claim: "The Lifetime API downloads the generated web and mobile source as a ZIP of up to 150 MB for static analysis in CI/CD", src: "https://success.outsystems.com/documentation/11/reference/outsystems_apis/lifetime_api_v2/lifetime_api_examples/download_source_code/", at: 2026-12-16}
-  - {claim: "Self-hosted, on-premises installation is available in certain plans", src: "https://www.outsystems.com/pricing", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: iOS, from a mobile app package built by the cloud build service; App Store submission needs an Apple
+      Developer Program enrollment'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android, from a mobile app package'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/
+    at: 2026-12-16
+  dev.source:
+    v: Source download withholds configuration, secrets and proprietary code, and does not compile as delivered
+    r: win
+    src: https://success.outsystems.com/documentation/11/reference/outsystems_apis/lifetime_api_v2/lifetime_api_examples/download_source_code/
+    at: '2026-12-17'
+  perf.runtime:
+    v: Capacitor mobile apps ship pre-built web assets in dist/, inside native android and ios projects
+    r: win
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/using_the_capacitor_source_code/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'Yes: cloud builds need no Mac; the Transporter upload step needs a Mac according to the O11 docs'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/
+    at: 2026-12-16
 edge:
-  - {claim: "The O11 source download withholds configuration files, secrets and proprietary code, and the package does not compile as delivered; a Codename One project is its own complete source tree", src: "https://success.outsystems.com/documentation/11/reference/outsystems_apis/lifetime_api_v2/lifetime_api_examples/download_source_code/", at: 2026-12-16}
-  - {claim: "The Capacitor source is a snapshot for inspection and debugging, and local changes do not sync back to ODC Studio", src: "https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/using_the_capacitor_source_code/", at: 2026-12-16}
-  - {claim: "OutSystems quotes its paid plans by estimate, while Codename One's pricing is a published page and the core framework is free", src: "https://www.outsystems.com/pricing", at: 2026-12-16}
-when_they_win:
-  - "An enterprise that needs a vendor-supported low-code platform with on-premises deployment and paid support."
-  - "A team that wants web and mobile apps from one vendor's runtime, with Developer Cloud or O11 deployment."
-  - "A company that needs compliance add-ons, uptime commitments or 24x7 support."
-faq:
-  - {q: "How much does OutSystems cost?", a: "The pricing page lists no per-user or per-app prices. Plans are quoted by estimate and priced by Application Objects, non-anonymous end users and add-ons. Personal Edition is free for up to 100 internal users."}
-  - {q: "Can I get the source of an OutSystems app?", a: "The O11 Lifetime API returns a ZIP of generated web and mobile source of up to 150 MB. Configuration files, secrets and proprietary code are withheld, and the package does not compile as delivered."}
-  - {q: "Do I need a Mac to build an OutSystems iOS app?", a: "The Developer Cloud docs say cloud builds need no Mac. The O11 docs say App Store submission uses Transporter, which runs only on a Mac."}
+- claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
+    locally or on BuildCloud; nothing runs on a vendor platform.
+  src: ev:doc-intro
+- claim: The O11 source download withholds configuration files, secrets and proprietary code, and the package does
+    not compile as delivered; a Codename One project is its own complete source tree
+  src: https://success.outsystems.com/documentation/11/reference/outsystems_apis/lifetime_api_v2/lifetime_api_examples/download_source_code/
+  at: 2026-12-16
+- claim: The Capacitor source is a snapshot for inspection and debugging, and local changes do not sync back to
+    ODC Studio
+  src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/using_the_capacitor_source_code/
+  at: 2026-12-16
