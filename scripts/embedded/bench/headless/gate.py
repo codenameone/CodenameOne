@@ -57,10 +57,19 @@ MIN_RUNS = 2
 
 
 def warm_start(rows, runtime):
-    """The median start of the warm runs after the first round, as server_medians skips it."""
+    """The fastest start of the warm runs after the first round, as server_medians skips it.
+
+    The fastest, not the median. A run is one start, timed by a loop that forks
+    curl until the server answers, so each sample is the server's start plus
+    whatever the runner was doing in those milliseconds, and that noise only
+    ever adds. Two such samples are left after the first round, and their median
+    is their mean: 21 and 46 ms judged a server that starts in 20 as 33.5 and
+    failed a master push, in the round where Go's start went from 20 to 45 as
+    well. A start that really got slower moves the fastest sample too.
+    """
     starts = [charts.number(fields[2]) for fields in rows if fields[0] == runtime][2:]
     modes = [fields[1] for fields in rows if fields[0] == runtime][2:]
-    return charts.median([v for v, mode in zip(starts, modes) if mode == "warm"])
+    return min(v for v, mode in zip(starts, modes) if mode == "warm")
 
 
 def main():
@@ -101,7 +110,8 @@ def main():
         # Warm starts only. A cold start follows a page-cache drop and measures the
         # runner's disk: Rust's swung from 36 to 192 ms within one job. The median
         # of two cold and two warm runs is then the mean of one of each, and moved
-        # between 33 and 71 ms with no change to the server.
+        # between 33 and 71 ms with no change to the server. See warm_start for
+        # why it is the fastest warm start and not their median.
         cn1_warm, rust_warm = warm_start(rows, "codenameone"), warm_start(rows, "rust")
         ceiling = rust_warm * MAX_START_VS_RUST + START_ALLOWANCE_MS
         check("warm start (Rust {:.0f} ms)".format(rust_warm), cn1_warm, ceiling,
