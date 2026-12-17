@@ -3,40 +3,62 @@ slug: cordova
 category: web
 vendor: Apache Software Foundation
 license: Apache-2.0
-languages: [JavaScript, HTML, CSS]
+languages:
+- JavaScript
+- HTML
+- CSS
 website: https://cordova.apache.org
-traction:
-  value: "3.8k GitHub stars (apache/cordova-android repository)"
-  src: https://github.com/apache/cordova-android
-  at: 2026-12-16
-summary: >-
-  Apache Cordova wraps a web app in native platform projects, and the app executes in a WebView inside that wrapper.
+summary: Apache Cordova wraps a web app in native platform projects, and the app executes in a WebView inside that wrapper.
 cells:
-  reach.ios:       {v: "Yes: the cordova-ios platform package builds iOS apps", r: par, src: "https://cordova.apache.org/docs/en/latest/guide/platforms/ios/", at: 2026-12-16}
-  reach.android:   {v: "Yes: the cordova-android platform package builds Android apps", r: par, src: "https://github.com/apache/cordova-android", at: 2026-12-16}
-  reach.count:     {v: "Cordova's support page lists Android, iOS and Electron as platforms", r: win, src: "https://cordova.apache.org/docs/en/latest/guide/support/index.html", at: 2026-12-16}
-  lang.primary:    {v: "JavaScript, with HTML and CSS for the UI", r: par, src: "https://cordova.apache.org/docs/en/latest/guide/overview/index.html", at: 2026-12-16}
-  lang.python:     {v: "No: the application is a web page, written in HTML, CSS and JavaScript", r: win, src: "https://cordova.apache.org/docs/en/latest/guide/overview/index.html", at: 2026-12-16}
-  ui.model:        {v: "HTML, CSS and JavaScript drawn by the platform WebView inside the native wrapper", r: par, src: "https://cordova.apache.org/docs/en/latest/guide/overview/index.html", at: 2026-12-16}
-  ui.stability:    {v: "Yes: the page is drawn by the platform WebView, which the OS updates, so an update can change its rendering", r: win, src: "https://cordova.apache.org/docs/en/latest/guide/overview/index.html", at: 2026-12-16}
-  perf.runtime:    {v: "The application executes in a WebView within the native application wrapper", r: win, src: "https://cordova.apache.org/docs/en/latest/guide/overview/index.html", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: Apple's build tools can only run in macOS", r: win, src: "https://cordova.apache.org/docs/en/latest/guide/platforms/ios/", at: 2026-12-16}
-  build.tool:      {v: "Cordova CLI with the native Android and iOS platform packages", r: par, src: "https://github.com/apache/cordova-android", at: 2026-12-16}
-  biz.license:     {v: "Apache-2.0", r: par, src: "https://cordova.apache.org/docs/en/latest/guide/overview/index.html", at: 2026-12-16}
-  biz.traction:    {v: "3.8k GitHub stars (cordova-android repository)", r: loss, src: "https://github.com/apache/cordova-android", at: 2026-12-16}
-strengths:
-  - {claim: "Apache-2.0 licensed and maintained by the Apache Software Foundation", src: "https://cordova.apache.org/docs/en/latest/guide/overview/index.html", at: 2026-12-16}
-  - {claim: "The application is a web page, by default index.html, so any web framework can run inside it", src: "https://cordova.apache.org/docs/en/latest/guide/overview/index.html", at: 2026-12-16}
-  - {claim: "Android and iOS platform packages are separate Apache repositories that can be updated independently", src: "https://github.com/apache/cordova-android", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: the cordova-ios platform package builds iOS apps'
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: the cordova-android platform package builds Android apps'
+    r: par
+    src: https://github.com/apache/cordova-android
+    at: 2026-12-16
+  lang.primary:
+    v: JavaScript, with HTML and CSS for the UI
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/overview/index.html
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the application is a web page, written in HTML, CSS and JavaScript'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/overview/index.html
+    at: 2026-12-16
+  ui.model:
+    v: HTML, CSS and JavaScript drawn by the platform WebView inside the native wrapper
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/overview/index.html
+    at: 2026-12-16
+  perf.runtime:
+    v: The application executes in a WebView within the native application wrapper
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/overview/index.html
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: Apple''s build tools can only run in macOS'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One's Android app runs compiled Java on ART and ships no JavaScript engine; a Cordova app runs its web page in the platform WebView.", src: ev:casts-parparvm}
-  - {claim: "Codename One draws its UI itself, so an OS or WebView update cannot restyle a shipped Codename One UI; Cordova's app is drawn by the platform WebView.", src: ev:doc-ios}
-  - {claim: "Codename One builds iOS apps in its hosted build service, so the developer needs no Mac; Cordova's iOS guide says Apple's build tools run only in macOS.", src: "https://cordova.apache.org/docs/en/latest/guide/platforms/ios/", at: 2026-12-16}
-when_they_win:
-  - "A team with an existing HTML, CSS and JavaScript web app that needs a store-ready wrapper with little native code."
-  - "A project that needs an Apache-licensed wrapper with a foundation behind it."
-  - "A team that wants a wrapper whose app code is any web framework."
-faq:
-  - {q: "Is Codename One faster than Apache Cordova?", a: "No Cordova measurement is recorded in this comparison. Cordova's app runs its web page in a WebView, and Codename One's Android app runs compiled code on ART."}
-  - {q: "Can Codename One run an existing Cordova app?", a: "A Cordova app is an HTML, CSS and JavaScript web page. Codename One's application languages are Java and Kotlin, so the web page must be rewritten."}
-  - {q: "Does Cordova need a Mac for iOS?", a: "Cordova's iOS guide says Apple's build tools run only in macOS. Codename One's iOS builds run in its hosted build service, so the developer needs no Mac."}
+- claim: On the same list app on an API 34 emulator, Codename One's Android build was a 2.0 MB APK, cold-started in 296
+    ms and idled at 27.2 MB PSS. React Native, the JavaScript stack in that run, was 18.7 MB, 310 ms and 69.6 MB.
+  src: ev:mobile-bench-android-2026-12
+- claim: Codename One draws the UI with its own renderer compiled into the app, so a WebView update cannot change it,
+    and there is no WebView or JavaScript engine to start.
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: The same code also builds Windows, macOS and Linux apps and the server, in one language.
+  src: ev:doc-intro
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+blurb: Web app in a native WebView wrapper. Codename One compiles the UI into the app instead; its Android build of a
+  list app measured a 2.0 MB APK and a 296 ms cold start.

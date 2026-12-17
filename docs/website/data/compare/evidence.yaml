@@ -192,6 +192,36 @@ evidence:
       - "Cold start to first frame (ms): Codename One 731.8, SwiftUI 901.6, React Native 762.0"
       - "Footprint idle (MB): Codename One 46, SwiftUI 48, React Native 74"
       - "Footprint after 50 filters (MB): Codename One 82, SwiftUI 54, React Native 111"
+  - id: web-bench-html-views-2026-12
+    kind: benchmark
+    title: "Web benchmark: the same list app (1,000 records, filter, detail view) as Codename One HTML views + htmx, React 19 and Angular 20, headless Chrome, medians of 5 interleaved rounds"
+    path: scripts/compare/web-bench/RESULTS.md
+    harness: scripts/compare/web-bench
+    note: "The HTML-views server ran natively in a podman container (2 CPUs, 128 MB) reached over loopback, so filter latency has no real network in it; React and Angular read a static JSON file, and the API server they would need is not counted."
+    date: 2026-12-16
+    competitors: [react, angular]
+    numbers:
+      - "Transferred KB brotli: HTML views 22, React 72, Angular 74"
+      - "Requests: HTML views 3, React 4, Angular 5"
+      - "Time to interactive, unthrottled (ms): HTML views 9, React 28, Angular 33"
+      - "Time to interactive, Slow 4G + 4x CPU (ms): HTML views 192, React 926, Angular 916"
+      - "JS heap after load (MB): HTML views 1.4, React 1.9, Angular 3.4"
+      - "Filter p50 / p99 (ms): HTML views 12.0 / 31.0, React 11.8 / 15.0, Angular 11.3 / 18.0"
+      - "HTML-views server: 13.9 MB executable, 8.6 MB RSS idle, 0.34 ms p50 per filter fragment"
+  - id: web-bench-js-port-2026-12
+    kind: benchmark
+    title: "Web benchmark: the same list app as a whole app in the browser, Codename One JavaScript port against Blazor WebAssembly (.NET 9, no AOT), headless Chrome, medians of 5 interleaved rounds"
+    path: scripts/compare/web-bench/RESULTS.md
+    harness: scripts/compare/web-bench
+    note: "Static files from a local server with brotli; the Codename One app draws to a canvas, so its time to interactive is the first painted frame of the form; Blazor's heap figure excludes its wasm memory."
+    date: 2026-12-16
+    competitors: [blazor]
+    numbers:
+      - "Transferred KB brotli: Codename One 1212, Blazor WebAssembly 1535"
+      - "Requests: Codename One 13, Blazor WebAssembly 43"
+      - "Time to interactive, unthrottled (ms): Codename One 339, Blazor WebAssembly 289"
+      - "Time to interactive, Slow 4G + 4x CPU (ms): Codename One 7633, Blazor WebAssembly 9771"
+  - {id: doc-backend-views, kind: doc, title: "Developer guide: server-rendered HTML views and htmx", path: docs/developer-guide/Backend-Views.asciidoc, url: "/developer-guide/backend-views/"}
   - id: backend-go-readme
     note: "The RSS-under-load row predates later runtime work; embedded-json-service-2026 is the current measurement of memory under load."
     title: Backend against Go net/http, static binary, startup, memory and throughput

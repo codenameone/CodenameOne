@@ -2,37 +2,70 @@ name: JPro
 slug: jpro
 category: web
 license: Commercial (licence terms not verified in this file)
-languages: [Java, JavaFX]
+languages:
+- Java
+- JavaFX
 website: https://www.jpro.one
-summary: >-
-  JPro runs a JavaFX application on a server JVM and streams its UI to a browser over WebSockets.
+summary: JPro runs a JavaFX application on a server JVM and streams its UI to a browser over WebSockets.
 cells:
-  reach.web:       {v: "Yes: the JavaFX UI is shown in a browser over WebSockets", r: par, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  reach.ios:       {v: "No: the application runs on a server JVM and no iOS app is produced", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  reach.android:   {v: "No: the application runs on a server JVM and no Android app is produced", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  reach.watch:     {v: "No: no watch target is named in the JPro documentation", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  reach.tv:        {v: "No: no TV target is named in the JPro documentation", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  reach.embedded:  {v: "No: no embedded target is named in the JPro documentation", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  reach.console:   {v: "No: no game console target is named in the JPro documentation", r: par, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  reach.server:    {v: "Yes: the JavaFX application runs on a server JVM", r: par, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  reach.count:     {v: "1 client target: the browser", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  lang.primary:    {v: "Java, with JavaFX for the UI", r: par, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  lang.python:     {v: "No: the documentation describes Java and JavaFX applications only", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  ui.model:        {v: "The JavaFX application runs on the server; the browser displays the UI state streamed over WebSockets", r: par, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  ui.stability:    {v: "Yes: the browser displays the streamed UI, so a browser update can change its rendering", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  perf.runtime:    {v: "A server JVM runs the application; the documentation names multi-user and single-user JVMs", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: there is no iOS build target; a phone opens the web page in its browser", r: win, src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-strengths:
-  - {claim: "Business logic stays on the server: only the UI is streamed to the browser, per the JPro documentation", src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
-  - {claim: "Supports multi-user and single-user JVMs, so the server can be shaped per deployment", src: "https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md", at: 2026-12-16}
+  reach.web:
+    v: 'Yes: the JavaFX UI is shown in a browser over WebSockets'
+    r: par
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the application runs on a server JVM and no iOS app is produced'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the application runs on a server JVM and no Android app is produced'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: the JavaFX application runs on a server JVM'
+    r: par
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
+  lang.primary:
+    v: Java, with JavaFX for the UI
+    r: par
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the documentation describes Java and JavaFX applications only'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
+  ui.model:
+    v: The JavaFX application runs on the server; the browser displays the UI state streamed over WebSockets
+    r: par
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
+  perf.runtime:
+    v: A server JVM runs the application; the documentation names multi-user and single-user JVMs
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: there is no iOS build target; a phone opens the web page in its browser'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One apps run on the device with no server JVM in the path; a JPro application runs on a server JVM.", src: ev:casts-parparvm}
-  - {claim: "Codename One builds iOS apps in its hosted build service; JPro produces no iOS app.", src: ev:doc-intro}
-  - {claim: "Codename One draws its own UI in the app, so no browser update restyles a shipped Codename One UI.", src: ev:doc-ios}
-when_they_win:
-  - "A team with an existing JavaFX application that must run in a browser with its logic kept on the server."
-  - "A deployment where the application state must stay on the server."
-faq:
-  - {q: "Can JPro build an iOS or Android app?", a: "The JPro documentation describes delivery to a browser over WebSockets and names no iOS or Android app target."}
-  - {q: "Where does a JPro application run?", a: "The JPro documentation says the application runs on the server and the browser displays the UI in real time over WebSockets."}
-  - {q: "Is Codename One faster than JPro?", a: "No measurement of JPro is recorded in this comparison."}
+- claim: A JavaFX project imports with cn1:import-desktop-project and then builds for the web, iOS, Android and desktop
+    from the same source.
+  src: ev:doc-desktop-interop
+- claim: On the web the Codename One JavaScript port runs the app in the browser, so an interaction needs no server;
+    JPro runs the JavaFX application on a server JVM and streams its UI over WebSockets.
+  src: ev:web-bench-js-port-2026-12
+- claim: 'Measured whole-app cost in the browser: 1.2 MB brotli in 13 requests and 7.6 s to interactive on Slow 4G with
+    4x CPU for a 1,000-row list app.'
+  src: ev:web-bench-js-port-2026-12
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+blurb: JavaFX rendered on a server JVM and streamed to the browser. Codename One imports a JavaFX project and builds
+  it for the browser, iOS, Android and desktop, with the app running on the client.

@@ -3,38 +3,78 @@ slug: blazor
 category: web
 vendor: Microsoft
 license: MIT
-languages: [C#, Razor]
+languages:
+- C#
+- Razor
 website: https://learn.microsoft.com/en-us/aspnet/core/blazor/
-traction:
-  value: "38.6k GitHub stars on dotnet/aspnetcore, which contains Blazor"
-  src: https://github.com/dotnet/aspnetcore
-  at: 2026-12-16
-summary: >-
-  Blazor is a .NET web UI framework that runs C# components in the browser on WebAssembly or renders them on the server.
+summary: Blazor is a .NET web UI framework that runs C# components in the browser on WebAssembly or renders them on the
+  server.
 cells:
-  reach.web:        {v: "Yes: Blazor WebAssembly and Blazor Web Apps render in the browser", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  reach.ios:        {v: "Via Blazor Hybrid in .NET MAUI, which renders web UI in an embedded web view", r: win, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  reach.android:    {v: "Via Blazor Hybrid in .NET MAUI, which renders web UI in an embedded web view", r: win, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  reach.server:     {v: "Yes: interactive server-side rendering in ASP.NET Core", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  lang.primary:     {v: "C# in Razor component files", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  lang.python:      {v: "No: components are .NET C# classes", r: win, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  ui.model:         {v: "HTML and CSS: components render a render tree that updates the browser DOM", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  perf.runtime:     {v: "A .NET runtime built with WebAssembly, downloaded with the app", r: win, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  backend.shared_code: {v: "Yes: server-side and client-side app logic written in .NET is shared", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  biz.license:      {v: "MIT", r: par, src: "https://github.com/dotnet/aspnetcore", at: 2026-12-16}
-  biz.traction:     {v: "38.6k GitHub stars on dotnet/aspnetcore", r: loss, src: "https://github.com/dotnet/aspnetcore", at: 2026-12-16}
-strengths:
-  - {claim: "Lets web UI be written in C# with the .NET ecosystem of class libraries", src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  - {claim: "One programming model covers server-side rendering, WebAssembly client rendering and shared app logic", src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/", at: 2026-12-16}
-  - {claim: "MIT licensed, inside dotnet/aspnetcore with 38.6k GitHub stars", src: "https://github.com/dotnet/aspnetcore", at: 2026-12-16}
+  reach.web:
+    v: 'Yes: Blazor WebAssembly and Blazor Web Apps render in the browser'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  reach.ios:
+    v: Via Blazor Hybrid in .NET MAUI, which renders web UI in an embedded web view
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  reach.android:
+    v: Via Blazor Hybrid in .NET MAUI, which renders web UI in an embedded web view
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: interactive server-side rendering in ASP.NET Core'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  lang.primary:
+    v: C# in Razor component files
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: components are .NET C# classes'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  ui.model:
+    v: 'HTML and CSS: components render a render tree that updates the browser DOM'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  perf.runtime:
+    v: A .NET runtime built with WebAssembly, downloaded with the app
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  perf.web_app:
+    v: 'Blazor WebAssembly (.NET 9, no AOT): 1.5 MB brotli in 43 requests, interactive in 9.8 s on Slow 4G with 4x CPU'
+    r: win
+    src: ev:web-bench-js-port-2026-12
 edge:
-  - {claim: "Codename One renders its own UI, statically linked into the app; Blazor Hybrid draws web UI in an embedded web view", src: ev:doc-ios}
-  - {claim: "Codename One's iOS build compiles bytecode to C and its Android app runs on ART, with no .NET-style runtime downloaded with the app", src: ev:casts-parparvm}
-  - {claim: "Codename One's server build is a native executable that idles in one eighteenth of Spring Boot's memory (same arm64 container, 2 pinned cores)", src: ev:embedded-json-service-2026}
-when_they_win:
-  - "A .NET team that builds a web application and wants server and client code in C#."
-  - "A team that already runs ASP.NET Core and wants interactive web UI on the same stack."
-faq:
-  - {q: "Can Codename One replace Blazor?", a: "Codename One builds native iOS, Android and desktop apps and a web target from Java or Kotlin. Blazor builds web UI with C# and runs it in the browser on WebAssembly or on the server."}
-  - {q: "Does Blazor run on iOS?", a: "Blazor's documentation describes Blazor Hybrid, built with .NET MAUI, which renders web UI in an embedded web view."}
-  - {q: "Is Blazor the same as ASP.NET Core?", a: "Blazor is part of ASP.NET Core, and the dotnet/aspnetcore repository contains it under the MIT license."}
+- claim: 'Whole app in the browser: on the same list app the Codename One JavaScript port downloaded 1.2 MB brotli in
+    13 requests; Blazor WebAssembly downloaded 1.5 MB in 43, the .NET runtime and class library included.'
+  src: ev:web-bench-js-port-2026-12
+- claim: 'Slow 4G with 4x CPU throttling: the JavaScript port was interactive in 7.6 s, Blazor WebAssembly in 9.8 s.
+    Both carry a fixed runtime, so a small app like this one is their worst case.'
+  src: ev:web-bench-js-port-2026-12
+- claim: The same Java app builds for iOS and Android with Codename One's own renderer in the app; Blazor reaches phones
+    through Blazor Hybrid in .NET MAUI, which renders web UI in an embedded web view.
+  src: https://learn.microsoft.com/en-us/aspnet/core/blazor/hybrid/
+  at: &id001 2026-12-17
+- claim: 'For web pages Codename One has server-rendered HTML views with htmx: plain requests with no per-user connection
+    to keep open. Blazor''s interactive server rendering keeps a SignalR circuit per user on the server.'
+  src: https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models
+  at: *id001
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+- claim: One Java codebase for the page, the controller and the data layer, compiled to one native server; the same entity
+    classes run in Codename One's iOS, Android and desktop apps.
+  src: ev:doc-backend
+blurb: C# components in the browser (WebAssembly) or on the server. Against Blazor WebAssembly, Codename One's JavaScript
+  port measured a smaller download in under a third of the requests, and was interactive sooner on Slow 4G.

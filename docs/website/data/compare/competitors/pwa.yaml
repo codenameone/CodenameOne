@@ -1,41 +1,77 @@
 name: Progressive web apps
 slug: pwa
 category: web
-license: "None: open web standards, no licence fee"
+license: 'None: open web standards, no licence fee'
 website: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
-summary: >-
-  A progressive web app is a web application built with web platform technologies that can be installed on the device and can work offline.
+summary: A progressive web app is a web application built with web platform technologies that can be installed on the
+  device and can work offline.
 cells:
-  reach.web:       {v: "Yes: a web app runs in any browser that supports the platform's web standards", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps", at: 2026-12-16}
-  reach.ios:       {v: "Partial: installs to the Home Screen from Safari's Share menu on iOS 16.4 and later; no App Store package", r: win, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  reach.windows:   {v: "Yes: Chromium browsers support installing PWAs on the supported desktop operating systems", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  reach.macos:     {v: "Yes: Safari supports Add to Dock on macOS Sonoma (Safari 17) and later", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  reach.linux:     {v: "Partial: Chromium browsers install PWAs on the desktop systems the MDN page covers; Linux is not named", r: win, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  reach.watch:     {v: "No: the MDN install page lists browsers on desktop and mobile only; no watch target", r: win, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  reach.tv:        {v: "No: the MDN install page lists browsers on desktop and mobile only; no TV target", r: win, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  reach.embedded:  {v: "No: the MDN install page lists browsers on desktop and mobile only; no embedded target", r: win, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  reach.console:   {v: "No: no game console target is named", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  reach.server:    {v: "No: a PWA is a client; the server it reads from is a separate application", r: win, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps", at: 2026-12-16}
-  reach.count:     {v: "Browsers on the desktop and mobile platforms the MDN page covers, from one codebase", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps", at: 2026-12-16}
-  lang.primary:    {v: "Web platform technologies, per MDN", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps", at: 2026-12-16}
-  lang.python:     {v: "No: a PWA is built with web platform technologies and names no Python application target", r: win, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps", at: 2026-12-16}
-  ui.model:        {v: "The browser draws the app's HTML and CSS", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps", at: 2026-12-16}
-  ui.stability:    {v: "Yes: the browser draws the app, so a browser update can change its rendering", r: win, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps", at: 2026-12-16}
-  build.ios_without_mac: {v: "Yes: no iOS build is needed; the app is served from a website and installed from Safari", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  biz.license:     {v: "None: open web standards, with no licence fee to publish", r: par, src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps", at: 2026-12-16}
-strengths:
-  - {claim: "Installable from the browser with no app store review or package", src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
-  - {claim: "On iOS 16.4 and later, web push works for web apps added to the Home Screen, and the permission request must follow a direct user tap", src: "https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/", at: 2026-12-16}
-  - {claim: "Installs on desktop Chromium browsers and Safari on macOS Sonoma (Safari 17) and later, from one web codebase", src: "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable", at: 2026-12-16}
+  reach.web:
+    v: 'Yes: a web app runs in any browser that supports the platform''s web standards'
+    r: par
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
+    at: 2026-12-16
+  reach.ios:
+    v: 'Partial: installs to the Home Screen from Safari''s Share menu on iOS 16.4 and later; no App Store package'
+    r: win
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Chromium browsers support installing PWAs on the supported desktop operating systems'
+    r: par
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: Safari supports Add to Dock on macOS Sonoma (Safari 17) and later'
+    r: par
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
+    at: 2026-12-16
+  reach.linux:
+    v: 'Partial: Chromium browsers install PWAs on the desktop systems the MDN page covers; Linux is not named'
+    r: win
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
+    at: 2026-12-16
+  reach.server:
+    v: 'No: a PWA is a client; the server it reads from is a separate application'
+    r: win
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
+    at: 2026-12-16
+  lang.primary:
+    v: Web platform technologies, per MDN
+    r: par
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
+    at: 2026-12-16
+  lang.python:
+    v: 'No: a PWA is built with web platform technologies and names no Python application target'
+    r: win
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
+    at: 2026-12-16
+  ui.model:
+    v: The browser draws the app's HTML and CSS
+    r: par
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'Yes: no iOS build is needed; the app is served from a website and installed from Safari'
+    r: par
+    src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One's iOS app is a native app package built in its hosted build service; a PWA on iOS is a Home Screen web app installed from Safari.", src: ev:doc-ios}
-  - {claim: "Codename One draws its own UI in the app, so an OS or browser update cannot restyle a shipped Codename One UI; a PWA's UI is drawn by the browser.", src: ev:doc-ios}
-  - {claim: "Codename One's core API includes push notifications, camera, payments and biometrics.", src: ev:cap-index}
-when_they_win:
-  - "A content site or dashboard that needs installability and push on iPhone without an App Store listing."
-  - "A team with an existing web app that needs no native code."
-  - "A product that must reach visitors from a link before any install."
-faq:
-  - {q: "Can a PWA send push notifications on iPhone?", a: "From iOS and iPadOS 16.4, web push works for web apps added to the Home Screen, and the permission request must follow a direct user interaction. The WebKit article describes the feature as it shipped in the 16.4 beta."}
-  - {q: "How is a PWA installed on iPhone?", a: "On iOS 16.4 and later, a PWA can be installed from the Share menu in Safari, Chrome, Edge, Firefox and Orion, per the MDN install page."}
-  - {q: "Is Codename One faster than a PWA?", a: "No measurement of a PWA is recorded in this comparison."}
+- claim: On the same list app on an API 34 emulator, Codename One's Android build was a 2.0 MB APK, cold-started in 296
+    ms and idled at 27.2 MB PSS. React Native, the JavaScript stack in that run, was 18.7 MB, 310 ms and 69.6 MB.
+  src: ev:mobile-bench-android-2026-12
+- claim: Codename One draws the UI with its own renderer compiled into the app, so a WebView update cannot change it,
+    and there is no WebView or JavaScript engine to start.
+  src: ev:doc-ios
+- claim: 'Store apps: Codename One produces App Store and Google Play packages; on iOS a PWA installs from Safari''s
+    Share menu and has no App Store package.'
+  src: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
+  at: 2026-12-17
+- claim: The same code also builds Windows, macOS and Linux apps and the server, in one language.
+  src: ev:doc-intro
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+blurb: Web app installed from the browser. Codename One builds store-installable iOS and Android apps with its own renderer;
+  its Android list app measured a 2.0 MB APK and 27.2 MB idle.
