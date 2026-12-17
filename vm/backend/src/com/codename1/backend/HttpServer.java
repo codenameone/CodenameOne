@@ -5165,8 +5165,15 @@ public final class HttpServer {
                 // the deadline that exists to shed them never runs and they
                 // accumulate to the process ceiling. Busy is exactly when the
                 // sweep matters.
+                //
+                // And on elapsed time ALONE. An empty poll used to sweep too, and
+                // under load most polls are the non-blocking kind (timeout 0,
+                // because a virtual thread is runnable) that come back empty: the
+                // whole descriptor table was walked several times per request,
+                // an eighth of a POST's user time. An idle poll that waited out
+                // its 250 ms satisfies the interval by itself.
                 long now = System.currentTimeMillis();
-                if (n == 0 || now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
+                if (now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
                     me.lastSweep = now;
                     sweepDeadlines(me);
                 }
@@ -5412,8 +5419,9 @@ public final class HttpServer {
         // periodically, and neither needs a thread of its own to do it.
         sweepDeferredCloses();
         long now = System.currentTimeMillis();
-        for (int fd = 0 ; fd < me.deadlineByFd.length ; fd++) {
-            long at = me.deadlineByFd[fd];
+        long[] deadlines = me.deadlineByFd;
+        for (int fd = 0 ; fd < deadlines.length ; fd++) {
+            long at = deadlines[fd];
             if (at == 0 || at > now) {
                 continue;
             }
