@@ -15,6 +15,10 @@ def sh(cmd):
     return r.stdout
 def calib():
     t = time.perf_counter(); sh(["awk", "BEGIN{for(i=0;i<30000000;i++)s+=i*i}"]); return time.perf_counter() - t
+def calib_vm(name):
+    # The same loop on three of the benchmark's own cores at once, inside the VM: a host building something else slows
+    # these long before it slows one loop on the host, and such a round used to pass the filter.
+    t = time.perf_counter(); sh(["podman", "exec", name, "sh", "-c", "for c in 0 2 3; do taskset -c $c awk 'BEGIN{for(i=0;i<30000000;i++)s+=i*i}' & done; wait"]); return time.perf_counter() - t
 def cell(name, arm, ci):
     for f in os.listdir(WORK + "/share"):
         if f != "grid_inner.py": os.remove(os.path.join(WORK + "/share", f))
@@ -47,7 +51,7 @@ for rnd in range(1, ROUNDS + 1):
     name = start("r%d" % rnd)
     try:
         for i, (nm, ci) in enumerate(CELLS):
-            k = (rnd + i) % len(ARMS)
+            k = (rnd + i) % len(ARMS); R["calib_s"].append(calib_vm(name))
             for arm in ARMS[k:] + ARMS[:k]:       # rotate which arm goes first, per (round, cell)
                 R["cells"].setdefault(arm, {})[nm] = cell(name, arm, ci)
     finally: subprocess.run(["podman", "rm", "-f", name], capture_output=True)
