@@ -3,34 +3,70 @@ slug: delphi-firemonkey
 category: mobile
 vendor: Embarcadero Technologies
 license: Commercial (RAD Studio and Delphi; perpetual license per version with Update Subscription)
+languages:
+- Object Pascal
 website: https://www.embarcadero.com/products/delphi
-languages: [Object Pascal]
-summary: >-
-  FireMonkey (FMX) is the cross-platform UI framework of RAD Studio and Delphi, drawing controls with styles or with the platform's own controls per control.
+summary: FireMonkey (FMX) is the cross-platform UI framework of RAD Studio and Delphi, drawing controls with styles
+  or with the platform's own controls per control.
+blurb: Object Pascal with its own renderer. Codename One is Java or Kotlin and builds iOS without a Mac.
 cells:
-  reach.windows:   {v: "Yes: Windows desktop", r: par, src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  reach.macos:     {v: "Yes: macOS on Intel and ARM 64-bit", r: par, src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  reach.linux:     {v: "Partial: Linux desktop needs the FmxLinux add-on from GetIt; supported Linux targets are Ubuntu 22 and 24, RHEL 10 and WSL2", r: win, src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  reach.ios:       {v: "Yes: iOS device, 64-bit", r: par, src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  reach.android:   {v: "Yes: Android 32-bit and 64-bit ARM devices; no emulator support", r: par, src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  reach.web:       {v: "No: the supported target list names no web or WebAssembly target", r: win, src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  reach.watch:     {v: "No: the supported target list names no watchOS or Wear OS target", r: win, src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  reach.tv:        {v: "No: the supported target list names no tvOS or Android TV target", r: win, src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  ui.model:        {v: "Controls are drawn by FireMonkey styles by default; setting ControlType to Platform gives a control the platform's own look", r: par, src: "https://docwiki.embarcadero.com/Libraries/Berlin/en/FMX.Controls.Presentation.TPresentedControl.ControlType", at: 2026-12-16}
-  ui.stability:    {v: "No: by default the controls are FireMonkey-drawn styles shipped inside the app; controls set to Platform use the platform's controls", r: par, src: "https://docwiki.embarcadero.com/Libraries/Berlin/en/FMX.Controls.Presentation.TPresentedControl.ControlType", at: 2026-12-16}
-  biz.license:     {v: "Commercial: paid per developer, with a perpetual license for each version", r: win, src: "https://www.embarcadero.com/app-development-tools-store/delphi", at: 2026-12-16}
-  biz.cost:        {v: "Paid; Embarcadero's list price is not confirmed here. A reseller listed Delphi Professional from USD 1,583.01 for version 13.1, updated May 4, 2026", r: win, src: "https://www.componentsource.com/product/delphi/prices/professional", at: 2026-12-16}
-strengths:
-  - {claim: "One Object Pascal project builds for Windows, macOS, iOS and Android, as listed on its supported target platforms page", src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  - {claim: "Controls can use the platform's own look on a per-control basis through the ControlType property", src: "https://docwiki.embarcadero.com/Libraries/Berlin/en/FMX.Controls.Presentation.TPresentedControl.ControlType", at: 2026-12-16}
-  - {claim: "A purchased version of the RAD Studio and Delphi license is perpetual, with the first year of Update Subscription included", src: "https://www.embarcadero.com/app-development-tools-store/delphi", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: iOS device, 64-bit'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android 32-bit and 64-bit ARM devices; no emulator support'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the supported target list names no web or WebAssembly target'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows desktop'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS on Intel and ARM 64-bit'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.linux:
+    v: 'Partial: Linux desktop needs the FmxLinux add-on from GetIt; supported Linux targets are Ubuntu 22 and 24,
+      RHEL 10 and WSL2'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  ui.model:
+    v: Controls are drawn by FireMonkey styles by default; setting ControlType to Platform gives a control the platform's
+      own look
+    r: par
+    src: https://docwiki.embarcadero.com/Libraries/Berlin/en/FMX.Controls.Presentation.TPresentedControl.ControlType
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: by default the controls are FireMonkey-drawn styles shipped inside the app; controls set to Platform
+      use the platform''s controls'
+    r: par
+    src: https://docwiki.embarcadero.com/Libraries/Berlin/en/FMX.Controls.Presentation.TPresentedControl.ControlType
+    at: 2026-12-16
 edge:
-  - {claim: "Linux desktop needs a third-party add-on from GetIt in FireMonkey; Codename One ships native Linux executables in its desktop target list.", src: "https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms", at: 2026-12-16}
-  - {claim: "Codename One's core includes camera, push, payments, biometrics, Bluetooth, NFC, AR, health and maps.", src: ev:cap-index}
-  - {claim: "Codename One's app ships no VM: bytecode is compiled to C for iOS.", src: ev:casts-parparvm}
-when_they_win:
-  - "A team with an existing Delphi codebase and Object Pascal developers that wants iOS and Android from the same project."
-  - "A Windows-first desktop product that needs native Windows controls on some screens."
-faq:
-  - {q: "Can Delphi FireMonkey apps run on the web?", a: "The Embarcadero supported target platforms list names Windows, macOS, iOS, Android and Linux with an add-on, and no web target."}
-  - {q: "Does Delphi need a commercial license?", a: "Yes. Delphi is sold under a commercial license per developer, with a perpetual license for each version and Update Subscription for later updates."}
+- claim: Codename One builds for the web from the same codebase; Delphi FireMonkey's own documentation lists no
+    such target.
+  src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

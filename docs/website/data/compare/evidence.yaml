@@ -162,6 +162,35 @@ evidence:
     numbers:
       - "Cold start to first frame (ms, median): Codename One 189, Electron 973, Tauri 1124"
       - "Warm start to first frame (ms, median): Codename One 92, Electron 302, Tauri 406"
+  - id: mobile-bench-android-2026-12
+    kind: benchmark
+    title: "Mobile app benchmark: one list app (1,000 records, filter, detail screen) in Codename One, Jetpack Compose, Flutter and React Native, API 34 Android emulator, medians of 5 interleaved rounds"
+    note: "RESULTS.md committed in 5d8425fb02 and f6330a67bd (scripts/compare/mobile-bench/RESULTS.md); emulator, not a phone."
+    date: 2026-12-16
+    competitors: [jetpack-compose, flutter, react-native]
+    numbers:
+      - "APK size (MB): Codename One 2.0, Compose 1.1, Flutter 15.7, React Native 18.7"
+      - "Installed code dir incl. odex/oat (MB): Codename One 4.3, Compose 2.8, Flutter 15.6, React Native 29.5"
+      - "Cold start, am start -W (ms): Codename One 296, Compose 307, Flutter 760, React Native 310"
+      - "PSS idle (MB): Codename One 27.2, Compose 28.5, Flutter 76.6, React Native 69.6"
+      - "PSS after 50 filters (MB): Codename One 35.2, Compose 38.4, Flutter 81.4, React Native 136.6"
+      - "Scroll frames over 1.5x refresh (%): Codename One 4.8, Compose 1.6, Flutter 7.1, React Native 0.0"
+      - "Application code lines: Codename One 67, Compose 40, Flutter 59, React Native 29"
+
+  - id: ios-bench-2026-12
+    kind: benchmark
+    title: "iOS app benchmark: the same list app in Codename One, SwiftUI, Flutter (size only) and React Native, iPhone 17 Pro simulator, Release builds"
+    path: scripts/compare/ios-bench/RESULTS.md
+    harness: scripts/compare/ios-bench
+    note: "Simulator on an Apple-silicon Mac, not a phone; Flutter cannot run release builds on the simulator, so it has size only."
+    date: 2026-12-16
+    competitors: [swiftui, flutter, react-native]
+    numbers:
+      - "Device app, unsigned (MB): Codename One 12.0, SwiftUI 0.3, Flutter 15.0, React Native 14.3"
+      - ".ipa-equivalent zip (MB): Codename One 4.6, SwiftUI 0.0, Flutter 6.3, React Native 4.8"
+      - "Cold start to first frame (ms): Codename One 731.8, SwiftUI 901.6, React Native 762.0"
+      - "Footprint idle (MB): Codename One 46, SwiftUI 48, React Native 74"
+      - "Footprint after 50 filters (MB): Codename One 82, SwiftUI 54, React Native 111"
   - id: backend-go-readme
     note: "The RSS-under-load row predates later runtime work; embedded-json-service-2026 is the current measurement of memory under load."
     title: Backend against Go net/http, static binary, startup, memory and throughput

@@ -3,32 +3,57 @@ slug: b4x
 category: mobile
 vendor: Anywhere Software
 license: Commercial per developer (B4A, B4i, B4J and B4XPages tools free to use; paid mobile licenses)
+languages:
+- Basic
 website: https://www.b4x.com
-languages: [Basic]
-summary: >-
-  BASIC-style development tools (B4A for Android, B4i for iOS, B4J for Java desktop and server) with a shared B4XPages UI library.
+summary: BASIC-style development tools (B4A for Android, B4i for iOS, B4J for Java desktop and server) with a shared
+  B4XPages UI library.
+blurb: BASIC-style tools per platform. Codename One is one Java or Kotlin codebase across mobile, desktop and the
+  web.
 cells:
-  reach.android:   {v: "Yes: B4A builds Android apps", r: par, src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  reach.ios:       {v: "Yes: B4i builds iOS apps", r: par, src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  reach.windows:   {v: "Yes: B4J builds Java applications that run on Windows", r: par, src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  reach.macos:     {v: "Yes: B4J builds Java applications that run on macOS", r: par, src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  reach.linux:     {v: "Yes: B4J builds Java applications that run on Linux", r: par, src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  reach.web:       {v: "No: the B4X tools list no web browser target", r: win, src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  reach.watch:     {v: "No: the B4X tools list no watchOS or Wear OS target", r: win, src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  reach.tv:        {v: "No: the B4X tools list no tvOS or Android TV target", r: win, src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  biz.license:     {v: "Commercial per developer; applications made with B4A, B4i or B4J are royalty free", r: win, src: "https://www.b4x.com/store.html", at: 2026-12-16}
-  biz.cost:        {v: "B4A and B4J are free to use, including commercial use; a paid mobile license is about USD 59 per tool, one time, per third-party listing", r: win, src: "https://www.b4x.com/store.html", at: 2026-12-16}
-strengths:
-  - {claim: "A BASIC-style language covers Android, iOS and Java desktop and server from one toolset", src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-  - {claim: "Applications made with B4A, B4i or B4J are royalty free", src: "https://www.b4x.com/store.html", at: 2026-12-16}
-  - {claim: "The free tools cover the code path before a paid mobile license is needed", src: "https://www.b4x.com/store.html", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: B4i builds iOS apps'
+    r: par
+    src: https://www.b4x.com/b4j.html
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: B4A builds Android apps'
+    r: par
+    src: https://www.b4x.com/b4j.html
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the B4X tools list no web browser target'
+    r: win
+    src: https://www.b4x.com/b4j.html
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: B4J builds Java applications that run on Windows'
+    r: par
+    src: https://www.b4x.com/b4j.html
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: B4J builds Java applications that run on macOS'
+    r: par
+    src: https://www.b4x.com/b4j.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: B4J builds Java applications that run on Linux'
+    r: par
+    src: https://www.b4x.com/b4j.html
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One's core includes camera, push, payments, biometrics, Bluetooth, NFC, AR, health and maps.", src: ev:cap-index}
-  - {claim: "Codename One compiles bytecode to C for iOS, with no VM in the shipped app.", src: ev:casts-parparvm}
-  - {claim: "Codename One uses one Java codebase for iOS, Android, desktop, web, watch and embedded Linux; the B4X tools list no web, watch or TV target.", src: "https://www.b4x.com/b4j.html", at: 2026-12-16}
-when_they_win:
-  - "A team that already writes B4A or B4J code and wants to keep that language."
-  - "A small Android and iOS app that needs the lowest licence cost per developer."
-faq:
-  - {q: "Can B4X build a web app?", a: "The B4X tools page lists Android, iOS and Java desktop and server targets, and no browser target."}
-  - {q: "Is B4X free?", a: "B4A and B4J are free to use, including for commercial apps, and paid mobile licenses are sold per developer."}
+- claim: Codename One builds for the web from the same codebase; B4X's own documentation lists no such target.
+  src: https://www.b4x.com/b4j.html
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

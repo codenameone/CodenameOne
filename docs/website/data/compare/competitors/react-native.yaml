@@ -3,44 +3,103 @@ slug: react-native
 category: mobile
 vendor: Meta
 license: MIT
-languages: [JavaScript, TypeScript]
-website: "https://reactnative.dev"
-traction:
-  value: "127.1k GitHub stars"
-  src: "https://github.com/facebook/react-native"
-  at: 2026-12-16
-summary: >-
-  JavaScript framework that creates the Android and iOS views for its components at run time.
+languages:
+- JavaScript
+- TypeScript
+website: https://reactnative.dev
+summary: JavaScript framework that creates the Android and iOS views for its components at run time.
+blurb: JavaScript driving platform views. Codename One measured a ninth of the APK size and under half the memory
+  on Android, and less memory on iOS.
 cells:
-  ui.stability: {v: "Yes: the UI is made of the platform's own views, so an OS update can restyle it", r: win, src: "https://reactnative.dev/docs/intro-react-native-components", at: 2026-12-16}
-  reach.ios: {v: "Yes", r: par, src: "https://reactnative.dev/docs/set-up-your-environment", at: 2026-12-16}
-  reach.android: {v: "Yes", r: par, src: "https://reactnative.dev/docs/set-up-your-environment", at: 2026-12-16}
-  reach.windows: {v: "Community: React Native Windows is a partner-maintained platform outside the core project", r: win, src: "https://reactnative.dev/docs/0.88/out-of-tree-platforms", at: 2026-12-16}
-  reach.macos: {v: "Community: React Native macOS is a partner-maintained platform outside the core project", r: win, src: "https://reactnative.dev/docs/0.88/out-of-tree-platforms", at: 2026-12-16}
-  ui.model: {v: "Native views: at run time React Native creates the Android and iOS views for its components", r: loss, src: "https://reactnative.dev/docs/intro-react-native-components", at: 2026-12-16}
-  perf.runtime: {v: "Hermes JavaScript engine, bundled with the app by default; release builds ship precompiled Hermes bytecode", r: win, src: "https://reactnative.dev/docs/hermes", at: 2026-12-16}
-  native.interop: {v: "Yes: a Turbo Native Module is the integration code you write to reach platform APIs", r: par, src: "https://reactnative.dev/docs/turbo-native-modules-introduction", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: a Mac is required to build projects with native code for iOS", r: win, src: "https://reactnative.dev/docs/set-up-your-environment", at: 2026-12-16}
-  build.cloud: {v: "Yes: Expo Build, a hosted service run by Expo, builds iOS and Android binaries on macOS runners", r: par, src: "https://docs.expo.dev/build/introduction/", at: 2026-12-16}
-  build.ci_cost: {v: "macOS runner needed for iOS builds; Android builds need no Mac", r: win, src: "https://reactnative.dev/docs/set-up-your-environment", at: 2026-12-16}
-  dev.reload: {v: "Yes: Fast Refresh gives near-instant feedback for JavaScript changes to components", r: par, src: "https://reactnative.dev/docs/fast-refresh", at: 2026-12-16}
-  biz.license: {v: "MIT", r: par, src: "https://github.com/facebook/react-native", at: 2026-12-16}
-  biz.traction: {v: "127.1k GitHub stars (repo page, 2026-12-16)", r: loss, src: "https://github.com/facebook/react-native", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes'
+    r: par
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes'
+    r: par
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-16
+  reach.windows:
+    v: 'Community: React Native Windows is a partner-maintained platform outside the core project'
+    r: win
+    src: https://reactnative.dev/docs/0.88/out-of-tree-platforms
+    at: 2026-12-16
+  reach.macos:
+    v: 'Community: React Native macOS is a partner-maintained platform outside the core project'
+    r: win
+    src: https://reactnative.dev/docs/0.88/out-of-tree-platforms
+    at: 2026-12-16
+  ui.model:
+    v: 'Native views: at run time React Native creates the Android and iOS views for its components'
+    r: loss
+    src: https://reactnative.dev/docs/intro-react-native-components
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the UI is made of the platform''s own views, so an OS update can restyle it'
+    r: win
+    src: https://reactnative.dev/docs/intro-react-native-components
+    at: 2026-12-16
+  perf.app_size:
+    v: APK 18.7 MB and 29.5 MB installed on an API 34 emulator; iOS device app 14.3 MB; same list app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+  perf.startup:
+    v: 310 ms cold start on an API 34 emulator, 762 ms to first frame on an iPhone 17 Pro simulator; within 5% of
+      Codename One on both
+    r: par
+    src: ev:mobile-bench-android-2026-12
+  perf.memory:
+    v: 69.6 MB PSS idle, 136.6 MB after 50 filters on an API 34 emulator; 74 and 111 MB footprint on an iPhone 17
+      Pro simulator; same list app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+  perf.runtime:
+    v: Hermes JavaScript engine, bundled with the app by default; release builds ship precompiled Hermes bytecode
+    r: win
+    src: https://reactnative.dev/docs/hermes
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: a Mac is required to build projects with native code for iOS'
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-16
+  build.cloud:
+    v: 'Yes: Expo Build, a hosted service run by Expo, builds iOS and Android binaries on macOS runners'
+    r: par
+    src: https://docs.expo.dev/build/introduction/
+    at: 2026-12-16
+  build.ci_cost:
+    v: macOS runner needed for iOS builds; Android builds need no Mac
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-16
+  dev.reload:
+    v: 'Yes: Fast Refresh gives near-instant feedback for JavaScript changes to components'
+    r: par
+    src: https://reactnative.dev/docs/fast-refresh
+    at: 2026-12-16
 edge:
-  - {claim: "React Native's set-up page says a Mac is required to build an iOS project with native code; Codename One builds iOS apps in its hosted build service, so the developer needs no Mac.", src: https://reactnative.dev/docs/set-up-your-environment, at: 2026-12-16}
-  - {claim: "Codename One's iOS app compiles bytecode to C and its Android app runs on ART, so no JavaScript engine ships in the app; React Native bundles the Hermes engine in apps by default.", src: ev:casts-parparvm}
-  - {claim: "Codename One's build runs on a Linux runner for every target, while React Native needs a macOS runner for iOS builds.", src: ev:doc-intro}
-strengths:
-  - {claim: "Uses the platform's own views for its components, so screens render with the OS controls", src: "https://reactnative.dev/docs/intro-react-native-components", at: 2026-12-16}
-  - {claim: "Ships the Hermes JavaScript engine by default with no configuration, and precompiles release JavaScript to Hermes bytecode", src: "https://reactnative.dev/docs/hermes", at: 2026-12-16}
-  - {claim: "Hosted iOS builds from Windows or Linux through Expo Build, which runs iOS builds on macOS runners in Expo's cloud", src: "https://docs.expo.dev/build/introduction/", at: 2026-12-16}
-  - {claim: "Partner platforms carry React Native to macOS, Windows, visionOS and OpenHarmony outside the core project", src: "https://reactnative.dev/docs/0.88/out-of-tree-platforms", at: 2026-12-16}
-  - {claim: "127.1k GitHub stars, the largest adoption signal of the three competitors on this page", src: "https://github.com/facebook/react-native", at: 2026-12-16}
-when_they_win:
-  - "A team already writing JavaScript or TypeScript that needs phone apps which use the OS's own controls."
-  - "A team that wants a hosted cloud build for iOS and does not want to own a Mac, using Expo Build."
-  - "A project that needs one of the partner platforms (macOS, Windows, visionOS, OpenHarmony) alongside iOS and Android."
-faq:
-  - {q: "Is Codename One a replacement for React Native?", a: "React Native uses the platform's native views and JavaScript or TypeScript, while Codename One renders its own UI in Java or Kotlin. React Native has 127.1k GitHub stars against 1.9k for Codename One."}
-  - {q: "Can I build an iOS app on Windows with React Native?", a: "React Native's set-up page says a Mac is required to build a project with native code for iOS. Codename One builds iOS apps through its cloud build service, which needs no Mac on the developer's machine."}
-  - {q: "How do I move a React Native app to Codename One?", a: "There is no automated React Native importer. Codename One imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, and its application language is Java with Kotlin supported."}
+- claim: On an API 34 emulator the same list app was a 2.0 MB APK in Codename One and 18.7 MB in React Native, and
+    used 35.2 MB PSS after 50 filters against 136.6 MB.
+  src: ev:mobile-bench-android-2026-12
+- claim: On an iPhone 17 Pro simulator it idled at 46 MB footprint against React Native's 74 MB, and the device
+    app was 12.0 MB against 14.3 MB.
+  src: ev:ios-bench-2026-12
+- claim: 'No JavaScript engine in the app: the Java is compiled ahead of time, to C on iOS, so there is no bridge
+    between a script runtime and the UI.'
+  src: ev:casts-parparvm
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

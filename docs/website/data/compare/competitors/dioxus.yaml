@@ -3,39 +3,64 @@ slug: dioxus
 category: mobile
 vendor: Dioxus Labs
 license: Apache-2.0 and MIT
-languages: [Rust]
+languages:
+- Rust
 website: https://dioxuslabs.com
-traction:
-  value: "40.2k GitHub stars"
-  src: https://github.com/DioxusLabs/dioxus
-  at: 2026-12-16
-summary: >-
-  Rust framework for web, desktop and mobile apps; mobile apps render through the platform's WebView by default.
+summary: Rust framework for web, desktop and mobile apps; mobile apps render through the platform's WebView by default.
+blurb: Rust UI across web, desktop and mobile. Codename One is Java or Kotlin, with cloud iOS builds and screenshot
+  tests on every target.
 cells:
-  reach.ios:       {v: "Yes: iOS, built with Xcode", r: par, src: "https://dioxuslabs.com/learn/0.6/guides/mobile", at: 2026-12-16}
-  reach.android:   {v: "Yes: mobile apps through the platform's WebView", r: par, src: "https://dioxuslabs.com/learn/0.6/guides/mobile", at: 2026-12-16}
-  reach.web:       {v: "Yes: web apps", r: par, src: "https://dioxuslabs.com/learn/0.7/", at: 2026-12-16}
-  lang.primary:    {v: "Rust", r: par, src: "https://dioxuslabs.com/learn/0.6/guides/mobile", at: 2026-12-16}
-  lang.python:     {v: "No: the docs describe Rust as the language of the mobile ecosystem and name no Python support", r: win, src: "https://dioxuslabs.com/learn/0.7/", at: 2026-12-16}
-  ui.model:        {v: "Mobile apps render in the platform's WebView by default; the WGPU renderer is experimental", r: win, src: "https://dioxuslabs.com/learn/0.6/guides/mobile", at: 2026-12-16}
-  ui.stability:    {v: "Yes: the WebView is provided by the operating system, so an OS update can change how the UI draws", r: win, src: "https://dioxuslabs.com/learn/0.6/guides/mobile", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: the mobile guide requires Xcode for iOS development", r: win, src: "https://dioxuslabs.com/learn/0.6/guides/mobile", at: 2026-12-16}
-  biz.license:     {v: "Apache-2.0 and MIT", r: par, src: "https://github.com/DioxusLabs/dioxus", at: 2026-12-16}
-  biz.cost:        {v: "Free and open source; the docs say the license will not change and no payment is needed to build apps", r: par, src: "https://dioxuslabs.com/learn/0.7/", at: 2026-12-16}
-  biz.traction:    {v: "40.2k GitHub stars", r: loss, src: "https://github.com/DioxusLabs/dioxus", at: 2026-12-16}
-strengths:
-  - {claim: "One Rust codebase for web, desktop and mobile, per its introduction page", src: "https://dioxuslabs.com/learn/0.7/", at: 2026-12-16}
-  - {claim: "Hot-patches Rust code in a running app with dx serve --hotpatch, which its README labels experimental", src: "https://github.com/DioxusLabs/dioxus", at: 2026-12-16}
-  - {claim: "Its docs commit to keeping Dioxus free and open source and not to change the license", src: "https://dioxuslabs.com/learn/0.7/", at: 2026-12-16}
-  - {claim: "40.2k GitHub stars on its public repository", src: "https://github.com/DioxusLabs/dioxus", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: iOS, built with Xcode'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: mobile apps through the platform''s WebView'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web apps'
+    r: par
+    src: https://dioxuslabs.com/learn/0.7/
+    at: 2026-12-16
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the docs describe Rust as the language of the mobile ecosystem and name no Python support'
+    r: win
+    src: https://dioxuslabs.com/learn/0.7/
+    at: 2026-12-16
+  ui.model:
+    v: Mobile apps render in the platform's WebView by default; the WGPU renderer is experimental
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the WebView is provided by the operating system, so an OS update can change how the UI draws'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the mobile guide requires Xcode for iOS development'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One's UI ships inside the app, so an OS update cannot restyle it; Dioxus mobile apps draw in the platform's WebView", src: ev:doc-ios}
-  - {claim: "Codename One's embedded Linux target runs without a GPU, in about one twenty-second of a Chromium kiosk's memory (same arm64 container, 2 pinned cores, no GPU); Dioxus's docs list web, desktop and mobile targets only", src: ev:embedded-linux-blog-2026-11}
-  - {claim: "Codename One targets 12 client platforms from one codebase; the Dioxus introduction names web, desktop and mobile", src: ev:doc-intro}
-when_they_win:
-  - "A Rust team that wants one codebase for web, desktop and mobile and accepts WebView rendering on phones."
-  - "A team that wants to experiment with the WGPU renderer or hot patching of Rust code during development."
-faq:
-  - {q: "Does Dioxus render mobile apps with native widgets?", a: "The Dioxus 0.6 mobile guide says mobile apps are rendered with the platform's WebView by default, or experimentally with WGPU. It says native Android animations and widgets are not supported."}
-  - {q: "Does Dioxus mobile need Xcode for iOS?", a: "Yes. The Dioxus 0.6 mobile guide says to install Xcode, the iOS targets, the iOS SDK and the Xcode command line tools."}
-  - {q: "Can Codename One replace Dioxus?", a: "Codename One compiles Java, Kotlin or Python apps to iOS, Android, web and desktop and renders its own UI. Dioxus builds Rust apps and renders mobile apps through the platform WebView by default."}
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

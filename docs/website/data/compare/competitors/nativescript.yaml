@@ -3,34 +3,50 @@ slug: nativescript
 category: mobile
 vendor: not stated on the pages read
 license: MIT
-languages: [TypeScript, JavaScript]
+languages:
+- TypeScript
+- JavaScript
 website: https://nativescript.org
-traction:
-  value: "25719 GitHub stars"
-  src: https://github.com/NativeScript/NativeScript
-  at: 2026-12-16
-summary: >-
-  TypeScript and JavaScript framework that builds native iOS and Android UI through platform APIs.
+summary: TypeScript and JavaScript framework that builds native iOS and Android UI through platform APIs.
+blurb: JavaScript calling native APIs directly. Codename One compiles Java ahead of time and ships one UI that an
+  OS update cannot restyle.
 cells:
-  ui.stability: {v: "Yes: the UI is made of the platform's own views, so an OS update can restyle it", r: win, src: "https://nativescript.org/docs", at: 2026-12-16}
-  reach.ios:       {v: "Yes: iOS and visionOS", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}
-  reach.android:   {v: "Yes: Android", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}
-  lang.primary:    {v: "TypeScript (also usable with JavaScript)", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}
-  ui.model:        {v: "Renders native platform UI with direct access to native APIs", r: loss, src: "https://nativescript.org/docs", at: 2026-12-16}
-  native.interop:  {v: "Direct access to native APIs from TypeScript", r: loss, src: "https://nativescript.org/docs", at: 2026-12-16}
-  biz.license:     {v: "MIT", r: par, src: "https://github.com/NativeScript/NativeScript", at: 2026-12-16}
-  biz.traction:    {v: "25719 GitHub stars", r: loss, src: "https://github.com/NativeScript/NativeScript", at: 2026-12-16}
-strengths:
-  - {claim: "Renders platform UI with components that map to each platform's native building blocks", src: "https://nativescript.org/docs", at: 2026-12-16}
-  - {claim: "Works standalone or with Angular, React, Solid, Svelte or Vue", src: "https://nativescript.org/docs", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: iOS and visionOS'
+    r: par
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android'
+    r: par
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+  lang.primary:
+    v: TypeScript (also usable with JavaScript)
+    r: par
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+  ui.model:
+    v: Renders native platform UI with direct access to native APIs
+    r: loss
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the UI is made of the platform''s own views, so an OS update can restyle it'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One draws its own UI inside the app, so an OS update cannot restyle it; NativeScript renders the platform's native UI.", src: ev:doc-ios}
-  - {claim: "Codename One's app ships no JavaScript runtime: bytecode is compiled to C for iOS, and Android runs it on ART.", src: ev:casts-parparvm}
-  - {claim: "Codename One reaches 11 client targets from one codebase, including watches and TV.", src: ev:doc-intro}
-when_they_win:
-  - "A web team that wants native iOS and Android UI written in TypeScript."
-  - "An Angular, React, Svelte or Vue team that wants native screens without a web view."
-faq:
-  - {q: "Is NativeScript a replacement for Codename One?", a: "NativeScript renders native platform UI from TypeScript, while Codename One renders its own UI from Java or Kotlin. NativeScript has 25719 GitHub stars against 1.9k for Codename One."}
-  - {q: "Can I use TypeScript with Codename One?", a: "Codename One applications are written in Java, with Kotlin supported, and do not list TypeScript."}
-  - {q: "Does NativeScript run on visionOS?", a: "NativeScript's docs list iOS and visionOS. The Codename One files list iOS, Android, web, Windows, macOS, Linux, watches and TV, with no visionOS entry."}
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

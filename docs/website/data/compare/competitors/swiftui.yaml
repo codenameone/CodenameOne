@@ -3,44 +3,131 @@ slug: swiftui
 category: native
 vendor: Apple
 license: Apple SDK license (proprietary)
-languages: [Swift]
+languages:
+- Swift
 website: https://developer.apple.com/swiftui/
-summary: >-
-  Apple's declarative UI framework for Apple platforms, written in Swift.
+summary: Apple's declarative UI framework for Apple platforms, written in Swift.
+blurb: Apple's native UI, Apple platforms only. One Codename One codebase covers iOS and Android, and reached first
+  frame sooner on the iOS simulator.
 cells:
-  reach.ios:       {v: "Yes: iOS 13.0 minimum", r: par, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.android:   {v: "No: Apple platforms only, no Android target", r: win, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.web:       {v: "No: no browser target", r: win, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.windows:   {v: "No: no Windows target", r: win, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.macos:     {v: "Yes: macOS 10.15 minimum", r: par, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.linux:     {v: "No: no Linux target", r: win, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.watch:     {v: "Yes: watchOS 6.0 minimum", r: par, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.tv:        {v: "Yes: tvOS 13.0 minimum", r: par, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.embedded:  {v: "No: no embedded Linux target", r: win, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  reach.server:    {v: "No: no server target", r: win, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  lang.primary:    {v: "Swift", r: par, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
-  lang.python:     {v: "No: Swift and Objective-C only", r: win, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
-  ui.model:        {v: "Platform controls: the OS draws them, and SwiftUI declares them", r: loss, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  ui.stability:    {v: "Yes: the controls belong to the OS, so an OS update restyles the shipped UI", r: win, src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: Xcode 27.3 requires a Mac running macOS Tahoe 26.6 or later", r: win, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
-  build.ci_cost:   {v: "macOS runner: Xcode runs only on macOS", r: win, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
-  native.interop:  {v: "Direct: Swift calls the Apple SDKs, and each Xcode release ships their new frameworks", r: loss, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
-  test.unit:       {v: "Yes: Swift Testing unit tests in Xcode", r: par, src: "https://developer.apple.com/xcode/", at: 2026-12-16}
-  dev.reload:      {v: "Previews: the preview macro renders SwiftUI views in Xcode's canvas", r: par, src: "https://developer.apple.com/xcode/", at: 2026-12-16}
-  dev.ide:         {v: "Xcode only, on macOS", r: win, src: "https://developer.apple.com/xcode/", at: 2026-12-16}
-strengths:
-  - {claim: "Newest Apple OS features first: each Xcode release ships the SDK frameworks that a new OS adds", src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
-  - {claim: "Controls are the OS's own, so an app follows the Apple platform look without a theme", src: "https://developer.apple.com/documentation/swiftui", at: 2026-12-16}
-  - {claim: "Previews render SwiftUI views live in Xcode's canvas while the code is edited", src: "https://developer.apple.com/xcode/", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: iOS 13.0 minimum'
+    r: par
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Apple platforms only, no Android target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no browser target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: no Windows target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS 10.15 minimum'
+    r: par
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: no Linux target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.watch:
+    v: 'Yes: watchOS 6.0 minimum'
+    r: par
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.tv:
+    v: 'Yes: tvOS 13.0 minimum'
+    r: par
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.server:
+    v: 'No: no server target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  lang.primary:
+    v: Swift
+    r: par
+    src: https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Swift and Objective-C only'
+    r: win
+    src: https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes
+    at: 2026-12-16
+  ui.model:
+    v: 'Platform controls: the OS draws them, and SwiftUI declares them'
+    r: loss
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the controls belong to the OS, so an OS update restyles the shipped UI'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  perf.app_size:
+    v: '0.3 MB device app, against Codename One''s 12.0 MB: SwiftUI links the system''s framework, same list app'
+    r: loss
+    src: ev:ios-bench-2026-12
+  perf.startup:
+    v: 902 ms to first frame on an iPhone 17 Pro simulator, against Codename One's 732 ms, same list app
+    r: win
+    src: ev:ios-bench-2026-12
+  perf.memory:
+    v: 48 MB footprint idle, 54 MB after 50 filters on an iPhone 17 Pro simulator, against Codename One's 46 and
+      82 MB
+    r: loss
+    src: ev:ios-bench-2026-12
+  build.ios_without_mac:
+    v: 'No: Xcode 27.3 requires a Mac running macOS Tahoe 26.6 or later'
+    r: win
+    src: https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes
+    at: 2026-12-16
+  build.ci_cost:
+    v: 'macOS runner: Xcode runs only on macOS'
+    r: win
+    src: https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes
+    at: 2026-12-16
+  dev.reload:
+    v: 'Previews: the preview macro renders SwiftUI views in Xcode''s canvas'
+    r: par
+    src: https://developer.apple.com/xcode/
+    at: 2026-12-16
+  dev.ide:
+    v: Xcode only, on macOS
+    r: win
+    src: https://developer.apple.com/xcode/
+    at: 2026-12-16
 edge:
-  - {claim: "Android: Codename One builds Android and iOS from one Java codebase; SwiftUI has no Android target", src: "https://developer.apple.com/documentation/swiftui"}
-  - {claim: "The shipped UI does not restyle on an OS update, because the UI ships inside the Codename One app", src: ev:doc-ios}
-  - {claim: "iOS builds without a Mac: Codename One builds iOS through its cloud service, where SwiftUI needs macOS", src: ev:doc-intro}
-  - {claim: "Embedded Linux and server targets: Codename One builds for both from the same codebase; SwiftUI has neither", src: "https://developer.apple.com/documentation/swiftui"}
-when_they_win:
-  - "An Apple-only app that needs the newest platform APIs on the day each OS ships them."
-  - "An app that should follow the Apple platform's own control look on every OS release."
-faq:
-  - {q: "Can SwiftUI build an Android app?", a: "No. SwiftUI targets Apple platforms only: iOS, iPadOS, macOS, tvOS, visionOS and watchOS. Codename One builds Android from the same Java codebase as iOS."}
-  - {q: "Can I build an iOS app with SwiftUI on Windows?", a: "No. Xcode 27.3 requires a Mac running macOS Tahoe 26.6 or later. Codename One builds iOS through its cloud build service, which needs no Mac."}
-  - {q: "Does Codename One replace SwiftUI on Apple platforms?", a: "Codename One renders its own UI, so its screens are not SwiftUI views. SwiftUI fits an Apple-only app that should follow each OS release's controls; Codename One fits one codebase across Android, iOS and the other targets."}
+- claim: 'One Java or Kotlin codebase replaces a native codebase per platform: the same source builds for iOS, Android,
+    Windows, macOS, Linux and the web.'
+  src: ev:doc-intro
+- claim: On an iPhone 17 Pro simulator the same list app reached its first frame in 732 ms in Codename One and 902
+    ms in SwiftUI. SwiftUI's app was 0.3 MB against 12.0 MB, because it links the system's framework, and used 54
+    MB after 50 filters against 82 MB.
+  src: ev:ios-bench-2026-12
+- claim: Codename One's SIMD Base64 ran encode in 379 ms against 1,078 ms for Apple's native implementation on iOS.
+  src: ev:ios-base64-simd-2026-04
+- claim: Codename One builds for Android, the web, Windows, Linux and the server from the same codebase; SwiftUI's
+    own documentation lists no such target.
+  src: https://developer.apple.com/documentation/swiftui
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

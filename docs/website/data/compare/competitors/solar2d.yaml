@@ -3,41 +3,63 @@ slug: solar2d
 category: mobile
 vendor: Solar2D project (open source, formerly Corona SDK)
 license: MIT
-languages: [Lua]
+languages:
+- Lua
 website: https://solar2d.com
-traction:
-  value: "2.9k GitHub stars"
-  src: https://github.com/coronalabs/corona
-  at: 2026-12-16
-summary: >-
-  Open-source Lua game and app engine that builds one project for iOS, Android, desktop, HTML5 and TV targets.
+summary: Open-source Lua game and app engine that builds one project for iOS, Android, desktop, HTML5 and TV targets.
+blurb: Lua for 2D games. Codename One is Java or Kotlin for apps and games, with a full UI toolkit and a backend.
 cells:
-  reach.ios:       {v: "Yes: iOS and iPadOS phones and tablets listed on the home page", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  reach.android:   {v: "Yes: Android phones and tablets listed on the home page", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  reach.web:       {v: "Yes: HTML5 listed on the home page, with JavaScript and WebGL", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  reach.windows:   {v: "Yes: Windows desktop listed on the home page", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  reach.macos:     {v: "Yes: macOS desktop listed on the home page", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  reach.linux:     {v: "Yes: Linux desktop listed on the home page", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  reach.watch:     {v: "No: no watch target listed on the home page", r: win, src: "https://solar2d.com/", at: 2026-12-16}
-  reach.tv:        {v: "Yes: tvOS and Android TV listed on the home page", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  reach.embedded:  {v: "No: no embedded Linux target listed on the home page", r: win, src: "https://solar2d.com/", at: 2026-12-16}
-  lang.primary:    {v: "Lua", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  lang.python:     {v: "No: the scripting language is Lua, not Python", r: win, src: "https://solar2d.com/", at: 2026-12-16}
-  biz.license:     {v: "MIT", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  biz.cost:        {v: "Free and open source under the MIT license", r: par, src: "https://solar2d.com/", at: 2026-12-16}
-  biz.traction:    {v: "2.9k GitHub stars", r: par, src: "https://github.com/coronalabs/corona", at: 2026-12-16}
-strengths:
-  - {claim: "One project covers phones, tablets, desktops, HTML5 and TV targets, as stated on the home page", src: "https://solar2d.com/", at: 2026-12-16}
-  - {claim: "MIT license, with all source code and resources published under it", src: "https://solar2d.com/", at: 2026-12-16}
-  - {claim: "Lists Apple TV and Android TV as targets alongside phones and desktops", src: "https://solar2d.com/", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: iOS and iPadOS phones and tablets listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android phones and tablets listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: HTML5 listed on the home page, with JavaScript and WebGL'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows desktop listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS desktop listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux desktop listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  lang.primary:
+    v: Lua
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the scripting language is Lua, not Python'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-16
 edge:
-  - {claim: "Solar2D's home page lists no watch target; Codename One ships Apple Watch and Wear OS targets", src: ev:doc-wearables}
-  - {claim: "Solar2D's home page lists no embedded Linux target; Codename One runs on embedded Linux without a desktop, on a framebuffer with no GPU", src: ev:embedded-gauge-2026}
-  - {claim: "Solar2D applications are written in Lua; Codename One applications are written in Java or Kotlin, with static typing checked at build time", src: ev:cap-index}
-when_they_win:
-  - "A 2D game or interactive app written in Lua that targets phones, desktops and connected TVs from one project."
-  - "A team that wants MIT-licensed engine source and a Lua scripting model."
-faq:
-  - {q: "Does Solar2D use Lua?", a: "Yes. The Solar2D home page describes it as a Lua based game engine."}
-  - {q: "Does Solar2D target TV devices?", a: "Yes. The home page lists tvOS and Android TV alongside phones, tablets and desktops."}
-  - {q: "Which license does Solar2D use?", a: "Solar2D is released under the MIT license."}
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

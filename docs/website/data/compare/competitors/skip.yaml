@@ -3,48 +3,94 @@ slug: skip
 category: mobile
 vendor: Skip (skiptools)
 license: Apache-2.0
-languages: [Swift, Kotlin]
+languages:
+- Swift
+- Kotlin
 website: https://skip.dev
-traction:
-  value: "3.3k GitHub stars"
-  src: https://github.com/skiptools/skip
-  at: 2026-12-16
-summary: >-
-  Swift and SwiftUI framework that builds one codebase into native iOS apps and native Jetpack Compose Android apps.
+summary: Swift and SwiftUI framework that builds one codebase into native iOS apps and native Jetpack Compose Android
+  apps.
+blurb: Swift and SwiftUI brought to Android. Codename One is one Java codebase that also covers desktop, the web
+  and the server, without a Mac.
 cells:
-  reach.ios:       {v: "Yes: iOS, with SwiftUI", r: par, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.android:   {v: "Yes: Android, with native Jetpack Compose", r: par, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.web:       {v: "No: the docs name iOS and Android as the platforms", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.windows:   {v: "No: the docs name iOS and Android as the platforms", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.macos:     {v: "No: the docs name iOS and Android as the platforms", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.linux:     {v: "No: the docs name iOS and Android as the platforms", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.watch:     {v: "No: the docs name iOS and Android as the platforms", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.tv:        {v: "No: the docs name iOS and Android as the platforms", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.embedded:  {v: "No: the docs name iOS and Android as the platforms", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.console:   {v: "No: the docs name iOS and Android as the platforms", r: par, src: "https://skip.dev/docs/", at: 2026-12-16}
-  reach.server:    {v: "No: the docs name iOS and Android as the platforms", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  lang.primary:    {v: "Swift, with SwiftUI for the interface", r: par, src: "https://skip.dev/docs/", at: 2026-12-16}
-  lang.python:     {v: "No: Swift and SwiftUI are the languages the docs name for shared code", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  ui.model:        {v: "Native: SwiftUI on iOS, Jetpack Compose on Android", r: loss, src: "https://skip.dev/docs/", at: 2026-12-16}
-  ui.stability:    {v: "Yes: SwiftUI on iOS is the platform's own framework, so an OS update can change how it draws", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  build.ios_without_mac: {v: "No: Skip requires a macOS 15+ development machine", r: win, src: "https://skip.dev/docs/gettingstarted/", at: 2026-12-16}
-  dev.ide:         {v: "Xcode: the docs say to develop in Xcode with existing Apple tools", r: win, src: "https://skip.dev/docs/", at: 2026-12-16}
-  biz.license:     {v: "Apache-2.0 (the repository README)", r: par, src: "https://github.com/skiptools/skip", at: 2026-12-16}
-  biz.cost:        {v: "Free and open source: the docs say Skip's frameworks are free and open-source", r: par, src: "https://skip.dev/docs/", at: 2026-12-16}
-  biz.traction:    {v: "3.3k GitHub stars", r: loss, src: "https://github.com/skiptools/skip", at: 2026-12-16}
-strengths:
-  - {claim: "Shares one Swift codebase and draws its iOS UI with SwiftUI, the platform's own UI framework", src: "https://skip.dev/docs/", at: 2026-12-16}
-  - {claim: "Produces native Jetpack Compose on Android, so the Android UI is Compose code rather than a bridge to views", src: "https://skip.dev/docs/", at: 2026-12-16}
-  - {claim: "Developers work in Xcode with the existing Apple tooling and Swift workflow", src: "https://skip.dev/docs/", at: 2026-12-16}
-  - {claim: "Free and open source, with the frameworks described as free and open-source on its docs site", src: "https://skip.dev/docs/", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes: iOS, with SwiftUI'
+    r: par
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android, with native Jetpack Compose'
+    r: par
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.server:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  lang.primary:
+    v: Swift, with SwiftUI for the interface
+    r: par
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Swift and SwiftUI are the languages the docs name for shared code'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  ui.model:
+    v: 'Native: SwiftUI on iOS, Jetpack Compose on Android'
+    r: loss
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: SwiftUI on iOS is the platform''s own framework, so an OS update can change how it draws'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: Skip requires a macOS 15+ development machine'
+    r: win
+    src: https://skip.dev/docs/gettingstarted/
+    at: 2026-12-16
+  dev.ide:
+    v: 'Xcode: the docs say to develop in Xcode with existing Apple tools'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One builds iOS apps without a Mac through its cloud build; Skip requires a macOS 15+ machine", src: ev:doc-intro}
-  - {claim: "Codename One targets iOS, Android, Windows, macOS, Linux, web and more from one codebase; Skip's docs name iOS and Android only", src: ev:doc-intro}
-  - {claim: "Codename One's UI ships inside the app, so an OS update cannot restyle it; Skip's iOS UI is SwiftUI, which the OS provides", src: ev:doc-ios}
-when_they_win:
-  - "A team with an existing Swift and SwiftUI codebase that wants Android from the same source, and has macOS machines for development."
-  - "A team that wants Android UI in Jetpack Compose while keeping the iOS app in SwiftUI."
-faq:
-  - {q: "Can Skip build an iOS app on Windows or Linux?", a: "The Skip docs require a macOS 15+ development machine and say to install Xcode. They do not describe a non-Mac iOS build."}
-  - {q: "Which platforms does Skip target?", a: "The Skip docs name iOS and Android as the platforms. They do not list desktop or web targets."}
-  - {q: "Can Codename One replace Skip?", a: "Codename One compiles Java, Kotlin or Python to iOS, Android and other targets and renders its own UI. Skip compiles Swift to Kotlin and Compose for Android and uses SwiftUI on iOS."}
+- claim: Codename One builds for the web, Windows, macOS, Linux and the server from the same codebase; Skip's own
+    documentation lists no such target.
+  src: https://skip.dev/docs/
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

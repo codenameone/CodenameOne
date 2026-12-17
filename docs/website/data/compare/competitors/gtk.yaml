@@ -1,36 +1,80 @@
 name: GTK
 slug: gtk
 category: native
-license: LGPL-2.1-or-later (GNOME/gtk repository)
 vendor: GNOME Project
+license: LGPL-2.1-or-later (GNOME/gtk repository)
 website: https://www.gtk.org/
-summary: >-
-  Cross-platform widget toolkit for building graphical user interfaces, styled with CSS and run through GDK backends on Linux, Windows, macOS and the web.
+summary: Cross-platform widget toolkit for building graphical user interfaces, styled with CSS and run through GDK
+  backends on Linux, Windows, macOS and the web.
+blurb: The GNOME toolkit in C. One Codename One codebase covers Linux, Windows, macOS, mobile and the web.
 cells:
-  reach.ios:       {v: "No: the GDK backends the GTK documentation lists are X11, Wayland, Windows, macOS (Quartz) and Broadway; none is iOS", r: win, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.android:   {v: "No: the GDK backends the GTK documentation lists do not include Android", r: win, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.web:       {v: "Community: the Broadway GDK backend displays GTK applications in web browsers; the docs state no support level", r: win, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.windows:   {v: "Yes: the native Windows GDK backend", r: par, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.macos:     {v: "Yes: the native macOS (Quartz) GDK backend", r: par, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.linux:     {v: "Yes: the X11 and Wayland GDK backends", r: par, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.watch:     {v: "No: no watch target in the GTK documentation", r: win, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.tv:        {v: "No: no TV target in the GTK documentation", r: win, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.embedded:  {v: "No: the documented backends need a display server or a browser; the docs list no framebuffer target", r: win, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.server:    {v: "No: GTK is a GUI toolkit with no server target", r: win, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  reach.count:     {v: "Desktop platforms by backend: Linux, Windows, macOS, plus the web through Broadway", r: par, src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  ui.model:        {v: "GTK widgets styled by CSS: style information from style sheets is applied by matching selectors against a tree of widget nodes", r: par, src: "https://docs.gtk.org/gtk4/css-overview.html", at: 2026-12-16}
-strengths:
-  - {claim: "One toolkit with native backends for Linux (X11 and Wayland), Windows and macOS, selected at run time through GDK", src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
-  - {claim: "Widgets are styled with CSS, matched by selectors over a tree of widget nodes", src: "https://docs.gtk.org/gtk4/css-overview.html", at: 2026-12-16}
-  - {claim: "The Broadway backend displays GTK applications in a web browser", src: "https://docs.gtk.org/gtk4/running.html", at: 2026-12-16}
+  reach.ios:
+    v: 'No: the GDK backends the GTK documentation lists are X11, Wayland, Windows, macOS (Quartz) and Broadway;
+      none is iOS'
+    r: win
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the GDK backends the GTK documentation lists do not include Android'
+    r: win
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  reach.web:
+    v: 'Community: the Broadway GDK backend displays GTK applications in web browsers; the docs state no support
+      level'
+    r: win
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: the native Windows GDK backend'
+    r: par
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the native macOS (Quartz) GDK backend'
+    r: par
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the X11 and Wayland GDK backends'
+    r: par
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: no watch target in the GTK documentation'
+    r: win
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: no TV target in the GTK documentation'
+    r: win
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  reach.server:
+    v: 'No: GTK is a GUI toolkit with no server target'
+    r: win
+    src: https://docs.gtk.org/gtk4/running.html
+    at: 2026-12-16
+  ui.model:
+    v: 'GTK widgets styled by CSS: style information from style sheets is applied by matching selectors against
+      a tree of widget nodes'
+    r: par
+    src: https://docs.gtk.org/gtk4/css-overview.html
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One builds iOS and Android apps from the same codebase as desktop; the GTK documentation lists no iOS or Android backend", src: "https://docs.gtk.org/gtk4/running.html"}
-  - {claim: "iOS builds without a Mac through the Codename One cloud service", src: ev:doc-intro}
-  - {claim: "Embedded Linux without a desktop runs on a framebuffer with no GPU required, in about one twenty-second of a Chromium kiosk's memory on the embedded gauge (same arm64 container, 2 pinned cores, no GPU)", src: ev:embedded-gauge-2026}
-  - {claim: "Server and embedded targets from the same codebase; GTK is a GUI toolkit with no server target", src: "https://docs.gtk.org/gtk4/running.html"}
-when_they_win:
-  - "A Linux desktop application that should use GNOME's toolkit and its CSS theming directly, in C."
-  - "A desktop-only tool that runs on the GNOME stack and needs the GTK API itself rather than a cross-platform layer."
-faq:
-  - {q: "Can GTK build an iOS or Android app?", a: "No. The GTK 4 documentation lists GDK backends for X11, Wayland, Windows, macOS and Broadway, and none for iOS or Android. Codename One builds iOS and Android from one Java codebase."}
-  - {q: "Does GTK run in a web browser?", a: "The Broadway GDK backend displays GTK applications in web browsers, per the GTK 4 documentation. Codename One builds a web target by compiling to JavaScript."}
+- claim: 'One Java or Kotlin codebase replaces a native codebase per platform: the same source builds for iOS, Android,
+    Windows, macOS, Linux and the web.'
+  src: ev:doc-intro
+- claim: Codename One builds for iOS, Android, the server, watches and TV from the same codebase; GTK's own documentation
+    lists no such target.
+  src: https://docs.gtk.org/gtk4/running.html
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

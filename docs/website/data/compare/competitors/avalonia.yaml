@@ -3,37 +3,65 @@ slug: avalonia
 category: mobile
 vendor: AvaloniaUI
 license: MIT
-languages: [C#, XAML]
+languages:
+- C#
+- XAML
 website: https://docs.avaloniaui.net/docs/welcome
-traction:
-  value: "31941 GitHub stars"
-  src: https://github.com/AvaloniaUI/Avalonia
-  at: 2026-12-16
-summary: >-
-  Open-source .NET UI framework that draws its own controls with the Skia rendering engine.
+summary: Open-source .NET UI framework that draws its own controls with the Skia rendering engine.
+blurb: C# and XAML with its own renderer. Codename One brings the same model to Java and Kotlin, with cloud iOS
+  builds and a backend.
 cells:
-  reach.windows:   {v: "Yes: Windows 10, 11", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  reach.macos:     {v: "Yes: Apple Silicon and Intel", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  reach.linux:     {v: "Yes: X11 and Wayland", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  reach.embedded:  {v: "Yes: Embedded Linux", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  reach.ios:       {v: "Yes", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  reach.android:   {v: "Yes", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  reach.web:       {v: "Yes: WebAssembly", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  lang.primary:    {v: "C# and XAML", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  ui.model:        {v: "Draws its own controls with its own rendering engine; Skia is the default backend; no native control wrappers", r: par, src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  biz.license:     {v: "MIT", r: par, src: "https://github.com/AvaloniaUI/Avalonia", at: 2026-12-16}
-  biz.traction:    {v: "31941 GitHub stars", r: loss, src: "https://github.com/AvaloniaUI/Avalonia", at: 2026-12-16}
-strengths:
-  - {claim: "Covers Windows, macOS, Linux, embedded Linux, iOS, Android and WebAssembly on the same page", src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
-  - {claim: "Controls look the same on every target because they are drawn by Avalonia's own renderer", src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: WebAssembly'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows 10, 11'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: Apple Silicon and Intel'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: X11 and Wayland'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  lang.primary:
+    v: C# and XAML
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  ui.model:
+    v: Draws its own controls with its own rendering engine; Skia is the default backend; no native control wrappers
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
 edge:
-  - {claim: "On embedded Linux, Codename One drew an animated gauge with no GPU, in about one twenty-second of a Chromium kiosk's memory and with a first frame 16 times sooner (same arm64 container, 2 pinned cores, no GPU); the benchmark did not include Avalonia.", src: ev:embedded-gauge-2026}
-  - {claim: "Codename One's app ships no VM: bytecode is compiled to C for iOS, while Avalonia apps are C# on the .NET runtime.", src: ev:casts-parparvm}
-  - {claim: "Codename One's core includes camera, push, payments, biometrics, Bluetooth, NFC, AR, health and maps.", src: ev:cap-index}
-when_they_win:
-  - "A .NET desktop team that wants Linux and embedded Linux as well as Windows and macOS."
-  - "A project that wants one consistent control look across targets."
-faq:
-  - {q: "Is Codename One faster than Avalonia?", a: "No head-to-head benchmark against Avalonia has been published yet. The embedded Linux benchmark compared Codename One with Slint, Qt, JavaFX, Chromium and flutter-pi."}
-  - {q: "Can I use C# with Codename One instead of Avalonia?", a: "Codename One's application language is Java, with Kotlin supported, and "}
-  - {q: "Which license does Avalonia use?", a: "Avalonia is licensed under MIT. Codename One is licensed under GPL v2 with Classpath Exception and is free for commercial apps."}
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

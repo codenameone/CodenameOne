@@ -3,40 +3,81 @@ slug: flutter
 category: mobile
 vendor: Google
 license: BSD-3-Clause
-languages: [Dart]
+languages:
+- Dart
 website: https://flutter.dev
-traction:
-  value: "181627 GitHub stars"
-  src: https://github.com/flutter/flutter
-  at: 2026-12-16
-summary: >-
-  Google's UI toolkit for apps written in Dart, with targets on mobile, web and desktop.
-deep_dive: {url: /compare/, label: "Codename One vs Flutter: performance, native builds and Flutter compatibility"}
+summary: Google's UI toolkit for apps written in Dart, with targets on mobile, web and desktop.
+blurb: Dart with its own renderer. Codename One measured an APK an eighth the size, under half the idle memory and
+  a cold start 2.6x faster on Android, in Java.
 cells:
-  reach.ios:       {v: "Supported: iOS 15 to 27 (Arm64)", r: par, src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
-  reach.android:   {v: "Supported: Android 24 to 37 (x64, Arm32, Arm64)", r: par, src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
-  reach.web:       {v: "Supported: Chrome, Firefox, Safari, Edge", r: par, src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
-  reach.windows:   {v: "Supported: Windows 10, 11", r: par, src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
-  reach.macos:     {v: "Supported: macOS Monterey (12) to Golden Gate (27)", r: par, src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
-  reach.linux:     {v: "Supported: Debian 10 to 13; Ubuntu 20.04 LTS to 24.04 LTS", r: par, src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
-  lang.primary:    {v: "Dart", r: par, src: "https://docs.flutter.dev/platform-integration/platform-channels", at: 2026-12-16}
-  native.interop:  {v: "Platform channels pass messages between Flutter and the host platform; Pigeon, FFIgen and JNIgen are recommended for new projects", r: par, src: "https://docs.flutter.dev/platform-integration/platform-channels", at: 2026-12-16}
-  biz.license:     {v: "BSD-3-Clause", r: par, src: "https://github.com/flutter/flutter", at: 2026-12-16}
-  biz.traction:    {v: "181627 GitHub stars", r: loss, src: "https://github.com/flutter/flutter", at: 2026-12-16}
-strengths:
-  - {claim: "Lists supported iOS, Android, web, Windows, macOS and Linux targets on one page", src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
-  - {claim: "Largest GitHub star count of the eight frameworks in this batch", src: "https://github.com/flutter/flutter", at: 2026-12-16}
-  - {claim: "Recommends Pigeon, FFIgen and JNIgen for typed platform interop in new projects", src: "https://docs.flutter.dev/platform-integration/platform-channels", at: 2026-12-16}
+  reach.ios:
+    v: 'Supported: iOS 15 to 27 (Arm64)'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.android:
+    v: 'Supported: Android 24 to 37 (x64, Arm32, Arm64)'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.web:
+    v: 'Supported: Chrome, Firefox, Safari, Edge'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.windows:
+    v: 'Supported: Windows 10, 11'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.macos:
+    v: 'Supported: macOS Monterey (12) to Golden Gate (27)'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.linux:
+    v: 'Supported: Debian 10 to 13; Ubuntu 20.04 LTS to 24.04 LTS'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  lang.primary:
+    v: Dart
+    r: par
+    src: https://docs.flutter.dev/platform-integration/platform-channels
+    at: 2026-12-16
+  perf.app_size:
+    v: APK 15.7 MB and 15.6 MB installed on an API 34 emulator; iOS device app 15.0 MB, 6.3 MB zipped; same list
+      app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+  perf.startup:
+    v: 760 ms cold start (am start -W) on an API 34 emulator, same list app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+  perf.memory:
+    v: 76.6 MB PSS idle, 81.4 MB after 50 filters, on an API 34 emulator, same list app
+    r: win
+    src: ev:mobile-bench-android-2026-12
 edge:
-  - {claim: "Android cold start to first frame: 395 ms for Codename One against 1247 ms for Flutter, on the same app.", src: ev:flutter-gallery-blog-2026-10}
-  - {claim: "Android memory at rest: 46 MB for Codename One against 79 MB for Flutter.", src: ev:flutter-gallery-blog-2026-10}
-  - {claim: "Android executable code: 4.7 MB for Codename One against 20.6 MB for Flutter.", src: ev:flutter-gallery-blog-2026-10}
-  - {claim: "Linux: the app settles at 82 MB for Codename One against 224 MB for Flutter.", src: ev:flutter-gallery-blog-2026-10}
-when_they_win:
-  - "A team already staffed in Dart that needs phone, web and desktop from one codebase."
-  - "A product that depends on Flutter's large package ecosystem and its widget library."
-  - "A project that wants the most widely used Flutter tutorials and community answers."
-faq:
-  - {q: "Is Codename One faster than Flutter?", a: "In the Flutter Gallery comparison, Codename One was ahead on all 26 size, startup and memory metrics that CI collects (Flutter is ahead on some web compute rows). On Android it reached first frame in 395 ms against 1247 ms for Flutter."}
-  - {q: "Can Codename One replace Flutter for a Dart codebase?", a: "Codename One applications are written in Java or Kotlin. An existing Flutter app can be imported: a source transpiler turns its Dart into Java, which is how the Flutter Gallery in the benchmark was built, and the debugger maps the generated code back to the Dart lines."}
-  - {q: "Does Codename One cover the same platforms as Flutter?", a: "Codename One lists iOS, Android, web, Windows, macOS and Linux desktop, the same six platforms as Flutter, and adds watches and TV."}
+- claim: On an API 34 emulator the same list app (1,000 records, filter, detail screen) was a 2.0 MB APK in Codename
+    One and 15.7 MB in Flutter, and idled at 27.2 MB PSS against 76.6 MB.
+  src: ev:mobile-bench-android-2026-12
+- claim: 'Cold start on the same emulator: 296 ms against Flutter''s 760 ms. On iOS the Codename One app was 12.0
+    MB against 15.0 MB (4.6 against 6.3 MB zipped).'
+  src: ev:mobile-bench-android-2026-12
+- claim: Running Flutter's own Gallery source on Codename One measured 4.7 MB of Android executable against 20.6
+    MB, 395 ms cold start against 1,247 ms, and 46 MB idle against 79 MB (Android emulator).
+  src: ev:flutter-gallery-blog-2026-10
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index

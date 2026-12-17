@@ -3,36 +3,61 @@ slug: uno-platform
 category: mobile
 vendor: Uno Platform
 license: Apache-2.0
-languages: [C#, XAML]
+languages:
+- C#
+- XAML
 website: https://platform.uno
-traction:
-  value: "10142 GitHub stars"
-  src: https://github.com/unoplatform/uno
-  at: 2026-12-16
-summary: >-
-  Open-source .NET platform that runs WinUI-API apps on Windows, macOS, Linux, the web, Android, iOS and Apple TV.
+summary: Open-source .NET platform that runs WinUI-API apps on Windows, macOS, Linux, the web, Android, iOS and
+  Apple TV.
+blurb: C# and WinUI XAML on many targets. Codename One is Java or Kotlin, with iOS builds in the cloud and a server
+  in the same language.
 cells:
-  reach.windows:  {v: "Yes", r: par, src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  reach.macos:    {v: "Yes", r: par, src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  reach.linux:    {v: "Yes", r: par, src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  reach.web:      {v: "Yes", r: par, src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  reach.android:  {v: "Yes", r: par, src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  reach.ios:      {v: "Yes", r: par, src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  reach.tv:       {v: "Yes: Apple TV", r: par, src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  lang.primary:   {v: "C# and XAML", r: par, src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  biz.license:    {v: "Apache-2.0", r: par, src: "https://github.com/unoplatform/uno", at: 2026-12-16}
-  biz.traction:   {v: "10142 GitHub stars", r: loss, src: "https://github.com/unoplatform/uno", at: 2026-12-16}
-strengths:
-  - {claim: "Targets Windows, macOS, Linux, the web, Android, iOS and Apple TV from one WinUI-API codebase", src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
-  - {claim: "Uses the WinUI API with C# and XAML skills a .NET team already has", src: "https://raw.githubusercontent.com/unoplatform/uno/master/README.md", at: 2026-12-16}
+  reach.ios:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  lang.primary:
+    v: C# and XAML
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
 edge:
-  - {claim: "Codename One targets both Apple TV and Android TV, where the Uno Platform README entry names Apple TV.", src: ev:doc-tv}
-  - {claim: "Codename One's iOS app compiles bytecode to C with no runtime VM in the app.", src: ev:casts-parparvm}
-  - {claim: "A new Codename One project has one framework dependency, with runtime, UI and ports from one repository.", src: ev:cap-index}
-when_they_win:
-  - "A .NET team that already writes WinUI apps and wants them on mobile and the web."
-  - "A project that needs Apple TV in the same codebase as desktop and mobile."
-faq:
-  - {q: "Is Codename One a replacement for Uno Platform?", a: "Uno Platform uses C# and XAML across Windows, macOS, Linux, web, Android, iOS and Apple TV. Codename One uses Java or Kotlin and covers the same six platforms plus Android TV, with 1.9k GitHub stars against 10142 for Uno Platform."}
-  - {q: "Can I use XAML with Codename One?", a: "Codename One applications are written in Java, with Kotlin supported, and do not list XAML."}
-  - {q: "Which license does Uno Platform use?", a: "Uno Platform is licensed under Apache-2.0. Codename One is licensed under GPL v2 with Classpath Exception and is free for commercial apps."}
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
