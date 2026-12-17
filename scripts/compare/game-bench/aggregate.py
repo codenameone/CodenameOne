@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""aggregate.py runs.jsonl results.json RESULTS.md : medians over rounds, ratios to Codename One."""
+import json, statistics, sys
+rows, meta = [], {}
+for l in open(sys.argv[1]):
+    d = json.loads(l)
+    if 'sizes' in d: meta = d
+    else: rows.append(d)
+fws = [f for f in ('codenameone', 'libgdx', 'godot-gdscript', 'bevy') if any(r['framework'] == f and 'error' not in r for r in rows)]
+def med(f, n, k, only_cold=None):
+    v = [r[k] for r in rows if r['framework'] == f and r['n'] == n and k in r and (only_cold is None or r['cold'] == only_cold)]
+    return (statistics.median(v), min(v), max(v), len(v)) if v else None
+out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('skipped', []), 'median': {},
+       'errors': [r for r in rows if 'error' in r]}
+KEYS = ['f_p50', 'f_p99', 'f_max', 'f_over', 's_p50', 's_p99', 's_max', 's_over', 'frames', 'pss_kb', 'rss_kb', 'gc_count', 'gc_ms', 'gc_over', 'start_ms']
+for f in fws:
+    for n in (1000, 5000, 20000):
+        for k in KEYS:
+            m = med(f, n, k)
+            if m: out['median'].setdefault(f, {}).setdefault(str(n), {})[k] = {'median': m[0], 'min': m[1], 'max': m[2], 'runs': m[3]}
+    c = med(f, 1000, 'start_ms', True); w = med(f, 5000, 'start_ms', False)
+    out['median'].setdefault(f, {})['cold_start_ms'] = c[0] if c else None
+    out['median'].setdefault(f, {})['warm_start_ms'] = w[0] if w else None
+json.dump(out, open(sys.argv[2], 'w'), indent=1)
+def g(f, n, k):
+    return out['median'].get(f, {}).get(str(n), {}).get(k, {}).get('median')
+def cell(f, n, k, d=2, scale=1.0):
+    v = g(f, n, k)
+    return '-' if v is None else ('%.*f' % (d, v * scale))
+def table(title, k, d=2, scale=1.0):
+    s = ['### ' + title, '', '| N | ' + ' | '.join(fws) + ' | ' + ' | '.join(f + ' / CN1' for f in fws[1:]) + ' |',
+         '|---|' + '---|' * (len(fws) * 2 - 1)]
+    for n in (1000, 5000, 20000):
+        base = g('codenameone', n, k)
+        ratios = ['-' if g(f, n, k) is None or not base else '%.1fx' % (g(f, n, k) / base) for f in fws[1:]]
+        s.append('| %d | %s | %s |' % (n, ' | '.join(cell(f, n, k, d, scale) for f in fws), ' | '.join(ratios)))
+    return '\n'.join(s) + '\n'
+md = ['# Game benchmark: Codename One vs libGDX vs Godot vs Bevy', '',
+      'Median over interleaved rounds. Ratio columns are arm / Codename One (above 1x = Codename One is lower).', '']
+for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval max (ms)', 'f_max', 2, 1), ('Frame interval p50 (ms)', 'f_p50', 2, 1),
+                    ('Frames over 16.7 ms (count in the run)', 'f_over', 0, 1), ('Frames rendered in the run', 'frames', 0, 1),
+                    ('Simulation step p50 (ms, in-app)', 's_p50', 3, 1), ('Simulation step p99 (ms)', 's_p99', 3, 1),
+                    ('Simulation step max (ms)', 's_max', 2, 1), ('Steps over 16.7 ms (count)', 's_over', 0, 1),
+                    ('PSS mid-run (MB)', 'pss_kb', 1, 1 / 1024.0), ('RSS mid-run (MB)', 'rss_kb', 1, 1 / 1024.0)]:
+    md.append(table(t, k, d, sc))
+md.append('### Start, size, code\n\n| | ' + ' | '.join(fws) + ' |\n|---|' + '---|' * len(fws))
+md.append('| First run of round, N=1000, page cache NOT dropped (ms) | ' + ' | '.join(str(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
+md.append('| Warm start to first frame (ms, N=5000 runs) | ' + ' | '.join(str(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
+md.append('| Distributable (MB, unpacked) | ' + ' | '.join('%.1f' % (out['sizes'][f]['unpacked_bytes'] / 1048576.0) for f in fws) + ' |')
+md.append('| App code (non-blank lines) | ' + ' | '.join(str(out['sizes'][f]['loc']) for f in fws) + ' |')
+if 'libgdx' in fws:
+    md.append('\n### libGDX JVM GC (median per run)\n\n| N | collections | GC ms | frames over 16.7 ms with a collection since the previous frame |\n|---|---|---|---|')
+    for n in (1000, 5000, 20000):
+        md.append('| %d | %s | %s | %s |' % (n, cell('libgdx', n, 'gc_count', 0), cell('libgdx', n, 'gc_ms', 0), cell('libgdx', n, 'gc_over', 0)))
+md.append('\nErrors: %d runs.' % len(out['errors']))
+import os
+d = os.path.dirname(os.path.abspath(sys.argv[3]))
+def part(n): return open(os.path.join(d, n)).read() if os.path.exists(os.path.join(d, n)) else ''
+open(sys.argv[3], 'w').write(part('lead.md') + '\n'.join(md) + '\n' + part('notes.md'))
