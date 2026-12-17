@@ -3955,6 +3955,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-17T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5294264,
+        "url": "https://dev.to/codenameone/twenty-new-components-you-wont-have-to-write-yourself-2233",
+        "syndicated_at": "2026-12-17T14:22:40+00:00"
       }
     }
   }
