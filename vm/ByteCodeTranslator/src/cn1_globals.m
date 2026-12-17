@@ -13573,113 +13573,6 @@ static int cn1BibopGrowSurvivalPercent(void) {
                    / (CN1_GC_BUSY_DUTY_PERCENT - CN1_GC_IDLE_DUTY_PERCENT);
 }
 
-// PACING BY DUTY CYCLE UNDER A CONTAINER CAP.
-//
-// The survival rule above shrinks the trigger whenever little survives, which is
-// right for footprint and wrong for a server that allocates fast: a 128MB container
-// serving POST /orders kept the trigger at its 4MB floor and ran ~60 cycles a second,
-// each ~20ms of mark, so the collector held one of the two cores the whole time and
-// the cycles themselves were the p99 (3.4ms at c8; 0.37ms with the trigger pinned at
-// 64MB). Nothing in that rule sees how often cycles run.
-//
-// So, when a container cap is known, the trigger also follows the collector's duty:
-// the share of wall time, from the previous cycle's start to the end of this sweep,
-// that this cycle took. Above CN1_GC_PACE_GROW_DUTY_PERCENT (cycles nearly back to
-// back) the trigger doubles; below CN1_GC_PACE_SHRINK_DUTY_PERCENT it halves back
-// toward whatever the survival rule chose. The band between them is the hysteresis
-// that keeps it from flipping each cycle. This is pacing only: it decides when the
-// next cycle starts and never what a cycle marks or sweeps.
-//
-// The growth is BOUNDED by the budget, never sized from it: at most
-// cap / CN1_GC_PACE_CAP_DIVISOR, and at most half the headroom left under the cap at
-// this sweep, so a trigger raised while the container was roomy cannot carry the heap
-// into the kernel's limit (the earlier OOM kill at 128MB). Without a Linux cap (an iOS
-// per-process budget, the simulated limit the tests impose, or no limit at all) the
-// survival rule's answer is returned unchanged.
-#ifndef CN1_GC_PACE_GROW_DUTY_PERCENT
-#define CN1_GC_PACE_GROW_DUTY_PERCENT 25
-#endif
-#ifndef CN1_GC_PACE_SHRINK_DUTY_PERCENT
-#define CN1_GC_PACE_SHRINK_DUTY_PERCENT 8
-#endif
-#ifndef CN1_GC_PACE_CAP_DIVISOR
-#define CN1_GC_PACE_CAP_DIVISOR 8
-#endif
-#ifndef CN1_GC_PACE_WINDOW
-#define CN1_GC_PACE_WINDOW 4
-#endif
-#ifndef CN1_GC_PACE_COOLDOWN_WINDOWS
-#define CN1_GC_PACE_COOLDOWN_WINDOWS 64
-#endif
-// GC thread only, like the duty clock they are fed from.
-static int cn1PaceSamples = 0;
-static int cn1PaceDutySum = 0;
-static int cn1PaceCooldown = 0;
-static long cn1PaceGrewFrom = 0;
-static int cn1PaceDutyBeforeGrow = 0;
-static long cn1BibopPaceTrigger(long oldTrigger, long survivalTrigger) {
-    long long cap = cn1LinuxMemoryCapBytes();
-    if(cap <= 0 || cn1GcPrevCycleStartNs == 0 || cn1SimulatedProcLimitBytes() > 0) {
-        return survivalTrigger;
-    }
-    long long now = cn1GcDutyClockNs();
-    long long period = now - cn1GcPrevCycleStartNs;
-    long long busy = now - cn1GcCycleStartNs;
-    if(period <= 0 || busy < 0) {
-        return survivalTrigger;
-    }
-    int duty = (int)((busy * 100) / period);
-    cn1GcLastDutyPercent = duty;
-    long long bound = cap / CN1_GC_PACE_CAP_DIVISOR;
-    long headroom = cn1ProcessHeadroom();
-    if(headroom >= 0 && (long long)headroom / 4 < bound) {
-        // Resident memory runs at 2.5-3x the trigger (see CN1_BIBOP_GC_MIN_TRIGGER_BYTES)
-        // and headroom is read at the sweep, its trough, so a quarter of it.
-        bound = (long long)headroom / 4;
-    }
-    // Decisions are made on the mean duty of CN1_GC_PACE_WINDOW cycles; one cycle's duty
-    // is too noisy to act on. Between decisions the trigger holds.
-    cn1PaceDutySum += duty;
-    long result = oldTrigger > survivalTrigger ? oldTrigger : survivalTrigger;
-    if(++cn1PaceSamples >= CN1_GC_PACE_WINDOW) {
-        int avg = cn1PaceDutySum / cn1PaceSamples;
-        cn1PaceSamples = 0;
-        cn1PaceDutySum = 0;
-        if(cn1PaceCooldown > 0) {
-            cn1PaceCooldown--;
-        }
-        if(cn1PaceGrewFrom > 0 && avg * 4 > cn1PaceDutyBeforeGrow * 3) {
-            // THE GROWTH DID NOT PAY. When a cycle's cost scales with the bytes it
-            // covers (64 connections: the new-object pass, not the stack scan,
-            // dominates) a bigger trigger makes each cycle longer by as much as it
-            // makes them rarer -- duty stays put and only the pauses grow (POST c64
-            // p99 5.8ms -> 16-27ms with a blind doubling). Undo it and do not try
-            // again for a while.
-            result = cn1PaceGrewFrom;
-            cn1PaceCooldown = CN1_GC_PACE_COOLDOWN_WINDOWS;
-            cn1PaceGrewFrom = 0;
-        } else if(avg >= CN1_GC_PACE_GROW_DUTY_PERCENT && cn1PaceCooldown == 0
-                  && (long long)oldTrigger * 2 <= bound) {
-            cn1PaceGrewFrom = result;
-            cn1PaceDutyBeforeGrow = avg;
-            result = oldTrigger * 2;
-        } else {
-            cn1PaceGrewFrom = 0;
-            if(avg <= CN1_GC_PACE_SHRINK_DUTY_PERCENT && result > survivalTrigger) {
-                // Allocation slowed: give the memory back, one halving per window.
-                result /= 2;
-            }
-        }
-    }
-    if(result > survivalTrigger && (long long)result > bound) {
-        result = bound > survivalTrigger ? (long)bound : survivalTrigger;
-    }
-    if(result < survivalTrigger) {
-        result = survivalTrigger;
-    }
-    return result;
-}
-
 static void cn1BibopAdaptAfterSweep(long occupiedBytes, long liveBytes,
                                     long reclaimedBytes) {
     bibopLastCycleOccupiedBytes = occupiedBytes;
@@ -13770,7 +13663,6 @@ static void cn1BibopAdaptAfterSweep(long occupiedBytes, long liveBytes,
                 }
             }
         }
-        newTrigger = cn1BibopPaceTrigger(oldTrigger, newTrigger);
         if(newTrigger != oldTrigger && !bibopGcTriggerPinned) {
             atomic_store_explicit(&bibopGcTriggerBytes, newTrigger,
                                   memory_order_relaxed);
