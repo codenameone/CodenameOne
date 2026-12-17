@@ -29,6 +29,8 @@ mvn compile cn1:push -Dcn1.push.lan
 
 Gradle projects use `./gradlew cn1Push -Pcn1.push.lan`. The project compiles on your machine, travels over your Wi-Fi and starts on the phone. There's no build server in that sentence, no certificate and no cable. It takes seconds.
 
+The screenshots here say "Mac" because that's the machine on my desk. Nothing about the push needs one. It runs the same from Windows and Linux, which is the point: you no longer need Apple hardware, or an Apple account, to see your work on an iPhone.
+
 <video controls playsinline preload="metadata" poster="/blog/media-1218/instant-computer-push.jpg" style="width:100%;max-width:640px;height:auto;display:block;margin:16px auto" aria-label="A project pushed from a computer starting on an iPhone running Codename One Instant"><source src="/blog/media-1218/instant-computer-push.mp4" type="video/mp4"><a href="/blog/media-1218/instant-computer-push.mp4">Download the push video</a>.</video>
 
 The whole project goes: every source file, your theme, your CSS, your images. It starts the way a built app starts, through your `Lifecycle` class, so what you see on the phone is your app with your styling. This is the entire program in the screenshot below:

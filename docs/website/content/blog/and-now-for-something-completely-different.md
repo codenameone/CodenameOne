@@ -27,13 +27,13 @@ Consider it an early Christmas present. It took months to wrap, and a few of you
 
 ## TL;DR
 
-- [**Your app on a real iPhone in seconds**](#your-app-on-a-real-iphone-in-seconds): Codename One Instant pushes a project to a phone over Wi-Fi. No Apple account, no certificate, no build.
 - [**Python is a first class language**](#python-all-the-way-down): apps, servers and command line tools, from `pip install` to the App Store. [Getting started](/python/getting-started/).
 - [**Native speed**](#faster-than-pypy-in-less-memory): about 30% faster than PyPy on AWFY, in less memory. A hello world starts in 6 ms and takes 4.5 MB.
-- [**Flask and FastAPI**](#flask-the-way-java-gets-spring) compile to a native server: 2.7 times the throughput of CPython with gunicorn and 8 workers, in 30% of the memory.
+- [**Flask and FastAPI**](#flask-compatibility) compile to a native server: 2.7 times the throughput of CPython with gunicorn and 8 workers, in 30% of the memory.
 - [**Java and Python in one project**](#python-inside-your-java-project): drop Python into a Maven or Gradle project, call it from Java, call Java from it.
 - [**The website speaks Python**](#the-site-speaks-python-now): flip the switch in the header and the guide, the samples and this blog's listings lead with Python.
 - [**It's strict**](#nobody-expects-the-strict-compiler): some code CPython accepts is a compile error here. That's by design.
+- [**Your app on a real iPhone in seconds**](#your-app-on-a-real-iphone-in-seconds): Codename One Instant pushes a project to a phone over Wi-Fi. No Apple account, no certificate, no build.
 
 ## Coming This Week
 
@@ -60,31 +60,6 @@ If you're a Python developer and you've never heard of us: Codename One is an op
 
 Here's a whole app:
 
-{{< code-langs >}}
-```java {class="cn1-no-try"}
-Form form = new Form("Hello", BoxLayout.y());
-TextField name = new TextField("", "Your name");
-Label out = new Label("Hello, world!");
-Button button = new Button("Greet");
-button.addActionListener(e -> {
-    out.setText("Hello, " + name.getText().trim() + "!");
-    form.revalidate();
-});
-form.add(name).add(button).add(out);
-form.show();
-```
-```kotlin
-val form = Form("Hello", BoxLayout.y())
-val name = TextField("", "Your name")
-val out = Label("Hello, world!")
-val button = Button("Greet")
-button.addActionListener {
-    out.text = "Hello, ${name.text.trim()}!"
-    form.revalidate()
-}
-form.add(name).add(button).add(out)
-form.show()
-```
 ```python
 from java.com.codename1.ui import Form, Button, Label, TextField
 from java.com.codename1.ui.layouts import BoxLayout
@@ -107,11 +82,34 @@ def main():
 
 main()
 ```
-{{< /code-langs >}}
 
-The whole Codename One API is importable under `java.`, and so is any Java class in the project. A Python function is a listener. A Python class can extend a Java class.
+Those `from java.com.codename1.ui import ...` lines are the whole bridge. Every Codename One class is imported that way, and so is any Java class in your project. Where the API wants a listener you pass a plain function, as `on_greet` is passed above.
 
-The project is a Python project. You need Python 3.9 and nothing else. The first build fetches its own toolchain into `~/.codenameone` and leaves your `JAVA_HOME` alone. Configuration lives where you expect it:
+You can also subclass. `Component` is a Java class, and this is a Python class that extends it and paints itself:
+
+```python
+from java.com.codename1.ui import Component, Form
+from java.com.codename1.ui.layouts import BorderLayout
+
+
+class HiWorld(Component):
+    def paint(self, g):
+        g.setColor(0xff0000)
+        g.fillRect(self.getX(), self.getY(), self.getWidth(), self.getHeight())
+        g.setColor(0xffffff)
+        g.drawString("Hi World", self.getX(), self.getY())
+
+
+hi = Form("", BorderLayout())
+hi.add(BorderLayout.CENTER, HiWorld())
+hi.show()
+```
+
+{{< guide-block >}}
+<figure style="margin:24px auto;max-width:260px"><img src="/blog/media-1218/python-hiworld.png" alt="A red screen with the words Hi World drawn by a custom component" loading="lazy" style="width:100%;height:auto" /><figcaption>The component above, filling a form.</figcaption></figure>
+{{< /guide-block >}}
+
+The project is a Python project. You need Python 3.9 or newer and nothing else. The first build fetches its own toolchain into `~/.codenameone` and leaves your `JAVA_HOME` alone. Configuration lives where you expect it:
 
 ```toml
 [project]
@@ -148,13 +146,17 @@ We're a closed world compiler. The build sees your whole program and every packa
 
 ![AWFY run time of each program relative to CPython for PyPy and Codename One](/blog/media-1218/python-awfy-time.svg)
 
-That's the AWFY suite in a Linux arm64 container, whole process wall clock, startup included, CPython 3.14 as the baseline and PyPy 7.3.20 beside us. The geometric mean is 0.13 for PyPy and 0.09 for us. We win clearly on CD, Json, List, NBody, and Queens. PyPy pulls level on Bounce and DeltaBlue once it has warmed up, which is the difference between a JIT and a compiler: PyPy's first CD iteration takes 554 ms and its tenth 137. Ours take 145 and 132.
+That's the AWFY suite in a Linux arm64 container, with CPython 3.14 as the baseline and PyPy 7.3.20 beside us. Each program runs ten iterations inside one process, and the clock covers the whole process.
+
+**That setup favors PyPy.** Ten iterations give its JIT time to warm up and then spread that cost thin, and they bury the thing an ahead of time binary does best, which is running at full speed from the first instruction. The geometric mean is 0.13 for PyPy and 0.09 for us anyway. We win clearly on CD, Json, List, NBody, and Queens, and PyPy pulls level on Bounce and DeltaBlue.
+
+Run something once, the way most scripts and requests run, and the gap is wider. PyPy's first CD iteration takes 554 ms and its tenth 137. Ours take 145 and 132.
 
 ![AWFY peak memory of each program on CPython, PyPy and Codename One](/blog/media-1218/python-awfy-rss.svg)
 
 Memory, as a geometric mean: 52.6 MB against PyPy's 71.6. We're lower on 8 of the 13 programs and higher on the allocation heavy ones (CD, DeltaBlue, Storage). CPython is lower than both of us at 16.9 MB. Reference counting and a small interpreter are frugal, and they're also why it takes eleven times as long.
 
-Small programs are where a native binary embarrasses everyone:
+Startup is where being a native binary shows most:
 
 ![Startup wall time and peak footprint on CPython, PyPy, GraalPy and Codename One](/blog/media-1218/python-startup.svg)
 
@@ -162,7 +164,7 @@ A hello world starts in 6.1 ms and peaks at 4.5 MB. CPython needs 18.1 ms and 6.
 
 ### What about Nuitka, Cython, mypyc and Codon?
 
-Python has a row of compilers already, and you'll ask where this one sits. We haven't benchmarked against them yet. This is new, and a number I ran last week isn't one I'd publish. So here's the design difference instead.
+Python has a row of compilers already. We haven't benchmarked against them yet. This is new, and a number I ran last week isn't one I'd publish. So here's the design difference instead.
 
 - **Nuitka** compiles your program to C and links it against CPython. Everything works because the interpreter's runtime is still in there, which is also why the speedup is modest.
 - **Cython** and **mypyc** compile modules into extensions that CPython loads. They speed up the part you point them at. The rest of the program and the deployment stay CPython.
@@ -172,35 +174,10 @@ Where we part from Codon is everything around the compiler. Your Python calls Ja
 
 Before you rewrite a slow Python service in another language, compile it with this. It takes an afternoon to find out. Every script and every raw number behind these charts is in the repository under `scripts/python-bench`, and the [guide](/python/developer-guide/) walks through each one, including the cases we lose.
 
-## Flask, the way Java gets Spring
+## Flask compatibility
 
-Our backend takes Spring's annotations and compiles them to a native server with no Spring in it. Python gets the same deal with Flask and FastAPI. You write the framework you know:
+When we built our server backend for Java, we gave it the API of Spring, the framework Java developers already know, so their code would look familiar from the first line. We wanted the same for Python developers, so the backend speaks Flask and FastAPI. You write the framework you know:
 
-{{< code-langs >}}
-```java {class="cn1-no-try"}
-@RestController
-@RequestMapping("/notes")
-public class Notes {
-    private final Map<Long, Map> store =
-            Collections.synchronizedMap(new LinkedHashMap<Long, Map>());
-    private final AtomicLong nextId = new AtomicLong(1);
-
-    @GetMapping("/{id}")
-    public Map read(@PathVariable("id") long id) {
-        return store.get(Long.valueOf(id));      // null becomes a 404
-    }
-
-    @PostMapping
-    @ResponseStatus(201)
-    public Map create(@RequestBody Map note) {
-        long id = nextId.getAndIncrement();
-        Map stored = new LinkedHashMap(note);
-        stored.put("id", Long.valueOf(id));
-        store.put(Long.valueOf(id), stored);
-        return stored;
-    }
-}
-```
 ```python
 from flask import Flask, abort, jsonify, request
 
@@ -229,7 +206,6 @@ def read_note(note_id):
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8080)
 ```
-{{< /code-langs >}}
 
 `cn1 new hello-server --kind server`, then `cn1 build`, and `./dist/hello-server` is one executable. `app.run()` lands on our native HTTP server. SQLAlchemy talks to SQLite, PostgreSQL, MySQL, and MariaDB. Jinja templates compile. FastAPI brings WebSockets.
 
@@ -296,7 +272,7 @@ The error lists every offending place at once, with file and line, and ends with
 
 This is a departure from every other Python implementation, and I'd make it again. Our first version was flexible. It ran nearly anything, it was slow, and we couldn't tell why, because every operation went through the same generic path and the cost was smeared across the whole program. Once classes had a compiled layout and methods were sealed, typed code called typed code directly, fields stopped being boxed, and the profiler started pointing at actual problems.
 
-Your side of the bargain is small. Annotate the hot path (`int`, `float`, `str`, lists of them, classes with `__slots__`) and it compiles to typed code. Leave annotations off and it still compiles and runs. An unannotated value is an `Object`. It works, slower.
+Your side of the bargain is small. Annotate the hot path (`int`, `float`, `str`, lists of them, classes with `__slots__`) and it compiles to typed code. Leave annotations off and it still compiles and runs. The compiler sees the whole program, so it infers most types by itself. Where it can't work one out, that value takes the generic path, which works and is slower.
 
 ## A very silly architecture
 
@@ -324,9 +300,7 @@ Wouldn't it make more sense to compile Python straight to native code? No.
 - **The simulator would be gone.** You debug Python on a JVM with breakpoints, hot reload, the component inspector and the network monitor, because at that point it is JVM code.
 - **Android would be gone.** Android runs bytecode. We'd need a second backend for the largest phone platform on earth.
 
-And performance is much better this way, which surprised me too. Lowering Python to Java source makes every gap in type inference visible. A boxed integer is a line of Java you can read. We ran the generated code on HotSpot with a decade of JVM profilers pointed at it, saw exactly where a value fell back to `Object`, fixed the inference, and the C improved with it. A direct Python to machine code compiler hides those same mistakes inside its own intermediate form, where only its authors can find them.
-
-The splitters in the People's Front of Direct Compilation are welcome to disagree. Life of Brian is my all-time favorite movie, and damn those splitters from the Holy Grail camp.
+And performance is much better this way, which surprised me too. Lowering Python to Java source makes every gap in type inference visible. A boxed integer is a line of Java you can read. The generated Java also runs on an ordinary JVM, which is how the simulator works, so we pointed standard Java profilers at it. They showed exactly where a value fell back to `Object`. We fixed the inference there, and the native code improved with it. A direct Python to machine code compiler hides those same mistakes inside its own intermediate form, where only its authors can find them.
 
 ## What got ported
 
@@ -346,7 +320,7 @@ cn1 new --list-templates
 </div>
 {{< /guide-block >}}
 
-Not everything moved. A few demos lean on Java-only tooling and stay where they are. The [Python demos page](/python/demos/) has the current list.
+Not everything moved. It's a lot of code and we ran out of time before we ran out of demos, so the rest is Java only for now. The [Python demos page](/python/demos/) has the current list.
 
 ## The site speaks Python now
 
@@ -356,11 +330,23 @@ The guide isn't a translation somebody will forget to update. Of its 1,243 code 
 
 This blog follows the switch as well. From today, a post with code shows it in Java, Kotlin and Python where all three apply, and the language you picked comes first.
 
-## Your app on a real iPhone, in seconds
+## What about other languages?
+
+Python is the first language we've given center stage since Java.
+
+Kotlin has been a peer of Java here for years. Compose code from a Kotlin Multiplatform module builds as a Codename One app. There's a Dart path, and an experimental layer that runs Unity's C# scripts. Those exist for compatibility: you have code, we run it.
+
+Python is different because it's where we can give the most. Python developers have never had a good road to the App Store, and they've accepted a slow runtime as the price of a pleasant language. We can remove both problems at once, so Python gets the full treatment: its own tooling, its own guide, its own half of the website.
+
+Will there be others? If you want one, tell us. Demand is what moved Python from an experiment to this post.
+
+## More this week
+
+### Your app on a real iPhone, in seconds
 
 In any other week this would have been the headline.
 
-Getting an app onto a real iPhone has always started with an Apple developer account, a certificate, a provisioning profile and a wait. **Codename One Instant** removes all four. Install it on the device, run `mvn compile cn1:push -Dcn1.push.lan`, and your project is running on the phone seconds later, over your own Wi-Fi. No account, no certificate, no cable, no build, and nothing touches our cloud.
+Getting an app onto a real iPhone has always started with an Apple developer account, a certificate, a provisioning profile and a wait. **Codename One Instant** removes all four. Install it on the device, run `mvn compile cn1:push -Dcn1.push.lan`, and your project is running on the phone seconds later, over your own Wi-Fi. No account, no certificate, no cable, no build, and nothing touches our cloud. You push from Windows, Linux or a Mac.
 
 <video controls playsinline preload="metadata" poster="/blog/media-1218/instant-computer-push.jpg" style="width:100%;max-width:640px;height:auto;display:block;margin:16px auto" aria-label="A project pushed from a computer starting on an iPhone running Codename One Instant"><source src="/blog/media-1218/instant-computer-push.mp4" type="video/mp4"><a href="/blog/media-1218/instant-computer-push.mp4">Download the push video</a>.</video>
 
@@ -369,21 +355,31 @@ Edit a screen, push, look at the phone. That loop used to take minutes on a good
 {{< guide-block >}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;align-items:start;margin:24px auto;max-width:520px">
 <figure style="margin:0"><img src="/blog/media-1218/instant-editor-phone.png" alt="The Codename One Instant code editor on a phone" loading="lazy" style="width:100%;height:auto" /><figcaption>A Java compiler on the phone.</figcaption></figure>
-<figure style="margin:0"><img src="/blog/media-1218/instant-pushed.png" alt="A program pushed from a computer running inside Codename One Instant" loading="lazy" style="width:100%;height:auto" /><figcaption>A project pushed from a Mac.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/instant-pushed.png" alt="A program pushed from a computer running inside Codename One Instant" loading="lazy" style="width:100%;height:auto" /><figcaption>A project pushed from a computer.</figcaption></figure>
 </div>
 {{< /guide-block >}}
 
 It's a TestFlight beta as of today: [request access](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y). Saturday's {{< post-link path="/blog/run-your-app-on-an-iphone-in-seconds" text="article" >}} covers pairing, what the interpreter costs and what a guest app can't do.
 
-## More this week
-
 ### Our cloud left Spring Boot
 
-The Codename One build cloud, the service that has compiled your apps since 2012, now runs on our own backend instead of Spring Boot on GraalVM. The move wasn't smooth, and some of you felt it over the past two weeks. I'm sorry about that. What came out the other side is leaner, and a deployment that had crept up to nearly an hour now takes ten minutes. With that, the backend is officially in beta. Sunday's {{< post-link path="/blog/we-moved-our-cloud-off-spring-boot" text="article" >}} is the war story, including who shouldn't follow us.
+The Codename One build cloud, the service that has compiled your apps since 2012, now runs on our own backend instead of Spring Boot on GraalVM. The move wasn't smooth, and some of you felt it over the past two weeks. I'm sorry about that. What came out the other side is leaner, and a deployment that had crept up to nearly an hour now takes ten minutes. With that, the backend is officially in beta.
+
+We benchmarked the new build against the last Spring Boot one on the same laptop:
+
+| | Our backend | Spring Boot on GraalVM |
+|---|---|---|
+| Binary | 48.5 MB | 310 MB |
+| Native build | 3 minutes, 2.2 GB of RAM | 7 minutes, 14 GB of RAM |
+| Boot to first response | 0.55 to 1.1 s | 3.7 to 5.2 s |
+| Memory at idle | 50 MB | 330 to 350 MB |
+| Dynamic page, requests per second | 6,000 to 7,700 | 6,100 to 6,200 |
+
+Spring still beats us on static files, tail latency and peak memory under load, and those rows are in the full table. Sunday's {{< post-link path="/blog/we-moved-our-cloud-off-spring-boot" text="article" >}} is the war story, including who shouldn't follow us.
 
 ### Beta tester links
 
-Every app now gets a signup link for beta testers. They fill in a short form, you approve them when you have a minute, and an approved iOS tester is added to your TestFlight group for you. It's in every plan, the free one included.
+Any app can now have a signup link for beta testers. You create one when you want it. They fill in a short form, you approve them when you have a minute, and an approved iOS tester is added to your TestFlight group for you. It's in every plan, the free one included.
 
 ![The Beta testers page with pending requests](/blog/media-1218/beta-console-programs.png)
 
@@ -414,6 +410,13 @@ Wednesday's {{< post-link path="/blog/your-own-support-chat-in-app-and-on-the-we
 ### AI that builds better UIs
 
 An agent can produce a working screen in a minute, and you can usually tell an agent made it. We rewrote the UI skills our projects hand to agents, added a lint that catches what they get wrong, and ran both over our own console. There's also a prompt injection guard for anything you build that puts user text in front of a model. Thursday's {{< post-link path="/blog/ai-built-uis-that-dont-look-ai-built" text="article" >}} has the rules and the tools.
+
+{{< guide-block >}}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;align-items:start;margin:24px auto">
+<figure style="margin:0"><img src="/blog/media-1218/tools-gamebuilder-editor-before.png" alt="The Game Builder editor before, with a fixed navy theme and oversized controls" loading="lazy" style="width:100%;height:auto" /><figcaption>Our Game Builder, before.</figcaption></figure>
+<figure style="margin:0"><img src="/blog/media-1218/tools-gamebuilder-editor-after.png" alt="The Game Builder editor after, using the native desktop theme" loading="lazy" style="width:100%;height:auto" /><figcaption>And after the same rules were applied.</figcaption></figure>
+</div>
+{{< /guide-block >}}
 
 ### Text sits on the baseline everywhere
 
@@ -465,16 +468,6 @@ RestoreCredentials.restore().ready(restored)
 {{< /code-langs >}}
 
 `Login`, `FirebaseAuth` and `OidcClient` report sign-in and sign-out to it by themselves, and the backend has the matching endpoint.
-
-## What about other languages?
-
-Python is the first language we've given center stage since Java.
-
-Kotlin has been a peer of Java here for years. Compose code from a Kotlin Multiplatform module builds as a Codename One app. There's a Dart path, and an experimental layer that runs Unity's C# scripts. Those exist for compatibility: you have code, we run it.
-
-Python is different because it's where we can give the most. Python developers have never had a good road to the App Store, and they've accepted a slow runtime as the price of a pleasant language. We can remove both problems at once, so Python gets the full treatment: its own tooling, its own guide, its own half of the website.
-
-Will there be others? If you want one, tell us. Demand is what moved Python from an experiment to this post.
 
 ## No new templates this week
 
