@@ -225,6 +225,7 @@ public class JavaScriptBuilder extends Executor {
             List<File> generatedImpls = generateNativeInterfaceImpls(buildDir, nativeInterfaces);
 
             String translatorAppName = sanitizeIdentifier(request.getMainClass()) + "JavaScriptMain";
+            translatingExtension = extensionOnly;
             File launcherJava = writeLauncher(buildDir, translatorAppName, request.getPackageName(), request.getMainClass(), stageClasses, nativeInterfaces, request,
                     extensionOnly ? extensionUsage.applicationClass : null);
             compileLauncher(launcherJava, generatedImpls, stageClasses, portClassesStaged);
@@ -288,6 +289,7 @@ public class JavaScriptBuilder extends Executor {
                 } else if (extensionAppName != null) {
                     File extOut = new File(buildDir, "translator-extension-output");
                     extOut.mkdirs();
+                    translatingExtension = true;
                     if (!runByteCodeTranslator(parparvmCompilerJar, stageClasses, extOut, extensionAppName,
                             request.getPackageName(), request.getMainClass(), request.getVersion(), request)) {
                         return false;
@@ -1045,6 +1047,9 @@ public class JavaScriptBuilder extends Executor {
         }
     }
 
+    /** Set while the translation being run is a browser extension's, which loads it in chunks. */
+    private boolean translatingExtension;
+
     private boolean runByteCodeTranslator(File compilerJar, File stageClasses, File translatorOut,
                                           String translatorAppName, String packageName, String mainClass,
                                           String version, BuildRequest pageRequest) throws Exception {
@@ -1080,6 +1085,9 @@ public class JavaScriptBuilder extends Executor {
         // The page title and the index.html opt-outs, placed before the CN1_TRANSLATOR_OPTS
         // entries: the JVM keeps the last -D for a key, so an explicit override there wins.
         extraOpts.addAll(0, JavaScriptBuildHints.translatorOptions(pageRequest));
+        if (translatingExtension) {
+            extraOpts.add(0, "-Dparparvm.js.chunkBytes=" + JavaScriptExtension.CHUNK_BYTES);
+        }
         // Heap sized from the machine (see TranslatorHeap); a -Xmx in
         // CN1_TRANSLATOR_OPTS still takes precedence. The old fixed 512m was
         // tuned against the sample apps and made a large app fail with

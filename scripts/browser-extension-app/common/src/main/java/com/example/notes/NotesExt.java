@@ -38,6 +38,8 @@ import com.codename1.ui.layouts.BoxLayout;
 import java.util.HashMap;
 import java.util.Map;
 
+/// The sample extension: background callbacks, a popup, a side panel and an options page, a
+/// web page driven through Page, and a guide the background runs. test.mjs drives each.
 public class NotesExt extends ExtensionApplication {
     @Override
     public void onInstalled(String reason) {
@@ -117,6 +119,14 @@ public class NotesExt extends ExtensionApplication {
             }
         });
         f.add(b).add(answer);
+        return f;
+    }
+
+    @Override
+    public Form createSidePanel() {
+        Extension.storage().put("sidepanel-opened", "yes");
+        Form f = new Form("Notes", BoxLayout.y());
+        f.add(new Label("Side panel"));
         return f;
     }
 

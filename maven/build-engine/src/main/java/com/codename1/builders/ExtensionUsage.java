@@ -59,13 +59,21 @@ final class ExtensionUsage {
         {"createSidePanel", "sidepanel"},
     };
 
-    /** Methods of {@code Extension} and the permission each needs. */
+    /**
+     * Methods of {@code Extension}, as {@code name + descriptor}, and the permission each needs.
+     * Matched against the method references in the constant pool, owner included, so a call to
+     * {@code Object.notify()} never asks for notifications.
+     */
     static final String[][] PERMISSIONS = {
-        {"setAlarm", "alarms"},
-        {"cancelAlarm", "alarms"},
-        {"notify", "notifications"},
-        {"addContextMenu", "contextMenus"},
-        {"removeContextMenu", "contextMenus"},
+        {"setAlarm(Ljava/lang/String;DD)V", "alarms"},
+        {"cancelAlarm(Ljava/lang/String;)V", "alarms"},
+        {"notify(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", "notifications"},
+        {"addContextMenu(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", "contextMenus"},
+        {"removeContextMenu(Ljava/lang/String;)V", "contextMenus"},
+        // The active tab's address and title, once the user has invoked the extension.
+        {"getActiveTab()Lcom/codename1/extension/BrowserTab;", "activeTab"},
+        // Every tab's address and title: browsers warn that this reads the browsing history.
+        {"getTabs()Ljava/util/List;", "tabs"},
     };
 
     /** The binary name of the application class, or null for a companion-only extension. */
@@ -80,6 +88,8 @@ final class ExtensionUsage {
     boolean usesBrowserExtension;
     /** Whether the application runs guides. */
     boolean usesGuides;
+    /** The translation's leading chunks ({@code translated_app_NN.js}), in load order. */
+    final List<String> translatedChunks = new ArrayList<String>();
 
     /** One parsed class. */
     static final class ClassInfo {
@@ -88,6 +98,8 @@ final class ExtensionUsage {
         boolean isAbstract;
         final Set<String> methods = new HashSet<String>();
         final Set<String> utf8 = new HashSet<String>();
+        /** The methods this class calls, {@code owner.name descriptor}. */
+        final Set<String> calls = new HashSet<String>();
     }
 
     /**
@@ -117,11 +129,9 @@ final class ExtensionUsage {
             if (c.utf8.contains(GUIDE)) {
                 u.usesGuides = true;
             }
-            if (c.utf8.contains(EXTENSION)) {
-                for (String[] p : PERMISSIONS) {
-                    if (c.utf8.contains(p[0])) {
-                        u.permissions.add(p[1]);
-                    }
+            for (String[] p : PERMISSIONS) {
+                if (c.calls.contains(EXTENSION + "." + p[0])) {
+                    u.permissions.add(p[1]);
                 }
             }
         }
@@ -205,6 +215,10 @@ final class ExtensionUsage {
         int count = in.readUnsignedShort();
         String[] utf8 = new String[count];
         int[] classIndex = new int[count];
+        // Methodref/InterfaceMethodref: class and name-and-type; NameAndType: name and descriptor.
+        int[] refA = new int[count];
+        int[] refB = new int[count];
+        boolean[] isMethodRef = new boolean[count];
         for (int i = 1; i < count; i++) {
             int tag = in.readUnsignedByte();
             switch (tag) {
@@ -220,12 +234,19 @@ final class ExtensionUsage {
                 case 20:
                     in.readUnsignedShort();
                     break;
+                case 10:
+                case 11:
+                    isMethodRef[i] = true;
+                    refA[i] = in.readUnsignedShort();
+                    refB[i] = in.readUnsignedShort();
+                    break;
+                case 12:
+                    refA[i] = in.readUnsignedShort();
+                    refB[i] = in.readUnsignedShort();
+                    break;
                 case 3:
                 case 4:
                 case 9:
-                case 10:
-                case 11:
-                case 12:
                 case 17:
                 case 18:
                     in.readInt();
@@ -252,6 +273,13 @@ final class ExtensionUsage {
         for (String s : utf8) {
             if (s != null) {
                 c.utf8.add(s);
+            }
+        }
+        for (int i = 1; i < count; i++) {
+            if (isMethodRef[i]) {
+                String owner = utf8[classIndex[refA[i]]];
+                int nat = refB[i];
+                c.calls.add(owner + "." + utf8[refA[nat]] + utf8[refB[nat]]);
             }
         }
         int interfaces = in.readUnsignedShort();

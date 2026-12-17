@@ -285,13 +285,20 @@ final class JavascriptBundleWriter {
         // translated_app.js and carries the jvm.setMain(...) tail so that
         // call always runs after every class has been registered (writeWorker
         // imports translated_app.js last).
+        // A browser extension asks for smaller chunks (parparvm.js.chunkBytes): Mozilla's add-on
+        // validator refuses to parse any script over 5 MB and rejects the upload. Chunks are
+        // measured before minification, which only ever shrinks them.
+        int chunkMaxBytes = Integer.getInteger("parparvm.js.chunkBytes", CLASS_CHUNK_MAX_BYTES).intValue();
+        if (chunkMaxBytes < 64 * 1024) {
+            chunkMaxBytes = CLASS_CHUNK_MAX_BYTES;
+        }
         List<StringBuilder> chunks = new ArrayList<StringBuilder>();
         StringBuilder current = new StringBuilder();
         chunks.add(current);
         JavascriptMethodGenerator.resetAllocationFunctions();
         for (ByteCodeClass cls : sorted) {
             String code = cls.generateJavascriptCode(classes);
-            if (current.length() > 0 && current.length() + code.length() > CLASS_CHUNK_MAX_BYTES) {
+            if (current.length() > 0 && current.length() + code.length() > chunkMaxBytes) {
                 current = new StringBuilder();
                 chunks.add(current);
             }

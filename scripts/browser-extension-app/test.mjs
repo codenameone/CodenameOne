@@ -21,13 +21,15 @@
  * need additional information or have any questions.
  */
 // End-to-end check of a browser extension written in Java (an ExtensionApplication), in
-// Chromium. build.sh assembles it; this loads it unpacked and drives it:
+// Chromium. test.sh builds this directory's project with the Maven plugin, as a user's project
+// is built; this loads the extension unpacked and drives it:
 //
 //   node scripts/browser-extension-app/test.mjs <extension-dir>
 //
 // The background's Java must start, take an alarm and wake from a stopped service worker for
 // a page's message; the popup's Java must draw its Form; Page must read and drive a fixture
-// page; and a guide the background starts must report back to it.
+// page; a guide the background starts must report back to it; and the side panel and options
+// pages must run their Java.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../', import.meta.url));
@@ -108,6 +110,11 @@ if (gpage) {
 const options = await ctx.newPage();
 await options.goto('chrome-extension://' + id + '/app/options.html');
 await sleep(3000);
+const side = await ctx.newPage();
+side.on('pageerror', e => logs.push('pageerror: ' + e));
+await side.goto('chrome-extension://' + id + '/app/sidepanel.html');
+for (let i = 0; i < 60; i++) { s = await store(); if (s['u:sidepanel-opened']) break; await sleep(250); }
+check('side panel Java created its form', s['u:sidepanel-opened'] === 'yes', s);
 await options.screenshot({ path: path.join(path.dirname(ext), 'options.png') });
 console.log(logs.filter(l => !l.startsWith('log')).slice(0, 10).join('\n'));
 await ctx.close(); server.close();

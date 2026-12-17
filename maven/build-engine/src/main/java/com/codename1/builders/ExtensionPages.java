@@ -27,6 +27,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -57,6 +60,11 @@ final class ExtensionPages {
             throw new IOException("The extension's translated application has no index.html");
         }
         String html = externalize(new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8), app);
+        // The web application's offline support: a service worker and a web app manifest, which
+        // an extension page neither needs nor may register (the extension has its own worker).
+        html = html.replace("<script src=\"cn1-pwa.js\"></script>", "")
+                .replace("<link rel=\"manifest\" href=\"manifest.json\">", "");
+        Files.deleteIfExists(new File(app, "cn1-pwa.js").toPath());
         if (!html.contains(HOST_SCRIPT)) {
             throw new IOException("The extension's index.html does not load js/cn1-extension-host.js");
         }
@@ -73,6 +81,30 @@ final class ExtensionPages {
             Files.write(new File(app, page + ".html").toPath(), out.getBytes(StandardCharsets.UTF_8));
         }
         Files.delete(index.toPath());
+    }
+
+    /**
+     * The translation's leading chunks in {@code app}, {@code translated_app_<n>.js}, by number.
+     * Their order does not matter to the VM (each only defines classes), but a stable one keeps
+     * the manifest reproducible; {@code translated_app.js} itself is loaded after them all.
+     */
+    static List<String> translatedChunks(File app) {
+        List<String> out = new ArrayList<String>();
+        String[] names = app.list();
+        if (names != null) {
+            for (String n : names) {
+                if (n.startsWith("translated_app_") && n.endsWith(".js")) {
+                    out.add(n);
+                }
+            }
+        }
+        Collections.sort(out, new java.util.Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return a.length() != b.length() ? a.length() - b.length() : a.compareTo(b);
+            }
+        });
+        return out;
     }
 
     /** Moves every inline script into {@code inline-<n>.js}. */

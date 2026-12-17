@@ -62,7 +62,9 @@ class ExtensionUsageTest {
         source(src, "com/codename1/extension/ExtensionApplication.java", STUBS);
         source(src, "com/codename1/extension/Extension.java", "package com.codename1.extension;\n"
                 + "public final class Extension { public static void setAlarm(String n, double d, double p) {}\n"
-                + "  public static void notify(String t, String m) {} }");
+                + "  public static void notify(String i, String t, String m) {}\n"
+                + "  public static com.codename1.extension.BrowserTab getActiveTab() { return null; } }");
+        source(src, "com/codename1/extension/BrowserTab.java", "package com.codename1.extension; public class BrowserTab {}");
         source(src, "com/codename1/extension/Page.java", "package com.codename1.extension; public class Page {}");
         for (int i = 0; i < app.length; i += 2) {
             source(src, app[i], app[i + 1]);
@@ -85,7 +87,8 @@ class ExtensionUsageTest {
                 "com/example/Notes.java", "package com.example;\n"
                 + "public class Notes extends Base {\n"
                 + "  public com.codename1.ui.Form createPopup() { return new com.codename1.ui.Form(); }\n"
-                + "  void go() { com.codename1.extension.Extension.setAlarm(\"a\", 1, 0); Object p = new com.codename1.extension.Page(); } }");
+                + "  void go() throws InterruptedException { com.codename1.extension.Extension.setAlarm(\"a\", 1, 0);\n"
+                + "    Object p = new com.codename1.extension.Page(); synchronized (p) { p.notify(); } } }");
         ExtensionUsage u = ExtensionUsage.scan(classes);
         assertEquals("com.example.Notes", u.applicationClass);
         assertTrue(u.pages.contains("popup"));
@@ -94,7 +97,8 @@ class ExtensionUsageTest {
         assertTrue(u.usesPage);
         assertTrue(u.permissions.contains("alarms"));
         assertTrue(u.permissions.contains("scripting"));
-        assertFalse(u.permissions.contains("notifications"), "only what is called");
+        assertFalse(u.permissions.contains("notifications"), "Object.notify() is not Extension.notify");
+        assertFalse(u.permissions.contains("tabs"), "only what is called");
 
         BuildRequest r = new BuildRequest();
         r.setDisplayName("Notes");

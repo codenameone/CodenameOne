@@ -14,7 +14,7 @@ Extend `ExtensionApplication` and override the callbacks the extension needs. Th
 include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=application,indent=0]
 ----
 
-The build finds the class by itself; an application has at most one. It writes the popup, options page or side panel for each of `createPopup`, `createOptions` and `createSidePanel` that the class overrides, and asks the browser for the permissions that the `Extension` methods it calls need, and for no others. When the main class is itself the `ExtensionApplication`, the build produces the extension alone, without a web application.
+The build finds the class by itself; an application has at most one. It writes the popup, options page or side panel for each of `createPopup`, `createOptions` and `createSidePanel` that the class overrides, and asks the browser for the permissions that the `Extension` methods it calls need, and for no others. `getTabs()` is the one to think twice about: reading every tab's address needs the `tabs` permission, which browsers present to the user as access to the browsing history, while `getActiveTab()` needs only access to the tab the user invoked the extension on. When the main class is itself the `ExtensionApplication`, the project is the extension alone: the build translates it once, for the extension, and the web bundle it still writes beside the zip is not an application to deploy.
 
 ==== The background is short-lived
 

@@ -78,9 +78,11 @@ final class JavaScriptExtension {
     static final List<String> JAVA_RUNTIME = Collections.unmodifiableList(Arrays.asList(
             "ext-api.js", "ext-host.js", "ext-start.js", "page.js", "page-panel.html", "page-panel.js"));
 
-    /** The translated application, under {@code app/}, in the order the background loads it. */
-    static final List<String> VM_SCRIPTS = Collections.unmodifiableList(Arrays.asList(
-            "app/parparvm_runtime.js", "app/port.js", "app/translated_app.js"));
+    /**
+     * The largest chunk, before minification, the translator writes for an extension. Mozilla's
+     * add-on validator does not parse a script over 5 MB and fails the upload.
+     */
+    static final int CHUNK_BYTES = 3 * 1024 * 1024;
 
     private static final Pattern MATCH_PATTERN =
             Pattern.compile("^(https?|\\*)://(\\*|\\*\\.[^/*:]+|[^/*:]+)(/.*)$");
@@ -182,11 +184,13 @@ final class JavaScriptExtension {
                 Files.write(new File(dir, name).toPath(), resource(name));
             }
             ExtensionPages.write(bundle, new File(dir, "app"), usage);
+            usage.translatedChunks.clear();
+            usage.translatedChunks.addAll(ExtensionPages.translatedChunks(new File(dir, "app")));
             Files.write(new File(dir, "ext-context.js").toPath(),
                     "self.__cn1ExtContext = 'background';\n".getBytes(StandardCharsets.UTF_8));
             StringBuilder sw = new StringBuilder("// Chrome's service worker; Firefox lists the same scripts in the manifest.\n"
                     + "importScripts(");
-            List<String> scripts = backgroundScripts();
+            List<String> scripts = backgroundScripts(usage);
             for (int i = 0; i < scripts.size(); i++) {
                 sw.append(i == 0 ? "" : ", ").append('\'').append(scripts.get(i)).append('\'');
             }
@@ -202,10 +206,14 @@ final class JavaScriptExtension {
     }
 
     /** The background scripts of an extension with Java, in load order. */
-    static List<String> backgroundScripts() {
+    static List<String> backgroundScripts(ExtensionUsage usage) {
         List<String> out = new ArrayList<String>(Arrays.asList("ext-context.js", "background.js", "ext-api.js",
-                "ext-host.js"));
-        out.addAll(VM_SCRIPTS);
+                "ext-host.js", "app/parparvm_runtime.js", "app/port.js"));
+        // The translation's leading chunks, then translated_app.js, which starts the main class.
+        for (String chunk : usage.translatedChunks) {
+            out.add("app/" + chunk);
+        }
+        out.add("app/translated_app.js");
         out.add("ext-start.js");
         return out;
     }
@@ -289,7 +297,7 @@ final class JavaScriptExtension {
         Map<String, Object> background = new LinkedHashMap<String, Object>();
         if (java) {
             background.put("service_worker", "sw.js");
-            background.put("scripts", backgroundScripts());
+            background.put("scripts", backgroundScripts(usage));
         } else {
             background.put("service_worker", "background.js");
             background.put("scripts", Collections.singletonList("background.js"));
