@@ -69,7 +69,8 @@ def warm_start(rows, runtime):
     """
     starts = [charts.number(fields[2]) for fields in rows if fields[0] == runtime][2:]
     modes = [fields[1] for fields in rows if fields[0] == runtime][2:]
-    return min(v for v, mode in zip(starts, modes) if mode == "warm")
+    warm = [v for v, mode in zip(starts, modes) if mode == "warm"]
+    return min(warm) if warm else None
 
 
 def main():
@@ -113,9 +114,13 @@ def main():
         # between 33 and 71 ms with no change to the server. See warm_start for
         # why it is the fastest warm start and not their median.
         cn1_warm, rust_warm = warm_start(rows, "codenameone"), warm_start(rows, "rust")
-        ceiling = rust_warm * MAX_START_VS_RUST + START_ALLOWANCE_MS
-        check("warm start (Rust {:.0f} ms)".format(rust_warm), cn1_warm, ceiling,
-              cn1_warm <= ceiling, " ms")
+        if cn1_warm is None or rust_warm is None:
+            # Enough runs, none of them warm: nothing was measured, which is not a pass.
+            check("warm start: no warm run was measured", 0, 0, False)
+        else:
+            ceiling = rust_warm * MAX_START_VS_RUST + START_ALLOWANCE_MS
+            check("warm start (Rust {:.0f} ms)".format(rust_warm), cn1_warm, ceiling,
+                  cn1_warm <= ceiling, " ms")
         ceiling = rust[STEADY_CPU] * MAX_STEADY_CPU_VS_RUST + STEADY_CPU_ALLOWANCE
         check("steady CPU % (Rust {:.1f})".format(rust[STEADY_CPU]), cn1[STEADY_CPU], ceiling,
               cn1[STEADY_CPU] <= ceiling)
