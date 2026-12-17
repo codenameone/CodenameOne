@@ -54,12 +54,14 @@ public final class InfoPanel {
             this.value = value;
             setFocusable(true);
             setName("info:" + label);
-            Label l = new Label(label, "InfoLabel");
+            Label l = new Label(label, HomeScreen.isNarrow() ? "InfoLabelStacked" : "InfoLabel");
             this.label = l;
             // a long value (the folder path) wraps instead of being cut off at the edge
             com.codename1.components.SpanLabel v = new com.codename1.components.SpanLabel(value, "InfoValue");
             v.setTextSelectionEnabled(true);
-            add(BorderLayout.WEST, l);
+            // on a phone the label column took half the dialog and a path wrapped a few
+            // letters a line: there the label sits above its value, which gets the width
+            add(HomeScreen.isNarrow() ? BorderLayout.NORTH : BorderLayout.WEST, l);
             add(BorderLayout.CENTER, v);
         }
 

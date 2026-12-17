@@ -2052,6 +2052,17 @@ InfoLabel {
     text-align: right;
 }
 
+/* a phone's Get Info puts the label above its value */
+InfoLabelStacked {
+    color: #656b78;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    padding: 1mm 0 0.3mm 0;
+    margin: 0;
+    text-align: left;
+}
+
 InfoValue {
     color: #1a1d23;
     background-color: transparent;
@@ -2747,7 +2758,7 @@ SearchResultTitle.pressed {
         background-color: #2e3450;
     }
 
-    InfoLabel {
+    InfoLabel, InfoLabelStacked {
         color: #8a919e;
     }
 

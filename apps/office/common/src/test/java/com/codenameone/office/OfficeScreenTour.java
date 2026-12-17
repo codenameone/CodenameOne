@@ -106,8 +106,17 @@ public final class OfficeScreenTour implements Iterator<String> {
         step(null, com.codenameone.office.edit.PresenterTour::exit);
         closeDoc();
         step("draw", () -> app().open(null, new OfficeFile(PartKind.DRAWING, "Floor plan")));
-        step(null, () -> command("insert.rect"));
-        step("draw-shapes", () -> command("insert.ellipse"));
+        // Draw has no insert.rect / insert.ellipse (shapes are drawn with its tools, and
+        // CommandSet.run answers null for an id it lacks), so the shapes go in the model
+        step("draw-shapes", () -> {
+            com.codename1.art.ArtModel m = artEditor(CN.getCurrentForm()).getModel();
+            com.codename1.art.ShapeNode r = com.codename1.art.ShapeNode.rect(120, 120, 360, 220, 12);
+            r.fill(new com.codename1.art.SolidPaint(0xff4472c4));
+            m.add(r);
+            com.codename1.art.ShapeNode e = com.codename1.art.ShapeNode.ellipse(620, 300, 150, 110);
+            e.fill(new com.codename1.art.SolidPaint(0xffed7d31));
+            m.add(e);
+        });
         // a drawing's shapes and tools are its Draw menu; it has no Insert
         menu("draw-insert", "Draw");
         closeDoc();
@@ -228,6 +237,22 @@ public final class OfficeScreenTour implements Iterator<String> {
                 collect((Container) k, out);
             }
         }
+    }
+
+    private static com.codename1.art.ArtEditor artEditor(Component c) {
+        if (c instanceof com.codename1.art.ArtEditor) {
+            return (com.codename1.art.ArtEditor) c;
+        }
+        if (c instanceof Container) {
+            Container k = (Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                com.codename1.art.ArtEditor a = artEditor(k.getComponentAt(i));
+                if (a != null) {
+                    return a;
+                }
+            }
+        }
+        return null;
     }
 
     private static void command(String id) {

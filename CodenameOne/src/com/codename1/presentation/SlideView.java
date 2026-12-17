@@ -805,7 +805,10 @@ public class SlideView extends Container {
     /// Where the slide is drawn in the canvas: x, y in canvas coordinates and the scale.
     float[] slideArea() {
         Presentation p = model.getPresentation();
-        int margin = Display.getInstance().convertToPixels(4);
+        // 4mm round the slide, but 1.5mm on a phone-wide canvas, where 8mm of a 50mm
+        // canvas left the slide noticeably smaller than the room it had
+        int margin = Display.getInstance().convertToPixels(
+                canvas.getWidth() < Display.getInstance().convertToPixels(60) ? 1.5f : 4f, com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
         float w = Math.max(1, canvas.getWidth() - 2 * margin);
         float h = Math.max(1, canvas.getHeight() - 2 * margin);
         float scale = Math.min(w / p.width, h / p.height) * zoom;
