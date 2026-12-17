@@ -185,7 +185,16 @@ public class MavenLibraryInstaller implements LegacyMavenInstaller {
         }
         boolean windows = System.getProperty("os.name", "").startsWith("Windows");
         String java = new File(System.getProperty("java.home"), "bin/java" + (windows ? ".exe" : "")).getPath();
-        File root = new File(binding.projectDir()).getCanonicalFile().getParentFile();
+        // The top of the build as the binding states it: Maven reads .mvn (core extensions,
+        // jvm.config) from there, and a single-module project's is its own directory, not
+        // the one above it. A binding that names no root is the common module of the usual
+        // layout.
+        File project = new File(binding.projectDir()).getCanonicalFile();
+        File root = new File(binding.rootDir()).getCanonicalFile();
+        if (root.equals(project) && "common".equals(project.getName())
+                && new File(project.getParentFile(), "pom.xml").isFile()) {
+            root = project.getParentFile();
+        }
         List<String> command = new ArrayList<>(Arrays.asList(java, "-Duser.home=" + System.getProperty("user.home"),
                 "-Dmaven.home=" + home,
                 "-Dmaven.multiModuleProjectDirectory=" + root,

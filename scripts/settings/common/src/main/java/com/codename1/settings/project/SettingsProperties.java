@@ -62,7 +62,11 @@ public final class SettingsProperties {
     }
 
     public void load() throws IOException {
-        originalText = read(path);
+        load(read(path));
+    }
+
+    private void load(String text) {
+        originalText = text;
         properties.clear();
         if (originalText.length() > 0) {
             parseProperties(originalText, properties);
@@ -76,8 +80,11 @@ public final class SettingsProperties {
     /// that). Loading then would forget every key, and the next save would write a project
     /// file holding only what was edited since.
     public void reloadIfPresent() throws IOException {
-        if (read(path).length() > 0) {
-            load();
+        // One read: the text that was found present is the text that is loaded. Reading
+        // again could find the file gone in between and forget every key after all.
+        String text = read(path);
+        if (text.length() > 0) {
+            load(text);
         }
     }
 
@@ -177,9 +184,19 @@ public final class SettingsProperties {
             // in a backslash runs on into the next line. Looking for '=' alone left a removed
             // "key: value" in the file, and replaced only the first line of a continued value,
             // leaving the rest behind as a line of its own.
+            // Comments and blank lines inside a continued value are skipped by load() and do
+            // not end it, so they belong to the entry here too: ending it at a comment left
+            // the value's last line behind as a key of its own when the entry was removed.
             int last = i;
-            while (continues(lines[last].trim()) && last + 1 < lines.length) {
-                last++;
+            while (continues(lines[last].trim())) {
+                int next = last + 1;
+                while (next < lines.length && skipped(lines[next].trim())) {
+                    next++;
+                }
+                if (next >= lines.length) {
+                    break;
+                }
+                last = next;
             }
             int split = separatorIndex(line);
             String key = split > 0 ? line.substring(0, split).trim() : null;
@@ -194,7 +211,13 @@ public final class SettingsProperties {
             }
             if (!drop) {
                 for (int j = i; j <= last; j++) {
-                    out.append(lines[j]).append('\n');
+                    String kept = lines[j];
+                    if (j == last && continues(kept.trim())) {
+                        // A value still continuing at the end of the file. Left as it is, the
+                        // first key appended below would be read as the rest of this value.
+                        kept = kept.substring(0, kept.lastIndexOf('\\'));
+                    }
+                    out.append(kept).append('\n');
                 }
             }
             i = last;
@@ -257,6 +280,10 @@ public final class SettingsProperties {
             n++;
         }
         return (n & 1) == 1;
+    }
+
+    private static boolean skipped(String trimmed) {
+        return trimmed.length() == 0 || trimmed.startsWith("#") || trimmed.startsWith("!");
     }
 
     private static int separatorIndex(String line) {

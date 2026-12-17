@@ -48,7 +48,7 @@ class MavenLibraryInstallerTest {
         Files.writeString(home.resolve("bin/m2.conf"), "");
         Files.writeString(home.resolve("boot/plexus-classworlds-test.jar"), "");
         return ProjectBinding.parse("projectDir=" + common + "\npom=" + common.resolve("pom.xml")
-                + "\nmultimoduleRoot=" + root + "\nmavenHome=" + home);
+                + "\nmultimoduleRoot=" + common.getParent() + "\nmavenHome=" + home);
     }
 
     private Path wrapper(ProjectBinding binding) throws Exception {
@@ -266,8 +266,30 @@ class MavenLibraryInstallerTest {
 
     @Test void aGradleProjectWithoutItsWrapperSaysWhatToRun() {
         IOException failure = assertThrows(IOException.class,
-                () -> BuildToolLauncher.gradleCommand(root.resolve("no-such-project").toFile()));
+                () -> BuildToolLauncher.gradleCommand(root.resolve("no-such-project").toFile(), null));
         assertTrue(failure.getMessage().contains("certificateWizard"));
+    }
+
+    @Test void aGradleSubprojectIsNamedSoOnlyItsWizardOpens() throws Exception {
+        java.nio.file.Path build = java.nio.file.Files.createDirectories(root.resolve("gradle-build/one"));
+        java.nio.file.Files.write(build.getParent().resolve("gradlew"), new byte[0]);
+        java.nio.file.Files.write(build.getParent().resolve("gradlew.bat"), new byte[0]);
+        List<String> sub = BuildToolLauncher.gradleCommand(build.getParent().toFile(), build.toFile());
+        assertEquals(List.of("-p", "one", "certificateWizard"), sub.subList(sub.size() - 3, sub.size()));
+        List<String> top = BuildToolLauncher.gradleCommand(build.getParent().toFile(), build.getParent().toFile());
+        assertTrue(!top.contains("-p"));
+    }
+
+    @Test void aSingleModuleProjectIsItsOwnMavenRoot() throws Exception {
+        // Maven reads .mvn from this directory; the one above a single-module project is not
+        // part of the build at all.
+        ProjectBinding usual = project();
+        Path app = Files.createDirectories(root.resolve("single"));
+        Files.writeString(app.resolve("pom.xml"), "<project><modelVersion>4.0.0</modelVersion></project>");
+        ProjectBinding single = ProjectBinding.parse("projectDir=" + app + "\npom=" + app.resolve("pom.xml")
+                + "\nmultimoduleRoot=" + app + "\nmavenHome=" + usual.mavenHome());
+        List<String> command = new MavenLibraryInstaller().goalCommand(single, "cn1:certificatewizard");
+        assertTrue(command.contains("-Dmaven.multiModuleProjectDirectory=" + app.toFile().getCanonicalPath()));
     }
 
     @Test void reportsNonzeroMavenProcessExit() throws Exception {

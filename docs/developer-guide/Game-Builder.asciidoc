@@ -3,7 +3,7 @@
 The *Game Builder* is a visual level / map editor for the
 <<Game Development,`com.codename1.gaming`>> API. You lay out a game world -- tiles,
 characters, items, the camera -- set per-object behavior values, preview it live, and
-*Build* it into your project as a data file plus a small Java companion that the runtime
+*Save* it into your project as a data file plus a small Java companion that the runtime
 plays. It's to games what the GUI builder is to forms.
 
 This chapter covers the whole feature: the underlying model, the editor UI, building a

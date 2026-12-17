@@ -187,6 +187,19 @@ GBMiniDanger { cn1-derive: Button; color: #C42B1C; margin: 0.5mm 0.4mm 0 0.4mm; 
    is designed against it, so it does not follow the desktop palette. */
 EditorCanvas { background-color: #04102A; }
 
+/* The spinner Picker's popup (background, surface, play style). No desktop theme styles
+   these UIIDs, and the framework's fallback for the spinner is a light gray in either
+   appearance -- a light popup in the middle of a dark editor. The desktop runs as a tablet,
+   so the *Tablet names are the ones in use; both are stated. */
+PickerDialog, PickerDialogTablet { background-color: var(--view-bg-color); border: 1px solid var(--separator-color); border-radius: 2mm; padding: 1mm; }
+PickerDialogContent, PickerDialogContentTablet { background-color: var(--view-bg-color); padding: 0.5mm; }
+PickerButtonBar, PickerButtonBarTablet { background-color: var(--headerbar-bg-color); padding: 0.8mm; }
+PickerButton, PickerButtonTablet { cn1-derive: Button; margin: 0.8mm; }
+Spinner3DOverlay { background-color: var(--view-bg-color); }
+Spinner3DRow { background-color: var(--view-bg-color); color: var(--text-color); border: 0; font-size: 3.1mm; padding: 1.4mm 3mm 1.4mm 3mm; }
+Spinner3DRow.selected { background-color: var(--control-bg-color); color: var(--text-color); border: 0; }
+SpinnerSeparator { background-color: var(--separator-color); }
+
 /* --- Dark appearance --------------------------------------------------------------------- */
 /* Only what binds to a palette variable, or names a color outright, needs restating here.
    Everything that derives from a native UIID picks up that UIID's own dark style. */
@@ -221,4 +234,11 @@ EditorCanvas { background-color: #04102A; }
     GBCode { background-color: var(--view-bg-color-dark); color: var(--text-color-dark); }
     GBDivider { background-color: var(--separator-color-dark); color: var(--text-secondary-color-dark); }
     GBLayerEditor { background-color: var(--control-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    PickerDialog, PickerDialogTablet { background-color: var(--view-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    PickerDialogContent, PickerDialogContentTablet { background-color: var(--view-bg-color-dark); }
+    PickerButtonBar, PickerButtonBarTablet { background-color: var(--headerbar-bg-color-dark); }
+    Spinner3DOverlay { background-color: var(--view-bg-color-dark); }
+    Spinner3DRow { background-color: var(--view-bg-color-dark); color: var(--text-color-dark); }
+    Spinner3DRow.selected { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
+    SpinnerSeparator { background-color: var(--separator-color-dark); }
 }

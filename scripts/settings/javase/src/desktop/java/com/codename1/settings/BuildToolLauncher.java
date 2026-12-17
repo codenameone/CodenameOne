@@ -53,7 +53,7 @@ public class BuildToolLauncher implements ToolLauncher {
         File directory;
         if (binding.isGradle()) {
             directory = new File(binding.rootDir());
-            command = gradleCommand(directory);
+            command = gradleCommand(directory, new File(binding.projectDir()));
         } else if (binding.isMaven()) {
             directory = new File(binding.projectDir());
             command = maven.goalCommand(binding, MAVEN_GOAL);
@@ -64,7 +64,7 @@ public class BuildToolLauncher implements ToolLauncher {
         start(command, directory, failed);
     }
 
-    static List<String> gradleCommand(File root) throws IOException {
+    static List<String> gradleCommand(File root, File project) throws IOException {
         boolean windows = System.getProperty("os.name", "").startsWith("Windows");
         File wrapper = new File(root, windows ? "gradlew.bat" : "gradlew");
         if (!wrapper.isFile()) {
@@ -79,8 +79,29 @@ public class BuildToolLauncher implements ToolLauncher {
         } else {
             command.addAll(Arrays.asList("sh", wrapper.getPath()));
         }
+        // A build can hold more than one Codename One application, and a bare task name
+        // selects the task in every project that has it: each would open a wizard. -p names
+        // the project by directory, so it holds whatever the build calls that project.
+        String inRoot = relative(root, project);
+        if (inRoot.length() > 0) {
+            command.add("-p");
+            command.add(inRoot);
+        }
         command.add(GRADLE_TASK);
         return command;
+    }
+
+    /// `project` as a path inside `root`, or empty when it is the root or not under it.
+    private static String relative(File root, File project) throws IOException {
+        if (project == null) {
+            return "";
+        }
+        String r = root.getCanonicalPath();
+        String p = project.getCanonicalPath();
+        if (p.length() <= r.length() || !p.startsWith(r) || p.charAt(r.length()) != File.separatorChar) {
+            return "";
+        }
+        return p.substring(r.length() + 1);
     }
 
     /// The wizard outlives this call and usually this window, so the caller does not wait for

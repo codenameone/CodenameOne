@@ -101,4 +101,22 @@ public class SettingsMergeTest {
         removed.add("dir");
         assertEquals("y=1\n", SettingsProperties.merge(disk, new LinkedHashMap<String, String>(), removed));
     }
+
+    @Test
+    public void aKeyAppendedAfterAnUnfinishedValueIsItsOwnLine() {
+        // The file ends in a continuation with nothing after it. Appended as it was, the
+        // new key read back as the rest of that value.
+        Map<String, String> changed = new LinkedHashMap<String, String>();
+        changed.put("z", "2");
+        assertEquals("k=a\nz=2\n", SettingsProperties.merge("k=a\\\n", changed, new HashSet<String>()));
+    }
+
+    @Test
+    public void aCommentInsideAContinuedValueGoesWithIt() {
+        // load() skips the comment and reads the last line as the end of k, so removing k
+        // must not leave that line behind as a key called z.
+        String out = SettingsProperties.merge("k=a\\\n#note\nz=1\nq=2\n", new LinkedHashMap<String, String>(),
+                new HashSet<String>(Collections.singleton("k")));
+        assertEquals("q=2\n", out);
+    }
 }

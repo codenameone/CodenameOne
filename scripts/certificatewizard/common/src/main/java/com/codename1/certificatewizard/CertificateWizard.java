@@ -92,6 +92,10 @@ public class CertificateWizard extends Lifecycle {
     private Boolean appRecordExists;
     /// A question to App Store Connect is on its way, so a re-render does not ask again.
     private boolean appRecordPending;
+    /// Which saved key the answer above belongs to. An app record is a fact about one
+    /// Apple account: after another key is stored, the last account's "Ready" said nothing
+    /// about this one, and an answer still on its way was the old account's too.
+    private int appRecordAccount;
     private boolean appRecordAnswered;
     /// The card on screen now. The answer can arrive after the page was rebuilt, and it
     /// belongs on the card that is showing, not the one that asked.
@@ -578,7 +582,11 @@ public class CertificateWizard extends Lifecycle {
             return;
         }
         appRecordPending = true;
+        final int asked = appRecordAccount;
         service.appRecord(bundleId, r -> {
+            if (asked != appRecordAccount) {
+                return;
+            }
             appRecordPending = false;
             appRecordExists = r.ok ? r.value : null;
             appRecordAnswered = true;
@@ -1896,8 +1904,10 @@ public class CertificateWizard extends Lifecycle {
     /// and finished with the iOS pair installed and dead. A profile is a snapshot, so every
     /// change to what it is a snapshot OF has to happen first.
     private void ensurePushCapabilities(String bundleIdentifier, Runnable next) {
+        // The Mac half on the identifier the Mac stages sign with: macos.bundleId may name
+        // another App ID than the package, and its profiles are issued from that one.
         ensurePushCapability(bundleIdentifier, "IOS",
-                () -> ensurePushCapability(bundleIdentifier, "MAC_OS", next));
+                () -> ensurePushCapability(macBundleIdentifier(), "MAC_OS", next));
     }
 
     /// Asserts push notifications on an App ID this run did not create.
@@ -2889,7 +2899,14 @@ public class CertificateWizard extends Lifecycle {
                 if (trimmed.length() == 0 || trimmed.startsWith("#")) {
                     continue;
                 }
+                // '=' or ':', whichever comes first, as a properties file allows. Reading
+                // '=' alone missed "macos.bundleId: x", and the install then wrote the
+                // package name over it.
                 int eq = trimmed.indexOf('=');
+                int colon = trimmed.indexOf(':');
+                if (colon > 0 && (eq < 0 || colon < eq)) {
+                    eq = colon;
+                }
                 if (eq <= 0) {
                     continue;
                 }
@@ -2964,6 +2981,18 @@ public class CertificateWizard extends Lifecycle {
     }
 
     private void storeCredentialState() {
+        // Every path that stores, deletes or clears the key ends here -- and so does every
+        // refresh, with the key it already had, which must not forget the answer.
+        String keyId = state.credential.keyId() == null ? "" : state.credential.keyId();
+        String issuerId = state.credential.issuerId() == null ? "" : state.credential.issuerId();
+        if (state.credential.configured() != Preferences.get(PREF_CREDENTIAL_CONFIGURED, false)
+                || !keyId.equals(Preferences.get(PREF_CREDENTIAL_KEY_ID, ""))
+                || !issuerId.equals(Preferences.get(PREF_CREDENTIAL_ISSUER_ID, ""))) {
+            appRecordAccount++;
+            appRecordExists = null;
+            appRecordPending = false;
+            appRecordAnswered = false;
+        }
         Preferences.set(PREF_CREDENTIAL_CONFIGURED, state.credential.configured());
         Preferences.set(PREF_CREDENTIAL_KEY_ID, state.credential.keyId() == null ? "" : state.credential.keyId());
         Preferences.set(PREF_CREDENTIAL_ISSUER_ID, state.credential.issuerId() == null ? "" : state.credential.issuerId());
