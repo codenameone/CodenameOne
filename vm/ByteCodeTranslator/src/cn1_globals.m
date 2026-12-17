@@ -16516,7 +16516,24 @@ static void cn1GcSignalHandler(int sig, siginfo_t* info, void* ucv) {
     // this spin costs is charged like every other park rather than being the one
     // uninstrumented way to stop a mutator.
     CN1_STALL_T0(__stallSig);
-    while((int)t->gcSigRelease < gen) { /* async-signal-safe spin */ }
+    // Spin briefly, then give the core away. A pure spin held its core for as long as
+    // the collector took to scan and release this thread, and when the collector shares
+    // the cores with the stopped threads (a server pinned to 2 cores running 2 carriers)
+    // the scheduler could run the spinner instead of the collector it waits for.
+    // nanosleep is a plain syscall and safe here; the release is a monotonic store, so a
+    // late wake only adds the sleep.
+    {
+        int __sigSpins = 0;
+        while((int)t->gcSigRelease < gen) {
+            if(__sigSpins < 2000) {
+                __sigSpins++;
+                cn1CpuRelax();
+            } else {
+                struct timespec __sigTs = { 0, 20000 };
+                nanosleep(&__sigTs, 0);
+            }
+        }
+    }
     CN1_STALL_ADD(__stallSig, CN1_STALL_SIGNAL_STOP, t);
     // Only clear our own park marker -- a late-exiting older handler must not
     // wipe a newer generation's park the GC is currently waiting on.
