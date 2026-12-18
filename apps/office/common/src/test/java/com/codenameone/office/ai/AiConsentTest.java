@@ -102,6 +102,13 @@ public class AiConsentTest {
             assertTrue(!AiSettings.needsConsent());
             AiSettings.useEndpoint("http://127.0.0.1:8080/v1", "", "some-model");
             assertTrue(!AiSettings.needsConsent());
+            // addresses that only look like this machine
+            for (String far : new String[] {"http://127.evil.com/v1", "http://127.0.0.1.evil.com/v1",
+                "http://localhost:x@evil.com/v1", "http://127.0.0.1:1@evil.com/v1", "http://[::1].evil.com/v1",
+                "http://localhost.evil.com/v1", "http://127.0.0.1@evil.com", "http://1270.0.0.1/v1"}) {
+                assertTrue(!AiSettings.onThisDevice(far), far);
+            }
+            assertTrue(AiSettings.onThisDevice("http://[::1]:11434/v1") && AiSettings.onThisDevice("localhost:8080"));
             assertTrue(AiSettings.consentText("https://ai.example.com/v1").contains("https://ai.example.com/v1"));
         } finally {
             com.codenameone.office.commands.Ask.setAnswers(before);

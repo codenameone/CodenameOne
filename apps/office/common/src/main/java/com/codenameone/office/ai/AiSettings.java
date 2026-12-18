@@ -164,13 +164,50 @@ public final class AiSettings {
         int end = rest.length();
         for (int i = 0; i < rest.length(); i++) {
             char c = rest.charAt(i);
-            if (c == '/' || c == ':' && !rest.startsWith("[")) {
+            if (c == '/' || c == '?' || c == '#') {
                 end = i;
                 break;
             }
         }
-        String host = rest.substring(0, end);
-        return "localhost".equalsIgnoreCase(host) || host.startsWith("127.") || rest.startsWith("[::1]");
+        String authority = rest.substring(0, end);
+        // "localhost:1@elsewhere.example" connects to elsewhere: what follows the last
+        // at sign is the host
+        authority = authority.substring(authority.lastIndexOf('@') + 1);
+        String host = authority;
+        if (authority.startsWith("[")) {
+            int close = authority.indexOf(']');
+            if (close < 0) {
+                return false;
+            }
+            host = authority.substring(0, close + 1);
+            String port = authority.substring(close + 1);
+            if (port.length() > 0 && !port.startsWith(":")) {
+                return false;
+            }
+        } else if (authority.indexOf(':') >= 0) {
+            host = authority.substring(0, authority.indexOf(':'));
+        }
+        if ("localhost".equalsIgnoreCase(host) || "[::1]".equals(host)) {
+            return true;
+        }
+        // 127.x.x.x, all four parts numbers: "127.example.com" is somebody's server
+        int parts = 0;
+        int digits = 0;
+        for (int i = 0; i <= host.length(); i++) {
+            char c = i < host.length() ? host.charAt(i) : '.';
+            if (c == '.') {
+                if (digits == 0 || digits > 3) {
+                    return false;
+                }
+                parts++;
+                digits = 0;
+            } else if (c >= '0' && c <= '9') {
+                digits++;
+            } else {
+                return false;
+            }
+        }
+        return parts == 4 && host.startsWith("127.");
     }
 
     /// Whether the chosen model is a service somewhere else that the person has not yet

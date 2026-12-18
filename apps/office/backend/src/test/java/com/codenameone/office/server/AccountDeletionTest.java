@@ -27,6 +27,11 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codenameone.office.server.account.Accounts;
+import com.codenameone.office.server.account.FederatedAccounts;
+import com.codenameone.office.server.scim.JoinRequest;
+import com.codenameone.office.server.scim.JoinRequestRepository;
+import com.codenameone.office.server.workflow.Submission;
+import com.codenameone.office.server.workflow.SubmissionRepository;
 import com.codenameone.office.server.documents.OfficeDocumentRepository;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +57,12 @@ class AccountDeletionTest {
     private Accounts accounts;
     @Autowired
     private OfficeDocumentRepository documents;
+    @Autowired
+    private FederatedAccounts federated;
+    @Autowired
+    private SubmissionRepository submissions;
+    @Autowired
+    private JoinRequestRepository requests;
 
     private String create(String owner, String title) throws Exception {
         Map made = Json.parseObject(Http.body(mvc, as(json(post("/api/documents"),
@@ -86,5 +97,56 @@ class AccountDeletionTest {
                 "a share to the deleted account is left");
         // the address is free again
         assertEquals(alice, Http.account(accounts, "alice-gone"));
+    }
+
+    /// Linking a provider to an account that has a password does not make the password
+    /// optional: only an account the provider created has none to give.
+    @Test
+    void anAccountWithAPasswordGivesItEvenWhenAProviderIsLinked() throws Exception {
+        String carol = Http.account(accounts, "carol-linked");
+        assertTrue(federated.link("idp", "subject-carol", carol));
+        assertEquals(403, status(mvc, as(json(post("/api/account/delete"), request(carol, "")), carol)));
+        assertTrue(accounts.exists(carol));
+        assertEquals(200, status(mvc, as(json(post("/api/account/delete"), request(carol, Http.PASSWORD)), carol)));
+
+        String dave = "dave-federated@office.test";
+        accounts.createFederated(dave);
+        assertTrue(federated.link("idp", "subject-dave", dave));
+        assertEquals(200, status(mvc, as(json(post("/api/account/delete"), request(dave, "")), dave)));
+        assertFalse(accounts.exists(dave));
+    }
+
+    /// An API key acts for its owner, and deleting the owner is not something a key
+    /// in a script may do.
+    @Test
+    void anApiKeyCannotDeleteItsOwnersAccount() throws Exception {
+        String erin = Http.account(accounts, "erin-keyed");
+        Map made = Json.parseObject(Http.body(mvc, as(json(post("/api/apikeys"),
+                "{\"name\":\"ci\",\"scopes\":\"documents:read documents:write workflows admin\",\"documentId\":\"\"}"),
+                erin)));
+        String secret = (String) made.get("secret");
+        assertTrue(secret != null, "no key was made: " + made);
+        assertEquals(403, status(mvc, json(post("/api/account/delete"), request(erin, Http.PASSWORD))
+                .header("Authorization", "Bearer " + secret)));
+        assertTrue(accounts.exists(erin), "an API key deleted the account");
+    }
+
+    @Test
+    void whatTheAccountHandedInAndAskedForGoesWithIt() throws Exception {
+        String frank = Http.account(accounts, "frank-rows");
+        Submission handed = new Submission();
+        handed.setId("sub-frank");
+        handed.setAt(java.time.Instant.now());
+        handed.setSubmitter(frank);
+        submissions.insert(handed);
+        JoinRequest asked = new JoinRequest();
+        asked.setId("join-frank");
+        asked.setGroupId("some-group");
+        asked.setUsername(frank);
+        requests.insert(asked);
+
+        assertEquals(200, status(mvc, as(json(post("/api/account/delete"), request(frank, Http.PASSWORD)), frank)));
+        assertNull(submissions.findById("sub-frank"), "a submission names a deleted account");
+        assertNull(requests.findById("join-frank"), "a join request names a deleted account");
     }
 }

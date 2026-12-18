@@ -300,6 +300,7 @@ public class GroupDirectory {
     /// - `username`: the account
     public void forget(String username) {
         dropUser(username);
+        dropRequests(username);
     }
 
     /// Removes every membership of a user, after SCIM deleted the account.
@@ -308,6 +309,16 @@ public class GroupDirectory {
         links.deleteByUsername(username);
         for (Membership m : memberships.findByUsername(username)) {
             memberships.deleteById(m.getId());
+        }
+    }
+
+    /// Removes the requests `username` made to join groups, with an account that is
+    /// being deleted.
+    void dropRequests(String username) {
+        for (JoinRequest r : requests.findAll()) {
+            if (username.equals(r.getUsername())) {
+                requests.deleteById(r.getId());
+            }
         }
     }
 

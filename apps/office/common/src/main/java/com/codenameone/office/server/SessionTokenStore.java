@@ -41,6 +41,8 @@ import java.util.Map;
 final class SessionTokenStore implements TokenStore {
     private final TokenStore secure;
     private final Map<String, OidcTokens> session = new HashMap<String, OidcTokens>();
+    // keys whose leftover plain copy was already removed; guarded by session
+    private final java.util.Set<String> purged = new java.util.HashSet<String>();
 
     /// A store over the secure one.
     ///
@@ -66,6 +68,16 @@ final class SessionTokenStore implements TokenStore {
         if (held != null) {
             out.complete(held);
             return out;
+        }
+        boolean first;
+        synchronized (session) {
+            first = purged.add(key);
+        }
+        if (first) {
+            // An earlier build kept tokens in ordinary storage when the keychain was
+            // out of reach. Nothing reads that copy now; it is removed so it does not
+            // stay on disk.
+            new TokenStore.DefaultStorageTokenStore().clear(key);
         }
         secure.load(key).ready(out::complete).except(err -> {
             if (unavailable(err)) {

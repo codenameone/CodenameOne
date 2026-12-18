@@ -114,6 +114,20 @@ class LocalSearchTest {
         assertEquals(0, ls.search("travel", 5).size());
     }
 
+    /// A result shows a passage, which is content shown without the confirmation a
+    /// document in privacy mode asks for.
+    @Test
+    void aDocumentInPrivacyModeIsNotSearchable() throws Exception {
+        LocalSearch ls = new LocalSearch();
+        ls.use(new SearchIndex(), null);
+        OfficeFile f = sheetFile("Costs", "Office rent");
+        ls.update("f1", f);
+        assertEquals(1, ls.search("rent", 5).size());
+        f.setConfirmIdentity(true);
+        ls.update("f1", f);
+        assertEquals(0, ls.search("rent", 5).size(), "a privacy-mode document is in search results");
+    }
+
     @Test
     void documentParagraphsAreIndexed() {
         List<Block> b = new ArrayList<Block>();

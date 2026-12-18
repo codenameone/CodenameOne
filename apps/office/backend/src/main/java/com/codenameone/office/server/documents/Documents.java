@@ -442,21 +442,41 @@ public class Documents {
     ///
     /// #### Returns
     ///
-    /// the ids of the documents that were deleted, for the stores keyed by document
+    /// the documents that were deleted, for the stores keyed by document and for
+    /// [#dropData], which removes their stored content once everything else succeeded
     @Transactional(rollbackFor = IOException.class)
-    public List<String> deleteAllOf(String owner) throws IOException {
-        List<String> gone = new ArrayList<String>();
+    public List<OfficeDocument> deleteAllOf(String owner) throws IOException {
+        List<OfficeDocument> gone = new ArrayList<OfficeDocument>();
         for (OfficeDocument document : documents.findByOwner(owner)) {
-            removeData(document);
             shares.deleteByDocumentId(document.getId());
             links.deleteByDocumentId(document.getId());
             documents.deleteById(document.getId());
-            gone.add(document.getId());
+            gone.add(document);
         }
         for (DocumentShare given : shares.findByUsername(owner)) {
             shares.deleteById(given.getId());
         }
         return gone;
+    }
+
+    /// Removes the stored content of documents whose rows are already deleted. It is
+    /// the last step of a deletion on purpose: a blob store takes no part in the
+    /// database's transaction, so content removed before a failed step would be gone
+    /// from documents the rollback brought back. A blob that cannot be removed is
+    /// logged and left, never a reason to undo the deletion.
+    ///
+    /// #### Parameters
+    ///
+    /// - `gone`: what [#deleteAllOf] returned
+    public void dropData(List<OfficeDocument> gone) {
+        for (OfficeDocument document : gone) {
+            try {
+                removeData(document);
+            } catch (IOException | RuntimeException left) { //NOPMD AvoidCatchingGenericException - a store's failure must not undo a finished deletion
+                System.err.println("Could not remove the content of deleted document " + document.getId()
+                        + ": " + left); //NOPMD SystemPrintln - an operator must see content that was left behind
+            }
+        }
     }
 
     /// `office.blobs.quota`: bytes, at least zero.

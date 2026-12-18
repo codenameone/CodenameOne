@@ -302,6 +302,24 @@ public final class E2eeClient {
             }
             AccountChain.Trust trust = AccountChain.parse(k.getMember(), AccountChain.chainText(line)).verify();
             boolean vouched = trust != null && trust.accepts(k);
+            if (k.getMember().equals(identity.getMember())) {
+                // This account's own other devices: their wraps carry the document's
+                // roster, so they are believed only under this device's own account
+                // root, never under a chain the server presents for the first time.
+                if (k.serialize().equals(identity.publicKeys().serialize())) {
+                    // this device, which the document already knows
+                    pins.check(k);
+                    out.put(k.getMember(), k);
+                    continue;
+                }
+                AccountChain.Trust mine = chain == null ? null : chain.verify();
+                if (mine == null || !vouched || !mine.getRoot().equals(trust.getRoot())) {
+                    continue;
+                }
+                out.put(k.getMember(), k);
+                c.addMember(k);
+                continue;
+            }
             if (!vouched && (trust != null || !pins.matches(k))) {
                 // Not vouched for by a device of the member's account: the server's
                 // keys, a device nobody approved yet, or a revoked one. Never pinned,

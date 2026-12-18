@@ -36,14 +36,25 @@ import com.codename1.backend.security.oauth2.client.FederatedIdentityRepository;
 import com.codenameone.office.server.apikeys.OfficeApiKey;
 import com.codenameone.office.server.apikeys.OfficeApiKeyRepository;
 import com.codenameone.office.server.documents.Documents;
+import com.codenameone.office.server.documents.OfficeDocument;
 import com.codenameone.office.server.keys.KeyService;
+import com.codenameone.office.server.policy.DocumentLabelRepository;
 import com.codenameone.office.server.policy.Policies;
 import com.codenameone.office.server.scim.GroupDirectory;
+import com.codenameone.office.server.scim.ScimUser;
+import com.codenameone.office.server.scim.ScimUserRepository;
 import com.codenameone.office.server.workflow.LtiLaunchRecord;
 import com.codenameone.office.server.workflow.LtiLaunchRecordRepository;
+import com.codenameone.office.server.workflow.Submission;
+import com.codenameone.office.server.workflow.SubmissionRepository;
+import com.codenameone.office.server.workflow.WorkflowInstance;
+import com.codenameone.office.server.workflow.WorkflowInstanceRepository;
 
 import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// Deleting one's own account, for good.
 ///
@@ -54,8 +65,9 @@ import java.util.Map;
 /// and sign-in links to identity providers, every session it holds, and the account.
 ///
 /// What stays: the audit trail, which records that things happened and by whom and is
-/// the organization's record, and approvals the account decided, which are part of
-/// other people's documents. An organization under legal hold deletes nothing, and
+/// the organization's record, and the history of workflows over other people's
+/// documents, where the account's name is part of their record of who decided what.
+/// A workflow step waiting on the account stays for its starter to reassign. An organization under legal hold deletes nothing, and
 /// the only administrator of a server cannot leave it without one.
 @Component
 public class AccountDeletion {
@@ -73,13 +85,22 @@ public class AccountDeletion {
     private final FederatedIdentityRepository identities;
     private final Policies policies;
     private final DataSource db;
+    private final DocumentLabelRepository labels;
+    private final SubmissionRepository submissions;
+    private final WorkflowInstanceRepository workflows;
+    private final ScimUserRepository scimUsers;
 
     /// The deletion over the stores an account has rows in.
     public AccountDeletion(JdbcUserDetailsManager users, PasswordEncoder encoder, Grants grants,
             Documents documents, KeyService keys, OfficeApiKeyRepository apiKeys, GroupDirectory groups,
             LtiLaunchRecordRepository launches, FederatedIdentityRepository identities, Policies policies,
-            DataSource db) {
+            DataSource db, DocumentLabelRepository labels, SubmissionRepository submissions,
+            WorkflowInstanceRepository workflows, ScimUserRepository scimUsers) {
         this.db = db;
+        this.labels = labels;
+        this.submissions = submissions;
+        this.workflows = workflows;
+        this.scimUsers = scimUsers;
         this.users = users;
         this.encoder = encoder;
         this.grants = grants;
@@ -114,7 +135,9 @@ public class AccountDeletion {
             throw new ResponseStatusException(400, "Type your own address to confirm");
         }
         UserDetails account = users.loadUserByUsername(username);
-        boolean federated = !identities.findByUsername(username).isEmpty();
+        // only an account an identity provider created: one with a password that linked
+        // a provider later still has to give it
+        boolean federated = has(account, Accounts.NO_PASSWORD) && !identities.findByUsername(username).isEmpty();
         boolean passwordOk = password != null && password.length() > 0
                 && encoder.matches(password, account.getPassword());
         // an account an identity provider signs in has a password nobody knows; the
@@ -131,8 +154,26 @@ public class AccountDeletion {
                     "You are this server's only administrator. Make somebody else one first.");
         }
         grants.endAll(username);
-        for (String id : documents.deleteAllOf(username)) {
-            keys.forgetAll(id);
+        List<OfficeDocument> gone = documents.deleteAllOf(username);
+        Set<String> goneIds = new HashSet<String>();
+        for (OfficeDocument document : gone) {
+            keys.forgetAll(document.getId());
+            goneIds.add(document.getId());
+            if (labels.existsById(document.getId())) {
+                labels.deleteById(document.getId());
+            }
+        }
+        // what the account handed in, and the workflows over the documents that went
+        for (Submission s : submissions.findBySubmitter(username)) {
+            submissions.deleteById(s.getId());
+        }
+        for (WorkflowInstance w : workflows.findAll()) {
+            if (goneIds.contains(w.getDocumentId())) {
+                workflows.deleteById(w.getId());
+            }
+        }
+        for (ScimUser provisioned : scimUsers.findByLogin(username)) {
+            scimUsers.deleteById(provisioned.getId());
         }
         keys.forgetAccount(username);
         for (OfficeApiKey k : apiKeys.findByOwner(username)) {
@@ -147,11 +188,16 @@ public class AccountDeletion {
         }
         users.deleteUser(username);
         policies.record(username, ACCOUNT_DELETED, username, "");
+        documents.dropData(gone);
     }
 
     private static boolean isAdmin(UserDetails account) {
+        return has(account, Accounts.ADMIN);
+    }
+
+    private static boolean has(UserDetails account, String role) {
         for (GrantedAuthority held : account.getAuthorities()) {
-            if (("ROLE_" + Accounts.ADMIN).equals(held.getAuthority())) {
+            if (("ROLE_" + role).equals(held.getAuthority())) {
                 return true;
             }
         }

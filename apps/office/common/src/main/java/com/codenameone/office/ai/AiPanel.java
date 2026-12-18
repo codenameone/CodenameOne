@@ -164,7 +164,9 @@ public final class AiPanel {
             return;
         }
         for (int i = history.size() - 1; i >= 0; i--) {
-            if (history.get(i).getRole() == com.codename1.ai.Role.ASSISTANT) {
+            ChatMessage m = history.get(i);
+            // the same message the report quotes: the last one with words in it
+            if (m.getRole() == com.codename1.ai.Role.ASSISTANT && m.getText() != null && m.getText().length() > 0) {
                 history.remove(i);
                 break;
             }

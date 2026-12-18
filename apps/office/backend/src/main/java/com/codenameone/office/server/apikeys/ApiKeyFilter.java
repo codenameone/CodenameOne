@@ -103,7 +103,8 @@ public final class ApiKeyFilter implements SecurityFilter {
 
     /// The scope `method` on `path` needs, or null when no key may call it.
     static String scopeFor(String method, String path) {
-        if (under(path, "/api/apikeys")) {
+        // nor delete the account they belong to: that takes the person, signed in
+        if (under(path, "/api/apikeys") || under(path, "/api/account")) {
             return null;
         }
         if ("/api/graphql".equals(path)) {

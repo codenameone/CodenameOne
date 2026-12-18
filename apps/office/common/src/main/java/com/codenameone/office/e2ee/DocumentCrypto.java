@@ -83,6 +83,11 @@ public final class DocumentCrypto {
     /// The readers the owner shared with, each with the account root seen then ("" when
     /// the account had no certificate chain). This device is always a reader.
     private final Map<String, String> roster = new LinkedHashMap<String, String>();
+    // true while the newest own wrap read has no roster section; EDT only
+    private boolean rosterLegacy;
+    /// False writes this account's own wrap as it was before readers were recorded in
+    /// it, the bare key: how a test makes a document that was shared back then.
+    boolean writeRoster = true;
     private int rosterEpoch = -1;
     private final Map<Integer, byte[]> keys = new HashMap<Integer, byte[]>();
     private final Map<String, Long> lastSeq = new HashMap<String, Long>();
@@ -149,6 +154,14 @@ public final class DocumentCrypto {
         byte[] key = SecureRandom.bytes(32);
         keys.put(Integer.valueOf(next), key);
         epoch = next;
+        if (rosterLegacy) {
+            // a document shared before its readers were written down: the people it is
+            // shared with now are its readers, or rotating would lock every one of them out
+            for (MemberKeys m : members.values()) {
+                addReader(m.member, null);
+            }
+            rosterLegacy = false;
+        }
         List<String> out = new ArrayList<String>();
         for (MemberKeys m : members.values()) {
             // the roster decides, not who the server says is a member
@@ -171,7 +184,8 @@ public final class DocumentCrypto {
     ///
     /// true for a reader
     public boolean isReader(String member) {
-        return identity.getMember().equals(member) || roster.containsKey(member);
+        return identity.getMember().equals(member) || roster.containsKey(member)
+                || rosterLegacy && members.containsKey(member);
     }
 
     /// The account root `member` had when the owner shared with them, for a device
@@ -214,7 +228,9 @@ public final class DocumentCrypto {
 
     // member TAB root, one reader a line; neither can hold a TAB or a line break
     private byte[] rosterBytes() {
-        StringBuilder b = new StringBuilder();
+        // the first line marks a wrap that has a roster, an empty one included: a wrap
+        // of the bare key is one written before readers were recorded
+        StringBuilder b = new StringBuilder("R1\n");
         for (Map.Entry<String, String> e : roster.entrySet()) {
             b.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
         }
@@ -303,7 +319,8 @@ public final class DocumentCrypto {
         byte[] kek = Hkdf.derive(HASH, null, kem[0], info, 32);
         byte[] iv = SecureRandom.bytes(12);
         // this device's own wrap carries the roster after the key
-        byte[] plain = to.member.equals(identity.getMember()) ? Envelope.concat(key, rosterBytes()) : key;
+        byte[] plain = to.member.equals(identity.getMember()) && writeRoster
+                ? Envelope.concat(key, rosterBytes()) : key;
         byte[] body = Envelope.concat(Envelope.concat(kem[1], iv), Aes.gcmEncrypt(kek, iv, info, plain));
         Signer s = identity.getSigner();
         byte[] sig = s.sign(Envelope.concat(info, body));
@@ -361,6 +378,7 @@ public final class DocumentCrypto {
         if (own && current && ep >= rosterEpoch) {
             // the newest epoch's roster is the document's list of readers
             rosterEpoch = ep;
+            rosterLegacy = opened.length == 32;
             readRoster(opened, 32);
         }
         keys.put(Integer.valueOf(ep), key);

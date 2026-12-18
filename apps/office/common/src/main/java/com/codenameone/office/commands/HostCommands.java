@@ -256,7 +256,7 @@ public final class HostCommands {
                 .enabledWhen(com.codenameone.office.server.OfficeServer::isSignedIn,
                         "You are not signed in to a server")
                 .hide().keywords("log out logout leave account server"));
-        set.add(new OfficeCommand("file.deleteAccount", "File", "File", "Delete my account",
+        set.add(new OfficeCommand("file.deleteAccount", "File", "File", "Delete account",
                 FontImage.MATERIAL_PERSON_REMOVE, a -> com.codenameone.office.server.AccountUi.deleteAccount())
                 .enabledWhen(com.codenameone.office.server.OfficeServer::isSignedIn,
                         "Sign in to the server whose account you want to delete")

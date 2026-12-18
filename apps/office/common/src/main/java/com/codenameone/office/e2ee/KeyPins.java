@@ -54,29 +54,6 @@ public final class KeyPins {
         return pinned.equals(fp) ? SAME : CHANGED;
     }
 
-    /// Whether keys were ever pinned for `member`.
-    ///
-    /// #### Parameters
-    ///
-    /// - `member`: the account
-    ///
-    /// #### Returns
-    ///
-    /// true once this device has seen their keys
-    public boolean knows(String member) {
-        return pins.containsKey(member);
-    }
-
-    /// Drops the pin for `member`, as when the person declined to trust keys seen for
-    /// the first time: the next sighting is a first one again.
-    ///
-    /// #### Parameters
-    ///
-    /// - `member`: the account
-    public void forget(String member) {
-        pins.remove(member);
-    }
-
     /// True when `keys` differ from the pin only because the member replaced a device:
     /// the pinned keys are in their signed history, so continuity is proven by the old
     /// key itself rather than by the server.

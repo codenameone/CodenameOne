@@ -46,6 +46,9 @@ import java.util.Map;
 public final class LtiNonces {
     /// How long a nonce is kept when its token states no usable expiry, in seconds.
     static final long DEFAULT_SECONDS = 3600L;
+    /// How long past its expiry a nonce is remembered: twice the clock skew the token
+    /// check allows.
+    static final long SKEW_SECONDS = 120L;
 
     /// The longest a nonce is kept, in seconds.
     static final long MAX_SECONDS = 86400L;
@@ -111,8 +114,15 @@ public final class LtiNonces {
         }
         // never kept past a day, whatever the token claims: its expiry is the platform's
         // to state, and the launch itself refuses a token that has expired
+        if (expires != null && expires.longValue() > now + MAX_SECONDS) {
+            // a token good for longer than a nonce is remembered could be used again
+            // once it was forgotten
+            return false;
+        }
+        // remembered past the expiry by more than the clock skew the token check allows,
+        // or the token would still be accepted after its nonce was forgotten
         long until = expires != null && expires.longValue() > now
-                ? Math.min(expires.longValue(), now + MAX_SECONDS) : now + DEFAULT_SECONDS;
+                ? expires.longValue() + SKEW_SECONDS : now + DEFAULT_SECONDS;
         if (stored != null && !store(key, until, now)) {
             return false;
         }

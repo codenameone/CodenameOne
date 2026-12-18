@@ -250,7 +250,9 @@ public final class LocalSearch {
         }
         SearchDocument d;
         try {
-            d = DocumentText.extract(id, file);
+            // a document in privacy mode is not searchable: a passage in a result is its
+            // content, shown without the confirmation the document asks for
+            d = file.isConfirmIdentity() ? null : DocumentText.extract(id, file);
         } catch (IOException ex) {
             d = null;
         }

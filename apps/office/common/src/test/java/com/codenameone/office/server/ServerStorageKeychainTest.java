@@ -85,6 +85,35 @@ class ServerStorageKeychainTest {
     /// On a device with no secure storage the sign-in lasts for the session: the tokens
     /// are held in memory and nothing is written to plain storage.
     @Test
+    void aTokenAnEarlierBuildLeftInPlainStorageIsRemoved() throws Exception {
+        java.util.Map<String, Object> json = new java.util.HashMap<String, Object>();
+        json.put("access_token", "at-old");
+        json.put("refresh_token", "rt-old");
+        final com.codename1.io.oidc.OidcTokens tokens =
+                com.codename1.io.oidc.OidcTokens.fromTokenResponse(json, null);
+        final com.codename1.io.oidc.TokenStore plain = new com.codename1.io.oidc.TokenStore.DefaultStorageTokenStore();
+        final com.codename1.io.oidc.TokenStore store = OfficeServer.tokenStore(
+                new com.codename1.security.SecureStorage() {
+                });
+        final boolean[] done = new boolean[1];
+        final Object[] got = new Object[2];
+        Display.getInstance().callSerially(() -> plain.save("left-over", tokens)
+                .ready(ok -> store.load("left-over").ready(t -> {
+                    got[0] = t;
+                    plain.load("left-over").ready(p -> {
+                        got[1] = p;
+                        done[0] = true;
+                    });
+                }).except(e -> {
+                    got[0] = e;
+                    done[0] = true;
+                })));
+        assertTrue(NeverAnsweringSecureStorage.waitFor(done), "the load never completed");
+        assertTrue(got[0] == null, "the plain copy signed the person in: " + got[0]);
+        assertTrue(got[1] == null, "the plain copy of the refresh token is still on disk");
+    }
+
+    @Test
     void withNoSecureStorageTheTokensAreNeverWrittenInThePlain() throws Exception {
         final com.codename1.security.SecureStorage none = new com.codename1.security.SecureStorage() {
         };

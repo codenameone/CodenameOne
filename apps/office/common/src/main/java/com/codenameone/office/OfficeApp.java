@@ -1275,7 +1275,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
         // a password-protected file keeps no picture: the card cache is plaintext on disk, and
         // a picture of the first page is the content the password protects
-        byte[] png = doc.file.getPassword() != null ? null
+        // nor does one in privacy mode, whose picture would show without the confirmation
+        byte[] png = doc.file.getPassword() != null || doc.file.isConfirmIdentity() ? null
                 : com.codenameone.office.ui.Thumbnails.render(doc.editor);
         deviceStorage().rememberLook(doc.target.getId(), doc.editor.getKind(), png);
     }
@@ -1652,8 +1653,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             byte[] content = editor.save();
             file.setPartData(file.getRoot().getId(), content);
-            byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor);
-            if (thumb.length > 0) {
+            byte[] thumb = file.isConfirmIdentity() ? new byte[0]
+                    : com.codenameone.office.ui.Thumbnails.render(editor);
+            if (file.isConfirmIdentity()) {
+                // privacy mode: no picture of the first page travels in the file
+                file.setThumbnail(null);
+            } else if (thumb.length > 0) {
                 file.setThumbnail(thumb);
             }
             if (session[0] != null) {
@@ -2674,7 +2679,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         live.setOnSaveCopy(() -> {
             try {
                 file.setPartData(file.getRoot().getId(), editor.save());
-                byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor);
+                byte[] thumb = file.isConfirmIdentity() ? new byte[0]
+                        : com.codenameone.office.ui.Thumbnails.render(editor);
                 if (thumb.length > 0) {
                     file.setThumbnail(thumb);
                 }

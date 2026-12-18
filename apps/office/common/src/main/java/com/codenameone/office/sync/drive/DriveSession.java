@@ -416,7 +416,10 @@ public final class DriveSession {
 
     private boolean trust(MemberKeys keys) {
         String who = keys.getMember();
-        if (who == null || (owner && !invited.contains(key(who)) && !key(who).equals(key(me)))) {
+        // a name is a field of the roster and of a wrap line: one with a separator in it
+        // would read back as somebody else
+        if (who == null || who.indexOf('\t') >= 0 || who.indexOf('\n') >= 0 || who.indexOf('\r') >= 0
+                || (owner && !invited.contains(key(who)) && !key(who).equals(key(me)))) {
             return false;
         }
         String was = pinned.get(key(who));

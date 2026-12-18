@@ -50,11 +50,21 @@ class LtiNoncesTest {
     }
 
     @Test
-    void aFarExpiryIsNotKeptForeverAndAFullCacheRefuses() {
+    void aTokenGoodForLongerThanANonceIsKeptIsRefused() {
         LtiNonces nonces = new LtiNonces();
-        assertTrue(nonces.firstUse("iss", "far", Long.valueOf(Long.MAX_VALUE), 1000L));
-        assertFalse(nonces.firstUse("iss", "far", Long.valueOf(Long.MAX_VALUE), 1000L + 86399L));
-        // past a day the launch's own expiry check is what refuses the token
-        assertTrue(nonces.firstUse("iss", "far", Long.valueOf(Long.MAX_VALUE), 1000L + 86401L));
+        // it could be used again once its nonce was forgotten
+        assertFalse(nonces.firstUse("iss", "far", Long.valueOf(Long.MAX_VALUE), 1000L));
+        assertFalse(nonces.firstUse("iss", "far", Long.valueOf(1000L + 86400L + 1L), 1000L));
+        assertTrue(nonces.firstUse("iss", "day", Long.valueOf(1000L + 86400L), 1000L));
+    }
+
+    /// The token check accepts a token for a minute past its expiry, for clocks that
+    /// disagree. The nonce has to be remembered at least that long.
+    @Test
+    void aNonceOutlivesItsTokenByTheClockSkewTheLaunchAllows() {
+        LtiNonces nonces = new LtiNonces();
+        assertTrue(nonces.firstUse("iss", "n", Long.valueOf(1300L), 1000L));
+        assertFalse(nonces.firstUse("iss", "n", Long.valueOf(1300L), 1301L), "replayed a second after expiry");
+        assertFalse(nonces.firstUse("iss", "n", Long.valueOf(1300L), 1360L), "replayed at the edge of the skew");
     }
 }

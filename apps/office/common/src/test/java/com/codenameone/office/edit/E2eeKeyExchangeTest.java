@@ -138,6 +138,39 @@ public class E2eeKeyExchangeTest {
         assertNull(m.open(DOC), "and the new key was not wrapped for the server's member either");
     }
 
+    /// The server answers the owner's own name with keys of its making. They must not
+    /// replace the owner's: a wrap "from the owner" signed by them would carry a roster
+    /// the server wrote.
+    @Test
+    public void keysTheServerListsUnderTheOwnersOwnNameAreNotBelieved() throws Exception {
+        Server s = new Server();
+        DeviceIdentity alice = DeviceIdentity.generate("alice");
+        DeviceIdentity forged = DeviceIdentity.generate("alice");
+        DeviceIdentity mallory = DeviceIdentity.generate("mallory");
+        KeyPins pins = new KeyPins();
+        E2eeClient a = new E2eeClient(alice, s.as("alice"), pins);
+        a.publish();
+        new E2eeClient(mallory, s.as("mallory"), new KeyPins()).publish();
+        s.members.add("alice");
+        DocumentCrypto ac = a.create(DOC);
+
+        // the server swaps alice's listed keys and plants a newer own wrap naming mallory
+        s.keys.put("alice", forged.publicKeys().serialize());
+        s.members.add("mallory");
+        DocumentCrypto planted = new DocumentCrypto(DOC, forged);
+        planted.addMember(mallory.publicKeys());
+        planted.addReader("mallory", null);
+        for (String w : planted.createFirstEpoch()) {
+            if (w.split("\t")[3].equals("alice")) {
+                s.wraps.add(new String[] {"alice", w.replace("W1\t1\t", "W1\t2\t")});
+            }
+        }
+        DocumentCrypto again = new E2eeClient(alice, s.as("alice"), pins).open(DOC);
+        assertNotNull(again);
+        assertEquals(ac.getEpoch(), again.getEpoch(), "a wrap the server made was accepted as the owner's");
+        assertFalse(again.isReader("mallory"), "the server wrote itself onto the roster");
+    }
+
     @Test
     public void shareConvergeUnshareRotateAndKeyChange() throws Exception {
         Server s = new Server();

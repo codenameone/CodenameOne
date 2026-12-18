@@ -454,7 +454,8 @@ public class Font extends CN {
     ///
     /// the generation
     public static int getInstalledFontGeneration() {
-        return Display.impl.getInstalledFontGeneration();
+        // a measurer made before the display is initialized starts at the first generation
+        return Display.impl == null ? 0 : Display.impl.getInstalledFontGeneration();
     }
 
     /// Returns true if the underlying platform can create a TrueType or OpenType font

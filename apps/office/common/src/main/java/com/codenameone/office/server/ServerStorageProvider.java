@@ -619,30 +619,48 @@ public final class ServerStorageProvider implements StorageProvider {
     /// safety numbers to be compared; off, keys seen for the first time are trusted.
     public static final String VERIFY_FIRST_PREF = "office.e2ee.verifyFirst";
 
-    /// Whether sharing the encrypted document `id` with `user` would trust keys this
-    /// device has never seen.
+    /// Whether the document is end-to-end encrypted, as this provider last heard.
     ///
     /// #### Parameters
     ///
     /// - `id`: the document
-    /// - `user`: the person
     ///
     /// #### Returns
     ///
-    /// true for an encrypted document and a person whose keys are not pinned
-    public boolean isFirstSighting(String id, String user) {
-        return sealed.contains(id) && e2ee() != null && !e2ee().getPins().knows(user);
+    /// true for an encrypted document this device has keys for
+    public boolean isSealed(String id) {
+        return sealed.contains(id) && e2ee() != null;
     }
 
-    /// Forgets keys that were looked at and not trusted.
+    private static String verifiedKey(String user) {
+        return "office.e2ee.verified." + OfficeServer.user() + "." + user;
+    }
+
+    /// Whether the person here compared `number` with `user` and said it matched.
+    /// This is their own word, kept apart from the keys a device pins the first time it
+    /// sees them: a server can make a device see keys, it cannot make a person say this.
+    /// A safety number changes with either side's keys, so a change asks again.
     ///
     /// #### Parameters
     ///
     /// - `user`: the person
-    public void declineKeys(String user) {
-        if (e2ee() != null) {
-            e2ee().getPins().forget(user);
-        }
+    /// - `number`: the safety number shown now
+    ///
+    /// #### Returns
+    ///
+    /// true when that number was confirmed
+    public static boolean isVerified(String user, String number) {
+        return number != null && number.equals(com.codename1.io.Preferences.get(verifiedKey(user), ""));
+    }
+
+    /// Records that the person compared `number` with `user`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `user`: the person
+    /// - `number`: the safety number they confirmed
+    public static void setVerified(String user, String number) {
+        com.codename1.io.Preferences.set(verifiedKey(user), number);
     }
 
     /// Whether `user`'s keys differ from those this device pinned.

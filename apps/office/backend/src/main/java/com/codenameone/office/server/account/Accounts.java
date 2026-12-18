@@ -50,6 +50,9 @@ public class Accounts {
     public static final String ROLE = "USER";
     /// What the first admin (`office.admin.email`) holds besides: inviting.
     public static final String ADMIN = "ADMIN";
+    /// The role of an account an identity provider created, which has no password
+    /// anybody knows. It grants nothing; it says a password cannot be asked for.
+    public static final String NO_PASSWORD = "NO_PASSWORD";
     static final int MIN_PASSWORD = 8;
     static final int MAX_EMAIL = 190;
 
@@ -109,7 +112,7 @@ public class Accounts {
     public void createFederated(String username) throws IOException {
         String unknowable = Base64Url.encode(Crypto.randomBytes(32));
         users.createUser(User.withUsername(username).password(encoder.encode(unknowable))
-                .roles(ROLE).build());
+                .roles(ROLE, NO_PASSWORD).build());
         invites.used(username);
     }
 
