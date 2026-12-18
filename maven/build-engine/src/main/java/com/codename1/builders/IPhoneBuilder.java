@@ -2947,6 +2947,13 @@ public class IPhoneBuilder extends Executor {
                             usesCryptoAPI = true;
                         }
                     }
+                    if (cls.indexOf("com/codename1/io/oidc/") == 0) {
+                        // OidcClient verifies ID-token signatures through the crypto
+                        // natives. An application that names only the OIDC classes used
+                        // to get the CN1Crypto stubs, and every signature check failed
+                        // with code -5 (CN1_CRYPTO_E_UNSUPPORTED).
+                        usesCryptoAPI = true;
+                    }
                     // Deliberately not scanned here. This callback cannot say which class made
                     // the reference, and the tree it walks is the application merged with the
                     // framework, where Display alone carries openOrCreate(String, DatabaseConfig)

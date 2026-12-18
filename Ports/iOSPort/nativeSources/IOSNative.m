@@ -20398,8 +20398,8 @@ JAVA_INT com_codename1_impl_ios_IOSNative_ecSign___int_byte_1ARRAY_byte_1ARRAY_b
 }
 
 JAVA_INT com_codename1_impl_ios_IOSNative_ecVerify___int_byte_1ARRAY_byte_1ARRAY_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT algorithm, JAVA_OBJECT point, JAVA_OBJECT data, JAVA_OBJECT sig) {
-    if (point == JAVA_NULL || data == JAVA_NULL || sig == JAVA_NULL || CN1_PRIM_ARR_LEN(point) != 65) return CN1_CRYPTO_E_BAD_INPUT;
-    return cn1_crypto_ec_verify(algorithm, (uint8_t*) CN1_PRIM_ARR_DATA(point),
+    if (point == JAVA_NULL || data == JAVA_NULL || sig == JAVA_NULL || (CN1_PRIM_ARR_LEN(point) != 65 && CN1_PRIM_ARR_LEN(point) != 97)) return CN1_CRYPTO_E_BAD_INPUT;
+    return cn1_crypto_ec_verify(algorithm, (uint8_t*) CN1_PRIM_ARR_DATA(point), (int) CN1_PRIM_ARR_LEN(point),
         (uint8_t*) CN1_PRIM_ARR_DATA(data), (int) CN1_PRIM_ARR_LEN(data),
         (uint8_t*) CN1_PRIM_ARR_DATA(sig), (int) CN1_PRIM_ARR_LEN(sig));
 }

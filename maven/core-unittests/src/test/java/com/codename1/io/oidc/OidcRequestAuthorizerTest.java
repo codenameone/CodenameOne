@@ -642,6 +642,43 @@ public class OidcRequestAuthorizerTest extends UITestBase {
     }
 
     @Test
+    void aRenewalAheadWhoseTokensTheClientRefusesEndsTheSessionWithTheRealError() {
+        authorizer.setTokens(expiring("AT-1", "RT-1", 30));
+        store.saved = authorizer.getTokens();
+        accepted = "Bearer AT-1";
+        tokenStatus = 200;
+        // The server issued a set (and spent RT-1); the client cannot use it.
+        tokenBody = "{\"access_token\":\"AT-2\",\"token_type\":\"MAC\",\"refresh_token\":\"RT-2\"}";
+        final List<Throwable> told = new ArrayList<Throwable>();
+        authorizer.addSignInRequiredListener((source, reason) -> told.add(reason));
+        Probe p = new Probe(API + "/pets");
+        NetworkManager.getInstance().addToQueue(p);
+        settle(p);
+        Probe next = new Probe(API + "/owners");
+        NetworkManager.getInstance().addToQueue(next);
+        settle(next);
+        assertEquals(1, told.size(), "the session ends at once");
+        assertEquals(OidcException.INVALID_RESPONSE, ((OidcException) told.get(0)).getError(),
+                "with the refusal itself, not a later invalid_grant");
+        assertEquals(1, tokenRequests.size(), "the spent refresh token is never sent again");
+        assertNull(authorizer.getTokens());
+    }
+
+    @Test
+    void refusedTokenSetsCountAsASpentRefreshToken() {
+        assertTrue(OidcRequestAuthorizer.refreshTokenSpent(
+                new OidcException(OidcException.INVALID_ID_TOKEN, "bad signature")));
+        assertTrue(OidcRequestAuthorizer.refreshTokenSpent(
+                new OidcException(OidcException.ISSUER_MISMATCH, "iss")));
+        assertTrue(OidcRequestAuthorizer.refreshTokenSpent(
+                new OidcException(OidcException.INVALID_RESPONSE, "x").markTokensIssued()));
+        assertFalse(OidcRequestAuthorizer.refreshTokenSpent(
+                new OidcException(OidcException.INVALID_RESPONSE, "no body")));
+        assertFalse(OidcRequestAuthorizer.refreshTokenSpent(
+                new OidcException(OidcException.TRANSPORT_ERROR, "down")));
+    }
+
+    @Test
     void aRefusedRefreshTokenEndsTheSession() {
         authorizer.setTokens(tokens("AT-1", "RT-1"));
         store.saved = authorizer.getTokens();

@@ -24,6 +24,7 @@
 package com.codename1.io.oidc;
 
 import com.codename1.io.ConnectionRequest;
+import com.codename1.io.Log;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.RequestAuthorizer;
 import com.codename1.ui.CN;
@@ -437,9 +438,14 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
                 exchanging = null;
                 exchangeAbandoned = null;
                 renewal = null;
-                if (permanentRefreshError(err)) {
+                if (permanentRefreshError(err) || refreshTokenSpent(err)) {
+                    // A token set the client then refused still spent a rotating refresh
+                    // token on the server. Trying it again would only bring back
+                    // invalid_grant and hide this, the real reason, from the application.
                     endSession(err);
                 } else if (ahead) {
+                    Log.p("OIDC: renewing the access token ahead of expiry failed; the "
+                            + "current one is sent as it is: " + err, Log.WARNING);
                     // Nothing said the token is bad; it is sent as it is, and the next
                     // request does not try again at once.
                     aheadFailedAt = System.currentTimeMillis();
@@ -466,6 +472,21 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
                 && !OidcException.STORAGE_UNAVAILABLE.equals(error)
                 && !"server_error".equals(error)
                 && !"temporarily_unavailable".equals(error);
+    }
+
+    /// Whether the token endpoint answered with a token set that the client then refused --
+    /// an ID token that did not verify, or a response it could not use. The server took the
+    /// refresh token by then, and a server that rotates them will refuse it from now on.
+    static boolean refreshTokenSpent(Throwable failure) {
+        if (!(failure instanceof OidcException)) {
+            return false;
+        }
+        OidcException e = (OidcException) failure;
+        String error = e.getError();
+        return e.isTokensIssued()
+                || OidcException.INVALID_ID_TOKEN.equals(error)
+                || OidcException.ISSUER_MISMATCH.equals(error)
+                || OidcException.NONCE_MISMATCH.equals(error);
     }
 
     /// Called by the client for every token set it obtains, and with null when it clears

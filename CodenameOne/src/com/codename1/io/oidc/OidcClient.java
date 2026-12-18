@@ -176,12 +176,45 @@ public final class OidcClient {
         if (issuer == null) {
             throw new IllegalArgumentException("issuer must not be null");
         }
-        final AsyncResource<OidcClient> out = new AsyncResource<OidcClient>();
         String base = issuer;
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        final String url = base + "/.well-known/openid-configuration";
+        return fetchDiscovery(base + "/.well-known/openid-configuration", issuer);
+    }
+
+    /// Fetches the discovery document at `discoveryUrl` and resolves with an [OidcClient]
+    /// whose issuer is the one the document names, not the host it was fetched from.
+    ///
+    /// Use this when the application reaches the provider at a different address than the
+    /// one it signs as -- a server at `https://example.com` whose document says
+    /// `"issuer": "https://api.example.com"`, or a multi-tenant provider reached through
+    /// several hosts. [#discover(String)] refuses such a document, because there the issuer
+    /// is what the application asked for. Here the document is trusted to name it, so only
+    /// fetch it over HTTPS from an address you trust: every ID token is then held to the
+    /// `iss` the document gave ([OidcConfiguration#getIssuer()]), and a token from any other
+    /// issuer is refused with [OidcException#ISSUER_MISMATCH].
+    ///
+    /// #### Parameters
+    ///
+    /// - `discoveryUrl`: the full URL of the document, usually
+    ///   `https://host/.well-known/openid-configuration`. It is fetched as given.
+    ///
+    /// #### Returns
+    ///
+    /// the client, which still needs `clientId`, `redirectUri` and `scopes`; or an
+    /// [OidcException#DISCOVERY_FAILED] when the document names no issuer
+    public static AsyncResource<OidcClient> discoverFromUrl(String discoveryUrl) {
+        if (discoveryUrl == null || discoveryUrl.length() == 0) {
+            throw new IllegalArgumentException("discoveryUrl must not be empty");
+        }
+        return fetchDiscovery(discoveryUrl, null);
+    }
+
+    /// Fetches a discovery document. `issuer` is the issuer the document must name, or null
+    /// to accept the one it names.
+    private static AsyncResource<OidcClient> fetchDiscovery(final String url, final String issuer) {
+        final AsyncResource<OidcClient> out = new AsyncResource<OidcClient>();
         ConnectionRequest req = new ConnectionRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
@@ -197,7 +230,13 @@ public final class OidcClient {
                     }
                     // Discovery establishes the identity trusted by subsequent token
                     // verification. Do not let metadata select a different issuer.
-                    if (!issuer.equals(parsed.get("issuer"))) {
+                    Object named = parsed.get("issuer");
+                    if (issuer == null && (!(named instanceof String) || ((String) named).length() == 0)) {
+                        out.error(new OidcException(OidcException.DISCOVERY_FAILED,
+                                "Discovery document names no issuer"));
+                        return;
+                    }
+                    if (issuer != null && !issuer.equals(named)) {
                         out.error(new OidcException(OidcException.DISCOVERY_FAILED,
                                 "Discovery document issuer does not match the requested issuer"));
                         return;
@@ -1338,14 +1377,16 @@ public final class OidcClient {
                 Object tokenType = parsed.get("token_type");
                 if (!(tokenType instanceof String) || !"Bearer".equalsIgnoreCase((String) tokenType)) {
                     out.error(new OidcException(OidcException.INVALID_RESPONSE,
-                            "Token endpoint response must use the Bearer token_type"));
+                            "Token endpoint response must use the Bearer token_type")
+                            .markTokensIssued());
                     return;
                 }
                 OidcTokens received;
                 try {
                     received = OidcTokens.fromTokenResponse(parsed, refreshTokenFallback);
                 } catch (IllegalArgumentException invalid) {
-                    out.error(new OidcException(OidcException.INVALID_RESPONSE, invalid.getMessage(), invalid));
+                    out.error(new OidcException(OidcException.INVALID_RESPONSE, invalid.getMessage(), invalid)
+                            .markTokensIssued());
                     return;
                 }
                 final OidcTokens tokens = received.getIdToken() == null && previous != null
