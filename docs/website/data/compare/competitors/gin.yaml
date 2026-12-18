@@ -59,7 +59,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Gin is the Go web framework many teams reach for when net/http feels too bare. On the same orders service, on two cores in a 128 MB container, Codename One served about 2.1 times Gin's reads, 4.2 times its validated writes and 1.8 times its lists at eight connections, with no third-party packages where Gin's validator brings 16.
+  Gin is the Go web framework many teams reach for when net/http feels too bare. On the same orders service, on two cores in a 128 MB container, Codename One served about 2.1 times Gin's reads, 4.2 times its validated writes and 1.8 times its lists at eight connections, with no third-party packages where the Gin service resolves 16.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Gin gives you routing and binding for a Go server; Codename One gives you a server, and then the rest of the product.
 story:
@@ -77,12 +77,12 @@ story:
     body: |-
       The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
 
-      The Codename One service has **no third-party runtime packages**. The same service on Gin resolved 16, which is the validator and what it brings with it.
+      The Codename One service has **no third-party runtime packages**. The same service on Gin resolved 16: Gin, its validator and what they bring with them.
 
-      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your coding assistant already knows. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The server is one part of the stack
     body: |-
-      Gin is an HTTP framework. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the order model and its own idea of what a valid order is.
+      Gin is an HTTP framework. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the order model and its own idea of what a valid order is.
 
       Gin is for the HTTP API, web application or microservice. Codename One is for the full stack, meaning the server and its iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, written as one codebase in Java or Kotlin. The apps reuse the server's entity and ORM classes directly. That keeps each validation rule in one place and makes a model change a compile error, within a single build, everywhere it matters.
 

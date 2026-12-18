@@ -49,12 +49,12 @@ abstract: |-
 story:
   - title: A native binary with no JVM beside it
     body: |-
-      Ktor is absent from our orders benchmark, which leaves this page without a head-to-head number. The run does say something about the JVM in a small container. The three JVM servers we measured on JDK 21, Spring Boot, Quarkus and Micronaut, used 112 MB at idle out of a 128 MB container and either thrashed or were killed under load. Codename One used **34 MB** at idle in that container and answered 253k requests a second for a 2.4 KB order, on two cores and eight connections.
+      Ktor is absent from our orders benchmark, which leaves this page without a head-to-head number. The run does say something about the JVM in a small container. The three JVM servers we measured on JDK 21, Spring Boot, Quarkus and Micronaut, used 112 to 113 MB at idle out of a 128 MB container: Spring Boot was killed during startup, Quarkus thrashed and Micronaut served about 10k reads a second. Codename One used **34 MB** at idle in that container and answered 253k requests a second for a 2.4 KB order, on two cores and eight connections.
 
       A Codename One deployment is a single 12.5 MB static binary, runtime included. No JDK goes into the image. The first request was answered 8 ms after the process launched, and responses are fast from the first one, without warm-up.
   - title: Kotlin or Java, with the framework included
     body: |-
-      Ktor is a Kotlin framework for asynchronous services, and it starts small by design: you add what the service needs. Codename One servers are written in Java or Kotlin and start from the other end, with the ORM, security and the rest already there and already tested together.
+      Ktor is a Kotlin framework for asynchronous services, built around plugins: you install what the service needs. Codename One servers are written in Java or Kotlin and start from the other end, with the ORM, security and the rest already there and already tested together.
 
       Every connection runs on its own virtual thread, so a handler is ordinary sequential code. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
 
@@ -63,10 +63,10 @@ story:
     body: |-
       For a Ktor developer the first thing to read is what one Codename One dependency includes: web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. Built into the same dependency are HTTP/1.1, HTTP/2 and TLS, and each connection is served on a virtual thread of its own.
 
-      A Codename One backend depends on no third-party code at run time. If you want a library, Maven Central is where it was, yet the framework itself pulls in nothing you did not choose. Measured on our orders service, that is 73 lines in 5 files and **0 third-party runtime packages**. The request and response types are Java records. Their JSON codecs, and their `@Valid`, `@Min` and `@NotEmpty` checks, are written by the framework as plain code during the build, so there is no reflection, and the build stops when a type cannot carry the constraint placed on it.
+      A Codename One backend depends on no third-party code at run time. Any library on Maven Central is still available, and the framework itself pulls in nothing you did not choose. Measured on our orders service, that is 73 lines in 5 files and **0 third-party runtime packages**. The request and response types are Java records. Their JSON codecs, and their `@Valid`, `@Min` and `@NotEmpty` checks, are written by the framework as plain code during the build, so there is no reflection, and the build stops when a type cannot carry the constraint placed on it.
   - title: The same Java runs in the apps
     body: |-
-      Ktor is a server framework. The mobile and web apps that call it are separate projects, each with its own copy of the model.
+      Ktor is a server framework. The mobile and web apps that call it are separate projects. Kotlin Multiplatform can share model code with them, and they are still built separately.
 
       Ktor puts Kotlin on the server, and Codename One lets Kotlin, or Java, carry the full stack. From one codebase come the server and the apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The ORM and entity classes that the server persists are the classes the apps hold, which leaves validation rules written once and makes a model change a compile error in every place that matters, all in the same build.
 

@@ -49,7 +49,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Micronaut made compile-time dependency injection mainstream in Java. Codename One applies the same idea to the whole server and compiles it to native code. In a 128 MB container on two cores, Codename One served 252,772 reads a second at eight connections; Micronaut on JDK 21 idled at 113 MB under the cap and served 10,430.
+  Micronaut made compile-time dependency injection mainstream in server-side Java. Codename One applies the same idea to the whole server and compiles it to native code. In a 128 MB container on two cores, Codename One served 252,772 reads a second at eight connections; Micronaut on JDK 21 idled at 113 MB under the cap and served 10,430.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Micronaut gives you a server; Codename One gives you one too, and the apps that call it in the same Java.
 story:
@@ -67,12 +67,12 @@ story:
     body: |-
       Micronaut developers already prefer generated code to reflection. The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
 
-      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The same code then builds into the native binary.
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
 
       The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. The Codename One orders service has **no third-party runtime packages**; the same service on Micronaut resolved 36. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The same Java runs in the apps
     body: |-
-      Micronaut is a server framework. The mobile and web apps that call it are other projects in other languages, each with its own copy of the model.
+      Micronaut is a server framework. The mobile and web apps that call it are other projects, usually in other languages, each with its own copy of the model.
 
       Micronaut compiles a server application. Codename One compiles the full stack: a single Java or Kotlin codebase yields the server and the apps on iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes are shared as the same classes, not mirrored, between server and apps. One set of validation rules serves both, and a change to the model is a compile error in one build everywhere it matters.
 

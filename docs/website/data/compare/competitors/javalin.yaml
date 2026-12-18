@@ -49,7 +49,7 @@ abstract: |-
 story:
   - title: A native binary with no JVM beside it
     body: |-
-      There is no head-to-head number for Javalin, because it was not part of our orders benchmark. The JVM was, through three other servers: Spring Boot, Quarkus and Micronaut on JDK 21 each idled at 112 MB in a container limited to 128 MB, and under load they thrashed or were killed. Given the same container, Codename One idled at **34 MB** and returned a 2.4 KB order 253k times a second with eight connections on two cores.
+      There is no head-to-head number for Javalin, because it was not part of our orders benchmark. The JVM was, through three other servers: Spring Boot, Quarkus and Micronaut on JDK 21 idled at 112 to 113 MB in a container limited to 128 MB: Spring Boot was killed during startup, Quarkus thrashed and Micronaut served about 10k reads a second. Given the same container, Codename One idled at **34 MB** and returned a 2.4 KB order 253k times a second with eight connections on two cores.
 
       Instead of a JDK, the image contains one static 12.5 MB binary with the runtime inside. It answered its first request 8 ms after launch, with no warm-up period ahead of the first fast response.
   - title: Past routing
@@ -61,12 +61,12 @@ story:
       Javalin developers keep the loop they are used to. The backend runs on the JVM during development, any Java debugger can step through it, and you edit and rerun as Java developers do. Building the native binary is reserved for deployment, so no individual change waits on it.
   - title: What is in the box
     body: |-
-      Javalin is a web framework on embedded Jetty. Codename One's one dependency brings web controllers plus an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. It has HTTP/1.1, HTTP/2 and TLS built in, with one virtual thread per connection.
+      Javalin stops at the web layer. Codename One's one dependency brings web controllers plus an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. It has HTTP/1.1, HTTP/2 and TLS built in, with one virtual thread per connection.
 
       Javalin is lightweight, and a Codename One backend goes one step further: it has no third-party runtime dependency at all. Libraries from Maven Central are there when you want one, and none arrive unchosen with the framework. For our orders service the result was **0 third-party runtime packages** and 73 lines in 5 files. Requests and responses are Java records whose JSON codecs and `@Valid`, `@Min` and `@NotEmpty` checks the framework writes at build time as plain code. No reflection is involved, and putting a constraint on a type that cannot carry it breaks the build.
   - title: The same Java runs in the apps
     body: |-
-      Javalin is a web library. The mobile and web apps that call your server are other projects in other languages, each with its own copy of the model.
+      Javalin is a web library. The mobile and web apps that call your server are other projects, usually in other languages, each with its own copy of the model.
 
       With Javalin, Java or Kotlin is the language of the web layer. Codename One is full stack, so the same codebase, in either language, builds the server and also the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps. Those apps use the server's own entity and ORM classes. Validation rules have a single copy, and one build turns a model change into compile errors wherever it matters.
 

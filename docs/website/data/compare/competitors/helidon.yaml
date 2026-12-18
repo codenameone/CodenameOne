@@ -38,22 +38,22 @@ abstract: |-
 story:
   - title: A native binary with no JVM beside it
     body: |-
-      Our orders benchmark did not include Helidon, and this page therefore carries no head-to-head number. The benchmark does describe the JVM in a small container. Spring Boot, Quarkus and Micronaut, the three JVM servers we measured, all on JDK 21, idled at 112 MB of a 128 MB container, then thrashed or were killed once load arrived. In that same container Codename One idled at **34 MB** and, on two cores with eight connections, returned a 2.4 KB order 253k times a second.
+      Our orders benchmark did not include Helidon, and this page therefore carries no head-to-head number. The benchmark does describe the JVM in a small container. Spring Boot, Quarkus and Micronaut, the three JVM servers we measured, all on JDK 21, idled at 112 to 113 MB of a 128 MB container: Spring Boot was killed during startup, Quarkus thrashed and Micronaut served about 10k reads a second. In that same container Codename One idled at **34 MB** and, on two cores with eight connections, returned a 2.4 KB order 253k times a second.
 
       What you deploy is a static binary of 12.5 MB that contains its runtime, and its first request was answered 8 ms after launch. The image holds no JDK, and the first fast response needs no warm-up.
   - title: Java as you already write it
     body: |-
       Helidon offers two programming models, MP and SE, and reaches native code through GraalVM native image builds. Codename One has one model and one build. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
 
-      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The same code builds both.
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The same code runs in both.
   - title: What is in the box
     body: |-
-      A Helidon team picks between the MP and SE programming models first. With Codename One there is one model and one dependency, and it contains web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. The server speaks HTTP/1.1 and HTTP/2 with TLS built in, running each connection on a virtual thread of its own.
+      With Codename One there is one dependency, and it contains web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. The server speaks HTTP/1.1 and HTTP/2 with TLS built in, running each connection on a virtual thread of its own.
 
       The framework brings no third-party runtime dependency with it. You can still add any library from Maven Central, but only what you chose arrives. Our orders service came to 73 lines in 5 files with **0 third-party runtime packages**. Its request and response types are Java records, for which the framework generates JSON codecs and the `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. Reflection is not used, and the build fails if a constraint sits on a type that cannot carry it.
   - title: The same Java runs in the apps
     body: |-
-      Helidon is a microservice framework. The mobile and web apps that call those services are other projects in other languages, each with its own copy of the model.
+      Helidon is a microservice framework. The mobile and web apps that call those services are other projects, usually in other languages, each with its own copy of the model.
 
       Microservices are Helidon's subject. Codename One's is the full stack: the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps are one codebase, in Java or Kotlin throughout. Apps and server share their entity and ORM classes as the same compiled types. Validation rules therefore get written once, and a model change fails compilation, in a single build, at each spot that matters.
 

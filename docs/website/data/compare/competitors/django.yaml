@@ -50,14 +50,14 @@ story:
       The deployment is that one file. There is no interpreter to install on the host, no virtual environment to rebuild and no application server in front of the program.
   - title: Python or Java, same executable
     body: |-
-      A Codename One server can be written in Python as a Flask or FastAPI application, or in Java with Spring-style controllers, dependency injection, security and tests. Both compile to the same native executable. It is not a Django runtime: a Django project does not move across unchanged, and a team choosing Codename One is choosing its controllers and its ORM.
+      A Codename One server can be written in Python as a Flask or FastAPI application, or in Java with Spring-style controllers, dependency injection, security and tests. Both compile to the same native executable. It is not a Django runtime: Django code does not run on it, and a team choosing Codename One is choosing its controllers and its ORM.
 
       A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
   - title: What is in the box
     body: |-
       Like Django, Codename One arrives with the pieces already chosen. One dependency supplies web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. TLS, HTTP/1.1 and HTTP/2 are part of the server itself, and it gives each connection a virtual thread of its own.
 
-      A Codename One backend has no third-party runtime dependency. Maven Central and PyPI are still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time, with no reflection.
+      A Codename One backend has no third-party runtime dependency. Maven Central is still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time, with no reflection.
   - title: The server is one part of the stack
     body: |-
       Django serves HTML and APIs from the server. A native iOS or Android app, a desktop app or a watch app is a separate project in another language, with its own copy of the model.

@@ -68,19 +68,19 @@ story:
     body: |-
       Codename One's deployable is a 12.5 MB static binary with the runtime inside it. It idles at 34 MB and answered its first request **8 ms** after launch. Spring's native image is 91.4 MB, idles at 98 MB and answered after 156 ms. The JVM form is a 20.6 MB jar plus a JDK.
 
-      A separate benchmark, an embedded JSON service on two cores, shows Spring Boot on the JVM with room to start: Spring Boot 3.5 on JDK 21 took 1,340 ms to start, idled at 164 MB and peaked at 33,300 requests a second. Codename One started in 40 ms, idled at 9.2 MB and peaked at 379,900.
+      A separate benchmark, an embedded JSON service on two cores, shows Spring Boot on the JVM when it has the memory to start: Spring Boot 3.5 on JDK 21 took 1,340 ms to start, idled at 164 MB and peaked at 33,300 requests a second. Codename One started in 40 ms, idled at 9.2 MB and peaked at 379,900.
   - title: The Spring you know, without the reflection
     body: |-
       The reader of this page writes Java, so the practical point is how little changes. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
 
       The orders service, written for Codename One, comes to 73 lines in 5 files, with four Java records as its request and response types. The framework turns their `@Valid`, `@Min` and `@NotEmpty` checks and their JSON codecs into plain code at build time. Reflection plays no part, and the build fails when a constraint lands on a type with no way to carry it.
 
-      Nothing about the Spring Boot development routine changes. You run the backend on the JVM, use any Java debugger, and edit and run in the loop Java developers have today. The native binary appears at deployment as a build step, never as a pause after a change, and both are built from the same code.
+      The development routine stays familiar. You run the backend on the JVM, use any Java debugger, and edit and run in the loop Java developers have today. The native binary appears at deployment as a build step, never as a pause after a change, and both are built from the same code.
 
-      The Codename One orders service has **no third-party runtime packages**. The same service on Spring Boot resolved 39. Spring's breadth is its strength, and a team that depends on a particular Spring module should check that what it needs is covered: web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+      The Codename One orders service has **no third-party runtime packages**. The same service on Spring Boot resolved 39. Spring's breadth is its strength, and a team that depends on a particular Spring module should check that what it needs is covered. In Codename One, web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The same Java runs in the apps
     body: |-
-      A Spring Boot project is the server and nothing else. Each mobile or web app calling it lives in another project and another language, with the model copied into it.
+      A Spring Boot project is the server and nothing else. Each mobile or web app calling it lives in another project, usually in another language, with the model copied into it.
 
       Spring Boot developers keep their language and gain the client side. Codename One is a full stack in which one Java or Kotlin codebase builds apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux alongside the server. The server's ORM and entity classes are the classes in those apps. Validation rules live in one place, and a model change turns into a compile error everywhere it matters, in one build.
 

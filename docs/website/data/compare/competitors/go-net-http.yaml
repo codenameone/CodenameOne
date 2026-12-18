@@ -81,7 +81,7 @@ story:
     charts: [orders-get, orders-list, orders-post]
   - title: The slowest requests, and a third core
     body: |-
-      Go has one lead in the run, and it is on write tail latency. Its POST p99 is 0.57 ms at eight connections and 4.1 ms at 64, to Codename One's 0.79 ms and 5.4 ms. On reads and lists the tail goes the other way: at eight connections Codename One's GET p99 is 0.06 ms to Go's 0.21 ms, and its list p99 is 1.30 ms to 2.57 ms.
+      Go's one lead on speed is write tail latency. Its POST p99 is 0.57 ms at eight connections and 4.1 ms at 64, to Codename One's 0.79 ms and 5.4 ms. On reads and lists the tail goes the other way: at eight connections Codename One's GET p99 is 0.06 ms to Go's 0.21 ms, and its list p99 is 1.30 ms to 2.57 ms.
 
       Codename One's garbage collector runs on its own thread, so a third core gives it room. On three cores Codename One again led all nine cells. At eight connections it served **354,426 GETs a second to Go's 142,096**, 133,217 validated POSTs to 67,355 and 14,972 lists to 10,589.
     charts: [orders-p99, orders-3core]
@@ -95,12 +95,12 @@ story:
     body: |-
       The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build. The net/http version validates by hand and comes to 89 lines.
 
-      A team coming from Go net/http handlers develops a Codename One backend as an ordinary JVM program: attach any Java debugger and keep the edit and run loop Java developers already use. Compiling to the native binary happens as a deployment step and never sits between a change and its result. Controllers, dependency injection, security and tests are laid out by Spring's conventions, familiar to your team and to your coding assistant.
+      A team coming from Go net/http handlers develops a Codename One backend as an ordinary JVM program: attach any Java debugger and keep the edit and run loop Java developers already use. Compiling to the native binary happens as a deployment step and never sits between a change and its result. Controllers, dependency injection, security and tests are laid out by Spring's conventions, familiar to your coding assistant.
 
       On dependencies the two are level, and that is to Go's credit: neither service pulls in a third-party package. The difference is how much is in the box. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The server is one part of the stack
     body: |-
-      net/http is a server library, and a dependable one. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the order model and its own idea of what a valid order is.
+      net/http is a server library, and a dependable one. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the order model and its own idea of what a valid order is.
 
       Go net/http is the HTTP layer of a product, and Codename One is the full stack. A single Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TVs and embedded Linux, with the server in that same language. Server and apps use the very same entity and ORM classes, which means each validation rule exists once and a model change shows up as a compile error at every affected place within one build.
 

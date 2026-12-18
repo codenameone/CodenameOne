@@ -91,12 +91,12 @@ story:
     body: |-
       The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build. ASP.NET 8 minimal APIs have no declarative validation, so in that version the rules are written by hand.
 
-      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your coding assistant already knows.
 
       Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The server is one part of the stack
     body: |-
-      ASP.NET Core is a server framework. The app that calls it is a separate project, with its own copy of the order model and its own idea of what a valid order is.
+      ASP.NET Core is a server framework. Sharing the order model with the apps means adding Blazor or .NET MAUI projects beside it, and a Swift, Kotlin or JavaScript client keeps its own copy and its own idea of what a valid order is.
 
       Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
 

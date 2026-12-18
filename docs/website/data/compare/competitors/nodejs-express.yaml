@@ -84,7 +84,7 @@ story:
       A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The server is one part of the stack
     body: |-
-      Express is a server framework. The apps that call it are separate projects, each with its own copy of the model.
+      Express is a server framework. The apps that call it are separate projects. A JavaScript front end can share code with it, and native Swift and Kotlin apps keep their own copy of the model.
 
       Node.js and Express serve the requests. Codename One, as a full stack, also builds what sends them: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java or Kotlin codebase, the server included and written in the same language. Server-side entity and ORM classes are the same classes on the client side, validation rules are written once, and one build makes a model change a compile error everywhere it matters.
 

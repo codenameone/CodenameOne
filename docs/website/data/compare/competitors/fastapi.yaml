@@ -82,7 +82,7 @@ story:
       The Codename One orders service has **no third-party runtime packages**; the same service on FastAPI resolved 17. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The server is one part of the stack
     body: |-
-      FastAPI is an API framework. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the model and its own idea of what a valid request is.
+      FastAPI is an API framework. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the model, written by hand or generated from the OpenAPI schema.
 
       FastAPI produces the API. Codename One is a full stack that produces the API's callers too: one codebase in Java or Kotlin builds apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux, and the server shares that language. Its entity and ORM classes are the classes the apps use, so validation rules are stated once, and the build, a single one, reports a model change as a compile error wherever it matters.
 

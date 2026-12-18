@@ -310,19 +310,19 @@ story:
     body: |-
       A validated POST is where Actix leads. At one connection Codename One is still in front, 20,448 to 17,855. At eight and 64 connections Actix serves 179,199 and 220,534 a second to Codename One's 94,094 and 89,609.
 
-      Look at the other two servers before reading that as a weakness. ASP.NET Core compiled ahead of time does 62,995 at eight connections and Go does 50,358. Codename One is ahead of both by half again or more. Actix is the outlier of the four: a framework built around squeezing writes through a small number of threads with no garbage collector behind them.
+      Look at the other two servers before reading that as a weakness. ASP.NET Core compiled ahead of time does 62,995 at eight connections and Go does 50,358. Codename One is ahead of both by about half again or more. Actix is the outlier of the four: a framework built around squeezing writes through a small number of threads with no garbage collector behind them.
 
-      We could move in that direction, and we measured what it costs. Handing one request thread to the collector cut the POST p99 at 64 connections from 4.4 ms to 1.7 ms, and it took 28% off GET throughput and a third off lists. Reads and lists are what most services do most of the time, so Codename One keeps its threads on requests. That is a decision, and we would make it again.
+      We could move in that direction, and we measured what it costs. On three cores, handing one request thread to the collector cut the POST p99 at 64 connections from 4.4 ms to 1.7 ms, and it took 28% off GET throughput and a third off lists. Reads and lists are what most services do most of the time, so Codename One keeps its threads on requests. That is a decision, and we would make it again.
     charts: [orders-post, orders-p99]
   - title: Add a core and the picture changes
     body: |-
       Codename One's garbage collector runs on its own thread, beside the request threads. Two cores leave it no room. With a third, validated POSTs at eight connections reach 133,217 a second, level with Actix's 129,635, while GETs run at **354,426 against 132,844** and lists at 14,972 against 12,302.
 
-      Servers are rarely sized at two cores. On the hardware a service really runs on, the read lead grows and the write deficit at moderate concurrency closes.
+      Servers are rarely sized at two cores. On the hardware a service really runs on, the read lead grows and the write deficit at eight connections closes.
     charts: [orders-3core]
   - title: What it costs to run
     body: |-
-      Both servers answer their first request 8 ms after they start, so both suit scale-to-zero and short-lived containers. Rust carries no runtime, and it shows in the small numbers: Actix idles in 7.7 MB to Codename One's 33.9 MB and ships a 3.5 MB executable to our 12.5 MB. On a 128 MB container neither figure changes what you pay for.
+      Both servers answer their first request 8 ms after they start, so both suit scale-to-zero and short-lived containers. Rust carries no managed runtime, and it shows in the small numbers: Actix idles in 7.7 MB to Codename One's 33.9 MB and ships a 3.5 MB executable to our 12.5 MB. On a 128 MB container neither figure changes what you pay for.
 
       Against the managed runtimes, Codename One starts faster than Go and ASP.NET Core and uses less processor than either at a steady 200 requests a second.
     charts: [orders-footprint]

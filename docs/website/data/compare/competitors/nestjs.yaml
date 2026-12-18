@@ -81,10 +81,10 @@ story:
 
       The Codename One service has **no third-party runtime packages**. The same service on NestJS resolved 117.
 
-      NestJS developers will recognise the shape of a Codename One server: modules of annotated controllers with dependency injection. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+      The controllers, dependency injection, security and tests follow Spring's conventions, which your coding assistant already knows. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The server is one part of the stack
     body: |-
-      NestJS is a server framework. The apps that call it are separate projects, each with its own copy of the model.
+      NestJS is a server framework. The apps that call it are separate projects. A TypeScript front end can share types with it in a monorepo, and native Swift and Kotlin apps keep their own copy of the model.
 
       NestJS organises a Node.js server into modules and controllers. Codename One organises a full stack: the server, and apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux, in one codebase written in Java or Kotlin. The classes that define entities and the ORM on the server are the same ones the apps run. Validation is written once, and a model change is a compile error wherever it matters, found by one build.
 
