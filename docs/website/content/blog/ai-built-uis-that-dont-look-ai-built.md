@@ -128,7 +128,7 @@ flowchart LR
 
 A careful designer checks all four renders of every screen. An agent never did, unprompted. Now it's one command, and the skill tells the agent that UI work isn't done until it has run.
 
-New projects from the [Initializr](https://start.codenameone.com) carry the skill and the tools under `.agent-skills/codename-one`. For a project you already have, `java .agent-skills/codename-one/tools/UpdateSkills.java --dir .agent-skills/codename-one` pulls the current version.
+New Java 17 projects from the [Initializr](https://start.codenameone.com) carry the skill and the tools under `.agent-skills/codename-one`. For a project that already has the skill, `java .agent-skills/codename-one/tools/UpdateSkills.java --dir .agent-skills/codename-one` pulls the current version.
 
 ## We fixed the framework too
 
@@ -166,7 +166,7 @@ Nothing is trusted except your own system prompt. User text, a retrieved documen
 
 - **On the way in** it catches instruction overrides in 22 languages, role spoofing, invisible characters, mixed scripts and encoded payloads, after undoing look-alike letters, base64, hex, percent encoding, ROT13 and reversed text.
 - **In the prompt** it wraps untrusted text in a marker generated per request and tells the model that everything inside is data. A copy of the marker planted inside a document is stripped first.
-- **On the way out** `checkOutput` blocks a reply that leaks a canary or repeats your system prompt. It also removes links to hosts you didn't allow and redacts anything shaped like a credential, so show the user the result's `getText()` and never the raw reply.
+- **On the way out** `checkOutput` blocks a reply that leaks a canary or repeats a long run of your system prompt. It also removes links to hosts you didn't allow and redacts the common credential formats, so show the user the result's `getText()` and never the raw reply.
 
 For the cases a phrase list can't catch you can add a second, small model as a judge:
 
