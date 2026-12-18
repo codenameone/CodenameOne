@@ -1391,7 +1391,7 @@ public final class HttpServer {
                 getBodyBytes();
             }
             if (body == null && bodyBytes != null) {
-                if (bodyBytes != textBytes && !Utf8.isValid(bodyBytes, 0, bodyBytes.length)) {
+                if (bodyBytes != textBytes && !Utf8.isValid(bodyBytes, 0, bodyBytes.length)) { //NOPMD CompareObjectsWithEquals - textBytes is the same array once validated
                     throw new IllegalStateException("The request body is binary ("
                             + getHeader("Content-Type") + "); read it with getBodyBytes()");
                 }
@@ -1417,7 +1417,7 @@ public final class HttpServer {
             if (bodyBytes == null && bodySpool != null) {
                 getBodyBytes();
             }
-            if (bodyBytes == null || bodyBytes == textBytes) {
+            if (bodyBytes == null || bodyBytes == textBytes) { //NOPMD CompareObjectsWithEquals - the same array, already validated as text
                 return true;
             }
             if (!Utf8.isValid(bodyBytes, 0, bodyBytes.length)) {
@@ -1443,7 +1443,7 @@ public final class HttpServer {
             // [#borrowBodyBytes], whose caller is generated and keeps nothing,
             // leaves the array with the connection.
             Conn owner = bodyOwner;
-            if (bytes != null && owner != null && owner.bodyScratch == bytes) {
+            if (bytes != null && owner != null && owner.bodyScratch == bytes) { //NOPMD CompareObjectsWithEquals - whether the connection still lends this very array
                 owner.bodyScratch = null;
                 owner.bodyScratchOwner = null;
             }
@@ -12600,8 +12600,8 @@ public final class HttpServer {
                 // generated router's codec parsed through borrowBodyBytes(), or one
                 // nothing read.
                 Request scratchOwner = conn.bodyScratchOwner;
-                if (binary != null && binary == conn.bodyScratch && scratchOwner != null
-                        && scratchOwner != request) {
+                if (binary != null && binary == conn.bodyScratch && scratchOwner != null //NOPMD CompareObjectsWithEquals - the body was copied into the lent array
+                        && scratchOwner != request) { //NOPMD CompareObjectsWithEquals - a different request object
                     scratchOwner.bodyArrayTaken();
                 }
                 conn.bodyScratch = binary != null && binary.length <= BODY_SCRATCH_MAX
