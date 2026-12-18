@@ -491,9 +491,19 @@ _WEEKLY_MORE_HEADING_RE = re.compile(r"^(#{2,3})[ \t]+More This Week[ \t]*$", re
 _RELATIVE_TIME_RE = re.compile(r"\b(?:this\s+week|today|tomorrow|next\s+(?:week|friday))\b", re.I)
 
 
+_WEEKLY_MORE_LINK_RE = re.compile(r"\]\(#more-this-week\)")
+
+
 def retitle_weekly_more(body: str) -> str:
-    """The weekly post's "More This Week" section is read days later elsewhere."""
-    return _WEEKLY_MORE_HEADING_RE.sub(r"\1 More From This Release", body)
+    """The weekly post's "More This Week" section is read days later elsewhere.
+
+    A renamed heading has a new anchor, so the post's own links to the section
+    are moved with it. Foojay's editor had to repair one by hand.
+    """
+    body, renamed = _WEEKLY_MORE_HEADING_RE.subn(r"\1 More From This Release", body)
+    if renamed:
+        body = _WEEKLY_MORE_LINK_RE.sub("](#more-from-this-release)", body)
+    return body
 
 
 def dateline(post: Post, body: str) -> str:

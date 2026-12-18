@@ -388,13 +388,19 @@ public final class StoreBillingFragments {
         if (current == null || !stores.contains(HUAWEI)) {
             return current;
         }
-        String open = "tools:replace=\"";
+        // Either quote: XML takes both, and so does the hint.
+        String open = "tools:replace=";
         int at = current.indexOf(open);
-        int end = at < 0 ? -1 : current.indexOf('"', at + open.length());
+        int from = at < 0 ? -1 : at + open.length();
+        if (from < 0 || from >= current.length()
+                || (current.charAt(from) != '"' && current.charAt(from) != '\'')) {
+            return current;
+        }
+        int end = current.indexOf(current.charAt(from), from + 1);
         if (end < 0) {
             return current;
         }
-        String list = current.substring(at + open.length(), end);
+        String list = current.substring(from + 1, end);
         if (list.contains("android:allowBackup")) {
             return current;
         }

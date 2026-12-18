@@ -131,6 +131,8 @@ class StoreBillingFragmentsTest {
                 && "a=\"b\" tools:replace=\"android:icon,android:allowBackup\" c=\"d\"".equals(
                         StoreBillingFragments.withAllowBackupReplaced(set("huawei"),
                                 "a=\"b\" tools:replace=\"android:icon\" c=\"d\""))
+                && "tools:replace='android:icon,android:allowBackup'".equals(
+                        StoreBillingFragments.withAllowBackupReplaced(set("huawei"), "tools:replace='android:icon'"))
                 && "tools:replace=\"android:icon\"".equals(StoreBillingFragments.withAllowBackupReplaced(
                         set("play"), "tools:replace=\"android:icon\"")),
                 "Huawei's library declares allowBackup");
