@@ -70,3 +70,25 @@ edge:
 - claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
     backend.
   src: ev:doc-python-backend
+abstract: |-
+  Pyodide is CPython ported to WebAssembly with Emscripten. It runs Python in the browser and in Node.js, with access to Web APIs. Codename One builds Python apps for the web too, compiled ahead of time rather than shipped with an interpreter, and builds the same app for iOS, Android and the desktop. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
+
+  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. Pyodide gives you an interpreter in a page; Codename One gives you the application.
+story:
+  - title: The browser, and then the app stores
+    body: |-
+      Pyodide runs in the browser and in Node.js. Its documentation lists no iOS or Android app target, and it does not produce a native Windows, macOS or Linux app.
+
+      Codename One compiles a Python program into a web app and into an iOS, Android or desktop app from the same source. The same Codename One components are drawn by Codename One's own renderer on each target, so the page and the store apps are one product, not a web front end with separate apps written beside it.
+  - title: Compiled ahead of time
+    body: |-
+      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+
+      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and Pyodide was not part of the run.
+  - title: An interpreter is not an application framework
+    body: |-
+      Pyodide gives you a runtime. The components, the layout, the navigation, the device APIs and the server are yours to find or write.
+
+      Codename One has those in one build. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+
+      If you need CPython itself inside a web page, next to JavaScript and the Web APIs, Pyodide is the way to get it. If you are building an application in Python for the browser and for devices, pick Codename One.

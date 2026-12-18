@@ -83,3 +83,31 @@ edge:
 - claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
     backend.
   src: ev:doc-python-backend
+abstract: |-
+  CPython is the reference interpreter for the Python language. Codename One compiles the same Python ahead of time, and we ran both on the same programs in interleaved rounds. The compiled program started in 6.1 ms against CPython 3.14's 18.1 ms, and ran the Are We Fast Yet suite in 0.09 of CPython's time.
+
+  Speed is half of the argument. CPython is a runtime, and a runtime is not an application framework. Codename One turns the same Python into iOS, Android, desktop and web apps, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java or Kotlin.
+story:
+  - title: Start in a third of the time
+    body: |-
+      A Python program compiled by Codename One started in **6.1 ms**. CPython 3.14 took 18.1 ms on the same programs. Peak footprint at startup was 4.5 MB against CPython's 6.6 MB.
+
+      Startup is where an interpreter pays for being an interpreter: it has to bring itself up before your first line runs. A compiled program has nothing to bring up. On a phone that is the time between a tap and a first screen, and on a server it is the time before a new instance answers.
+    charts: [python-startup]
+  - title: A tenth of the run time
+    body: |-
+      Are We Fast Yet is the suite we used for sustained run time. Taking CPython as 1.00, Codename One's geometric mean run time was **0.09**. PyPy, the JIT-compiling interpreter, measured 0.13 in the same run.
+
+      CPython is the baseline here by design. It is the reference: the implementation that defines the language, with a tier for each platform it supports under PEP 11. Codename One trades that position for an ahead-of-time compiler, and the measurement is what the trade buys.
+  - title: Where the Python can go
+    body: |-
+      CPython's platform tiers cover Windows, macOS, Linux, iOS and Android. PEP 11 lists no browser target; its WASI target is tier 2.
+
+      Codename One builds a Python program into a web app as well as an iOS, Android or desktop one, and what it produces on each is an app ready to ship, not an interpreter you still have to package.
+  - title: A runtime is not an application framework
+    body: |-
+      CPython gives you the language. It runs your program. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
+
+      Codename One is an application framework with the compiler inside it. A Python program builds into an iOS, Android, desktop or web app, drawn by Codename One's own renderer. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+
+      For scripts, notebooks and anything that must run on the reference implementation, CPython is the answer and will stay so. For a Python application that ships to devices and browsers with its server, pick Codename One.

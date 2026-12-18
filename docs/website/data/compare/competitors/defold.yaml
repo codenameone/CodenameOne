@@ -85,3 +85,28 @@ edge:
 - claim: Measured on a 2D game benchmark against libGDX, Godot and Bevy, Codename One used the least memory (61 to 72 MB
     PSS) and the least disk (8.6 MB). Defold was not in that run.
   src: ev:game-bench-2026-12
+abstract: |-
+  Defold is a game engine with its own editor, a Lua scripting layer and a 2D and 3D renderer, publishing to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python, builds the iOS version in the cloud without a Mac, and adds Apple Watch, Wear OS, Apple TV and Android TV to the list. Defold keeps the consoles, which Codename One does not target.
+
+  A game engine covers the game. Codename One is an application framework with a game layer: the same project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: A mainstream language and an iOS build from any machine
+    body: |-
+      Defold's manual says Lua is the language used for all logic control. Codename One game code is Java, Kotlin or Python: statically checked where you choose Java or Kotlin, with a garbage collector, and with the tools and developers those languages already have.
+
+      The build differs too. Defold's iOS manual says bundling for iOS is available only on the Mac version of the editor. Codename One builds iOS in the cloud, so a team on Windows or Linux ships to the App Store without a Mac.
+
+      On reach, both cover iOS, Android, the web, Windows, macOS and Linux. Defold publishes to Xbox, PS4, PS5 and Nintendo Switch, and Codename One has no console targets. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV, which Defold's publishing list does not name.
+  - title: What has been measured, and what has not
+    body: |-
+      We have not measured Defold. Codename One's 2D game benchmark ran against libGDX, Godot and Bevy, and Defold was not in that run. For what it says about Codename One alone: with 1,000 to 20,000 moving entities it used the least memory of the four, **61 to 72 MB** PSS, and the least disk, 8.6 MB unpacked. Its slowest simulation step in a minute was 2.95 ms at 5,000 entities and 4.36 ms at 20,000.
+  - title: Unity 2D projects come along
+    body: |-
+      Codename One also takes in work that already exists. `cn1:import-unity-project` brings a Unity 2D project's Assets in, and its C# scripts, scenes and prefabs are compiled to Java classes at build time, with no reflection at run time. Physics, tilemaps, animation and particles are compiled from the project's assets into code, so nothing parses scene files on the device.
+  - title: The game is one part of the product
+    body: |-
+      Defold covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+
+      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+
+      For a console release, or a team that likes Lua and an integrated editor, Defold is a good fit. For a 2D game in Java, Kotlin or Python that sits inside an app with screens and a server, pick Codename One.

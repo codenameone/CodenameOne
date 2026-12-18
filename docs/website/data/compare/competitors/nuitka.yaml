@@ -76,3 +76,25 @@ edge:
 - claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
     backend.
   src: ev:doc-python-backend
+abstract: |-
+  Nuitka is a Python compiler: it translates Python programs to C and builds them into standalone executables on the operating systems its user manual lists. Codename One also compiles Python ahead of time, and it builds the result into iOS, Android, desktop and web apps. iOS and the browser are not among the systems Nuitka's manual lists.
+
+  A compiler gives you a toolchain. Codename One is an application framework around one: it draws the UI, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java or Kotlin.
+story:
+  - title: The same idea, taken to phones and the browser
+    body: |-
+      Nuitka and Codename One share a conviction: Python should be compiled before it ships. On Windows, macOS, Linux and servers both produce an executable.
+
+      Codename One carries that to the places applications are used now. A Python program builds into an iOS app, an Android app and a web app as well as a desktop one. Nuitka's user manual does not list iOS, WebAssembly or browsers as supported, so there is no iOS build to run, on a Mac or anywhere else. Codename One builds iOS in the cloud from Windows or Linux.
+  - title: What the compiled Python measured
+    body: |-
+      We measured Codename One's compiled Python against the CPython and PyPy interpreters on the same programs. It started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite its geometric mean run time was 0.09 of CPython's, against PyPy's 0.13.
+
+      Nuitka was not in that run, so these numbers say nothing about Nuitka. They show what Codename One's own compiler does against the interpreters.
+  - title: A compiler is not an application framework
+    body: |-
+      Nuitka gives you an executable from your program. It runs your program. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
+
+      Codename One is an application framework with the compiler inside it. A Python program builds into an iOS, Android, desktop or web app, drawn by Codename One's own renderer. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+
+      To hand someone a standalone executable of an existing Python program on a desktop or server, Nuitka is a direct tool for the job. To build a Python application for phones, browsers and desktops with its server, pick Codename One.

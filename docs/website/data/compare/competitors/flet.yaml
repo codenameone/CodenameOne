@@ -80,3 +80,30 @@ edge:
 - claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
     backend.
   src: ev:doc-python-backend
+abstract: |-
+  Flet is a Python framework that builds apps from ready-made controls rendered by Flutter, packaged with `flet build`. Codename One builds Python apps for the same targets, iOS, Android, desktop and web, compiled ahead of time and drawn by its own renderer. It builds the iOS app in the cloud, where `flet build` for iOS runs on macOS only.
+
+  A Codename One project is also a server. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. Flet gives you the client; Codename One gives you the client and what it talks to.
+story:
+  - title: One vendor under your Python
+    body: |-
+      A Flet app is Python on top, with Flutter drawing the controls. Both Flet and Codename One draw their own UI, and both reach phones, desktops and the browser, so on reach the two are level.
+
+      What differs is what sits under the Python. In Codename One the compiler, the renderer and the ports to each platform come from one repository and one vendor. A new project has one framework dependency.
+
+      Flutter was not measured through Flet. For scale only: in our comparison of a Java Codename One app with the same app in Flutter, the Android executable was **4.7 MB against 20.6 MB**, cold start 395 ms against 1,247 ms, and memory at rest 46 MB against 79 MB.
+  - title: Compiled ahead of time
+    body: |-
+      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+
+      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and Flet was not part of the run.
+  - title: An iOS build from any machine
+    body: |-
+      `flet build` for iOS can be run on macOS only. Codename One builds iOS in the cloud, so a team on Windows or Linux ships an iPhone app without a Mac, and a Linux CI runner covers every target.
+  - title: The client and the server behind it
+    body: |-
+      Flet gives you the client. A product also needs the server the client calls, and usually more screens than the first one: a phone, a browser, a desktop.
+
+      Codename One has those in one build. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+
+      If your team wants Flutter's control set from Python and already builds on Macs, Flet is a direct route to it. If you want one vendor from compiler to renderer, and the server in the same build, pick Codename One.

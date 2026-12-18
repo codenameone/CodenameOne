@@ -101,3 +101,36 @@ edge:
 - claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
     as phones, desktop and the web.
   src: ev:doc-wearables
+abstract: |-
+  Godot is a 2D and 3D game engine with its own editor, a scene system and the GDScript language. We ran the same 2D benchmark on both. Codename One held 61 to 72 MB of memory where Godot 4.3 used 173 to 196 MB, started in 111 ms against 305 ms, and ran the simulation 5 to 17 times faster than GDScript.
+
+  The engine is half of the argument. Codename One is an application framework with a game layer: the same Java, Kotlin or Python project builds the game's menus, its store screens and its server, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: Well under half the memory
+    body: |-
+      With 1,000 to 20,000 moving entities, Codename One stayed at **61 to 72 MB** PSS. Godot 4.3 used 173 to 196 MB on the same workload. Codename One started cold in 111 ms against Godot's 305 ms.
+
+      Size needs a caveat. Codename One's game is 8.6 MB unpacked. Godot's 98.8 MB was measured on the editor binary used as the runtime, and an export template is smaller, so read that figure as an upper bound. The chart leaves it out for that reason.
+
+      The benchmark is one 2D workload: rectangles bouncing in a 1280x800 world with grid collision, 1,000 to 20,000 of them, on arm64 Linux with software GL, medians of five interleaved rounds. Codename One ran as a native Linux build with ordinary 2D drawing.
+    charts: [game-start-size]
+  - title: The simulation step against GDScript
+    body: |-
+      The median simulation step was 0.40 ms for Codename One against 2.07 ms for GDScript at 1,000 entities. At 20,000 it was 2.56 ms against 44.3 ms, and at that point every Godot frame ran over the 16.7 ms a 60 Hz display allows.
+
+      The worst case is what a player feels. The slowest step in a minute was **2.95 ms** at 5,000 entities and 4.36 ms at 20,000 for Codename One, against 15.0 and 54.2 ms for Godot.
+
+      This is GDScript against Java compiled to native code. Godot's C# was not measured. The benchmark puts the simulation in the scripting language, so it says how fast game logic written in GDScript runs, not how fast the engine draws.
+    charts: [game-step]
+  - title: What Godot gives you in exchange
+    body: |-
+      Godot is an engine with an editor. It has a scene system, a 3D renderer, and a language of its own made for it. Its home page says consoles are supported through third-party publishers. Codename One has no console targets and no scene editor of its own.
+
+      What Codename One offers instead is a mainstream language with a garbage collector, Java, Kotlin or Python, and targets Godot's export list does not name: Apple Watch, Wear OS, Apple TV and Android TV.
+  - title: The game is one part of the product
+    body: |-
+      Godot covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+
+      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+
+      For a 3D game, or a team that wants to work in a visual scene editor, Godot is the better fit. For a 2D game where memory, start time and a steady step matter, and where the game sits inside a larger app with a server, pick Codename One.

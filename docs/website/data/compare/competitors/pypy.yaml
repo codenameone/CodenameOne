@@ -82,3 +82,31 @@ edge:
 - claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
     backend.
   src: ev:doc-python-backend
+abstract: |-
+  PyPy is an alternative implementation of Python with a just-in-time compiler. Codename One compiles Python ahead of time, and we ran both on the same programs in interleaved rounds. The compiled program started in 6.1 ms against PyPy's 16.5 ms, in 4.5 MB against 21.9 MB, and was faster on the Are We Fast Yet suite.
+
+  Speed is half of the argument. PyPy is a runtime, and a runtime is not an application framework. Codename One turns the same Python into iOS, Android, desktop and web apps, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java or Kotlin.
+story:
+  - title: A fifth of the memory at startup
+    body: |-
+      A JIT compiler earns its speed while the program runs, and it brings the machinery to do that with it. At startup PyPy's peak footprint was 21.9 MB. The same programs compiled by Codename One peaked at **4.5 MB**, and started in 6.1 ms against PyPy's 16.5 ms.
+
+      An ahead-of-time compiler did its work before the program shipped, so there is no compiler in the process and no warm-up to wait for.
+    charts: [python-startup]
+  - title: Ahead on the long runs too
+    body: |-
+      Long-running code is where a JIT is meant to win. The Are We Fast Yet results are reported relative to CPython. PyPy's geometric mean run time was 0.13 of CPython's. Codename One's was **0.09**, where lower is faster.
+
+      That is a geometric mean over a suite, not a promise about every program. PyPy's design is the right one when you need a fast Python on a server or a desktop and want to keep running programs as they are, with no build step.
+  - title: Where the Python can go
+    body: |-
+      PyPy's download page lists Linux, Windows and macOS builds. It lists no iOS build, no Android build and no browser or WebAssembly build.
+
+      Codename One builds a Python program into an iOS, Android, desktop or web app. The speed above is available on a phone and in a browser, not only where a JIT runtime can be installed.
+  - title: A runtime is not an application framework
+    body: |-
+      PyPy gives you a faster interpreter. It runs your program. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
+
+      Codename One is an application framework with the compiler inside it. A Python program builds into an iOS, Android, desktop or web app, drawn by Codename One's own renderer. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+
+      For a long-running Python process on a desktop or server that should run unchanged, PyPy is a good choice. For a Python application that ships to devices and browsers with its server, pick Codename One.

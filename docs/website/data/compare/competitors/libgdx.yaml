@@ -99,3 +99,38 @@ edge:
 - claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
     as phones, desktop and the web.
   src: ev:doc-wearables
+abstract: |-
+  libGDX is a Java game framework that runs on the JVM, with one codebase for desktop, Android, iOS and the browser. We ran the same 2D benchmark on both. Codename One used a third of libGDX's memory, started in 111 ms against 301 ms, and its slowest step was 2.95 ms at 5,000 entities against libGDX's 10.9 ms. libGDX's median step was faster.
+
+  The framework is half of the argument. Codename One is an application framework with a game layer: the same Java project builds the game's menus, its store screens and its server, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: The slowest step is the one players notice
+    body: |-
+      A game is judged by its worst frame, not its average one. Over a minute, Codename One's slowest simulation step was **2.95 ms** at 5,000 entities and 4.36 ms at 20,000. libGDX's was 10.9 ms and 14.4 ms.
+
+      The obvious suspect is garbage collection, and the data does not support it: the JVM collected only 2 to 4 times a run. We report the number and do not claim the cause.
+
+      The benchmark is one 2D workload: rectangles bouncing in a 1280x800 world with grid collision, 1,000 to 20,000 of them, on arm64 Linux with software GL, medians of five interleaved rounds. Codename One ran as a native Linux build with ordinary 2D drawing.
+    charts: [game-step]
+  - title: Where libGDX is faster
+    body: |-
+      libGDX wins the median step, and at small scale it wins by a lot. At 1,000 entities its median was 0.020 ms against 0.400 ms, 20 times quicker. At 5,000 it was 0.17 against 0.90, and at 20,000 it was 1.56 against 2.56, 1.6 times quicker.
+
+      The reason is HotSpot. The benchmark allocates on every step, and the JIT compiler removes most of those allocations at run time. That is what a JVM is optimised for: a long-running process that it can profile and recompile.
+
+      Codename One compiles the Java to native code ahead of time. It gives up that run-time optimisation and gets a short, predictable worst step, with every median above still far inside a 16.7 ms frame.
+  - title: No JVM in the shipped game
+    body: |-
+      A libGDX desktop game needs a JDK beside it. A Codename One game is a native executable with nothing to install. In the benchmark it was 8.6 MB unpacked against libGDX's 13.1 MB, which does not count the JDK, and it started cold in 111 ms against 301 ms.
+
+      Memory follows the same line. With 1,000 to 20,000 moving entities Codename One stayed at **61 to 72 MB** PSS. libGDX on OpenJDK 17 used 168 to 232 MB.
+    charts: [game-start-size]
+  - title: The game is one part of the product
+    body: |-
+      libGDX and Codename One are both Java, and both reach Windows, macOS, Linux, Android, iOS and the browser. Codename One also builds for Apple Watch, Wear OS, Apple TV and Android TV, which the libGDX site does not name, and takes Python as well as Java and Kotlin.
+
+      libGDX covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+
+      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+
+      If the game is the whole product and peak median throughput on a JVM is what you need, libGDX is a proven choice. If the game needs a low worst step, a small download, and app screens and a server around it in the same Java, pick Codename One.

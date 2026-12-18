@@ -81,3 +81,28 @@ edge:
 - claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
     backend.
   src: ev:doc-python-backend
+abstract: |-
+  BeeWare is a Python suite: the Toga GUI toolkit and the Briefcase packaging tool, which turn a Python program into platform app projects. Codename One builds the same kinds of Python apps for iOS, Android, the desktop and the web, compiled ahead of time and drawn by one renderer on every target. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
+
+  The app is half of a product. Codename One also builds a Flask or FastAPI application into a native server executable, and the same framework carries Java and Kotlin codebases to watches, TV and embedded Linux. BeeWare gives you the client; Codename One gives you the client and the server behind it.
+story:
+  - title: One renderer instead of a backend per platform
+    body: |-
+      Toga is built as a set of backends, and each one wraps the platform's own GUI toolkit. That is BeeWare's design goal and its strength: the app is made of what the platform provides.
+
+      Codename One takes the other road. Its own renderer is linked into the app and draws every component, so the same Python and the same Codename One components produce the same screen on iOS, Android, the desktop and the web. The trade shows up after you ship. A UI built on the platform's own toolkit can be restyled by an OS update. A Codename One UI ships inside the app, so an OS update cannot restyle it.
+  - title: Compiled ahead of time
+    body: |-
+      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+
+      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and BeeWare was not part of the run.
+  - title: An iOS build from any machine
+    body: |-
+      Briefcase's host table marks macOS as the only supported host for iOS builds. Codename One builds iOS in the cloud, so a team on Windows or Linux ships an iPhone app without buying a Mac, and a Linux CI runner covers every target.
+  - title: The client and the server behind it
+    body: |-
+      BeeWare gives you the client. A product also needs the server the client calls, and usually more screens than the first one: a phone, a browser, a desktop.
+
+      Codename One has those in one build. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+
+      If the goal is a Python app assembled from each platform's own toolkit, BeeWare is built for exactly that. If the goal is one Python codebase that looks the same everywhere, with its server in the same build, pick Codename One.

@@ -72,3 +72,25 @@ edge:
     targets from one codebase
   src: https://support.google.com/appsheet/answer/10105385?hl=en
   at: 2026-12-16
+abstract: |-
+  AppSheet is Google's no-code app builder for apps over spreadsheets, cloud files and databases. Codename One is code you own, with device APIs available in its browser build and with desktop, watch and TV targets from the same codebase. AppSheet's help page names none of those targets, and lists barcode scanning, NFC, offline launch and push notifications as unavailable in a browser.
+
+  Codename One is a full stack as source. The same language and the same entity classes run in the apps and in a backend compiled to a native binary, and one build reaches phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: Source instead of a hosted definition
+    body: |-
+      A Codename One app is Java or Kotlin source in your own repository. It builds with Maven or Gradle, on your machine or on BuildCloud, and nothing about the running app depends on a vendor platform staying available.
+
+      An AppSheet app is defined in the AppSheet editor and runs on Google's service. For an app that is a view over a spreadsheet, that is exactly the right amount of machinery, and nobody has to write code.
+  - title: More targets, and the device behind them
+    body: |-
+      AppSheet and Codename One both reach iOS, Android and the web. On Windows, macOS and Linux an AppSheet app is used through a browser, and its help page names no desktop app, no watch target, no TV target and no embedded Linux target. Codename One builds native desktop executables, Apple Watch and Wear OS apps, Apple TV and Android TV apps, and an embedded Linux build that runs on a framebuffer.
+
+      The browser is where the gap shows most. AppSheet's help page lists barcode scanning, NFC scanning, offline caching, offline launch and push notifications as unavailable in a browser. Codename One's core API lists camera, push, Bluetooth and NFC among its device APIs.
+  - title: Past the spreadsheet
+    body: |-
+      AppSheet covers data entry and lookup over a spreadsheet or database, built by the person who owns the data. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
+
+      Codename One has those in one build. It is one Java or Kotlin codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language, compiled to a native binary, whose entity and ORM classes are shared with the apps. The model and its validation are written once, tested with JUnit without a device, and built on a Linux runner or on BuildCloud.
+
+      For a team that needs a working app over a spreadsheet this week and has no developers, AppSheet is the right tool. For software that developers will own, extend and ship to every kind of device, pick Codename One.

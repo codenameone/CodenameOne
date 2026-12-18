@@ -46,3 +46,27 @@ edge:
     ODC Studio
   src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/using_the_capacitor_source_code/
   at: 2026-12-16
+abstract: |-
+  OutSystems is a low-code platform for web and mobile apps that generates standard code and deploys it to OutSystems runtimes, its Developer Cloud or on-premises. Codename One is code you own: a complete Java or Kotlin source tree that compiles as it stands, built where you choose. The OutSystems 11 source download withholds configuration, secrets and proprietary code, and does not compile as delivered.
+
+  Codename One is a full stack as source. The same language and the same entity classes run in the apps and in a backend compiled to a native binary, and one build reaches phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: A source tree that compiles
+    body: |-
+      A Codename One app is Java or Kotlin source in your own repository. It builds with Maven or Gradle, on your machine or on BuildCloud, and nothing about the running app depends on a vendor platform staying available.
+
+      OutSystems lets you download source, with limits its own documentation states. The O11 download withholds configuration files, secrets and proprietary code, and the package does not compile as delivered. On Developer Cloud, the Capacitor source of a mobile app is a snapshot for inspection and debugging, and local changes do not sync back to ODC Studio.
+
+      A Codename One project is its own complete source tree. What you check out is what builds.
+  - title: What ships on the phone
+    body: |-
+      An OutSystems mobile app built with Capacitor ships pre-built web assets inside native Android and iOS projects. A Codename One app has no VM and no web bundle inside it: the bytecode is compiled to C on iOS, and Android runs it on the OS's own ART runtime, with the UI drawn by Codename One's renderer.
+
+      Both build iOS without a Mac. Codename One also builds for the web, Windows, macOS, Linux, watches and TV from the same code.
+  - title: Past the platform
+    body: |-
+      OutSystems covers web and mobile apps, with deployment to its own runtimes, its cloud or your own servers. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
+
+      Codename One has those in one build. It is one Java or Kotlin codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language, compiled to a native binary, whose entity and ORM classes are shared with the apps. The model and its validation are written once, tested with JUnit without a device, and built on a Linux runner or on BuildCloud.
+
+      For an organisation that wants a managed platform and visual development across many internal apps, OutSystems is built for that. For a team of developers who want the source, the build and the runtime in their own hands, pick Codename One.

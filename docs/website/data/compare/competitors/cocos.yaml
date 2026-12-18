@@ -66,3 +66,28 @@ edge:
 - claim: Measured on a 2D game benchmark against libGDX, Godot and Bevy, Codename One used the least memory (61 to 72 MB
     PSS) and the least disk (8.6 MB). Cocos was not in that run.
   src: ev:game-bench-2026-12
+abstract: |-
+  Cocos is a game engine with an editor, TypeScript and JavaScript scripting, and a 2D and 3D renderer, publishing to mobile, web, desktop and mini-game platforms. Codename One writes games in Java, Kotlin or Python, builds the iOS version in the cloud without a Mac, and builds for Apple Watch, Wear OS, Apple TV and Android TV from the same code.
+
+  A game engine covers the game. Codename One is an application framework with a game layer: the same project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: Java, Kotlin or Python, and an iOS build from any machine
+    body: |-
+      Cocos scripts are JavaScript or TypeScript; its scripting manual names those two as the supported languages. Codename One game code is Java, Kotlin or Python, compiled to native code on iOS and the desktop.
+
+      Cocos's iOS publishing example lists a macOS device with Xcode installed as a prerequisite. Codename One builds iOS in the cloud, so a team on Windows or Linux ships to the App Store without a Mac.
+
+      Both cover iOS, Android, the web, Windows and macOS. Cocos also publishes to mini-game platforms, and it has a 3D renderer and an editor. Codename One's list goes on to Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux from the same code.
+  - title: What has been measured, and what has not
+    body: |-
+      We have not measured Cocos. Codename One's 2D game benchmark ran against libGDX, Godot and Bevy, and Cocos was not in that run. For what it says about Codename One alone: with 1,000 to 20,000 moving entities it used the least memory of the four, **61 to 72 MB** PSS, and the least disk, 8.6 MB unpacked. Its slowest simulation step in a minute was 2.95 ms at 5,000 entities and 4.36 ms at 20,000.
+  - title: Unity 2D projects come along
+    body: |-
+      Codename One also takes in work that already exists. `cn1:import-unity-project` brings a Unity 2D project's Assets in, and its C# scripts, scenes and prefabs are compiled to Java classes at build time, with no reflection at run time. Physics, tilemaps, animation and particles are compiled from the project's assets into code, so nothing parses scene files on the device.
+  - title: The game is one part of the product
+    body: |-
+      Cocos covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+
+      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+
+      For mini-game platforms, 3D, or a team that works in TypeScript and a visual editor, Cocos is the natural choice. For a 2D game in Java, Kotlin or Python that sits inside an app with screens and a server, pick Codename One.

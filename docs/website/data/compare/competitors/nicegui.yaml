@@ -85,3 +85,27 @@ edge:
 - claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
     backend.
   src: ev:doc-python-backend
+abstract: |-
+  NiceGUI is a Python framework that serves its user interface to a browser from a running Python web server, with an optional native mode that opens a desktop window. Codename One builds Python apps that run on the device: iOS, Android, desktop or web, compiled ahead of time. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
+
+  Codename One builds servers too, where you want one. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. NiceGUI gives you a served page; Codename One gives you installed apps and the server they call.
+story:
+  - title: An app on the device, not a page from a server
+    body: |-
+      With NiceGUI, CPython runs the app on a server and the browser shows the result. The app needs that server running. An iPhone or an Android device reaches it as a browser page, and NiceGUI builds no iOS or Android app.
+
+      Codename One builds the Python into the app itself. A Python program becomes an iOS, Android, desktop or web app, compiled ahead of time, that runs on the device with nothing on the other end of a connection. The same Codename One components are drawn by Codename One's own renderer on every target, and the iOS build runs in the cloud without a Mac.
+
+      The renderer matters after release as well. A page is drawn by the viewer's browser, so a browser or OS update can restyle it. A Codename One UI ships inside the app.
+  - title: Compiled ahead of time
+    body: |-
+      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+
+      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and NiceGUI was not part of the run.
+  - title: Apps and a server, as separate things
+    body: |-
+      NiceGUI joins the interface and the server into one Python process. That is what makes it quick to write, and it is why the interface stops when the process does.
+
+      Codename One keeps them as two outputs of one build. The app runs on the device. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+
+      For a control panel or an internal tool that lives beside its Python process and is opened in a browser, NiceGUI is a short path. For an app that people install on a phone and use away from your server, pick Codename One.

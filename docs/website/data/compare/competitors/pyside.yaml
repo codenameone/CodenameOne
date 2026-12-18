@@ -65,3 +65,25 @@ edge:
 - claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
     backend.
   src: ev:doc-python-backend
+abstract: |-
+  PySide is Qt for Python: bindings to the Qt framework, whose widgets draw through Qt's style engine and run on desktop, Android and iOS. Codename One builds Python apps for those targets and for the web, compiled ahead of time rather than shipped with an interpreter. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
+
+  Codename One also covers the other half of a product. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. PySide gives you a UI toolkit; Codename One gives you the apps, the browser version and the server.
+story:
+  - title: Phones, desktops and the browser from one Python codebase
+    body: |-
+      Qt is a desktop toolkit first, and PySide brings it to Python. On Windows, macOS, Linux, Android and iOS, PySide and Codename One cover the same ground, and both draw their own interface instead of handing it to the platform.
+
+      Codename One treats the phone, the desktop and the browser as equals. The same Python and the same Codename One components run on iOS, Android, the desktop and the web, and the web build is compiled from the same source as the store apps. Styling is CSS, compiled at build time.
+  - title: Compiled ahead of time
+    body: |-
+      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+
+      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and PySide was not part of the run.
+  - title: The client and the server behind it
+    body: |-
+      PySide gives you the client. A product also needs the server the client calls, and usually more screens than the first one: a phone, a browser, a desktop.
+
+      Codename One has those in one build. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+
+      For a desktop application that needs the depth of Qt, PySide is a strong choice. For one Python codebase that ships to phones, desktops and the browser with its server, pick Codename One.
