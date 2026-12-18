@@ -205,4 +205,15 @@ class AndroidMinorPlatformVersionTest {
         assertFalse(AndroidGradleBuilder.isPreviewPlatform("37.2-ext25"));
         assertFalse(AndroidGradleBuilder.isPreviewPlatform(null));
     }
+
+    /// An extension platform is its API level. It read as 0, so 36-ext18
+    /// lost to an installed 35.
+    @Test
+    void anExtensionPlatformKeepsItsApiLevel() {
+        assertEquals(36, AndroidGradleBuilder.parseVersionStringAsInt("36-ext18"));
+        assertEquals(37, AndroidGradleBuilder.parseVersionStringAsInt("37.2-ext25"));
+        assertEquals(36, AndroidGradleBuilder.parseVersionStringAsInt("36"));
+        assertEquals(37, AndroidGradleBuilder.parseVersionStringAsInt("37.2"));
+        assertEquals(0, AndroidGradleBuilder.parseVersionStringAsInt("tiramisu"));
+    }
 }

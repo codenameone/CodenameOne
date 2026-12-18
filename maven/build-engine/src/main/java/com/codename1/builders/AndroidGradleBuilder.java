@@ -2070,7 +2070,17 @@ public class AndroidGradleBuilder extends Executor {
         return false;
     }
 
-    private int parseVersionStringAsInt(String versionString) {
+    /**
+     * The API level at the start of a version or platform name, or 0. An
+     * extension platform keeps its level: {@code 36-ext18} is API 36. It used
+     * to answer 0 here, so with 35 and 36-ext18 installed the build compiled
+     * against 35.
+     */
+    static int parseVersionStringAsInt(String versionString) {
+        int ext = versionString.indexOf("-ext");
+        if (ext > 0) {
+            versionString = versionString.substring(0, ext);
+        }
         if (versionString.indexOf(".") > 0) {
             try {
                 return Integer.parseInt(versionString.substring(0, versionString.indexOf(".")).trim());

@@ -93,8 +93,11 @@ diagnose() {
     # What compile-dist.sh passes, without the -flto=thin build-bench.sh adds for -O3.
     BASE="-O3 -w -fwrapv -fno-strict-aliasing -fno-builtin-fmod -fno-builtin-fmodf -ffp-contract=off"
     LTO="-flto=thin ${CN1_SELFHOST_CFLAGS:-}"
+    # --foreground on every limit in this script: without it timeout(1) puts
+    # its command in a process group of its own, and the limit ci-perf-gate.sh
+    # sets on the whole diagnostic would return while a compile or a run went on.
     TIMEOUT=""
-    command -v timeout >/dev/null 2>&1 && TIMEOUT="timeout 300"
+    command -v timeout >/dev/null 2>&1 && TIMEOUT="timeout --foreground 300"
 
     VARIANTS="shipped"
     build() {
@@ -128,7 +131,7 @@ diagnose() {
     # The median of one process's measured repetitions, in ms; empty when it did not run.
     median_ms() {
         # shellcheck disable=SC2086
-        ${TIMEOUT:+timeout 120} "$(binary_of "$1")" "$REPS" "$2" 2>/dev/null \
+        ${TIMEOUT:+timeout --foreground 120} "$(binary_of "$1")" "$REPS" "$2" 2>/dev/null \
             | sed -n "s/^BENCH $2 rep [0-9]* ns=\([0-9]*\) .*/\1/p" | sort -n \
             | awk '{v[NR]=$1} END {if (NR) printf "%.1f", v[int((NR+1)/2)]/1000000}'
     }
@@ -160,7 +163,7 @@ diagnose() {
             for v in $counted; do
                 echo "== perf stat, $bench, $v =="
                 # shellcheck disable=SC2086
-                ${TIMEOUT:+timeout 120} perf stat -e cycles,instructions,branches,branch-misses \
+                ${TIMEOUT:+timeout --foreground 120} perf stat -e cycles,instructions,branches,branch-misses \
                     -- "$(binary_of "$v")" "$REPS" "$bench" 2>&1 >/dev/null | grep -v '^$' | tail -14
             done
         else

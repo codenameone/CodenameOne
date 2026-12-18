@@ -2527,6 +2527,12 @@ public final class Emitter {
         block(body, out, ind);
         sc = saved;
         loops.addAll(savedLoops);
+        // A class with no compiled layout (one that defines __setattr__, a
+        // nested one, one built at run time) has no generated Java class: its
+        // instances are the runtime's generic object, shared with every other
+        // such class. There is nothing of its own to hand Java as a Class, so
+        // passing it where Java takes one stays a TypeError; a made-up marker
+        // class would be a key that is the class of no object.
         if (lc != null) {
             registerLayout(lc, out, ind);
         }
