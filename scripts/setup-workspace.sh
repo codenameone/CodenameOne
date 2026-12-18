@@ -374,8 +374,16 @@ mvn_retry() {
   done
 }
 
+# No static analysis here. This build exists to install the snapshots; SpotBugs,
+# PMD and Checkstyle are judged by pr.yml's Java 8 leg, from its own build, and
+# no workflow that runs this script reads a report. Bound to verify, they ran
+# anyway in every one of them, and on a macOS runner (JDK 8 is x64 there, under
+# Rosetta) SpotBugs at Max effort over codenameone-backend passed its ten minute
+# limit ("Timeout: killed the sub-process"): the retry then ran the whole reactor
+# again and the step hit its hour. The flags come before "$@", so a caller that
+# wants the analysis passes -Dspotbugs.skip=false.
 log "Building Codename One core modules and Maven plugin"
-mvn_retry -f maven/pom.xml $MVN_LOCK_ARGS -T 1C -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -DskipTests -Djava.awt.headless=true -Dcn1.binaries="$CN1_BINARIES" -Dcodename1.platform=javase -P local-dev-javase,compile-android,!download-cn1-binaries install "$@"
+mvn_retry -f maven/pom.xml $MVN_LOCK_ARGS -T 1C -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true -DskipTests -Djava.awt.headless=true -Dcn1.binaries="$CN1_BINARIES" -Dcodename1.platform=javase -P local-dev-javase,compile-android,!download-cn1-binaries install "$@"
 
 # codenameone-maven-plugin is already an unconditional module of this reactor.
 # A second -pl codenameone-maven-plugin -am install rebuilt and re-analysed its
