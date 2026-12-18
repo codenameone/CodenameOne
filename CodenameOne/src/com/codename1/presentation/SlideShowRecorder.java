@@ -44,6 +44,7 @@ import java.io.InputStream;
 /// the timeline left off, as Keynote does.
 ///
 /// ```java
+/// SlideShow show = new SlideShow(new Presentation());
 /// SlideShowRecorder rec = new SlideShowRecorder(show);
 /// rec.start();
 /// // ... the presenter talks and advances ...

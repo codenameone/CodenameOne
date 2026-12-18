@@ -30,8 +30,10 @@ import com.codename1.util.SuccessCallback;
 /// #### Example
 ///
 /// ```java
+/// CodeEditor editor = new CodeEditor();
+/// Map<String, String> docs = new HashMap<>();
 /// editor.setHoverProvider((ed, code, offset, result) -> {
-///     result.onSucess(docs.get(wordAt(code, offset)));
+///     result.onSucess(docs.get(code.substring(offset, Math.min(code.length(), offset + 1))));
 /// });
 /// ```
 public interface CodeHoverProvider {

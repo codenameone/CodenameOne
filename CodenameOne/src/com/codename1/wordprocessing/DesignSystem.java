@@ -28,6 +28,7 @@ package com.codename1.wordprocessing;
 /// derives every size, margin and space from these numbers and the document it is given.
 ///
 /// ```java
+/// Document doc = new Document();
 /// Document pretty = DocumentDesigner.apply(doc, DesignSystem.MODERN);
 /// ```
 public final class DesignSystem {

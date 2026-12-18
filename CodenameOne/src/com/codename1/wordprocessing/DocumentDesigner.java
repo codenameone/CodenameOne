@@ -33,6 +33,7 @@ import java.util.List;
 /// `DocumentModel` is one undoable edit:
 ///
 /// ```java
+/// DocumentModel model = new DocumentModel(new Document());
 /// DocumentDesigner.apply(model, DesignSystem.CLASSIC);
 /// ```
 public final class DocumentDesigner {

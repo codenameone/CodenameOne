@@ -30,6 +30,7 @@ package com.codename1.spreadsheet;
 /// move with the cell, or never reaches the target, leaves the cell as it was.
 ///
 /// ```java
+/// com.codename1.spreadsheet.Sheet sheet = new Workbook().addSheet("Loan");
 /// // the rate in B1 that makes the payment in B3 equal -500
 /// Double rate = GoalSeek.seek(sheet, 2, 1, -500, 0, 1);
 /// ```

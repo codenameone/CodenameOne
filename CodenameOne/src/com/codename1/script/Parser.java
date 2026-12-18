@@ -104,7 +104,8 @@ abstract class Parser {
 
     /// Counts one more level of nesting; the caller takes it off again in a `finally`.
     void enter() {
-        if (++nesting > MAX_NESTING) {
+        nesting++;
+        if (nesting > MAX_NESTING) {
             throw error("the script is nested too deeply");
         }
     }

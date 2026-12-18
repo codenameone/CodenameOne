@@ -51,6 +51,7 @@ import java.util.List;
 ///
 /// ```java
 /// FileAccessGrants.restore();                     // in start(), before reading recent files
+/// OpenFileRequest req = new OpenFileRequest();
 /// Display.getInstance().showOpenDialog(req, r -> {
 ///     if (r != null && !r.isCancelled()) {
 ///         FileAccessGrants.retain(r.getPath());   // still readable after a restart

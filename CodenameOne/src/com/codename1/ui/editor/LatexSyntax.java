@@ -39,6 +39,8 @@ import java.util.Set;
 /// citations of keys the bibliography lacks.
 ///
 /// ```java
+/// String source = "\\cite{knuth84} and $x^2$";
+/// List<String> bibKeys = Arrays.asList("knuth84");
 /// LatexSyntax.register();
 /// CodeEditor ed = new CodeEditor(LatexSyntax.LATEX, source);
 /// ed.setDiagnostics(LatexSyntax.validate(source, bibKeys));

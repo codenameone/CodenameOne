@@ -661,7 +661,7 @@ final class BuildHintsIos {
                         + "(com.example.) that on-device interpreted code may call. Only those, "
                         + "their supertypes and overrides of their methods get invoke thunks and "
                         + "symbol rows, and dead code elimination still runs, so an app that "
-                        + "embeds an interpreter for a small facade (macros) does not pay for "
+                        + "embeds an interpreter for a small API surface (macros) pays nothing for "
                         + "the whole API. Calls outside the list fail with NoSuchMethodError. "
                         + "Ignored when ios.interpHost=true, which binds everything."));
 

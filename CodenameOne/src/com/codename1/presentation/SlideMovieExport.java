@@ -51,6 +51,8 @@ import java.util.Map;
 /// one.
 ///
 /// ```java
+/// String path = FileSystemStorage.getInstance().getAppHomePath() + "/deck.mp4";
+/// Presentation presentation = new Presentation();
 /// VideoWriter w = new VideoWriterBuilder().path(path).width(1920).height(1080)
 ///         .frameRate(30).build();
 /// SlideMovieExport.write(presentation, w, new SlideMovieExport.Options().slideSeconds(5));

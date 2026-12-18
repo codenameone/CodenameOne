@@ -30,6 +30,7 @@ package com.codename1.security;
 /// ```java
 /// byte[] priv = X25519.generatePrivateKey();
 /// byte[] pub = X25519.publicKey(priv);
+/// byte[] peerPublic = X25519.publicKey(X25519.generatePrivateKey());
 /// byte[] shared = X25519.sharedSecret(priv, peerPublic);
 /// ```
 ///

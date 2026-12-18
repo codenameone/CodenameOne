@@ -39,6 +39,7 @@ import java.util.TreeMap;
 /// (a `Dialog`, or `Display.invokeAndBlock`) inside `paused`.
 ///
 /// ```java
+/// String source = "var a = 1;\nvar b = a + 1;\nb;";
 /// ScriptEngine e = ScriptEngine.javascript();
 /// ScriptDebugger d = new ScriptDebugger();
 /// d.setBreakpoint(3);

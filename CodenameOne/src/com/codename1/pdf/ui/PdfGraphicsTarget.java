@@ -44,6 +44,8 @@ import com.codename1.ui.geom.Shape;
 /// own text is; right-to-left text is reordered by [PdfCanvas#drawText(String, float, float)].
 ///
 /// ```java
+/// PdfPage page = new PdfDocument().addPage(PdfPageSize.A4);
+/// Chart chart = new Chart();
 /// PdfGraphicsTarget t = new PdfGraphicsTarget(page.getCanvas(), 36, 36, 300, 200, 600, 400);
 /// chart.toVector(t, 600, 400);
 /// t.finish();
