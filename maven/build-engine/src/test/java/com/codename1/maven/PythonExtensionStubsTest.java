@@ -28,6 +28,8 @@ import java.util.Arrays;
 import java.util.TreeSet;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 /// The names a package takes from a compiled module, which become its stubs.
 public class PythonExtensionStubsTest {
@@ -58,5 +60,38 @@ public class PythonExtensionStubsTest {
     public void parenthesizedNamesOnTheOpeningLine() {
         assertEquals(new TreeSet<String>(Arrays.asList("fast_sum", "fast_mean")),
                 names("from ._core import (fast_sum,\n    fast_mean)\n"));
+    }
+
+    @Test
+    public void commentWithParenthesisOnTheOpeningLine() {
+        assertEquals(new TreeSet<String>(Arrays.asList("fast_sum")),
+                names("from ._core import (  # accelerator API (optional)\n"
+                        + "    fast_sum,\n"
+                        + ")\n"));
+    }
+
+    private static boolean guardedImport(String source) {
+        int[] at = PythonExtensionStubs.imports(source, "pkg", "pkg._core", null).get(0);
+        return PythonExtensionStubs.guarded(source, at[0], at[1]);
+    }
+
+    @Test
+    public void multiLineImportInATryIsOptional() {
+        assertTrue(guardedImport("try:\n"
+                + "    from . import (\n"
+                + "        _core,\n"
+                + ")\n"
+                + "except ImportError:\n"
+                + "    _core = None\n"));
+    }
+
+    @Test
+    public void statementAfterTheTryIsNotAHandler() {
+        assertFalse(guardedImport("try:\n"
+                + "    from . import (\n"
+                + "        _core,\n"
+                + "    )\n"
+                + "finally:\n"
+                + "    pass\n"));
     }
 }

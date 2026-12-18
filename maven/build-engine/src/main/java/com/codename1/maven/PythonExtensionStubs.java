@@ -212,7 +212,7 @@ final class PythonExtensionStubs {
         if (text.substring(m.end(3), m.start(4)).indexOf('(') < 0) {
             return m.group(4);
         }
-        int close = text.indexOf(')', m.start(4));
+        int close = closing(text, m.start(4));
         if (close < 0) {
             return m.group(4);
         }
@@ -222,6 +222,43 @@ final class PythonExtensionStubs {
             out.append(hash < 0 ? line : line.substring(0, hash)).append(' ');
         }
         return out.toString();
+    }
+
+    /// The first `)` at or after `from` that is not inside a comment, or -1.
+    /// A comment on the opening line may hold one: `import (  # the (old) API`.
+    static int closing(String text, int from) {
+        boolean comment = false;
+        for (int i = from; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n') {
+                comment = false;
+            } else if (c == '#') {
+                comment = true;
+            } else if (c == ')' && !comment) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// Where the import statement starting at `offset` ends: the end of its
+    /// line, or just past the closing parenthesis of a parenthesized one.
+    static int statementEnd(String text, int offset) {
+        int eol = text.indexOf('\n', offset);
+        if (eol < 0) {
+            eol = text.length();
+        }
+        String line = text.substring(offset, eol);
+        int hash = line.indexOf('#');
+        if (hash >= 0) {
+            line = line.substring(0, hash);
+        }
+        int open = line.indexOf('(');
+        if (open < 0 || line.indexOf(')', open) >= 0) {
+            return eol;
+        }
+        int close = closing(text, offset + open);
+        return close < 0 ? eol : close + 1;
     }
 
     /// The start offset and indent of every import of `module` in `text`,
@@ -276,7 +313,7 @@ final class PythonExtensionStubs {
 
     /// Whether the line at `offset` sits directly in a `try:` whose handlers
     /// include one for `ImportError` (or a broader one).
-    private static boolean guarded(String text, int offset, int indent) {
+    static boolean guarded(String text, int offset, int indent) {
         String[] before = text.substring(0, offset).split("\n", -1);
         int tryIndent = -1;
         int tryLine = -1;
@@ -297,7 +334,10 @@ final class PythonExtensionStubs {
         if (tryLine < 0) {
             return false;
         }
-        String[] after = text.substring(offset).split("\n");
+        // From the end of the whole statement: the closing parenthesis of a
+        // multi-line import may sit at the indent of the try, and is not a
+        // statement after it.
+        String[] after = text.substring(statementEnd(text, offset)).split("\n");
         for (String l : after) {
             String t = l.trim();
             if (t.isEmpty() || t.startsWith("#") || indentOf(l) > tryIndent) {
