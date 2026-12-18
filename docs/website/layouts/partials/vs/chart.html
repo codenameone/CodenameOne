@@ -1,0 +1,44 @@
+{{- /* One benchmark chart: a panel per group, a bar per server, then the same numbers as a table.
+       Context: dict "chart" <entry of charts.yaml> "slug" <the page's competitor> "name" <its name>. */ -}}
+{{- $ch := .chart }}{{ $slug := .slug }}{{ $comps := hugo.Data.compare.competitors -}}
+<figure class="cn1-vs-chart" id="chart-{{ $ch.id }}">
+  <figcaption><strong>{{ $ch.title }}</strong> <span>{{ $ch.note }} {{ partial "vs/src.html" (printf "ev:%s" $ch.ev) }}</span></figcaption>
+  <ul class="cn1-vs-legend" aria-hidden="true">
+    <li><i class="cn1-vs-bar--cn1"></i>Codename One</li>
+    <li><i class="cn1-vs-bar--them"></i>{{ .name }}</li>
+    {{- if gt (len $ch.series) 2 }}<li><i class="cn1-vs-bar--other"></i>Others, for context</li>{{ end }}
+  </ul>
+  <div class="cn1-vs-panels">
+    {{- range $gi, $g := $ch.groups }}
+    {{- $unit := $g.unit | default $ch.unit }}{{ $dec := $g.decimals | default $ch.decimals | default 0 }}{{ $better := $g.better | default $ch.better }}
+    {{- $max := 0.0 }}{{ $best := -1.0 }}
+    {{- range $ch.series }}{{ $v := index .values $gi }}{{ if ne $v nil }}{{ $v = float $v }}{{ if gt $v $max }}{{ $max = $v }}{{ end }}{{ if or (lt $best 0.0) (and (eq $better "lower") (lt $v $best)) (and (ne $better "lower") (gt $v $best)) }}{{ $best = $v }}{{ end }}{{ end }}{{ end }}
+    <div class="cn1-vs-panel">
+      <h4>{{ $g.label }} <small>{{ $unit }}, {{ if eq $better "lower" }}lower is better{{ else }}higher is better{{ end }}</small></h4>
+      {{- range $ch.series }}{{ $v := index .values $gi }}{{ if ne $v nil }}{{ $v = float $v }}
+      {{- $label := .label | default (cond (eq .slug "cn1") "Codename One" ((index $comps .slug | default dict).name | default .slug)) }}
+      {{- $kind := cond (eq .slug "cn1") "cn1" (cond (eq .slug $slug) "them" "other") }}
+      {{- $shown := lang.FormatNumber $dec $v }}
+      <div class="cn1-vs-row{{ if eq $v $best }} cn1-vs-row--best{{ end }}" title="{{ $label }}: {{ $shown }} {{ $unit }}">
+        <span class="cn1-vs-row__name">{{ $label }}</span>
+        <span class="cn1-vs-row__track"><i class="cn1-vs-bar--{{ $kind }}" style="width:{{ math.Max 1 (math.Round (mul (div $v $max) 100)) }}%"></i></span>
+        <span class="cn1-vs-row__value">{{ $shown }}</span>
+      </div>
+      {{- end }}{{ end }}
+    </div>
+    {{- end }}
+  </div>
+  <div class="cn1-compare-table-wrap" tabindex="0" role="region" aria-label="{{ $ch.title }}, as a table">
+    <table class="cn1-vs-numbers">
+      <thead><tr><th scope="col">{{ $ch.title }}</th>{{ range $ch.groups }}<th scope="col">{{ .label }}{{ with (.unit | default $ch.unit) }} ({{ . }}){{ end }}</th>{{ end }}</tr></thead>
+      <tbody>
+        {{- range $ch.series }}{{ $s := . }}
+        <tr{{ if eq .slug "cn1" }} class="cn1-vs-self"{{ end }}>
+          <th scope="row">{{ .label | default (cond (eq .slug "cn1") "Codename One" ((index $comps .slug | default dict).name | default .slug)) }}</th>
+          {{- range $gi, $g := $ch.groups }}{{ $v := index $s.values $gi }}<td>{{ if ne $v nil }}{{ lang.FormatNumber ($g.decimals | default $ch.decimals | default 0) (float $v) }}{{ else }}&ndash;{{ end }}</td>{{ end }}
+        </tr>
+        {{- end }}
+      </tbody>
+    </table>
+  </div>
+</figure>

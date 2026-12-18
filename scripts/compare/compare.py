@@ -288,6 +288,55 @@ def validate():
             if pattern.search(body):
                 errors.append("%s: %s" % (w, why))
         print("%s: linked from %d pages" % (a.get("id"), len(hits)))
+    # Charts: every value must be a number the evidence entry already states, so a
+    # chart cannot show what was not measured. Stories may only place charts that
+    # include their own competitor.
+    charts = {}
+    ch_path = os.path.join(DATA, "charts.yaml")
+    if os.path.exists(ch_path):
+        for ch in load(ch_path).get("charts", []):
+            w = "charts.yaml %s" % ch.get("id")
+            if ch.get("id") in charts:
+                errors.append(w + ": duplicate id")
+            charts[ch.get("id")] = ch
+            ev = evidence.get(ch.get("ev"))
+            if not ev:
+                errors.append(w + ": unknown evidence %r" % ch.get("ev"))
+                continue
+            for key in ("title", "note", "groups", "series"):
+                if not ch.get(key):
+                    errors.append("%s: missing %s" % (w, key))
+            stated = text_of(ev.get("numbers")).replace(",", "")
+            stated_numbers = {float(n) for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)?", stated)}
+            if not any(sr.get("slug") == "cn1" for sr in ch.get("series") or []):
+                errors.append(w + ": no cn1 series")
+            for sr in ch.get("series") or []:
+                slug = sr.get("slug")
+                if slug != "cn1" and slug not in roster_slugs:
+                    errors.append("%s: %s is not a roster slug" % (w, slug))
+                values = sr.get("values") or []
+                if len(values) != len(ch.get("groups") or []):
+                    errors.append("%s: %s has %d values for %d groups" % (w, slug, len(values), len(ch.get("groups") or [])))
+                for v in values:
+                    if v is None:
+                        continue
+                    if isinstance(v, bool) or not isinstance(v, (int, float)):
+                        errors.append("%s: %s value %r is not a number" % (w, slug, v))
+                    elif float(v) not in stated_numbers:
+                        errors.append("%s: %s value %s is not stated by evidence %s" % (w, slug, v, ev["id"]))
+    for slug, c in competitors():
+        w = "competitors/%s.yaml" % slug
+        if "story" in c and not c.get("abstract"):
+            errors.append(w + ": a story needs an abstract above it")
+        for i, sec in enumerate(c.get("story") or []):
+            if not sec.get("title") or not sec.get("body"):
+                errors.append("%s: story %d needs a title and a body" % (w, i + 1))
+            for cid in sec.get("charts") or []:
+                ch = charts.get(cid)
+                if not ch:
+                    errors.append("%s: story %d names unknown chart %s" % (w, i + 1, cid))
+                elif not any(sr.get("slug") == slug for sr in ch.get("series") or []):
+                    errors.append("%s: chart %s has no %s series" % (w, cid, slug))
     for e in errors:
         print("ERROR " + e)
     print("%d competitors, %d errors" % (len(seen), len(errors)))

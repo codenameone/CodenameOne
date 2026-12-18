@@ -1,0 +1,84 @@
+# Benchmark charts and tables shown on the comparison pages. A chart appears on
+# the page of every competitor named in its series; the other arms stay on it as
+# context. Every value is a number already stated by the evidence entry `ev`
+# (scripts/compare/compare.py validate checks that). Series slug `cn1` is
+# Codename One; any other slug is a roster slug, and `label` overrides its name.
+# A group is one panel: its own scale, and optionally its own unit, `better`
+# (higher or lower) and `decimals`.
+charts:
+  - id: orders-get
+    ev: orders-grid-2026-12
+    title: Reading one order
+    note: "GET /orders/{id}, requests per second. Two server cores in a 128 MB container, load generator on two other cores, six interleaved rounds."
+    unit: req/s
+    better: higher
+    groups: [{label: 1 connection}, {label: 8 connections}, {label: 64 connections}]
+    series:
+      - {slug: cn1, values: [23123, 252772, 294753]}
+      - {slug: actix-web, values: [19050, 151403, 348869]}
+      - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [20795, 120014, 185019]}
+      - {slug: go-net-http, values: [16055, 100170, 182133]}
+  - id: orders-list
+    ev: orders-grid-2026-12
+    title: Listing 100 orders
+    note: "GET /orders?limit=100, requests per second, same run. Each response is 100 records serialized to JSON."
+    unit: req/s
+    better: higher
+    groups: [{label: 1 connection}, {label: 8 connections}, {label: 64 connections}]
+    series:
+      - {slug: cn1, values: [4567, 9939, 9630]}
+      - {slug: actix-web, values: [3461, 8202, 8156]}
+      - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [2140, 4319, 4386]}
+      - {slug: go-net-http, values: [3066, 7076, 7048]}
+  - id: orders-post
+    ev: orders-grid-2026-12
+    title: Creating a validated order
+    note: "POST /orders, requests per second, same run. The body is parsed, validated and stored."
+    unit: req/s
+    better: higher
+    groups: [{label: 1 connection}, {label: 8 connections}, {label: 64 connections}]
+    series:
+      - {slug: cn1, values: [20448, 94094, 89609]}
+      - {slug: actix-web, values: [17855, 179199, 220534]}
+      - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [17087, 62995, 73335]}
+      - {slug: go-net-http, values: [12036, 50358, 54636]}
+  - id: orders-p99
+    ev: orders-grid-2026-12
+    title: Slowest 1% of requests
+    note: "p99 latency in milliseconds at 8 connections, same run."
+    unit: ms
+    better: lower
+    decimals: 2
+    groups: [{label: GET one order}, {label: POST an order}, {label: List 100 orders}]
+    series:
+      - {slug: cn1, values: [0.06, 0.79, 1.30]}
+      - {slug: actix-web, values: [0.08, 0.08, 1.08]}
+      - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [0.12, 0.42, 4.76]}
+      - {slug: go-net-http, values: [0.21, 0.57, 2.57]}
+  - id: orders-3core
+    ev: orders-grid-2026-12
+    title: With a third server core
+    note: "Requests per second at 8 connections with the server on three cores, same four servers and method."
+    unit: req/s
+    better: higher
+    groups: [{label: GET one order}, {label: POST an order}, {label: List 100 orders}]
+    series:
+      - {slug: cn1, values: [354426, 133217, 14972]}
+      - {slug: actix-web, values: [132844, 129635, 12302]}
+      - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [150763, 89970, 6407]}
+      - {slug: go-net-http, values: [142096, 67355, 10589]}
+  - id: orders-footprint
+    ev: orders-grid-2026-12
+    title: What the server costs to run
+    note: "Same run: time until the first response, memory after start, processor use while serving a steady 200 requests a second, and the size of the executable."
+    better: lower
+    groups:
+      - {label: Start, unit: ms}
+      - {label: CPU at 200 req/s, unit: "%", decimals: 1}
+      - {label: Idle memory, unit: MB, decimals: 1}
+      - {label: Executable, unit: MB, decimals: 1}
+    series:
+      - {slug: cn1, values: [8, 2.7, 33.9, 12.5]}
+      - {slug: actix-web, values: [8, 1.5, 7.7, 3.5]}
+      - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [31, 10.8, 24.4, 10.8]}
+      - {slug: go-net-http, values: [13, 4.2, 12.4, 5.2]}

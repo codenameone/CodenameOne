@@ -12,7 +12,7 @@
     {{ partial "breadcrumbs.html" . }}
     <p class="cn1-eyebrow">{{ index hugo.Data.compare.categories $c.category }}</p>
     <h1>{{ .Title }}</h1>
-    <p>{{ $c.summary }}</p>
+    {{- with $c.abstract }}<div class="cn1-vs-abstract">{{ . | markdownify }}</div>{{ else }}<p>{{ $c.summary }}</p>{{ end }}
     {{- with $c.deep_dive }}<p class="cn1-vs-deep-dive">The long-form comparison, with screenshots and the full benchmark write-up: <a href="{{ .url }}">{{ .label }}</a>.</p>{{ end }}
     <div class="cn1-action-row">
       {{ partial "cn1-cta.html" (dict "label" "Create a project" "href" "/initializr/" "event" (printf "vs-%s-project" $slug)) }}
@@ -20,9 +20,26 @@
     </div>
   </header>
 
+  {{- $charts := slice }}{{ range (hugo.Data.compare.charts.charts | default slice) }}{{ $hit := false }}{{ range .series }}{{ if eq .slug $slug }}{{ $hit = true }}{{ end }}{{ end }}{{ if $hit }}{{ $charts = $charts | append . }}{{ end }}{{ end -}}
+  {{- $placed := slice }}
+  {{- range $i, $sec := $c.story }}
+  <section class="cn1-compare-detail cn1-vs-section" id="story-{{ add $i 1 }}">
+    <h2>{{ $sec.title }}</h2>
+    <div class="cn1-vs-story">{{ $sec.body | markdownify }}</div>
+    {{- range $id := $sec.charts }}{{ range $charts }}{{ if eq .id $id }}{{ $placed = $placed | append $id }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}{{ end }}{{ end }}
+  </section>
+  {{- end }}
+  {{- $rest := slice }}{{ range $charts }}{{ if not (in $placed .id) }}{{ $rest = $rest | append . }}{{ end }}{{ end }}
+  {{- with $rest }}
+  <section class="cn1-compare-detail cn1-vs-section" id="measurements">
+    <h2>{{ if $c.story }}More from the same measurements{{ else }}Measured side by side{{ end }}</h2>
+    {{- range . }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}
+  </section>
+  {{- end }}
+
   {{- with $c.edge }}
   <section class="cn1-compare-detail" id="where-codename-one-is-ahead">
-    <h2>Why choose Codename One over {{ $c.name }}</h2>
+    <h2>{{ if $c.story }}The case in brief, with sources{{ else }}Why choose Codename One over {{ $c.name }}{{ end }}</h2>
     <ul>{{ range . }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
   </section>
   {{- end }}

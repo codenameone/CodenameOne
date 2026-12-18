@@ -293,3 +293,50 @@ features:
     v: 'Built in: cargo test compiles and runs tests as native code, with actix_web::test or a real bound server.'
     src: https://actix.rs/docs/testing
     at: 2026-12-16
+abstract: |-
+  Actix Web is the Rust framework other servers get measured against, so we built the same orders service on both and ran them side by side. Codename One, written in Java with Spring-style controllers, served more reads and more lists than Actix on the same two cores, and stayed ahead of Go and ASP.NET Core on every cell. Actix keeps the lead on high-concurrency writes, which is the workload it is tuned for.
+
+  The speed is half of the argument. A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Actix gives you a fast HTTP server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Reads and lists, where most traffic lives
+    body: |-
+      Most requests a service answers are reads. On a single connection Codename One returned one order 23,123 times a second to Actix's 19,050. At eight connections the distance opens: **252,772 requests a second against 151,403**, two thirds more work from the same two cores, with a p99 of 0.06 ms.
+
+      Lists show the same thing with a heavier response. Serializing 100 orders to JSON, Codename One is ahead of Actix at every concurrency we ran: 4,567 against 3,461, then 9,939 against 8,202, then 9,630 against 8,156.
+
+      Actix takes the read lead back at 64 connections, 348,869 to 294,753. Go and ASP.NET Core are in the charts for scale: at eight connections Codename One serves more than twice what either does.
+    charts: [orders-get, orders-list]
+  - title: Writes are a choice we made
+    body: |-
+      A validated POST is where Actix leads. At one connection Codename One is still in front, 20,448 to 17,855. At eight and 64 connections Actix serves 179,199 and 220,534 a second to Codename One's 94,094 and 89,609.
+
+      Look at the other two servers before reading that as a weakness. ASP.NET Core compiled ahead of time does 62,995 at eight connections and Go does 50,358. Codename One is ahead of both by half again or more. Actix is the outlier of the four: a framework built around squeezing writes through a small number of threads with no garbage collector behind them.
+
+      We could move in that direction, and we measured what it costs. Handing one request thread to the collector cut the POST p99 at 64 connections from 4.4 ms to 1.7 ms, and it took 28% off GET throughput and a third off lists. Reads and lists are what most services do most of the time, so Codename One keeps its threads on requests. That is a decision, and we would make it again.
+    charts: [orders-post, orders-p99]
+  - title: Add a core and the picture changes
+    body: |-
+      Codename One's garbage collector runs on its own thread, beside the request threads. Two cores leave it no room. With a third, validated POSTs at eight connections reach 133,217 a second, level with Actix's 129,635, while GETs run at **354,426 against 132,844** and lists at 14,972 against 12,302.
+
+      Servers are rarely sized at two cores. On the hardware a service really runs on, the read lead grows and the write deficit at moderate concurrency closes.
+    charts: [orders-3core]
+  - title: What it costs to run
+    body: |-
+      Both servers answer their first request 8 ms after they start, so both suit scale-to-zero and short-lived containers. Rust carries no runtime, and it shows in the small numbers: Actix idles in 7.7 MB to Codename One's 33.9 MB and ships a 3.5 MB executable to our 12.5 MB. On a 128 MB container neither figure changes what you pay for.
+
+      Against the managed runtimes, Codename One starts faster than Go and ASP.NET Core and uses less processor than either at a steady 200 requests a second.
+    charts: [orders-footprint]
+  - title: The code you write
+    body: |-
+      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build. In the Actix version, serde rejects a wrong type, and the two validation rules are written by hand in the handler.
+
+      You also work differently. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+
+      Then there is what you depend on. The Codename One service has **no third-party runtime packages**. The same service on Actix Web resolved 156 crates, each one a maintainer you are trusting.
+  - title: The server is one part of the stack
+    body: |-
+      Actix Web is an HTTP framework, and a very good one. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the order model and its own idea of what a valid order is.
+
+      Codename One is a full stack. The entity and ORM classes on the server are the same classes in the iOS, Android, web, desktop, watch and TV apps, compiled from one Java codebase. Validation rules are written once. A change to the order model is a compile error everywhere it matters, in one build, instead of a bug report from one platform three weeks later.
+
+      If all you need is the fastest possible write path in a Rust shop, Actix is the right tool. If you are building a product with a server and apps, Codename One gives you a server in Actix's league, and everything else you would otherwise assemble around it.
