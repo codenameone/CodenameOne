@@ -759,6 +759,11 @@ JAVA_INT com_codename1_impl_linux_LinuxNative_fontHeight___long_R_int(CODENAME_O
     return cn1FontOrDefault(font)->height;
 }
 
+/* The baseline below the top of the line that drawString uses. */
+JAVA_INT com_codename1_impl_linux_LinuxNative_fontAscent___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG font) {
+    return cn1FontOrDefault(font)->ascent;
+}
+
 /* The Font.STYLE_* bits a "native:" name asks for (see cn1_linux_text.c). */
 static int cn1NativeFontStyle(const char* name) {
     int style = 0;

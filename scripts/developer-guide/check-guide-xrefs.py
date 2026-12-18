@@ -20,6 +20,9 @@ import sys
 import tempfile
 from collections import defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guide_languages  # noqa: E402
 from urllib.parse import unquote
 
 ASCIIDOC_SUFFIXES = {".adoc", ".asciidoc"}
@@ -123,10 +126,12 @@ def reject_unmodelled_conditionals(guide_dir: Path) -> None:
                 )
 
 
-def render(root: Path, attributes: tuple[str, ...] = ()) -> str:
+def render(root: Path, attributes: tuple[str, ...] = (), language: str | None = None) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "guide.html"
-        command = ["asciidoctor", "--require", "rouge"]
+        # Each language edition through the guide's extension: without it the
+        # [only=...] blocks are plain open blocks and their sections vanish.
+        command = guide_languages.render_command(language or guide_languages.ids()[0]) + ["--require", "rouge"]
         for attribute in attributes:
             command += ["-a", attribute]
         command += ["-o", str(out), str(root)]
@@ -196,11 +201,13 @@ def main() -> int:
     branches: dict[str, set[str]] = defaultdict(set)
     anchor_total = 0
 
-    for name, attributes in BACKENDS:
+    editions = [(f"{lang}/{name}", attributes, lang)
+                for lang in guide_languages.ids() for name, attributes in BACKENDS]
+    for name, attributes, lang in editions:
         # Strip listings before anything is collected. Ids are read from the same
         # stripped markup as the links: a sample containing id="x" would otherwise
         # register x as a real anchor and let a dangling <<x>> through.
-        markup = without_listings(render(root, attributes))
+        markup = without_listings(render(root, attributes, lang))
         ids = set(ID_RE.findall(markup))
         anchor_total = max(anchor_total, len(ids))
         for target in HREF_RE.findall(markup):

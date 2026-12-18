@@ -212,6 +212,10 @@ jobs:
 
       # One install per Xcode this job builds with: the Metal suite takes
       # exactly 27.1 (CN1_XCODE_VERSION_PIN), the others the default selection.
+      # Selecting an Xcode is what downloads its toolchain
+      # (cn1_ensure_metal_toolchain), once; a second download here would repeat
+      # one that had just failed. This step is where a missing toolchain stops
+      # the job, before an hour of builds that need it.
       - name: Install Metal Toolchain
         run: |
           set -euo pipefail
@@ -219,7 +223,10 @@ jobs:
           source scripts/lib/xcode.sh
           for pin in 27.1 ''; do
             CN1_XCODE_VERSION_PIN="$pin" cn1_select_xcode || exit 1
-            "$XCODEBUILD" -downloadComponent MetalToolchain
+            if ! xcrun metal --version >/dev/null 2>&1; then
+              echo "::error::Xcode $CN1_XCODE_VERSION has no Metal Toolchain and it could not be downloaded."
+              exit 1
+            fi
           done
         timeout-minutes: 15
 

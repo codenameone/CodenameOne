@@ -5,8 +5,17 @@ Parley is a sample app with a server behind it. People chat one to one and in
 groups, send photos, video and voice notes, and call each other with voice or
 video. Everything they write, and every call, is end-to-end encrypted: the
 server relays what it can't read. An administrator looks after the service
-without ever seeing a message. The app and the server are one Maven project,
-written in Java on both sides.
+without ever seeing a message.
+
+[only=jvm]
+--
+The app and the server are one Maven project, written in Java on both sides.
+--
+
+[only=python]
+--
+The app and the server are one project, written in Python on both sides over a Java module, `shared`, that holds the contract and the rules they share.
+--
 
 This chapter is the user's guide: what a person sees and can do, and what an
 administrator sees. <<parley-implementors-guide>> is the other half. It explains

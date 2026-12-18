@@ -610,8 +610,27 @@ try {
     return heading && all.find(c => c.y > heading.y + 60 && c.y < 780 && c.height > 15
         && (c.text || c.label) && !(c.text || c.label).startsWith('$'));
   };
-  await click(await waitFor('a product card', stepSeconds, productCard));
-  const add = await waitFor('the product page', stepSeconds, button('Add to cart'));
+  // Photos arrive after the cards do and push them down, so a click aimed at a
+  // card found a moment ago can land on what was there before (or on a card
+  // still sliding in) and navigate nowhere. Wait for the layout to hold, find the
+  // card again, click, and give the product page a short while; if the page did
+  // not open, that click missed, so do it again rather than waiting out the whole
+  // step budget for a navigation that was never started.
+  let add = null;
+  const productEnd = Date.now() + stepSeconds * 1000;
+  while (!add) {
+    await settled();
+    const card = await waitFor('a product card', stepSeconds, productCard);
+    await click(card);
+    try {
+      add = await waitFor('the product page', 8, button('Add to cart'));
+    } catch (e) {
+      if (problems.length > 0 || Date.now() > productEnd) {
+        throw new Error(`timed out after ${stepSeconds}s waiting for the product page (${e.message})`);
+      }
+      note('product card click opened nothing; trying again');
+    }
+  }
   await page.waitForTimeout(1500);
   await settled();
   await shot('3-product');

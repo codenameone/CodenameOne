@@ -117,9 +117,12 @@ public class SettingsThemeTest {
             assertTrue(css.contains("var(" + variable + ")"), "theme.css should bind to " + variable);
         }
         assertTrue(css.contains("@media (prefers-color-scheme: dark)"));
-        assertTrue(css.contains("--accent-color: #2F6BFF;"), "the brand accent is Codename One blue");
-        assertTrue(css.contains("--accent-color-dark: #4D86FF;"));
-        assertTrue(css.contains("background-color: #B8D532;"), "Save keeps the brand lime");
+        assertTrue(css.contains("var(--accent-color)"), "the selection uses the platform accent");
+        assertFalse(css.contains("#2F6BFF") || css.contains("#B8D532"),
+                "no brand colour: the accent and the default button are the platform's");
+        int constants = css.indexOf("#Constants");
+        assertFalse(css.substring(constants, css.indexOf('}', constants)).contains("--accent-color"),
+                "an accent in #Constants is exported as a theme constant and pins every platform to it");
         assertFalse(css.contains("#071B4D") || css.contains("#102B66"),
                 "The old navy page palette must not come back; it hid the native theme entirely.");
     }
@@ -134,7 +137,7 @@ public class SettingsThemeTest {
         assertDerives(css, "SettingsCard", "GroupBox");
         assertDerives(css, "SettingsRow", "GroupBox");
         assertDerives(css, "SettingsRailItem", "ListRenderer");
-        assertDerives(css, "SettingsPopupMenu", "PopupContentPane");
+        assertDerives(css, "SettingsSave", "RaisedButton");
         String source = Files.readString(APP_SOURCE, StandardCharsets.UTF_8);
         assertFalse(source.contains("SettingsSwitch"),
                 "A Switch reads its track and thumb constants by UIID, so a renamed switch "
@@ -146,7 +149,7 @@ public class SettingsThemeTest {
         String css = Files.readString(THEME_CSS, StandardCharsets.UTF_8);
         String dark = css.substring(css.indexOf("@media (prefers-color-scheme: dark)"));
         assertTrue(dark.contains("SettingsSearchBoxFocused { background-color: var(--view-bg-color-dark)"));
-        assertTrue(dark.contains("border: 2px solid #4D86FF"));
+        assertTrue(dark.contains("border: 2px solid var(--accent-color-dark)"));
         assertTrue(dark.contains("SettingsSearchField, SettingsSearchField.selected { color: var(--text-color-dark)"));
     }
 
@@ -258,11 +261,11 @@ public class SettingsThemeTest {
     public void retinaTypographyHasReadablePhysicalMinimums() throws Exception {
         String css = Files.readString(THEME_CSS, StandardCharsets.UTF_8);
         assertMmFontAtLeast(css, "SettingsForm", 3.2);
-        assertMmFontAtLeast(css, "SettingsToolbarBrand", 3.4);
+        assertMmFontAtLeast(css, "SettingsTitle", 3.4);
         assertMmFontAtLeast(css, "SettingsPageTitle", 5.5);
         // SettingsField takes the native TextField's size (3.4mm to 3.9mm across the
         // desktop themes) so its placeholder lines up; it declares none of its own.
-        assertMmFontAtLeast(css, "SettingsPopupLabel", 3.0);
+        assertMmFontAtLeast(css, "SettingsRailItem", 3.0);
         assertMmFontAtLeast(css, "SettingsExtensionTitle", 3.6);
         assertMmFontAtLeast(css, "SettingsExtensionText", 2.8);
     }

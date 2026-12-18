@@ -24,6 +24,7 @@ package com.codename1.ai;
 
 /// Author of a [ChatMessage]. Maps directly to the role string sent on
 /// the wire by every supported LLM provider.
+@com.codename1.impl.SharedWithBackend
 public enum Role {
     /// Developer-supplied instructions that steer the assistant. Sent
     /// once at the head of the conversation. Gemini receives these as

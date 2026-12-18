@@ -165,8 +165,10 @@ class ConformanceTest {
         String backend = stem.startsWith("pil_") || stem.startsWith("cli_")
                 ? location(com.codename1.backend.image.RasterImage.class) : null;
         // A pilclient_ program is built as a client app is (no backend), so
-        // PIL runs on PyImageNative over a headless Display.
-        boolean client = stem.startsWith("pilclient_");
+        // PIL runs on PyImageNative over a headless Display; a uiclient_
+        // program gets the same Display, without the JDK image codecs.
+        boolean pilClient = stem.startsWith("pilclient_");
+        boolean client = pilClient || stem.startsWith("uiclient_");
         List<File> classPath = new ArrayList<File>();
         classPath.add(new File(core));
         // The runtime too, as an application has it: the build then leaves
@@ -318,8 +320,10 @@ class ConformanceTest {
                     Class<?> hi =loader.loadClass("com.codename1.compat.testing.HeadlessImplementation");
                     hi.getField("pixelImages").setBoolean(null, true);
                     hi.getField("rasterImages").setBoolean(null, true);
-                    hi.getField("imageIO").set(null, loader.loadClass("pilclienttest.JdkImageIO")
-                            .getConstructor().newInstance());
+                    if (pilClient) {
+                        hi.getField("imageIO").set(null, loader.loadClass("pilclienttest.JdkImageIO")
+                                .getConstructor().newInstance());
+                    }
                     hi.getMethod("install").invoke(null);
                 }
                 if (http) {
@@ -333,6 +337,15 @@ class ConformanceTest {
                 // answers the status the interpreter would exit with.
                 if (!Integer.valueOf(0).equals(status)) {
                     failure = "exit status " + status + ":\n" + err.toString("UTF-8");
+                } else if (stem.startsWith("lifecycle_")) {
+                    // What an application's entry class does when the app is
+                    // put away and closed: the main module's stop() and
+                    // destroy(), and a hook the module does not define.
+                    java.lang.reflect.Method call = loader.loadClass(PythonTranspiler.PACKAGE + ".PythonModules")
+                            .getMethod("callMain", String.class);
+                    for (String hook : new String[] {"stop", "destroy", "pause"}) {
+                        System.out.println(hook + " defined: " + call.invoke(null, hook));
+                    }
                 }
             } catch (InvocationTargetException e) {
                 failure = String.valueOf(e.getCause());

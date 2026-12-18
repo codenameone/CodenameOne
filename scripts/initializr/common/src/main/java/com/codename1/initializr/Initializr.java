@@ -131,6 +131,8 @@ public class Initializr extends Lifecycle {
         // The panels a full-stack template settles for itself, {build, localization,
         // java}, and the one only it has, {look}; filled in below, read by refresh.
         final Container[] fixedByTemplate = new Container[3];
+        // The IDE panel, and the "Open in browser" button: neither applies to Python.
+        final Component[] idePanelHolder = new Component[2];
         final Container[] lookPanelHolder = new Container[1];
         final Label lookIcon = new Label();
         // {Java 17, Java 8}: the build panel disables Java 8 while Gradle is selected.
@@ -165,15 +167,27 @@ public class Initializr extends Lifecycle {
                         .withBuild(buildTool[0], projectType[0])
                         .withPlatformModules(allPlatformModules[0]);
                 boolean fullStack = selectedTemplate[0].isFullStack();
+                // A Python project is cn1 new's: no build tool, Java level, IDE
+                // import or bundles to choose, so those panels go with it.
+                boolean python = selectedTemplate[0].isPython();
                 if (fullStack) {
                     options = options.forFullStack().withScheme(brandColor[0], roundedCorners[0]);
+                }
+                // The browser IDE creates Java and Kotlin projects only.
+                if (idePanelHolder[1] != null) {
+                    idePanelHolder[1].setHidden(python);
+                    idePanelHolder[1].setVisible(!python);
+                }
+                if (idePanelHolder[0] != null) {
+                    idePanelHolder[0].setHidden(python);
+                    idePanelHolder[0].setVisible(!python);
                 }
                 // A full-stack template is one build, one project type and one Java
                 // level, so those panels have nothing to ask; it has a look instead.
                 boolean buildChoices = GeneratorModel.isGradleOffered() || GeneratorModel.isMavenLayoutChoiceOffered();
                 for (int i = 0; i < fixedByTemplate.length; i++) {
                     if (fixedByTemplate[i] != null) {
-                        boolean shown = !fullStack && (i != 0 || buildChoices);
+                        boolean shown = !fullStack && !python && (i != 0 || buildChoices);
                         fixedByTemplate[i].setHidden(!shown);
                         fixedByTemplate[i].setVisible(shown);
                     }
@@ -230,6 +244,7 @@ public class Initializr extends Lifecycle {
                 form);
         Container lookPanel = makePanel("Look", lookSubtitle, true, true,
                 createLookPanel(brandColor, roundedCorners, lookIcon, refresh), form);
+        idePanelHolder[0] = idePanel;
         fixedByTemplate[0] = buildPanel;
         fixedByTemplate[1] = localePanel;
         fixedByTemplate[2] = javaPanel;
@@ -288,6 +303,7 @@ public class Initializr extends Lifecycle {
         // with this name, package, kind and build tool (or reopens the project it
         // already has with this package).
         final Button browserButton = new Button("Open in browser");
+        idePanelHolder[1] = browserButton;
         browserButton.setUIID("InitializrSecondaryButton");
         FontImage.setMaterialIcon(browserButton, FontImage.MATERIAL_OPEN_IN_BROWSER);
         browserButton.putClientProperty(MATERIAL_ICON, Character.valueOf(FontImage.MATERIAL_OPEN_IN_BROWSER));
@@ -460,10 +476,11 @@ public class Initializr extends Lifecycle {
     /// word or two instead of six bars that all ended in "with its server, Java".
     private Container createLanguageSelector(Template[] selectedTemplate, Runnable onSelectionChanged) {
         ButtonGroup group = new ButtonGroup();
-        Container empty = new Container(new GridLayout(1, 2));
+        Container empty = new Container(new GridLayout(1, 3));
         empty.setUIID("InitializrChoicesGrid");
         addTemplateChoice(empty, group, Template.BAREBONES, "Java", selectedTemplate, onSelectionChanged);
         addTemplateChoice(empty, group, Template.KOTLIN, "Kotlin", selectedTemplate, onSelectionChanged);
+        addTemplateChoice(empty, group, Template.PYTHON, "Python", selectedTemplate, onSelectionChanged);
         if (!GeneratorModel.isTemplateOffered(Template.WAYLINE)) {
             return empty;
         }
@@ -484,12 +501,33 @@ public class Initializr extends Lifecycle {
             }
             addTemplateChoice(complete, group, app, templateTitle(app), selectedTemplate, onSelectionChanged);
         }
+        Template[] pythonApps = {Template.LEDGE_PYTHON, Template.SKIRMISH_PYTHON, Template.DASH_PYTHON,
+            Template.PAPERCUT_PYTHON, Template.TELLS_PYTHON, Template.PARLEY_PYTHON, Template.BASTION_PYTHON,
+            Template.SLATE_PYTHON, Template.FIELDLINE_PYTHON, Template.LINGO_PYTHON, Template.PLAZA_PYTHON};
+        int pythonOffered = 0;
+        for (Template app : pythonApps) {
+            if (GeneratorModel.isTemplateOffered(app)) {
+                pythonOffered++;
+            }
+        }
+        Container python = new Container(new GridLayout(Math.max(1, (pythonOffered + 1) / 2), 2));
+        python.setUIID("InitializrChoicesGrid");
+        for (Template app : pythonApps) {
+            if (GeneratorModel.isTemplateOffered(app)) {
+                addTemplateChoice(python, group, app, templateTitle(app), selectedTemplate, onSelectionChanged);
+            }
+        }
         SpanLabel hint = new SpanLabel("A complete app is the app, its server and the API module they share, "
                 + "with demo accounts. Start the server with run-server, then the app with run.");
         hint.setUIID("InitializrTip");
         hint.setTextUIID("InitializrTip");
+        if (pythonOffered == 0) {
+            return BoxLayout.encloseY(labeledField("Empty app", empty),
+                    labeledField("Complete app with its server (Java)", complete), hint);
+        }
         return BoxLayout.encloseY(labeledField("Empty app", empty),
-                labeledField("Complete app with its server (Java)", complete), hint);
+                labeledField("Complete app with its server (Java)", complete),
+                labeledField("Complete app with its server (Python)", python), hint);
     }
 
     private void addTemplateChoice(Container parent, ButtonGroup group, final Template template, String label,
@@ -509,7 +547,8 @@ public class Initializr extends Lifecycle {
     }
 
     /// What a full-stack template is, in a few words.
-    static String templateTitle(Template template) {
+    static String templateTitle(Template edition) {
+        Template template = edition.base();
         return template == Template.SAVOR ? "Food delivery" : template == Template.SKIRMISH ? "Card battle game"
                 : template == Template.DASH ? "Endless runner"
                 : template == Template.SPLAT ? "Paintball shooter"
@@ -525,6 +564,7 @@ public class Initializr extends Lifecycle {
                 : template == Template.LINGO ? "Language learning"
                 : template == Template.PLAZA ? "Social network"
                 : template == Template.BAZAAR ? "Commerce platform"
+                : template.isPython() ? "Empty app, Python"
                 : template.IS_KOTLIN ? "Empty app, Kotlin" : "Empty app, Java";
     }
 
@@ -856,7 +896,9 @@ public class Initializr extends Lifecycle {
         // Only on the Codename One website itself: anywhere else (a third-party
         // page framing /initializr-app/, localhost, a preview) the address would
         // go to a page we do not control, or nowhere.
-        if (bridge != null && bridge.isSupported() && bridge.canRequestSteps()) {
+        // Not for a Python project: BuildCloud's email holds one of the Maven and
+        // Gradle step sets (GeneratorModel.buildKind) and none of them is cn1's.
+        if (bridge != null && bridge.isSupported() && bridge.canRequestSteps() && !model.isPython()) {
             body.add(createEmailStepsRow(bridge, model));
         }
 
@@ -1223,6 +1265,12 @@ public class Initializr extends Lifecycle {
     private String createSummary(String appName, String packageName, Template template, IDE ide, ProjectOptions options) {
         String safeApp = appName == null ? "" : appName.trim();
         String safePackage = packageName == null ? "" : packageName.trim();
+        if (template.isPython()) {
+            return "App      " + safeApp + "\n"
+                    + "Package  " + safePackage + "\n"
+                    + "Language Python\n"
+                    + "Build    cn1 (pyproject.toml)";
+        }
         return "App      " + safeApp + "\n"
                 + "Package  " + safePackage + "\n"
                 + (template.isFullStack() ? "Template " + templateTitle(template) + " and its server\n" : "")

@@ -98,6 +98,13 @@ public class CertificateWizardStub implements Runnable, WindowListener {
 
         // No setFontFaces: the desktop native theme picks the platform's own face (Segoe UI
         // Variable, SF, Cantarell), and pinning Arial here overrode it.
+        // The size still has to be stated. Left alone, the port's default font -- what any
+        // component with no font of its own is drawn in -- stays at an unscaled 11 pixels,
+        // half the intended height on a 2x display: the code editor and every unstyled label
+        // in the GUI Builder's preview came out as specks. setFontSize keeps the face that
+        // setNativeTheme chose above.
+        double fontScale = JavaSEPort.getRetinaScale() > 1.5 ? JavaSEPort.getRetinaScale() : 1;
+        JavaSEPort.setFontSize((int) (15 * fontScale), (int) (11 * fontScale), (int) (19 * fontScale));
 
         frm = new JFrame(APP_TITLE);
         Toolkit tk = Toolkit.getDefaultToolkit();

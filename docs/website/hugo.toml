@@ -74,43 +74,97 @@ url = "#"
 weight = 20
 
 [[menu.main]]
+identifier = "java-getting-started"
 parent = "docs"
 name = "Getting Started"
 url = "/getting-started/"
+params = { track = "java" }
 weight = 21
 
 [[menu.main]]
+identifier = "java-developer-guide-html"
 parent = "docs"
 name = "Developer Guide HTML"
 url = "/developer-guide/"
+params = { track = "java" }
 weight = 22
 
 [[menu.main]]
+identifier = "java-developer-guide-pdf"
 parent = "docs"
 name = "Developer Guide PDF"
 url = "/files/developer-guide.pdf"
+params = { track = "java" }
 weight = 23
 
 # Two references, one per audience: the framework an app is built on, and the
 # server runtime a backend module runs on. They are separate menu entries rather
 # than one, so nobody reaches the server API believing it is the app's.
 [[menu.main]]
+identifier = "java-client-api-reference"
 parent = "docs"
 name = "Client API Reference"
 url = "/javadoc/"
+params = { track = "java" }
 weight = 24
 
 [[menu.main]]
+identifier = "java-backend-api-reference"
 parent = "docs"
 name = "Backend API Reference"
 url = "/backend/javadoc/"
+params = { track = "java" }
 weight = 25
 
 [[menu.main]]
+identifier = "java-how-do-i"
 parent = "docs"
 name = "How Do I?"
 url = "/how-do-i/"
+params = { track = "java" }
 weight = 26
+
+# Python track: shown instead of the Java entries above when the reader's
+# track is Python (assets/js/cn1-lang.js). No root URL moves for this.
+[[menu.main]]
+identifier = "python-getting-started"
+parent = "docs"
+name = "Getting Started"
+url = "/python/getting-started/"
+weight = 21
+params = { track = "python" }
+
+[[menu.main]]
+identifier = "python-developer-guide-html"
+parent = "docs"
+name = "Developer Guide HTML"
+url = "/python/developer-guide/"
+weight = 22
+params = { track = "python" }
+
+[[menu.main]]
+identifier = "python-developer-guide-pdf"
+parent = "docs"
+name = "Developer Guide PDF"
+url = "/files/developer-guide-python.pdf"
+weight = 23
+params = { track = "python" }
+
+[[menu.main]]
+identifier = "python-api-reference"
+parent = "docs"
+name = "API Reference"
+url = "/python/api/"
+weight = 24
+params = { track = "python" }
+
+[[menu.main]]
+identifier = "python-flask-and-fastapi-servers"
+parent = "docs"
+name = "Flask and FastAPI servers"
+url = "/python/flask/"
+weight = 25
+params = { track = "python" }
 
 [[menu.main]]
 identifier = "tools"
@@ -125,9 +179,11 @@ url = "/initializr/"
 weight = 31
 
 [[menu.main]]
+identifier = "tools-playground"
 parent = "tools"
 name = "Playground"
 url = "/playground/"
+params = { track = "java" }
 weight = 32
 
 [[menu.main]]
@@ -136,10 +192,23 @@ name = "Skin Designer"
 url = "/skindesigner/"
 weight = 33
 
+# Demos has one entry per track, each with its own identifier: Hugo keys a
+# menu entry by identifier, which defaults to the name, so two entries named
+# "Demos" would be one.
 [[menu.main]]
+identifier = "java-demos"
 parent = "tools"
 name = "Demos"
 url = "/demos/"
+params = { track = "java" }
+weight = 34
+
+[[menu.main]]
+identifier = "python-demos"
+parent = "tools"
+name = "Demos"
+url = "/python/demos/"
+params = { track = "python" }
 weight = 34
 
 [[menu.main]]

@@ -2842,18 +2842,22 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         return font.fontHeight;
     }
 
+    // The ascent is where AndroidGraphics.drawString puts the baseline below the y it is given:
+    // it draws at y - top(), and getHeight() spans top to bottom. Reporting Paint's ascent
+    // instead -- which is smaller than top by the font's extra headroom -- left text placed with
+    // getAscent() or drawStringBaseline several pixels below where the caller asked
+    // (TextBaselineTest). The descent is the rest of the height, so ascent + descent is the
+    // height the layout reserves.
     @Override
     public int getFontAscent(Object nativeFont) {
-        Paint font = (nativeFont == null ? this.defaultFont
-                : (Paint) ((NativeFont) nativeFont).font);
-        return -Math.round(font.getFontMetrics().ascent);
+        CodenameOneTextPaint font = (nativeFont == null ? this.defaultFont
+                : (CodenameOneTextPaint) ((NativeFont) nativeFont).font);
+        return -font.top();
     }
 
     @Override
     public int getFontDescent(Object nativeFont) {
-        Paint font = (nativeFont == null ? this.defaultFont
-                : (Paint) ((NativeFont) nativeFont).font);
-        return Math.abs(Math.round(font.getFontMetrics().descent));
+        return Math.max(0, getHeight(nativeFont) - getFontAscent(nativeFont));
     }
 
     @Override

@@ -136,6 +136,33 @@ public class Image implements ActionSource {
         if (!Display.impl.isSVGSupported()) {
             return com.codename1.art.ArtImages.renderSvg(data);
         }
+        return createNativeSVG(baseURL, animated, data);
+    }
+
+    /// Creates an SVG image with the platform's own renderer, with no software fallback.
+    /// Callers check `isSVGSupported()` first; `Resources` does, and falls back to the image
+    /// stored beside the document. Use `createSVG` unless the size of the application matters:
+    /// `createSVG` names `com.codename1.art.ArtImages`, so an application that calls it ships
+    /// the software SVG renderer and its effects engine (about 2.7 MB of generated C on iOS)
+    /// even where that branch is never taken. Code in the framework calls this method for
+    /// that reason.
+    ///
+    /// #### Parameters
+    ///
+    /// - `baseURL`: URL which is used to resolve relative references within the SVG file
+    ///
+    /// - `animated`: indicates if the SVG features an animation
+    ///
+    /// - `data`: the content of the SVG file
+    ///
+    /// #### Returns
+    ///
+    /// an image object that can be used as any other image object.
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the platform cannot read the document
+    public static Image createNativeSVG(String baseURL, boolean animated, byte[] data) throws IOException {
         Image i = new Image(Display.impl.createSVGImage(baseURL, data));
         i.animated = animated;
         i.svgBaseURL = baseURL;
@@ -1881,7 +1908,7 @@ public class Image implements ActionSource {
 
         if (svgData != null) {
             try {
-                i = createSVG(svgBaseURL, animated, svgData);
+                i = createNativeSVG(svgBaseURL, animated, svgData);
             } catch (IOException ex) {
                 i = new Image(this.image);
             }

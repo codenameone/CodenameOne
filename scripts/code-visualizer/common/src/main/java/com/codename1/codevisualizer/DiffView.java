@@ -105,8 +105,6 @@ final class DiffView extends Component {
     /// 0 only the new-file lines `from..to` are shown, with the lines removed among them.
     DiffView(Map<String, Object> diff, String language, int from, int to) {
         setUIID("DiffContext");
-        getAllStyles().setBorder(com.codename1.ui.plaf.Border.createEmpty());
-        getAllStyles().setPadding(0, 0, 0, 0);
         setFocusable(true);
         tokenizer = new Tokenizer(LanguageDef.forName(language));
         palette = ThemePalette.forName(Theme.isDark() ? "dark" : "light");

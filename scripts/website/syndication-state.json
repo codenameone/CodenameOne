@@ -3944,6 +3944,43 @@
         "url": "https://dev.to/codenameone/launch-your-own-language-tutoring-app-with-ai-and-human-teachers-2aoi",
         "syndicated_at": "2026-12-16T07:14:20+00:00"
       }
+    },
+    "twenty-new-components-for-your-app": {
+      "hashnode": {
+        "url": "https://debugagent.com/twenty-new-components-you-won-t-have-to-write-yourself",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b23341f7156f9ca8702cbe9",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-17T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5294264,
+        "url": "https://dev.to/codenameone/twenty-new-components-you-wont-have-to-write-yourself-2233",
+        "syndicated_at": "2026-12-17T14:22:40+00:00"
+      }
+    },
+    "i-see-dead-apps": {
+      "hashnode": {
+        "url": "https://debugagent.com/i-see-dead-apps",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b24859f049e9dd5f4a039dc",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-18T01:01:11+00:00"
+      },
+      "foojay": {
+        "id": 582,
+        "url": "https://github.com/foojayio/website/pull/582",
+        "pull_request_url": "https://github.com/foojayio/website/pull/582",
+        "status": "submitted",
+        "published": false,
+        "syndicated_at": "2026-12-18T01:01:41+00:00"
+      }
     }
   }
 }

@@ -308,5 +308,117 @@ final class BuildHintsApple {
                 .group(HintGroup.WATCH_NATIVE)
                 .type(HintType.STRING)
                 .platform("watch"));
+
+        // The macos.* hints the native macOS builder reads through its
+        // "macos." + suffix lookup (MacOSBuildHints.hint and its entitlement
+        // readers) that have no annotation member. The lookup builds the name at
+        // run time, so check-build-hint-catalog.sh cannot see them; undeclared,
+        // each one was reported to the developer as a hint that has no effect
+        // while the builder was honouring it. MacOSHintDeclarationTest in
+        // codenameone-maven-plugin holds this list to what the builder reads.
+
+        h.add(new Hint("macos.sandbox")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.BOOLEAN)
+                .platform("mac")
+                .doc("macOS builds. Shorthand for `macos.entitlements.appSandbox`: `true` builds the "
+                        + "application sandboxed, `false` builds it without. Unset, the channel decides "
+                        + "-- on for `appStore`, off for `developerID`. `false` is ignored for the App "
+                        + "Store channel, which requires the sandbox, and the build log says so."));
+
+        h.add(new Hint("macos.signingIdentity")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.STRING)
+                .platform("mac")
+                .doc("macOS builds. The code signing identity for either channel, used when the "
+                        + "per-channel `macos.signingIdentity.appStore` or "
+                        + "`macos.signingIdentity.developerID` isn't set."));
+
+        h.add(new Hint("macos.entitlements.device.camera")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.BOOLEAN)
+                .platform("mac")
+                .doc("Sandboxed macOS builds. Toggles `com.apple.security.device.camera`. Unset, the "
+                        + "build decides from what the application uses; set it for access the build "
+                        + "can't see, such as through a cn1lib."));
+
+        h.add(new Hint("macos.entitlements.device.microphone")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.BOOLEAN)
+                .platform("mac")
+                .doc("Sandboxed macOS builds. Toggles `com.apple.security.device.microphone`. Unset, "
+                        + "the build decides from what the application uses; set it for access the build "
+                        + "can't see, such as through a cn1lib."));
+
+        h.add(new Hint("macos.entitlements.device.bluetooth")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.BOOLEAN)
+                .platform("mac")
+                .doc("Sandboxed macOS builds. Toggles `com.apple.security.device.bluetooth`. Unset, "
+                        + "the build decides from what the application uses; set it for access the build "
+                        + "can't see, such as through a cn1lib."));
+
+        h.add(new Hint("macos.entitlements.personalInformation.calendars")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.BOOLEAN)
+                .platform("mac")
+                .doc("Sandboxed macOS builds. Toggles "
+                        + "`com.apple.security.personal-information.calendars`, which gates all EventKit "
+                        + "access. Unset, the build decides from what the application uses; set it for "
+                        + "access the build can't see, such as through a cn1lib."));
+
+        h.add(new Hint("macos.entitlements.personalInformation.location")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.BOOLEAN)
+                .platform("mac")
+                .doc("Sandboxed macOS builds. Toggles "
+                        + "`com.apple.security.personal-information.location`. Unset, the build decides "
+                        + "from what the application uses; set it for access the build can't see, such "
+                        + "as through a cn1lib."));
+
+        h.add(new Hint("macos.entitlements.apsEnvironment")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.STRING)
+                .platform("mac")
+                .doc("macOS builds. The push notification environment the application is signed for: "
+                        + "`development` or `production`. An application that uses push gets `production` "
+                        + "without setting this; `false` or `none` leaves the entitlement out."));
+
+        h.add(new Hint("macos.notarize")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.BOOLEAN)
+                .def("false")
+                .platform("mac")
+                .doc("Developer ID macOS builds. `true` submits the signed application to Apple for "
+                        + "notarization and staples the ticket. Needs `macos.notarize.keychainProfile`, "
+                        + "or an Apple ID with `macos.notarize.password`."));
+
+        h.add(new Hint("macos.notarize.keychainProfile")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.STRING)
+                .platform("mac")
+                .doc("Developer ID macOS builds. The `notarytool` keychain profile holding the "
+                        + "notarization credentials on the build machine."));
+
+        h.add(new Hint("macos.notarize.appleId")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.STRING)
+                .platform("mac")
+                .doc("Developer ID macOS builds. The Apple ID notarization is submitted as, when no "
+                        + "keychain profile is used."));
+
+        h.add(new Hint("macos.notarize.teamId")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.STRING)
+                .platform("mac")
+                .doc("Developer ID macOS builds. The team notarization is submitted for. Defaults to "
+                        + "`macos.teamId`."));
+
+        h.add(new Hint("macos.notarize.password")
+                .group(HintGroup.MAC_OS)
+                .type(HintType.SECRET)
+                .platform("mac")
+                .doc("Developer ID macOS builds. The app-specific password of "
+                        + "`macos.notarize.appleId`."));
     }
 }

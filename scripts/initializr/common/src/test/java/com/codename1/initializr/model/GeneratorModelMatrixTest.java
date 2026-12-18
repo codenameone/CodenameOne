@@ -136,9 +136,14 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         validateLingoGate();
         validatePlazaGate();
         validateTellsGate();
+        validatePythonEditionGate();
         validateBazaarGate();
         validateCommandLineProject();
+        validatePythonProject();
         for (Template template : Template.values()) {
+            if (template.isPython()) {
+                continue; // no Maven or Gradle build: validatePythonProject
+            }
             for (ProjectOptions.ProjectType type : ProjectOptions.ProjectType.values()) {
                 if (template.isFullStack() && type == ProjectOptions.ProjectType.APP) {
                     // An app with its server is not offered without the server.
@@ -160,6 +165,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         validateAgentsMdMatchesBuildTool();
         validateGradleLocalization();
         for (Template template : Template.values()) {
+            if (template.isPython()) {
+                continue; // no Maven or Gradle build: validatePythonProject
+            }
             if (!template.supportsGradle()) {
                 continue;
             }
@@ -170,6 +178,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             }
         }
         for (Template template : Template.values()) {
+            if (template.isPython()) {
+                continue; // no Maven or Gradle build: validatePythonProject
+            }
             if (template.isFullStack()) {
                 // Not generated against a plugin from before the layouts, which is
                 // what this loop uses; the layout loop above covers it for every IDE.
@@ -396,6 +407,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "NoJava8", "com.acme.nojava8", java8),
                 "Java 17", "Gradle projects must refuse Java 8");
         for (Template template : Template.values()) {
+            if (template.isPython()) {
+                continue; // no Maven or Gradle build: validatePythonProject
+            }
             if (template.supportsGradle()) {
                 continue;
             }
@@ -417,11 +431,41 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 "platform modules", "A backend-only project with every platform module makes no sense");
     }
 
+    /// A Python edition is its Java template with the app in Python: the Python module and the
+    /// Python server are in, the Java client is not, and the pom transpiles.
+    private void assertPythonEdition(Template edition, Map<String, byte[]> entries, String packageName,
+                                     String label) throws IOException {
+        assertTrue(entries.containsKey("common/src/main/python/main.py"), label + "the Python main module is in");
+        assertTrue(entries.containsKey("common/src/main/css/theme.css"), label + "the stylesheet is the Java template's");
+        boolean server = false;
+        for (String path : entries.keySet()) {
+            server |= path.startsWith("python-backend/");
+        }
+        assertTrue(server || edition == Template.PLAZA_PYTHON,
+                label + "the Python server is in");
+        int javaFiles = 0;
+        for (String path : entries.keySet()) {
+            if (path.startsWith("common/src/main/java/") && path.endsWith(".java")) {
+                javaFiles++;
+            }
+        }
+        assertTrue(javaFiles == 1, label + "the Python edition keeps only the entry class of the Java client, not " + javaFiles);
+        assertContains(getText(entries, "common/pom.xml"), "<goal>transpile-python</goal>",
+                label + "the pom transpiles the Python sources");
+        assertContains(getText(entries, "common/codenameone_settings.properties"), "codename1.python.mainModule=main",
+                label + "the settings name the main module");
+        assertContains(getText(entries, "README.md"), "written in Python", label + "the README says the app is Python");
+    }
+
     /// What a full-stack template adds to an app with a backend: the contract
     /// module both halves compile against, the template's own server in place of
     /// the generic one, and nothing left that still carries the template's name.
-    private void assertFullStackProject(Template template, Map<String, byte[]> entries, byte[] zipData,
+    private void assertFullStackProject(Template edition, Map<String, byte[]> entries, byte[] zipData,
                                         String packageName, String mainClassName, String label) throws IOException {
+        Template template = edition.base();
+        if (edition.isPythonEdition()) {
+            assertPythonEdition(edition, entries, packageName, label);
+        }
         boolean rides = template == Template.WAYLINE;
         boolean bank = template == Template.BASTION;
         boolean game = template == Template.SKIRMISH || template == Template.DASH || template == Template.SPLAT
@@ -482,8 +526,11 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 label + "the server keeps its migrations");
         assertNotNull(entries.get("backend/src/test/java/" + packagePath + (arena || platformer || poker ? "/RunTest.java" : game ? "/GameSocketTest.java" : rides ? "/RideFlowTest.java" : chat ? "/MessagingTest.java" : bank ? "/LedgerTest.java" : video ? "/PlaybackTest.java" : studio ? "/StudioTest.java" : field ? "/FieldTest.java" : lingo ? "/LearningTest.java" : plaza ? "/FeedFlowTest.java" : shop ? "/AccountTest.java" : booking ? "/booking/BookingFlowTest.java" : "/OrderFlowTest.java")),
                 label + "the server keeps its tests");
-        assertNotNull(entries.get("common/src/main/java/" + packagePath + (game ? "/ui/HomeForm.java" : rides ? "/rider/RiderForm.java" : chat ? "/ui/ChatForm.java" : bank ? "/ui/HomeForm.java" : video ? "/ui/WelcomeForm.java" : studio ? "/member/MemberForm.java" : field ? "/field/TodayForm.java" : lingo ? "/learn/LearnHome.java" : plaza ? "/feed/FeedForm.java" : shop ? "/shop/CheckoutForm.java" : booking ? "/client/ClientForm.java" : "/customer/CustomerForm.java")),
-                label + "the app's screens move to the project's package");
+        // A Python edition has no Java screens: its Python sources are checked in assertPythonEdition.
+        if (!edition.isPythonEdition()) {
+            assertNotNull(entries.get("common/src/main/java/" + packagePath + (game ? "/ui/HomeForm.java" : rides ? "/rider/RiderForm.java" : chat ? "/ui/ChatForm.java" : bank ? "/ui/HomeForm.java" : video ? "/ui/WelcomeForm.java" : studio ? "/member/MemberForm.java" : field ? "/field/TodayForm.java" : lingo ? "/learn/LearnHome.java" : plaza ? "/feed/FeedForm.java" : shop ? "/shop/CheckoutForm.java" : booking ? "/client/ClientForm.java" : "/customer/CustomerForm.java")),
+                    label + "the app's screens move to the project's package");
+        }
         if (!game) {
             assertNotNull(entries.get("common/src/main/l10n/Bundle.properties"), label + "the app keeps its bundle");
         }
@@ -559,14 +606,22 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             if (GeneratorModel.isAgentSkillPath(path)) {
                 continue;
             }
-            assertFalse(path.indexOf(lower) >= 0 || path.indexOf(name) >= 0,
+            // A Python edition's package is its module name (`ledge/ui/...`, `import ledge.net`),
+            // spelled in lower case in every import and directory, and the generator leaves
+            // lower case alone (only the capitalised name and the package are the project's).
+            // Renaming the directories without the imports would break the app, so the lower
+            // case name stays throughout the Python trees; the capitalised name must still go.
+            boolean pythonModule = edition.isPythonEdition()
+                    && (path.startsWith("python-backend/") || path.contains("/src/main/python/")
+                    || path.contains("/src/test/python/"));
+            assertFalse((!pythonModule && path.indexOf(lower) >= 0) || path.indexOf(name) >= 0,
                     label + "the template's name is still in the path " + path);
             if (path.endsWith(".png") || path.endsWith(".jar") || path.endsWith(".res") || path.endsWith(".ttf")
                     || path.endsWith(".glb")) {
                 continue;
             }
             String text = StringUtil.newString(entry.getValue());
-            assertFalse(text.indexOf(lower) >= 0 || text.indexOf(name) >= 0 || text.indexOf(upper) >= 0,
+            assertFalse(text.indexOf(name) >= 0 || (!pythonModule && (text.indexOf(lower) >= 0 || text.indexOf(upper) >= 0)),
                     label + "the template's name is still in " + path);
             assertFalse(text.indexOf("myappname") >= 0 || text.indexOf("MyAppName") >= 0
                             || text.indexOf("MYAPPNAME") >= 0,
@@ -751,6 +806,23 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
                 GeneratorModel.TELLS_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.TELLS)),
                 "The page offers Tells from its gate on");
+    }
+
+    /// A Python edition ships from the first release that publishes the Python runtime: below
+    /// it the edition is refused, and the page lists it only from there on.
+    private void validatePythonEditionGate() throws Exception {
+        assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.LEDGE_PYTHON, "OldPython",
+                "com.acme.oldpython", ProjectOptions.defaults().forFullStack(), GeneratorModel.LEDGE_SINCE),
+                GeneratorModel.PYTHON_EDITION_SINCE, "A Python edition is not generated before the Python runtime");
+        assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
+                GeneratorModel.PYTHON_EDITION_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.LEDGE_PYTHON)),
+                "The page offers the Python editions from their gate on");
+        for (Template template : Template.values()) {
+            if (template.isPythonEdition()) {
+                assertTrue(template.base().isFullStack() && template.BASE.MODULES_ZIP.equals(template.MODULES_ZIP),
+                        template + " is the Python edition of a full-stack template");
+            }
+        }
     }
 
     /// The commerce template ships from its own gate: below it it is refused,
@@ -1376,6 +1448,31 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertCodenameOneRepository(rootPom, "Java 8");
     }
 
+    /// The Python choice is the project `cn1 new` creates, placeholders filled the
+    /// way cli.py fills them, with cn1's next steps and no Maven or Gradle file.
+    private void validatePythonProject() throws Exception {
+        GeneratorModel model = GeneratorModel.create(IDE.INTELLIJ, Template.PYTHON, "SnakeApp", "com.acme.snake",
+                ProjectOptions.defaults());
+        Map<String, byte[]> entries = model.collectProjectEntries();
+        String pyproject = getText(entries, "pyproject.toml");
+        assertContains(pyproject, "name = \"snakeapp\"", "pyproject.toml names the project");
+        assertContains(pyproject, "package = \"com.acme.snake\"", "pyproject.toml carries the package");
+        assertContains(pyproject, "display-name = \"SnakeApp\"", "pyproject.toml carries the display name");
+        assertTrue(pyproject.indexOf("__") < 0, "no placeholder is left in pyproject.toml");
+        assertTrue(entries.containsKey("src/main.py"), "the main module is src/main.py");
+        assertTrue(entries.containsKey("css/theme.css"), "the theme is css/theme.css");
+        assertTrue(entries.containsKey(".gitignore"), "gitignore is written as .gitignore");
+        for (String name : entries.keySet()) {
+            assertTrue(!name.endsWith(".txt") && !name.endsWith("pom.xml") && !name.endsWith(".gradle.kts")
+                    && !name.startsWith("mvnw"), "a Python project has no " + name);
+        }
+        GeneratorModel.NextSteps next = model.nextSteps();
+        assertContains(next.unixCommands, "pip install codenameone", "Python next steps install the cn1 command");
+        assertContains(next.unixCommands, "cn1 run", "Python next steps run the app");
+        assertTrue(!next.cloudBuild, "Python next steps run in the simulator, not a cloud build");
+        assertTrue(model.isPython(), "the model reports a Python project");
+    }
+
     private void validateCoordinateGuardRejectsBrokenArtifacts() throws Exception {
         String mainClassName = "CoordinateGuardApp";
         String packageName = "com.acme.coordinate.guard";
@@ -1794,9 +1891,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         String pom = getText(entries, "pom.xml");
         assertContains(pom, packageName, "Root pom should include package as groupId");
         assertContains(pom, GeneratorModel.toLowerCaseInvariant(mainClassName), "Root pom should include app artifact/name");
-        assertContains(pom, "<cn1.plugin.version>7.0.290</cn1.plugin.version>",
+        assertContains(pom, "<cn1.plugin.version>7.0.291</cn1.plugin.version>",
                 "Root pom should use current CN1 plugin version");
-        assertContains(pom, "<cn1.version>7.0.290</cn1.version>",
+        assertContains(pom, "<cn1.version>7.0.291</cn1.version>",
                 "Root pom should align CN1 runtime version with plugin version");
         assertFalse(pom.indexOf("com.example.myapp") >= 0, "Root pom still contains placeholder package");
         assertFalse(pom.indexOf("myappname") >= 0, "Root pom still contains placeholder app name");

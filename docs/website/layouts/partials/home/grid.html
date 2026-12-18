@@ -1,0 +1,15 @@
+{{- /* Side-by-side feature cards. */ -}}
+{{- $s := .s -}}
+<section class="cn1-v2-section{{ with $s.class }} {{ . }}{{ end }}"{{ with $s.id }} id="{{ . }}"{{ end }}>
+  {{ partial "home/intro.html" $s.intro }}
+  <div class="cn1-v2-ownership__grid">
+    {{- range $s.items }}
+    <article class="cn1-v2-feature">
+      {{ . | safeHTML }}
+    </article>
+    {{- end }}
+  </div>
+  {{- with $s.note }}
+  <p class="cn1-home-caveat">{{ . | safeHTML }}</p>
+  {{- end }}
+</section>

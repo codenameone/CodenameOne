@@ -23,6 +23,7 @@
  */
 package com.codename1.python.transpiler.codegen;
 
+import com.codename1.python.transpiler.ast.Node;
 import java.util.Arrays;
 
 /// A static type the whole-program inference (`Infer`) gives a value, and
@@ -218,6 +219,25 @@ final class Ty {
         return k == K.BOT || k == K.NONE || k == K.OBJECT || k == K.UNION || k == K.INT || k == K.BYTES || k == K.TUPLE || k == K.DICT || k == K.OBJ || k == K.CLS || k == K.METH || k == K.FUNC;
     }
 
+    /// Whether compiled class `c` extends a Java class: its chain reaches
+    /// the stand-in the Java interop puts between them (`_cn1_peerN`).
+    static boolean javaBacked(Layouts.Cls c) {
+        for (Layouts.Cls d = c; d != null; d = d.parent) {
+            if (d.def == null) {
+                continue;
+            }
+            if (d.def.name.startsWith("_cn1_peer")) {
+                return true;
+            }
+            for (Node.Expr b : d.def.bases) {
+                if (b instanceof Node.Name && ((Node.Name) b).id.startsWith("_cn1_peer")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static Ty join(Ty a, Ty b) {
         if (a == null || a.k == K.BOT) {
             return b == null ? BOT : b;
@@ -238,6 +258,13 @@ final class Ty {
             Ty o = a.unseen() ? b : a;
             if (o.k == K.NONE || o.unseen()) {
                 return u.opt || o.k == K.NONE || o.opt ? UNSEEN_NONE : UNSEEN;
+            }
+            if (o.k == K.INST && javaBacked(o.cls)) {
+                // A Python subclass of a Java class (ui._Column of a
+                // Container) beside an unseen value: what Java hands back
+                // -- a plain Container -- arrives unseen, and is of the
+                // common Java base, not of the Python class.
+                return OBJECT;
             }
             return u.opt ? o.orNone() : o;
         }

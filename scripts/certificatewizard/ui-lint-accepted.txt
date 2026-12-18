@@ -1,0 +1,5 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+inline-style CertificateWizard#applyScaledFont  # View > Zoom scales every font the theme set by one user-chosen factor; a factor chosen at run time has no CSS form
+inline-style CertificateWizard#renderPageMessage  # strips the SpanLabel's inner text area of its own box so the banner UIID on it is the only one drawn; colours and face still come from that UIID
+explicit-size CertificateWizard#showModal  # a dialog is sized to its widest button row and capped to the window, which no layout constraint of the form can express
+explicit-size CertificateWizard#showLargeModal  # same, for the two-column dialogs

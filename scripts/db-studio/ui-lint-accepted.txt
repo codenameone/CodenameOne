@@ -1,0 +1,6 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+inline-style DbStudio#applyFontScale  # the text-size setting scales every font the theme set by one user-chosen factor; a factor chosen at run time has no CSS form
+inline-style MappingView#fillList  # an entity's list entry is tinted with the colour of its worst finding, which is data read from the model per row
+inline-style Views#tile  # a summary tile's count takes the severity colour of what it counts, passed in per tile and applied only when the count is above zero
+inline-style Views#matrix  # a heat-map cell: its background is the severity of the finding for that entity and engine, data per cell
+inline-style Views#findingRow  # the severity chip's background is the finding's own severity colour, data per row

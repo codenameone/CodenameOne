@@ -1,0 +1,17 @@
+{{- $s := .s -}}
+<section class="cn1-v2-section cn1-v2-how">
+  {{ partial "home/intro.html" (merge $s.intro (dict "align" "center")) }}
+  <div class="cn1-home-flow" aria-label="Build pipeline">
+    {{- range $n, $f := $s.flow }}{{ if $n }}<span aria-hidden="true">→</span>{{ end }}<div><small>{{ $f.label }}</small><strong>{{ $f.value }}</strong></div>{{ end -}}
+  </div>
+  <ol class="cn1-v2-steps">
+    {{- range $n, $step := $s.steps }}
+    <li>
+      <span>{{ add $n 1 }}</span>
+      <h3>{{ $step.title }}</h3>
+      <p>{{ $step.text | safeHTML }}</p>
+      <a href="{{ $step.href }}">{{ $step.link }}</a>
+    </li>
+    {{- end }}
+  </ol>
+</section>
