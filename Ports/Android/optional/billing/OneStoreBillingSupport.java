@@ -92,10 +92,12 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                         }
                     }
                 }).build();
-        connect(null);
+        connect(null, null);
     }
 
-    private void connect(final Runnable then) {
+    /// `orElse` runs when the store could not be reached, so a purchase waiting
+    /// on the connection hears that it failed.
+    private void connect(final Runnable then, final Runnable orElse) {
         client.startConnection(new PurchaseClientStateListener() {
             @Override
             public void onSetupFinished(IapResult result) {
@@ -110,7 +112,11 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                         }
                     });
                 }
-                if (ready && then != null) {
+                if (!result.isSuccess()) {
+                    if (orElse != null) {
+                        orElse.run();
+                    }
+                } else if (then != null) {
                     then.run();
                 }
             }
@@ -125,6 +131,10 @@ public class OneStoreBillingSupport extends StoreBillingBase {
     }
 
     private void whenReady(Runnable r) {
+        whenReady(r, null);
+    }
+
+    private void whenReady(Runnable r, Runnable orElse) {
         boolean now;
         synchronized (lock) {
             now = ready;
@@ -135,7 +145,7 @@ public class OneStoreBillingSupport extends StoreBillingBase {
         if (now) {
             r.run();
         } else {
-            connect(r);
+            connect(r, orElse);
         }
     }
 
@@ -188,6 +198,11 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                     all = --left[0] == 0 && !failed[0];
                 }
                 if (all) {
+                    // Only what was owned before the queries went out is forgotten. A
+                    // product in that set that the store no longer lists and that is
+                    // bought again while they run would be forgotten until the next
+                    // query; the store refuses to sell what is owned, so that takes an
+                    // expiry and a new purchase inside one refresh.
                     ownedOnly(listed, before);
                 }
             }
@@ -214,6 +229,11 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                         }
                     }
                 });
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                failed(item, "ONE store is not available");
             }
         });
     }
@@ -273,6 +293,11 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                         productQueryDone();
                     }
                 });
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                productQueryDone();
             }
         });
     }
