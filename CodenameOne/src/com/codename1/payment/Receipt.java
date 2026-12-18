@@ -46,7 +46,9 @@ public class Receipt implements Externalizable {
     public static final String STORE_CODE_AMAZON = "amazon";
     /// Huawei AppGallery, through HMS In-App Purchases (`android.billing.stores`
     /// names `huawei`). The transaction id is the order id; `#getOrderData()` is
-    /// the `InAppPurchaseData` JSON, whose `purchaseToken` the server verifies.
+    /// a JSON object with the `purchaseToken`, `productId` and `priceType` the
+    /// server verifies, plus Huawei's own purchase JSON as the string
+    /// `inAppPurchaseData` and its `signature`.
     public static final String STORE_CODE_HUAWEI = "huawei";
 
     /// Samsung Galaxy Store, through Samsung IAP (`android.billing.stores` names

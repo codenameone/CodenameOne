@@ -83,7 +83,7 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                     public void onPurchasesUpdated(IapResult result, List<PurchaseData> purchases) {
                         if (result.isSuccess() && purchases != null) {
                             for (PurchaseData p : purchases) {
-                                deliver(p, true, false);
+                                deliver(p, true, null);
                             }
                         } else if (purchases != null && !purchases.isEmpty()) {
                             failed(purchases.get(0).getProductId(), result.getMessage());
@@ -144,21 +144,51 @@ public class OneStoreBillingSupport extends StoreBillingBase {
         whenReady(new Runnable() {
             @Override
             public void run() {
-                query(PurchaseClient.ProductType.INAPP);
-                query(PurchaseClient.ProductType.AUTO);
+                // One answer per product type. What the store no longer lists is
+                // forgotten only when all three answered, so an expired subscription
+                // stops reading as owned and a failed query forgets nothing.
+                final Set<String> before = ownedSnapshot();
+                final Set<String> listed = new HashSet<String>();
+                final int[] left = {PURCHASE_TYPES.length};
+                final boolean[] failed = {false};
+                for (String type : PURCHASE_TYPES) {
+                    query(type, before, listed, left, failed);
+                }
             }
         });
     }
 
-    private void query(final String type) {
+    /// `SUBS` is the subscription type; `AUTO` is the monthly product that came
+    /// before it, which the store still lists and bills.
+    private static final String[] PURCHASE_TYPES = {PurchaseClient.ProductType.INAPP,
+        PurchaseClient.ProductType.SUBS, PurchaseClient.ProductType.AUTO};
+
+    private void query(final String type, final Set<String> before, final Set<String> listed, final int[] left,
+            final boolean[] failed) {
         client.queryPurchasesAsync(type, new QueryPurchasesListener() {
             @Override
             public void onPurchasesResponse(IapResult result, List<PurchaseData> purchases) {
-                if (!result.isSuccess() || purchases == null) {
-                    return;
+                boolean ok = result.isSuccess() && purchases != null;
+                if (ok) {
+                    for (PurchaseData p : purchases) {
+                        deliver(p, false, PurchaseClient.ProductType.INAPP.equals(type) ? null : type);
+                    }
                 }
-                for (PurchaseData p : purchases) {
-                    deliver(p, false, PurchaseClient.ProductType.AUTO.equals(type));
+                boolean all;
+                synchronized (lock) {
+                    if (ok) {
+                        for (PurchaseData p : purchases) {
+                            if (p != null && p.getPurchaseState() == 0) {
+                                listed.add(p.getProductId());
+                            }
+                        }
+                    } else {
+                        failed[0] = true;
+                    }
+                    all = --left[0] == 0 && !failed[0];
+                }
+                if (all) {
+                    ownedOnly(listed, before);
                 }
             }
         });
@@ -177,8 +207,7 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                     @Override
                     public void run() {
                         PurchaseFlowParams params = PurchaseFlowParams.newBuilder().setProductId(item)
-                                .setProductType(isSubscription(item) ? PurchaseClient.ProductType.AUTO
-                                        : PurchaseClient.ProductType.INAPP).build();
+                                .setProductType(typeOf(item)).build();
                         IapResult r = client.launchPurchaseFlow(activity, params);
                         if (r != null && r.isFailure()) {
                             failed(item, describe(r));
@@ -191,14 +220,27 @@ public class OneStoreBillingSupport extends StoreBillingBase {
 
     private boolean isSubscription(String item) {
         synchronized (lock) {
-            if (subscriptions.contains(item)) {
+            if (subscriptions.containsKey(item)) {
                 return true;
             }
         }
         return subscribedTo(item);
     }
 
-    private final Set<String> subscriptions = new HashSet<String>();
+    /// The type the store sells `item` as: what its listing or a purchase said,
+    /// else `SUBS` for one bought through `subscribe()`, else a one-time product.
+    private String typeOf(String item) {
+        synchronized (lock) {
+            String t = subscriptions.get(item);
+            if (t != null) {
+                return t;
+            }
+        }
+        return subscribedTo(item) ? PurchaseClient.ProductType.SUBS : PurchaseClient.ProductType.INAPP;
+    }
+
+    /// Subscription products and which of the two subscription types each is.
+    private final java.util.Map<String, String> subscriptions = new java.util.HashMap<String, String>();
 
     @Override
     protected void queryProducts(final List<String> skus) {
@@ -221,7 +263,7 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                                         || PurchaseClient.ProductType.SUBS.equals(d.getType());
                                 if (sub) {
                                     synchronized (lock) {
-                                        subscriptions.add(d.getProductId());
+                                        subscriptions.put(d.getProductId(), d.getType());
                                     }
                                 }
                                 out.add(product(d.getProductId(), d.getTitle(), d.getTitle(), d.getPrice()));
@@ -235,16 +277,18 @@ public class OneStoreBillingSupport extends StoreBillingBase {
         });
     }
 
-    /// `auto` is true for a purchase the AUTO query found: a subscription whatever
-    /// the product listing says, and never consumed.
-    private void deliver(PurchaseData p, boolean fresh, boolean auto) {
+    /// `subscriptionType` is the type of the query that found the purchase when
+    /// that was a subscription query, else null: such a purchase is a
+    /// subscription whatever the product listing says, and never consumed.
+    private void deliver(PurchaseData p, boolean fresh, String subscriptionType) {
+        boolean auto = subscriptionType != null;
         // purchaseState 0 is purchased; anything else is not paid for (yet).
         if (p == null || p.getPurchaseState() != 0) {
             return;
         }
         if (auto) {
             synchronized (lock) {
-                subscriptions.add(p.getProductId());
+                subscriptions.put(p.getProductId(), subscriptionType);
             }
         }
         boolean consumable = !auto && !isSubscription(p.getProductId()) && isConsumable(p.getProductId());

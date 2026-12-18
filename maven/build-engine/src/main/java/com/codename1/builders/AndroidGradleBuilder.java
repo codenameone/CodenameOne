@@ -6322,8 +6322,17 @@ public class AndroidGradleBuilder extends Executor {
                 billingSupport.delete();
             }
         }
+        // The other stores' adapters come from the port jar, only for a listed store.
+        for (String wanted : StoreBillingFragments.sourcesToInstall(purchasePermissions, billingStores)) {
+            try {
+                installOptionalPortSource(srcDir, "billing/" + wanted,
+                        "com/codename1/impl/android/" + wanted, this::getResourceAsStream);
+            } catch (IOException ex) {
+                throw new BuildException("Failed to add the store billing source " + wanted, ex);
+            }
+        }
         if (purchasePermissions) {
-            // The adapters that stayed carry placeholders for what only the build knows.
+            // The adapters carry placeholders for what only the build knows.
             File oneStore = new File(srcDir, path("com", "codename1", "impl", "android", "OneStoreBillingSupport.java"));
             File samsung = new File(srcDir, path("com", "codename1", "impl", "android", "SamsungBillingSupport.java"));
             String samsungMode = StoreBillingFragments.samsungMode(request.getArg("android.samsung.iapMode", ""));
@@ -7124,6 +7133,9 @@ public class AndroidGradleBuilder extends Executor {
         String allowBackup = " android:allowBackup=\"" + request.getArg("android.allowBackup", "true")  +"\" ";
         if(applicationAttr.contains("allowBackup")) {
             allowBackup = "";
+        }
+        if (purchasePermissions) {
+            allowBackup += StoreBillingFragments.applicationAttr(billingStores, applicationAttr);
         }
 
         // On-device debugging needs the application to be marked debuggable so the
@@ -9474,6 +9486,9 @@ public class AndroidGradleBuilder extends Executor {
                 "    repositories {\n" +
                 "        google()\n" +
                 (useGradle9 ? "        mavenCentral()\n" : "        jcenter()\n") +
+                // The agcp classpath below is served by Huawei's repository alone.
+                (gradleDependency.contains("com.huawei.agconnect")
+                        ? "        maven { url 'https://developer.huawei.com/repo/' }\n" : "") +
                 "    }\n" +
                 "    dependencies {\n" +
                 "        "+gradleDependency+
@@ -11837,7 +11852,8 @@ public class AndroidGradleBuilder extends Executor {
                             } else if (entryName.contains("notification_sound")) {
                                 destFile = resolveArchiveEntry(xmlDir.getParentFile(),
                                         "raw/" + entryName.toLowerCase());
-                            } else if ("google-services.json".equals(entryName)) {
+                            } else if ("google-services.json".equals(entryName)
+                                    || "agconnect-services.json".equals(entryName)) {
                                 destFile = resolveArchiveEntry(libsDir.getParentFile(), entryName);
                             } else {
                                 destFile = resolveArchiveEntry(resDir, entryName);

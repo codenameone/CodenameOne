@@ -213,10 +213,6 @@
                                      android.billing.stores lists that store.
                                      StoreBillingBase and StoreBilling have no
                                      SDK in them and compile here. -->
-                                <exclude>com/codename1/impl/android/HuaweiBillingSupport.java</exclude>
-                                <exclude>com/codename1/impl/android/SamsungBillingSupport.java</exclude>
-                                <exclude>com/codename1/impl/android/OneStoreBillingSupport.java</exclude>
-                                <exclude>com/codename1/impl/android/RuStoreBillingSupport.java</exclude>
                             </excludes>
                         </configuration>
                     </plugin>

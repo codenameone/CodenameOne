@@ -147,14 +147,24 @@ public class RuStoreBillingSupport extends StoreBillingBase {
             if (s != ProductPurchaseStatus.CONFIRMED && s != ProductPurchaseStatus.PAID) {
                 return;
             }
-            boolean settled = s == ProductPurchaseStatus.CONFIRMED
-                    && (consumable || pp.getAcknowledgementState() != AcknowledgementState.PENDING);
-            delivered(sku, id, time, orderData(id, sku, invoice), pp, consumable, fresh, settled);
+            final String data = orderData(id, sku, invoice);
+            if (s == ProductPurchaseStatus.PAID) {
+                // A two-step purchase: the money is held, not taken. The application
+                // hears of it only once the store confirms; a failed confirmation
+                // leaves it PAID, and the next query tries again.
+                confirmThenDeliver(pp, sku, id, time, data, consumable, fresh);
+                return;
+            }
+            boolean settled = consumable || pp.getAcknowledgementState() != AcknowledgementState.PENDING;
+            delivered(sku, id, time, data, pp, consumable, fresh, settled);
         } else if (p instanceof SubscriptionPurchase) {
             SubscriptionPurchase sp = (SubscriptionPurchase) p;
             String sku = sp.getProductId().getValue();
             SubscriptionPurchaseStatus s = sp.getStatus();
-            if (s == SubscriptionPurchaseStatus.ACTIVE || s == SubscriptionPurchaseStatus.PAUSED) {
+            productKind(sku, false);
+            // PAUSED is RuStore's hold after a failed renewal: the user has no access
+            // while it lasts, so it is neither delivered nor, being recoverable, revoked.
+            if (s == SubscriptionPurchaseStatus.ACTIVE) {
                 delivered(sku, id, time, orderData(id, sku, invoice), sp, false, fresh,
                         sp.getAcknowledgementState() != AcknowledgementState.PENDING);
             } else if (s == SubscriptionPurchaseStatus.EXPIRED || s == SubscriptionPurchaseStatus.TERMINATED
@@ -239,14 +249,27 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                 });
     }
 
+    private void confirmThenDeliver(final ProductPurchase pp, final String sku, final String id, final long time,
+            final String data, final boolean consumable, final boolean fresh) {
+        client.getPurchaseInteractor().confirmTwoStepPurchase(pp.getPurchaseId(), null)
+                .addOnSuccessListener(new OnSuccessListener<kotlin.Unit>() {
+                    @Override
+                    public void onSuccess(kotlin.Unit u) {
+                        // Confirmed is consumed for a consumable; anything else is
+                        // still to be acknowledged, which settle() does.
+                        delivered(sku, id, time, data, pp, consumable, fresh, consumable);
+                    }
+                }).addOnFailureListener(new OnFailureListener() {
+                    @Override
+                    public void onFailure(Throwable t) {
+                        Log.w(TAG, "RuStore could not confirm " + id + ": " + t);
+                    }
+                });
+    }
+
     @Override
     protected void settle(String sku, final String transactionId, Object storePurchase, boolean consumable) {
         Purchase p = (Purchase) storePurchase;
-        if (p instanceof ProductPurchase && ((ProductPurchase) p).getStatus() == ProductPurchaseStatus.PAID) {
-            // A two-step purchase someone else started: confirming it is what delivers it.
-            client.getPurchaseInteractor().confirmTwoStepPurchase(p.getPurchaseId(), null);
-            return;
-        }
         client.getPurchaseInteractor().updateAcknowledgementState(p.getPurchaseId(),
                 AcknowledgementState.ACKNOWLEDGED, null).addOnFailureListener(new OnFailureListener() {
                     @Override

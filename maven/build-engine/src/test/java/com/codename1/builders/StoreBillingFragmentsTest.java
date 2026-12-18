@@ -119,12 +119,16 @@ class StoreBillingFragmentsTest {
     @Test
     public void onlyTheCarriedAdaptersAreCompiled() {
         Set<String> removed = set(StoreBillingFragments.sourcesToRemove(true, set("play", "huawei")));
-        assertTrue(!removed.contains("BillingSupport.java") && !removed.contains("HuaweiBillingSupport.java"),
-                "carried adapters kept: " + removed);
-        assertTrue(removed.containsAll(Arrays.asList("AmazonBillingSupport.java", "SamsungBillingSupport.java",
-                "OneStoreBillingSupport.java", "RuStoreBillingSupport.java")), "others removed: " + removed);
-        assertTrue(set(StoreBillingFragments.sourcesToRemove(false, set("play", "huawei"))).size() == 6,
+        assertTrue(removed.size() == 1 && removed.contains("AmazonBillingSupport.java"), "Play kept, Amazon removed: " + removed);
+        Set<String> added = set(StoreBillingFragments.sourcesToInstall(true, set("play", "huawei", "amazon")));
+        assertTrue(added.size() == 1 && added.contains("HuaweiBillingSupport.java"), "only the listed optional adapter: " + added);
+        assertTrue(set(StoreBillingFragments.sourcesToRemove(false, set("play", "huawei"))).size() == 2
+                && StoreBillingFragments.sourcesToInstall(false, set("play", "huawei")).length == 0,
                 "no purchases, no adapters");
+        assertTrue(StoreBillingFragments.applicationAttr(set("play", "huawei"), "").contains("tools:replace=\"android:allowBackup\"")
+                && StoreBillingFragments.applicationAttr(set("play"), "").isEmpty()
+                && StoreBillingFragments.applicationAttr(set("huawei"), "tools:replace=\"android:icon\"").isEmpty(),
+                "Huawei's library declares allowBackup");
         assertTrue(set(StoreBillingFragments.sourcesToRemove(true, set("amazon"))).contains("BillingSupport.java"),
                 "Amazon-only drops Play's adapter");
     }

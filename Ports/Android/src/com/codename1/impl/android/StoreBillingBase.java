@@ -43,7 +43,7 @@ import java.util.Set;
 /// contract asks for.
 ///
 /// The SDK-specific subclasses (`HuaweiBillingSupport`, `SamsungBillingSupport`,
-/// `OneStoreBillingSupport`, `RuStoreBillingSupport`) ship as source and are
+/// `OneStoreBillingSupport`, `RuStoreBillingSupport`) live in `Ports/Android/optional/billing` and are
 /// compiled only inside an application build that names their store in
 /// `android.billing.stores`; this class has no SDK in it, so the port compiles
 /// and analyses it like any other.
@@ -216,6 +216,11 @@ public abstract class StoreBillingBase implements IBillingSupport {
                     while (productQueriesInFlight > 0) {
                         long left = deadline - System.currentTimeMillis();
                         if (left <= 0) {
+                            // The store SDKs offer no cancel, so a late answer to this
+                            // query may wake a later caller early. That caller then reads
+                            // the products that have arrived, which is all a timeout
+                            // promises; holding the count instead would make every later
+                            // call wait out a query the store never answers.
                             productQueriesInFlight = 0;
                             return;
                         }
@@ -275,8 +280,17 @@ public abstract class StoreBillingBase implements IBillingSupport {
                 // purchase listener can both deliver one transaction, and a payment
                 // callback can fire twice; either would credit a consumable twice.
                 if (!wasReported(KEY_DELIVERED, transactionId)) {
-                    com.codename1.payment.Purchase.postReceipt(storeCode(), sku, transactionId,
-                            purchaseTime <= 0 ? System.currentTimeMillis() : purchaseTime, orderData);
+                    long when = purchaseTime <= 0 ? System.currentTimeMillis() : purchaseTime;
+                    // One a query found is a restore, not a sale: it must not count as a
+                    // purchase in analytics. Neither call reports whether the receipt was
+                    // stored, here or in the Play and Amazon adapters; receipt storage is
+                    // the core's, and a lost one is re-fetched from the store by its id.
+                    if (fresh) {
+                        com.codename1.payment.Purchase.postReceipt(storeCode(), sku, transactionId, when, orderData);
+                    } else {
+                        com.codename1.payment.Purchase.postRestoredReceipt(storeCode(), sku, transactionId, when,
+                                orderData);
+                    }
                     markReported(KEY_DELIVERED, transactionId);
                     PurchaseCallback pc = getPurchaseCallback();
                     if (pc != null) {

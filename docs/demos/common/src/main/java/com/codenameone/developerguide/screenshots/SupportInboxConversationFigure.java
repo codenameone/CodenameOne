@@ -53,6 +53,9 @@ class SupportInboxConversationFigure implements GuideFigure {
         row.pressed();
         row.released();
         SupportFigureData.waitForText(Display.getInstance().getCurrent(), "team of 12");
+        // The visitor's read mark arrives with the conversation's details, after
+        // its messages: without this wait the picture has it or not by timing.
+        SupportFigureData.waitForText(Display.getInstance().getCurrent(), "Seen");
     }
 
     private static Button find(Container c, String text) {

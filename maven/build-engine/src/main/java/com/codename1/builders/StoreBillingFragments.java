@@ -331,18 +331,51 @@ public final class StoreBillingFragments {
         }
     }
 
-    /** The adapter sources to delete: every store's that this build has no SDK for. */
+    /**
+     * The adapter sources to delete. Only Play's and Amazon's are in the port's
+     * sources (they predate the rule below); each goes when this build has no
+     * SDK for it.
+     */
     public static String[] sourcesToRemove(boolean purchase, Set<String> stores) {
         List<String> out = new ArrayList<>();
-        if (!purchase || !stores.contains(PLAY)) {
-            out.add(sourceOf(PLAY));
-        }
-        for (String k : OPTIONAL) {
+        for (String k : new String[] {PLAY, AMAZON}) {
             if (!purchase || !stores.contains(k)) {
                 out.add(sourceOf(k));
             }
         }
         return out.toArray(new String[0]);
+    }
+
+    /**
+     * The adapter sources to copy in. The other stores' adapters are not in the
+     * port's sources: they ship in the port jar under
+     * {@code com/codename1/android/optional/billing/}, so a builder that knows
+     * nothing of them still compiles every app, and only a build that lists the
+     * store, and so has its SDK, gets the file.
+     */
+    public static String[] sourcesToInstall(boolean purchase, Set<String> stores) {
+        List<String> out = new ArrayList<>();
+        for (String k : OPTIONAL) {
+            if (purchase && stores.contains(k) && !AMAZON.equals(k)) {
+                out.add(sourceOf(k));
+            }
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /**
+     * What the application tag needs for these stores, appended to
+     * {@code android.xapplication_attr}. Huawei's IAP library declares
+     * {@code android:allowBackup="false"}, which the manifest merger refuses to
+     * reconcile with the application's own value unless told the application wins.
+     */
+    public static String applicationAttr(Set<String> stores, String current) {
+        String c = current == null ? "" : current;
+        if (!stores.contains(HUAWEI) || c.contains("tools:replace")) {
+            // A project with its own tools:replace owns the list.
+            return "";
+        }
+        return " tools:replace=\"android:allowBackup\" ";
     }
 
     /**
