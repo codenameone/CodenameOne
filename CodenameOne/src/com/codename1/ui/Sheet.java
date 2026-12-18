@@ -530,7 +530,8 @@ public class Sheet extends Container {
         if (requestedWidth > 0) {
             int pos = getPositionInt();
             if (pos == C || pos == E || pos == W) {
-                d.setWidth(requestedWidth);
+                // Limited to the window, as setWidth documents.
+                d.setWidth(Math.min(requestedWidth, CN.getDisplayWidth()));
             }
         }
         if (hasDetents()) {

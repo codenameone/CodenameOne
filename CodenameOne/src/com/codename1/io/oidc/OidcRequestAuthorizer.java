@@ -475,18 +475,17 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
     }
 
     /// Whether the token endpoint answered with a token set that the client then refused --
-    /// an ID token that did not verify, or a response it could not use. The server took the
+    /// a rotated set whose ID token did not verify, or a response it could not use. The server took the
     /// refresh token by then, and a server that rotates them will refuse it from now on.
     static boolean refreshTokenSpent(Throwable failure) {
         if (!(failure instanceof OidcException)) {
             return false;
         }
         OidcException e = (OidcException) failure;
-        String error = e.getError();
-        return e.isTokensIssued()
-                || OidcException.INVALID_ID_TOKEN.equals(error)
-                || OidcException.ISSUER_MISMATCH.equals(error)
-                || OidcException.NONCE_MISMATCH.equals(error);
+        // Only a failure the client marked: the endpoint issued a set and (for an ID-token
+        // check) rotated the refresh token. Matching on INVALID_ID_TOKEN alone also ended
+        // sessions for a JWKS outage on a server that never rotates.
+        return e.isTokensIssued();
     }
 
     /// Called by the client for every token set it obtains, and with null when it clears

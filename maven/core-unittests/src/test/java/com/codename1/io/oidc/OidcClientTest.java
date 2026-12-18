@@ -249,8 +249,10 @@ public class OidcClientTest extends UITestBase {
     @Test
     void discoverFromUrlRejectsADocumentWithoutAnIssuer() {
         assertThrows(IllegalArgumentException.class, () -> OidcClient.discoverFromUrl(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> OidcClient.discoverFromUrl("http://front.example.com/.well-known/openid-configuration"));
         String url = "https://front.example.com/.well-known/openid-configuration";
-        for (String named : new String[] {null, "null", "42", "\"\""}) {
+        for (String named : new String[] {null, "null", "42", "\"\"", "\"http://idp.example.com\""}) {
             mock(url, 200, "{" + (named == null ? "" : "\"issuer\":" + named + ",")
                     + "\"authorization_endpoint\":\"" + AUTH_EP + "\"}");
             Outcome<OidcClient> r = await(OidcClient.discoverFromUrl(url));

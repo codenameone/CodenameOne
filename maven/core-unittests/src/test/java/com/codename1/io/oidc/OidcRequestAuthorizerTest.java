@@ -666,10 +666,14 @@ public class OidcRequestAuthorizerTest extends UITestBase {
 
     @Test
     void refusedTokenSetsCountAsASpentRefreshToken() {
-        assertTrue(OidcRequestAuthorizer.refreshTokenSpent(
-                new OidcException(OidcException.INVALID_ID_TOKEN, "bad signature")));
-        assertTrue(OidcRequestAuthorizer.refreshTokenSpent(
+        // Unmarked: the server did not rotate, or the check failed locally (a JWKS
+        // outage), so the refresh token still works and the session stays.
+        assertFalse(OidcRequestAuthorizer.refreshTokenSpent(
+                new OidcException(OidcException.INVALID_ID_TOKEN, "keys could not be read")));
+        assertFalse(OidcRequestAuthorizer.refreshTokenSpent(
                 new OidcException(OidcException.ISSUER_MISMATCH, "iss")));
+        assertTrue(OidcRequestAuthorizer.refreshTokenSpent(
+                new OidcException(OidcException.INVALID_ID_TOKEN, "bad signature").markTokensIssued()));
         assertTrue(OidcRequestAuthorizer.refreshTokenSpent(
                 new OidcException(OidcException.INVALID_RESPONSE, "x").markTokensIssued()));
         assertFalse(OidcRequestAuthorizer.refreshTokenSpent(

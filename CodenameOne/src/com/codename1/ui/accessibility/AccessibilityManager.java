@@ -769,6 +769,14 @@ public final class AccessibilityManager {
         }
         Component lead = grouping == AccessibilityGrouping.AUTO && component instanceof Container
                 && !(component instanceof Form) ? ((Container) component).getLeadComponent() : null;
+        // getLeadComponent() is inherited from an ancestor, so every sub-container of a
+        // MultiButton answers the same lead. Only the outermost owner becomes the node;
+        // it drops its descendants, inner ones included.
+        Container parent = component.getParent();
+        if (lead != null && parent != null && !(parent instanceof Form)
+                && parent.getLeadComponent() == lead) {
+            lead = null;
+        }
         if (lead != null && lead != component) {
             // A container with a lead component is one control: a tap anywhere on it
             // goes to the lead. Expose it as such -- the lead's role, state and actions,
