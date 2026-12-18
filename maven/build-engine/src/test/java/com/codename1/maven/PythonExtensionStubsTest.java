@@ -94,4 +94,13 @@ public class PythonExtensionStubsTest {
                 + "finally:\n"
                 + "    pass\n"));
     }
+
+    @Test
+    public void parenthesisOfALaterStatementOnTheLineIsNotTheImports() {
+        assertTrue(guardedImport("try:\n"
+                + "    import pkg._core; marker = \"(\"\n"
+                + "except ImportError:\n"
+                + "    pass\n"
+                + "print(\"done\")\n"));
+    }
 }

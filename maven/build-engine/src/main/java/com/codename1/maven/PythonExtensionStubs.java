@@ -58,6 +58,8 @@ final class PythonExtensionStubs {
     // there is, which is quadratic on a hostile line.
     private static final Pattern FROM = Pattern.compile(
             "^([ \\t]*+)from[ \\t]++(\\.*+)([\\w.]*+)[ \\t]+import[ \\t]+\\(?([^#)\\n]*)", Pattern.MULTILINE);
+    private static final Pattern OPENING = Pattern.compile(
+            "[ \\t]*+from[ \\t]++[\\w.]++[ \\t]++import[ \\t]*+\\(");
     private static final Pattern IMPORT = Pattern.compile(
             "^([ \\t]*)import[ \\t]+([\\w.]+)(?:[ \\t]+as[ \\t]+(\\w+))?", Pattern.MULTILINE);
 
@@ -253,8 +255,14 @@ final class PythonExtensionStubs {
         if (hash >= 0) {
             line = line.substring(0, hash);
         }
-        int open = line.indexOf('(');
-        if (open < 0 || line.indexOf(')', open) >= 0) {
+        // Only the parenthesis that opens the name list counts. One further
+        // along the line belongs to another statement: `import a; x = "("`.
+        Matcher m = OPENING.matcher(line);
+        if (!m.lookingAt()) {
+            return eol;
+        }
+        int open = m.end() - 1;
+        if (line.indexOf(')', open) >= 0) {
             return eol;
         }
         int close = closing(text, offset + open);
