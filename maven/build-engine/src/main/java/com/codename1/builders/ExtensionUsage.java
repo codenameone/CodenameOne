@@ -93,7 +93,8 @@ final class ExtensionUsage {
 
     /** One parsed class. */
     static final class ClassInfo {
-        String name;
+        // Set by read() from the class file before the class is used; never null.
+        String name = "";
         String superName;
         boolean isAbstract;
         final Set<String> methods = new HashSet<String>();
