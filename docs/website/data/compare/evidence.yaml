@@ -80,7 +80,7 @@ evidence:
       - "Quarkus JVM: start 1,001 ms, idle RSS 111.9 MB; POST c1 108 (187.37x), c8 647 (91.06x), c64 0 (2827.31x); GET c1 438 (93.31x), c8 45 (2626.0x), c64 44 (4734.85x); list of 100 c1 143 (11.46x), c8 206 (37.57x), c64 not served req/s, with the Codename One ratio for the cell in brackets"
       - "Micronaut JVM: start 816 ms, idle RSS 113.2 MB; POST c1 584 (25.77x), c8 1,499 (46.07x), c64 919 (60.28x); GET c1 2,867 (3.55x), c8 12,442 (11.32x), c64 14,693 (12.63x); list of 100 c1 326 (10.43x), c8 582 (12.08x), c64 651 (13.84x) req/s, with the Codename One ratio for the cell in brackets"
       - "Spring Boot on the JVM never came up inside 128 MB: 0 of 6 rounds served, resident memory 112.8 MB at the cap. Quarkus on the JVM was out of memory in 12 cells"
-      - "Node inside the 128 MB cap: Express and NestJS served the single-connection list at 613 and 407 req/s, then fell to tens of requests a second at eight connections"
+      - "Node inside the 128 MB cap: Express and NestJS served the single-connection list at 613 and 407 req/s; their other cells on this busy host are in RESULTS.md and not quoted"
   - id: embedded-json-service-2026
     title: Embedded JSON service on two cores, Codename One backend vs Rust, Go, Node.js, Python, Spring Boot
     path: docs/developer-guide/embedded-benchmarks.adoc

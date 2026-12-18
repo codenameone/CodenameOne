@@ -75,8 +75,8 @@ edge:
     GET p99 is 0.06 ms to Actix's 0.08.
   src: ev:orders-grid-2026-12
 - claim: With a third core. Codename One's garbage collector runs on its own thread; with the server on three
-    cores it served validated POSTs at 8 connections at 133k requests a second to Actix's 130k, GETs at 354k to 133k at 8 connections
-    and 418k to 437k at 64, and the list of 100 at 15.0k to 12.3k. Actix still leads POST at 64 connections, 325k to 104k.
+    cores it served validated POSTs at 8 connections at 133k requests a second to Actix's 130k, GETs at 354k to 133k at 8 connections,
+    and the list of 100 at 15.0k to 12.3k. At 64 connections Actix leads, POST at 325k to 104k and GETs at 437k to 418k.
   src: ev:orders-grid-2026-12
 - claim: A choice, not a gap. Actix is tuned hard for write throughput, and validated POST at 8 and 64 connections is where
     it leads on two cores, 179k and 221k a second against 94k and 90k. Codename One spends its cores on request threads,

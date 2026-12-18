@@ -11,7 +11,7 @@
 # are reported too and are lower than a quiet host gives.
 import json, statistics as st, sys
 
-R = json.load(open(sys.argv[1]))["rounds"]
+R = json.load(open(sys.argv[1] if len(sys.argv) > 1 else __file__.replace("samerun_summary.py", "orders-samerun-rounds.json")))["rounds"]
 arms = list(R[0]["cells"].keys())
 cells = [k for k in R[0]["cells"]["cn1"] if "_c" in k]
 
