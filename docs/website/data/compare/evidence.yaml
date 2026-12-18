@@ -260,6 +260,7 @@ evidence:
       - "Dynamically linked build 3.19 MB, used 14 MB under load"
       - "Go static binary 5.63 MB, used 6.3 MB under load; JVM handler used 190 MB"
       - "Hello World: ParparVM executable 392 KB; GraalVM executable 8.18 MB"
+      - "Hello World table (files to deploy, median elapsed, median peak RSS): ParparVM, native release build 0.39 MB, 3.40 ms, 2.51 MB; GraalVM Native Image 21.0.11 8.18 MB, 4.91 ms, 8.40 MB; JDK 25 with AOT cache and a minimal runtime 55.54 MB, 18.02 ms, 40.68 MB"
 
   - id: parparvm-hotspot-2026-07
     title: ParparVM against warmed HotSpot (Java 25), before and after PR 5327
@@ -411,6 +412,7 @@ evidence:
       - "Slowest step at 5k and 20k: Codename One 2.95 and 4.36 ms, libGDX 10.9 and 14.4 ms, Godot 15.0 and 54.2 ms, Bevy 0.25 and 2.88 ms"
       - "Median step: libGDX 20x faster at 1k to 1.6x at 20k, Bevy 5.7x to 2.5x faster; Godot GDScript 5x to 17x slower than Codename One"
       - "Cold start: Bevy 86 ms, Codename One 111 ms, libGDX 301 ms, Godot 305 ms"
+      - "Simulation step p50: libGDX is faster at every N, 20x at 1k (0.020 vs 0.400 ms), 5.3x at 5k (0.17 vs 0.90), 1.6x at 20k (1.56 vs 2.56)"
   - id: python-awfy-2026
     kind: benchmark
     title: "Python on CPython 3.14, PyPy 3.11, GraalPy and Codename One: startup and the Are We Fast Yet suite, interleaved rounds"

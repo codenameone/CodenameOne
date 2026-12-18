@@ -82,3 +82,370 @@ charts:
       - {slug: actix-web, values: [8, 1.5, 7.7, 3.5]}
       - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [31, 10.8, 24.4, 10.8]}
       - {slug: go-net-http, values: [13, 4.2, 12.4, 5.2]}
+  - id: flutter-gallery-android
+    ev: flutter-gallery-blog-2026-10
+    title: The same gallery app on Android
+    note: "One gallery application written for both toolkits, measured on an Android emulator: time from launch to the first frame, memory at rest and the size of the executable code."
+    better: lower
+    groups:
+      - {label: Cold start, unit: ms}
+      - {label: Memory at rest, unit: MB}
+      - {label: Executable code, unit: MB, decimals: 1}
+    series:
+      - {slug: cn1, values: [395, 46, 4.7]}
+      - {slug: flutter, values: [1247, 79, 20.6]}
+  - id: embedded-gauge-footprint
+    ev: embedded-gauge-2026
+    title: An animated gauge with no GPU
+    note: "One animated gauge drawn by each toolkit with software rendering, in an arm64 Linux container standing in for a board without a GPU: time to the first frame from a cold start, memory, files mapped from disk and the frame rate it held."
+    better: lower
+    groups:
+      - {label: First frame, unit: ms}
+      - {label: Memory (PSS), unit: MB}
+      - {label: Files mapped, unit: MB, decimals: 1}
+      - {label: Frame rate, unit: frames/s, better: higher}
+    series:
+      - {slug: cn1, values: [46, 18, 15, 57]}
+      - {slug: slint, values: [45, 23, 4.3, 51]}
+      - {slug: qt, label: Qt Widgets, values: [73, 23, 73, 62]}
+      - {slug: javafx, values: [327, 116, 102, 62]}
+      - {slug: chromium-kiosk, values: [717, 398, 378, 60]}
+      - {slug: flutter-pi, values: [767, 112, 233, 59]}
+  - id: embedded-json-footprint
+    ev: embedded-json-service-2026
+    title: Footprint of a small JSON service
+    note: "One small JSON service written for each stack, in the same arm64 Linux container: time to start, memory when idle, processor use under a steady load and the files it maps from disk."
+    better: lower
+    groups:
+      - {label: Start, unit: ms}
+      - {label: Idle memory, unit: MB, decimals: 1}
+      - {label: CPU at steady load, unit: "%", decimals: 1}
+      - {label: Disk mapped, unit: MB, decimals: 1}
+    series:
+      - {slug: cn1, values: [40, 9.2, 3.1, 21]}
+      - {slug: axum, label: Rust (axum), values: [35, 1.6, 3.2, 3.3]}
+      - {slug: go-net-http, values: [48, 5.2, 8.3, 5.2]}
+      - {slug: nodejs-express, label: Node.js (http), values: [147, 48, 11, 90]}
+      - {slug: fastapi, values: [270, 42, 22, 21]}
+      - {slug: spring-boot, values: [1340, 164, 16, 183]}
+  - id: embedded-json-peak
+    ev: embedded-json-service-2026
+    title: The same service at full load
+    note: "Same services and container: the most requests each served in a second, and the slowest 1% of responses at that load."
+    groups:
+      - {label: Peak throughput, unit: req/s, better: higher}
+      - {label: p99 latency at peak, unit: ms, better: lower, decimals: 2}
+    series:
+      - {slug: cn1, values: [379900, 0.22]}
+      - {slug: axum, label: Rust (axum), values: [290200, 0.25]}
+      - {slug: go-net-http, values: [178900, 0.59]}
+      - {slug: nodejs-express, label: Node.js (http), values: [63500, 1.1]}
+      - {slug: fastapi, values: [6700, 11]}
+      - {slug: spring-boot, values: [33300, 3.3]}
+  - id: desktop-compat-linux-size
+    ev: desktop-compat-linux-size
+    title: A desktop Java app's size on Linux
+    note: "The same Swing or JavaFX application as a native build and as a jlink runtime image, on disk and zipped. Mandelbrot explorer is the largest gap of the eight applications measured; the native build was smaller in all eight."
+    unit: MB
+    better: lower
+    decimals: 1
+    groups: [{label: "Mandelbrot explorer, installed"}, {label: "Mandelbrot explorer, zipped"}, {label: "Swing gallery, installed"}, {label: "Swing gallery, zipped"}]
+    series:
+      - {slug: cn1, label: Codename One native build, values: [17.7, 6.5, 19.6, 7.2]}
+      - {slug: openjdk-jlink, label: JVM with a jlink image, values: [61.3, 38.9, 56.3, 34.6]}
+  - id: desktop-compat-macos-size
+    ev: desktop-compat-macos-size
+    title: A desktop Java app's size on macOS
+    note: "Mandelbrot explorer as a native .app and as a jlink runtime image. It is the largest gap of the eight applications measured; the native .app was smaller in all eight."
+    unit: MB
+    better: lower
+    decimals: 1
+    groups: [{label: Installed}, {label: Zipped}]
+    series:
+      - {slug: cn1, label: Codename One native build, values: [23.2, 7.9]}
+      - {slug: openjdk-jlink, label: JVM with a jlink image, values: [56.8, 36.9]}
+  - id: desktop-compat-linux-startup
+    ev: desktop-compat-linux-startup-cold
+    title: Cold start of a JavaFX app on Linux
+    note: "The JavaFX gallery sample started cold as a native build and on the JVM, with default and with tuned JVM settings. It is the largest gap of the eight applications measured; the native build was quicker in all eight."
+    unit: ms
+    better: lower
+    groups: [{label: Against the default JVM}, {label: Against the tuned JVM}]
+    series:
+      - {slug: cn1, label: Codename One native build, values: [116, 116]}
+      - {slug: javafx, label: JavaFX on the JVM, values: [637, 422]}
+  - id: desktop-compat-linux-memory
+    ev: desktop-compat-linux-memory-idle
+    title: Idle memory of a JavaFX app on Linux
+    note: "The Address book application idle as a native build and on the JVM, with default and with tuned JVM settings. It is the largest gap of the eight applications measured; against the tuned JVM the native build was smaller in six and within 5% in two."
+    unit: MB
+    better: lower
+    decimals: 1
+    groups: [{label: Against the default JVM}, {label: Against the tuned JVM}]
+    series:
+      - {slug: cn1, label: Codename One native build, values: [55.6, 55.6]}
+      - {slug: javafx, label: JavaFX on the JVM, values: [233.6, 171.5]}
+  - id: desktop-compat-zipped
+    ev: swing-javafx-phones-blog-2026-11
+    title: Download size of four desktop Java apps
+    note: "Four existing Swing and JavaFX applications, zipped: the native build against the same application with a JVM runtime image."
+    unit: MB
+    better: lower
+    decimals: 1
+    groups: [{label: SwingSet2}, {label: Notepad}, {label: JavaFX gallery}, {label: Address book}]
+    series:
+      - {slug: cn1, label: Codename One native build, values: [8.2, 6.5, 7.1, 6.5]}
+      - {slug: swing, label: Swing with a JVM image, values: [34.1, 32.8, null, null]}
+      - {slug: javafx, label: JavaFX with a JVM image, values: [null, null, 39.1, 39.1]}
+  - id: desktop-footprint
+    ev: desktop-bench-2026-12
+    title: One desktop app, nine toolkits
+    note: "One window with 1,000 records, a filter field and a detail pane, built with each toolkit on Linux: size on disk, size compressed, memory when idle and memory after 50 filter operations, counting every process the app starts."
+    unit: MB
+    better: lower
+    decimals: 1
+    groups: [{label: Unpacked size}, {label: Compressed size}, {label: Idle memory}, {label: Memory after 50 filters}]
+    series:
+      - {slug: cn1, values: [8.9, 3.2, 40.8, 49.8]}
+      - {slug: electron, values: [276.5, 106.3, 259.7, 282.8]}
+      - {slug: tauri, values: [4.2, 1.3, 289.5, 314.0]}
+      - {slug: swing, values: [58.8, 34.5, 74.1, 91.6]}
+      - {slug: javafx, values: [66.2, 41.0, 185.9, 188.1]}
+      - {slug: qt, label: Qt 6, values: [56.0, 22.2, 27.1, 27.1]}
+      - {slug: fyne, values: [21.0, 9.9, 102.3, 103.1]}
+      - {slug: avalonia, values: [32.3, 12.6, 74.8, 81.2]}
+      - {slug: flutter, values: [21.4, 8.6, 203.7, 208.4]}
+  - id: desktop-startup
+    ev: desktop-bench-quiet-2026-12
+    title: Desktop start to first frame
+    note: "The same application, median time from launch to the first frame on a quiet machine, cold and warm."
+    unit: ms
+    better: lower
+    groups: [{label: Cold start}, {label: Warm start}]
+    series:
+      - {slug: cn1, values: [189, 92]}
+      - {slug: electron, values: [973, 302]}
+      - {slug: tauri, values: [1124, 406]}
+  - id: android-size
+    ev: mobile-bench-android-2026-12
+    title: App size on Android
+    note: "The same list-and-filter application built with each toolkit: the APK, and the code directory after install including the compiled code Android adds."
+    unit: MB
+    better: lower
+    decimals: 1
+    groups: [{label: APK}, {label: Installed code}]
+    series:
+      - {slug: cn1, values: [2.0, 4.3]}
+      - {slug: jetpack-compose, values: [1.1, 2.8]}
+      - {slug: flutter, values: [15.7, 15.6]}
+      - {slug: react-native, values: [18.7, 29.5]}
+  - id: android-runtime
+    ev: mobile-bench-android-2026-12
+    title: Start, memory and scrolling on Android
+    note: "Same four applications: cold start as Android reports it, memory when idle and after 50 filter operations, and the share of scroll frames that took more than 1.5 refresh intervals."
+    better: lower
+    groups:
+      - {label: Cold start, unit: ms}
+      - {label: Idle memory, unit: MB, decimals: 1}
+      - {label: Memory after 50 filters, unit: MB, decimals: 1}
+      - {label: Slow scroll frames, unit: "%", decimals: 1}
+    series:
+      - {slug: cn1, values: [296, 27.2, 35.2, 4.8]}
+      - {slug: jetpack-compose, values: [307, 28.5, 38.4, 1.6]}
+      - {slug: flutter, values: [760, 76.6, 81.4, 7.1]}
+      - {slug: react-native, values: [310, 69.6, 136.6, 0.0]}
+  - id: ios-size
+    ev: ios-bench-2026-12
+    title: App size on iOS
+    note: "The same list-and-filter application built with each toolkit: the unsigned device app, and the same app zipped as an .ipa would be."
+    unit: MB
+    better: lower
+    decimals: 1
+    groups: [{label: Device app}, {label: Zipped}]
+    series:
+      - {slug: cn1, values: [12.0, 4.6]}
+      - {slug: swiftui, values: [0.3, 0.0]}
+      - {slug: flutter, values: [15.0, 6.3]}
+      - {slug: react-native, values: [14.3, 4.8]}
+  - id: ios-runtime
+    ev: ios-bench-2026-12
+    title: Start and memory on iOS
+    note: "Same applications as Release builds on an iOS simulator: time from launch to the first frame, and memory footprint when idle and after 50 filter operations. The Flutter build was not measured for these."
+    better: lower
+    groups:
+      - {label: Cold start, unit: ms, decimals: 1}
+      - {label: Idle footprint, unit: MB}
+      - {label: Footprint after 50 filters, unit: MB}
+    series:
+      - {slug: cn1, values: [731.8, 46, 82]}
+      - {slug: swiftui, values: [901.6, 48, 54]}
+      - {slug: react-native, values: [762.0, 74, 111]}
+  - id: web-html-views-load
+    ev: web-bench-html-views-2026-12
+    title: Loading a server-rendered page
+    note: "The same list-and-filter page as Codename One HTML views and as React and Angular single-page apps: bytes transferred, time until the page responds on a fast and on a throttled connection, and JavaScript memory after load."
+    better: lower
+    groups:
+      - {label: Transferred, unit: KB}
+      - {label: Time to interactive, unit: ms}
+      - {label: "Time to interactive, slow 4G and 4x slower CPU", unit: ms}
+      - {label: JS heap after load, unit: MB, decimals: 1}
+    series:
+      - {slug: cn1, label: Codename One HTML views, values: [22, 9, 192, 1.4]}
+      - {slug: react, values: [72, 28, 926, 1.9]}
+      - {slug: angular, values: [74, 33, 916, 3.4]}
+  - id: web-js-port-load
+    ev: web-bench-js-port-2026-12
+    title: Loading a whole app in the browser
+    note: "The same application compiled to run in the browser: bytes transferred, number of requests, and time until it responds on a fast and on a throttled connection."
+    better: lower
+    groups:
+      - {label: Transferred, unit: KB}
+      - {label: Requests, unit: requests}
+      - {label: Time to interactive, unit: ms}
+      - {label: "Time to interactive, slow 4G and 4x slower CPU", unit: ms}
+    series:
+      - {slug: cn1, values: [1212, 13, 339, 7633]}
+      - {slug: blazor, label: Blazor WebAssembly, values: [1535, 43, 289, 9771]}
+  - id: hello-world-native
+    ev: why-another-java-server-2026-09
+    title: Hello World as an executable
+    note: "One Hello World program built three ways on an Apple silicon Mac: the files to deploy, median time for a full run and median peak memory."
+    better: lower
+    decimals: 2
+    groups:
+      - {label: Files to deploy, unit: MB}
+      - {label: Elapsed, unit: ms}
+      - {label: Peak memory, unit: MB}
+    series:
+      - {slug: cn1, label: Codename One (ParparVM), values: [0.39, 3.40, 2.51]}
+      - {slug: graalvm-native-image, values: [8.18, 4.91, 8.40]}
+      - {slug: openjdk-jlink, label: JDK 25 with a jlink runtime and AOT cache, values: [55.54, 18.02, 40.68]}
+  - id: wordcraft-startup
+    ev: rust-wordcraft-2026-10
+    title: Word processor startup
+    note: "The same word processor written in Rust and in Java on Codename One, time to start with a one-paragraph document on each desktop."
+    unit: ms
+    better: lower
+    groups: [{label: Linux}, {label: macOS}, {label: Windows}]
+    series:
+      - {slug: cn1, label: Java on Codename One, values: [166, 320, 189]}
+      - {slug: rust, label: Rust (Wordcraft), values: [170, 651, 343]}
+  - id: wordcraft-editing
+    ev: rust-wordcraft-2026-10
+    title: Typing and opening a document
+    note: "Same two applications on macOS: time from a key press to the painted frame, and time to reopen the test DOCX."
+    unit: ms
+    better: lower
+    decimals: 1
+    groups: [{label: Type a character}, {label: Reopen a DOCX}]
+    series:
+      - {slug: cn1, label: Java on Codename One, values: [8.9, 31.6]}
+      - {slug: rust, label: Rust (Wordcraft), values: [51.9, 132]}
+  - id: wordcraft-build
+    ev: rust-wordcraft-2026-10
+    title: Building and testing it
+    note: "Same two applications: CI time per test, and a cold build plus the full test suite on the same runner."
+    better: lower
+    groups:
+      - {label: CI time per test, unit: ms}
+      - {label: Cold build and full tests, unit: s}
+    series:
+      - {slug: cn1, label: Java on Codename One, values: [86, 97]}
+      - {slug: rust, label: Rust (Wordcraft), values: [500, 961]}
+  - id: kmp-compose-frame
+    ev: kmp-compose-keynote
+    title: Compose work per frame on iOS
+    note: "One Compose screen on an iPhone simulator, median time: from a day change to the drawn frame, and the work done for one scroll frame. The middle arm is the same screen written in Java."
+    unit: ms
+    better: lower
+    decimals: 2
+    groups: [{label: Recomposition}, {label: Scroll frame}]
+    series:
+      - {slug: cn1, label: "Codename One, same Compose source", values: [4.58, 4.04]}
+      - {slug: cn1, label: "Codename One, Java", values: [1.49, 1.76]}
+      - {slug: kotlin-multiplatform, label: Compose Multiplatform, values: [19.24, 17.03]}
+  - id: kmp-compose-footprint
+    ev: kmp-compose-keynote
+    title: Compose start, size and memory on iOS
+    note: "Same three builds: cold start, the stripped executable and the physical memory footprint."
+    better: lower
+    groups:
+      - {label: Cold start, unit: ms}
+      - {label: Executable, unit: MB, decimals: 1}
+      - {label: Memory footprint, unit: MB, decimals: 1}
+    series:
+      - {slug: cn1, label: "Codename One, same Compose source", values: [961, 16.8, 47.0]}
+      - {slug: cn1, label: "Codename One, Java", values: [805, 8.9, 47.0]}
+      - {slug: kotlin-multiplatform, label: Compose Multiplatform, values: [1008, 22.9, 48.0]}
+  - id: server-frameworks-footprint
+    ev: server-frameworks-2026-12
+    title: Start and memory of a small service
+    note: "One small HTTP service written for each framework: time to start, memory when idle and peak memory under load."
+    better: lower
+    groups:
+      - {label: Start, unit: ms}
+      - {label: Idle memory, unit: MB, decimals: 1}
+      - {label: Peak memory, unit: MB, decimals: 1}
+    series:
+      - {slug: cn1, values: [14, 6.2, 18.1]}
+      - {slug: spring-boot, label: Spring Boot (JVM), values: [1471, 172.9, 537.6]}
+      - {slug: spring-boot, label: Spring Boot (native image), values: [200, 78.5, 75.4]}
+      - {slug: quarkus, label: Quarkus (JVM), values: [636, 118.0, 401.0]}
+      - {slug: quarkus, label: Quarkus (native image), values: [146, 38.1, 45.3]}
+      - {slug: micronaut, values: [862, 114.0, 482.7]}
+      - {slug: aspnet-core, values: [1713, 68.8, 73.5]}
+  - id: server-frameworks-load
+    ev: server-frameworks-2026-12
+    title: The same service under load
+    note: "Same services: requests served per second, and the slowest 1% of responses."
+    groups:
+      - {label: Throughput, unit: req/s, better: higher}
+      - {label: p99 latency, unit: ms, better: lower, decimals: 2}
+    series:
+      - {slug: cn1, values: [245463, 0.30]}
+      - {slug: spring-boot, label: Spring Boot (JVM), values: [46306, 2.91]}
+      - {slug: spring-boot, label: Spring Boot (native image), values: [36903, 3.86]}
+      - {slug: quarkus, label: Quarkus (JVM), values: [107834, 1.59]}
+      - {slug: quarkus, label: Quarkus (native image), values: [83057, 2.48]}
+      - {slug: micronaut, values: [186690, 0.46]}
+      - {slug: aspnet-core, values: [144992, 0.57]}
+  - id: game-step
+    ev: game-bench-2026-12
+    title: Simulation step in a 2D game loop
+    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them: the median simulation step and the slowest single step. Median steps are stated for Codename One and libGDX only."
+    unit: ms
+    better: lower
+    decimals: 2
+    groups: [{label: "Median step, 5k"}, {label: "Median step, 20k"}, {label: "Slowest step, 5k"}, {label: "Slowest step, 20k"}]
+    series:
+      - {slug: cn1, values: [0.90, 2.56, 2.95, 4.36]}
+      - {slug: libgdx, values: [0.17, 1.56, 10.9, 14.4]}
+      - {slug: godot, label: Godot (GDScript), values: [null, null, 15.0, 54.2]}
+      - {slug: bevy, values: [null, null, 0.25, 2.88]}
+  - id: game-start-size
+    ev: game-bench-2026-12
+    title: Game start and size
+    note: "Same benchmark: cold start, and the unpacked size of what ships. libGDX's size does not count the JDK it needs, and Godot's is left out because only the editor binary was measured."
+    better: lower
+    groups:
+      - {label: Cold start, unit: ms}
+      - {label: Unpacked size, unit: MB, decimals: 1}
+    series:
+      - {slug: cn1, values: [111, 8.6]}
+      - {slug: libgdx, values: [301, 13.1]}
+      - {slug: godot, values: [305, null]}
+      - {slug: bevy, values: [86, 40.1]}
+  - id: python-startup
+    ev: python-awfy-2026
+    title: Running Python
+    note: "Python run by Codename One against the CPython and PyPy interpreters: startup time, peak memory at startup, and run time on the Are We Fast Yet suite as a fraction of CPython's (geometric mean)."
+    better: lower
+    groups:
+      - {label: Startup, unit: ms, decimals: 1}
+      - {label: Peak footprint at startup, unit: MB, decimals: 1}
+      - {label: Run time relative to CPython, unit: x, decimals: 2}
+    series:
+      - {slug: cn1, values: [6.1, 4.5, 0.09]}
+      - {slug: cpython, values: [18.1, 6.6, null]}
+      - {slug: pypy, values: [16.5, 21.9, 0.13]}
