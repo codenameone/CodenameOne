@@ -31,9 +31,9 @@ cells:
     src: https://lvgl.io/docs/open/intro
     at: 2026-12-16
   lang.python:
-    v: 'No: the introduction page describes a C library distributed as C and header files'
-    r: win
-    src: https://lvgl.io/docs/open/intro
+    v: 'MicroPython binding maintained by the LVGL project; the library itself is C'
+    r: par
+    src: https://github.com/lvgl/lv_micropython
     at: 2026-12-16
   ui.model:
     v: 'Own renderer: the page describes a graphics library of UI widgets, not a view over platform controls'
@@ -68,12 +68,12 @@ abstract: |-
 story:
   - title: Where each one runs
     body: |-
-      This is the honest starting point. LVGL scales down to microcontrollers, and Codename One does not. If your display hangs off an MCU with no operating system, LVGL is the tool and this comparison ends here.
+      LVGL scales down to microcontrollers, and Codename One does not. If your display hangs off an MCU with no operating system, LVGL is the tool and this comparison ends here.
 
       On a board that runs Linux, the choice opens up. Codename One draws straight to the framebuffer and needs no GPU. In an arm64 container on two pinned cores with no GPU, it drew an animated gauge in **18 MB of memory**.
   - title: Java instead of C
     body: |-
-      LVGL is C. That is right for firmware, and it means manual memory management and a UI written at the level of a graphics library. Codename One is Java or Kotlin with a garbage collector, a component toolkit, layout managers and CSS styling. Both draw their own widgets, so no platform update restyles either.
+      LVGL is C. That is right for firmware, and it means manual memory management. Codename One is Java or Kotlin with a garbage collector, a component toolkit, layout managers and CSS styling. Both draw their own widgets, so no platform update restyles either.
 
       You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end. The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree.
   - title: The device is one screen of the product
@@ -82,6 +82,6 @@ story:
 
       A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+      LVGL is a C library for the display, while Codename One is a full stack. Java or Kotlin in one codebase builds the embedded Linux screen along with the apps for iOS, Android, the web, Windows, macOS and Linux and the apps for watches and TVs. The server is compiled to a native binary and is written in that same language. Every app contains the server's own entity and ORM classes, so the model is written once and so are its validation rules.
 
       If the hardware is a microcontroller, use LVGL. If it runs Linux and ships with a phone app and a service, Codename One builds the screen, the app and the server from one codebase.

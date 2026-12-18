@@ -93,8 +93,8 @@ story:
       Nuitka was not in that run, so these numbers say nothing about Nuitka. They show what Codename One's own compiler does against the interpreters.
   - title: A compiler is not an application framework
     body: |-
-      Nuitka gives you an executable from your program. It runs your program. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
+      Nuitka gives you an executable from your program. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
 
-      Codename One is an application framework with the compiler inside it. A Python program builds into an iOS, Android, desktop or web app, drawn by Codename One's own renderer. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+      Nuitka stops at the executable; Codename One puts its compiler inside an application framework. The result of building a Python program is an iOS, Android, desktop or web app drawn by Codename One's own renderer, and the result of building a Flask or FastAPI application is the native server executable a Codename One Java backend builds into as well. The API's Python and the screens' Python are handled in one build. Supporting this is the framework of Java and Kotlin teams, where one codebase serves iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux and the server, in the same language, shares its entity and ORM classes with the apps.
 
       To hand someone a standalone executable of an existing Python program on a desktop or server, Nuitka is a direct tool for the job. To build a Python application for phones, browsers and desktops with its server, pick Codename One.

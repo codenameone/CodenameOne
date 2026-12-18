@@ -100,7 +100,7 @@ edge:
 abstract: |-
   Multi-OS Engine runs Java on iOS through bindings to the iOS platform API. Codename One compiles Java for iOS as well, with one UI for iOS, Android, desktop and the web, and iOS builds without a Mac. There is no benchmark against Multi-OS Engine on this page.
 
-  Multi-OS Engine covers the iOS side of a Java project. Codename One is one Java or Kotlin codebase for every client and for the server, compiled to a native binary, with the same entity classes on both ends.
+  In a Java project, Multi-OS Engine is the iOS part. Codename One takes one Java or Kotlin codebase and uses it for every client and for the server, which is compiled to a native binary and has the same entity classes as the clients.
 story:
   - title: One UI for every target
     body: |-
@@ -112,11 +112,11 @@ story:
       Multi-OS Engine's requirements name macOS as the build host. Codename One builds iOS apps on BuildCloud, its cloud build service, which compiles and signs them. A Java team on Windows or Linux ships to the App Store without a Mac.
   - title: Compiled Java at JVM speed
     body: |-
-      Codename One compiles Java bytecode to native code for iOS. On ten CPU-bound benchmarks it measured a geometric mean of **1.00x** of warmed HotSpot. That run compared Codename One with the JVM, not with Multi-OS Engine, so it says what compiled Java costs you here: nothing against a warmed-up JVM.
+      For iOS, Codename One compiles Java bytecode to native code. Its geometric mean across ten CPU-bound benchmarks was **1.00x** of warmed HotSpot. Multi-OS Engine was not in that run; the comparison was with the JVM. So the number answers one thing, what compiled Java costs here, and the answer is nothing relative to a warmed-up JVM.
   - title: The rest of the product
     body: |-
       Multi-OS Engine's repository names iOS as its only target.
 
-      Codename One builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux from one codebase. The server can be the same Java, compiled to a native binary, and its entity and validation classes are the ones the apps use.
+      One Codename One codebase builds apps for iOS and also for Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux. The server can be written in the same Java and compiled to a native binary, using the very entity and validation classes the apps use.
 
       If you want Java with direct UIKit access for an iOS app, Multi-OS Engine provides it. If the same code has to reach Android, desktops, the web and a server, Codename One builds all of them.

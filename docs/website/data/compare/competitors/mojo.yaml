@@ -100,8 +100,8 @@ story:
       Codename One builds for iOS, Android, the browser, Windows, macOS and Linux from one codebase, and builds the iOS app in the cloud without a Mac.
   - title: A language is not an application framework
     body: |-
-      Mojo gives you a language and its compiler. It runs your program. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
+      Mojo gives you a language and its compiler. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
 
-      Codename One is an application framework with the compiler inside it. A Python program builds into an iOS, Android, desktop or web app, drawn by Codename One's own renderer. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+      In Codename One the compiler is one part of an application framework. Ordinary Python builds into an app for iOS, Android, the desktop or the web, and Codename One's own renderer draws it. On the server, a Flask or FastAPI application is built into the same native server executable as a Java backend for Codename One, and one build takes both the Python for the API and the Python for the screens. The base is the framework Java and Kotlin teams use: a single codebase that covers iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, with a same-language server sharing entity and ORM classes with the apps.
 
       For numeric and systems code where you want control close to the hardware, Mojo is built for that work. For an application written in Python that ships to devices and browsers with its server, pick Codename One.

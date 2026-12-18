@@ -99,7 +99,7 @@ story:
       Codename One draws the UI with its own renderer, compiled into the app. There is no WebView or JavaScript engine to start, and a WebView update cannot change how the app looks.
   - title: What a compiled app measures
     body: |-
-      On a list app on an API 34 emulator, Codename One's Android build was a **2.0 MB APK**, cold-started in 296 ms and idled at 27.2 MB PSS. React Native, the JavaScript stack in that run, was 18.7 MB, 310 ms and 69.6 MB.
+      The Android build of a Codename One list app, run on an API 34 emulator, came to a **2.0 MB APK**, a cold start of 296 ms and 27.2 MB PSS at idle. The JavaScript stack in that run was React Native, at 18.7 MB, 310 ms and 69.6 MB.
 
       Capacitor was not an arm of that benchmark, so read React Native's figures as context for a JavaScript runtime on a phone, not as Capacitor's. Codename One's own numbers are what a compiled app with no embedded engine looks like.
   - title: iOS builds without a Mac
@@ -112,6 +112,6 @@ story:
     body: |-
       Capacitor gives a web team a way into the app stores, with native plugins added per feature. The desktop apps and the backend are other projects.
 
-      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+      An Ionic and Capacitor project stops at the web app and its iOS and Android shells. Codename One builds, from one Java or Kotlin codebase, apps for Android, iOS, the web, Windows, macOS, Linux, watches, TV and embedded Linux. The server those apps call is compiled to a native binary and written in the same language, and it shares its entity and validation classes with all of them.
 
       A team with an existing web app that needs a store presence soon can get there with Capacitor. A team starting a product that needs compiled apps on phones and desktops plus a server should start with Codename One.

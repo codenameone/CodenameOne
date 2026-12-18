@@ -53,7 +53,7 @@ edge:
 abstract: |-
   NativeScript runs TypeScript or JavaScript that calls the iOS and Android APIs directly and builds the platform's own UI. There is no shared benchmark on this page. The comparison is architectural: Codename One compiles Java or Kotlin ahead of time, draws one UI that an operating system update cannot restyle, and covers the desktop and the web as well as the phones.
 
-  NativeScript gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+  The client is what NativeScript provides. Codename One covers Android, iOS, the web, Linux, macOS, Windows, watches, TV and embedded Linux out of one Java or Kotlin codebase. It adds a server in that language, compiled to a native binary, whose entity and validation classes are shared with the apps.
 story:
   - title: One UI that stays as shipped
     body: |-
@@ -74,6 +74,6 @@ story:
     body: |-
       NativeScript is a client framework. The server is a separate project with its own copy of the model.
 
-      Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
+      Behind a NativeScript app someone still writes a server. With Codename One the server is in the Java or Kotlin the apps are written in. It has annotated controllers, dependency injection and an ORM and is compiled to a native binary. Its entity classes are the apps' entity classes, so there is one copy of the validation, and changing the model breaks the build everywhere it is used.
 
       If you are a TypeScript team that wants the platform's own UI and its APIs at your fingertips on two phones, NativeScript fits. If you want one tested UI on every screen you ship to, and the server with it, pick Codename One.

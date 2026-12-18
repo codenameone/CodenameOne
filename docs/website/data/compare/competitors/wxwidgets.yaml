@@ -102,9 +102,9 @@ story:
       Codename One draws its own UI and styles it with CSS. A screen is the same on every target and does not change when the OS does. You trade the host's own look for one behaviour to design and test.
   - title: Java instead of C++
     body: |-
-      wxWidgets is C++, with manual memory management and a build per platform. Codename One is Java or Kotlin with a garbage collector, and it still ends as a native executable. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+      wxWidgets is C++, with object lifetimes to manage and a build per platform. Codename One is Java or Kotlin with a garbage collector, and it still ends as a native executable. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
 
-      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+      No C++ library build precedes a Codename One project the way it can for wxWidgets. All ports, the UI and the runtime come out of one repository, and a fresh project resolves one framework artifact, not a tree of packages. An agent skill is included in each project, and MCP servers drive the app while it runs, the backend and the build service, which puts the whole product in front of a coding assistant.
   - title: One product, one codebase
     body: |-
       wxWidgets is a GUI library and names no server target. The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.

@@ -67,6 +67,6 @@ story:
     body: |-
       Firebase reaches your apps through client SDKs, and the apps themselves are yours to write for each platform.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Client SDKs are how Firebase reaches an app. In Codename One's full stack the server and the apps are one Java or Kotlin codebase, built for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes the server stores are literally the classes in the apps. Validation rules get written once, and if the model changes, compile errors appear in one build at every place that matters.
 
       If you want a backend today with no server to operate, and a document database suits the data, Firebase is a fair choice and a quick one. If you want the server and the data model to be your own code, hosted where you decide, with the iOS, Android, web and desktop apps built from the same codebase, choose Codename One.

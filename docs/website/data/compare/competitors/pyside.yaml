@@ -77,13 +77,13 @@ story:
       Codename One treats the phone, the desktop and the browser as equals. The same Python and the same Codename One components run on iOS, Android, the desktop and the web, and the web build is compiled from the same source as the store apps. Styling is CSS, compiled at build time.
   - title: Compiled ahead of time
     body: |-
-      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+      PySide binds Python to Qt. Codename One compiles the Python instead, ahead of time, and the finished app contains no interpreter. We put that compiler up against CPython and PyPy, both interpreters, with the same programs and interleaved rounds. Program start was **6.1 ms** versus 18.1 ms on CPython 3.14 and 16.5 ms on PyPy. Peak footprint was 4.5 MB versus 6.6 MB and 21.9 MB. The Are We Fast Yet geometric mean run time landed at 0.09 of CPython's; PyPy's landed at 0.13, and lower is faster.
 
       Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and PySide was not part of the run.
   - title: The client and the server behind it
     body: |-
       PySide gives you the client. A product also needs the server the client calls, and usually more screens than the first one: a phone, a browser, a desktop.
 
-      Codename One has those in one build. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+      A single Codename One build has those. A team that writes Qt screens in Python can write the API in Python as well: a Flask or FastAPI application is built into the native server executable used for a Codename One Java backend, and the screen code and the API code pass through one build. The layer below is the framework of Java and Kotlin teams, with one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux and a server in the same language sharing entity and ORM classes with the apps.
 
       For a desktop application that needs the depth of Qt, PySide is a strong choice. For one Python codebase that ships to phones, desktops and the browser with its server, pick Codename One.

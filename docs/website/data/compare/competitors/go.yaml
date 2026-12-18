@@ -151,7 +151,7 @@ story:
     body: |-
       Go's toolchain lists iOS, Android and WebAssembly as values it can compile for, and names no UI toolkit for any of them. The standard library has no GUI package, so any UI comes from third-party libraries and ships inside the application. Its target list has no watchOS or tvOS value, and it names no host that builds for iOS.
 
-      A Go backend is therefore paired with clients written in something else: Swift, Kotlin, TypeScript. Each has its own copy of the model and its own validation.
+      A Go backend is usually paired with clients written in something else: Swift, Kotlin, TypeScript. Each has its own copy of the model and its own validation.
   - title: One language for the server and its apps
     body: |-
       A language gives you a toolchain. A product needs an application framework: screens, a build for each platform, signing, and a server.

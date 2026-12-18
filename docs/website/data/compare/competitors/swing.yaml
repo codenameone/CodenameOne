@@ -97,7 +97,7 @@ edge:
 abstract: |-
   Swing is the desktop toolkit that ships with Java, and a lot of working software is written in it. Codename One imports a Swing project as it is and builds it as a native application with no JVM inside. Zipped, the JDK's own SwingSet2 demo went from 34.1 MB with a JVM image to 8.2 MB, and the native build reached its first frame sooner than the default JVM in all eight Swing and JavaFX applications we measured.
 
-  The smaller download is the start. The imported code also builds for iOS, Android and the web, which Swing has never reached, and the server behind it can be written in the same Java, compiled to a native binary, sharing its entity classes with the apps.
+  The smaller download is the start. The imported code also builds for iOS, Android and the web, which Swing does not target, and the server behind it can be written in the same Java, compiled to a native binary, sharing its entity classes with the apps.
 story:
   - title: Your Swing app, kept
     body: |-
@@ -120,7 +120,7 @@ story:
     charts: [desktop-footprint]
   - title: The same code on a phone
     body: |-
-      Swing lists no iOS, Android or browser target. That has been the ceiling for desktop Java for a long time, and it is the part of this comparison no tuning of the JVM changes. The imported application builds for phones and the web from the source you already have.
+      Swing lists no iOS, Android or browser target. That has been the ceiling for Swing for a long time, and it is the part of this comparison no tuning of the JVM changes. The imported application builds for phones and the web from the source you already have.
 
       The entity and ORM classes the desktop application uses run unchanged in the phone app and on a Codename One server. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
 

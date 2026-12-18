@@ -45,29 +45,29 @@ edge:
 abstract: |-
   Supabase is a Postgres development platform: hosted databases, authentication, storage and functions, with a guide for hosting it yourself. Codename One is a server you write and own, compiled to a 12.5 MB native binary that runs on any Linux host or container. This page compares the two approaches; there is no benchmark between a framework and a hosted platform.
 
-  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Supabase gives your apps a backend to call; Codename One gives you the backend as your own code, and the apps too.
+  With Codename One the server is one piece of a full stack, because the iOS, Android, web and desktop apps calling it come from the same build, the same language and the same entity classes. Supabase hands your apps a backend to call. Codename One makes that backend your own code and gives you the apps as well.
 story:
   - title: A server you own
     body: |-
-      Supabase is a hosted service, and a framework is a different kind of thing, so there is no benchmark between them on this page. The comparison is about who holds the backend.
+      No benchmark sets Supabase against Codename One on this page, since one is a hosted service and the other a framework, which are different kinds of thing. What is compared is who holds the backend.
 
-      A Codename One backend is a program you wrote. It compiles to a **12.5 MB** native binary that runs on any Linux host or container, with any provider or on your own hardware. In our orders benchmark it idled at 34 MB and served 253k reads a second on two cores, so a small instance goes a long way. Moving it is copying a file.
+      The Codename One backend is your own program, compiled to a native binary of **12.5 MB**. Any Linux host or container runs it, at any provider or on hardware you own, and moving it means copying a file. A small instance goes a long way: our orders benchmark had it idling at 34 MB and serving 253k reads a second on two cores.
   - title: Your data model, in code
     body: |-
       Supabase gives you hosted Postgres, authentication, storage and functions, and the database is standard Postgres SQL, which is a real point in its favour: the data is in a format you can take with you, and the platform documents self-hosting. The backend is still the platform's, configured by you and not written by you.
 
-      With Codename One the data model is entity classes in your repository, with an ORM and migrations, and the rules about who may do what are Java code beside them. They are reviewed, tested and versioned like the rest of the program. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+      In Codename One the data model lives in your repository as entity classes with an ORM and migrations, and next to them, in Java, are the rules for who may do what. All of it goes through review, tests and version control like any other part of the program. You develop the backend on the JVM with any Java debugger and the normal Java edit and run loop, and the native binary is built as a deployment step, so you do not wait for it after every change.
   - title: What is in the box
     body: |-
-      What a hosted backend gives you as services, Codename One gives you as a framework. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+      The services a hosted backend such as Supabase offers are, in Codename One, parts of a framework. One dependency provides web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. TLS, HTTP/2 and HTTP/1.1 are built in, and each connection is run on its own virtual thread.
 
-      A Codename One backend has no third-party runtime dependency. Maven Central and PyPI are still there when you want a library, but nothing you did not choose arrives with the framework. Request and response types are Java records, and the framework writes their JSON codecs and validation checks as plain code at build time, with no reflection.
+      A Codename One backend carries no third-party runtime dependency. You can still take a library from Maven Central or PyPI when you want one, and the framework brings nothing you did not choose. Java records are the request and response types, and their JSON codecs and validation checks are written by the framework as plain code at build time, without reflection.
 
-      The trade is plain. You run the server: you choose where, you deploy it and you watch it. Supabase does that part for you.
+      The trade is simple to state. The server is yours to run, which means choosing where it lives, deploying it and watching it. With Supabase that work is done for you.
   - title: The server is one part of the stack
     body: |-
-      Supabase reaches your apps through client SDKs, and the apps themselves are yours to write for each platform.
+      Client SDKs connect Supabase to your apps, and you still write the apps themselves, once for each platform.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Supabase is the backend your apps call. Codename One is a full stack where backend and apps are one codebase in Java or Kotlin, building for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes on the server are the very classes the apps are compiled with, so each validation rule is written once and one build makes any model change a compile error everywhere it matters.
 
       If you want Postgres with authentication and storage ready on day one, and you are content for the platform to be the backend, Supabase is a good choice. If you want the server to be one program you wrote, with entities shared by the iOS, Android, web and desktop apps built from the same codebase, choose Codename One.

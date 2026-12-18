@@ -108,6 +108,6 @@ story:
     body: |-
       Leptos builds web applications. Its output runs in a browser, and it names no iOS, Android or desktop app target, so a phone opens the web page.
 
-      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+      Leptos targets the browser with Rust. A Codename One codebase in Java or Kotlin builds the web app plus apps for Android, iOS, macOS, Windows, Linux, watches, TV and embedded Linux. Their server is compiled to a native binary and is Java or Kotlin as well. One set of entity and validation classes serves both the server and every app.
 
       A Rust team that wants its web front end in Rust has a strong option in Leptos. A team building a product with web pages, store apps, desktop apps and a server gets all of them from one Java codebase with Codename One.

@@ -88,7 +88,7 @@ edge:
 abstract: |-
   Defold is a game engine with its own editor, a Lua scripting layer and a 2D and 3D renderer, publishing to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python, builds the iOS version in the cloud without a Mac, and adds Apple Watch, Wear OS, Apple TV and Android TV to the list. Defold keeps the consoles, which Codename One does not target.
 
-  A game engine covers the game. Codename One is an application framework with a game layer: the same project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
+  Defold is an engine, and an engine is for the game. Codename One wraps its game layer in an application framework, so the menus, store screens and the server behind them are built by the same project, and that project targets phones, the web, desktops, watches, TV and embedded Linux.
 story:
   - title: A mainstream language and an iOS build from any machine
     body: |-
@@ -102,11 +102,11 @@ story:
       We have not measured Defold. Codename One's 2D game benchmark ran against libGDX, Godot and Bevy, and Defold was not in that run. For what it says about Codename One alone: with 1,000 to 20,000 moving entities it used the least memory of the four, **61 to 72 MB** PSS, and the least disk, 8.6 MB unpacked. Its slowest simulation step in a minute was 2.95 ms at 5,000 entities and 4.36 ms at 20,000.
   - title: Unity 2D projects come along
     body: |-
-      Codename One also takes in work that already exists. `cn1:import-unity-project` brings a Unity 2D project's Assets in, and its C# scripts, scenes and prefabs are compiled to Java classes at build time, with no reflection at run time. Physics, tilemaps, animation and particles are compiled from the project's assets into code, so nothing parses scene files on the device.
+      Existing work can come with you. Codename One's `cn1:import-unity-project` takes in the Assets of a Unity 2D project and compiles the C# scripts, scenes and prefabs to Java classes during the build, leaving no reflection at run time. The project's physics, tilemaps, animation and particles become code compiled from its assets, which means the device never parses a scene file.
   - title: The game is one part of the product
     body: |-
-      Defold covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+      Defold takes care of the game. Shipping one also means menus, settings, a store screen and accounts, plus a server to keep them, none of which is the game loop.
 
-      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+      Codename One gets all of them from one project. It is an application framework and the game layer is one part of it, so the Java, Kotlin or Python codebase that holds the game also holds menus and store screens made with the framework's own components. A server in the same language, compiled to a native binary, adds security, sessions and an ORM whose entity classes the apps use too. The build reaches iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux in one pass.
 
       For a console release, or a team that likes Lua and an integrated editor, Defold is a good fit. For a 2D game in Java, Kotlin or Python that sits inside an app with screens and a server, pick Codename One.

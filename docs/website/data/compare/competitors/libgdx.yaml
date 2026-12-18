@@ -110,7 +110,7 @@ story:
 
       The obvious suspect is garbage collection, and the data does not support it: the JVM collected only 2 to 4 times a run. We report the number and do not claim the cause.
 
-      The benchmark is one 2D workload: rectangles bouncing in a 1280x800 world with grid collision, 1,000 to 20,000 of them, on arm64 Linux with software GL, medians of five interleaved rounds. Codename One ran as a native Linux build with ordinary 2D drawing.
+      The test behind these figures is one 2D workload and nothing more: a 1280x800 world of bouncing rectangles with grid collision, run at 1,000 to 20,000 rectangles. It ran on arm64 Linux with software GL, in five interleaved rounds whose medians are reported, and Codename One was built natively for Linux and drew with its ordinary 2D drawing.
     charts: [game-step]
   - title: Where libGDX is faster
     body: |-
@@ -121,7 +121,7 @@ story:
       Codename One compiles the Java to native code ahead of time. It gives up that run-time optimisation and gets a short, predictable worst step, with every median above still far inside a 16.7 ms frame.
   - title: No JVM in the shipped game
     body: |-
-      A libGDX desktop game needs a JDK beside it. A Codename One game is a native executable with nothing to install. In the benchmark it was 8.6 MB unpacked against libGDX's 13.1 MB, which does not count the JDK, and it started cold in 111 ms against 301 ms.
+      A libGDX desktop game needs a Java runtime, bundled with it or installed. A Codename One game is a native executable with nothing to install. In the benchmark it was 8.6 MB unpacked against libGDX's 13.1 MB, which does not count the JDK, and it started cold in 111 ms against 301 ms.
 
       Memory follows the same line. With 1,000 to 20,000 moving entities Codename One stayed at **61 to 72 MB** PSS. libGDX on OpenJDK 17 used 168 to 232 MB.
     charts: [game-start-size]
@@ -129,8 +129,8 @@ story:
     body: |-
       libGDX and Codename One are both Java, and both reach Windows, macOS, Linux, Android, iOS and the browser. Codename One also builds for Apple Watch, Wear OS, Apple TV and Android TV, which the libGDX site does not name, and takes Python as well as Java and Kotlin.
 
-      libGDX covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+      libGDX is a framework for the game itself. The loop is only part of a release, which also carries menus and settings, a store screen, accounts, and the server that holds them.
 
-      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+      Those parts live in the same Codename One project as the game, since Codename One is an application framework carrying a game layer. A libGDX team keeps writing Java, or picks Kotlin or Python, and the menus and store screens are built from the framework's own components in the same codebase. The server is written in that language and compiled to a native binary; it has security, sessions and an ORM, and the ORM's entity classes are shared with the apps. The targets of one build are iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
 
       If the game is the whole product and peak median throughput on a JVM is what you need, libGDX is a proven choice. If the game needs a low worst step, a small download, and app screens and a server around it in the same Java, pick Codename One.

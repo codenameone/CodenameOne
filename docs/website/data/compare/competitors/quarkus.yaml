@@ -63,7 +63,7 @@ story:
 
       On the JVM, Quarkus idled at 112 MB under the 128 MB cap and thrashed, serving 1,188 GETs a second. The native image is the fair comparison, and it is the one above.
 
-      One note on method: the Quarkus figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+      Method, briefly. The grid run of this harness produced the Quarkus figures, over three rounds with a one-core load generator. The Codename One figures are from a later run of six rounds whose generator had two cores. Both runs used the same service, the same container and the same two server cores.
   - title: A fifth of the image, half the memory
     body: |-
       Codename One's deployable is a **12.5 MB** static binary that idles at 34 MB and answered its first request 8 ms after launch. Quarkus native is a 65.0 MB image that idles at 69 MB and answered after 61 ms, which is quick by any JVM standard. On the JVM Quarkus took 795 ms and needs a JDK beside its 19.3 MB application.
@@ -76,8 +76,8 @@ story:
       The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. The Codename One orders service has **no third-party runtime packages**; the same service on Quarkus resolved 121.
   - title: The same Java runs in the apps
     body: |-
-      Quarkus is a server framework. The mobile and web apps that call it are other projects in other languages, each with its own copy of the model.
+      Quarkus covers the server. Whatever calls it from a phone or a browser is a different project, written in a different language and keeping its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      The Java in a Quarkus project is server Java. In a Codename One project it is the full stack: one Java or Kotlin codebase builds the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps. The apps carry the same entity and ORM classes the server does, so you write the validation rules once, and one build shows a model change as a compile error in all the places where it matters.
 
       If your services live in a Kubernetes estate built around Quarkus extensions, stay with it. If you want the most requests from a small container, or one Java codebase for the server and every app, Codename One is the stronger fit.

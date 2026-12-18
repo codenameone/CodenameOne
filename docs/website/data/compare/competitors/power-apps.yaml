@@ -53,7 +53,7 @@ edge:
 abstract: |-
   Power Apps is Microsoft's low-code app builder. Its canvas apps run in a web browser, on Windows, and on iOS and Android through the Power Apps mobile player. Codename One is code you own, compiled to a native binary that runs on the device, offline included. Browser-based canvas apps do not support offline use.
 
-  Codename One is a full stack as source. The same language and the same entity classes run in the apps and in a backend compiled to a native binary, and one build reaches phones, the web, desktops, watches, TV and embedded Linux.
+  The alternative to Microsoft's hosted builder is a full stack kept as source. In Codename One the apps and the backend share one language and one set of entity classes, the backend is compiled to a native binary, and one build goes to phones, the web, desktops, watches, TV and embedded Linux.
 story:
   - title: An app that is a binary on the device
     body: |-
@@ -62,13 +62,13 @@ story:
       Power Apps works the other way. A wrapped app downloads the published canvas app, and republishing updates released wrapped apps automatically. That is convenient for rolling out a change. Offline is narrower: browser-based canvas apps do not support it, and it needs the native Power Apps mobile player.
   - title: Source you can open anywhere
     body: |-
-      A Codename One app is Java or Kotlin source in your own repository. It builds with Maven or Gradle, on your machine or on BuildCloud, and nothing about the running app depends on a vendor platform staying available.
+      A canvas app lives in Power Apps, while a Codename One app lives in your repository as Java or Kotlin source. You build it with Maven or Gradle on your own machine or on BuildCloud, and no part of the running app relies on a vendor platform remaining available.
 
       An exported canvas app is a .msapp or package file that only Power Apps imports, and changes to an exported package file are not supported. The app can move between Power Apps environments. It cannot move out.
   - title: Past the app builder
     body: |-
       Power Apps covers forms and workflows over business data, for people who are already inside Microsoft's tools. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
 
-      Codename One has those in one build. It is one Java or Kotlin codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language, compiled to a native binary, whose entity and ORM classes are shared with the apps. The model and its validation are written once, tested with JUnit without a device, and built on a Linux runner or on BuildCloud.
+      Codename One covers each of those from one build. The codebase is Java or Kotlin and reaches iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux; the server uses the same language, is compiled to a native binary, and shares its entity and ORM classes with the apps. That means the model and validation exist once, JUnit tests them with no device, and the build runs on a Linux runner or on BuildCloud.
 
       For an internal app in an organisation that already works in Microsoft's tools, built by the people who use it, Power Apps is a sensible choice. For a product you ship to customers, own as source and run offline, pick Codename One.

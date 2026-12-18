@@ -63,7 +63,7 @@ story:
 
       Spring's GraalVM native image did run. At eight connections it served 26,882 GETs of a 2.4 KB order, 14,037 validated POSTs and 2,861 lists of 100 orders a second. Codename One served 252,772, 94,094 and 9,939: more than nine times the reads and more than six times the writes.
 
-      One note on method: the Spring Boot figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+      The two sets of figures are from different runs of one harness. Spring Boot's are from the grid run: three rounds, load generator on one core. Codename One's are from the six-round run that followed, with a two-core generator. Service, container and the two server cores did not change between them.
   - title: Smaller, and answering in 8 ms
     body: |-
       Codename One's deployable is a 12.5 MB static binary with the runtime inside it. It idles at 34 MB and answered its first request **8 ms** after launch. Spring's native image is 91.4 MB, idles at 98 MB and answered after 156 ms. The JVM form is a 20.6 MB jar plus a JDK.
@@ -73,15 +73,15 @@ story:
     body: |-
       The reader of this page writes Java, so the practical point is how little changes. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
 
-      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+      The orders service, written for Codename One, comes to 73 lines in 5 files, with four Java records as its request and response types. The framework turns their `@Valid`, `@Min` and `@NotEmpty` checks and their JSON codecs into plain code at build time. Reflection plays no part, and the build fails when a constraint lands on a type with no way to carry it.
 
-      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The same code builds both.
+      Nothing about the Spring Boot development routine changes. You run the backend on the JVM, use any Java debugger, and edit and run in the loop Java developers have today. The native binary appears at deployment as a build step, never as a pause after a change, and both are built from the same code.
 
       The Codename One orders service has **no third-party runtime packages**. The same service on Spring Boot resolved 39. Spring's breadth is its strength, and a team that depends on a particular Spring module should check that what it needs is covered: web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The same Java runs in the apps
     body: |-
-      Spring Boot is a server framework. The mobile and web apps that call it are other projects in other languages, each with its own copy of the model.
+      A Spring Boot project is the server and nothing else. Each mobile or web app calling it lives in another project and another language, with the model copied into it.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Spring Boot developers keep their language and gain the client side. Codename One is a full stack in which one Java or Kotlin codebase builds apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux alongside the server. The server's ORM and entity classes are the classes in those apps. Validation rules live in one place, and a model change turns into a compile error everywhere it matters, in one build.
 
       If you have a large Spring estate and servers with memory to spare, Spring Boot remains the safe choice. If you are starting a product that needs a server and apps, or you want Java services that fit small containers, Codename One lets your Java team write all of it.

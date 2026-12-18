@@ -88,6 +88,6 @@ story:
     body: |-
       Cocos covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
 
-      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+      Because Codename One is an application framework with a game layer, one project produces those along with the game. Where Cocos scripts are TypeScript or JavaScript, the game code here is Java, Kotlin or Python, and the codebase that holds it builds menus and store screens from the framework's own components. The server, in the same language and compiled to a native binary, provides security, sessions and an ORM, and shares the ORM's entity classes with the apps. iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux all come from one build.
 
       For mini-game platforms, 3D, or a team that works in TypeScript and a visual editor, Cocos is the natural choice. For a 2D game in Java, Kotlin or Python that sits inside an app with screens and a server, pick Codename One.

@@ -67,7 +67,7 @@ story:
     body: |-
       We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you. Express 4 on Node 18 idled at 108 MB under that cap, which left the runtime almost no room. It lost 6 of 30 cells, killed or dead, and at eight connections it served 35 GETs of a 2.4 KB order, 28 validated POSTs and 989 lists of 100 orders a second.
 
-      Codename One idled at 34 MB in the same container and served **252,772 GETs**, 94,094 POSTs and 9,939 lists.
+      In that same container Codename One sat at 34 MB idle and served 94,094 POSTs, 9,939 lists and **252,772 GETs**.
 
       This is a result about a memory limit, and it should be read that way: we did not run the grid with a larger cap. One note on method: the Express figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
   - title: Start time and what you ship
@@ -77,7 +77,7 @@ story:
       A separate benchmark, an embedded JSON service on two cores, shows Node with room to breathe, using its built-in http module without Express. Node started in 147 ms, idled at 48 MB and peaked at 63,500 requests a second. Codename One started in 40 ms, idled at 9.2 MB and peaked at 379,900.
   - title: The code you write
     body: |-
-      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+      In Codename One the orders service takes 73 lines in 5 files. It declares four Java records for requests and responses, whose JSON codecs, like the `@Valid`, `@Min` and `@NotEmpty` checks on them, become plain code that the framework generates during the build. No reflection runs, and the build rejects any constraint attached to a type unable to carry it.
 
       The Codename One service has **no third-party runtime packages**. The same service on Express resolved 72.
 
@@ -86,6 +86,6 @@ story:
     body: |-
       Express is a server framework. The apps that call it are separate projects, each with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Node.js and Express serve the requests. Codename One, as a full stack, also builds what sends them: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java or Kotlin codebase, the server included and written in the same language. Server-side entity and ORM classes are the same classes on the client side, validation rules are written once, and one build makes a model change a compile error everywhere it matters.
 
       If your team writes JavaScript and your hosts have memory for Node, Express is a simple and well understood way to serve HTTP. If you want a server that fits a small container and apps built from the same codebase, choose Codename One.

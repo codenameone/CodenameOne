@@ -101,7 +101,7 @@ story:
     body: |-
       Iced is Rust. Codename One is Java or Kotlin with a garbage collector. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
 
-      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+      For someone arriving from iced, the dependency picture is short. Every port, the runtime and the UI are published out of one repository, and a new project resolves a single framework artifact in place of a package tree. An agent skill is part of every project, and there are MCP servers that drive the running app, the build service and the backend, so the whole product is within reach of a coding assistant.
   - title: The rest of the product
     body: |-
       Iced is a GUI library and names no server target. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.

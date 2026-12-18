@@ -38,9 +38,9 @@ abstract: |-
 story:
   - title: A native binary with no JVM beside it
     body: |-
-      Helidon was not in our orders benchmark, so there is no head-to-head number on this page. What the benchmark does show is how the JVM behaves in a small container: the three JVM servers we measured (Spring Boot, Quarkus and Micronaut on JDK 21) idled at 112 MB in a 128 MB container and thrashed or were killed under load. Codename One, in the same container, idled at **34 MB** and returned a 2.4 KB order 253k times a second at eight connections on two cores.
+      Our orders benchmark did not include Helidon, and this page therefore carries no head-to-head number. The benchmark does describe the JVM in a small container. Spring Boot, Quarkus and Micronaut, the three JVM servers we measured, all on JDK 21, idled at 112 MB of a 128 MB container, then thrashed or were killed once load arrived. In that same container Codename One idled at **34 MB** and, on two cores with eight connections, returned a 2.4 KB order 253k times a second.
 
-      The deployable is a 12.5 MB static binary with the runtime inside it, and it answered its first request 8 ms after launch. There is no JDK in the image and no warm-up before the first fast response.
+      What you deploy is a static binary of 12.5 MB that contains its runtime, and its first request was answered 8 ms after launch. The image holds no JDK, and the first fast response needs no warm-up.
   - title: Java as you already write it
     body: |-
       Helidon offers two programming models, MP and SE, and reaches native code through GraalVM native image builds. Codename One has one model and one build. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
@@ -48,13 +48,13 @@ story:
       A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The same code builds both.
   - title: What is in the box
     body: |-
-      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+      A Helidon team picks between the MP and SE programming models first. With Codename One there is one model and one dependency, and it contains web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. The server speaks HTTP/1.1 and HTTP/2 with TLS built in, running each connection on a virtual thread of its own.
 
-      A Codename One backend has no third-party runtime dependency. Maven Central is still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+      The framework brings no third-party runtime dependency with it. You can still add any library from Maven Central, but only what you chose arrives. Our orders service came to 73 lines in 5 files with **0 third-party runtime packages**. Its request and response types are Java records, for which the framework generates JSON codecs and the `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. Reflection is not used, and the build fails if a constraint sits on a type that cannot carry it.
   - title: The same Java runs in the apps
     body: |-
       Helidon is a microservice framework. The mobile and web apps that call those services are other projects in other languages, each with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Microservices are Helidon's subject. Codename One's is the full stack: the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps are one codebase, in Java or Kotlin throughout. Apps and server share their entity and ORM classes as the same compiled types. Validation rules therefore get written once, and a model change fails compilation, in a single build, at each spot that matters.
 
       If your organisation standardises on MicroProfile and Oracle's stack, Helidon is the natural fit. If you want a Java server that ships as one small binary, and the apps from the same codebase, choose Codename One.

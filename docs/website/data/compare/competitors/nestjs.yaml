@@ -77,7 +77,7 @@ story:
       Codename One answered its first request **8 ms** after launch; NestJS took 627 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. The NestJS service is a 44.3 MB application directory with node_modules, plus Node itself.
   - title: The code you write
     body: |-
-      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+      A NestJS developer will find the controller style of the Codename One orders service familiar, and it is 73 lines in 5 files. Four Java records are its request and response types. Their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks are written by the framework at build time as plain code. Nothing is done by reflection, and the build fails on a constraint attached to a type that cannot carry it.
 
       The Codename One service has **no third-party runtime packages**. The same service on NestJS resolved 117.
 
@@ -86,6 +86,6 @@ story:
     body: |-
       NestJS is a server framework. The apps that call it are separate projects, each with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      NestJS organises a Node.js server into modules and controllers. Codename One organises a full stack: the server, and apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux, in one codebase written in Java or Kotlin. The classes that define entities and the ORM on the server are the same ones the apps run. Validation is written once, and a model change is a compile error wherever it matters, found by one build.
 
       If your team writes TypeScript end to end and your hosts have memory for Node, NestJS gives a large codebase good structure. If you want the same controller style in a server that fits a small container, and apps built from the same codebase, choose Codename One.

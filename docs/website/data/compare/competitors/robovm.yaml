@@ -121,6 +121,6 @@ story:
     body: |-
       RoboVM's README names Linux, Mac OS X and iOS as its targets, with no Android, Windows, browser, watch or TV target and no server framework.
 
-      Codename One builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux from one codebase. The server can be the same Java, compiled to a native binary, and its entity and validation classes are the ones the apps use.
+      From one codebase Codename One builds the iOS app and the apps for Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux. Its server can be that same Java, compiled to a native binary, and the apps' entity and validation classes are the ones the server uses.
 
       If you want to write a UIKit app in Java and iOS is the platform that matters, RoboVM is built for that. If the app also has to run on Android, desktops and the web with a server behind it, Codename One is the one codebase that covers them.

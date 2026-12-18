@@ -97,7 +97,7 @@ story:
     body: |-
       The benchmark is one window with 1,000 records, a filter field and a detail pane, built the idiomatic way in each stack. Counting every process the application starts, Codename One idled at **40.8 MB against Electron's 259.7 MB**, 6.4 times less. After 50 filter operations it was 49.8 MB against 282.8 MB.
 
-      On disk the Codename One build was 8.9 MB unpacked and 3.2 MB compressed. Electron's was 276.5 MB and 106.3 MB, 31 times larger. That difference is Chromium and Node.js, which every Electron application carries, and which every user downloads again with each application and each update.
+      On disk the Codename One build was 8.9 MB unpacked and 3.2 MB compressed. Electron's was 276.5 MB and 106.3 MB, 31 times larger. That difference is Chromium and Node.js, which every Electron application carries and every user downloads again with each application.
     charts: [desktop-footprint]
   - title: First frame in a fifth of the time
     body: |-

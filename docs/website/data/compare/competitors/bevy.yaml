@@ -101,11 +101,11 @@ abstract: |-
 
   The engine is half of the argument. Codename One is an application framework with a game layer: the same Java, Kotlin or Python project builds the game's menus, its store screens and its server, for phones, the web, desktops, watches, TV and embedded Linux.
 story:
-  - title: Half the memory, a fifth of the download
+  - title: Half the memory, a fifth of the size
     body: |-
       With 1,000 to 20,000 moving entities, Codename One stayed at **61 to 72 MB** PSS. Bevy 0.14 used 128 to 203 MB. Unpacked, the Codename One game is 8.6 MB and the Bevy one is 40.1 MB.
 
-      Those are the two numbers a player meets before the first frame: how much there is to download, and how much of the device the game takes.
+      Those are the two numbers a player meets before the first frame: how much there is to install, and how much of the device the game takes.
 
       The benchmark is one 2D workload: rectangles bouncing in a 1280x800 world with grid collision, 1,000 to 20,000 of them, on arm64 Linux with software GL, medians of five interleaved rounds. Codename One ran as a native Linux build with ordinary 2D drawing.
     charts: [game-start-size]

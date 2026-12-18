@@ -78,6 +78,6 @@ story:
     body: |-
       A kiosk shows a page, and something has to serve it. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+      A kiosk page in Chromium is one screen. Codename One is a full stack in which that embedded Linux screen, the TV and watch apps, the web app, the apps for Android and iOS and the ones for Linux, macOS and Windows are built from one Java or Kotlin codebase. The server is written in the same language and ships as a native binary. Entity and ORM classes are not copied between tiers: the server and every app compile the same ones, and so the model and its validation rules are stated once.
 
       If you have a web UI and a board with memory to spare, a kiosk is the quickest path to a screen. If the board is small, or the device has to boot to its UI quickly, Codename One does it in a twentieth of the memory.

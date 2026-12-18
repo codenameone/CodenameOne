@@ -109,13 +109,13 @@ story:
       Sharing Swift across platforms therefore means sharing logic. Codename One shares the screens as well. One UI framework, drawn by Codename One's own renderer, runs on every target, so a form is written once.
   - title: Android is a first-class target here
     body: |-
-      Swift on Android is a preview: it is listed as deployment-only through the Swift SDK for Android. Codename One has built Android and iOS apps from the same Java source as its ordinary path, and the two are peers in every build.
+      Swift on Android is a preview: it is listed as deployment-only through the Swift SDK for Android. Codename One builds Android and iOS apps from the same Java source as its ordinary path, and the two are peers in every build.
   - title: iOS builds without a Mac
     body: |-
       The Swift platform page names macOS tools as the host that builds Swift applications for iOS. Codename One builds iOS apps on BuildCloud, which compiles and signs them, so a team on Windows or Linux ships to the App Store without Apple hardware.
   - title: Compiled, at JVM speed
     body: |-
-      Codename One compiles Java bytecode ahead of time to native code. On ten CPU-bound benchmarks it measured a geometric mean of **1.00x** of warmed HotSpot. That run compares Codename One with the JVM and not with Swift. It shows that the garbage-collected language is not the slow option.
+      Codename One compiles Java bytecode ahead of time to native code. On ten CPU-bound benchmarks it measured a geometric mean of **1.00x** of warmed HotSpot. That run compares Codename One with the JVM and not with Swift. It shows what compiled Java costs against a warmed-up JVM: nothing.
   - title: The framework and the server around the language
     body: |-
       Swift is an excellent language, and for a team that already has a Swift codebase its new targets are a real way to reuse logic.

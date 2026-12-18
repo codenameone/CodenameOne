@@ -56,11 +56,11 @@ story:
     body: |-
       A Kanzi HMI is built in the vendor's studio and run by the vendor's engine. A Codename One UI is Java or Kotlin in any Java IDE, with CSS for styling, in your own repository.
 
-      You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end.
+      An HMI written with Codename One is developed on the desktop as well. Run it in the simulator, change the CSS or the code and see it reload, and step through it with whichever Java debugger you already use. Only when it is ready does the device build happen, as a final build step.
   - title: One application across the product
     body: |-
       Kanzi lists embedded Linux, QNX, Android, Windows and Linux X11 builds. It is an HMI engine, and the phone app and the service that go with the device are other projects. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+      Kanzi is built for the cluster and the infotainment display. Codename One is a full stack: from a single codebase in Java or Kotlin come the embedded Linux screen, the watch and TV apps, the phone apps for iOS and Android, the web app and the apps for Windows, macOS and Linux. The server, in the same language, compiles to a native binary. Server and apps hold identical entity and ORM classes, so nobody writes the model or its validation rules a second time.
 
       If you are building the cockpit displays of a production vehicle, Kanzi is the specialist. If you need a clear, fast screen on a Linux board without a GPU, and a phone app and backend to go with it, Codename One builds them from one codebase.

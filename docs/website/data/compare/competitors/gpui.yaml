@@ -91,7 +91,7 @@ story:
     body: |-
       The GPUI README says it runs natively on macOS, Windows and Linux and in the browser through WebAssembly. iOS support is marked experimental, and Android is not named.
 
-      Codename One builds the same source for iOS, Android, the web, Windows, macOS, Linux, watches and TV.
+      In Codename One the source for one desktop window is also the source for Android, iOS, the web, Linux, macOS, Windows, TV and watches.
   - title: Built for an editor, built for applications
     body: |-
       GPUI was made for Zed, and it shows in what it is good at: a GPU-accelerated interface for a demanding desktop program, in Rust, mixing immediate and retained modes. It is pre-1.0, so its API is still moving with the editor it serves.
@@ -101,7 +101,7 @@ story:
     body: |-
       GPUI is Rust. Codename One is Java or Kotlin with a garbage collector. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
 
-      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+      Where a Rust project pulls in a tree of crates, a new Codename One project resolves one framework artifact, because the UI, the runtime and every port live in one repository. Each project also includes an agent skill. MCP servers drive the build service, the backend and the app while it runs, which lets a coding assistant work across the whole product.
   - title: Beyond the window
     body: |-
       GPUI is a GUI framework and names no server target. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.

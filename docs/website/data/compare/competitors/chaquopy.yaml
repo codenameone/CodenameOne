@@ -82,13 +82,13 @@ story:
       Codename One starts from the other end. A Python program builds into an iOS, Android, desktop or web app, with the same Codename One components drawn by Codename One's own renderer on each. The iOS build runs in the cloud, so the iPhone version does not need a Mac. An Android app written this way already has its iPhone, desktop and browser versions.
   - title: Compiled ahead of time
     body: |-
-      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+      Where Chaquopy puts Python inside an Android app, Codename One compiles the Python ahead of time and ships no interpreter in the app. That compiler was measured against two interpreters, CPython and PyPy, running the same programs in interleaved rounds. Startup took **6.1 ms**, against 18.1 ms for CPython 3.14 and 16.5 ms for PyPy, and peak footprint was 4.5 MB against 6.6 MB and 21.9 MB. The geometric mean run time on the Are We Fast Yet suite came to 0.09 of CPython's, where PyPy's was 0.13 and lower is faster.
 
-      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and Chaquopy was not part of the run.
+      One caution about those figures: Chaquopy was not measured. The run timed Python execution, and it says nothing about how a user interface draws.
   - title: What else a product needs
     body: |-
       A single-platform SDK covers one target. Around it you still need the other platforms and a server.
 
-      Codename One has those in one build. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+      Codename One supplies the other platforms and the server in one build. The server side can be a Flask or FastAPI application, built into the same native server executable a Codename One Java backend becomes, so screen Python and API Python share a single build. Beneath the Python sits the framework that Java and Kotlin teams use: one codebase for Android, iOS, web, Windows, macOS, Linux, watches, TV and embedded Linux, and a server in the same language that shares its entity and ORM classes with the apps.
 
       If you have an Android app in Android Studio and want to call Python from it, Chaquopy is the tool made for that job. If you are starting a Python app that should reach every platform, pick Codename One.

@@ -108,9 +108,9 @@ story:
       Codename One draws its own UI with its own renderer, inside the application. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside. It looks the same on every machine because nothing on the machine takes part in drawing it.
   - title: One artifact, not a tree
     body: |-
-      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree.
+      A JavaScript desktop project usually grows a package tree. A new Codename One project resolves one framework artifact in its place, because every port, the UI and the runtime are built in one repository.
 
-      Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+      Each Codename One project has an agent skill in it. The backend, the build service and the running app are all driven by MCP servers, so a coding assistant can take on the whole product, not only the window a Neutralinojs app shows.
   - title: A server that is part of the build
     body: |-
       Neutralinojs embeds a static web server, and it serves the application's own UI. It is not a backend, and the docs name no server target. Extensions can be written in any language over its IPC, which is flexible and also means the pieces are yours to assemble.

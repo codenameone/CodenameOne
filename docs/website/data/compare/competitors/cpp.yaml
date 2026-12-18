@@ -100,7 +100,7 @@ abstract: |-
 story:
   - title: Native code without manual memory management
     body: |-
-      The usual reason to reach for C++ in an application is native performance. Codename One gets there by compiling Java to C and then to a native executable for each target. What changes is who manages memory: a concurrent garbage collector does, in place of ownership rules a team has to enforce by hand and by review.
+      The usual reason to reach for C++ in an application is native performance. Codename One produces native code too, by compiling Java to C and then to a native executable for each target. What changes is who manages memory: a concurrent garbage collector does, in place of ownership rules a team has to enforce by hand and by review.
 
       You also develop differently. The Java runs on a JVM while you work, under any Java debugger, and the native build is a step for deployment.
   - title: One UI on every client

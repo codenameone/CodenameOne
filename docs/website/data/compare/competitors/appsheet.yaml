@@ -73,7 +73,7 @@ edge:
   src: https://support.google.com/appsheet/answer/10105385?hl=en
   at: 2026-12-16
 abstract: |-
-  AppSheet is Google's no-code app builder for apps over spreadsheets, cloud files and databases. Codename One is code you own, with device APIs available in its browser build and with desktop, watch and TV targets from the same codebase. AppSheet's help page names none of those targets, and lists barcode scanning, NFC, offline launch and push notifications as unavailable in a browser.
+  AppSheet is Google's no-code app builder for apps over spreadsheets, cloud files and databases. Codename One is code you own, with camera, push, Bluetooth and NFC in its core API and with desktop, watch and TV targets from the same codebase. AppSheet's help page names none of those targets, and lists barcode scanning, NFC, offline launch and push notifications as unavailable in a browser.
 
   Codename One is a full stack as source. The same language and the same entity classes run in the apps and in a backend compiled to a native binary, and one build reaches phones, the web, desktops, watches, TV and embedded Linux.
 story:

@@ -50,25 +50,25 @@ abstract: |-
 story:
   - title: No application server
     body: |-
-      Jakarta EE was not in our orders benchmark, so there is no head-to-head number on this page. What the benchmark does show is how the JVM behaves in a small container: the three JVM servers we measured (Spring Boot, Quarkus and Micronaut on JDK 21) idled at 112 MB in a 128 MB container and thrashed or were killed under load. Codename One, in the same container, idled at **34 MB** and returned a 2.4 KB order 253k times a second at eight connections on two cores.
+      No Jakarta EE application server took part in our orders benchmark, so you will not find a head-to-head number here. What we did measure is the JVM's behaviour when the container is small: three JVM servers on JDK 21 (Spring Boot, Quarkus and Micronaut) sat at 112 MB idle inside a 128 MB container and were killed or thrashed under load. Codename One idled at **34 MB** in the same container and served a 2.4 KB order 253k times a second at eight connections on two cores.
 
       The deployable is a 12.5 MB static binary with the runtime inside it, and it answered its first request 8 ms after launch. There is no JDK in the image and no warm-up before the first fast response. There is also no application server to install, configure and patch. The binary is the server.
   - title: Annotations you can read on day one
     body: |-
       Jakarta EE is a set of specifications, implemented by compatible application servers. You write to the annotations and deploy to a server that provides them. Codename One keeps the part Java developers like, an annotation-driven API, and removes the part underneath: the framework is compiled into your program.
 
-      The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+      Its controllers, dependency injection, security and tests are organised by Spring's conventions, and those are known to your team and to your coding assistant already.
 
-      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+      While you develop, the Codename One backend is a JVM program. Any Java debugger works on it, and the edit and run loop is the one Java developers already have. Native compilation is a deployment build step and is not in the way after every change.
   - title: What is in the box
     body: |-
-      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+      Jakarta EE spreads these features over specifications that an application server implements. Codename One puts them in one dependency: web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. HTTP/1.1, HTTP/2 and TLS are built into it, and a connection always runs on its own virtual thread.
 
-      A Codename One backend has no third-party runtime dependency. Maven Central is still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+      Nothing from a third party is needed at run time by a Codename One backend. Maven Central remains available for the libraries you want, and the framework adds none you did not pick. The orders service we wrote is 73 lines in 5 files and has **0 third-party runtime packages**. Java records serve as request and response types. At build time the framework writes plain code for their JSON codecs and for their `@Valid`, `@Min` and `@NotEmpty` checks, without reflection, and a constraint placed on a type unable to carry it is a build failure.
   - title: The same Java runs in the apps
     body: |-
       Jakarta EE covers the server side. The mobile and web apps that call it are other projects in other languages, each with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Jakarta EE specifies the server side of Java. Codename One takes the language to the full stack, with one codebase in Java or Kotlin building the server together with apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. An entity or ORM class on the server is the identical class inside each app, so nobody restates a validation rule, and a change to the model becomes a compile error, in one build, at every place it matters.
 
       If you need a vendor-neutral specification with several compatible implementations, that is what Jakarta EE is for, and nothing else offers it. If you want a Java service that ships as one small binary, and the apps from the same codebase, choose Codename One.

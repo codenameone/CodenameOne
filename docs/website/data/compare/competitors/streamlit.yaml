@@ -93,16 +93,16 @@ abstract: |-
 story:
   - title: An app on the device, not a page from a server
     body: |-
-      With Streamlit, CPython runs the app on a server and the browser shows the result. The app needs that server running. An iPhone or an Android device reaches it as a browser page, and Streamlit builds no iOS or Android app.
+      Streamlit's model is a server: CPython executes the app there and a browser displays what comes back. Without that server running there is no app. On an iPhone or an Android device it appears as a page in the browser, since Streamlit does not build an iOS or Android app.
 
-      Codename One builds the Python into the app itself. A Python program becomes an iOS, Android, desktop or web app, compiled ahead of time, that runs on the device with nothing on the other end of a connection. The same Codename One components are drawn by Codename One's own renderer on every target, and the iOS build runs in the cloud without a Mac.
+      In Codename One the Python is built into the app. It is compiled ahead of time into an iOS, Android, desktop or web app that runs on the device, and nothing has to be at the far end of a connection for it to work. Every target gets the same Codename One components, drawn by Codename One's own renderer, and the cloud runs the iOS build so no Mac is required.
 
-      The renderer matters after release as well. A page is drawn by the viewer's browser, so a browser or OS update can restyle it. A Codename One UI ships inside the app.
+      That renderer keeps mattering once the app is released. A Streamlit page is drawn by whichever browser the viewer has, and an update to that browser or to the OS can change how it looks. The UI of a Codename One app is shipped inside the app.
   - title: Compiled ahead of time
     body: |-
-      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+      A Streamlit app is run by CPython on a server. Python built with Codename One is compiled ahead of time, with no interpreter shipped in the app, and we measured the difference on the same programs against both the CPython and PyPy interpreters in interleaved rounds. The compiled build was up in **6.1 ms**; CPython 3.14 took 18.1 ms and PyPy took 16.5 ms. It peaked at a 4.5 MB footprint, while the interpreters peaked at 6.6 MB and 21.9 MB. Its geometric mean run time over the Are We Fast Yet suite was 0.09 of CPython's, PyPy's was 0.13, and the lower figure is the faster one.
 
-      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and Streamlit was not part of the run.
+      These figures have limits. Streamlit was not among the things measured, and the run looked at how the Python executes, not at how a user interface draws.
   - title: Apps and a server, as separate things
     body: |-
       Streamlit turns a script into a dashboard with very little code, and it does that by keeping everything in one server process. It has no desktop window target: on Windows, macOS and Linux, as on phones, the viewer is a browser connected to that process.

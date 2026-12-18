@@ -55,13 +55,13 @@ story:
       A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
   - title: What is in the box
     body: |-
-      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+      Like Django, Codename One arrives with the pieces already chosen. One dependency supplies web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. TLS, HTTP/1.1 and HTTP/2 are part of the server itself, and it gives each connection a virtual thread of its own.
 
       A Codename One backend has no third-party runtime dependency. Maven Central and PyPI are still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time, with no reflection.
   - title: The server is one part of the stack
     body: |-
       Django serves HTML and APIs from the server. A native iOS or Android app, a desktop app or a watch app is a separate project in another language, with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Django builds the database-backed web application, and a Codename One project also contains every client. The apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux are built from one codebase in Java or Kotlin, the language the server is written in too. Entity and ORM classes are not copied between the two sides, they are the same classes, so a validation rule has one home and one build flags a model change as a compile error in each place that depends on it.
 
       If the product is a database-backed website and your team knows Django, it is a proven way to build one. If the product is a server plus iOS, Android, web and desktop apps, Codename One builds all of them from one codebase.

@@ -106,7 +106,7 @@ edge:
 abstract: |-
   React Native runs JavaScript that creates the platform's views at run time. We built the same list app in React Native and in Codename One. On Android the Codename One APK was 2.0 MB against 18.7 MB, and after 50 filter operations it held 35.2 MB of memory against 136.6 MB. On iOS it idled in 46 MB against 74 MB. Cold start was level on both platforms.
 
-  React Native gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+  What React Native delivers is the client. One Codename One codebase, in Java or Kotlin, covers Android, iOS, the web, macOS, Windows, Linux, watches, TV and embedded Linux and also the server. The server is the same language compiled to a native binary, and the apps share its entity and validation classes.
 story:
   - title: A ninth of the APK
     body: |-

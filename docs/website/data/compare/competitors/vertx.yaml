@@ -40,7 +40,7 @@ story:
     body: |-
       Vert.x was not in our orders benchmark, so there is no head-to-head number on this page. What the benchmark does show is how the JVM behaves in a small container: the three JVM servers we measured (Spring Boot, Quarkus and Micronaut on JDK 21) idled at 112 MB in a 128 MB container and thrashed or were killed under load. Codename One, in the same container, idled at **34 MB** and returned a 2.4 KB order 253k times a second at eight connections on two cores.
 
-      The deployable is a 12.5 MB static binary with the runtime inside it, and it answered its first request 8 ms after launch. There is no JDK in the image and no warm-up before the first fast response.
+      The runtime is inside the deployable, a static binary of 12.5 MB, so the image carries no JDK. From launch to the first answered request took 8 ms, and there is no warm-up phase before a response is fast.
   - title: Blocking code that scales
     body: |-
       Vert.x runs handlers on event-loop threads, so a handler must not block the thread it runs on, and code is shaped around that.
@@ -50,13 +50,13 @@ story:
       The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
   - title: What is in the box
     body: |-
-      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+      Vert.x is a toolkit, and Codename One is a framework with the parts in place. Its one dependency carries web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability, along with built-in HTTP/1.1, HTTP/2 and TLS. Where Vert.x handlers run on event-loop threads, here each connection has its own virtual thread.
 
-      A Codename One backend has no third-party runtime dependency. Maven Central is still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+      No third-party runtime dependency comes with a Codename One backend. Any library you add from Maven Central is one you chose, and the framework adds no others. The orders service shows it: 73 lines in 5 files, **0 third-party runtime packages**. Request and response types are written as Java records, and at build time the framework emits their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code. It uses no reflection, and it fails the build when a constraint is placed on a type that cannot carry it.
   - title: The same Java runs in the apps
     body: |-
       Vert.x is a toolkit for event-driven servers. The mobile and web apps that call them are other projects in other languages, each with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      An event-driven toolkit such as Vert.x covers the server. A Codename One codebase, in Java or Kotlin, covers the server and also the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, which is what full stack means here. The entity and ORM classes exist once and are used on both sides, so the validation rules are written once as well, and a single build raises a compile error wherever a model change matters.
 
       If you want fine control over an event loop and are happy to assemble your own framework from a toolkit, Vert.x gives you that. If you would rather write plain blocking Java, ship one small binary and build the apps from the same codebase, choose Codename One.

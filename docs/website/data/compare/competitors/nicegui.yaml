@@ -99,9 +99,9 @@ story:
       The renderer matters after release as well. A page is drawn by the viewer's browser, so a browser or OS update can restyle it. A Codename One UI ships inside the app.
   - title: Compiled ahead of time
     body: |-
-      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+      NiceGUI keeps a Python web server running; Codename One compiles the Python ahead of time and the app carries no interpreter. The compiler's output was measured beside the CPython and PyPy interpreters, same programs, rounds interleaved. It started in **6.1 ms**, compared with 18.1 ms for CPython 3.14 and 16.5 ms for PyPy, and peaked at 4.5 MB of footprint compared with 6.6 MB and 21.9 MB. Its Are We Fast Yet geometric mean run time was 0.09 of CPython's, and PyPy's was 0.13; lower is faster.
 
-      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and NiceGUI was not part of the run.
+      Keep the scope of those results in mind. The programs exercised Python execution only, user interface drawing was not measured, and NiceGUI was not one of the things run.
   - title: Apps and a server, as separate things
     body: |-
       NiceGUI joins the interface and the server into one Python process. That is what makes it quick to write, and it is why the interface stops when the process does.

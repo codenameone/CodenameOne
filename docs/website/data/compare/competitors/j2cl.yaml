@@ -76,6 +76,6 @@ story:
     body: |-
       J2CL is a good piece of a toolchain when a team wants to share Java logic with a JavaScript application it builds by other means.
 
-      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+      J2CL turns Java into JavaScript and leaves the rest of the product to you. Codename One has a single codebase, Java or Kotlin, from which the web app and the apps for iOS, Android, Windows, macOS, Linux, watches, TV and embedded Linux are built. The server behind them is compiled to a native binary in that language. Every app and the server use the same entity and validation classes.
 
       Pick J2CL when you only need Java logic inside an existing JavaScript build. Pick Codename One when you want the UI, the apps for every platform and the server from the same Java.

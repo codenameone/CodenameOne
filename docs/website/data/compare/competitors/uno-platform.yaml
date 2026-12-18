@@ -83,6 +83,6 @@ story:
     body: |-
       Uno is a UI platform. The server is another project with its own copy of the model.
 
-      Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
+      A C# team on Uno Platform pairs the client with a server of its choosing. Codename One ships one, compiled to a native binary from the Kotlin or Java the apps use, with an ORM, annotated controllers and dependency injection. Because the server's entity classes and the apps' entity classes are one and the same, validation is written a single time and a model change fails the build on every side.
 
       If your code and your team are WinUI and C#, Uno carries them furthest. If they are Java or Kotlin, Codename One gives the same reach, iOS builds without a Mac, and the server in the same build.

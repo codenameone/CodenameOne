@@ -103,7 +103,7 @@ edge:
 abstract: |-
   Qt is the C++ and QML framework behind a great deal of desktop and embedded software, and like Codename One it draws its own UI. We measured both twice. On a board with no GPU, Codename One drew its first frame in 46 ms against Qt's 73 ms and mapped 15 MB of files against 73 MB. On the desktop its app was 8.9 MB on disk against 56.0 MB, while Qt used less memory.
 
-  Qt gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+  Qt supplies the client side in C++ and QML. Codename One is a Java or Kotlin codebase that reaches iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, together with a server in the same language. That server is compiled to a native binary, and its entity and validation classes are shared with the apps.
 story:
   - title: An animated gauge with no GPU
     body: |-

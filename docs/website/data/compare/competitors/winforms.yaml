@@ -98,12 +98,12 @@ story:
     body: |-
       Most Windows Forms controls build on the underlying Windows common control and draw with the Windows visual styles. The application looks like Windows because it is made of Windows, and an OS theme change restyles it. On a Windows-only tool that is a feature.
 
-      Codename One draws its own UI and styles it with CSS. That is what lets one screen run unchanged on seven kinds of device, and it keeps the look under your control across OS releases.
+      Codename One draws its own UI and styles it with CSS. That is what lets one screen run unchanged on every target, and it keeps the look under your control across OS releases.
   - title: No runtime to ship
     body: |-
-      The open-source Windows Forms runs on the .NET runtime. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+      Windows Forms runs on the .NET runtime. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
 
-      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+      Coming from Windows Forms, the dependency list of a Codename One project is brief: one framework artifact, resolved in place of a package tree, since one repository produces the runtime, the UI and each of the ports. An agent skill sits in every project. A coding assistant can work on the entire product through MCP servers that drive the build service, the backend and the app as it runs.
   - title: The application and what it talks to
     body: |-
       Windows Forms is a single-platform toolkit, and the service behind the form is a separate project. The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.

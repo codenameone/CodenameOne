@@ -84,6 +84,6 @@ story:
     body: |-
       FastAPI is an API framework. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the model and its own idea of what a valid request is.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      FastAPI produces the API. Codename One is a full stack that produces the API's callers too: one codebase in Java or Kotlin builds apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux, and the server shares that language. Its entity and ORM classes are the classes the apps use, so validation rules are stated once, and the build, a single one, reports a model change as a compile error wherever it matters.
 
       If your service leans on Python libraries at run time and throughput is not the constraint, FastAPI on CPython is the direct route. If you want a compiled server that does more with a small container, and apps from the same codebase, choose Codename One.

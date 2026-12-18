@@ -101,7 +101,7 @@ story:
       CPython is the baseline here by design. It is the reference: the implementation that defines the language, with a tier for each platform it supports under PEP 11. Codename One trades that position for an ahead-of-time compiler, and the measurement is what the trade buys.
   - title: Where the Python can go
     body: |-
-      CPython's platform tiers cover Windows, macOS, Linux, iOS and Android. PEP 11 lists no browser target; its WASI target is tier 2.
+      CPython's platform tiers cover Windows, macOS, Linux, iOS and Android. PEP 11 lists no browser app target; its WebAssembly targets put an interpreter in the page.
 
       Codename One builds a Python program into a web app as well as an iOS, Android or desktop one, and what it produces on each is an app ready to ship, not an interpreter you still have to package.
   - title: A runtime is not an application framework

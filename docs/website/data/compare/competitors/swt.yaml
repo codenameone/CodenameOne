@@ -97,7 +97,7 @@ story:
     body: |-
       Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside. An SWT application runs on a Java runtime that has to be on the machine or packaged with it, along with the right SWT jar for that platform.
 
-      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+      An SWT developer already works in Java, and Codename One keeps the setup small. A single repository holds the runtime, the UI and every port, which makes the framework one artifact for a new project to resolve, not a package tree. Every project comes with an agent skill, and MCP servers drive the backend, the build service and the running app, so a coding assistant has the whole product to work on.
   - title: The desktop app is one part of the product
     body: |-
       SWT is a widget toolkit, and a good one for tools that should feel like the desktop they run on. The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.

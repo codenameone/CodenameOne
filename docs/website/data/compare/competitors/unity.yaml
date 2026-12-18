@@ -81,15 +81,15 @@ story:
       That makes this comparison different from the others. You do not have to choose before you start. A 2D game built in Unity's editor can be brought into a Codename One project and built from there, and the scripts keep working as compiled code.
   - title: More places for the same game
     body: |-
-      Unity and Codename One both build for iOS, Android, Windows, macOS, Linux and the web. From the same code Codename One also builds for Apple Watch, Wear OS, Apple TV and Android TV, and for embedded Linux on a framebuffer.
+      Unity and Codename One both build for iOS, Android, Windows, macOS, Linux and the web. From the same code Codename One also builds for Apple Watch and Wear OS, and for embedded Linux on a framebuffer.
 
       Consoles go the other way. Unity Pro's targets include Nintendo Switch, PlayStation and Xbox, and Codename One has no console targets. If the game has to ship on a console, that decides it. Unity is also a 3D engine with a full editor, and the import covers 2D projects.
 
       No benchmark sits behind this page. Unity was not in Codename One's game benchmark, and nothing here is a speed claim.
   - title: The game is one part of the product
     body: |-
-      Unity covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+      Unity handles the game. Around the loop a shipped game still needs menus, settings, a store screen, accounts and the server that keeps them.
 
-      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+      Those belong to the same project in Codename One, which is an application framework that includes a game layer. The imported game sits beside Java, Kotlin or Python code, and the same codebase builds the menus and store screens from the framework's own components. The server follows suit: same language, compiled to a native binary, with security, sessions, and an ORM whose entity classes are shared with the apps. From one build you get iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
 
-      For 3D, for consoles, and for a team that lives in the Unity editor, Unity is the right tool. For a 2D game that also needs app screens, a server, and a place on watches and TV from one mainstream-language codebase, import it into Codename One.
+      For 3D, for consoles, and for a team that lives in the Unity editor, Unity is the right tool. For a 2D game that also needs app screens, a server, and a place on watches and TV from one codebase, import it into Codename One.

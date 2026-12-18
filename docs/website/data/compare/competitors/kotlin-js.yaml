@@ -67,7 +67,7 @@ abstract: |-
 story:
   - title: Two ways into the browser
     body: |-
-      Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS.
+      One of Codename One's two routes is HTML views rendered on the server and updated by htmx. For a list app with 1,000 rows, such pages weighed 22 KB of brotli over 3 requests. On Slow 4G with 4x CPU throttling they were interactive in 192 ms, and the browser heap was 1.4 MB. Behind them ran a native server binary of 13.9 MB that idled at 8.6 MB RSS.
 
       For an application that has to run in the browser, the JavaScript port compiles the whole app, UI toolkit and renderer included. Its runtime is a fixed cost of about 1.2 MB of brotli, so pages use HTML views and applications use the port.
   - title: Plain JavaScript in any browser
@@ -80,6 +80,6 @@ story:
     body: |-
       The Kotlin/JS target produces JavaScript, and no iOS or Android app comes out of it. The UI toolkit, the installed apps and the server are for the team to choose and build.
 
-      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+      Kotlin/JS and Kotlin/Wasm put Kotlin in the browser. Codename One takes a Kotlin or Java codebase to the web and also to iOS, Android, Windows, macOS, Linux, watches, TV and embedded Linux. The apps talk to a server compiled to a native binary and written in the language they are written in, and the entity and validation classes are common to the server and all the apps.
 
       If you want Kotlin in a web page and already have the rest of the product, Kotlin/JS is the direct route. If you want one build that produces the web app, the store apps, the desktop apps and the server, Codename One has it.

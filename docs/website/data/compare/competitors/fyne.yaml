@@ -114,10 +114,10 @@ story:
 
       The difference is in how far each target goes. Fyne's docs describe the web driver as fully supported but not yet 100% complete, with no file open or save dialogs and no document storage. Codename One's web build is one of its standard targets, alongside watches and TV.
 
-      The other difference is the language. Fyne is Go. Codename One is Java or Kotlin, the languages most mobile and enterprise teams already write.
+      The other difference is the language. Fyne is Go. Codename One is Java or Kotlin, languages many mobile and enterprise teams already write.
   - title: The server is in the same build
     body: |-
-      Fyne names no server target. Go is a fine server language, so a Fyne team can write one, but the toolkit gives it nothing to share with the client beyond the language. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+      Fyne names no server target. Go is a fine server language, so a Fyne team can write one, as a separate project with a framework of its own choosing. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
 
       Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
 

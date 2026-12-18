@@ -59,7 +59,7 @@ story:
 
       Micronaut can also build a GraalVM native executable, and we measured its JVM form only, so this is a comparison with Micronaut on the JVM in a small container, not with every way of deploying it.
 
-      One note on method: the Micronaut figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+      A note on how the numbers were taken: Micronaut was measured in this harness's grid run, which had three rounds and a load generator on one core, while Codename One was measured in the later run of six rounds with a generator on two cores. The service, the container and the two server cores were the same in both.
   - title: No JVM to warm up
     body: |-
       Codename One answered its first request **8 ms** after launch. Micronaut on the JVM took 728 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it; Micronaut's is a 10.6 MB jar plus a JDK.
@@ -74,6 +74,6 @@ story:
     body: |-
       Micronaut is a server framework. The mobile and web apps that call it are other projects in other languages, each with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Micronaut compiles a server application. Codename One compiles the full stack: a single Java or Kotlin codebase yields the server and the apps on iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes are shared as the same classes, not mirrored, between server and apps. One set of validation rules serves both, and a change to the model is a compile error in one build everywhere it matters.
 
       If you have Micronaut services running well on hosts with memory to spare, there is no reason to move them. If you want Java services that fit small containers, or one Java codebase for the server and every app, Codename One is built for that.

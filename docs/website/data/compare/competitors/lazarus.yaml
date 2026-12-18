@@ -88,9 +88,9 @@ story:
       Codename One is Java or Kotlin, the languages of Android and of most enterprise back ends. The developers, libraries, IDEs and coding assistants are already there. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
   - title: One artifact, and tooling for agents
     body: |-
-      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree.
+      Codename One's counterpart to the Lazarus Component Library arrives as one piece. One repository is the source of the UI, the runtime and every port, so a new project resolves a single framework artifact and no package tree.
 
-      Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+      Lazarus centers the work on its IDE. Codename One puts an agent skill in each project and has MCP servers that drive the backend, the app as it runs and the build service, and through them a coding assistant works on the entire product.
   - title: One codebase for the whole product
     body: |-
       Lazarus covers the desktop. The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.

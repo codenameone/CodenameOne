@@ -70,7 +70,7 @@ story:
       On a device with a few megabytes to spare, that decides it for Rust. On a server or a container measured in hundreds of megabytes, 23 MB is not what you size for, and the throughput is.
   - title: The code you write
     body: |-
-      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+      Next to an Axum project, development looks like ordinary Java. You run the backend on the JVM, step through it with whichever Java debugger you like, and edit and rerun as Java developers do. Only deployment produces the native binary, so no change waits on that build. Spring's conventions shape the controllers, the dependency injection, the security and the tests, and both your team and your coding assistant know those conventions already.
 
       Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread. axum is a routing and request-handling library; the rest of a service is assembled from other crates.
 
@@ -79,6 +79,6 @@ story:
     body: |-
       axum is an HTTP library, and a very good one. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Routing and request handling are what Axum is for. Codename One is the full stack around that: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps all come out of one Java or Kotlin codebase, and so does the server. Because the apps import the same entity and ORM classes the server uses, validation is written a single time, and changing the model produces compile errors in one build wherever the change matters.
 
       If memory is counted in single megabytes, or your team is a Rust team, axum is the right tool. If you are building a product with a server and apps, Codename One gives you a native server that kept ahead of axum on throughput, and everything else you would otherwise assemble around it.

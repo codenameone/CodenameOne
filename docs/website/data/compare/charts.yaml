@@ -413,16 +413,16 @@ charts:
   - id: game-step
     ev: game-bench-2026-12
     title: Simulation step in a 2D game loop
-    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them: the median simulation step and the slowest single step. Median steps are stated for Codename One and libGDX only."
+    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them: the slowest single step and the median simulation step. Median steps are stated for Codename One and libGDX only."
     unit: ms
     better: lower
     decimals: 2
-    groups: [{label: "Median step, 5k"}, {label: "Median step, 20k"}, {label: "Slowest step, 5k"}, {label: "Slowest step, 20k"}]
+    groups: [{label: "Slowest step, 5k"}, {label: "Slowest step, 20k"}, {label: "Median step, 5k"}, {label: "Median step, 20k"}]
     series:
-      - {slug: cn1, values: [0.90, 2.56, 2.95, 4.36]}
-      - {slug: libgdx, values: [0.17, 1.56, 10.9, 14.4]}
-      - {slug: godot, label: Godot (GDScript), values: [null, null, 15.0, 54.2]}
-      - {slug: bevy, values: [null, null, 0.25, 2.88]}
+      - {slug: cn1, values: [2.95, 4.36, 0.90, 2.56]}
+      - {slug: libgdx, values: [10.9, 14.4, 0.17, 1.56]}
+      - {slug: godot, label: Godot (GDScript), values: [15.0, 54.2, null, null]}
+      - {slug: bevy, own_page: true, values: [0.25, 2.88, null, null]}
   - id: game-start-size
     ev: game-bench-2026-12
     title: Game start and size

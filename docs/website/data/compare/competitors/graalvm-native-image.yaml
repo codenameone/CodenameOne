@@ -117,7 +117,7 @@ abstract: |-
 story:
   - title: Native servers, measured
     body: |-
-      Both are ahead-of-time compiled Java, so this is a like-for-like comparison. Codename One started in 14 ms. Quarkus native took 146 ms and Spring Boot native 200 ms. Idle memory was 6.2 MB against 38.1 MB and 78.5 MB.
+      Both are ahead-of-time compiled Java. Codename One started in 14 ms. Quarkus native took 146 ms and Spring Boot native 200 ms. Idle memory was 6.2 MB against 38.1 MB and 78.5 MB.
 
       Under load Codename One served **245,463 requests a second**, with a p99 of 0.30 ms. Quarkus native served 83,057 with a p99 of 2.48 ms, and Spring Boot native 36,903 with a p99 of 3.86 ms. Peak memory was 18.1 MB against 45.3 MB and 75.4 MB.
 
@@ -133,7 +133,7 @@ story:
       Ahead-of-time compilation is sometimes assumed to cost peak speed. On ten CPU-bound benchmarks Codename One measured a geometric mean of 1.00x of warmed HotSpot, with six of the ten at or below it. That run compares Codename One with the JVM, not with Native Image.
   - title: A compiler is not an application framework
     body: |-
-      Native Image turns a Java program into an executable for Linux, macOS and Windows, and it does that for a very large body of existing JVM code. Its supported platform list has no iOS, Android, watch, TV or embedded target and no browser target, and any UI ships inside the application. GraalVM also runs Python through GraalPy.
+      Native Image turns a Java program into an executable for Linux, macOS and Windows, and it does that for a very large body of existing JVM code. Its supported platform list has no iOS, Android, watch, TV or embedded target and no browser target, and it adds no UI toolkit. GraalVM also runs Python through GraalPy.
 
       Codename One is the framework, the UI, the build and the server in one. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language. The entity and validation classes on the server are the same classes in the apps.
 

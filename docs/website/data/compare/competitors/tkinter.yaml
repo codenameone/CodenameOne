@@ -97,13 +97,13 @@ story:
       Codename One draws everything with its own renderer, linked into the app. The interface your users see is the one you tested, on every platform, until you change it.
   - title: Compiled ahead of time
     body: |-
-      Codename One compiles Python ahead of time, so no interpreter ships inside the app. We measured that compiler against the CPython and PyPy interpreters on the same programs, in interleaved rounds. A program started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, with a peak footprint of 4.5 MB against 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's, against PyPy's 0.13, where lower is faster.
+      Tkinter comes with CPython, the interpreter. Codename One's Python is compiled ahead of time and no interpreter goes into the app. In interleaved rounds over the same programs, with the CPython and PyPy interpreters as the comparison, the compiled program had a start time of **6.1 ms** to CPython 3.14's 18.1 ms and PyPy's 16.5 ms, and a peak footprint of 4.5 MB to their 6.6 MB and 21.9 MB. Run time on the Are We Fast Yet suite, as a geometric mean, was 0.09 of CPython's and 0.13 for PyPy, where a lower value is faster.
 
-      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and Tkinter was not part of the run.
+      We did not run Tkinter. The comparison covers the execution of Python code and leaves user interface drawing unmeasured, so take the numbers as that and no more.
   - title: The desktop window is one target of many
     body: |-
       A single-platform toolkit covers one kind of target. Tkinter does that with nothing to install beyond CPython. A product needs more: phones, a browser version, and a server.
 
-      Codename One has those in one build. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
+      Phones, the browser version and the server are all in one Codename One build. Flask and FastAPI applications build into a native server executable, the same executable a Codename One Java backend builds into, so the Python behind the API and the Python behind the screens travel through one build. What carries them is the framework Java and Kotlin teams use, which has one codebase for Windows, macOS, Linux, iOS, Android, web, watches, TV and embedded Linux and a server in the same language whose entity and ORM classes are shared with the apps.
 
       For a small desktop utility that should run wherever CPython is installed, Tkinter is already there. When the tool has to reach a phone or a browser, Codename One takes the same language to all of them.

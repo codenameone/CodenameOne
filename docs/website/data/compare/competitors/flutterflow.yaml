@@ -85,18 +85,18 @@ abstract: |-
 story:
   - title: The source is yours on day one
     body: |-
-      A Codename One app is Java or Kotlin source in your own repository. It builds with Maven or Gradle, on your machine or on BuildCloud, and nothing about the running app depends on a vendor platform staying available.
+      FlutterFlow generates Flutter code from a hosted Studio. Codename One starts from the code: Java or Kotlin source sitting in your repository, built by Maven or Gradle locally or on BuildCloud. After that, the app runs without depending on any vendor platform being available.
 
       FlutterFlow projects live in its Studio. Studio projects can be downloaded on paid plans, and code download, GitHub push and APK download are not on the Free plan. Its FFX documentation says no one can download or export the source of a project built with FFX, or send it to GitHub.
 
       When a FlutterFlow project is exported, what comes out is Dart in a Flutter project. A team that writes Java or Kotlin cannot continue it in its own language. Codename One takes both.
   - title: Desktop is in the same build
     body: |-
-      FlutterFlow and Codename One both build for iOS, Android and the web, and both have a hosted build service, IDE support and AI tooling. FlutterFlow does not build desktop apps. Codename One builds a native Windows executable, a macOS app and a Linux executable from the same code, without a paid plan.
+      FlutterFlow and Codename One both build for iOS, Android and the web, and both have a hosted build service, IDE support and AI tooling. FlutterFlow does not build desktop apps. Codename One builds a native Windows executable, a macOS app and a Linux executable from the same code.
   - title: Past the visual builder
     body: |-
       FlutterFlow covers the client, and a visual builder gets a first version of it on screen quickly. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
 
-      Codename One has those in one build. It is one Java or Kotlin codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language, compiled to a native binary, whose entity and ORM classes are shared with the apps. The model and its validation are written once, tested with JUnit without a device, and built on a Linux runner or on BuildCloud.
+      Those needs are met by one Codename One build. From a single Java or Kotlin codebase it produces apps for iOS, Android, web, Windows, macOS and Linux, plus watches, TV and embedded Linux, and it adds a server written in the same language, compiled to a native binary, with entity and ORM classes shared with the apps. Model and validation code is written once and tested with JUnit, no device needed, and a Linux runner or BuildCloud does the building.
 
       For a prototype or a first mobile app built by a designer or a small team without a build setup, FlutterFlow is fast. For a product a Java or Kotlin team will own, extend and run for years, pick Codename One.

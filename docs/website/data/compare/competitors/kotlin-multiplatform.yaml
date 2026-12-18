@@ -93,7 +93,7 @@ story:
       Kotlin Multiplatform also lets you skip shared UI and write SwiftUI or UIKit on iOS over shared logic. That is its flexibility, and it is the right call when each platform must look like itself. It also means two UIs to write and test. Codename One draws one UI with its own renderer, linked into the app, so an OS update cannot restyle it, and screenshot suites run on every target in CI.
   - title: Building it
     body: |-
-      Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+      No Mac is needed for the iOS app, because Codename One's hosted build compiles and signs it, and a Linux runner can build every target. The runtime, the UI and every port are published from one repository, so a project resolves a single framework dependency.
   - title: Shared code is not yet a stack
     body: |-
       Kotlin Multiplatform can share code with a server as well as with the apps, and that is a real strength. What it shares is the code you write. The server framework, the ORM and the wiring are yours to choose and assemble.
