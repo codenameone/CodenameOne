@@ -77,7 +77,7 @@ public final class MockSigningService implements SigningService {
         // snapshot of, iOS and Mac alike.
         bundles.add(new SigningState.BundleId("BID_UNIV", "com.example.universal", "Universal App",
                 "UNIVERSAL", null));
-        devices.add(new SigningState.Device("DEV_1", "Shai's iPhone", "00008120-000A1C3E0C68201E", "IOS", "ENABLED"));
+        devices.add(new SigningState.Device("DEV_1", "Test iPhone", "00008120-000A1C3E0C68201E", "IOS", "ENABLED"));
         devices.add(new SigningState.Device("DEV_2", "QA iPad", "00008027-0004450E2688002E", "IOS", "ENABLED"));
         // A retired device is still on the account and Apple rejects a profile request naming it,
         // so the pickers have to leave it out.
@@ -317,6 +317,25 @@ public final class MockSigningService implements SigningService {
     }
 
     public void downloadP12(Long certificateId, String password, String suggestedName, OnComplete<Result<String>> callback) {
+        downloadP12(certificateId, null, password, suggestedName, callback);
+    }
+
+    @Override
+    public void appRecord(String bundleId, OnComplete<Result<Boolean>> callback) {
+        callback.completed(Result.ok(Boolean.FALSE));
+    }
+
+    /// The installer certificate the last download asked to have bundled, or null.
+    public Long lastInstallerId() {
+        return lastInstallerId;
+    }
+
+    private Long lastInstallerId;
+
+    @Override
+    public void downloadP12(Long certificateId, Long installerId, String password, String suggestedName,
+                            OnComplete<Result<String>> callback) {
+        lastInstallerId = installerId;
         callback.completed(Result.ok("/tmp/" + suggestedName));
     }
 

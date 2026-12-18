@@ -1,0 +1,2 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+inline-style CodenameOneSettings#applyScaledFont  # View > Increase/Decrease Font Size moves every font the theme set by a user-chosen pixel delta; a value chosen at run time has no CSS form

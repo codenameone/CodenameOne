@@ -264,13 +264,13 @@ final class ChangeViews {
     /// wheel zooms too, and dragging the background pans.
     static Component zoomBar(final NodeGraph g) {
         Button out = new Button("", "VizZoom");
-        FontImage.setMaterialIcon(out, FontImage.MATERIAL_ZOOM_OUT, 4);
+        out.setMaterialIcon(FontImage.MATERIAL_ZOOM_OUT, 4);
         out.addActionListener(e -> g.setZoom(g.getZoom() / 1.25f));
         Button in = new Button("", "VizZoom");
-        FontImage.setMaterialIcon(in, FontImage.MATERIAL_ZOOM_IN, 4);
+        in.setMaterialIcon(FontImage.MATERIAL_ZOOM_IN, 4);
         in.addActionListener(e -> g.setZoom(g.getZoom() * 1.25f));
         Button fit = new Button("", "VizZoom");
-        FontImage.setMaterialIcon(fit, FontImage.MATERIAL_FIT_SCREEN, 4);
+        fit.setMaterialIcon(FontImage.MATERIAL_FIT_SCREEN, 4);
         fit.addActionListener(e -> g.fitToView());
         Container bar = BoxLayout.encloseX(out, in, fit);
         bar.setUIID("VizZoomBar");

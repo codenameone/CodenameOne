@@ -53,6 +53,13 @@ jobs:
         shell: bash
         run: scripts/gen-capability-index.py --check
 
+      # The support chat widget's scripts and styles are edited in
+      # vm/backend/support-web and compiled into a Java file of constants.
+      - name: Support widget pages match their sources
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 vm/backend/support-web/gen.py vm/backend/src/com/codename1/backend/messaging/support/SupportWebPages.java --check
+
       # three.js parity of com.codename1.gpu.scene: every mapped symbol must
       # exist, the count of done rows is a ratchet, and the skill's
       # three-parity.md must match scripts/three-parity/mapping.tsv.

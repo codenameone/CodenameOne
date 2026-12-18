@@ -553,6 +553,21 @@ public abstract class MessagingAccount {
         throw new UnsupportedOperationException("reactions");
     }
 
+    /// Whether the user may still edit or delete this message of theirs; an
+    /// account whose service limits that (a time window, a deleted message)
+    /// overrides it so the menu doesn't offer what the service will refuse.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: an outgoing message
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean canChange(ConversationMessage message) {
+        return true;
+    }
+
     /// Edits a message. Override for [Capability#EDIT].
     ///
     /// #### Parameters

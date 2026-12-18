@@ -39,9 +39,12 @@
  *    native theme, which styles them for both appearances. Issue #5636's inverted scrollbar
  *    came from a theme that declared none of them; this one layers a theme that declares all.
  *
- * Deliberate departures: the accent is Codename One blue on every platform, the primary
- * action keeps its lime, and status pills and banners keep fixed semantic tints (ok, warning,
- * error), because no desktop theme declares a tint for them.
+ * The accent, the selection and the default button are the platform's too: this file names no
+ * accent of its own, so a Mac user's accent choice reaches the sidebar selection and the
+ * default button here as it does everywhere else. Bold is for headings and column headers;
+ * controls, table values and pills are the platform's regular weight. The one fixed palette
+ * is the semantic tints of status pills and banners (ok, warning, error), because no desktop
+ * theme declares a tint for them.
  *
  * Sizes are density-independent mm. The font sizes are mirrored in
  * CertificateWizard.baseFontMm, which rescales them for the font size shortcuts.
@@ -50,14 +53,6 @@
     includeNativeBool: true;
     defaultSourceDPIInt: "0";
     fadeScrollBarBool: false;
-    --accent-color: #2F6BFF;
-    --accent-color-dark: #4D86FF;
-    --accent-fg-color: #FFFFFF;
-    --accent-fg-color-dark: #FFFFFF;
-    --accent-pressed-color: #2456D6;
-    --accent-pressed-color-dark: #3C74EB;
-    --selection-color: #2F6BFF;
-    --selection-color-dark: #4D86FF;
 }
 
 /* The desktop themes' palette vocabulary. Declared here, outside #Constants, these are only
@@ -80,6 +75,10 @@ Container {
     --text-secondary-color-dark: #CFCFCF;
     --separator-color: #E5E5E5;
     --separator-color-dark: #2D2D2D;
+    --accent-color: #0067C0;
+    --accent-color-dark: #4CC2FF;
+    --accent-fg-color: #FFFFFF;
+    --accent-fg-color-dark: #000000;
     background-color: transparent;
     padding: 0;
     margin: 0;
@@ -103,8 +102,8 @@ CWForm {
 CWChrome {
     background-color: var(--headerbar-bg-color);
     color: var(--text-color);
-    border-bottom: 1px solid #E5E5E5;
-    padding: 1.5mm 2.8mm 1.5mm 2.8mm;
+    border-bottom: 1px solid var(--separator-color);
+    padding: 1.2mm 2.8mm 1.2mm 3.2mm;
 }
 CWLogo {
     background-color: transparent;
@@ -117,9 +116,9 @@ CWLogo {
 CWTitle {
     background-color: transparent;
     color: var(--text-secondary-color);
-    font-family: "native:MainBold";
-    font-size: 3mm;
-    padding: 0.6mm 1.5mm 0.6mm 1.5mm;
+    font-family: "native:MainRegular";
+    font-size: 2.7mm;
+    padding: 0.8mm 1.5mm 0.8mm 1.5mm;
     margin: 0;
 }
 CWToolbarActions {
@@ -140,21 +139,13 @@ CWToolbarButton {
     margin: 0 0 0 1mm;
     text-align: center;
 }
-CWDarkToggle {
-    cn1-derive: Button;
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 1.2mm;
-    margin: 0 0 0 1mm;
-    text-align: center;
-}
 /* The credential pill in the header. A Button, because it navigates to the credential page,
    but it reads as a status: the same semantic tints as the table pills. */
 CWStatus, CWStatusOff {
     background: cn1-pill-border;
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 0.9mm 2.4mm 0.9mm 2.4mm;
     margin: 0.3mm 0 0.3mm 1mm;
 }
 CWStatus {
@@ -168,7 +159,7 @@ CWStatusOff {
 
 CWSidebar {
     background-color: var(--window-bg-color);
-    border-right: 1px solid #E5E5E5;
+    border-right: 1px solid var(--separator-color);
     padding: 2mm 1.5mm 2mm 1.5mm;
 }
 CWNavLabel {
@@ -179,23 +170,54 @@ CWNavLabel {
     padding: 2.2mm 1.4mm 0.8mm 1.4mm;
     margin: 0;
 }
-CWNav, CWNavSelected {
+/* A sidebar row is the native list row, selected or not. A row with a count is a container
+   holding a borderless button and the count, so the row's box is the same either way. */
+CWNav, CWNavSelected, CWNavRow, CWNavRowSelected {
     cn1-derive: ListRenderer;
+    font-family: "native:MainRegular";
     font-size: 2.8mm;
-    padding: 1.7mm 1.8mm 1.7mm 1.8mm;
+    padding: 1.5mm 1.8mm 1.5mm 1.8mm;
     margin: 0.25mm 0 0.25mm 0;
-    icon-gap: 1.2mm;
+    icon-gap: 1.4mm;
     text-align: left;
 }
-CWNav {
+CWNav, CWNavRow {
     color: var(--text-color);
 }
-CWNavSelected {
+CWNavSelected, CWNavRowSelected {
     background-color: var(--accent-color);
     color: var(--accent-fg-color);
-    font-family: "native:MainBold";
 }
-
+CWNavInRow, CWNavInRowSelected {
+    background-color: transparent;
+    border-width: 0;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    padding: 0;
+    margin: 0;
+    icon-gap: 1.4mm;
+    text-align: left;
+}
+CWNavInRow {
+    color: var(--text-color);
+}
+CWNavInRowSelected {
+    color: var(--accent-fg-color);
+}
+CWNavCount, CWNavCountSelected {
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 0 0.4mm 0 1.5mm;
+    margin: 0;
+    text-align: right;
+}
+CWNavCount {
+    color: var(--text-secondary-color);
+}
+CWNavCountSelected {
+    color: var(--accent-fg-color);
+}
 /* --- Pages ------------------------------------------------------------------------------ */
 
 CWPage {
@@ -266,7 +288,7 @@ CWCardMeta {
 }
 CWCardRow {
     background-color: transparent;
-    border-top: 1px solid #E5E5E5;
+    border-top: 1px solid var(--separator-color);
     padding: 1mm 0 1mm 0;
     margin: 0;
 }
@@ -296,14 +318,14 @@ CWTableHeader {
 CWRow {
     background-color: transparent;
     color: var(--text-color);
-    border-top: 1px solid #E5E5E5;
+    border-top: 1px solid var(--separator-color);
     padding: 1.5mm 1.2mm 1.5mm 1.2mm;
     margin: 0;
 }
-CWCellMain {
+CWCellMain, CWCellText {
     background-color: transparent;
     color: var(--text-color);
-    font-family: "native:MainBold";
+    font-family: "native:MainRegular";
     font-size: 2.8mm;
     padding: 0;
     margin: 0;
@@ -317,9 +339,9 @@ CWCellSub {
 }
 CWPillOk, CWPillWarn, CWPillBad, CWPillMuted {
     border-radius: 1.4mm;
-    font-family: "native:MainBold";
+    font-family: "native:MainRegular";
     font-size: 2.4mm;
-    padding: 0.8mm 1.9mm 0.8mm 1.9mm;
+    padding: 0.6mm 1.9mm 0.6mm 1.9mm;
     margin: 0;
 }
 CWPillOk {
@@ -343,6 +365,8 @@ CWPillMuted {
 
 CWBanner, CWBannerWarn {
     border-radius: 1.8mm;
+    font-family: "native:MainRegular";
+    font-size: 2.55mm;
     padding: 2mm;
     margin: 0 0 2.2mm 0;
 }
@@ -358,36 +382,16 @@ CWBannerWarn {
 
 /* --- Buttons ------------------------------------------------------------------------------ */
 
-/* The primary action is the brand lime on every platform. Its label is near-black: white on
-   this lime is close to 2:1, a label you hunt for rather than read. */
-CWPrimary {
+/* The primary action is the platform's default button and nothing more: RaisedButton is the
+   accent-filled one on Windows and GNOME and the key-equivalent one on macOS. Size and face
+   are the native button's, so a row of them lines up with the platform's own dialogs. */
+CWPrimary, CWAccent {
     cn1-derive: RaisedButton;
-    background-color: #B8D532;
-    color: #16220A;
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 1.35mm 3.1mm 1.35mm 3.1mm;
-    margin: 0.4mm;
-    text-align: center;
-}
-CWPrimary.pressed {
-    cn1-derive: RaisedButton;
-    background-color: #A3BD2A;
-    color: #16220A;
-}
-CWAccent {
-    cn1-derive: RaisedButton;
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 1.35mm 3.1mm 1.35mm 3.1mm;
     margin: 0.4mm;
     text-align: center;
 }
 CWOutline, CWDanger, CWDisabled {
     cn1-derive: Button;
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 1.35mm 3.1mm 1.35mm 3.1mm;
     margin: 0.4mm;
     text-align: center;
 }
@@ -453,7 +457,7 @@ CWChoice, CWChoiceSelected {
     margin: 0.7mm 0 0.7mm 0;
 }
 CWChoiceSelected {
-    border: 1px solid #2F6BFF;
+    border: 1px solid var(--accent-color);
     border-radius: 1.2mm;
 }
 /* A segmented control that resizes when you select it slides its neighbours out from under
@@ -461,7 +465,6 @@ CWChoiceSelected {
    from the same native button, so they occupy the same box and only the fill changes. */
 CWSegment, CWSegmentSelected {
     cn1-derive: Button;
-    font-family: "native:MainBold";
     font-size: 2.55mm;
     padding: 1.15mm 1.4mm 1.15mm 1.4mm;
     margin: 0.25mm;
@@ -497,17 +500,19 @@ CWDialogActions {
    Everything that derives from a native UIID picks up that UIID's own dark style. */
 @media (prefers-color-scheme: dark) {
     CWForm { background-color: var(--window-bg-color-dark); color: var(--text-color-dark); }
-    CWChrome { background-color: var(--headerbar-bg-color-dark); color: var(--text-color-dark); border-bottom: 1px solid #3A3A3A; }
+    CWChrome { background-color: var(--headerbar-bg-color-dark); color: var(--text-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
     CWLogo { color: var(--text-color-dark); }
     CWTitle { color: var(--text-secondary-color-dark); }
     CWEmail { color: var(--text-secondary-color-dark); }
     /* cn1-pill-border bakes its fill into a generated border, so the dark rule restates it. */
     CWStatus { background: cn1-pill-border; background-color: #1F3329; color: #6FDC9A; }
     CWStatusOff { background: cn1-pill-border; background-color: #3A2E14; color: #E8B15A; }
-    CWSidebar { background-color: var(--window-bg-color-dark); border-right: 1px solid #3A3A3A; }
+    CWSidebar { background-color: var(--window-bg-color-dark); border-right: 1px solid var(--separator-color-dark); }
     CWNavLabel { color: var(--text-secondary-color-dark); }
-    CWNav { color: var(--text-color-dark); }
-    CWNavSelected { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
+    CWNav, CWNavRow, CWNavInRow { color: var(--text-color-dark); }
+    CWNavSelected, CWNavRowSelected { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
+    CWNavInRowSelected, CWNavCountSelected { color: var(--accent-fg-color-dark); }
+    CWNavCount { color: var(--text-secondary-color-dark); }
     CWPage { background-color: var(--window-bg-color-dark); color: var(--text-color-dark); }
     CWPageTitle { color: var(--text-color-dark); }
     CWSub { color: var(--text-secondary-color-dark); }
@@ -515,12 +520,12 @@ CWDialogActions {
     CWMetric { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
     CWCardTitle { color: var(--text-color-dark); }
     CWCardMeta { color: var(--text-secondary-color-dark); }
-    CWCardRow { border-top: 1px solid #3A3A3A; }
+    CWCardRow { border-top: 1px solid var(--separator-color-dark); }
     CWMetricNumber { color: var(--text-color-dark); }
     CWMetricLabel { color: var(--text-secondary-color-dark); }
     CWTableHeader { color: var(--text-secondary-color-dark); }
-    CWRow { color: var(--text-color-dark); border-top: 1px solid #3A3A3A; }
-    CWCellMain { color: var(--text-color-dark); }
+    CWRow { color: var(--text-color-dark); border-top: 1px solid var(--separator-color-dark); }
+    CWCellMain, CWCellText { color: var(--text-color-dark); }
     CWCellSub { color: var(--text-secondary-color-dark); }
     CWPillOk { background-color: #1F3329; color: #6FDC9A; }
     CWPillWarn { background-color: #3A2E14; color: #E8B15A; }
@@ -528,14 +533,13 @@ CWDialogActions {
     CWPillMuted { background-color: #333333; color: #CFCFCF; }
     CWBanner { background-color: #1E2A45; color: var(--text-color-dark); }
     CWBannerWarn { background-color: #3A2E14; color: #E8B15A; border: 1px solid #5C4820; }
-    CWPrimary { background-color: #B8D532; color: #16220A; }
     CWDanger { color: #FF7A7A; }
     CWDisabled { color: var(--text-secondary-color-dark); }
     CWFilterField, CWFilterField.selected { color: var(--text-color-dark); }
     CWFilterClear { color: var(--text-secondary-color-dark); }
     CWFieldLabel { color: var(--text-secondary-color-dark); }
     CWChoice, CWChoiceSelected { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
-    CWChoiceSelected { border: 1px solid #4D86FF; border-radius: 1.2mm; }
+    CWChoiceSelected { border: 1px solid var(--accent-color-dark); border-radius: 1.2mm; }
     CWSegmentSelected { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
     CWModalTitle { color: var(--text-color-dark); }
 }

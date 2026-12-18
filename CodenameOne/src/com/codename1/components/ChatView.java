@@ -23,6 +23,7 @@
 package com.codename1.components;
 
 import com.codename1.ai.ChatMessage;
+import com.codename1.ai.ChatMessageEntry;
 import com.codename1.ai.MessagePart;
 import com.codename1.ai.Role;
 import com.codename1.ai.TextPart;
@@ -33,6 +34,7 @@ import com.codename1.messaging.Direction;
 import com.codename1.messaging.Participant;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.Container;
 import com.codename1.ui.ContextMenu;
 import com.codename1.ui.Display;
@@ -164,8 +166,111 @@ public class ChatView extends Container {
             super(new BoxLayout(BoxLayout.Y_AXIS));
         }
 
+        // a scroll to the newest message asked for before the list was in a
+        // form (history added before the chat is shown); done by the first
+        // layout that has a height to scroll in
+        boolean scrollToEndPending;
+
         void scrollBy(int dy) {
             setScrollY(Math.max(0, getScrollY() + dy));
+        }
+
+        @Override
+        public void setWidth(int width) {
+            if (width != getWidth()) {
+                // rows measure their wrapped height at this width (RowBox);
+                // sizes taken at another width, or before there was one,
+                // are stale
+                setShouldCalcPreferredSize(true);
+            }
+            super.setWidth(width);
+        }
+
+        @Override
+        public void layoutContainer() {
+            super.layoutContainer();
+            if (scrollToEndPending && getHeight() > 0 && getComponentForm() != null) {
+                scrollToEndPending = false;
+                setScrollY(Math.max(0, getScrollDimension().getHeight() - getHeight()));
+            }
+        }
+    }
+
+    /// One row of the list. A bubble's text is a `TextArea`, which wraps to
+    /// its current width, and a row that was never laid out has none, so its
+    /// preferred height would come out one line high. Like
+    /// `SpanLabel.calcPreferredSize()`, the row runs its real layout at the
+    /// width the list's `BoxLayout` will give it before it reports a size.
+    static final class RowBox extends Container {
+        private boolean measuring;
+
+        RowBox(com.codename1.ui.layouts.Layout layout) {
+            super(layout);
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            Container p = getParent();
+            // the width BoxLayout.layoutContainer gives a child, scrollbar
+            // gap included; measured wider, the text wraps to fewer lines
+            // than it is laid out in and the row comes up short
+            if (p == null || measuring) {
+                // a layout during this row's own measuring layout gets the
+                // plain size
+                return super.calcPreferredSize();
+            }
+            // Container.getSideGap() before the list knows its content
+            // height, without asking it (that measures every row): the list
+            // always scrolls, so the gap is the scrollbar's. Measuring a few
+            // pixels narrower than a list too short to scroll can only make a
+            // bubble a line taller, never clip it.
+            int gap = p.isScrollVisible() ? p.getUIManager().getLookAndFeel().getVerticalScrollWidth() : 0;
+            // getWidth(), not getLayoutWidth(): before the list has a width
+            // the latter answers its preferred width, which measures this
+            // row again (endless recursion, seen on the JavaScript port).
+            // Unsized, the row reports its plain size; the list's first
+            // layout gives it a width and measures again.
+            int w = p.getWidth() - gap
+                    - p.getStyle().getHorizontalPadding() - getStyle().getHorizontalMargins();
+            if (w <= 0) {
+                return super.calcPreferredSize();
+            }
+            measuring = true;
+            try {
+                return measureAt(w);
+            } finally {
+                measuring = false;
+            }
+        }
+
+        private Dimension measureAt(int w) {
+            int ow = getWidth();
+            int oh = getHeight();
+            setWidth(w);
+            if (oh <= 0) {
+                setHeight(1);
+            }
+            // the first layout gives each text its width, which invalidates
+            // the text; the containers above it are measured again after it
+            layoutContainer();
+            invalidateChildren(this);
+            Dimension d = super.calcPreferredSize();
+            setWidth(ow);
+            setHeight(oh);
+            // the list lays the row out again at its real height
+            setShouldLayout(true);
+            return d;
+        }
+
+        private static void invalidateChildren(Container c) {
+            int n = c.getComponentCount();
+            for (int i = 0; i < n; i++) {
+                Component k = c.getComponentAt(i);
+                if (k instanceof Container) {
+                    k.setShouldCalcPreferredSize(true);
+                    invalidateChildren((Container) k);
+                }
+            }
         }
     }
 
@@ -215,7 +320,7 @@ public class ChatView extends Container {
     /// rather than stretching across the full chat surface, which is
     /// what makes a chat bubble actually look like a bubble.
     public ChatBubble addMessage(final ChatMessage message) {
-        return insert(message, -1);
+        return insert(new ChatMessageEntry(message), -1);
     }
 
     /// Appends any conversation entry -- a chat message or mail from a
@@ -321,7 +426,7 @@ public class ChatView extends Container {
                     rows.set(i, null);
                     materialize(i);
                     decorate(i + 1);
-                    messages.revalidateLater();
+                    relayout(null);
                 }
                 requote(id);
                 requote(entry.getId());
@@ -351,7 +456,7 @@ public class ChatView extends Container {
                     history.remove(i);
                     if (row != null) {
                         row.component.remove();
-                        messages.revalidateLater();
+                        relayout(null);
                     }
                     if (i < first) {
                         first--;
@@ -494,6 +599,33 @@ public class ChatView extends Container {
         }
     }
 
+    /// Lays the rows out again after a change and, when `scrollTo` is given,
+    /// scrolls it into view. Without a form there is nothing to scroll; a
+    /// view shown later calls [#scrollToLatest()].
+    private void relayout(Component scrollTo) {
+        if (scrollTo == null || messages.getComponentForm() == null) {
+            if (scrollTo != null) {
+                messages.scrollToEndPending = true;
+            }
+            messages.revalidateLater();
+            return;
+        }
+        messages.revalidate();
+        if (scrollTo.getParent() != null) {
+            messages.scrollComponentToVisible(scrollTo);
+        }
+    }
+
+    /// Scrolls to the newest message once the view is on a form. Messages
+    /// that arrive while the view is off screen cannot scroll it, so a view
+    /// that is shown again (a chat panel reopened over a form) calls this.
+    public void scrollToLatest() {
+        if (messages.getComponentCount() == 0) {
+            return;
+        }
+        relayout(messages.getComponentAt(messages.getComponentCount() - 1));
+    }
+
     private int contentHeight() {
         return messages.getComponentForm() == null ? -1 : messages.getScrollDimension().getHeight();
     }
@@ -502,7 +634,7 @@ public class ChatView extends Container {
     /// their height so the reader's place stays put.
     private void keepPlace(int before) {
         if (before < 0) {
-            messages.revalidateLater();
+            relayout(null);
             return;
         }
         messages.revalidate();
@@ -558,10 +690,7 @@ public class ChatView extends Container {
         }
         if (index < 0) {
             trim();
-            messages.revalidateLater();
-            if (scroll) {
-                messages.scrollComponentToVisible(row.bubble);
-            }
+            relayout(scroll ? row.bubble : null);
         }
         return row.bubble;
     }
@@ -570,30 +699,43 @@ public class ChatView extends Container {
     private Row materialize(int i) {
         ChatEntry message = history.get(i);
         Row row = new Row();
-        ChatBubble b = message instanceof ChatMessage
-                ? createBubble((ChatMessage) message) : createBubble(message);
+        ChatBubble b = message instanceof ChatMessageEntry
+                ? createBubble(((ChatMessageEntry) message).getMessage()) : createBubble(message);
         b.owner = this;
         row.bubble = b;
-        Container line = new Container(new FlowLayout(alignmentFor(message)));
+        Container line = message instanceof ChatMessageEntry
+                ? new RowBox(new FlowLayout(alignmentFor(message))) : new Container(new FlowLayout(alignmentFor(message)));
         line.setUIID("ChatBubbleRow");
-        if (message instanceof ChatMessage) {
+        if (message instanceof ChatMessageEntry) {
             line.add(b);
             row.component = line;
         } else {
             row.day = new Label();
             row.day.setUIID("ChatDaySeparator");
             row.day.getAllStyles().setAlignment(CENTER);
-            if (message.getDirection() == Direction.INCOMING) {
-                row.avatar = createAvatar(message.getSender());
-                line.add(row.avatar);
-            }
             Container column = new Container(new BoxLayout(BoxLayout.Y_AXIS));
-            row.sender = new Label(senderName(message.getSender()));
+            row.sender = new Label(senderLabel(message));
             row.sender.setUIID("ChatSenderName");
             column.add(row.sender);
-            column.add(b);
-            line.add(column);
-            Container stack = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+            if (message.getDirection() == Direction.INCOMING) {
+                // The avatar beside a column that takes the rest of the row. In
+                // one flow the column wrapped below the avatar whenever the
+                // text was wider than what was left, and the row kept a band
+                // of empty space under the bubble.
+                row.avatar = createAvatar(message.getSender());
+                line.setLayout(new BorderLayout());
+                Container avatarCell = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+                avatarCell.add(row.avatar);
+                line.add(BorderLayout.WEST, avatarCell);
+                Container bubbleLine = new Container(new FlowLayout(alignmentFor(message)));
+                bubbleLine.add(b);
+                column.add(bubbleLine);
+                line.add(BorderLayout.CENTER, column);
+            } else {
+                column.add(b);
+                line.add(column);
+            }
+            Container stack = new RowBox(new BoxLayout(BoxLayout.Y_AXIS));
             stack.setUIID("Container");
             stack.add(row.day);
             stack.add(line);
@@ -643,6 +785,31 @@ public class ChatView extends Container {
         return a;
     }
 
+    /// The name shown above an incoming entry's bubble; the sender's display
+    /// name by default. Override to add a role, such as "AI" or "Support".
+    ///
+    /// #### Parameters
+    ///
+    /// - `entry`: the entry
+    ///
+    /// #### Returns
+    ///
+    /// the label text, empty for none
+    protected String senderLabel(ChatEntry entry) {
+        return senderName(entry.getSender());
+    }
+
+    /// Listens to the message list scrolling, e.g. to collapse a banner
+    /// once the reader scrolls.
+    public void addMessagesScrollListener(ScrollListener l) {
+        messages.addScrollListener(l);
+    }
+
+    /// Stops listening to the message list scrolling.
+    public void removeMessagesScrollListener(ScrollListener l) {
+        messages.removeScrollListener(l);
+    }
+
     private static String senderName(Participant p) {
         if (p == null) {
             return "";
@@ -663,7 +830,7 @@ public class ChatView extends Container {
                 || !sameDay(prev.getTimestamp(), e.getTimestamp()));
         row.day.setText(newDay ? dayLabel(e.getTimestamp()) : "");
         row.day.setHidden(!newDay);
-        boolean continues = !newDay && prev != null && !(prev instanceof ChatMessage)
+        boolean continues = !newDay && prev != null && !(prev instanceof ChatMessageEntry)
                 && prev.getDirection() == e.getDirection() && sameSender(prev, e)
                 && (e.getTimestamp() <= 0 || prev.getTimestamp() <= 0
                 || Math.abs(e.getTimestamp() - prev.getTimestamp()) < GROUP_GAP);
@@ -702,7 +869,7 @@ public class ChatView extends Container {
     private void quote(int i) {
         Row row = rows.get(i);
         ChatEntry e = history.get(i);
-        if (row == null || e.getReplyToId() == null || e instanceof ChatMessage) {
+        if (row == null || e.getReplyToId() == null || e instanceof ChatMessageEntry) {
             return;
         }
         int q = indexOfId(e.getReplyToId());
@@ -800,10 +967,10 @@ public class ChatView extends Container {
         if (i < 0) {
             return;
         }
-        if (!(history.get(i) instanceof ChatMessage)) {
+        if (!(history.get(i) instanceof ChatMessageEntry)) {
             return;
         }
-        ChatMessage existing = (ChatMessage) history.get(i);
+        ChatMessage existing = ((ChatMessageEntry) history.get(i)).getMessage();
         List<MessagePart> parts = existing.getParts();
         if (parts == null || parts.size() != 1 || !(parts.get(0) instanceof TextPart)) {
             return;
@@ -812,11 +979,12 @@ public class ChatView extends Container {
                 Arrays.<MessagePart>asList(new TextPart(text)),
                 existing.getToolCalls(), existing.getName(),
                 existing.getToolCallId());
-        history.set(i, replacement);
+        ChatMessageEntry entry = new ChatMessageEntry(replacement);
+        history.set(i, entry);
         // The bubble hands the same message out through getMessage(), so it has
         // to move too -- otherwise the two answers to "what does this bubble
         // say" disagree the moment anything streams into it.
-        bubble.setMessage(replacement);
+        bubble.setMessage(entry);
     }
 
     public void setTypingIndicatorVisible(final boolean v) {
@@ -907,8 +1075,8 @@ public class ChatView extends Container {
     public List<ChatMessage> getHistory() {
         List<ChatMessage> out = new ArrayList<ChatMessage>();
         for (ChatEntry e : history) {
-            if (e instanceof ChatMessage) {
-                out.add((ChatMessage) e);
+            if (e instanceof ChatMessageEntry) {
+                out.add(((ChatMessageEntry) e).getMessage());
             }
         }
         return Collections.unmodifiableList(out);
@@ -946,8 +1114,8 @@ public class ChatView extends Container {
     }
 
     private static int alignmentFor(ChatEntry e) {
-        if (e instanceof ChatMessage) {
-            return alignmentFor(((ChatMessage) e).getRole());
+        if (e instanceof ChatMessageEntry) {
+            return alignmentFor(((ChatMessageEntry) e).getMessage().getRole());
         }
         if (e.getDirection() == Direction.OUTGOING) {
             return Component.RIGHT;

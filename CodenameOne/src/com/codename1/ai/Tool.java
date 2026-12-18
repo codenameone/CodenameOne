@@ -59,6 +59,7 @@ package com.codename1.ai;
 /// pure description for the model, and the caller can dispatch
 /// however they like via the raw [ToolCall#getName] /
 /// [ToolCall#getArgumentsJson] accessors.
+@com.codename1.impl.SharedWithBackend
 public final class Tool {
     private final String name;
     private final String description;

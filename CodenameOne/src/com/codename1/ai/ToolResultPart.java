@@ -27,6 +27,7 @@ package com.codename1.ai;
 /// `toolCallId`. The carrying [ChatMessage] should use [Role#TOOL].
 /// Result content sent back to a model after executing a requested tool call.
 /// The result is JSON text so providers receive the original structured value.
+@com.codename1.impl.SharedWithBackend
 public final class ToolResultPart extends MessagePart {
     private final String toolCallId;
     private final String resultJson;

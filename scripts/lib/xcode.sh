@@ -144,6 +144,46 @@ cn1_select_xcode() {
     "$log" "Using Xcode $CN1_XCODE_VERSION"
     "$log" "Using DEVELOPER_DIR=$DEVELOPER_DIR"
     "$log" "Using XCODEBUILD=$XCODEBUILD"
+    cn1_ensure_metal_toolchain "$log"
+    return 0
+}
+
+# cn1_ensure_metal_toolchain [log_function]
+#
+# On a CI runner, downloads the Metal Toolchain for the selected Xcode when it
+# has none. Since Xcode 26 the `metal` compiler is a separate component, and it
+# is installed per Xcode build: a runner image that gains a newer Xcode gains it
+# without one. The selection above takes the newest Xcode of the pinned major,
+# so the day the xcode-27 image added Xcode_27.3_Release_Candidate.app every
+# build that compiles CN1MetalShaders.metal moved to it and failed with
+# "cannot execute tool 'metal' due to missing Metal Toolchain" -- in whichever
+# workflow had not installed the component by hand, which was all but one.
+# It belongs with the selection so that selecting an Xcode is enough to build
+# with it. A step that runs a bare `xcodebuild` on the runner's default Xcode
+# does not come through here and is not covered.
+#
+# The probe is the tool itself: `metal --version` exits non-zero with that same
+# message when the component is absent. A developer's machine is left alone
+# (the download is ~700 MB and theirs to choose); so is a failed download, which
+# is reported and left for the build to fail on if it really needs the compiler.
+# It is tried once per Xcode and job: a job selects an Xcode in many steps, and
+# repeating a download that just failed spends each step's time limit on it.
+cn1_ensure_metal_toolchain() {
+    local log="${1:-echo}"
+    [ "${GITHUB_ACTIONS:-}" = "true" ] || return 0
+    if xcrun metal --version >/dev/null 2>&1; then
+        return 0
+    fi
+    local tried="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/cn1-metal-toolchain-tried-$CN1_XCODE_VERSION"
+    if [ -e "$tried" ]; then
+        "$log" "Xcode $CN1_XCODE_VERSION has no Metal Toolchain and its download already failed in this job." >&2
+        return 0
+    fi
+    : > "$tried" 2>/dev/null || true
+    "$log" "Xcode $CN1_XCODE_VERSION has no Metal Toolchain; downloading it (about 700 MB, counted against this step's time limit)."
+    if ! "$XCODEBUILD" -downloadComponent MetalToolchain >&2; then
+        "$log" "Could not download the Metal Toolchain for Xcode $CN1_XCODE_VERSION." >&2
+    fi
     return 0
 }
 
