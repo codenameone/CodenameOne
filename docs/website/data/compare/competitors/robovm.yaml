@@ -101,3 +101,26 @@ edge:
   src: ev:parparvm-hotspot-2026-07
 - claim: The server can be the same Java, compiled to a native binary.
   src: ev:doc-backend
+abstract: |-
+  RoboVM compiles Java ahead of time for iOS and lets it call UIKit through generated bindings. Codename One compiles Java for iOS too, but the UI is written once and drawn by its own renderer on iOS, Android, desktop and the web, and iOS builds need no Mac. There is no benchmark against RoboVM on this page.
+
+  RoboVM covers the iOS side of a Java project. Codename One is one Java or Kotlin codebase for every client and for the server, compiled to a native binary, with the same entity classes on both ends.
+story:
+  - title: One UI for every target
+    body: |-
+      RoboVM code calls UIKit and the other Cocoa Touch frameworks directly through generated bindings. That is its strength: every UIKit class is reachable from Java. It also means the UI you write is an iOS UI, and every other platform needs its own.
+
+      Codename One's renderer draws the same Java UI on every target. Because the app draws itself and does not hand the screen to UIKit, an OS update does not restyle it under you. A RoboVM app draws with UIKit, so it takes on whatever the next iOS release changes.
+  - title: iOS builds without a Mac
+    body: |-
+      RoboVM states its iOS support against Xcode, and the iOS toolchain is Xcode on macOS. Codename One builds iOS apps on BuildCloud, its cloud build service, which compiles and signs them. A Java team on Windows or Linux ships to the App Store without a Mac.
+  - title: Compiled Java at JVM speed
+    body: |-
+      Codename One compiles Java bytecode to native code for iOS. On ten CPU-bound benchmarks it measured a geometric mean of **1.00x** of warmed HotSpot. That run compared Codename One with the JVM, not with RoboVM, so it says what compiled Java costs you here: nothing against a warmed-up JVM.
+  - title: The rest of the product
+    body: |-
+      RoboVM's README names Linux, Mac OS X and iOS as its targets, with no Android, Windows, browser, watch or TV target and no server framework.
+
+      Codename One builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux from one codebase. The server can be the same Java, compiled to a native binary, and its entity and validation classes are the ones the apps use.
+
+      If you want to write a UIKit app in Java and iOS is the platform that matters, RoboVM is built for that. If the app also has to run on Android, desktops and the web with a server behind it, Codename One is the one codebase that covers them.

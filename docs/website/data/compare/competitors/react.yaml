@@ -110,3 +110,36 @@ edge:
   src: ev:web-bench-js-port-2026-12
 blurb: Client-side JavaScript UI library. Codename One's server-rendered HTML views with htmx measured a third of React's
   page weight and a fifth of its time to interactive on Slow 4G, with the server in Java.
+abstract: |-
+  React is the JavaScript library most web front ends are built on, so we built the same 1,000-row list app with React and with Codename One's server-rendered HTML views and htmx, and loaded both in headless Chrome. The Codename One page was 22 KB against React's 72 KB, and it was interactive in 192 ms against 926 ms on Slow 4G with a throttled CPU. React keeps the steadier filter times, because it filters in the browser.
+
+  The page weight is half of the argument. React gives you a browser UI and leaves the API server, the phone apps and the desktop apps to other codebases. Codename One writes the page, the controller and the data layer in one Java codebase, compiles the server to a native binary, and builds the iOS, Android and desktop apps from the same entity classes.
+story:
+  - title: A third of the page weight
+    body: |-
+      The Codename One page sent 22 KB of brotli in 3 requests. React sent 72 KB in 4. The list arrives in the first response, so there is no second trip to fetch data before the user sees anything.
+
+      That shows most on a slow connection. On Slow 4G with 4x CPU throttling the page was interactive in **192 ms against 926 ms**. Unthrottled it was 9 ms against 28 ms. The browser heap after load was 1.4 MB against 1.9 MB.
+
+      Angular is in the chart for scale, at 74 KB and 916 ms. The two client-side frameworks land close to each other, and the server-rendered page is well ahead of both.
+    charts: [web-html-views-load]
+  - title: The server is in our numbers and not in React's
+    body: |-
+      The React app in this benchmark read its records from a static JSON file. A real deployment reads live data, and that needs an API server, written and deployed as a separate codebase. None of that is counted in React's figures.
+
+      Codename One's figures include the server, because the server renders the page. It is a 13.9 MB native binary that idles at 8.6 MB RSS and spends 0.34 ms on each filter fragment. The page, the controller and the data layer are Java in one project, and you run them on the JVM under a debugger while you work.
+  - title: Filtering is the trade
+    body: |-
+      Every filter in an HTML view is a round trip to the server. On loopback the median matched React, 12.0 ms against 11.8 ms, and the p99 was 31 ms against React's 15 ms. On a real network each filter also pays the network round trip, while a React app filters offline once its data has loaded.
+
+      React is built for state that lives in the browser. Codename One's HTML views give that up for a small first response, one copy of the logic on the server, and a page that works before any large script has parsed.
+  - title: When the whole app belongs in the browser
+    body: |-
+      Codename One has a second web tool for that case. Its JavaScript port compiles the whole Java app, UI toolkit and renderer included, to run in the browser, and the same code ships to iOS, Android and desktop. The runtime is a fixed cost of about 1.2 MB of brotli, which is why the comparison for web pages is HTML views and not the port.
+  - title: One codebase past the browser
+    body: |-
+      React is a UI library for the browser. React itself names no iOS, Android or desktop target, and its README points to React Native, a separate project, for mobile apps. The backend is a third thing, usually in another language, with its own copy of the model.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared, so a rule is written once and a model change is a compile error in every place that uses it.
+
+      If your product is a rich client-side web app and your team lives in JavaScript, React is a sound choice. If the product also needs a server and installed apps, Codename One gives you all of them from one codebase, with lighter pages.

@@ -75,3 +75,28 @@ edge:
   src: ev:web-bench-html-views-2026-12
 blurb: Web app installed from the browser. Codename One builds store-installable iOS and Android apps with its own renderer;
   its Android list app measured a 2.0 MB APK and 27.2 MB idle.
+abstract: |-
+  A progressive web app is a web app the browser installs. Codename One builds store-installable iOS and Android apps with its own renderer compiled in. Its Android build of a list app measured a 2.0 MB APK, a 296 ms cold start and 27.2 MB idle. We have not benchmarked a PWA against it.
+
+  A PWA is a client, and the server it reads from is a separate application. Codename One builds the apps for phones, desktops and the web and the server they call from one codebase, with shared entity classes.
+story:
+  - title: Store apps
+    body: |-
+      Codename One produces App Store and Google Play packages. On iOS a PWA installs to the Home Screen from Safari's Share menu, on iOS 16.4 and later, and has no App Store package. For a product whose users expect to find it in a store, that decides the question.
+
+      A PWA does have one thing going for it here: there is no iOS build at all, because the app is served from a website. Codename One's answer is that the cloud build service compiles and signs the iOS app, so neither route needs a Mac.
+  - title: Compiled, with its own renderer
+    body: |-
+      The browser draws a PWA's HTML and CSS. Codename One draws the UI with its own renderer compiled into the app, so there is no WebView or JavaScript engine to start and a browser update cannot change the app.
+
+      On a list app on an API 34 emulator, Codename One's Android build was a **2.0 MB APK**, cold-started in 296 ms and idled at 27.2 MB PSS. React Native, the JavaScript stack in that run, was 18.7 MB, 310 ms and 69.6 MB. No PWA was measured in that run.
+  - title: And the web, as real pages
+    body: |-
+      Codename One does not ask you to give up the web. Its HTML views are rendered on the server and updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  - title: The client and the server together
+    body: |-
+      A PWA is the lightest way to put an installable icon on a device, and for a content site that is often enough.
+
+      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+
+      Choose a PWA when the product is a website that benefits from being installable. Choose Codename One when it needs store packages, compiled apps on phones and desktops, and a server written with them.

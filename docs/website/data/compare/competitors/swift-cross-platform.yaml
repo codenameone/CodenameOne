@@ -97,3 +97,29 @@ edge:
   src: ev:parparvm-hotspot-2026-07
 - claim: The server can be the same Java, compiled to a native binary.
   src: ev:doc-backend
+abstract: |-
+  Swift's toolchain now builds for Windows, Linux, Android and WebAssembly as well as Apple's platforms. That brings the language to those targets, and the UI is still per platform. Codename One compiles Java the same way and draws one UI on every target with its own renderer, and it builds iOS apps without a Mac. There is no benchmark against Swift on this page.
+
+  A cross-platform toolchain is not an application framework. Codename One is the framework, the UI, the build and the server together: one codebase for every client, and a native backend in the same language sharing its entity classes.
+story:
+  - title: The language travels, the UI does not
+    body: |-
+      The swift.org platform page lists Windows, macOS and Linux for development and deployment, and Android, iOS, watchOS, tvOS and WebAssembly as deployment-only targets. It names no UI framework, so any UI ships inside the application and is written for each platform.
+
+      Sharing Swift across platforms therefore means sharing logic. Codename One shares the screens as well. One UI framework, drawn by Codename One's own renderer, runs on every target, so a form is written once.
+  - title: Android is a first-class target here
+    body: |-
+      Swift on Android is a preview: it is listed as deployment-only through the Swift SDK for Android. Codename One has built Android and iOS apps from the same Java source as its ordinary path, and the two are peers in every build.
+  - title: iOS builds without a Mac
+    body: |-
+      The Swift platform page names macOS tools as the host that builds Swift applications for iOS. Codename One builds iOS apps on BuildCloud, which compiles and signs them, so a team on Windows or Linux ships to the App Store without Apple hardware.
+  - title: Compiled, at JVM speed
+    body: |-
+      Codename One compiles Java bytecode ahead of time to native code. On ten CPU-bound benchmarks it measured a geometric mean of **1.00x** of warmed HotSpot. That run compares Codename One with the JVM and not with Swift. It shows that the garbage-collected language is not the slow option.
+  - title: The framework and the server around the language
+    body: |-
+      Swift is an excellent language, and for a team that already has a Swift codebase its new targets are a real way to reuse logic.
+
+      A product needs more than a compiler for each platform. Codename One builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux from one Java or Kotlin codebase. The server can be the same Java, compiled to a native binary, with entity and validation classes shared with every app.
+
+      If your app is Apple-first and you want some of its Swift to run elsewhere, Swift's cross-platform toolchains do that. If you want one UI, one build and one server across every platform, Codename One provides them.

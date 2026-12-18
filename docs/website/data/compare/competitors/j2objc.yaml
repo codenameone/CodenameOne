@@ -97,3 +97,26 @@ edge:
   src: ev:parparvm-hotspot-2026-07
 - claim: The server can be the same Java, compiled to a native binary.
   src: ev:doc-backend
+abstract: |-
+  J2ObjC translates Java business logic to Objective-C so an iOS app can use it. Codename One compiles the whole app, UI included, from one Java codebase for iOS and every other target, and builds iOS without a Mac. There is no benchmark against J2ObjC on this page.
+
+  J2ObjC covers the iOS side of a Java project. Codename One is one Java or Kotlin codebase for every client and for the server, compiled to a native binary, with the same entity classes on both ends.
+story:
+  - title: One UI for every target
+    body: |-
+      J2ObjC is a translator for the logic layer. Its repository says it provides no platform-independent UI toolkit, so the iOS UI is written against Apple's iOS SDK, by iOS developers, in a second codebase.
+
+      Codename One compiles the whole app from bytecode and brings the UI framework with it. Its own renderer draws the same Java UI on every target, so there is no second UI team, and an OS update does not restyle the app the way it can restyle a UI written against Apple's SDK.
+  - title: iOS builds without a Mac
+    body: |-
+      J2ObjC's requirements list a Mac workstation with Xcode. Codename One builds iOS apps on BuildCloud, its cloud build service, which compiles and signs them. A Java team on Windows or Linux ships to the App Store without a Mac.
+  - title: Compiled Java at JVM speed
+    body: |-
+      Codename One compiles Java bytecode to native code for iOS. On ten CPU-bound benchmarks it measured a geometric mean of **1.00x** of warmed HotSpot. That run compared Codename One with the JVM, not with J2ObjC, so it says what compiled Java costs you here: nothing against a warmed-up JVM.
+  - title: The rest of the product
+    body: |-
+      J2ObjC's repository describes a translator for iOS and names no other target.
+
+      Codename One builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux from one codebase. The server can be the same Java, compiled to a native binary, and its entity and validation classes are the ones the apps use.
+
+      If you already have a native iOS team and want it to reuse existing Java logic, J2ObjC is designed for exactly that. If you want one team and one codebase for the UI, the logic and the server, choose Codename One.

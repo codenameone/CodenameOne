@@ -69,3 +69,30 @@ edge:
   src: ev:web-bench-html-views-2026-12
 blurb: JavaFX rendered on a server JVM and streamed to the browser. Codename One imports a JavaFX project and builds
   it for the browser, iOS, Android and desktop, with the app running on the client.
+abstract: |-
+  JPro runs a JavaFX application on a server JVM and streams its UI to the browser over WebSockets. Codename One takes the same JavaFX project, imports it, and builds it to run on the client: in the browser, and as iOS, Android and desktop apps. We have not benchmarked JPro; the numbers on this page are Codename One's own.
+
+  JPro puts a JavaFX app on the web. Codename One puts it on every platform from one codebase, and adds a native server in the same Java whose entity classes the apps share.
+story:
+  - title: The app runs where the user is
+    body: |-
+      With JPro the JavaFX application lives on a server JVM, and the browser displays UI state streamed to it. Every interaction depends on that connection and on a JVM that is running for the user.
+
+      A JavaFX project imports into Codename One with `cn1:import-desktop-project`. On the web the JavaScript port then runs the app in the browser, so an interaction needs no server at all.
+  - title: What that costs to load
+    body: |-
+      On a 1,000-row list app the port downloaded 1.2 MB of brotli in 13 requests and was interactive in 7.6 s on Slow 4G with 4x CPU throttling. The runtime is a fixed cost, and it buys an app that keeps working when the connection drops.
+
+      For pages that do not need a client-side app, Codename One has server-rendered HTML views with htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS.
+  - title: One import, every target
+    body: |-
+      JPro's client is the browser. With JPro no iOS or Android app is produced, and a phone opens the web page.
+
+      The imported JavaFX source builds for the web, iOS, Android and desktop from the same project. The store apps are compiled apps with Codename One's own renderer, not a page in a browser.
+  - title: A full stack around the JavaFX code
+    body: |-
+      JPro solves one problem well: showing an existing JavaFX application in a browser without rewriting it.
+
+      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+
+      If you need a JavaFX app reachable from a browser and a server JVM per deployment is acceptable, JPro is the short path. If you want that code to become client-side web, mobile and desktop apps with a native backend, import it into Codename One.

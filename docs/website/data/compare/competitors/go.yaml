@@ -132,3 +132,30 @@ edge:
 - claim: A UI on every client. The same language builds iOS, Android, desktop and web apps; Go's standard library
     has no UI toolkit.
   src: ev:doc-intro
+abstract: |-
+  Go is a compiled language with a garbage collector, and its standard library is a common choice for network services. On a two-core JSON service Codename One served 379,900 requests a second against Go net/http's 178,900, which is 2.1 times Go's peak, and it started sooner. Go's binary is smaller and it idles in less memory.
+
+  Go is a language and a toolchain, and its standard library has no UI toolkit. Codename One is the framework, the UI, the build and the server in one: the same language builds iOS, Android, desktop and web apps, and they share entity classes with the backend.
+story:
+  - title: Twice the requests from the same two cores
+    body: |-
+      Both servers ran in the same arm64 container on two pinned cores. Codename One peaked at **379,900 requests a second** with a p99 of 0.22 ms. Go net/http peaked at 178,900 with a p99 of 0.59 ms.
+
+      At a steady load Codename One used 3.1% of the processor and Go 8.3%. Codename One accepted its first request 40 ms after start, and Go 48 ms. Rust with axum, in the same run, peaked at 290,200, so Codename One led both on throughput. Go and Java are both garbage collected, so the two are compared on equal terms.
+  - title: Where Go is ahead
+    body: |-
+      Go is lighter at rest. It idled at 5.2 MB PSS against Codename One's 9.2 MB, and at peak load it grew to about 12 MB against about 23 MB. A stripped static Go binary is 5.05 MB, against 8.18 MB for Codename One's.
+
+      Go is built to produce one small static file with almost nothing around it, and it does. Codename One spends a few megabytes more and returns over twice the throughput with a lower tail. On a server sized in hundreds of megabytes, both fit many times over.
+  - title: Go stops at the server
+    body: |-
+      Go's toolchain lists iOS, Android and WebAssembly as values it can compile for, and names no UI toolkit for any of them. The standard library has no GUI package, so any UI comes from third-party libraries and ships inside the application. Its target list has no watchOS or tvOS value, and it names no host that builds for iOS.
+
+      A Go backend is therefore paired with clients written in something else: Swift, Kotlin, TypeScript. Each has its own copy of the model and its own validation.
+  - title: One language for the server and its apps
+    body: |-
+      A language gives you a toolchain. A product needs an application framework: screens, a build for each platform, signing, and a server.
+
+      Codename One has them in one build. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux with its own UI framework, and the server in the same language, compiled to a native binary. The entity and validation classes on the server are the same classes in every app, so a model change is a compile error everywhere at once.
+
+      If you are writing infrastructure, a command line tool or a service with no client of your own, Go is a fine choice. If the service exists to feed apps you also have to build, Codename One serves more requests and writes the apps too.

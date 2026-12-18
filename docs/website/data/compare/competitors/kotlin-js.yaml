@@ -60,3 +60,26 @@ edge:
   src: ev:doc-backend
 blurb: Kotlin compiled to JavaScript or WebAssembly. Codename One ships Java to the browser as a whole app with its own
   UI toolkit, or as server-rendered HTML views with htmx measured at 22 KB a page.
+abstract: |-
+  Kotlin/JS and Kotlin/Wasm compile Kotlin for the browser. Codename One ships JVM code to the browser two ways: as a whole app with its own UI toolkit, or as server-rendered HTML views with htmx, measured at 22 KB a page. Kotlin works in Codename One too, and the same code builds iOS, Android and desktop apps. We have not benchmarked Kotlin/JS.
+
+  A compiler target gives you the language in the browser. Codename One gives you the UI framework, the build for every platform and a native server in one codebase, with entity classes shared between the server and the apps.
+story:
+  - title: Two ways into the browser
+    body: |-
+      Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS.
+
+      For an application that has to run in the browser, the JavaScript port compiles the whole app, UI toolkit and renderer included. Its runtime is a fixed cost of about 1.2 MB of brotli, so pages use HTML views and applications use the port.
+  - title: Plain JavaScript in any browser
+    body: |-
+      Kotlin/Wasm needs a browser with WebAssembly garbage collection. Codename One's JavaScript port and its htmx pages run on plain JavaScript, so there is no browser feature to check for before a user can open the app.
+  - title: Kotlin is welcome
+    body: |-
+      Choosing Codename One does not mean leaving Kotlin. It compiles from bytecode, so Kotlin works alongside Java, and a Kotlin Multiplatform Compose module can be imported and built for every target.
+  - title: The browser plus everything else
+    body: |-
+      The Kotlin/JS target produces JavaScript, and no iOS or Android app comes out of it. The UI toolkit, the installed apps and the server are for the team to choose and build.
+
+      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+
+      If you want Kotlin in a web page and already have the rest of the product, Kotlin/JS is the direct route. If you want one build that produces the web app, the store apps, the desktop apps and the server, Codename One has it.

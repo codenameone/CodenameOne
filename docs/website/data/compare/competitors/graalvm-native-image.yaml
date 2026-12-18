@@ -110,3 +110,31 @@ edge:
 - claim: 'CPU-bound code runs at warmed HotSpot speed: a geometric mean of 1.00x over ten benchmarks, six at or
     below HotSpot.'
   src: ev:parparvm-hotspot-2026-07
+abstract: |-
+  GraalVM Native Image compiles Java ahead of time to a native executable, and it is how Spring Boot and Quarkus ship native servers. Codename One compiles Java to native code as well. In one server benchmark it started in 14 ms against 146 ms for Quarkus native and 200 ms for Spring Boot native, and served 245,463 requests a second against 83,057 and 36,903.
+
+  Native Image is a compiler for servers and tools, and it adds no UI toolkit. Codename One is the framework around the compiler: the same Java builds iOS, Android, desktop and web apps with its own renderer, and the server shares its entity classes with them.
+story:
+  - title: Native servers, measured
+    body: |-
+      Both are ahead-of-time compiled Java, so this is a like-for-like comparison. Codename One started in 14 ms. Quarkus native took 146 ms and Spring Boot native 200 ms. Idle memory was 6.2 MB against 38.1 MB and 78.5 MB.
+
+      Under load Codename One served **245,463 requests a second**, with a p99 of 0.30 ms. Quarkus native served 83,057 with a p99 of 2.48 ms, and Spring Boot native 36,903 with a p99 of 3.86 ms. Peak memory was 18.1 MB against 45.3 MB and 75.4 MB.
+
+      The JVM arms of the same run put that in context. Quarkus on the JVM served 107,834 and Spring Boot on the JVM 46,306, both more than their native builds here, at 401.0 MB and 537.6 MB of peak memory. Compiling those frameworks ahead of time bought memory and start time and gave up throughput. Codename One did not have to make that trade.
+  - title: How small compiled Java can be
+    body: |-
+      A Hello World shows what each toolchain carries before your code does anything. Codename One's executable is 392 KB, against 8.18 MB from GraalVM Native Image. It ran in 3.40 ms against 4.91 ms and peaked at 2.51 MB of memory against 8.40 MB.
+
+      An HTTP server with TLS and a database grows both executables, so treat this as the floor and not as the size of a real service. A JDK with a minimal runtime is in the chart as the third arm, at 55.54 MB.
+    charts: [hello-world-native]
+  - title: Compute at JVM speed
+    body: |-
+      Ahead-of-time compilation is sometimes assumed to cost peak speed. On ten CPU-bound benchmarks Codename One measured a geometric mean of 1.00x of warmed HotSpot, with six of the ten at or below it. That run compares Codename One with the JVM, not with Native Image.
+  - title: A compiler is not an application framework
+    body: |-
+      Native Image turns a Java program into an executable for Linux, macOS and Windows, and it does that for a very large body of existing JVM code. Its supported platform list has no iOS, Android, watch, TV or embedded target and no browser target, and any UI ships inside the application. GraalVM also runs Python through GraalPy.
+
+      Codename One is the framework, the UI, the build and the server in one. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language. The entity and validation classes on the server are the same classes in the apps.
+
+      If you have a Spring or Quarkus service and want it to start faster, Native Image is the tool for that codebase. If you are building a product with a server and apps, Codename One compiles all of it, and measured smaller and faster on the server.

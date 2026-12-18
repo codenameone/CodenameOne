@@ -109,3 +109,31 @@ edge:
   src: ev:web-bench-js-port-2026-12
 blurb: TypeScript single-page app framework. Codename One's server-rendered HTML views with htmx measured 22 KB against
   74 KB and 192 ms against 916 ms to interactive on Slow 4G, with the server in Java.
+abstract: |-
+  Angular is a TypeScript framework for single-page web apps. We built the same 1,000-row list app with Angular and with Codename One's server-rendered HTML views and htmx, and loaded both in headless Chrome. The Codename One page was 22 KB against Angular's 74 KB, and it was interactive in 192 ms against 916 ms on Slow 4G with a throttled CPU. Angular filters in the browser, so its filter times are steadier.
+
+  Angular gives you the browser client. The API server it talks to, and any phone or desktop app, are separate projects. Codename One writes the page, the controller and the data layer in one Java codebase, compiles the server to a native binary, and builds iOS, Android and desktop apps from the same entity classes.
+story:
+  - title: Less to download, sooner to use
+    body: |-
+      The Codename One page sent 22 KB of brotli in 3 requests, and Angular sent 74 KB in 5. The rows are already in the first response, so the page does not wait on a script to start and then on a data call.
+
+      On Slow 4G with 4x CPU throttling the page was interactive in **192 ms against 916 ms**, and unthrottled in 9 ms against 33 ms. After load the browser heap held 1.4 MB against Angular's 3.4 MB. React, in the same chart, measured 72 KB and 926 ms.
+    charts: [web-html-views-load]
+  - title: What Angular's figures leave out
+    body: |-
+      The Angular app read its records from a static JSON file, so the API server a real deployment needs is not in its numbers. That server is another codebase to write, test and host.
+
+      The Codename One figures include it. The server that renders the page is a 13.9 MB native binary, idles at 8.6 MB RSS and spends 0.34 ms on each filter fragment. It is plain Java, developed on the JVM with the debugger and tools a Java team already uses.
+  - title: The cost is a round trip per filter
+    body: |-
+      An HTML view asks the server for each filter. On loopback its median was 12.0 ms against Angular's 11.3 ms, and its p99 was 31.0 ms against 18.0 ms. Over a real network every filter adds the network round trip, and an Angular app keeps filtering with no connection at all.
+
+      Angular is designed for large applications whose state stays in the browser. Codename One trades that for a page a fraction of the size and logic that exists once, on the server. For an app that has to run entirely in the browser, Codename One's JavaScript port compiles the whole Java app and its UI toolkit, at a fixed cost of about 1.2 MB of brotli.
+  - title: The browser is one target of many
+    body: |-
+      Angular's README describes mobile and desktop web applications, and names no native iOS, Android or desktop target. A product that needs store apps or an installed desktop app starts a second project, and the backend is usually a third.
+
+      Codename One is the whole stack in one build. One Java or Kotlin codebase produces apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server, compiled to a native binary. The apps and the server share entity and validation classes, so the model is written once and checked by the compiler everywhere.
+
+      A team with deep TypeScript experience building a browser-only application will be well served by Angular. A team that has to ship the server and the apps as well gets them from one codebase with Codename One.

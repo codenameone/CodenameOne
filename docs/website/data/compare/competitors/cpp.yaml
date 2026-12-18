@@ -93,3 +93,33 @@ edge:
   src: ev:embedded-gauge-2026
 - claim: One dependency. Runtime, UI and every port come from one repository, instead of picking a library per concern.
   src: ev:cap-index
+abstract: |-
+  C++ is a standardized systems language whose standard library defines containers, I/O and threads, and no user interface. Codename One compiles Java to C itself, so the app is a native executable too, with a concurrent garbage collector instead of manual memory management and one UI on every target. There is no benchmark of C++ as a language on this page.
+
+  A language standard is not an application framework. With C++ the UI, the platform toolchains and the server are libraries and vendors you choose. Codename One is one dependency that includes the runtime, the UI, every port and a server whose entity classes the apps share.
+story:
+  - title: Native code without manual memory management
+    body: |-
+      The usual reason to reach for C++ in an application is native performance. Codename One gets there by compiling Java to C and then to a native executable for each target. What changes is who manages memory: a concurrent garbage collector does, in place of ownership rules a team has to enforce by hand and by review.
+
+      You also develop differently. The Java runs on a JVM while you work, under any Java debugger, and the native build is a step for deployment.
+  - title: One UI on every client
+    body: |-
+      The C++ standard library has no GUI header. Any UI is a third-party library that ships inside the application, and the targets themselves come from compiler and SDK vendors: one toolchain for iOS, another for Android's NDK, another for Windows.
+
+      The same Codename One source builds iOS, Android, desktop, web and embedded Linux apps, drawn by its own renderer. The screens are written once.
+  - title: One measurement against a C++ toolkit
+    body: |-
+      We have one figure that touches C++ in practice. On an embedded gauge, Codename One used **18 MB PSS against 23 MB** for Qt 6.4 Widgets, a C++ toolkit, and mapped 15 MB of files against 73 MB. Its first frame came up cold in 46 ms against 73 ms.
+
+      Qt drew 62 frames a second to Codename One's 57 in that run, so the C++ toolkit was ahead on frame rate while using more memory and far more disk. It is one device and one toolkit, and it says nothing about hand-tuned C++.
+  - title: One dependency
+    body: |-
+      A C++ application is assembled: a UI library, a networking library, a JSON library, a build system, each with its own release schedule. Codename One's runtime, UI and every port come from one repository, so there is one version to track.
+  - title: A framework, a build and a server
+    body: |-
+      C++ remains the right language for engines, drivers and code where every byte and every cycle is yours to place. That control is the point of it, and Codename One does not offer it.
+
+      What Codename One offers is the application. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary, with entity and validation classes shared between them.
+
+      Choose C++ when you need that level of control or have a large C++ codebase to build on. Choose Codename One when you need a product on every platform with a server behind it, and want native executables without managing memory by hand.

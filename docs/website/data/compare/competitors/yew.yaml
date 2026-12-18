@@ -84,3 +84,30 @@ edge:
   src: ev:doc-backend
 blurb: Rust compiled to WebAssembly in the browser. Codename One serves pages as server-rendered HTML views with htmx,
   measured at 22 KB and 192 ms to interactive on Slow 4G, written in garbage-collected Java.
+abstract: |-
+  Yew is a Rust framework for building browser apps in WebAssembly. Codename One serves pages as server-rendered HTML views with htmx, written in garbage-collected Java, and on our 1,000-row list app such a page was 22 KB and interactive in 192 ms on Slow 4G. We have not benchmarked Yew; those are Codename One's own numbers.
+
+  Yew gives you a browser UI. Codename One compiles the same codebase to the browser and to iOS, Android and desktop apps, and its server is a native binary in the same language, sharing entity classes with every app.
+story:
+  - title: Small pages from a native server
+    body: |-
+      Codename One's web pages are HTML rendered on the server and updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap.
+
+      The server is compiled too. It was a 13.9 MB native binary that idled at 8.6 MB RSS and spent 0.34 ms on each filter fragment, so choosing Java here does not mean running a JVM in production.
+  - title: Java while you work
+    body: |-
+      Codename One is Java with a garbage collector. There is no ownership model or lifetime annotation to learn before the first page renders. While you work, the server runs on the JVM under any Java debugger, and the native binary is a deployment step.
+
+      Yew components render on the client side by default, and the Yew docs call its server-side rendering experimental. Codename One's HTML views are server rendering as the normal path, with the rows in the first response.
+  - title: The trade is a round trip
+    body: |-
+      Every filter in an HTML view is a request to the server. On loopback the median was 12.0 ms and the p99 was 31 ms. On a real network each filter also pays the network round trip, while an app that runs in the browser filters offline.
+
+      When the app does belong in the browser, Codename One's JavaScript port runs the whole Java app there, UI toolkit and renderer included, for a fixed runtime cost of about 1.2 MB of brotli.
+  - title: Past the browser
+    body: |-
+      Yew builds web applications. Its output runs in a browser, and it names no iOS, Android or desktop app target, so a phone opens the web page.
+
+      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+
+      If you want a client-side web app written in Rust, Yew does that. If you want web pages, store apps, desktop apps and the server from one garbage-collected codebase, pick Codename One.

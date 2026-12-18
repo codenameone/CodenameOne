@@ -54,3 +54,30 @@ edge:
   src: ev:doc-backend
 blurb: Java compiled to browser JavaScript. Codename One compiles the whole Java app, UI toolkit included, to JavaScript
   and to native iOS, Android and desktop builds, and serves light pages as HTML views with htmx.
+abstract: |-
+  GWT compiles Java source to JavaScript for the browser. Codename One also compiles a Java app to JavaScript, and it compiles the same app, UI toolkit included, to native iOS, Android and desktop builds. GWT's output is browser JavaScript only. We have not benchmarked GWT; the numbers on this page are Codename One's own.
+
+  A compiler to JavaScript covers one target. Codename One is a UI framework, a build pipeline and a server in one Java codebase: the browser app, the store apps, the desktop apps and the native backend they call all share the same entity classes.
+story:
+  - title: The same Java, on more than the browser
+    body: |-
+      GWT takes Java source and produces stand-alone JavaScript files that a browser runs. A phone opens the result in its mobile browser, and no iOS or Android app is produced.
+
+      Codename One works from compiled bytecode and treats the browser as one port among several. The JavaScript port compiles the whole app with its UI toolkit and renderer, and the same source builds native iOS, Android and desktop apps. The UI is written once and drawn by Codename One's own renderer on each of them.
+  - title: What the whole app costs in a browser
+    body: |-
+      On a 1,000-row list app the port downloaded 1.2 MB of brotli in 13 requests and was interactive in 7.6 s on Slow 4G with 4x CPU throttling. That download is about 0.8 times Blazor WebAssembly's on the same app.
+
+      The runtime is a fixed cost, so a small app is its worst case. That is the price of shipping a complete UI toolkit, and it is why the port is for applications and not for content pages.
+  - title: Light pages are HTML views
+    body: |-
+      For pages, Codename One renders HTML on the server and updates it with htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS.
+
+      The page, the controller and the data layer are Java in one project, so a team that chose GWT to stay in Java stays in Java here too.
+  - title: A framework, not only a compiler
+    body: |-
+      GWT gives you Java in the browser. The apps for phones and desktops, and the pipeline that builds and signs them, are outside its scope.
+
+      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app. Runtime, UI and build come from one project instead of being assembled.
+
+      If you maintain a GWT application that lives in the browser and will stay there, it does that job. If the same Java should also become store apps, desktop apps and a native server, Codename One builds all of them.

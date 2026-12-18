@@ -124,3 +124,37 @@ edge:
   src: ev:parparvm-hotspot-2026-07
 - claim: The same Swing or JavaFX source imports and builds for iOS, Android and the web too.
   src: ev:doc-desktop-interop
+abstract: |-
+  jlink and jpackage are the OpenJDK way to ship a desktop Java app: a trimmed JVM packaged with the application. Codename One ships Java with no VM. Across eight Swing and JavaFX samples on Linux the native build was smaller in all eight and started sooner in all eight, with one sample starting cold in 116 ms against 637 ms.
+
+  jpackage builds installers for Windows, macOS and Linux. Codename One builds those desktop apps and also imports the same Swing or JavaFX source for iOS, Android and the web, with a server in the same Java that shares its entity classes.
+story:
+  - title: A third of the size
+    body: |-
+      A jlink image carries the Java runtime modules the application needs. A Codename One build carries compiled code. On Linux the native build was smaller in 8 of the 8 applications measured, installed and zipped.
+
+      The Swing gallery sample was **19.6 MB against a 56.3 MB jlink image**, and 7.2 MB against 34.6 MB zipped. The best result was the Mandelbrot explorer, 17.7 MB against 61.3 MB installed and 6.5 MB against 38.9 MB zipped. On macOS the measured app was 23.2 MB against 56.8 MB installed and 7.9 MB against 36.9 MB zipped.
+    charts: [desktop-compat-linux-size, desktop-compat-macos-size]
+  - title: Starts before the JVM would
+    body: |-
+      There is no VM to boot and no classes to load and warm. Against the default JVM the native build started sooner in all eight applications. The JavaFX gallery sample started cold in 116 ms against 637 ms.
+
+      We also tuned the JVM, to be fair to it. The native build was still quicker in all eight, and the same sample took 422 ms on the tuned JVM.
+
+      A Hello World makes the floor visible: 0.39 MB to deploy against 55.54 MB for a JDK with an AOT cache and a minimal runtime, 3.40 ms against 18.02 ms to run, and 2.51 MB of peak memory against 40.68 MB.
+    charts: [hello-world-native]
+  - title: Less memory while it sits there
+    body: |-
+      Ten seconds after the first frame, the Address book sample held 55.6 MB against 233.6 MB on the default JVM and 171.5 MB on the tuned one. The native build used less memory than the default JVM in all eight applications.
+
+      Against the tuned JVM it was smaller in six and within 5% in the other two. A carefully configured JVM can close the memory gap on some apps. It does not close the size or the startup gap.
+  - title: Throughput, plainly
+    body: |-
+      The usual argument for keeping the JVM is its just-in-time compiler. On ten CPU-bound benchmarks Codename One measured a geometric mean of 1.00x of warmed Java 25 HotSpot, with six of the ten at or below it. Dropping the VM did not cost peak speed.
+  - title: The same source, on every platform
+    body: |-
+      jlink and jpackage are packaging tools. They produce runtime images and installers for Windows, macOS and Linux, and jpackage's supported platforms do not include iOS, Android, watches, TV or a browser target. The UI toolkit, the server and everything else is the application's.
+
+      Codename One is an application framework. The same Swing or JavaFX source imports and builds for iOS, Android and the web too, and new code written for Codename One builds for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux. The server is the same Java, compiled to a native binary, with entity and validation classes shared with the apps.
+
+      If you need a standard JVM because your app depends on libraries that require one, jlink and jpackage are the supported way to ship it. If you want the app smaller, quicker to start and on phones and the web as well, build it with Codename One.

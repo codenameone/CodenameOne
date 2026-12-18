@@ -54,3 +54,28 @@ edge:
   src: ev:doc-backend
 blurb: Java-to-Closure JavaScript transpiler with no UI layer. Codename One brings the UI toolkit, compiles it with the
   app to JavaScript and native targets, and serves light pages as HTML views with htmx.
+abstract: |-
+  J2CL transpiles Java to Closure-style JavaScript and stops there: it has no UI layer. Codename One brings the UI toolkit, compiles it together with the app to JavaScript, and builds the same source for iOS, Android and desktop. We have not benchmarked J2CL; the numbers on this page are Codename One's own.
+
+  A transpiler leaves the UI, the build pipeline and the server to the team. Codename One supplies all three in one Java codebase, with entity classes shared between the native server and every app.
+story:
+  - title: A transpiler and a framework
+    body: |-
+      J2CL's input is Java and its output is JavaScript that the browser runs. What draws the screen, how the project is built and what the page talks to are decisions the team makes and maintains.
+
+      Codename One's JavaScript port compiles the app from bytecode together with its UI toolkit and renderer. The same UI code then builds for iOS, Android and desktop, where Codename One's own renderer draws it. No iOS or Android app comes out of J2CL.
+  - title: Measured cost in the browser
+    body: |-
+      On a 1,000-row list app the port downloaded 1.2 MB of brotli in 13 requests and was interactive in 7.6 s on Slow 4G with 4x CPU throttling.
+
+      That figure includes a complete UI toolkit, which a J2CL project would add on top of its transpiled code from somewhere else. The runtime is a fixed cost, so larger apps amortise it better than this small one.
+  - title: Pages that do not need a runtime
+    body: |-
+      Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS.
+  - title: The rest of the product
+    body: |-
+      J2CL is a good piece of a toolchain when a team wants to share Java logic with a JavaScript application it builds by other means.
+
+      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+
+      Pick J2CL when you only need Java logic inside an existing JavaScript build. Pick Codename One when you want the UI, the apps for every platform and the server from the same Java.

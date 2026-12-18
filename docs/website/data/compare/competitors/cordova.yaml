@@ -62,3 +62,31 @@ edge:
   src: ev:web-bench-html-views-2026-12
 blurb: Web app in a native WebView wrapper. Codename One compiles the UI into the app instead; its Android build of a
   list app measured a 2.0 MB APK and a 296 ms cold start.
+abstract: |-
+  Cordova wraps a web application in a native wrapper, where it executes in a WebView. Codename One compiles the UI into the app instead. Its Android build of a list app measured a 2.0 MB APK and a 296 ms cold start. We have not benchmarked Cordova; the JavaScript stack in that run was React Native.
+
+  A wrapper gets a web page into an app store. Codename One builds compiled apps for phones and desktops from one codebase, compiles iOS without a Mac, and ships the server in the same language with shared entity classes.
+story:
+  - title: No WebView between the code and the screen
+    body: |-
+      A Cordova application is a web page, written in HTML, CSS and JavaScript and drawn by the platform WebView inside the native wrapper. Its start time and its rendering belong to that WebView.
+
+      Codename One draws the UI with its own renderer, compiled into the app. There is no WebView or JavaScript engine to start, and a WebView update on the device cannot change the app.
+  - title: What a compiled app measures
+    body: |-
+      On a list app on an API 34 emulator, Codename One's Android build was a **2.0 MB APK**, cold-started in 296 ms and idled at 27.2 MB PSS. React Native, the JavaScript stack in that run, was 18.7 MB, 310 ms and 69.6 MB.
+
+      Cordova was not in that run. React Native's figures are there as context for carrying a JavaScript runtime in a phone app, and Codename One's are what an app without one measures.
+  - title: iOS builds without a Mac
+    body: |-
+      Cordova's iOS builds depend on Apple's build tools, which only run on macOS. Codename One's cloud build service compiles and signs iOS apps, so the team needs no Mac.
+  - title: Web pages, served as web pages
+    body: |-
+      Where a web page is the right tool, Codename One serves one. Its HTML views are rendered on the server and updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  - title: The whole product from one codebase
+    body: |-
+      Cordova covers the wrapper. The web app inside it, the desktop builds and the backend are the team's to supply.
+
+      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+
+      If you have a working web app and need it in a store with little change, Cordova does that. For a new product that needs compiled apps and a server, Codename One gives you both from one build.
