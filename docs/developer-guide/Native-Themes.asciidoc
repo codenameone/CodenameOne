@@ -736,7 +736,7 @@ The CSS compiler turns each variable in `#Constants` into a theme constant
 of the same name (`@accent-color`, `@accent-color-dark`). Your theme loads
 after the native theme, so its values win. A variable declared anywhere
 else, such as `:root { --brand: ... }`, stays inside your stylesheet and
-does not reach the native theme.
+doesn't reach the native theme.
 
 To change the accent while the app runs, for example after the user picks
 a color, pass the same constants to `UIManager.addThemeProps()`. The value

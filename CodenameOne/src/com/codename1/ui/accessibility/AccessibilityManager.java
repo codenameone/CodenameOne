@@ -774,10 +774,10 @@ public final class AccessibilityManager {
         // it drops its descendants, inner ones included.
         Container parent = component.getParent();
         if (lead != null && parent != null && !(parent instanceof Form)
-                && parent.getLeadComponent() == lead) {
+                && parent.getLeadComponent() == lead) { // NOPMD CompareObjectsWithEquals - identity: the same lead instance
             lead = null;
         }
-        if (lead != null && lead != component) {
+        if (lead != null && lead != component) { // NOPMD CompareObjectsWithEquals - identity
             // A container with a lead component is one control: a tap anywhere on it
             // goes to the lead. Expose it as such -- the lead's role, state and actions,
             // labelled by its content -- instead of a row of static texts beside a

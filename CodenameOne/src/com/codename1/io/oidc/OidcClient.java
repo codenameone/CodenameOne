@@ -252,7 +252,7 @@ public final class OidcClient {
                                 "Discovery document names no issuer"));
                         return;
                     }
-                    if (issuer == null && !isHttps((String) named)) {
+                    if (issuer == null && !(named instanceof String && isHttps((String) named))) {
                         out.error(new OidcException(OidcException.DISCOVERY_FAILED,
                                 "Discovery document issuer must be an https URL"));
                         return;
