@@ -1563,6 +1563,16 @@ jobs:
         if ! command -v xvfb-run >/dev/null 2>&1; then
           (timeout 300 apt-get update && timeout 300 apt-get install -y xvfb) || true
         fi
+    # The simulator plays media with the ffmpeg the build tools bundle, and that
+    # executable is linked against these system libraries. With any one of them
+    # absent (libpulse0 is the one a bare Ubuntu lacks) it cannot be loaded, the
+    # simulator falls back to playing every sound in an embedded Chromium page,
+    # and Chromium with no sound device has aborted the JVM (SIGILL inside
+    # libcef.so) partway through a suite of tests.
+    - name: Install the libraries the simulator's bundled ffmpeg is linked against
+      run: |
+        bash scripts/ci/apt-get-update.sh
+        sudo apt-get install -y libpulse0 libasound2t64 libxcb1 libxcb-shm0 libdrm2
     - name: 'bastion: Build a project generated from the Initializr template'
       run: scripts/bastion/check-template.sh "$RUNNER_TEMP/bastion-template"
       env:
@@ -2287,6 +2297,9 @@ jobs:
         path: |
           scripts/splat/target/e2e-shots/**
           scripts/splat/target/e2e-server.log
+          # The simulator's JVM has died in this step inside libcef.so; the
+          # JVM's own report holds the native stack, and was left on the runner.
+          scripts/splat/common/target/cn1-reports/hs_err_pid*.log
         if-no-files-found: warn
         retention-days: 14
     - name: 'wayline: Build a project generated from the Initializr template'

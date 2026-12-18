@@ -157,10 +157,24 @@ public final class FFMPEGMedia {
                 }
             }
         } catch (Throwable ex) {
-            // bytedeco ffmpeg not on the classpath or extraction failed; fall back
+            // bytedeco ffmpeg not on the classpath or extraction failed; fall back.
+            // Say why, once per executable: without ffmpeg every Media is a
+            // Chromium page, and a simulator on a Linux host with no sound
+            // device then plays its audio through CEF, which has aborted
+            // (SIGILL inside libcef.so) partway through a test suite. Silence
+            // here left no trace of why the fallback was taken.
+            if ("ffmpeg".equals(name) ? BUNDLED_FFMPEG_REPORTED.compareAndSet(false, true)
+                    : BUNDLED_FFPROBE_REPORTED.compareAndSet(false, true)) {
+                Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+                System.err.println("Bundled " + name + " is not usable, media falls back to "
+                        + "ffmpeg.dir, PATH or the browser: " + cause);
+            }
         }
         return null;
     }
+
+    private static final AtomicBoolean BUNDLED_FFMPEG_REPORTED = new AtomicBoolean();
+    private static final AtomicBoolean BUNDLED_FFPROBE_REPORTED = new AtomicBoolean();
 
     static boolean isWindows() {
         return System.getProperty("os.name", "").toLowerCase().contains("win");
