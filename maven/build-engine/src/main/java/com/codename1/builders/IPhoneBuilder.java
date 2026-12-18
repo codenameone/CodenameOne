@@ -7536,7 +7536,18 @@ public class IPhoneBuilder extends Executor {
                     || vpnTunnelBuilder.isEnabled()
                     || documentProviderEnabled
                     || inviteAppClipTargetWanted
-                    || hasAppExtensionArchives(appExtensionArchiveDir);
+                    || hasAppExtensionArchives(appExtensionArchiveDir)
+                    // The two below are fix-ups made by the same Ruby script, so
+                    // they need this block as much as any target does. Left out,
+                    // an app with no pods and no extension (the default shape)
+                    // got neither: CN1Vision.m, CN1Language.m, CN1Inference.m
+                    // and CN1WebRTC.m compiled without -fobjc-arc and failed
+                    // with "requires ARC", and the localized .strings files were
+                    // never added to the project. BuildDaemon has carried both
+                    // conditions, and this copy had drifted from it.
+                    || installLocalizedStringsScript.length() > 0
+                    || needsArcPhaseFix(usesCn1Vision, usesCn1Language,
+                            usesCn1Inference, usesWebRtc);
             if (needsXcodeProjectMutation) {
                 try {
                     List<File> podSpecFileList = new ArrayList<File>();
@@ -8046,8 +8057,8 @@ public class IPhoneBuilder extends Executor {
                     // manual reference counting") -- so every WebRTC app
                     // failed to compile until it was given -fobjc-arc too.
                     String arcPhaseFixScript =
-                            usesCn1Vision || usesCn1Language || usesCn1Inference
-                                    || usesWebRtc
+                            needsArcPhaseFix(usesCn1Vision, usesCn1Language,
+                                    usesCn1Inference, usesWebRtc)
                             ? "    arc_sources = ['CN1Vision.m', 'CN1Language.m', 'CN1Inference.m', 'CN1WebRTC.m']\n"
                             + "    main_target.source_build_phase.files.each do |bf|\n"
                             + "      ref = bf.file_ref\n"
@@ -13318,6 +13329,17 @@ public class IPhoneBuilder extends Executor {
                 }
             }
         }
+    }
+
+    /// Whether a port native that requires ARC is in the build: the on-device
+    /// AI bridges (`CN1Vision.m`, `CN1Language.m`, `CN1Inference.m`), which are
+    /// written for ARC, and `CN1WebRTC.m`, whose framework headers declare
+    /// `__weak` properties. The port compiles with ARC off, so each needs a
+    /// per-file `-fobjc-arc`, and that flag is set by the project fix-up script
+    /// -- which therefore has to run whenever this answers true.
+    static boolean needsArcPhaseFix(boolean usesVision, boolean usesLanguage,
+            boolean usesInference, boolean usesWebRtc) {
+        return usesVision || usesLanguage || usesInference || usesWebRtc;
     }
 
     private boolean hasAppExtensionArchives(File sourceDirectory) {
