@@ -62,6 +62,9 @@ public class OneStoreBillingSupport extends StoreBillingBase {
 
     private PurchaseClient client;
     private boolean ready;
+    private boolean connecting;
+    /// What waits on the connection in flight: pairs of {then, orElse}.
+    private final List<Runnable[]> waiting = new ArrayList<Runnable[]>();
 
     public OneStoreBillingSupport(CodenameOneActivity activity) {
         super(activity);
@@ -97,13 +100,27 @@ public class OneStoreBillingSupport extends StoreBillingBase {
 
     /// `orElse` runs when the store could not be reached, so a purchase waiting
     /// on the connection hears that it failed.
+    ///
+    /// One connection is in flight at a time. What asks while it is joins the
+    /// same answer; a second `startConnection` is not something the SDK promises
+    /// to answer.
     private void connect(final Runnable then, final Runnable orElse) {
+        synchronized (lock) {
+            if (then != null || orElse != null) {
+                waiting.add(new Runnable[] {then, orElse});
+            }
+            if (connecting) {
+                return;
+            }
+            connecting = true;
+        }
         client.startConnection(new PurchaseClientStateListener() {
             @Override
             public void onSetupFinished(IapResult result) {
                 synchronized (lock) {
                     ready = result.isSuccess();
                 }
+                List<Runnable[]> waiters = takeWaiting();
                 if (result.getResponseCode() == PurchaseClient.ResponseCode.RESULT_NEED_UPDATE) {
                     // The ONE store client on the device is too old; it offers the update itself.
                     client.launchUpdateOrInstallFlow(activity, new IapResultListener() {
@@ -112,13 +129,7 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                         }
                     });
                 }
-                if (!result.isSuccess()) {
-                    if (orElse != null) {
-                        orElse.run();
-                    }
-                } else if (then != null) {
-                    then.run();
-                }
+                finish(waiters, result.isSuccess());
             }
 
             @Override
@@ -126,8 +137,28 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                 synchronized (lock) {
                     ready = false;
                 }
+                // Lost before it was set up: whoever waited hears that it failed.
+                finish(takeWaiting(), false);
             }
         });
+    }
+
+    private List<Runnable[]> takeWaiting() {
+        synchronized (lock) {
+            connecting = false;
+            List<Runnable[]> out = new ArrayList<Runnable[]>(waiting);
+            waiting.clear();
+            return out;
+        }
+    }
+
+    private static void finish(List<Runnable[]> waiters, boolean connected) {
+        for (Runnable[] w : waiters) {
+            Runnable r = connected ? w[0] : w[1];
+            if (r != null) {
+                r.run();
+            }
+        }
     }
 
     private void whenReady(Runnable r) {
@@ -317,8 +348,16 @@ public class OneStoreBillingSupport extends StoreBillingBase {
             }
         }
         boolean consumable = !auto && !isSubscription(p.getProductId()) && isConsumable(p.getProductId());
-        delivered(p.getProductId(), p.getPurchaseId(), p.getPurchaseTime(), p.getOriginalJson(), p, consumable,
+        delivered(p.getProductId(), transactionId(p), p.getPurchaseTime(), p.getOriginalJson(), p, consumable,
                 fresh, !consumable && p.isAcknowledged());
+    }
+
+    /// The purchase id, or the purchase token where the store sends no id: the
+    /// token is unique per purchase, and an empty id shared by every purchase
+    /// would make the second one read as already delivered.
+    private static String transactionId(PurchaseData p) {
+        String id = p.getPurchaseId();
+        return id == null || id.length() == 0 ? p.getPurchaseToken() : id;
     }
 
     @Override

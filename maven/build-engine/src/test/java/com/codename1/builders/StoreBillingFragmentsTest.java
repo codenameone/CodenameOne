@@ -166,6 +166,14 @@ class StoreBillingFragmentsTest {
         assertTrue(StoreBillingFragments.rustoreValues(set("play"), "1", "a.b") == null, "no RuStore, no values");
         assertTrue("test".equals(StoreBillingFragments.samsungMode(" TEST ")), "test mode");
         assertTrue(StoreBillingFragments.samsungMode("production\"") == null, "anything else is production");
+        Set<String> huawei = set("play", "huawei");
+        assertTrue("tools:replace = \"android:icon,android:allowBackup\"".equals(
+                StoreBillingFragments.withAllowBackupReplaced(huawei, "tools:replace = \"android:icon\"")),
+                "white space around the sign");
+        assertTrue(StoreBillingFragments.declaresAllowBackup("android:allowBackup = \"false\""), "declared");
+        assertTrue(!StoreBillingFragments.declaresAllowBackup("tools:replace=\"android:allowBackup\""),
+                "a replace list names the attribute without setting it");
+        assertTrue(!StoreBillingFragments.declaresAllowBackup(null), "no attributes");
     }
 
     private static Set<String> set(String... v) {

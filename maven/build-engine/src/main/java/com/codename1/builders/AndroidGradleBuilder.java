@@ -7079,6 +7079,10 @@ public class AndroidGradleBuilder extends Executor {
                 }
             }
             permissions += StoreBillingFragments.permissions(billingStores);
+            // The phone's manifest only. The companion Wear manifest is generated
+            // separately and carries no store entries: purchases are made on the phone.
+            // A store that reads its configuration from the manifest (RuStore's console
+            // application id) therefore cannot sell from the watch.
             billingServiceData = StoreBillingFragments.applicationEntries(billingStores,
                     request.getArg("android.xapplication", ""));
             activityBillingSource
@@ -7130,8 +7134,14 @@ public class AndroidGradleBuilder extends Executor {
 
         String applicationAttr = request.getArg("android.xapplication_attr", "");
 
+        // The application's value decides, and it is true unless android.allowBackup says
+        // otherwise. A store SDK that declares allowBackup="false" in its own manifest
+        // (Huawei's) is overruled through tools:replace rather than obeyed: a library does
+        // not get to change an application's backup policy, and failing the manifest merge
+        // would be the alternative. An application that wants the SDK's opt-out sets
+        // android.allowBackup=false.
         String allowBackup = " android:allowBackup=\"" + request.getArg("android.allowBackup", "true")  +"\" ";
-        if(applicationAttr.contains("allowBackup")) {
+        if(StoreBillingFragments.declaresAllowBackup(applicationAttr)) {
             allowBackup = "";
         }
         if (purchasePermissions) {
@@ -8545,7 +8555,10 @@ public class AndroidGradleBuilder extends Executor {
                     throw new BuildException("Failed to generate push file", ex);
                 }
             }
-        } else {
+        } else if (useFCM) {
+            // Only with FCM: the template extends FirebaseMessagingService, and the
+            // Firebase dependency is added for FCM alone, so a build that pushes
+            // through Huawei or UnifiedPush only could not compile it.
             InputStream is = null;
             OutputStream os = null;
             debug("Generating FirebaseMessagingService...");
@@ -9487,9 +9500,11 @@ public class AndroidGradleBuilder extends Executor {
                 "    repositories {\n" +
                 "        google()\n" +
                 (useGradle9 ? "        mavenCentral()\n" : "        jcenter()\n") +
-                // The agcp classpath below is served by Huawei's repository alone.
+                // The agcp classpath below is served by Huawei's repository alone, and that
+                // repository answers for Huawei's groups alone: a build script dependency
+                // the standard repositories lack is a failed build, not Huawei's copy of it.
                 (gradleDependency.contains("com.huawei.agconnect")
-                        ? "        maven { url 'https://developer.huawei.com/repo/' }\n" : "") +
+                        ? "        " + StoreBillingFragments.HUAWEI_REPOSITORY + "\n" : "") +
                 "    }\n" +
                 "    dependencies {\n" +
                 "        "+gradleDependency+

@@ -114,8 +114,10 @@ public class HuaweiBillingSupport extends StoreBillingBase {
                 List<String> data = result == null ? null : result.getInAppPurchaseDataList();
                 List<String> sigs = result == null ? null : result.getInAppSignature();
                 if (data != null) {
+                    Set<String> valid = validProducts(data, priceType);
                     for (int i = 0; i < data.size(); i++) {
-                        deliver(data.get(i), sigs != null && i < sigs.size() ? sigs.get(i) : null, priceType, false);
+                        deliver(data.get(i), sigs != null && i < sigs.size() ? sigs.get(i) : null, priceType, false,
+                                valid);
                     }
                 }
                 String next = result == null ? null : result.getContinuationToken();
@@ -199,7 +201,7 @@ public class HuaweiBillingSupport extends StoreBillingBase {
         PurchaseResultInfo info = client.parsePurchaseResultInfoFromIntent(data);
         switch (info.getReturnCode()) {
             case OrderStatusCode.ORDER_STATE_SUCCESS:
-                deliver(info.getInAppPurchaseData(), info.getInAppDataSignature(), priceType, true);
+                deliver(info.getInAppPurchaseData(), info.getInAppDataSignature(), priceType, true, null);
                 break;
             case OrderStatusCode.ORDER_STATE_CANCEL:
                 failed(item, "Purchase canceled");
@@ -214,7 +216,31 @@ public class HuaweiBillingSupport extends StoreBillingBase {
         }
     }
 
-    private void deliver(String json, String signature, int priceType, boolean fresh) {
+    /// The products one page of owned purchases holds a valid purchase of. A
+    /// canceled or refunded older transaction of such a product does not end
+    /// the ownership the newer one gives.
+    private static Set<String> validProducts(List<String> data, int priceType) {
+        Set<String> out = new HashSet<String>();
+        for (String json : data) {
+            if (json == null) {
+                continue;
+            }
+            try {
+                InAppPurchaseData p = new InAppPurchaseData(json);
+                if (p.getPurchaseState() == InAppPurchaseData.PurchaseState.PURCHASED
+                        && (priceType != IapClient.PriceType.IN_APP_SUBSCRIPTION || p.isSubValid())) {
+                    out.add(p.getProductId());
+                }
+            } catch (JSONException e) {
+                // Reported where the entry is delivered.
+            }
+        }
+        return out;
+    }
+
+    /// `valid` is what [#validProducts] found in the answer `json` came from,
+    /// or null for a purchase that arrived alone.
+    private void deliver(String json, String signature, int priceType, boolean fresh, Set<String> valid) {
         if (json == null) {
             return;
         }
@@ -229,7 +255,8 @@ public class HuaweiBillingSupport extends StoreBillingBase {
         if (p.getPurchaseState() != InAppPurchaseData.PurchaseState.PURCHASED) {
             if (p.getPurchaseState() == InAppPurchaseData.PurchaseState.REFUNDED
                     || p.getPurchaseState() == InAppPurchaseData.PurchaseState.CANCELED) {
-                revoked(p.getProductId(), p.getOrderID(), priceType == IapClient.PriceType.IN_APP_SUBSCRIPTION);
+                revoked(p.getProductId(), p.getOrderID(), priceType == IapClient.PriceType.IN_APP_SUBSCRIPTION,
+                        valid != null && valid.contains(p.getProductId()));
             }
             return;
         }
@@ -239,7 +266,7 @@ public class HuaweiBillingSupport extends StoreBillingBase {
                 subscriptions.add(p.getProductId());
             }
             if (!p.isSubValid()) {
-                revoked(p.getProductId(), p.getOrderID(), true);
+                revoked(p.getProductId(), p.getOrderID(), true, valid != null && valid.contains(p.getProductId()));
                 return;
             }
         }

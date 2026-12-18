@@ -385,13 +385,52 @@ public final class StoreBillingFragments {
      * alone and the list is extended in place.
      */
     public static String withAllowBackupReplaced(Set<String> stores, String current) {
+        return withAllowBackupReplaced0(stores, current);
+    }
+
+    /**
+     * Whether these attributes set {@code android:allowBackup} themselves. The
+     * name alone is not that: it is also what a {@code tools:replace} list says.
+     */
+    public static boolean declaresAllowBackup(String attrs) {
+        if (attrs == null) {
+            return false;
+        }
+        String name = "android:allowBackup";
+        for (int at = attrs.indexOf(name); at >= 0; at = attrs.indexOf(name, at + 1)) {
+            if (valueStart(attrs, at + name.length()) >= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Where an attribute's value opens, given the offset after its name; -1 when no sign follows. */
+    private static int valueStart(String s, int i) {
+        while (i < s.length() && isXmlSpace(s.charAt(i))) {
+            i++;
+        }
+        if (i >= s.length() || s.charAt(i) != '=') {
+            return -1;
+        }
+        i++;
+        while (i < s.length() && isXmlSpace(s.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isXmlSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+    }
+
+    private static String withAllowBackupReplaced0(Set<String> stores, String current) {
         if (current == null || !stores.contains(HUAWEI)) {
             return current;
         }
-        // Either quote: XML takes both, and so does the hint.
-        String open = "tools:replace=";
-        int at = current.indexOf(open);
-        int from = at < 0 ? -1 : at + open.length();
+        // Either quote, and white space on either side of the sign: XML takes all of it.
+        int at = current.indexOf("tools:replace");
+        int from = at < 0 ? -1 : valueStart(current, at + "tools:replace".length());
         if (from < 0 || from >= current.length()
                 || (current.charAt(from) != '"' && current.charAt(from) != '\'')) {
             return current;

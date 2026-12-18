@@ -291,6 +291,13 @@ public abstract class StoreBillingBase implements IBillingSupport {
                         com.codename1.payment.Purchase.postRestoredReceipt(storeCode(), sku, transactionId, when,
                                 orderData);
                     }
+                    // The marker records that the callback was made, not that the
+                    // application finished granting: PurchaseCallback returns nothing to
+                    // wait for. It is written only after the receipt is posted, so an
+                    // application that grants from receipts loses nothing to a process
+                    // that stops between the two; one that grants from itemPurchased
+                    // alone has to make that grant durable before it returns, as it does
+                    // with the Play and Amazon adapters.
                     markReported(KEY_DELIVERED, transactionId);
                     PurchaseCallback pc = getPurchaseCallback();
                     if (pc != null) {
@@ -312,10 +319,22 @@ public abstract class StoreBillingBase implements IBillingSupport {
     /// A purchase the store no longer lists as owned (refunded, or a
     /// subscription that ended). Reported once per transaction.
     protected void revoked(final String sku, final String transactionId, final boolean subscription) {
-        synchronized (lock) {
-            owned.remove(sku);
+        revoked(sku, transactionId, subscription, false);
+    }
+
+    /// As [#revoked(String, String, boolean)], for a status that belongs to one
+    /// transaction of a product bought more than once. With `stillOwned`, the
+    /// same answer of the store holds a valid purchase of the product: it stays
+    /// owned, a refund of the older transaction is still reported, and a
+    /// subscription that is running again is not reported as canceled.
+    protected void revoked(final String sku, final String transactionId, final boolean subscription,
+            boolean stillOwned) {
+        if (!stillOwned) {
+            synchronized (lock) {
+                owned.remove(sku);
+            }
         }
-        if (transactionId == null) {
+        if (transactionId == null || (stillOwned && subscription)) {
             return;
         }
         Display.getInstance().callSerially(new Runnable() {

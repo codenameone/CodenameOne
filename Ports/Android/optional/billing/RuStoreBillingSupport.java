@@ -29,7 +29,9 @@ import com.codename1.payment.Product;
 import com.codename1.payment.Receipt;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.json.JSONException;
 import org.json.JSONObject;
 import ru.rustore.sdk.core.tasks.OnFailureListener;
@@ -117,8 +119,9 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                         if (list == null) {
                             return;
                         }
+                        Set<String> valid = validProducts(list);
                         for (Purchase p : list) {
-                            deliver(p, false);
+                            deliver(p, false, valid);
                         }
                     }
                 }).addOnFailureListener(new OnFailureListener() {
@@ -129,7 +132,28 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                 });
     }
 
-    private void deliver(Purchase p, boolean fresh) {
+    /// The products the store's answer holds a valid purchase of. A refunded
+    /// or ended older transaction of such a product does not end the ownership
+    /// the newer one gives.
+    private static Set<String> validProducts(List<Purchase> list) {
+        Set<String> out = new HashSet<String>();
+        for (Purchase p : list) {
+            if (p instanceof ProductPurchase) {
+                ProductPurchaseStatus s = ((ProductPurchase) p).getStatus();
+                if (s == ProductPurchaseStatus.CONFIRMED || s == ProductPurchaseStatus.PAID) {
+                    out.add(((ProductPurchase) p).getProductId().getValue());
+                }
+            } else if (p instanceof SubscriptionPurchase
+                    && ((SubscriptionPurchase) p).getStatus() == SubscriptionPurchaseStatus.ACTIVE) {
+                out.add(((SubscriptionPurchase) p).getProductId().getValue());
+            }
+        }
+        return out;
+    }
+
+    /// `valid` is what [#validProducts] found in the answer `p` came from, or
+    /// null for a purchase that arrived alone.
+    private void deliver(Purchase p, boolean fresh, Set<String> valid) {
         String id = p.getPurchaseId() == null ? null : p.getPurchaseId().getValue();
         Date when = p.getPurchaseTime();
         long time = when == null ? 0 : when.getTime();
@@ -141,7 +165,7 @@ public class RuStoreBillingSupport extends StoreBillingBase {
             boolean consumable = pp.getProductType() == ProductType.CONSUMABLE_PRODUCT;
             productKind(sku, consumable);
             if (s == ProductPurchaseStatus.REFUNDED || s == ProductPurchaseStatus.REVERSED) {
-                revoked(sku, id, false);
+                revoked(sku, id, false, valid != null && valid.contains(sku));
                 return;
             }
             if (s != ProductPurchaseStatus.CONFIRMED && s != ProductPurchaseStatus.PAID) {
@@ -169,10 +193,10 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                         sp.getAcknowledgementState() != AcknowledgementState.PENDING);
             } else if (s == SubscriptionPurchaseStatus.PAUSED) {
                 // No transaction id: owned no longer, and no cancellation reported.
-                revoked(sku, null, true);
+                revoked(sku, null, true, valid != null && valid.contains(sku));
             } else if (s == SubscriptionPurchaseStatus.EXPIRED || s == SubscriptionPurchaseStatus.TERMINATED
                     || s == SubscriptionPurchaseStatus.CLOSED) {
-                revoked(sku, id, true);
+                revoked(sku, id, true, valid != null && valid.contains(sku));
             }
         }
     }
@@ -198,12 +222,18 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                                 .addOnSuccessListener(new OnSuccessListener<Purchase>() {
                                     @Override
                                     public void onSuccess(Purchase p) {
-                                        deliver(p, true);
+                                        deliver(p, true, null);
                                     }
                                 }).addOnFailureListener(new OnFailureListener() {
                                     @Override
                                     public void onFailure(Throwable t) {
-                                        // Paid but unread: the next resume's query delivers it.
+                                        // Paid but unread: the next resume's query delivers it. A
+                                        // one-step consumable is the exception, since the store
+                                        // confirms it with the payment and lists it no more; the
+                                        // purchase id is the only reference to it and lives in this
+                                        // callback alone. Nothing here stores it: the store's own
+                                        // record, which the server reads through the payments API,
+                                        // is what a customer's claim is settled against.
                                         consumeAndAcknowlegePurchases();
                                     }
                                 });
@@ -260,6 +290,12 @@ public class RuStoreBillingSupport extends StoreBillingBase {
             // stays PAID and the next query finds it.
             return;
         }
+        // The receipt is posted after the store confirms, never before: a receipt
+        // for money that is only held would grant what a failed confirmation then
+        // returns to the customer. The cost is the window between the store
+        // committing and this listener running; a process that stops inside it
+        // leaves a confirmed consumable the purchase list no longer names, and the
+        // store's own record of the purchase id is what recovers it.
         client.getPurchaseInteractor().confirmTwoStepPurchase(pp.getPurchaseId(), null)
                 .addOnSuccessListener(new OnSuccessListener<kotlin.Unit>() {
                     @Override
