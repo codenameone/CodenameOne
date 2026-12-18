@@ -337,6 +337,6 @@ story:
     body: |-
       Actix Web is an HTTP framework, and a very good one. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the order model and its own idea of what a valid order is.
 
-      Codename One is a full stack. The entity and ORM classes on the server are the same classes in the iOS, Android, web, desktop, watch and TV apps, compiled from one Java codebase. Validation rules are written once. A change to the order model is a compile error everywhere it matters, in one build, instead of a bug report from one platform three weeks later.
+      Codename One is a full stack. The entity and ORM classes on the server are the same classes in the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, compiled from one Java codebase. Validation rules are written once. A change to the order model is a compile error everywhere it matters, in one build, instead of a bug report from one platform three weeks later.
 
       If all you need is the fastest possible write path in a Rust shop, Actix is the right tool. If you are building a product with a server and apps, Codename One gives you a server in Actix's league, and everything else you would otherwise assemble around it.

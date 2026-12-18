@@ -46,8 +46,7 @@ cells:
     r: win
     src: ev:kmp-compose-keynote
   perf.startup:
-    v: Compose Multiplatform 1,008 ms cold start, against 805 ms for the same Keynote app in Codename One, iPhone
-      17 Pro simulator
+    v: Compose Multiplatform 1,008 ms cold start, against 961 ms for the same Compose source in Codename One and 805 ms written in Java, iPhone 17 Pro simulator
     r: win
     src: ev:kmp-compose-keynote
 edge:
@@ -97,6 +96,6 @@ story:
     body: |-
       Kotlin Multiplatform can share code with a server as well as with the apps, and that is a real strength. What it shares is the code you write. The server framework, the ORM and the wiring are yours to choose and assemble.
 
-      Codename One ships them. The server has annotated controllers, an ORM with migrations and dependency injection, it runs and debugs on the JVM, and it compiles to a native binary. Its entity classes are the same classes the iOS, Android, web and desktop apps use, so validation is written once.
+      Codename One ships them. The server has annotated controllers, an ORM with migrations and dependency injection, it runs and debugs on the JVM, and it compiles to a native binary. Its entity classes are the same classes the apps use on iOS, Android, the web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux, so validation is written once.
 
       If you want shared Kotlin logic under a separate UI for each platform, Kotlin Multiplatform is built for that. If you want one UI, the Compose code you already have running faster, and the server in the same build, pick Codename One.

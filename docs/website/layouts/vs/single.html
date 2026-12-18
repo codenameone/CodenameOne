@@ -21,19 +21,27 @@
   </header>
 
   {{- $charts := slice }}{{ range (hugo.Data.compare.charts.charts | default slice) }}{{ $hit := false }}{{ range .series }}{{ if eq .slug $slug }}{{ $hit = true }}{{ end }}{{ end }}{{ if $hit }}{{ $charts = $charts | append . }}{{ end }}{{ end -}}
-  {{- $placed := slice }}
+  {{- $placed := slice }}{{ range $c.story }}{{ range .charts }}{{ $placed = $placed | append . }}{{ end }}{{ end }}
+  {{- $rest := slice }}{{ range $charts }}{{ if not (in $placed .id) }}{{ $rest = $rest | append . }}{{ end }}{{ end }}
+  {{- $last := sub (len ($c.story | default slice)) 1 }}
   {{- range $i, $sec := $c.story }}
+  {{- if and (eq $i $last) $rest }}
+  <section class="cn1-compare-detail cn1-vs-section" id="measurements">
+    <h2>Other benchmarks with {{ $c.name }} in them</h2>
+    <p>These come from separate benchmarks of different services, so their figures are not the ones above; each chart names what it ran.</p>
+    {{- range $rest }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}
+  </section>
+  {{- end }}
   <section class="cn1-compare-detail cn1-vs-section" id="story-{{ add $i 1 }}">
     <h2>{{ $sec.title }}</h2>
     <div class="cn1-vs-story">{{ $sec.body | markdownify }}</div>
-    {{- range $id := $sec.charts }}{{ range $charts }}{{ if eq .id $id }}{{ $placed = $placed | append $id }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}{{ end }}{{ end }}
+    {{- range $id := $sec.charts }}{{ range $charts }}{{ if eq .id $id }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}{{ end }}{{ end }}
   </section>
   {{- end }}
-  {{- $rest := slice }}{{ range $charts }}{{ if not (in $placed .id) }}{{ $rest = $rest | append . }}{{ end }}{{ end }}
-  {{- with $rest }}
+  {{- if and (not $c.story) $rest }}
   <section class="cn1-compare-detail cn1-vs-section" id="measurements">
-    <h2>{{ if $c.story }}More from the same measurements{{ else }}Measured side by side{{ end }}</h2>
-    {{- range . }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}
+    <h2>Measured side by side</h2>
+    {{- range $rest }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}
   </section>
   {{- end }}
 

@@ -8,8 +8,8 @@ languages:
 website: https://bevy.org
 summary: Open-source game engine written in Rust, built as a set of Rust crates on an entity-component-system architecture,
   with web builds compiled to WebAssembly.
-blurb: Rust game engine built on an entity component system. On one 2D benchmark Codename One, behind Bevy on
-  the simulation step, used half its memory and a fifth of its disk.
+blurb: Rust game engine built on an entity component system. On one 2D benchmark Codename One used half Bevy's
+  memory and a fifth of its disk, though Bevy was ahead on the simulation step.
 cells:
   reach.ios:
     v: 'Yes: the bevy.org page lists iOS among the supported platforms'

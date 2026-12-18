@@ -97,7 +97,7 @@ abstract: |-
 story:
   - title: A seventh of the memory
     body: |-
-      The benchmark is one window with 1,000 records, a filter field and a detail pane, built in nine toolkits. Counting every process, Codename One idled at **40.8 MB to Tauri's 289.5 MB**, 7.1 times less, and after 50 filters at 49.8 MB against 314.0 MB.
+      The benchmark is one window with 1,000 records, a filter field and a detail pane, built in nine toolkits. Counting every process, Codename One idled at **40.8 MB to Tauri's 289.5 MB**, a seventh of it, and after 50 filters at 49.8 MB against 314.0 MB.
 
       Tauri does not bundle a browser, and on Linux that means WebKitGTK runs as extra processes beside the application. The memory is spent whether or not the browser is in your installer. Tauri used more of it than Electron did in the same run.
     charts: [desktop-footprint]

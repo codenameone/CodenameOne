@@ -27,7 +27,7 @@ cells:
     r: par
     src: ev:orders-samerun-2026-12
   backend.throughput:
-    v: 'GET 57,543 req/s, POST 36,916, list of 100 2,262 at 8 connections; Codename One served 2.5, 2.0 and 2.0 times those in the same run'
+    v: 'GET 57,543 req/s, POST 36,916, list of 100 2,262 at 8 connections; Codename One served 2.5, 2.0 and 2.0 times those in the same run (median of per-round ratios)'
     r: win
     src: ev:orders-samerun-2026-12
   backend.image:

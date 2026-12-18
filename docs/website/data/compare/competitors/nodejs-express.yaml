@@ -28,7 +28,7 @@ cells:
     r: win
     src: ev:orders-samerun-2026-12
   backend.throughput:
-    v: 'List of 100 at 1 connection 613 req/s, where Codename One served 3.8 times that in the same run; at 8 connections 29 GETs and 37 POSTs a second, short of memory at 128 MB'
+    v: 'List of 100 at 1 connection 613 req/s, where Codename One served 3.8 times that in the same run (median of per-round ratios); at 8 connections 29 GETs and 37 POSTs a second'
     r: win
     src: ev:orders-samerun-2026-12
   backend.image:
@@ -37,7 +37,7 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Works in 128 MB. In one run Express idled at 106 MB in a 128 MB container to Codename One's 28.8 MB. On one connection it served 613 lists of 100 a second and Codename One served 3.8 times that. At 8 connections Express fell to tens of requests a second while Codename One served 156k GETs.
+- claim: Works in 128 MB. In one run Express idled at 106 MB in a 128 MB container to Codename One's 28.8 MB. On one connection it served 613 lists of 100 a second and Codename One served 3.8 times that by the median of per-round ratios. At 8 connections Express served 29 GETs and 37 POSTs a second while Codename One served 156k GETs.
   src: ev:orders-samerun-2026-12
 - claim: Starts in 21 ms where Express took 381 ms in the same run, and needs no Node runtime beside its binary.
   src: ev:orders-samerun-2026-12
@@ -58,17 +58,17 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Express on Node.js is the minimal JavaScript server most web developers have written at least once. Codename One compiles a Java server to a 12.5 MB native binary. In one run in a 128 MB container on two cores, Codename One started in 21 ms to Express's 381 ms, idled at 28.8 MB to its 106 MB, and served 3.8 times its lists on a single connection. With eight connections Express ran short of memory and fell to tens of requests a second.
+  Express on Node.js is the minimal JavaScript server most web developers have written at least once. Codename One compiles a Java server to a 12.5 MB native binary. In one run in a 128 MB container on two cores, Codename One started in 21 ms to Express's 381 ms, idled at 28.8 MB to its 106 MB, and served 3.8 times its lists on a single connection. With eight connections Express served tens of requests a second: 29 reads and 37 validated POSTs.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Express gives you a server; Codename One gives you one too, and then the rest of the product.
 story:
-  - title: Serving where Node ran out of memory
+  - title: Two cores, 128 MB and a Node server
     body: |-
-      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with both servers in one interleaved run of six rounds. Express on Node idled at 106 MB under that cap, which left the runtime almost no room. Codename One idled at **28.8 MB**.
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with both servers in one interleaved run of six rounds. Express on Node idled at 106 MB under that cap, 22 MB below it. Codename One idled at **28.8 MB**.
 
       On a single connection Express served 613 lists of 100 orders a second and 2,009 reads of a 2.4 KB order. Codename One served 3,375 and 17,618, which is **3.8 times the lists** and 5.6 times the reads by the median of the per-round ratios. Codename One was ahead on all nine cells.
 
-      With eight connections Express ran out of headroom inside the cap and fell to tens of requests a second: 29 reads and 37 validated POSTs. In the same rounds Codename One served 156,483 reads and 76,028 POSTs. This is a result about a memory limit, and a larger container gives Node the room it needs. The host was busy during the run, so each ratio is taken inside a round.
+      With eight connections Express served tens of requests a second: 29 reads and 37 validated POSTs, and its POSTs were already at 39 a second on one connection. In the same rounds Codename One served 156,483 reads and 76,028 POSTs. The run recorded no out-of-memory kill for Express, so it measured the rates and not their cause. The host was busy during the run, so each ratio is taken inside a round.
     charts: [orders-samerun]
   - title: Start time and what you ship
     body: |-
@@ -88,4 +88,4 @@ story:
 
       Node.js and Express serve the requests. Codename One, as a full stack, also builds what sends them: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java or Kotlin codebase, the server included and written in the same language. Server-side entity and ORM classes are the same classes on the client side, validation rules are written once, and one build makes a model change a compile error everywhere it matters.
 
-      If your team writes JavaScript and your hosts have memory for Node, Express is a simple and well understood way to serve HTTP. If you want a server that fits a small container and apps built from the same codebase, choose Codename One.
+      If your team writes JavaScript and your hosts give Node more room than this one did, Express is a simple and well understood way to serve HTTP. If you want a server that fits a small container and apps built from the same codebase, choose Codename One.

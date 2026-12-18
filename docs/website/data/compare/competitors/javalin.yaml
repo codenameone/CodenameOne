@@ -22,10 +22,11 @@ cells:
     at: 2026-12-16
 strengths: []
 edge:
-- claim: Fits a small container. In the orders benchmark the JVM servers measured (Spring Boot, Quarkus and Micronaut on JDK
-    21) idled at 112 MB in a 128 MB container and thrashed or were killed under load; Codename One idled at 34 MB and served
-    a 2.4 KB order 253k times a second at 8 connections.
-  src: ev:orders-grid-2026-12
+- claim: Fits a small container. In one run of the orders benchmark in a 128 MB container, Spring Boot on the JVM never came
+    up in 6 rounds, Quarkus on the JVM ran out of memory in 12 cells, and Micronaut on the JVM idled at 113.2 MB and served
+    a 2.4 KB order 12,442 times a second at 8 connections; Codename One started in 21 ms, idled at 28.8 MB and served it
+    156,483 times a second.
+  src: ev:orders-samerun-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -43,15 +44,15 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Javalin is a lightweight web library for Java and Kotlin that runs on embedded Jetty. Codename One adds the ORM, security and messaging a real service ends up needing, and compiles the result to a 12.5 MB native binary that answers 8 ms after launch. The contrast is in what each includes and how it deploys.
+  Javalin is a lightweight web library for Java and Kotlin that runs on embedded Jetty. Codename One adds the ORM, security and messaging a real service ends up needing, and compiles the result to a 12.5 MB native binary that answers 21 ms after launch. The contrast is in what each includes and how it deploys.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Javalin gives you HTTP routing; Codename One gives you the whole server and the apps that call it.
 story:
   - title: A native binary with no JVM beside it
     body: |-
-      There is no head-to-head number for Javalin, because it was not part of our orders benchmark. The JVM was, through three other servers: Spring Boot, Quarkus and Micronaut on JDK 21 idled at 112 to 113 MB in a container limited to 128 MB: Spring Boot was killed during startup, Quarkus thrashed and Micronaut served about 10k reads a second. Given the same container, Codename One idled at **34 MB** and returned a 2.4 KB order 253k times a second with eight connections on two cores.
+      There is no head-to-head number for Javalin, because it was not part of our orders benchmark. The JVM was, through three other servers: Spring Boot, Quarkus and Micronaut idled at about 112 to 113 MB in a container limited to 128 MB, all in one run with Codename One. Spring Boot never came up in six rounds, Quarkus ran out of memory in 12 cells, and Micronaut returned a 2.4 KB order 12,442 times a second at eight connections. Given the same container, Codename One idled at **28.8 MB** and returned a 2.4 KB order 156,483 times a second with eight connections on two cores.
 
-      Instead of a JDK, the image contains one static 12.5 MB binary with the runtime inside. It answered its first request 8 ms after launch, with no warm-up period ahead of the first fast response.
+      Instead of a JDK, the image contains one static 12.5 MB binary with the runtime inside. It answered its first request 21 ms after launch, with no warm-up period ahead of the first fast response.
   - title: Past routing
     body: |-
       Javalin is a web library for Java and Kotlin on an embedded Jetty server, and it is deliberately small. That is pleasant on the first day. By the time a service has a database, logins and background work, you have chosen and wired a library for each.

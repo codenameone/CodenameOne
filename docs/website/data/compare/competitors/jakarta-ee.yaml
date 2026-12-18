@@ -23,10 +23,11 @@ cells:
     at: 2026-12-16
 strengths: []
 edge:
-- claim: Fits a small container. In the orders benchmark the JVM servers measured (Spring Boot, Quarkus and Micronaut on JDK
-    21) idled at 112 MB in a 128 MB container and thrashed or were killed under load; Codename One idled at 34 MB and served
-    a 2.4 KB order 253k times a second at 8 connections.
-  src: ev:orders-grid-2026-12
+- claim: Fits a small container. In one run of the orders benchmark in a 128 MB container, Spring Boot on the JVM never came
+    up in 6 rounds, Quarkus on the JVM ran out of memory in 12 cells, and Micronaut on the JVM idled at 113.2 MB and served
+    a 2.4 KB order 12,442 times a second at 8 connections; Codename One started in 21 ms, idled at 28.8 MB and served it
+    156,483 times a second.
+  src: ev:orders-samerun-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -44,15 +45,15 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Jakarta EE is the Eclipse Foundation's set of specifications for server-side Java, implemented by compatible application servers. Codename One offers a familiar annotation API and compiles the whole service to a 12.5 MB native binary: no application server, no JVM in the container, a first response 8 ms after launch. The two part ways on architecture and deployment.
+  Jakarta EE is the Eclipse Foundation's set of specifications for server-side Java, implemented by compatible application servers. Codename One offers a familiar annotation API and compiles the whole service to a 12.5 MB native binary: no application server, no JVM in the container, a first response 21 ms after launch. The two part ways on architecture and deployment.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Jakarta EE gives you a specification for the server; Codename One gives you a server and the apps that call it, in the same Java.
 story:
   - title: No application server
     body: |-
-      No Jakarta EE application server took part in our orders benchmark, so you will not find a head-to-head number here. What we did measure is the JVM's behaviour when the container is small: three JVM servers on JDK 21 (Spring Boot, Quarkus and Micronaut) sat at 112 to 113 MB idle inside a 128 MB container: Spring Boot was killed during startup, Quarkus thrashed and Micronaut served about 10k reads a second. Codename One idled at **34 MB** in the same container and served a 2.4 KB order 253k times a second at eight connections on two cores.
+      No Jakarta EE application server took part in our orders benchmark, so you will not find a head-to-head number here. What we did measure is the JVM's behaviour when the container is small: three JVM servers (Spring Boot, Quarkus and Micronaut) sat at about 112 to 113 MB idle inside a 128 MB container, all in one run with Codename One. Spring Boot never came up in six rounds, Quarkus ran out of memory in 12 cells, and Micronaut returned a 2.4 KB order 12,442 times a second at eight connections. Codename One idled at **28.8 MB** in the same container and served a 2.4 KB order 156,483 times a second at eight connections on two cores.
 
-      The deployable is a 12.5 MB static binary with the runtime inside it, and it answered its first request 8 ms after launch. There is no JDK in the image and no warm-up before the first fast response. There is also no application server to install, configure and patch. The binary is the server.
+      The deployable is a 12.5 MB static binary with the runtime inside it, and it answered its first request 21 ms after launch. There is no JDK in the image and no warm-up before the first fast response. There is also no application server to install, configure and patch. The binary is the server.
   - title: Annotations you can read on day one
     body: |-
       Jakarta EE is a set of specifications, implemented by compatible application servers. You write to the annotations and deploy to a server or runtime that provides them. Codename One keeps the part Java developers like, an annotation-driven API, and removes the part underneath: the framework is compiled into your program.

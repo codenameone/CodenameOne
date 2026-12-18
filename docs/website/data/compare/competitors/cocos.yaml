@@ -60,7 +60,7 @@ edge:
 - claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
     as phones, desktop and the web.
   src: ev:doc-wearables
-- claim: Unity 2D projects come along. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
+- claim: Moving a Cocos game over. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
     and prefabs are compiled to Java classes at build time, with no reflection at run time.
   src: ev:doc-unity-interop
 - claim: Measured on a 2D game benchmark against libGDX, Godot and Bevy, Codename One used the least memory (61 to 72 MB
@@ -81,9 +81,9 @@ story:
   - title: What has been measured, and what has not
     body: |-
       We have not measured Cocos. Codename One's 2D game benchmark ran against libGDX, Godot and Bevy, and Cocos was not in that run. For what it says about Codename One alone: with 1,000 to 20,000 moving entities it used the least memory of the four, **61 to 72 MB** PSS, and the least disk, 8.6 MB unpacked. Its slowest simulation step in a minute was 2.95 ms at 5,000 entities and 4.36 ms at 20,000.
-  - title: Unity 2D projects come along
+  - title: Moving a Cocos game over
     body: |-
-      Codename One also takes in work that already exists. `cn1:import-unity-project` brings a Unity 2D project's Assets in, and its C# scripts, scenes and prefabs are compiled to Java classes at build time, with no reflection at run time. Physics, tilemaps, animation and particles are compiled from the project's assets into code, so nothing parses scene files on the device.
+      Codename One has no importer for Cocos projects, so moving a game over is a port. The TypeScript game logic is rewritten in Java, Kotlin or Python. The art carries over: sprite images, fonts and audio are files, and the new project uses them as they are. A studio that also has Unity 2D work can bring that in directly, because `cn1:import-unity-project` compiles a Unity 2D project's C# scripts, scenes and prefabs to Java classes at build time.
   - title: The game is one part of the product
     body: |-
       Cocos covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.

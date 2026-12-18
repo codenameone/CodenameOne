@@ -46,7 +46,7 @@ cells:
     src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
     at: 2026-12-16
 edge:
-- claim: On the same list app on an API 34 emulator, Codename One's Android build was a 2.0 MB APK, cold-started in 296
+- claim: On a list app on an API 34 emulator, Codename One's Android build was a 2.0 MB APK, cold-started in 296
     ms and idled at 27.2 MB PSS.
   src: ev:mobile-bench-android-2026-12
 - claim: Codename One draws the UI with its own renderer compiled into the app, so a WebView update cannot change it,
@@ -85,7 +85,7 @@ story:
       Where a web page is the right tool, Codename One serves one. Its HTML views are rendered on the server and updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, served by a 13.9 MB native binary idling at 8.6 MB RSS.
   - title: The whole product from one codebase
     body: |-
-      Cordova covers the wrapper. The web app inside it, the desktop builds and the backend are the team's to supply.
+      Cordova covers the wrapper. The web app inside it and the backend are the team's to supply.
 
       One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
 

@@ -11,8 +11,8 @@ languages:
 website: https://slint.dev
 summary: Declarative UI toolkit with its own markup language, bound to Rust, C++, JavaScript and Python, for desktop,
   mobile, web and embedded screens.
-blurb: Declarative UI toolkit for Rust and C++. On one animated gauge Codename One, though heavier on CPU and
-  disk, used three quarters of Slint's memory and reached a warm first frame in half the time, in Java.
+blurb: Declarative UI toolkit for Rust and C++. On one animated gauge Codename One used three quarters of
+  Slint's memory and reached a warm first frame in half the time, in Java, though it was heavier on CPU and disk.
 cells:
   reach.embedded:
     v: 'Yes: microcontrollers and embedded Linux'

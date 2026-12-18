@@ -84,8 +84,7 @@ cells:
     src: https://doc.rust-lang.org/std/index.html
     at: 2026-12-16
   perf.app_size:
-    v: 'Wordcraft on macOS: the Rust executable is 1.6 times the size of the Java executable (ratio only; the evidence
-      gives no absolute sizes)'
+    v: 'Wordcraft on macOS: the Rust executable is 1.6 times the size of the Java executable'
     r: win
     src: ev:rust-wordcraft-2026-10
   perf.startup:

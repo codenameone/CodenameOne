@@ -29,7 +29,7 @@ cells:
     r: win
     src: ev:orders-samerun-2026-12
   backend.throughput:
-    v: 'List of 100 at 1 connection 407 req/s, where Codename One served 6.3 times that in the same run; at 8 connections 15 GETs and 32 POSTs a second, short of memory at 128 MB'
+    v: 'List of 100 at 1 connection 407 req/s, where Codename One served 6.3 times that in the same run (median of per-round ratios); 17 GETs and 27 POSTs a second on that one connection, 15 and 32 at 8 connections'
     r: win
     src: ev:orders-samerun-2026-12
   backend.image:
@@ -38,7 +38,7 @@ cells:
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Works in 128 MB. In one run NestJS idled at 106.8 MB in a 128 MB container to Codename One's 28.8 MB. On one connection it served 407 lists of 100 a second and Codename One served 6.3 times that. At 8 connections NestJS fell to tens of requests a second while Codename One served 156k GETs.
+- claim: Works in 128 MB. In one run NestJS idled at 106.8 MB in a 128 MB container to Codename One's 28.8 MB. Its best cell was 407 lists of 100 a second on one connection, where Codename One served 6.3 times that by the median of per-round ratios. On that same connection NestJS served 17 GETs and 27 POSTs a second and Codename One served 17,618 and 19,091.
   src: ev:orders-samerun-2026-12
 - claim: Starts in 21 ms where NestJS took 894 ms in the same run, and needs no Node runtime beside its binary.
   src: ev:orders-samerun-2026-12
@@ -59,17 +59,17 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  NestJS brings modules, controllers and dependency injection to TypeScript on Node.js. Codename One offers the same controller style in Java and compiles it to a 12.5 MB native binary. In one run in a 128 MB container on two cores, Codename One started in 21 ms to NestJS's 894 ms, idled at 28.8 MB to its 106.8 MB, and served 6.3 times its lists on a single connection. With eight connections NestJS ran short of memory and fell to tens of requests a second.
+  NestJS brings modules, controllers and dependency injection to TypeScript on Node.js. Codename One offers the same controller style in Java and compiles it to a 12.5 MB native binary. In one run in a 128 MB container on two cores, Codename One started in 21 ms to NestJS's 894 ms, idled at 28.8 MB to its 106.8 MB, and served 6.3 times its lists on a single connection. NestJS's reads and validated POSTs ran at tens of requests a second from one connection up: 17 GETs and 27 POSTs a second on a single connection, where Codename One served 17,618 and 19,091.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. NestJS gives you a structured server; Codename One gives you one too, and then the rest of the product.
 story:
-  - title: Serving where Node ran out of memory
+  - title: Serving inside a 128 MB cap
     body: |-
-      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with both servers in one interleaved run of six rounds. NestJS on Node idled at 106.8 MB under that cap, which left the runtime almost no room. Codename One idled at **28.8 MB**.
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with both servers in one interleaved run of six rounds. NestJS on Node idled at 106.8 MB under that cap, about 21 MB below it. Codename One idled at **28.8 MB**.
 
       On a single connection NestJS served 407 lists of 100 orders a second, its best cell. Codename One served 3,375, which is **6.3 times as many** by the median of the per-round ratios. Codename One was ahead on all nine cells.
 
-      With eight connections NestJS ran out of headroom inside the cap and fell to tens of requests a second: 15 reads and 32 validated POSTs. In the same rounds Codename One served 156,483 reads and 76,028 POSTs. This is a result about a memory limit, and a larger container gives Node the room it needs. The host was busy during the run, so each ratio is taken inside a round.
+      The list on one connection was the only cell that held up. NestJS's reads and validated POSTs ran at tens of requests a second at every connection count: 17 reads and 27 POSTs a second on one connection, 15 and 32 on eight. In the same rounds Codename One served 17,618 reads and 19,091 POSTs on one connection, and 156,483 and 76,028 on eight. The run recorded no out-of-memory kill for NestJS, so it measured the rates and not their cause. The host was busy during the run, so each ratio is taken inside a round.
     charts: [orders-samerun]
   - title: Start time and what you ship
     body: |-
@@ -87,4 +87,4 @@ story:
 
       NestJS organises a Node.js server into modules and controllers. Codename One organises a full stack: the server, and apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux, in one codebase written in Java or Kotlin. The classes that define entities and the ORM on the server are the same ones the apps run. Validation is written once, and a model change is a compile error wherever it matters, found by one build.
 
-      If your team writes TypeScript end to end and your hosts have memory for Node, NestJS gives a large codebase good structure. If you want the same controller style in a server that fits a small container, and apps built from the same codebase, choose Codename One.
+      If your team writes TypeScript end to end and your hosts give Node more room than this one did, NestJS gives a large codebase good structure. If you want the same controller style in a server that fits a small container, and apps built from the same codebase, choose Codename One.
