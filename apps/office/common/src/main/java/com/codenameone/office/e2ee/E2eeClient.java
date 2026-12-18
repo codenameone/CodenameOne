@@ -247,8 +247,13 @@ public final class E2eeClient {
         // This device's own wraps first: they carry the roster, with the account root
         // each reader was shared under, and that has to be known before the server's
         // list of members is read, or its answer would be pinned on first sight.
+        String own = "\t" + identity.getMember() + "\t";
         for (String line : wraps) {
-            c.acceptWrap(line);
+            // only this account's: the other senders' keys are not known yet
+            int tab = line.indexOf('\t', line.indexOf('\t') + 1);
+            if (tab > 0 && line.startsWith(own, tab)) {
+                c.acceptWrap(line);
+            }
         }
         loadMembers(c, documentId);
         boolean any = c.getEpoch() > 0;
@@ -261,8 +266,55 @@ public final class E2eeClient {
     /// Shares the current key with `member`, whose published keys must be
     /// fetched first; false when they are missing or changed since pinned.
     public boolean share(DocumentCrypto c, String documentId, String member) throws IOException {
+        return share(c, documentId, member, null);
+    }
+
+    /// Shares the current key with `member` only if the server still lists exactly
+    /// `confirmed`, the keys whose safety number the person here compared. Keys that
+    /// changed since they were pinned are accepted as `confirmed`, and nothing else is:
+    /// a server that answers one set of keys for the comparison and another for the
+    /// key gets no key at all.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the document's keys
+    /// - `documentId`: the document
+    /// - `member`: who to share with
+    /// - `confirmed`: the keys the person compared
+    ///
+    /// #### Returns
+    ///
+    /// false when the listed keys are not `confirmed`, or the member has none
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server cannot be reached
+    public boolean shareConfirmed(DocumentCrypto c, String documentId, String member, MemberKeys confirmed)
+            throws IOException {
+        if (confirmed == null || !member.equals(confirmed.getMember())) {
+            return false;
+        }
+        MemberKeys now = loadMembers(c, documentId).get(member);
+        if (now == null) {
+            now = changedKeys.get(member);
+        }
+        if (now == null || !same(now, confirmed)) {
+            return false;
+        }
+        if (changed.contains(member)) {
+            accept(now);
+        }
+        return share(c, documentId, member, confirmed);
+    }
+
+    private static boolean same(MemberKeys a, MemberKeys b) {
+        return a.serialize().equals(b.serialize());
+    }
+
+    private boolean share(DocumentCrypto c, String documentId, String member, MemberKeys expected)
+            throws IOException {
         MemberKeys k = loadMembers(c, documentId).get(member);
-        if (k == null || changed.contains(member)) {
+        if (k == null || changed.contains(member) || expected != null && !same(k, expected)) {
             return false;
         }
         // the person asked for this member by name: that, and nothing the server

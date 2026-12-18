@@ -379,14 +379,15 @@ public final class DocumentCrypto {
         if (own && current && ep >= rosterEpoch) {
             // once a wrap with a roster was read, an older bare one served again does not
             // turn the document back into one whose readers are whoever the server lists
-            if (opened.length == 32 && rosterSeen) {
-                return reject();
+            // (the key in it is still taken: an older build on another of this account's
+            // devices writes bare wraps, and its epochs must stay readable here)
+            if (opened.length > 32 || !rosterSeen) {
+                rosterSeen |= opened.length > 32;
+                rosterLegacy = opened.length == 32;
+                // the newest epoch's roster is the document's list of readers
+                rosterEpoch = ep;
+                readRoster(opened, 32);
             }
-            rosterSeen |= opened.length > 32;
-            rosterLegacy = opened.length == 32;
-            // the newest epoch's roster is the document's list of readers
-            rosterEpoch = ep;
-            readRoster(opened, 32);
         }
         keys.put(Integer.valueOf(ep), key);
         if (current) {

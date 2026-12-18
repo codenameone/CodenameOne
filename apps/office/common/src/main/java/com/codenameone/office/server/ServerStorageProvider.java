@@ -517,9 +517,19 @@ public final class ServerStorageProvider implements StorageProvider {
         final String body = sealContent(id, data);
         final String sealedTitle = sealTitle(id, title);
         this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(sealedTitle, body), d));
+        boolean strict = Preferences.get(VERIFY_FIRST_PREF, false);
         for (ShareDto s : members(id)) {
             if (s != null && s.username() != null && !"owner".equals(s.role())) {
-                e2ee().share(cryptoFor(id), id, s.username());
+                if (!strict) {
+                    e2ee().share(cryptoFor(id), id, s.username());
+                    continue;
+                }
+                // the stricter level: only people whose number was compared get the key
+                // now; the others get it when the owner shares with them again
+                MemberKeys k = e2ee().memberKeys(id, s.username());
+                if (k != null && isVerified(s.username(), e2ee().safetyNumber(k))) {
+                    e2ee().shareConfirmed(cryptoFor(id), id, s.username(), k);
+                }
             }
         }
         remember(doc);
@@ -614,27 +624,45 @@ public final class ServerStorageProvider implements StorageProvider {
             throw new IOException("This document is end-to-end encrypted and this device has no keys "
                     + "to share it with; it was not shared");
         }
+        // what the person had before, so that a refusal puts it back rather than
+        // removing somebody who was already a member
+        String before = null;
+        for (ShareDto m : members(id)) {
+            if (m != null && user.equals(m.username())) {
+                before = m.role();
+            }
+        }
         this.<List<ShareDto>>await((a, d) -> a.share(id, new ShareDto(user, role), d));
         if (!encrypted) {
             return SHARED;
         }
-        String number = safetyNumber(id, user);
+        // One fetch of their keys: the number shown and the keys the key is wrapped
+        // for are the same object, never two answers of the server.
+        MemberKeys keys = e2ee().memberKeys(id, user);
+        String number = keys == null ? null : e2ee().safetyNumber(keys);
         if (number == null) {
-            // no keys to compare yet: the share waits for them, as it does unverified
+            // No keys to compare yet. The share waits without a key, and nothing sends
+            // one later by itself: the key goes when the owner shares again, which
+            // comes back here and to the comparison.
             return NO_KEYS;
         }
         if (!isVerified(user, number)) {
             if (!ask.matches(user, number)) {
                 // no key was sent, so there is none to rotate away from
-                this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
+                final String was = before;
+                if (was == null) {
+                    this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
+                } else {
+                    this.<List<ShareDto>>await((a, d) -> a.share(id, new ShareDto(user, was), d));
+                }
                 return DECLINED;
             }
             setVerified(user, number);
         }
-        int sent = sendKey(id, user);
-        // the number just confirmed is the one for the keys the server lists now, so
-        // keys that differ from an older pin are the ones the person agreed to
-        return sent == KEY_CHANGED ? acceptKeys(id, user) : sent;
+        boolean sent = e2ee().shareConfirmed(cryptoFor(id), id, user, keys);
+        savePins();
+        // the keys changed between the comparison and the send: compare again
+        return sent ? SHARED : DECLINED;
     }
 
     /// Whether the server holds the document end-to-end encrypted, asked of the server

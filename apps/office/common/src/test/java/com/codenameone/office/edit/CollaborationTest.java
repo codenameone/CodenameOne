@@ -147,7 +147,9 @@ public class CollaborationTest {
             assertEquals("top", ((PartEditors.SheetEditor) ed).getWorkbook().getSheet(0).getCellValue(0, 0));
             // loading may create shared objects this replica had not seen, never a second
             // copy of the content: the joined editor saves what the owner's saves
-            assertEquals(new String(a.editor.save(), "UTF-8"), new String(ed.save(), "UTF-8"));
+            // entry by entry: a zip stamps each entry with the time it was written, and two
+            // saves either side of a two-second tick differ in that alone
+            assertEquals(entries(a.editor.save()), entries(ed.save()));
         });
     }
 
@@ -367,5 +369,23 @@ public class CollaborationTest {
         assertEquals(2, b.getDocument().getRoot().getChildren().size());
         assertFalse(a.getDocument().getRoot().getChildren().get(0).getId()
                 .equals(a.getDocument().getRoot().getChildren().get(1).getId()));
+    }
+
+    private static java.util.Map<String, String> entries(byte[] zip) throws java.io.IOException {
+        java.util.Map<String, String> out = new java.util.TreeMap<String, String>();
+        java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip));
+        try {
+            for (java.util.zip.ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                    b.write(buf, 0, n);
+                }
+                out.put(e.getName(), new String(b.toByteArray(), "UTF-8"));
+            }
+        } finally {
+            in.close();
+        }
+        return out;
     }
 }

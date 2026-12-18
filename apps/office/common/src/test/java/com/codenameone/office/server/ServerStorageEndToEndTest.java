@@ -574,4 +574,45 @@ public class ServerStorageEndToEndTest {
         assertEquals(ServerStorageProvider.SHARED, alice.shareVerified(id, "bob", "editor", ask));
         assertEquals(2, asked[0], "a number that was confirmed was asked for again");
     }
+
+    /// The number compared and the keys the document key is wrapped for are one answer
+    /// of the server: keys swapped while the person compares get nothing.
+    @Test
+    public void keysSwappedDuringTheComparisonGetNoKey() throws Exception {
+        Server s = new Server();
+        ServerStorageProvider alice = client(s, DeviceIdentity.generate("alice"), new KeyPins());
+        String id = alice.save(null, "Plan", utf8("not for the server"));
+        ServerStorageProvider bob = client(s, DeviceIdentity.generate("bob"), new KeyPins());
+        final ServerStorageProvider forged = client(s, DeviceIdentity.generate("bob"), new KeyPins());
+        assertEquals(ServerStorageProvider.NO_KEYS, alice.shareVerified(id, "bob", "editor", (w, n) -> true));
+        refused(bob, id); // publishes bob's device keys
+        final String doc = id;
+        int r = alice.shareVerified(id, "bob", "editor", (who, number) -> {
+            // the server answers the comparison with bob's keys and then with others
+            refused(forged, doc);
+            return true;
+        });
+        assertEquals(ServerStorageProvider.DECLINED, r, "the key went to keys nobody compared");
+        refused(forged, id);
+    }
+
+    /// Saying no to the comparison for somebody who already had the document leaves
+    /// them as they were; it does not remove them.
+    @Test
+    public void decliningTheComparisonKeepsAnExistingMember() throws Exception {
+        Server s = new Server();
+        ServerStorageProvider alice = client(s, DeviceIdentity.generate("alice"), new KeyPins());
+        String id = alice.save(null, "Plan", utf8("shared earlier"));
+        ServerStorageProvider carol = client(s, DeviceIdentity.generate("carol"), new KeyPins());
+        assertEquals(ServerStorageProvider.NO_KEYS, alice.shareWith(id, "carol", "viewer"));
+        refused(carol, id); // publishes carol's device keys
+        assertEquals(ServerStorageProvider.DECLINED, alice.shareVerified(id, "carol", "editor", (w, n) -> false));
+        boolean still = false;
+        for (com.codenameone.office.api.ShareDto m : alice.members(id)) {
+            still |= "carol".equals(m.username());
+        }
+        // this test server keeps no roles; that the earlier role is the one put back is
+        // ServerStorageProvider.shareVerified's to say
+        assertTrue(still, "a refusal removed an existing member");
+    }
 }
