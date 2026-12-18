@@ -103,7 +103,7 @@ That used to be the most tedious job on this list. Today's update turns it into 
 - **Limits checked in every language.** German and Finnish run about 30% longer than English. `ListingCopy` checks every field of every locale against the store's limit, so the German subtitle that ran over is caught before Apple truncates it.
 - **One feature graphic per language** for Google Play, from the same storyboard.
 
-The files land in `cn1-metadata/<store>/<locale>/`, one folder per store and language, and one push hands them all to the build cloud, which applies them with your next production submission. If your app supports Spanish, German or Hebrew, prove it in the screenshots.
+The files land in `cn1-metadata/<store>/<locale>/`, one folder per store and language, and one push hands them all to the build cloud, which applies them with your next store submission. If your app supports Spanish, German or Hebrew, prove it in the screenshots.
 
 ### Ask for reviews at the right moment
 
@@ -256,7 +256,7 @@ Now your analytics show "invited from AppGallery, installed on iOS, subscribed."
 An app that updates every few weeks looks alive, to users and to the store algorithms. Each update is a new reason to post, a new line of release notes, and a new chance to ask for that review. The trouble is that every release used to cost an afternoon of uploading, clicking, and waiting. With Codename One the store submission is part of the build:
 
 - **Submit from the build console.** Pick a finished build and send it to the App Store, the Mac App Store, Google Play, or Huawei AppGallery, to beta or production, with release notes. The console follows Apple's review state for you.
-- **Metadata as code.** The listing for every language, screenshots included, lives in `cn1-metadata/` next to your source. `mvn cn1:metadata-push` sends it to the build cloud and your next production submission applies it, so a listing change is a commit you can review. A TestFlight upload has no store listing and leaves Apple's untouched. A store can also refuse one field, such as a locale the app hasn't enabled, while the build itself goes through, so read the console's warnings after you submit.
+- **Metadata as code.** The listing for every language, screenshots included, lives in `cn1-metadata/` next to your source. `mvn cn1:metadata-push` sends it to the build cloud and your next submission applies it, so a listing change is a commit you can review. The one exception is a TestFlight upload, which has no store listing and leaves Apple's untouched. A store can also refuse one field, such as a locale the app hasn't enabled, while the build itself goes through, so read the console's warnings after you submit.
 - **Or let the agent do it.** Through the build cloud's MCP server, your agent picks the build, submits it to beta, uploads the listing, and asks you before anything goes to production.
 - **No Mac needed.** iOS builds and App Store submission run in the cloud, from any machine.
 
@@ -334,7 +334,7 @@ java .agent-skills/codename-one/tools/ListingCopy.java
 
 It fails on a field over its limit, a URL that isn't `https`, or an image of the wrong size or with an alpha channel. It warns about price words or emoji in a title and Apple keywords that repeat words already in your title, which Apple indexes anyway. That's a keyword slot you just got back.
 
-The agent fills in a privacy policy, support page and account deletion page from templates if you don't have them, runs the store audit, and only then asks for your go-ahead. `mvn cn1:metadata-push` sends everything to the build cloud, which applies it to App Store Connect and Google Play when you next submit a build for store review. The beta upload to TestFlight doesn't change the Apple listing, and a field the store refuses shows up as a warning in the console, not as a failed submission. You don't need a Mac for any of it, and the agent submits to beta first and production only when you say so.
+The agent fills in a privacy policy, support page and account deletion page from templates if you don't have them, runs the store audit, and only then asks for your go-ahead. `mvn cn1:metadata-push` sends everything to the build cloud, which applies it to App Store Connect and Google Play when you next submit a build. The beta upload to TestFlight doesn't change the Apple listing, and a field the store refuses shows up as a warning in the console, not as a failed submission. You don't need a Mac for any of it, and the agent submits to beta first and production only when you say so.
 
 ### The rest of the funnel is already in the box
 
