@@ -150,7 +150,7 @@ jobs:
             xcode_major: '26'
             xcode_pin: ''
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       CN1_XCODE_MAJOR: ${{ matrix.xcode_major }}
       CN1_XCODE_VERSION_PIN: ${{ matrix.xcode_pin }}
@@ -247,7 +247,10 @@ jobs:
           ./scripts/run-ios-purchase-tests.sh \
             "${{ steps.build_ios_app.outputs.workspace }}" \
             "${{ steps.build_ios_app.outputs.scheme }}"
-        timeout-minutes: 25
+        # This step compiles the translated app before it tests it, and that
+        # compile alone measured 11 to 20 minutes on hosted runners; the
+        # StoreKit 2 leg then launches the tests twice (5 minutes each).
+        timeout-minutes: 40
 
       - name: Upload native iOS purchase artifacts
         if: ${{ !cancelled() }}

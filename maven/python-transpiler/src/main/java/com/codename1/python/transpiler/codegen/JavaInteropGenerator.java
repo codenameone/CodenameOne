@@ -989,6 +989,9 @@ public final class JavaInteropGenerator {
                 return "(" + JB + ".isNone(" + e + ") || " + e + " instanceof " + RT + "PyBool)";
             case "Ljava/lang/Character;":
                 return "(" + JB + ".isNone(" + e + ") || " + JB + ".isChar(" + e + "))";
+            case "Ljava/lang/Class;":
+                // An imported class, or one the program defines: see convert.
+                return "(" + JB + ".isNone(" + e + ") || " + JB + ".asClass(" + e + ") != null)";
             case "Ljava/util/List;": case "Ljava/util/Collection;": case "Ljava/lang/Iterable;":
                 return "(" + JB + ".isSequence(" + e + ") || " + JB + ".toJava(" + e + ") instanceof " + t
                         + " || " + JB + ".isNone(" + e + "))";
@@ -1039,6 +1042,11 @@ public final class JavaInteropGenerator {
                 return "(" + none + "Boolean.valueOf(" + JB + ".asBoolean(" + e + ")))";
             case "Ljava/lang/Character;":
                 return "(" + none + "Character.valueOf(" + JB + ".asChar(" + e + ")))";
+            case "Ljava/lang/Class;":
+                // A class written in Python has a Class too, that of its
+                // compiled instances, so it can be the key Java asks for
+                // (Form.getLayeredPane(Class, boolean)).
+                return "((" + t + ") " + JB + ".asClass(" + e + "))";
             case "Ljava/util/List;": case "Ljava/util/Collection;": case "Ljava/lang/Iterable;":
                 return "((" + t + ") " + JB + ".toJavaList(" + e + "))";
             case "Ljava/util/Map;":
