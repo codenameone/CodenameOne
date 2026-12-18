@@ -431,9 +431,11 @@ function onStepPage(s, url) {
   return !step || stepUrlMatches(step.url, url);
 }
 
-// Whether the current step may finish: a step tied to a page (``url``) finishes only once the
-// guide tab was last seen on that page, whether the user presses Next or the step completes
-// by itself. onStepPage limits what is collected; this limits what may advance.
+// Whether a step that completes by itself may finish: one tied to a page (``url``) finishes
+// only once the guide tab was last seen on that page, whether it advances on its own or by
+// Next. A manual step is exempt when the user presses Next: its instruction is often the very
+// navigation that leaves its page ("click Keys"). onStepPage limits what is collected; this
+// limits what may advance.
 function mayFinishStep(s) {
   var step = s.guide.steps[s.step];
   if (!step || !step.url) {
@@ -754,7 +756,7 @@ function panelAction(msg) {
     }
     switch (msg.action) {
       case 'next':
-        if (s.step < steps.length && (stepIsManual(steps[s.step]) || stepComplete(s)) && mayFinishStep(s)) {
+        if (s.step < steps.length && (stepIsManual(steps[s.step]) || stepComplete(s) && mayFinishStep(s))) {
           moveTo(s, s.step + 1);
           autoAdvance(s);
         }
