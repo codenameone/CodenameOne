@@ -42,3 +42,32 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  Javalin is a lightweight web library for Java and Kotlin that runs on embedded Jetty. Codename One adds the ORM, security and messaging a real service ends up needing, and compiles the result to a 12.5 MB native binary that answers 8 ms after launch. We have not benchmarked the two against each other, so this page argues from what each includes and how it deploys.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Javalin gives you HTTP routing; Codename One gives you the whole server and the apps that call it.
+story:
+  - title: A native binary with no JVM beside it
+    body: |-
+      Javalin was not in our orders benchmark, so there is no head-to-head number on this page. What the benchmark does show is how the JVM behaves in a small container: the three JVM servers we measured (Spring Boot, Quarkus and Micronaut on JDK 21) idled at 112 MB in a 128 MB container and thrashed or were killed under load. Codename One, in the same container, idled at **34 MB** and returned a 2.4 KB order 253k times a second at eight connections on two cores.
+
+      The deployable is a 12.5 MB static binary with the runtime inside it, and it answered its first request 8 ms after launch. There is no JDK in the image and no warm-up before the first fast response.
+  - title: Past routing
+    body: |-
+      Javalin is a web library for Java and Kotlin on an embedded Jetty server, and it is deliberately small. That is pleasant on the first day. By the time a service has a database, logins and background work, you have chosen and wired a library for each.
+
+      Codename One includes those parts, and they are written to work together. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+  - title: What is in the box
+    body: |-
+      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+
+      A Codename One backend has no third-party runtime dependency. Maven Central is still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+  - title: The same Java runs in the apps
+    body: |-
+      Javalin is a web library. The mobile and web apps that call your server are other projects in other languages, each with its own copy of the model.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If you want a few routes on the JVM with as little framework as possible, Javalin is hard to fault. If the service will grow an ORM, security and messaging, should run in a small container, or has apps to go with it, choose Codename One.

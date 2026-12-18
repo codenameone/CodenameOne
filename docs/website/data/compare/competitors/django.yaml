@@ -38,3 +38,30 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  Django is Python's high-level framework for database-backed web applications. Codename One compiles a Python or Java server ahead of time into one native binary, 12.5 MB in our orders benchmark, with a first response 8 ms after launch and no interpreter on the host. We have not benchmarked the two against each other, so this page argues from how each is built and deployed.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Django gives you the server side of a web application; Codename One gives you a server and the apps that call it.
+story:
+  - title: Compiled ahead of time, deployed as one file
+    body: |-
+      Django was not in our orders benchmark, so there is no head-to-head number on this page. What we can state is what a Codename One server measured on its own: a **12.5 MB** static binary with the runtime inside it, a first response 8 ms after launch, 34 MB idle in a 128 MB container, and 253k reads of a 2.4 KB order a second at eight connections on two cores.
+
+      The deployment is that one file. There is no interpreter to install on the host, no virtual environment to rebuild and no application server in front of the program.
+  - title: Python or Java, same executable
+    body: |-
+      A Codename One server can be written in Python as a Flask or FastAPI application, or in Java with Spring-style controllers, dependency injection, security and tests. Both compile to the same native executable. It is not a Django runtime: a Django project does not move across unchanged, and a team choosing Codename One is choosing its controllers and its ORM.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+  - title: What is in the box
+    body: |-
+      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+
+      A Codename One backend has no third-party runtime dependency. Maven Central and PyPI are still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time, with no reflection.
+  - title: The server is one part of the stack
+    body: |-
+      Django serves HTML and APIs from the server. A native iOS or Android app, a desktop app or a watch app is a separate project in another language, with its own copy of the model.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If the product is a database-backed website and your team knows Django, it is a proven way to build one. If the product is a server plus iOS, Android, web and desktop apps, Codename One builds all of them from one codebase.

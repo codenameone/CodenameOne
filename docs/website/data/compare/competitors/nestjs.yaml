@@ -60,3 +60,32 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  NestJS brings modules, controllers and dependency injection to TypeScript on Node.js. Codename One offers the same controller style in Java and compiles it to a 12.5 MB native binary. In a 128 MB container on two cores, NestJS idled at 108 MB and thrashed, serving 20 reads a second at eight connections, while Codename One served 252,772.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. NestJS gives you a structured server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Serving where Node ran out of memory
+    body: |-
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you. NestJS 10 on Node 18 idled at 108 MB under that cap, which left the runtime almost no room. It lost 4 of 30 cells, killed or dead, and at eight connections it served 20 GETs of a 2.4 KB order, 23 validated POSTs and 185 lists of 100 orders a second.
+
+      Codename One idled at 34 MB in the same container and served **252,772 GETs**, 94,094 POSTs and 9,939 lists.
+
+      This is a result about a memory limit, and it should be read that way: we did not run the grid with a larger cap. One note on method: the NestJS figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+  - title: Start time and what you ship
+    body: |-
+      Codename One answered its first request **8 ms** after launch; NestJS took 627 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. The NestJS service is a 44.3 MB application directory with node_modules, plus Node itself.
+  - title: The code you write
+    body: |-
+      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+
+      The Codename One service has **no third-party runtime packages**. The same service on NestJS resolved 117.
+
+      NestJS developers will recognise the shape of a Codename One server: modules of annotated controllers with dependency injection. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      NestJS is a server framework. The apps that call it are separate projects, each with its own copy of the model.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If your team writes TypeScript end to end and your hosts have memory for Node, NestJS gives a large codebase good structure. If you want the same controller style in a server that fits a small container, and apps built from the same codebase, choose Codename One.

@@ -53,3 +53,32 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  axum is the Rust HTTP library built on Tokio, Tower and Hyper. In our embedded JSON service benchmark, on the same two pinned cores, Codename One peaked at 379,900 requests a second to axum's 290,200, about 1.3 times as many, from garbage-collected Java written as plain blocking code. axum starts slightly sooner and uses a fraction of the memory.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. axum gives you a fast HTTP layer in Rust; Codename One gives you a native server too, and then the rest of the product.
+story:
+  - title: More requests from the same two cores
+    body: |-
+      Both servers ran the same JSON service in the same arm64 container with two pinned cores. Codename One peaked at **379,900 requests a second to axum's 290,200**, with a p99 at peak of 0.22 ms to 0.25 ms. At steady load the two used the same share of a processor, 3.1% and 3.2%.
+
+      That result comes from Java with a garbage collector, where every connection runs on its own virtual thread and a handler is ordinary sequential code. You do not write async code to get there.
+  - title: Rust's memory advantage is real
+    body: |-
+      axum carries no runtime, and the small numbers show it. It idles at 1.6 MB to Codename One's 9.2 MB, and at peak load a Rust process stays near 2 MB while Codename One grows to about 23 MB. It maps 3.3 MB from disk to our 21 MB, and it started in 35 ms to our 40 ms.
+
+      On a device with a few megabytes to spare, that decides it for Rust. On a server or a container measured in hundreds of megabytes, 23 MB is not what you size for, and the throughput is.
+  - title: The code you write
+    body: |-
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+
+      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread. axum is a routing and request-handling library; the rest of a service is assembled from other crates.
+
+      A Codename One backend has no third-party runtime dependency. Maven Central is still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service, request and response types are Java records, and the framework writes their JSON codecs and validation checks as plain code at build time, with no reflection.
+  - title: The server is one part of the stack
+    body: |-
+      axum is an HTTP library, and a very good one. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the model.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If memory is counted in single megabytes, or your team is a Rust team, axum is the right tool. If you are building a product with a server and apps, Codename One gives you a native server that kept ahead of axum on throughput, and everything else you would otherwise assemble around it.

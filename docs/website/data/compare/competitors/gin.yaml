@@ -58,3 +58,32 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  Gin is the Go web framework many teams reach for when net/http feels too bare. On the same orders service, on two cores in a 128 MB container, Codename One served about 2.1 times Gin's reads, 4.2 times its validated writes and 1.8 times its lists at eight connections, with no third-party packages where Gin's validator brings 16.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Gin gives you routing and binding for a Go server; Codename One gives you a server, and then the rest of the product.
+story:
+  - title: More of every request type
+    body: |-
+      At eight connections Codename One returned a 2.4 KB order **252,772 times a second to Gin's 122,704**. It served 9,939 lists of 100 orders to Gin's 5,610. On a single connection, reads ran at 23.1k a second to 16.1k.
+
+      Validated POSTs are the widest gap: 94,094 a second to 22,291. Gin's binding tags come from a third-party validator. Codename One reads the same kind of declaration, an annotation on a record, and writes the check as plain code at build time.
+
+      One note on method: the Gin figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+  - title: What it costs to run
+    body: |-
+      Codename One answered its first request 8 ms after launch, to Gin's 19 ms. Gin is the smaller process, as Go programs tend to be: it idles at 19.7 MB to Codename One's 34 MB, ships a 7.9 MB binary to our 12.5 MB, and used 2.0% of a processor at a steady 200 requests a second to our 2.7%. On a 128 MB container none of those figures changes what you pay for. Requests served per core does.
+  - title: The code you write
+    body: |-
+      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+
+      The Codename One service has **no third-party runtime packages**. The same service on Gin resolved 16, which is the validator and what it brings with it.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      Gin is an HTTP framework. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the order model and its own idea of what a valid order is.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If your team writes Go and wants a small, familiar router, Gin does that well. If you are building a product with a server and apps, Codename One serves more from the same two cores and builds everything that talks to it.

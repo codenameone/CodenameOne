@@ -48,3 +48,32 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  Micronaut made compile-time dependency injection mainstream in Java. Codename One applies the same idea to the whole server and compiles it to native code. In a 128 MB container on two cores, Codename One served 252,772 reads a second at eight connections; Micronaut on JDK 21 idled at 113 MB under the cap and served 10,430.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Micronaut gives you a server; Codename One gives you one too, and the apps that call it in the same Java.
+story:
+  - title: Room to work in 128 MB
+    body: |-
+      We ran the same orders service on two cores in a 128 MB container. Micronaut 4.6 on JDK 21 idled at 113 MB, which leaves the JVM almost nothing to work with. At eight connections it served 10,430 GETs of a 2.4 KB order, 1,703 validated POSTs and 301 lists of 100 orders a second. Codename One idled at 34 MB and served **252,772**, 94,094 and 9,939.
+
+      Micronaut can also build a GraalVM native executable, and we measured its JVM form only, so this is a comparison with Micronaut on the JVM in a small container, not with every way of deploying it.
+
+      One note on method: the Micronaut figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+  - title: No JVM to warm up
+    body: |-
+      Codename One answered its first request **8 ms** after launch. Micronaut on the JVM took 728 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it; Micronaut's is a 10.6 MB jar plus a JDK.
+  - title: Compile-time everything
+    body: |-
+      Micronaut developers already prefer generated code to reflection. The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The same code then builds into the native binary.
+
+      The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. The Codename One orders service has **no third-party runtime packages**; the same service on Micronaut resolved 36. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The same Java runs in the apps
+    body: |-
+      Micronaut is a server framework. The mobile and web apps that call it are other projects in other languages, each with its own copy of the model.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If you have Micronaut services running well on hosts with memory to spare, there is no reason to move them. If you want Java services that fit small containers, or one Java codebase for the server and every app, Codename One is built for that.

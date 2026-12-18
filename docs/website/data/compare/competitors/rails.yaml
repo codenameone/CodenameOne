@@ -38,3 +38,30 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  Rails is Ruby's full-stack web framework, serving HTML and JSON from a server process. Codename One compiles a Java or Python server to one native binary, 12.5 MB in our orders benchmark, with a first response 8 ms after launch, and it builds the client apps as well. We have not benchmarked the two against each other, so this page argues from how each is built and what each covers.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Rails is full stack for the web; Codename One is full stack for the web, the phone, the desktop, the watch and the TV.
+story:
+  - title: Compiled ahead of time, deployed as one file
+    body: |-
+      Rails was not in our orders benchmark, so there is no head-to-head number on this page. What we can state is what a Codename One server measured on its own: a **12.5 MB** static binary with the runtime inside it, a first response 8 ms after launch, 34 MB idle in a 128 MB container, and 253k reads of a 2.4 KB order a second at eight connections on two cores.
+
+      The deployment is that one file. There is no language runtime to install on the host and no application server in front of the program.
+  - title: Conventions your team already has
+    body: |-
+      Rails earned its place by giving a team conventions and everything needed for a web application in one framework. Codename One makes the same bet with a different language. Java servers use Spring-style controllers, dependency injection, security and tests, which your team and your coding assistant already know; Python servers are Flask or FastAPI applications. Both compile to the same native executable.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+  - title: What is in the box
+    body: |-
+      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+
+      A Codename One backend has no third-party runtime dependency. Maven Central and PyPI are still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time, with no reflection.
+  - title: The server is one part of the stack
+    body: |-
+      Rails calls itself full stack, and for a web application it is: the server renders the pages. An iOS or Android app, a desktop app or a watch app is outside that stack, a separate project in another language with its own copy of the model.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If the product is a server-rendered web application and your team writes Ruby, Rails remains one of the quickest ways to ship it. If the product needs apps on phones and desktops as well as a server, Codename One builds all of it from one codebase.

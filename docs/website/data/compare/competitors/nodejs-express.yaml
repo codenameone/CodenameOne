@@ -58,3 +58,34 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  Express on Node.js is the minimal JavaScript server most web developers have written at least once. Codename One compiles a Java server to a 12.5 MB native binary. In a 128 MB container on two cores, Express idled at 108 MB and thrashed, serving 35 reads a second at eight connections, while Codename One served 252,772.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Express gives you a server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Serving where Node ran out of memory
+    body: |-
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you. Express 4 on Node 18 idled at 108 MB under that cap, which left the runtime almost no room. It lost 6 of 30 cells, killed or dead, and at eight connections it served 35 GETs of a 2.4 KB order, 28 validated POSTs and 989 lists of 100 orders a second.
+
+      Codename One idled at 34 MB in the same container and served **252,772 GETs**, 94,094 POSTs and 9,939 lists.
+
+      This is a result about a memory limit, and it should be read that way: we did not run the grid with a larger cap. One note on method: the Express figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+  - title: Start time and what you ship
+    body: |-
+      Codename One answered its first request **8 ms** after launch; Express took 301 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. The Express service is a 10.4 MB application directory with node_modules, plus Node itself.
+
+      A separate benchmark, an embedded JSON service on two cores, shows Node with room to breathe, using its built-in http module without Express. Node started in 147 ms, idled at 48 MB and peaked at 63,500 requests a second. Codename One started in 40 ms, idled at 9.2 MB and peaked at 379,900.
+  - title: The code you write
+    body: |-
+      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+
+      The Codename One service has **no third-party runtime packages**. The same service on Express resolved 72.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      Express is a server framework. The apps that call it are separate projects, each with its own copy of the model.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If your team writes JavaScript and your hosts have memory for Node, Express is a simple and well understood way to serve HTTP. If you want a server that fits a small container and apps built from the same codebase, choose Codename One.

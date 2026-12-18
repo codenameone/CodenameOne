@@ -41,3 +41,32 @@ edge:
 - claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
     app that calls it.
   src: ev:doc-backend
+abstract: |-
+  Firebase is Google's hosted backend: a document database, authentication, hosting and functions, reached through client SDKs. Codename One is the other way to get a backend, a server you write and own, compiled to a 12.5 MB native binary that runs on any Linux host or container. This page compares the two approaches; there is no benchmark between a framework and a hosted service.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Firebase gives your apps a backend to call; Codename One gives you the backend as your own code, and the apps too.
+story:
+  - title: A server you own
+    body: |-
+      Firebase is a hosted service, and a framework is a different kind of thing, so there is no benchmark between them on this page. The comparison is about who holds the backend.
+
+      A Codename One backend is a program you wrote. It compiles to a **12.5 MB** native binary that runs on any Linux host or container, with any provider or on your own hardware. In our orders benchmark it idled at 34 MB and served 253k reads a second on two cores, so a small instance goes a long way. Moving it is copying a file.
+  - title: Your data model, in code
+    body: |-
+      Firebase gives you a document database, authentication, hosting and functions without a server to write. Your apps reach it through client SDKs, and the data lives in its document database. The backend is the service's, configured by you and not written by you.
+
+      With Codename One the data model is entity classes in your repository, with an ORM and migrations, and the rules about who may do what are Java code beside them. They are reviewed, tested and versioned like the rest of the program. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+  - title: What is in the box
+    body: |-
+      What a hosted backend gives you as services, Codename One gives you as a framework. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+
+      A Codename One backend has no third-party runtime dependency. Maven Central and PyPI are still there when you want a library, but nothing you did not choose arrives with the framework. Request and response types are Java records, and the framework writes their JSON codecs and validation checks as plain code at build time, with no reflection.
+
+      The trade is plain. You run the server: you choose where, you deploy it and you watch it. Firebase does that part for you.
+  - title: The server is one part of the stack
+    body: |-
+      Firebase reaches your apps through client SDKs, and the apps themselves are yours to write for each platform.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If you want a backend today with no server to operate, and a document database suits the data, Firebase is a fair choice and a quick one. If you want the server and the data model to be your own code, hosted where you decide, with the iOS, Android, web and desktop apps built from the same codebase, choose Codename One.
