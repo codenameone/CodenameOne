@@ -53,6 +53,10 @@ class SupportInboxConversationFigure implements GuideFigure {
         row.pressed();
         row.released();
         SupportFigureData.waitForText(Display.getInstance().getCurrent(), "team of 12");
+        // The visitor's "Seen" mark comes with the conversation's details, a
+        // second answer after the messages. A picture taken between the two
+        // lacks it, and the figure then differs from one run to the next.
+        SupportFigureData.waitForText(Display.getInstance().getCurrent(), "Seen");
     }
 
     private static Button find(Container c, String text) {
