@@ -16645,6 +16645,8 @@ static void cn1GcSignalHandler(int sig, siginfo_t* info, void* ucv) {
     // late wake only adds the sleep.
     {
         int __sigSpins = 0;
+        // The interrupted code may be between a failed call and its read of errno.
+        int __sigErrno = errno;
         while((int)t->gcSigRelease < gen) {
             if(__sigSpins < 2000) {
                 __sigSpins++;
@@ -16654,6 +16656,7 @@ static void cn1GcSignalHandler(int sig, siginfo_t* info, void* ucv) {
                 nanosleep(&__sigTs, 0);
             }
         }
+        errno = __sigErrno;
     }
     CN1_STALL_ADD(__stallSig, CN1_STALL_SIGNAL_STOP, t);
     // Only clear our own park marker -- a late-exiting older handler must not

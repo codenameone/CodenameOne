@@ -7,6 +7,10 @@
  *
  * This library is put in the public domain; you can redistribute it and/or modify it without any restrictions.
  *
+ * Modified for Codename One's ParparVM: this file is rewritten from rpmalloc's malloc.c
+ * to bind the allocator to the VM's thread start and exit. The notice above is kept as
+ * the original carries it.
+ *
  */
 
 #include "rpmalloc.h"

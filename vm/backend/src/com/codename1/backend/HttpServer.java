@@ -1445,6 +1445,7 @@ public final class HttpServer {
             Conn owner = bodyOwner;
             if (bytes != null && owner != null && owner.bodyScratch == bytes) {
                 owner.bodyScratch = null;
+                owner.bodyScratchOwner = null;
             }
             return bytes;
         }
@@ -6678,6 +6679,10 @@ public final class HttpServer {
         /// The previous request's body array, for the next one of the same length
         /// to be copied into; see readRequestOnce.
         byte[] bodyScratch;
+        /// The request bodyScratch was read for. Kept here and not found through
+        /// liveRequest, which an idle wait clears and a bodiless request replaces:
+        /// the array's last reader may be several requests back.
+        Request bodyScratchOwner;
         byte[] buffer = new byte[0];
         int pos;
         /// True while `buffer` is the thread's shared buffer rather than ours.
@@ -12337,7 +12342,6 @@ public final class HttpServer {
         // and without pooling there is no other reference to follow. Never
         // cleared, because the re-point compares the array identity and a request
         // that has moved on names a different one.
-        Request priorRequest = conn.liveRequest;
         conn.liveRequest = request;
 
         int contentLengthAt = -1;
@@ -12595,12 +12599,14 @@ public final class HttpServer {
                 // payload) is never written again. What is left is a body the
                 // generated router's codec parsed through borrowBodyBytes(), or one
                 // nothing read.
-                if (binary != null && binary == conn.bodyScratch && priorRequest != null
-                        && priorRequest != request) {
-                    priorRequest.bodyArrayTaken();
+                Request scratchOwner = conn.bodyScratchOwner;
+                if (binary != null && binary == conn.bodyScratch && scratchOwner != null
+                        && scratchOwner != request) {
+                    scratchOwner.bodyArrayTaken();
                 }
                 conn.bodyScratch = binary != null && binary.length <= BODY_SCRATCH_MAX
                         ? binary : null;
+                conn.bodyScratchOwner = conn.bodyScratch != null ? request : null;
                 request.bodyOwner = conn;
                 conn.pos += declaredLength;
             }
