@@ -7136,6 +7136,7 @@ public class AndroidGradleBuilder extends Executor {
         }
         if (purchasePermissions) {
             allowBackup += StoreBillingFragments.applicationAttr(billingStores, applicationAttr);
+            applicationAttr = StoreBillingFragments.withAllowBackupReplaced(billingStores, applicationAttr);
         }
 
         // On-device debugging needs the application to be marked debuggable so the

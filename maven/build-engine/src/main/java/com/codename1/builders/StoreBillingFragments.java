@@ -379,6 +379,30 @@ public final class StoreBillingFragments {
     }
 
     /**
+     * The project's own application attributes, with {@code android:allowBackup}
+     * added to a {@code tools:replace} list they already carry: an attribute
+     * cannot be written twice, so {@link #applicationAttr} leaves such a project
+     * alone and the list is extended in place.
+     */
+    public static String withAllowBackupReplaced(Set<String> stores, String current) {
+        if (current == null || !stores.contains(HUAWEI)) {
+            return current;
+        }
+        String open = "tools:replace=\"";
+        int at = current.indexOf(open);
+        int end = at < 0 ? -1 : current.indexOf('"', at + open.length());
+        if (end < 0) {
+            return current;
+        }
+        String list = current.substring(at + open.length(), end);
+        if (list.contains("android:allowBackup")) {
+            return current;
+        }
+        return current.substring(0, end) + (list.trim().length() == 0 ? "" : ",") + "android:allowBackup"
+                + current.substring(end);
+    }
+
+    /**
      * The generated activity's {@code createBillingSupport}. One store builds it
      * directly, as before; several go through {@code StoreBilling}, whose
      * factory constructs each adapter by name so R8 keeps them and nothing is

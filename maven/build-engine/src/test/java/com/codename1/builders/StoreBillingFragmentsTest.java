@@ -127,7 +127,12 @@ class StoreBillingFragmentsTest {
                 "no purchases, no adapters");
         assertTrue(StoreBillingFragments.applicationAttr(set("play", "huawei"), "").contains("tools:replace=\"android:allowBackup\"")
                 && StoreBillingFragments.applicationAttr(set("play"), "").isEmpty()
-                && StoreBillingFragments.applicationAttr(set("huawei"), "tools:replace=\"android:icon\"").isEmpty(),
+                && StoreBillingFragments.applicationAttr(set("huawei"), "tools:replace=\"android:icon\"").isEmpty()
+                && "a=\"b\" tools:replace=\"android:icon,android:allowBackup\" c=\"d\"".equals(
+                        StoreBillingFragments.withAllowBackupReplaced(set("huawei"),
+                                "a=\"b\" tools:replace=\"android:icon\" c=\"d\""))
+                && "tools:replace=\"android:icon\"".equals(StoreBillingFragments.withAllowBackupReplaced(
+                        set("play"), "tools:replace=\"android:icon\"")),
                 "Huawei's library declares allowBackup");
         assertTrue(set(StoreBillingFragments.sourcesToRemove(true, set("amazon"))).contains("BillingSupport.java"),
                 "Amazon-only drops Play's adapter");
