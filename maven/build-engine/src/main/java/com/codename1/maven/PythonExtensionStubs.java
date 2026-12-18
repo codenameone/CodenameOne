@@ -204,6 +204,26 @@ final class PythonExtensionStubs {
         return rest.isEmpty() ? base : base.isEmpty() ? rest : base + "." + rest;
     }
 
+    /// The comma-separated names of the import `m` matched. A parenthesized
+    /// import may run over several lines, each with its own comment, and
+    /// `FROM` stops at the first newline: the names on the following lines
+    /// would get no stub, and the build would fail later on a missing function.
+    static String imported(String text, Matcher m) {
+        if (text.substring(m.end(3), m.start(4)).indexOf('(') < 0) {
+            return m.group(4);
+        }
+        int close = text.indexOf(')', m.start(4));
+        if (close < 0) {
+            return m.group(4);
+        }
+        StringBuilder out = new StringBuilder();
+        for (String line : text.substring(m.start(4), close).split("\n")) {
+            int hash = line.indexOf('#');
+            out.append(hash < 0 ? line : line.substring(0, hash)).append(' ');
+        }
+        return out.toString();
+    }
+
     /// The start offset and indent of every import of `module` in `text`,
     /// adding the names taken from it to `names` when that is given.
     static java.util.List<int[]> imports(String text, String pkg, String module, TreeSet<String> names) {
@@ -215,7 +235,7 @@ final class PythonExtensionStubs {
             if (from.equals(module)) {
                 at.add(new int[] {m.start(), m.group(1).length()});
                 if (names != null) {
-                    for (String part : m.group(4).split(",")) {
+                    for (String part : imported(text, m).split(",")) {
                         String n = part.trim().split("\\s+")[0];
                         if (!n.isEmpty()) {
                             names.add(n);
@@ -224,7 +244,7 @@ final class PythonExtensionStubs {
                 }
             } else if (module.equals(from.isEmpty() ? leaf : from + "." + leaf)) {
                 // from pkg import _speedups [as alias]
-                for (String part : m.group(4).split(",")) {
+                for (String part : imported(text, m).split(",")) {
                     String[] w = part.trim().split("\\s+");
                     if (w[0].equals(leaf)) {
                         at.add(new int[] {m.start(), m.group(1).length()});
