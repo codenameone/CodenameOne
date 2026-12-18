@@ -804,6 +804,12 @@ public class Toolbar extends Container {
             case NEVER:
                 break;
         }
+        // The usual phone back command is an arrow with no text, which a screen
+        // reader can only announce as "button". An accessibility text the app set wins.
+        Button back = findCommandComponent(cmd);
+        if (back != null && back.getAccessibilityText() == null && isEmptyText(back.getText())) {
+            back.setAccessibilityText(UIManager.getInstance().localize("back", "Back"));
+        }
     }
 
     /// Sets the back command in the title bar and in the form, back command
@@ -2565,6 +2571,7 @@ public class Toolbar extends Container {
         cmd.putClientProperty("Left", null);
         sideMenu.addCommand(cmd, 0);
         refreshDesktopHiddenNativeCommands();
+        labelIconOnlyCommand(cmd);
     }
 
     /// Adds a Command to the TitleArea on the left side.
@@ -2597,6 +2604,7 @@ public class Toolbar extends Container {
         cmd.putClientProperty("Left", Boolean.TRUE);
         sideMenu.addCommand(cmd, 0);
         refreshDesktopHiddenNativeCommands();
+        labelIconOnlyCommand(cmd);
     }
 
     /// Returns the commands within the right bar section which can be useful for
@@ -4066,6 +4074,20 @@ public class Toolbar extends Container {
             Toolbar.this.initTitleBarStatus();
         }
 
+    }
+
+    /// A title bar command whose button shows only an icon falls back to the command
+    /// name as its accessibility text, so a screen reader has something to announce.
+    private void labelIconOnlyCommand(Command cmd) {
+        Button b = findCommandComponent(cmd);
+        if (b != null && b.getAccessibilityText() == null && isEmptyText(b.getText())
+                && !isEmptyText(cmd.getCommandName())) {
+            b.setAccessibilityText(cmd.getCommandName());
+        }
+    }
+
+    private static boolean isEmptyText(String s) {
+        return s == null || s.length() == 0;
     }
 
     /// The side menu and overflow buttons are icon-only, so without this a screen reader

@@ -68,6 +68,17 @@ Title, TitleCommand { color: #1d4ed8; }
 
 This is the right entry point for "make the app look like our brand". Sweeping changes can be applied this way with no need to subclass components.
 
+The native modern themes also expose the accent as theme constants, which drive the bound UIIDs and the selected tab of the iOS native tab bar (`Tabs` at `Component.BOTTOM`). Set them in a `#Constants` block; a variable declared elsewhere (`:root { --brand: ... }`) does not reach the native theme:
+
+```css
+#Constants {
+    --accent-color: #1d4ed8;
+    --accent-color-dark: #60a5fa;   /* set both, or dark mode keeps the default blue */
+}
+```
+
+At runtime, `UIManager.getInstance().addThemeProps(...)` with `"@accent-color"` and `"@accent-color-dark"` (hex without `#`) retunes the same constants.
+
 ## Supported properties
 
 | Category | Properties |

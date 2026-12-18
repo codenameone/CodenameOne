@@ -80,6 +80,15 @@ class NativeThemesJava001Snippet {
     BrowserComponent browserComponent;
     Resources theme;
     
+    void tabBarAccent() {
+        // tag::native-themes-tab-bar-accent[]
+        Hashtable<String, Object> accent = new Hashtable<>();
+        accent.put("@accent-color", "ff2d95");
+        accent.put("@accent-color-dark", "ff5fb0");
+        UIManager.getInstance().addThemeProps(accent);
+        // end::native-themes-tab-bar-accent[]
+    }
+
     void snippet() throws Exception {
         // tag::native-themes-java-001[]
         Hashtable override = new Hashtable();

@@ -114,4 +114,31 @@ class SheetTest extends UITestBase {
         sheet.setTitleComponent(null);
         assertNotNull(sheet.getTitleComponent(), "Resetting title component should restore default title label");
     }
+
+    @FormTest
+    void centeredSheetHonoursSetWidthAndGrowsOnRevalidate() {
+        implementation.setBuiltinSoundsEnabled(false);
+        Form form = Display.getInstance().getCurrent();
+        form.setLayout(new BorderLayout());
+        form.revalidate();
+
+        Sheet sheet = new Sheet(null, "Centered");
+        sheet.setPosition(BorderLayout.CENTER);
+        sheet.setWidth(form.getWidth() / 2);
+        sheet.show(0);
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        assertEquals(form.getWidth() / 2, sheet.getWidth(), "setWidth before show() sets a centred sheet's width");
+
+        int before = sheet.getHeight();
+        for (int i = 0; i < 6; i++) {
+            sheet.getContentPane().add(new Label("Loaded row " + i));
+        }
+        sheet.getContentPane().revalidate();
+        sheet.revalidate();
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        assertTrue(sheet.getHeight() > before, "a centred sheet re-measures on revalidate: " + before + " -> " + sheet.getHeight());
+        assertEquals(form.getWidth() / 2, sheet.getWidth());
+    }
 }

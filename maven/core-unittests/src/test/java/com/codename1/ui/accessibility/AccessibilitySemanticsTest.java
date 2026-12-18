@@ -387,6 +387,53 @@ class AccessibilitySemanticsTest extends UITestBase {
                 () -> AccessibilityAssertions.assertNoErrors(AccessibilityInspector.snapshot(form)));
     }
 
+    @FormTest
+    void leadContainerIsOneNodeWithTheLeadsRoleLabelAndActions() {
+        implementation.setHardwareGameKeysSupported(false);
+        try {
+            Form form = form();
+            Container row = place(form, new Container(), 0, 0, 300, 60);
+            Label title = place(row, new Label("Invoice 42"), 0, 0, 150, 30);
+            TextField amount = place(row, new TextField("120 EUR"), 0, 30, 150, 30);
+            Button lead = new Button("hidden");
+            lead.setHidden(true);
+            place(row, lead, 0, 0, 1, 1);
+            row.setLeadComponent(lead);
+            final int[] clicks = {0};
+            lead.addActionListener(e -> clicks[0]++);
+
+            AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+            AccessibilityNodeSnapshot node = find(tree, row);
+            assertEquals(AccessibilityRole.BUTTON, node.getRole());
+            assertTrue(node.getLabel().contains("Invoice 42"), node.getLabel());
+            assertTrue(node.getLabel().contains("120 EUR"), node.getLabel());
+            assertNull(findOrNull(tree, title), "descendants of a lead container must not be separate nodes");
+            assertNull(findOrNull(tree, amount), "descendants of a lead container must not be separate nodes");
+            assertNull(findOrNull(tree, lead));
+            AccessibilityAction activate = node.getAction(AccessibilityAction.ACTIVATE);
+            assertNotNull(activate);
+            assertTrue(activate.perform(row, null));
+            assertEquals(1, clicks[0]);
+        } finally {
+            implementation.setHardwareGameKeysSupported(true);
+        }
+    }
+
+    @FormTest
+    void leadContainerTakesTheCheckedStateOfACheckBoxLead() {
+        Form form = form();
+        Container row = place(form, new Container(), 0, 0, 300, 60);
+        place(row, new Label("Notifications"), 0, 0, 150, 30);
+        CheckBox lead = new CheckBox();
+        lead.setHidden(true);
+        place(row, lead, 0, 0, 1, 1);
+        row.setLeadComponent(lead);
+        AccessibilityNodeSnapshot node = find(AccessibilityInspector.snapshot(form), row);
+        assertEquals(AccessibilityRole.CHECKBOX, node.getRole());
+        assertTrue(node.getAction(AccessibilityAction.ACTIVATE).perform(row, null));
+        assertTrue(lead.isSelected());
+    }
+
     private Form form() {
         Form form = new Form("Accessible form");
         form.setWidth(400);

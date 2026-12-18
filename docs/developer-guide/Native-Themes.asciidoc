@@ -720,6 +720,37 @@ lens. The effect is opt-in: the iOS modern theme sets
 `tabsSelectionCapsuleBool: true` and `glassMaterialBool: true`. Without the
 glass flag the capsule degrades to a plain translucent pill.
 
+==== Tab bar accent color
+
+The selected tab takes the theme's accent color, which is iOS blue
+(`#007aff`, or `#0a84ff` in dark mode) by default. To use your brand color,
+set the `--accent-color` and `--accent-color-dark` variables in the
+`#Constants` block of your app's `theme.css`:
+
+[source,css]
+----
+include::../demos/common/src/main/css/guide-snippets-theme.css[tag=native-themes-tab-bar-accent,indent=0]
+----
+
+The CSS compiler turns each variable in `#Constants` into a theme constant
+of the same name (`@accent-color`, `@accent-color-dark`). Your theme loads
+after the native theme, so its values win. A variable declared anywhere
+else, such as `:root { --brand: ... }`, stays inside your stylesheet and
+does not reach the native theme.
+
+To change the accent while the app runs, for example after the user picks
+a color, pass the same constants to `UIManager.addThemeProps()`. The value
+is a hex color without the `#`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/NativeThemesJava001Snippet.java[tag=native-themes-tab-bar-accent,indent=0]
+----
+
+Set both constants. The dark variant has its own default, so setting only
+`@accent-color` leaves the tab bar blue in dark mode. The same constants
+recolor every other accent UIID in the accent palette override table above.
+
 The morph is developed against the real OS control: the frame-by-frame
 comparison below shows the native iOS 26 tab bar (left) and the Codename
 One render (right) at matching moments of the selection travel.

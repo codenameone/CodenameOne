@@ -767,6 +767,17 @@ public final class AccessibilityManager {
         if (grouping == AccessibilityGrouping.EXCLUDE) {
             expose = false;
         }
+        Component lead = grouping == AccessibilityGrouping.AUTO && component instanceof Container
+                && !(component instanceof Form) ? ((Container) component).getLeadComponent() : null;
+        if (lead != null && lead != component) {
+            // A container with a lead component is one control: a tap anywhere on it
+            // goes to the lead. Expose it as such -- the lead's role, state and actions,
+            // labelled by its content -- instead of a row of static texts beside a
+            // lead that is usually hidden and so never reaches the tree at all.
+            applyLead(lead, config, node, children);
+            children.clear();
+            expose = true;
+        }
         if (grouping == AccessibilityGrouping.MERGE_DESCENDANTS) {
             String merged = collectLabels(children);
             if (isEmpty(node.builder.label)) {
@@ -787,6 +798,35 @@ public final class AccessibilityManager {
         } else {
             destination.addAll(children);
         }
+    }
+
+    private void applyLead(Component lead, AccessibilityNode config, BuildNode node, List<BuildNode> children) {
+        BuildNode leadNode = buildComponentNode(lead, lead.getSemantics());
+        String merged = collectLabels(children);
+        if (isEmpty(merged)) {
+            merged = leadNode.builder.label;
+        }
+        if (isEmpty(node.builder.label)) {
+            node.builder.label = merged;
+        } else if (!isEmpty(merged)) {
+            node.builder.description = join(node.builder.description, merged);
+        }
+        if (config.getRole() == AccessibilityRole.NONE) {
+            node.builder.role = leadNode.builder.role;
+        }
+        if (config.getChecked() == null) {
+            node.builder.checked = leadNode.builder.checked;
+        }
+        if (config.getEnabled() == null) {
+            node.builder.enabled = leadNode.builder.enabled;
+        }
+        for (AccessibilityAction action : leadNode.builder.actions) {
+            if (!hasAction(node.builder.actions, action.getId())) {
+                node.builder.actions.add(new AccessibilityAction(action.getId(), action.getLabel(),
+                                                                 new LeadHandler(lead, action), action.isEnabled()));
+            }
+        }
+        node.builder.focusable = true;
     }
 
     private BuildNode buildComponentNode(final Component component, AccessibilityNode config) {
@@ -1329,6 +1369,23 @@ public final class AccessibilityManager {
             button.pressed();
             button.released();
             return true;
+        }
+    }
+
+    /// Runs one of the lead component's own actions on the lead, whatever node the
+    /// platform delivered it to.
+    private static final class LeadHandler implements AccessibilityAction.Handler {
+        private final Component lead;
+        private final AccessibilityAction action;
+
+        private LeadHandler(Component lead, AccessibilityAction action) {
+            this.lead = lead;
+            this.action = action;
+        }
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            return action.perform(lead, argument);
         }
     }
 
