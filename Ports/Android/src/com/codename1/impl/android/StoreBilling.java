@@ -44,6 +44,15 @@ import android.util.Log;
 /// installer, a sideload or an exception all answer Play. That is what keeps a
 /// Play install from ever being offered another payment method (Play's
 /// Payments policy), whatever else the APK carries.
+///
+/// One adapter runs per process and only it restores. An Amazon-only app
+/// (`android.billing.store=amazon`) built its Amazon support unconditionally;
+/// moved to a multi-store list it reaches Amazon only through a stamped channel
+/// or Amazon's installer, so a sideloaded or unrecognised install sees Play and
+/// not its Amazon purchases. Ship the Amazon build through `android.storeVariants`
+/// (or keep the single-store setting) to keep Amazon authoritative. Likewise a
+/// selected store whose SDK fails to start falls back to Play, which recovers
+/// nothing of that store's: billing degrades rather than the app failing.
 public final class StoreBilling {
 
     /// Google Play Billing.

@@ -122,6 +122,10 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                         Set<String> valid = validProducts(list);
                         String justPaid = freshPurchaseId;
                         freshPurchaseId = null;
+                        // Ownership ends only on a refund record the listing returns. A
+                        // purchase the listing simply omits stays owned for this process:
+                        // absence is not a refund, and reconciling against it would strip
+                        // a purchase completed while the query was in flight.
                         for (Purchase p : list) {
                             deliver(p, justPaid != null && p.getPurchaseId() != null
                                     && justPaid.equals(p.getPurchaseId().getValue()), valid);

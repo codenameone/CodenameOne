@@ -316,6 +316,7 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                                     synchronized (lock) {
                                         subscriptions.put(d.getProductId(), d.getType());
                                     }
+                                    productKind(d.getProductId(), false);
                                 }
                                 out.add(product(d.getProductId(), d.getTitle(), d.getTitle(), d.getPrice()));
                             }

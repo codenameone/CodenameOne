@@ -97,12 +97,19 @@ public class HuaweiBillingSupport extends StoreBillingBase {
         if (client == null) {
             return;
         }
-        owned(IapClient.PriceType.IN_APP_CONSUMABLE, null);
-        owned(IapClient.PriceType.IN_APP_NONCONSUMABLE, null);
-        owned(IapClient.PriceType.IN_APP_SUBSCRIPTION, null);
+        owned(IapClient.PriceType.IN_APP_CONSUMABLE, null, new HashSet<String>());
+        owned(IapClient.PriceType.IN_APP_NONCONSUMABLE, null, new HashSet<String>());
+        owned(IapClient.PriceType.IN_APP_SUBSCRIPTION, null, new HashSet<String>());
     }
 
-    private void owned(final int priceType, String continuation) {
+    /// `valid` gathers the products found validly owned on this query's pages
+    /// so far, so a canceled or refunded older record on a later page does not
+    /// end ownership an earlier page established. A product the complete answer
+    /// no longer lists is not revoked: ownership ends only on a record the store
+    /// returns saying so (canceled, refunded, or a subscription no longer
+    /// valid), because absence from one listing is not a cancellation event and
+    /// a query answered from a stale cache would otherwise strip real purchases.
+    private void owned(final int priceType, String continuation, final Set<String> valid) {
         OwnedPurchasesReq req = new OwnedPurchasesReq();
         req.setPriceType(priceType);
         if (continuation != null) {
@@ -114,7 +121,7 @@ public class HuaweiBillingSupport extends StoreBillingBase {
                 List<String> data = result == null ? null : result.getInAppPurchaseDataList();
                 List<String> sigs = result == null ? null : result.getInAppSignature();
                 if (data != null) {
-                    Set<String> valid = validProducts(data, priceType);
+                    valid.addAll(validProducts(data, priceType));
                     for (int i = 0; i < data.size(); i++) {
                         deliver(data.get(i), sigs != null && i < sigs.size() ? sigs.get(i) : null, priceType, false,
                                 valid);
@@ -122,7 +129,7 @@ public class HuaweiBillingSupport extends StoreBillingBase {
                 }
                 String next = result == null ? null : result.getContinuationToken();
                 if (next != null && next.length() > 0) {
-                    owned(priceType, next);
+                    owned(priceType, next, valid);
                 }
             }
         }).addOnFailureListener(new OnFailureListener() {
@@ -349,6 +356,7 @@ public class HuaweiBillingSupport extends StoreBillingBase {
                                 synchronized (lock) {
                                     subscriptions.add(i.getProductId());
                                 }
+                                productKind(i.getProductId(), false);
                             } else {
                                 productKind(i.getProductId(), type == IapClient.PriceType.IN_APP_CONSUMABLE);
                             }

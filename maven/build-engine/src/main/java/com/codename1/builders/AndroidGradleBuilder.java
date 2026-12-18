@@ -393,6 +393,9 @@ public class AndroidGradleBuilder extends Executor {
      * anything the phone half computes locally has to be carried across by hand.</p>
      */
     private String watchSharedPermissions = "";
+    // The billing stores of a build that sells, held for the companion Wear manifest: its
+    // module carries the same store SDKs, so it needs the same allowBackup resolution.
+    private java.util.Set<String> wearBillingStores = java.util.Collections.emptySet();
 
     /** Push service declarations the Wear manifest needs too; see the phone manifest. */
     private String watchPushManifestEntries = "";
@@ -7147,6 +7150,7 @@ public class AndroidGradleBuilder extends Executor {
         if (purchasePermissions) {
             allowBackup += StoreBillingFragments.applicationAttr(billingStores, applicationAttr);
             applicationAttr = StoreBillingFragments.withAllowBackupReplaced(billingStores, applicationAttr);
+            wearBillingStores = billingStores;
         }
 
         // On-device debugging needs the application to be marked debuggable so the
@@ -10452,6 +10456,13 @@ public class AndroidGradleBuilder extends Executor {
         }
         if (!attrs.contains("android:icon")) {
             sb.append(" android:icon=\"@drawable/icon\"");
+        }
+        // The watch writes no allowBackup default, so a store SDK's own value (Huawei's
+        // "false") merges cleanly unless the project's attributes state one; then the
+        // project's value wins through tools:replace, exactly as on the phone.
+        if (!wearBillingStores.isEmpty() && StoreBillingFragments.declaresAllowBackup(attrs)) {
+            sb.append(StoreBillingFragments.applicationAttr(wearBillingStores, attrs).replaceAll("\\s+$", ""));
+            attrs = StoreBillingFragments.withAllowBackupReplaced(wearBillingStores, attrs);
         }
         if (attrs.length() > 0) {
             sb.append(" ").append(attrs);
