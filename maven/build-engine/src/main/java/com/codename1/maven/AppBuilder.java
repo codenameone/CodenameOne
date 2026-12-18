@@ -2612,12 +2612,14 @@ public class AppBuilder {
         }
         try {
             BufferedImage bi = ImageIO.read(iconFile);
-            if(bi.getWidth() != 512 || bi.getHeight() != 512) {
-                throw new BuildExecutionException("The icon must be a 512x512 pixel PNG image. It will be scaled to the proper sizes for devices");
+            // a square 512 or 1024 source: the stores want 1024 for their own listing, and a
+            // 512 one is scaled up for every slot larger than itself
+            if (bi.getWidth() != bi.getHeight() || (bi.getWidth() != 512 && bi.getWidth() != 1024)) {
+                throw new BuildExecutionException("The icon must be a square 512x512 or 1024x1024 pixel PNG image. It will be scaled to the proper sizes for devices");
             }
             r.setIcon(iconFile.getAbsolutePath());
         } catch (IOException ex) {
-            throw new BuildExecutionException("Error reading the icon: the icon must be a 512x512 pixel PNG image. It will be scaled to the proper sizes for devices");
+            throw new BuildExecutionException("Error reading the icon: the icon must be a square 512x512 or 1024x1024 pixel PNG image. It will be scaled to the proper sizes for devices");
         }
 
         r.setVendor(props.getProperty("codename1.vendor"));
@@ -2854,12 +2856,14 @@ public class AppBuilder {
         }
         try {
             BufferedImage bi = ImageIO.read(iconFile);
-            if(bi.getWidth() != 512 || bi.getHeight() != 512) {
-                throw new BuildExecutionException("The icon must be a 512x512 pixel PNG image. It will be scaled to the proper sizes for devices");
+            // a square 512 or 1024 source: the stores want 1024 for their own listing, and a
+            // 512 one is scaled up for every slot larger than itself
+            if (bi.getWidth() != bi.getHeight() || (bi.getWidth() != 512 && bi.getWidth() != 1024)) {
+                throw new BuildExecutionException("The icon must be a square 512x512 or 1024x1024 pixel PNG image. It will be scaled to the proper sizes for devices");
             }
             r.setIcon(iconFile.getAbsolutePath());
         } catch (IOException ex) {
-            throw new BuildExecutionException("Error reading the icon: the icon must be a 512x512 pixel PNG image. It will be scaled to the proper sizes for devices");
+            throw new BuildExecutionException("Error reading the icon: the icon must be a square 512x512 or 1024x1024 pixel PNG image. It will be scaled to the proper sizes for devices");
         }
 
         r.setVendor(props.getProperty("codename1.vendor"));
@@ -2989,7 +2993,7 @@ public class AppBuilder {
             } catch (IOException ex) {
                 throw new BuildExecutionException("Error reading the icon at "
                         + iconFile.getAbsolutePath()
-                        + ": it must be a 512x512 pixel PNG, which is scaled to the sizes the "
+                        + ": it must be a square 512x512 or 1024x1024 pixel PNG, which is scaled to the sizes the "
                         + "macOS asset catalog asks for.", ex);
             }
         }

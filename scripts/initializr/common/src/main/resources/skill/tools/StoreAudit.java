@@ -678,10 +678,10 @@ public class StoreAudit {
         if (png.length > 24) {
             int w = ((png[16] & 0xff) << 24) | ((png[17] & 0xff) << 16) | ((png[18] & 0xff) << 8) | (png[19] & 0xff);
             int h = ((png[20] & 0xff) << 24) | ((png[21] & 0xff) << 16) | ((png[22] & 0xff) << 8) | (png[23] & 0xff);
-            if (w != 512 || h != 512) {
+            if (w != h || (w != 512 && w != 1024)) {
                 add(Sev.BLOCKER, "ICON-SIZE", root.relativize(icon).toString(),
-                        "icon.png is " + w + "x" + h + "; the Codename One build accepts only 512x512 and fails otherwise.",
-                        "Regenerate it at 512: java tools/MakeIcon.java ... --size 512");
+                        "icon.png is " + w + "x" + h + "; the Codename One build accepts a square 512x512 or 1024x1024 image and fails otherwise.",
+                        "Regenerate it at 1024: java tools/MakeIcon.java ... --size 1024");
             }
         }
         StringBuilder md5 = new StringBuilder();

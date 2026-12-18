@@ -18158,10 +18158,26 @@ public class IPhoneBuilder extends Executor {
     }
 
     /// Writes every AppIcon asset-catalog image into `iconDirectory`, and nothing else.
+    ///
+    /// The images are opaque: App Store Connect refuses an upload whose large icon has an
+    /// alpha channel, and iOS masks the shape itself. Transparent pixels are painted over
+    /// white, as the store would show them.
     void writeAppIcons(BufferedImage iconImage, File iconDirectory) throws IOException {
         for (Object[] icon : APP_ICONS) {
             int size = ((Integer) icon[1]).intValue();
-            createIconFile(new File(iconDirectory, (String) icon[0]), iconImage, size, size);
+            // flattened after scaling: the scaler answers an image with alpha whatever it
+            // was given
+            BufferedImage scaled = getScaledInstance(iconImage, size, size);
+            BufferedImage opaque = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = opaque.createGraphics();
+            try {
+                g.setColor(java.awt.Color.WHITE);
+                g.fillRect(0, 0, size, size);
+                g.drawImage(scaled, 0, 0, null);
+            } finally {
+                g.dispose();
+            }
+            ImageIO.write(opaque, "png", new File(iconDirectory, (String) icon[0]));
         }
     }
 
