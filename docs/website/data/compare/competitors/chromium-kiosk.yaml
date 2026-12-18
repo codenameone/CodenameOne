@@ -51,3 +51,33 @@ edge:
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
     debugger; the device build is a build step.
   src: ev:doc-gradle
+abstract: |-
+  A Chromium kiosk is a web page shown full screen in a browser, and it is a common way to put a UI on an embedded Linux display. We drew one animated gauge that way and with Codename One, in the same container with no GPU. Chromium needed 398 MB of memory to Codename One's 18 MB, and 717 ms to its first frame against 46 ms.
+
+  Codename One is one native executable with its own renderer. The same Java or Kotlin also builds for phones, desktop and the web, and the server is the same language compiled to a native binary.
+story:
+  - title: Twenty-two times the memory
+    body: |-
+      The test is an animated gauge in an arm64 Linux container on two pinned cores with no GPU. The kiosk drew it as a canvas page.
+
+      Chromium used **398 MB of memory against 18 MB**, 22 times as much. Its private memory was 224 MB against 17 MB. It mapped 378 MB of files from disk, in 149 files, against Codename One's 15 MB in 15, which is 25 times the disk.
+
+      Memory and storage decide which board you can buy. A UI that fits in 18 MB leaves room for a much smaller one.
+    charts: [embedded-gauge-footprint]
+  - title: First frame and processor
+    body: |-
+      From a cold start the kiosk took **717 ms** to draw its first frame and Codename One took 46 ms. Warm, it was 419 ms against 53 ms.
+
+      The kiosk held 60 frames a second, a little above Codename One's 57. It used half a core or more to do it, where Codename One used 6%. A browser is a general-purpose document engine, and a gauge is a small thing to ask of it.
+  - title: No browser to patch on the device
+    body: |-
+      A kiosk ships a browser engine on every device, and that engine has to be kept patched for as long as the device is in the field. A Codename One application is one native executable with its own renderer and no browser inside.
+
+      What the kiosk offers is real: the UI is a web page, written with web skills and tools, and it can be the same page you serve elsewhere. Codename One answers that from the other side. You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end. The same code also builds as a web app when a browser is where it needs to run.
+  - title: The screen, the phone and the server
+    body: |-
+      A kiosk shows a page, and something has to serve it. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you have a web UI and a board with memory to spare, a kiosk is the quickest path to a screen. If the board is small, or the device has to boot to its UI quickly, Codename One does it in a twentieth of the memory.

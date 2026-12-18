@@ -94,3 +94,34 @@ edge:
 - claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
     on a Codename One server and in the phone app.
   src: ev:doc-backend
+abstract: |-
+  Swing is the desktop toolkit that ships with Java, and a lot of working software is written in it. Codename One imports a Swing project as it is and builds it as a native application with no JVM inside. Zipped, the JDK's own SwingSet2 demo went from 34.1 MB with a JVM image to 8.2 MB, and the native build reached its first frame sooner than the default JVM in all eight Swing and JavaFX applications we measured.
+
+  The smaller download is the start. The imported code also builds for iOS, Android and the web, which Swing has never reached, and the server behind it can be written in the same Java, compiled to a native binary, sharing its entity classes with the apps.
+story:
+  - title: Your Swing app, kept
+    body: |-
+      A Swing application is years of work, and a rewrite is the usual price of leaving the desktop. Codename One does not ask for one. `cn1:import-desktop-project` imports the project, the code keeps compiling against the Swing API, and the build produces native applications for desktop, iOS, Android and the web.
+
+      Swing draws its own lightweight components, the same on every platform, and Codename One draws its own UI as well. The model you already work in carries over. What changes is what comes out of the build: a native executable in place of a jar and a Java runtime.
+  - title: A sixth of the size
+    body: |-
+      A Swing application ships with a Java runtime, because it cannot count on one being installed. That runtime is most of the download. We took four existing Swing and JavaFX applications and zipped the native build next to the same application with a JVM image. SwingSet2 came to **8.2 MB against 34.1 MB**, and the JDK's Notepad demo to 6.5 MB against 32.8 MB.
+
+      A second benchmark built one list application, with 1,000 records, a filter field and a detail pane, in nine toolkits on Linux. The Codename One build was 8.9 MB unpacked and 3.2 MB compressed. The Swing version as a jlink image in a jpackage app was 58.8 MB and 34.5 MB, 6.6 times larger.
+    charts: [desktop-compat-zipped]
+  - title: Memory and startup without the JVM
+    body: |-
+      In the same list application Codename One idled at **40.8 MB against Swing's 74.1 MB**, and after 50 filter operations it held 49.8 MB against 91.6 MB. Each is one process.
+
+      Startup follows from the same cause. A native executable has no virtual machine to boot and no classes to load and compile before the first window appears. Across eight Swing and JavaFX samples on Linux, started cold, the native build was quicker to its first frame than the default JVM in all eight, and quicker than a tuned JVM in all eight.
+
+      Memory on the imported samples is closer when the JVM is tuned by hand: the native build was smaller in six of the eight and within 5% in the other two. Against the JVM as most applications ship it, the native build was smaller in every one.
+    charts: [desktop-footprint]
+  - title: The same code on a phone
+    body: |-
+      Swing lists no iOS, Android or browser target. That has been the ceiling for desktop Java for a long time, and it is the part of this comparison no tuning of the JVM changes. The imported application builds for phones and the web from the source you already have.
+
+      The entity and ORM classes the desktop application uses run unchanged in the phone app and on a Codename One server. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If the application will only ever run on desktops that already have the right Java installed, Swing on the JVM remains the simplest thing to keep running. If it needs a smaller installer, a quicker start, or a life on phones and the web, import it and keep the code.

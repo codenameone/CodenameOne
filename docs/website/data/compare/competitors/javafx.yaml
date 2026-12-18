@@ -75,3 +75,36 @@ edge:
 - claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
     on a Codename One server and in the phone app.
   src: ev:doc-backend
+abstract: |-
+  JavaFX is Java's scene-graph toolkit, with FXML layouts and its own rendering pipelines. Codename One imports a JavaFX project and builds it as a native application with no JVM inside. The JavaFX gallery sample reached its first frame in 116 ms as a native build against 637 ms on the default JVM, and in a list application built in nine toolkits Codename One idled at 40.8 MB to JavaFX's 185.9 MB.
+
+  The imported code also builds for iOS, Android and the web from the same project, and the server behind it can be written in the same Java, compiled to a native binary, with the entity classes shared between the two.
+story:
+  - title: Your JavaFX app, kept
+    body: |-
+      `cn1:import-desktop-project` imports a JavaFX project. The code keeps compiling against the JavaFX API, FXML included, and the build produces native applications for desktop, iOS, Android and the web. Nothing is rewritten, and the application you maintain today stays the application you maintain.
+
+      OpenJFX itself names no iOS or Android target. Phones are reached through Gluon Mobile, a separate third-party toolchain. With Codename One the phone build is the same build.
+  - title: Startup, measured on the app you already have
+    body: |-
+      We started eight existing Swing and JavaFX applications cold on Linux, as a native build and on the JVM. The native build was quicker in all eight. The JavaFX gallery shows the largest gap: **116 ms against 637 ms** on the default JVM, and 422 ms once the JVM was tuned.
+
+      Memory went the same way. The Address book application idled at 55.6 MB as a native build against 233.6 MB on the default JVM and 171.5 MB tuned. Across the eight, the native build was smaller than the default JVM every time; against the tuned JVM it was smaller in six and within 5% in two.
+    charts: [desktop-compat-linux-startup, desktop-compat-linux-memory]
+  - title: What the user downloads
+    body: |-
+      A JavaFX application ships a Java runtime and OpenJFX with it. Zipped, the JavaFX gallery was 39.1 MB with a JVM image and **7.1 MB as a native build**; the Address book was 39.1 MB against 6.5 MB.
+
+      The nine-toolkit list application tells the same story for an app written fresh in each stack. Codename One was 8.9 MB unpacked and 3.2 MB compressed, and JavaFX as a jlink image was 66.2 MB and 41.0 MB, 7.4 times larger. Idle memory was 40.8 MB against 185.9 MB, 4.6 times less.
+    charts: [desktop-compat-zipped, desktop-footprint]
+  - title: On a board with no GPU
+    body: |-
+      JavaFX has a software pipeline for embedded Linux, so we drew one animated gauge with it in an arm64 container with no GPU. JavaFX held 62 frames a second to Codename One's 57, and that is its win. It took 327 ms to the first frame against 46 ms, **116 MB of memory against 18 MB**, 102 MB of files mapped against 15 MB, and between 32 and 42% of a core against 6%.
+
+      On a device, memory and processor are what the bill of materials is made of. Five frames a second is a small price for a sixth of the memory.
+    charts: [embedded-gauge-footprint]
+  - title: One codebase past the desktop
+    body: |-
+      JavaFX gives you the client. The entity and ORM classes your JavaFX application uses run unchanged in the phone app and on a Codename One server. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If the application stays on desktops and the JVM's size and startup do not bother your users, JavaFX on the JVM is a fine place to be. If you want the same code on phones, the web and small devices, with a native executable everywhere, import it.

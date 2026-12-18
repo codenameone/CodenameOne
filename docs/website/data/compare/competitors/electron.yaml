@@ -88,3 +88,32 @@ edge:
 - claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
     one framework artifact instead of a package tree.
   src: ev:cap-index
+abstract: |-
+  Electron packages a web front end with Chromium and Node.js into a desktop application. We built the same list application in nine toolkits and measured them on Linux. Codename One idled at 40.8 MB in one process where Electron used 259.7 MB across six, and the Codename One build was 8.9 MB unpacked to Electron's 276.5 MB.
+
+  Electron covers Windows, macOS and Linux. Codename One covers those from one Java or Kotlin codebase, and also iOS, Android, the web, watches and TV, with the server in the same language compiled to a native binary.
+story:
+  - title: A sixth of the memory, a thirtieth of the size
+    body: |-
+      The benchmark is one window with 1,000 records, a filter field and a detail pane, built the idiomatic way in each stack. Counting every process the application starts, Codename One idled at **40.8 MB against Electron's 259.7 MB**, 6.4 times less. After 50 filter operations it was 49.8 MB against 282.8 MB.
+
+      On disk the Codename One build was 8.9 MB unpacked and 3.2 MB compressed. Electron's was 276.5 MB and 106.3 MB, 31 times larger. That difference is Chromium and Node.js, which every Electron application carries, and which every user downloads again with each application and each update.
+    charts: [desktop-footprint]
+  - title: First frame in a fifth of the time
+    body: |-
+      On a quiet machine the same application reached its first frame in **189 ms cold** and 92 ms warm with Codename One. Electron took 973 ms and 302 ms. A browser engine has to start before a page can draw, and a native executable only has to draw.
+
+      Tauri is in the same chart for scale. It swaps the bundled browser for the system one and still took 1,124 ms cold, so the cost belongs to the web stack and not to Electron's packaging of it.
+    charts: [desktop-startup]
+  - title: What is inside the executable
+    body: |-
+      Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside. There is one process, and no browser to keep patched inside your product.
+
+      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. An Electron project starts from Chromium, Node.js and an npm tree of its own.
+
+      What Electron gives you in return is real. Your UI is HTML and CSS, the same front end you may already run in a browser, written by the web developers you already have. That is what the memory and the megabytes buy.
+  - title: Phones, and the server behind them
+    body: |-
+      Electron names Windows, macOS and Linux. A phone app is a separate project. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If your product is a web front end and the desktop is the only other place it has to run, Electron ships it with the least change. If you care what the application costs the user's machine, or you need phones and a backend from the same code, Codename One is the smaller and wider answer.

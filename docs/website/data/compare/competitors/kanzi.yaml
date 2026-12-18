@@ -42,3 +42,25 @@ edge:
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
     debugger; the device build is a build step.
   src: ev:doc-gradle
+abstract: |-
+  Kanzi is a commercial automotive HMI framework, a visual studio and an engine for instrument clusters, infotainment and head-up displays on embedded processors. Codename One requires no GPU: it drew an animated gauge on a framebuffer in 18 MB of memory, and the application is plain Java or Kotlin.
+
+  The same code also builds for phones, desktop and the web, and the server behind the device is the same language compiled to a native binary.
+story:
+  - title: A framebuffer is enough
+    body: |-
+      In an arm64 Linux container on two pinned cores with no GPU, Codename One drew an animated gauge in **18 MB of memory**. It draws to the framebuffer in software, so the board does not need graphics hardware. We have no measurement of Kanzi, and that number describes Codename One only.
+
+      Kanzi is aimed at a different class of screen. Its builds cover embedded Linux on Wayland, DRM and Vivante fbdev, QNX and Android, for the cockpit displays of a car. QNX is a target Codename One does not have. RTOS and MCU targets are not listed for Kanzi, and Codename One does not run on them either.
+  - title: Plain Java in any IDE
+    body: |-
+      A Kanzi HMI is built in the vendor's studio and run by the vendor's engine. A Codename One UI is Java or Kotlin in any Java IDE, with CSS for styling, in your own repository.
+
+      You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end.
+  - title: One application across the product
+    body: |-
+      Kanzi lists embedded Linux, QNX, Android, Windows and Linux X11 builds. It is an HMI engine, and the phone app and the service that go with the device are other projects. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you are building the cockpit displays of a production vehicle, Kanzi is the specialist. If you need a clear, fast screen on a Linux board without a GPU, and a phone app and backend to go with it, Codename One builds them from one codebase.

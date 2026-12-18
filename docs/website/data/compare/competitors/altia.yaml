@@ -60,3 +60,25 @@ edge:
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
     debugger; the device build is a build step.
   src: ev:doc-gradle
+abstract: |-
+  Altia is a commercial automotive HMI toolchain: Altia Design, a WYSIWYG design tool, and the DeepScreen code generator, which emits C for instrument clusters, head-up displays and cockpits. Codename One targets embedded Linux, where it drew an animated gauge in 18 MB of memory and 46 ms to the first frame with no GPU, and the application is Java or Kotlin that you write.
+
+  That code also builds for phones, desktop and the web, and the server behind the device is the same language compiled to a native binary.
+story:
+  - title: On embedded Linux, measured
+    body: |-
+      In an arm64 Linux container on two pinned cores with no GPU, Codename One drew an animated gauge in **18 MB of memory**, 46 ms after a cold start. It draws to the framebuffer and does not need a GPU. We have no measurement of Altia, so that number describes Codename One only.
+
+      Altia reaches hardware Codename One does not. Its targets include automotive microcontrollers and SoCs, with QNX and Green Hills INTEGRITY among the operating systems. Codename One needs Linux. For a cluster on an automotive MCU or a safety RTOS, Altia is in the right place and Codename One is not.
+  - title: Code you write, not code a tool generates
+    body: |-
+      An Altia HMI is drawn in Altia Design and turned into C by DeepScreen. That suits a workflow where designers own the screens and a generator owns the code. A Codename One UI is plain Java or Kotlin in any Java IDE, styled with CSS, in your repository and under your version control.
+
+      You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end.
+  - title: One application across the product
+    body: |-
+      Altia lists Linux, Windows, Android and Apple iPhone and iPad among its targets, and no macOS or web target. It is a tool for the HMI, and the service behind it is a separate system. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you are building a production instrument cluster on automotive silicon, Altia is made for it. If the device runs Linux and the product includes a phone app, a web app and a backend, Codename One builds all of them from one codebase.

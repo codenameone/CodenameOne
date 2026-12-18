@@ -84,3 +84,28 @@ edge:
 - claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
+abstract: |-
+  Windows Forms is the .NET framework for Windows desktop applications, built from the Windows common controls. Windows is its only target. Codename One builds the same application for Windows, macOS, Linux, iOS, Android and the web from one Java or Kotlin codebase.
+
+  Windows Forms gives you a Windows application. Codename One gives you that application on every platform your users have, and a server in the same language compiled to a native binary.
+story:
+  - title: One platform against all of them
+    body: |-
+      The Windows Forms overview describes a UI framework for Windows desktop apps. There is no macOS, Linux, mobile or browser target. A line-of-business application that starts in Windows Forms stays on Windows, and the day a user asks for it on a phone or a Mac is the day a second codebase starts.
+
+      Codename One builds for Windows as a native executable, and builds the same source for macOS, Linux, iOS, Android, the web, watches and TV.
+  - title: Who draws the screen
+    body: |-
+      Most Windows Forms controls build on the underlying Windows common control and draw with the Windows visual styles. The application looks like Windows because it is made of Windows, and an OS theme change restyles it. On a Windows-only tool that is a feature.
+
+      Codename One draws its own UI and styles it with CSS. That is what lets one screen run unchanged on seven kinds of device, and it keeps the look under your control across OS releases.
+  - title: No runtime to ship
+    body: |-
+      The open-source Windows Forms runs on the .NET runtime. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+
+      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+  - title: The application and what it talks to
+    body: |-
+      Windows Forms is a single-platform toolkit, and the service behind the form is a separate project. The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If the application is an internal Windows tool and will stay one, Windows Forms is quick and familiar to a .NET team. If it may ever need another platform, start with the codebase that already builds for it.

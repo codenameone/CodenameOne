@@ -67,3 +67,28 @@ edge:
 - claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
+abstract: |-
+  JUCE is a C++ application framework for desktop and mobile, best known in audio software. Its deployment targets are Windows, macOS, Linux, iOS and Android. Codename One builds for all five from one Java or Kotlin codebase, adds the web, which JUCE's target list does not name, and compiles the server from the same language.
+
+  JUCE gives you the client in C++. Codename One gives you the client in a garbage-collected language, plus the browser build and the backend.
+story:
+  - title: The web, and the server
+    body: |-
+      JUCE's repository lists Windows, macOS, Linux, iOS and Android as deployment targets, across a wide range of processor architectures. It names no Web or WebAssembly target.
+
+      Codename One builds the same source for those five and for the web, watches and TV. A product that needs a browser version does not need a second front end.
+  - title: Java or Kotlin instead of C++
+    body: |-
+      JUCE is C++, and for audio that is the point: plug-ins and real-time signal processing are written in C++, and JUCE is where that community works. If your product is a synthesiser or an effect, that settles the question.
+
+      Most applications are not real-time audio. For those, Java or Kotlin with a garbage collector is quicker to write and safer to change, and Codename One still ends as native code. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+  - title: One artifact, and tooling for agents
+    body: |-
+      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree.
+
+      Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+  - title: One codebase for the whole product
+    body: |-
+      JUCE covers the application on the device. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you are building audio software, pick JUCE. If you are building a business or consumer application that needs phones, desktops, the web and a backend, Codename One covers all of it in one language.

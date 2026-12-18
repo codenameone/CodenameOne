@@ -62,3 +62,33 @@ edge:
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
     debugger; the device build is a build step.
   src: ev:doc-gradle
+abstract: |-
+  flutter-pi runs Flutter on embedded Linux hardware such as a Raspberry Pi, from the console, without X11 or Wayland. We drew one animated gauge with it and with Codename One in the same container with no GPU. flutter-pi used 112 MB of memory to Codename One's 18 MB, and about 1.4 cores to hold its frame rate where Codename One used 6% of one.
+
+  Codename One draws to the framebuffer in software by design. The same Java or Kotlin also builds for iOS, Android, desktop and the web, with the server in the same language compiled to a native binary.
+story:
+  - title: One gauge, no GPU
+    body: |-
+      The test is an animated gauge in an arm64 Linux container on two pinned cores, standing in for a board without a GPU. With no GPU, flutter-pi drew through Mesa's software OpenGL. A board with a GPU would render faster, and that caveat applies to every flutter-pi number here.
+
+      Both held about 60 frames a second, 59 for flutter-pi and 57 for Codename One. flutter-pi spent **137% of a core** on it. Codename One spent 6%.
+
+      The first frame took 767 ms cold and 541 ms warm on flutter-pi, against 46 ms and 53 ms.
+    charts: [embedded-gauge-footprint]
+  - title: Memory and disk
+    body: |-
+      flutter-pi used 112 MB of memory against Codename One's **18 MB**, 6.2 times as much. It mapped 233 MB of files from disk, in 68 files, against 15 MB in 15.
+
+      Flutter's engine expects a GPU, and flutter-pi needs KMS and DRI to run. When the board has a capable GPU, Flutter's renderer is doing the job it was designed for. When it does not, the processor emulates one. Codename One needs no GPU at all, so the cheaper board is enough.
+  - title: Java or Kotlin, on every target
+    body: |-
+      A flutter-pi application is Dart, run through the Flutter Engine. flutter-pi itself is an embedder for Linux embedded hardware; the phone builds are Flutter's own toolchain. Codename One is Java or Kotlin, and the same app builds for the device, iOS, Android, desktop and the web from one project.
+
+      You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end.
+  - title: The screen is one part of the product
+    body: |-
+      Flutter gives you the client. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you already have a Flutter application and a board with a GPU, flutter-pi puts it on the device. If the board has no GPU, or the product needs its server in the same language as its screen, Codename One fits in a sixth of the memory.

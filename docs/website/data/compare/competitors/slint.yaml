@@ -97,3 +97,35 @@ edge:
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
     debugger; the device build is a build step.
   src: ev:doc-gradle
+abstract: |-
+  Slint is a declarative UI toolkit with its own markup language, bound to Rust, C++, JavaScript and Python, and it is the closest competitor we measured on embedded Linux. Drawing one animated gauge with no GPU, Codename One used 18 MB of memory to Slint's 23 MB and reached a warm first frame in 53 ms against 103 ms. Slint used less processor and mapped less from disk.
+
+  The gauge is one screen. Codename One also builds the same Java for phones, desktop and the web, and ships the device's server side in the same language as a native binary.
+story:
+  - title: One gauge, no GPU
+    body: |-
+      The test is an animated gauge drawn with software rendering in an arm64 Linux container on two pinned cores, standing in for a board without a GPU. Slint 1.8 ran its software renderer.
+
+      Cold, the two are level: 45 ms to the first frame for Slint and 46 ms for Codename One. Warm, Codename One drew its first frame in **53 ms against 103 ms**. It held 57 frames a second to Slint's 51, in 18 MB of memory against 23 MB.
+
+      Qt Widgets is in the chart for scale at 73 ms and 23 MB. Those three are the light end of the run, a long way from the browser and Flutter arms.
+    charts: [embedded-gauge-footprint]
+  - title: Where Slint is lighter
+    body: |-
+      Slint used 2% of a core to hold its frame rate where Codename One used 6%, and it mapped 4.3 MB of files from disk in 6 files against 15 MB in 15. Slint is compiled Rust with a renderer chosen at compile time, and it is built to be small on storage.
+
+      Slint also goes somewhere Codename One does not: microcontrollers. Codename One needs embedded Linux with a framebuffer. If the board has no operating system, Slint is the one of the two that runs on it.
+
+      What Codename One gets for its extra megabytes on disk is a full Java runtime and component toolkit on the device, the same one that runs on every other target.
+  - title: One language for layout, style and logic
+    body: |-
+      A Slint UI is written in Slint's own markup language and bound to Rust or C++, with JavaScript and a Python binding that is in beta. That is two languages to learn and a boundary between them.
+
+      In Codename One the layout, styling and logic are Java and CSS, with a garbage collector in place of Rust ownership or C++ memory management. You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end.
+  - title: The screen, the phone and the server
+    body: |-
+      Slint is a UI toolkit, and it reaches desktop, mobile and the web as well as devices. What it does not give you is the other half of the product. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you are on a microcontroller, or storage is counted in single megabytes, choose Slint. If the device runs Linux and belongs to a product with a phone app and a service, Codename One covers all three in one codebase.

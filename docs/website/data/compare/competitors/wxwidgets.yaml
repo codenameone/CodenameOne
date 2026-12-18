@@ -85,3 +85,28 @@ edge:
 - claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
+abstract: |-
+  wxWidgets is a C++ library for desktop applications that wraps each platform's own controls on Windows, macOS and GTK-based Unix. Codename One is garbage-collected Java or Kotlin that draws its own UI, and one codebase builds for those desktops and for iOS, Android and the web. wxWidgets names no Android or web target, and its iOS port is a preview.
+
+  wxWidgets covers the desktop window. Codename One also covers the phones, the browser, and a server in the same language compiled to a native binary.
+story:
+  - title: Past the desktop
+    body: |-
+      The wxWidgets platform list is Windows, GTK-based Unix and macOS. The wxiOS port's own readme calls it far from a full supported port and usable as a base for simple applications. Android and the web are not listed.
+
+      Codename One builds the same source for Windows, macOS and Linux and for iOS, Android, the web, watches and TV, all as supported targets from one build.
+  - title: Who draws the screen
+    body: |-
+      wxWidgets wraps the host toolkit, so an application looks like the platform it runs on. That is its purpose, and for a traditional desktop tool it is a real advantage. The cost is that the controls belong to the OS: an update restyles the shipped UI, and each port has its own behaviour.
+
+      Codename One draws its own UI and styles it with CSS. A screen is the same on every target and does not change when the OS does. You trade the host's own look for one behaviour to design and test.
+  - title: Java instead of C++
+    body: |-
+      wxWidgets is C++, with manual memory management and a build per platform. Codename One is Java or Kotlin with a garbage collector, and it still ends as a native executable. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+
+      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+  - title: One product, one codebase
+    body: |-
+      wxWidgets is a GUI library and names no server target. The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you have a C++ desktop application and want it to look like each host, wxWidgets has done that for decades. If the product has to reach phones, the web and a backend, Codename One does it in one language.

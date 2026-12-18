@@ -31,3 +31,25 @@ edge:
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
     debugger; the device build is a build step.
   src: ev:doc-gradle
+abstract: |-
+  The Android Open Source Project is the source of the Android operating system, from which device makers build system images. Putting Android on a device gives you a full phone operating system to port, ship and maintain. Codename One needs no Android system image: it draws to the framebuffer of an embedded Linux system, and drew an animated gauge there in 18 MB of memory with no GPU.
+
+  The same application also builds for Android itself, for iOS, desktop and the web, and the server behind it is the same language compiled to a native binary.
+story:
+  - title: A screen without an operating system project
+    body: |-
+      Choosing AOSP for a device means building and maintaining an Android system image for your hardware. You get the whole Android platform, which is a great deal when the product is a phone or a tablet, and a large commitment when it is a display on an appliance.
+
+      Codename One runs on a much smaller embedded Linux image. The application is one native executable that draws to the framebuffer. In an arm64 container on two pinned cores with no GPU it drew an animated gauge in **18 MB of memory**. We did not measure an AOSP image, so that figure is Codename One's alone.
+  - title: Android is still a target
+    body: |-
+      This is not a choice against Android. A Codename One Android build runs on AOSP like any other Android app, and Codename One imports existing Android projects. If the device does run Android, the same code is the app on it.
+
+      What changes is that Android stops being a requirement. The same source builds for the Android device, for a bare embedded Linux screen, and for iOS, which AOSP does not target. You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end.
+  - title: The app, the device and the server
+    body: |-
+      AOSP is an operating system. The application, the companion phone app and the service behind them are still yours to build. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If the product needs the Android platform, its app ecosystem and its services, build on AOSP and run Codename One on top. If it needs a screen on a small Linux board, skip the system image.

@@ -91,3 +91,30 @@ edge:
 - claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
+abstract: |-
+  Neutralinojs builds desktop applications from JavaScript, HTML and CSS, drawn by the operating system's own web component instead of a bundled Chromium. Codename One takes a different route to a light application: Java or Kotlin compiled ahead of time to a native executable that draws its own UI, and the same source also builds for iOS and Android, which Neutralinojs does not name as targets.
+
+  Neutralinojs gives you a desktop shell around a web page. Codename One gives you the desktop app, the phone apps, the web app and a server in the same language, compiled to a native binary.
+story:
+  - title: Phones from the same source
+    body: |-
+      The Neutralinojs docs name Linux, Windows, macOS and Web as the platforms an application works on. Mobile is not among them, so a phone app is a second project.
+
+      Codename One builds one Java or Kotlin codebase for Windows, macOS, Linux and the web, and for iOS, Android, watches and TV. The screens, the logic and the data model are shared across all of them.
+  - title: A renderer that ships with the app
+    body: |-
+      Neutralinojs is small because it borrows. The page is drawn by the OS web component, gtk-webkit2 on Linux for example, so the application carries no browser. The other side of that is that an OS update can change how the page draws, and each platform brings a different engine to test against.
+
+      Codename One draws its own UI with its own renderer, inside the application. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside. It looks the same on every machine because nothing on the machine takes part in drawing it.
+  - title: One artifact, not a tree
+    body: |-
+      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree.
+
+      Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+  - title: A server that is part of the build
+    body: |-
+      Neutralinojs embeds a static web server, and it serves the application's own UI. It is not a backend, and the docs name no server target. Extensions can be written in any language over its IPC, which is flexible and also means the pieces are yours to assemble.
+
+      The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you have a small web UI and want it in a desktop window with the least weight, Neutralinojs does that well. If the product needs phones and a real backend, Codename One builds them together.

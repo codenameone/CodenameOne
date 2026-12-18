@@ -36,3 +36,25 @@ edge:
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
     debugger; the device build is a build step.
   src: ev:doc-gradle
+abstract: |-
+  Embedded Wizard is a commercial GUI tool from TARA Systems: a Studio, its own language, and platform packages that deploy one GUI to microcontrollers, microprocessors and WebAssembly. Codename One targets embedded Linux, where it drew an animated gauge in 18 MB of memory and 46 ms to the first frame with no GPU, and the application is plain Java or Kotlin.
+
+  That Java also builds for phones, desktop and the web, and the server behind the device is the same language compiled to a native binary.
+story:
+  - title: On embedded Linux, measured
+    body: |-
+      In an arm64 Linux container on two pinned cores with no GPU, Codename One drew an animated gauge in **18 MB of memory**, with the first frame 46 ms after a cold start. It draws to the framebuffer and needs no GPU.
+
+      We have no measurement of Embedded Wizard, so that number stands alone. Embedded Wizard's platform packages cover microcontrollers and microprocessors, and its page names no Linux package. Codename One does not run on a microcontroller. If your target is an MCU, Embedded Wizard reaches it and Codename One does not.
+  - title: Plain Java in any IDE
+    body: |-
+      An Embedded Wizard GUI is built in the vendor's Studio, in the vendor's language. A Codename One UI is Java or Kotlin in any Java IDE, with CSS for styling, kept in your repository like the rest of your code.
+
+      You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end.
+  - title: The same code on a phone
+    body: |-
+      Embedded Wizard's platform package page lists no iOS package and no macOS package. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you need one GUI across a range of microcontrollers, Embedded Wizard is made for that. If the device runs Linux and the product needs a phone app and a backend, Codename One builds them from the code that draws the screen.

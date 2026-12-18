@@ -81,3 +81,28 @@ edge:
 - claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
+abstract: |-
+  Wails packages a Go backend and a web front end into one desktop binary, rendered by the operating system's webview. Codename One keeps the UI and the logic in one language, Java or Kotlin, draws the UI itself, and builds the same source for iOS, Android and the web as well as the desktop. Wails states no mobile or browser target.
+
+  Wails gives you a desktop application. Codename One gives you that, the phone and web apps, and a server in the same language compiled to a native binary.
+story:
+  - title: Desktop only, against every target
+    body: |-
+      Wails supports Windows, macOS and Linux. No mobile target and no browser target is stated. The Go half of a Wails application could be reused elsewhere, but the application itself stops at the desktop.
+
+      Codename One builds one codebase for those three desktops and for iOS, Android, the web, watches and TV.
+  - title: Two languages or one
+    body: |-
+      A Wails application is Go behind a front end written in HTML, CSS and JavaScript. Every feature crosses that boundary, and a team needs both skill sets. In Codename One the screens and the logic are the same language, in the same project, under the same debugger.
+
+      The Wails front end is drawn by the OS webview: WebView2 on Windows, WebKitGTK on Linux. That keeps the binary free of an embedded browser, which is the point of the design. It also means the engine differs by platform and an OS update can change how the UI renders. Codename One draws its own UI with its own renderer, so the output does not depend on what the machine has installed.
+  - title: What you ship and what you depend on
+    body: |-
+      Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside. Wails also produces a native binary, and on Windows it builds from any host with no extra setup. macOS builds need CGO, and cross-compiling to macOS from Linux or Windows uses a Docker setup.
+
+      The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+  - title: The backend is not only local
+    body: |-
+      The Go backend in a Wails app lives inside the desktop binary. The service your users sync with is still another project. The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you are a Go team with a web front end and the desktop is the whole product, Wails is a clean fit. If the product also lives on phones, in a browser and on a server, Codename One covers it in one language.

@@ -90,3 +90,33 @@ edge:
 - claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
     one framework artifact instead of a package tree.
   src: ev:cap-index
+abstract: |-
+  Tauri builds a web front end into desktop and mobile applications with a Rust core, drawn by the operating system's own web renderer. In the same list application on Linux, Codename One idled at 40.8 MB in one process against Tauri's 289.5 MB across three, and reached its first frame in 189 ms cold against 1,124 ms. Tauri ships the smaller bundle, because the browser it needs is already on the machine.
+
+  Tauri is two languages and a web view. Codename One is one language on every target, with its own renderer, a browser build Tauri does not list, and a server in the same Java compiled to a native binary.
+story:
+  - title: A seventh of the memory
+    body: |-
+      The benchmark is one window with 1,000 records, a filter field and a detail pane, built in nine toolkits. Counting every process, Codename One idled at **40.8 MB to Tauri's 289.5 MB**, 7.1 times less, and after 50 filters at 49.8 MB against 314.0 MB.
+
+      Tauri does not bundle a browser, and on Linux that means WebKitGTK runs as extra processes beside the application. The memory is spent whether or not the browser is in your installer. Tauri used more of it than Electron did in the same run.
+    charts: [desktop-footprint]
+  - title: The bundle is Tauri's win
+    body: |-
+      Tauri's build was 4.2 MB unpacked and 1.3 MB compressed. Codename One's was 8.9 MB and 3.2 MB. Tauri is ahead, and the reason is its design: the renderer is the system's WebKitGTK, which the measurement does not count because the application does not ship it.
+
+      Codename One's 8.9 MB is the whole application, renderer included. Nothing else has to be present on the machine, and nothing outside the executable decides how it draws.
+  - title: First frame
+    body: |-
+      On a quiet machine Codename One reached its first frame in **189 ms cold** and 92 ms warm. Tauri took 1,124 ms and 406 ms. A small bundle still has to start a web view before the page can draw.
+    charts: [desktop-startup]
+  - title: One language, one renderer
+    body: |-
+      A Tauri application is Rust for the logic and JavaScript for the front end, drawn by whatever web engine the operating system provides. An OS update can change how the UI draws, and the engine is a different one on Windows, macOS and Linux.
+
+      In Codename One the UI and the logic are both Java or Kotlin, drawn by Codename One's own renderer on every target. There is no web view to differ between machines. The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree.
+  - title: The rest of the product
+    body: |-
+      Tauri reaches the desktops, Android and iOS. It lists no browser target, and the service your application talks to is a separate project. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you have a web front end, a Rust team and a hard limit on installer size, Tauri fits. If memory, startup and one language across apps, web and server matter more, pick Codename One.
