@@ -776,6 +776,9 @@ public class Toolbar extends Container {
                 }
                 // we now internally fallback to as arrow...
             case AS_ARROW:
+                // the arrow replaces the command's name on screen; the name is still what a
+                // screen reader announces, or the button would be a control with no label
+                String arrowName = cmd.getCommandName();
                 cmd.setCommandName("");
                 if (!isRTL()) {
                     cmd.setMaterialIcon(FontImage.MATERIAL_ARROW_BACK);
@@ -784,6 +787,8 @@ public class Toolbar extends Container {
                 }
                 cmd.setMaterialIconSize(iconSize);
                 addCommandToLeftBar(cmd);
+                labelMenuButton(findCommandComponent(cmd),
+                        arrowName == null || arrowName.length() == 0 ? "Back" : arrowName);
                 break;
             case AS_REGULAR_COMMAND:
                 addCommandToLeftBar(cmd);
@@ -908,6 +913,7 @@ public class Toolbar extends Container {
         searchCommand.setMaterialIcon(FontImage.MATERIAL_SEARCH);
         searchCommand.setMaterialIconSize(iconSize);
         addCommandToRightBar(searchCommand);
+        labelMenuButton(findCommandComponent(searchCommand), "Search");
     }
 
     /// Shows the search bar manually which is useful for use cases of popping

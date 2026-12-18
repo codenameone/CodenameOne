@@ -43,7 +43,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Settings, Privacy holds "Send crash reports to Codename One", off by default, and
+/// Settings, Privacy holds "Send crash reports", off by default, and
 /// "Restore default settings" turns it off again.
 @CodenameOneTest
 public class CrashReportsSettingTest {

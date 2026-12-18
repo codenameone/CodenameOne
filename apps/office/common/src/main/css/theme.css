@@ -40,6 +40,11 @@
        gone again at the next pointer press. A dialog's default button and a form's first
        focusable take the focus without a key, and showed the ring to a mouse user. */
     pureTouchBool: true;
+    /* the app's dialogs are forms (export options, print, sign-in), not two-line alerts: at
+       the native theme's alert width, 72% of a phone, their rows, tabs and titles were cut
+       off. The millimetre cap keeps a desktop dialog the card it was at 72% of the window. */
+    dialogMaxWidthPercentInt: 94;
+    dialogMaxWidthMMInt: 240;
 }
 
 Form {
@@ -548,8 +553,10 @@ TemplateCard {
     background-color: #ffffff;
     border: 1px solid #e2e5ea;
     border-radius: 2.5mm;
-    padding: 2mm;
-    margin: 0 1mm 2mm 1mm;
+    /* the sides are tighter than the top: two cards across a phone must hold "Quantum Sheets"
+       on one line, which the wider sides cut at its last letter */
+    padding: 2mm 1.5mm 2mm 1.5mm;
+    margin: 0 0.5mm 2mm 0.5mm;
 }
 
 TemplateCard.hover {
@@ -1509,7 +1516,7 @@ Segment {
     font-size: 7.2pt;
     border: none;
     border-radius: 1.6mm;
-    padding: 1mm 2mm;
+    padding: 1mm 1mm;
     margin: 0;
     text-align: center;
 }
@@ -1525,7 +1532,7 @@ SegmentSelected {
     font-size: 7.2pt;
     border: none;
     border-radius: 1.6mm;
-    padding: 1mm 2mm;
+    padding: 1mm 1mm;
     margin: 0;
     text-align: center;
 }

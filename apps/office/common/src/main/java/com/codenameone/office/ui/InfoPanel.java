@@ -134,8 +134,11 @@ public final class InfoPanel {
         list.setScrollableY(true);
         list.setScrollVisible(false);
         // wide enough for a full path on one line, as the Finder's window is
-        int width = Math.min(Display.getInstance().getDisplayWidth() * 9 / 10,
-                Math.max(Display.getInstance().convertToPixels(110), list.getPreferredW()));
+        // and for the header's own lines: "Modified" with a full date is the widest thing in a
+        // phone's panel, and sized by the rows alone it lost its last letters
+        int width = Math.min(Display.getInstance().getDisplayWidth() * 94 / 100,
+                Math.max(Display.getInstance().convertToPixels(110),
+                        Math.max(list.getPreferredW(), header.getPreferredW())));
         list.setPreferredW(width);
 
         Container south = new Container(new BorderLayout(), "InfoFooter");

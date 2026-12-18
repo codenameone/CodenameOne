@@ -647,6 +647,8 @@ public final class PartEditors {
             // a new sheet holds no cells; show a page of empty ones to start typing in
             sheet.setMinimumSize(MINIMUM_ROWS, MINIMUM_COLUMNS);
             grid = new ChartGrid(sheet);
+            // what a screen reader calls the grid; its cells are drawn, not components
+            grid.setAccessibilityText("Sheet cells");
             // a spreadsheet's frame: numbered rows over the sheet's own columns
             grid.setRowNumbersVisible(true);
             // long text reads on over the empty cells beside it, as in any spreadsheet

@@ -25,16 +25,18 @@ package com.codenameone.office.crash;
 import com.codename1.crash.CrashProtection;
 import com.codename1.settings.BooleanSetting;
 
-/// Settings, Privacy: "Send crash reports to Codename One". Off by default. It reads and
+/// Settings, Privacy: "Send crash reports"; its description says who receives them. The
+/// title is short because a settings title is one line, and the longer one was cut off on a
+/// phone. Off by default. It reads and
 /// writes `CrashProtection`'s own switch, so there is one source of truth and turning it on
 /// sends what was stored meanwhile. Choosing here counts as the person's answer: the
 /// banner is not offered again.
 public final class CrashReportsSetting extends BooleanSetting {
     /// The row.
     public CrashReportsSetting() {
-        super(CrashReports.ENABLED_KEY, "Send crash reports to Codename One", false);
-        setDescription("When something goes wrong: the stack trace, app and system versions and "
-                + "platform. Never document content.");
+        super(CrashReports.ENABLED_KEY, "Send crash reports", false);
+        setDescription("Sent to Codename One when something goes wrong: the stack trace, app and "
+                + "system versions and platform. Never document content.");
     }
 
     @Override

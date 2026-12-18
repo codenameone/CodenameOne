@@ -93,10 +93,7 @@ public final class MarkupExportWizard {
             List<MarkupIssue> l = e.getValue();
             list.add(new Label(e.getKey().label() + " (" + l.size() + ")", "SectionHeading"));
             for (final MarkupIssue i : l) {
-                Button row = new Button(excerpt(view.getModel(), i), "ChoiceCard");
-                row.setTooltip(i.getMessage());
-                row.addActionListener(ev -> show(view, i));
-                list.add(row);
+                list.add(excerptCard(excerpt(view.getModel(), i), i.getMessage(), () -> show(view, i)));
             }
         }
         Button cancel = new Button("Cancel", "DialogButton");
@@ -129,6 +126,24 @@ public final class MarkupExportWizard {
             list.setPreferredH(room);
         }
         d.showPacked(BorderLayout.CENTER, false);
+    }
+
+    // A card showing the passage an issue is in. The passage wraps: as a one-line button it
+    // was cut off mid-word on a phone, where the list is narrower than most excerpts.
+    private static Container excerptCard(String text, String tooltip, final Runnable open) {
+        com.codename1.components.SpanLabel quote = new com.codename1.components.SpanLabel(text);
+        quote.setUIID("Container");
+        quote.setTextUIID("CardMeta");
+        Button lead = new Button();
+        lead.setUIID("Container");
+        lead.setAccessibilityText(text);
+        lead.setTooltip(tooltip);
+        lead.addActionListener(ev -> open.run());
+        Container card = new Container(new BorderLayout(), "ChoiceCard");
+        card.add(BorderLayout.CENTER, quote);
+        card.add(BorderLayout.SOUTH, lead);
+        card.setLeadComponent(lead);
+        return card;
     }
 
     /// The words an issue covers, or the start of its block, as the row's label.

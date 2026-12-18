@@ -188,6 +188,9 @@ public final class SlideExportDialog {
         }
         body.add(BorderLayout.CENTER, c);
         if (dialog.isVisible()) {
+            // the dialog was sized for the tab it opened on; another tab's options, and the
+            // bold title of the tab now chosen, can be wider, and were cut off at its edge
+            dialog.growOrShrink();
             dialog.revalidate();
         }
     }

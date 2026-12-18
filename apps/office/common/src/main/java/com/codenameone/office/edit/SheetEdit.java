@@ -94,7 +94,7 @@ public final class SheetEdit {
                 FontImage.MATERIAL_PHOTO_CAMERA, a -> CameraInput.capture("Table from photo",
                         words -> told("Table from photo", putTable(PageLayout.table(words)))))
                 .enabledWhen(cell, noCell).keywords("camera scan picture ocr"));
-        set.add(new OfficeCommand("insert.receipt", "Insert", "Camera", "Receipt to expense row",
+        set.add(new OfficeCommand("insert.receipt", "Insert", "Camera", "Receipt to expenses",
                 FontImage.MATERIAL_RECEIPT, a -> CameraInput.capture("Receipt",
                         words -> receipt(a, Receipt.parse(PageLayout.lineTexts(words)))))
                 .keywords("camera scan expense ocr"));

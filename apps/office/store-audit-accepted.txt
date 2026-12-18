@@ -1,0 +1,11 @@
+# Findings of scripts/initializr/.../skill/tools/StoreAudit.java that were checked against the code and do not apply.
+# One per line: <ID> [<path prefix>] -- <reason>. The reasons are also the draft of the App Review notes.
+LOCAL-BACKEND common/src/main/java/com/codenameone/office/ui/ConnectDrive.java -- the loopback address is the OAuth redirect of a desktop sign-in (RFC 8252), shown in the setup steps for the user's own client ID; nothing is served from it
+LOCAL-BACKEND common/src/main/java/com/codenameone/office/storage/CloudAccounts.java -- the same OAuth loopback redirect, compared against to pick Microsoft's native-client form
+LOCAL-BACKEND common/src/main/java/com/codenameone/office/storage/RedirectCatcher.java -- the listener that receives the OAuth loopback redirect on the user's own machine
+LOCAL-BACKEND common/src/main/java/com/codenameone/office/ai/AiSetup.java -- the hint text of the endpoint field: a model server the user runs on their own computer (Ollama's default address); the assistant is off until the user picks a provider
+LOCAL-BACKEND common/src/main/java/com/codenameone/office/ai/AiSettings.java -- the same default for a model server on the user's own computer
+PLACEHOLDER common/src/main/java/com/codenameone/office/edit/DeckSlides.java -- "placeholder" is a search keyword of the slide layout command: a slide layout's placeholders are the PowerPoint term for its title and body boxes
+ATT-MISSING common/src/main/java/com/codenameone/office/edit/DocPictureLook.java -- "Adjust" is the label of the picture adjustments (brightness, contrast); the app has no advertising or attribution SDK and tracks nothing
+PREPROMPT-ALLOW common/src/main/java/com/codenameone/office/ui/ConnectDrive.java -- "Allow access" names the step of the storage provider's own consent page in the wizard's stepper; it is not a button and no system permission prompt follows
+PREPROMPT-ALLOW common/src/main/java/com/codenameone/office/server/ShareDialog.java -- the button answers whether the user's own server may read an end-to-end encrypted file; no system permission prompt follows

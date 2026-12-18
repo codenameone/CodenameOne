@@ -30,6 +30,9 @@ on:
       - 'scripts/initializr/common/src/main/resources/skill/tools/UiShots.java'
       - 'scripts/initializr/common/src/main/resources/skill/tools/GuiLint.java'
       - 'scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java'
+      # the simulator driver and the verifier the screen verification runs
+      - 'scripts/initializr/common/src/main/resources/skill/tools/Sim.java'
+      - 'Ports/JavaSE/src/com/codename1/impl/javase/SimulatorVerifier.java'
       # the database job's runner (its schema reset and per-class loop)
       - 'scripts/ci/sample-server-tests-on-database.sh'
   workflow_dispatch:
@@ -333,6 +336,26 @@ jobs:
           done
         env:
           JAVA_HOME: ${{ env.JDK_17_HOME }}
+      - name: Verify every screen as laid out and painted
+        # The tour again, in the simulator itself: sim_verify reads each screen in light,
+        # dark and landscape for text that is cut off, a control a screen reader has no
+        # label for, a control laid out with no size and weak contrast. The lint tools
+        # above read classes and models and cannot see any of those. Accepted findings,
+        # each with its reason, are in apps/office/verify-accepted.txt.
+        working-directory: apps/office
+        run: |
+          OFFICE_CP="$(cat "$RUNNER_TEMP/office-cp.txt")" \
+            xvfb-run -a -s "-screen 0 1700x1100x24" \
+            scripts/verify-screens.sh common/target/screen-verify
+        env:
+          JAVA_HOME: ${{ env.JDK_17_HOME }}
+      - name: Upload the screen verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: office-screen-verify
+          path: apps/office/common/target/screen-verify
+          if-no-files-found: ignore
       - name: Check the user guide and its screenshots
         # UsageGuideTest (the documentation gate and the generator) and UsageScreensTest
         # (every scene in four variants) ran in the xvfb pass above; this only holds the

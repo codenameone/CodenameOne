@@ -361,7 +361,11 @@ public final class HomeScreen {
             b.setName("place." + p.key);
             topPart.add(b);
         }
-        side.add(BorderLayout.NORTH, topPart);
+        // the places scroll: a phone on its side is shorter than the list, and at the top of a
+        // border layout the last places were laid out with no height at all
+        topPart.setScrollableY(true);
+        topPart.setScrollVisible(false);
+        side.add(BorderLayout.CENTER, topPart);
 
         // Light, Dark and Automatic live in Settings, Appearance, as Pages and Keynote leave the
         // look to the system's setting rather than a switch in the window; this row reaches

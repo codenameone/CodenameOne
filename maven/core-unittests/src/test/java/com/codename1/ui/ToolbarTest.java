@@ -998,4 +998,41 @@ class ToolbarTest extends UITestBase {
         assertSame(toolbar.getMenuBar(), form.getMenuBar(), "the toolbar's menu bar is the form's");
         assertSame(back, form.getBackCommand(), "the back command survives the refresh");
     }
+
+    /// The arrow policy empties the command's name so only the arrow is drawn, which
+    /// left the back button a control with no accessible label: a screen reader
+    /// announced nothing for it.
+    @FormTest
+    void theBackArrowKeepsItsNameForScreenReaders() {
+        Form form = new Form("Details", new BorderLayout());
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        Command back = toolbar.setBackCommand("Inbox", Toolbar.BackCommandPolicy.AS_ARROW, null);
+        Button arrow = toolbar.findCommandComponent(back);
+        assertNotNull(arrow, "the back arrow is in the title bar");
+        assertEquals("", back.getCommandName(), "only the arrow is drawn");
+        assertEquals("Inbox", arrow.getAccessibilityText());
+
+        Form unnamed = new Form("Details", new BorderLayout());
+        Toolbar other = new Toolbar();
+        unnamed.setToolbar(other);
+        Command plain = other.setBackCommand("", Toolbar.BackCommandPolicy.AS_ARROW, null);
+        assertEquals("Back", other.findCommandComponent(plain).getAccessibilityText());
+    }
+
+    /// The search command is a magnifier with no text, so its button needs a label of
+    /// its own for a screen reader.
+    @FormTest
+    void theSearchButtonIsLabelledForScreenReaders() {
+        Form form = new Form("Files", new BorderLayout());
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        toolbar.addSearchCommand(e -> { });
+        Button search = null;
+        for (Command c : toolbar.getRightBarCommands()) {
+            search = toolbar.findCommandComponent(c);
+        }
+        assertNotNull(search, "the search button is in the title bar");
+        assertEquals("Search", search.getAccessibilityText());
+    }
 }

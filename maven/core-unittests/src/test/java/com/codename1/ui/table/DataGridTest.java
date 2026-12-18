@@ -1009,6 +1009,19 @@ class DataGridTest extends UITestBase {
         assertEquals(g.getHeaderX(), frozenNow[0], "the frozen column does not scroll");
     }
 
+    // An empty row is still read out as something, and an empty cell adds no
+    // comma of its own to a row's label.
+    @FormTest
+    void anEmptyRowAndAnEmptyCellAreReadSensibly() {
+        DataGrid g = show(new DataGrid(new DefaultTableModel(new String[]{"A", "B", "C"}, new Object[][]{
+                {"x", null, "z"},
+                {null, null, null},
+        }, true)));
+        List<AccessibilityNode> nodes = g.getSemantics().getChildProvider().getAccessibilityChildren(g);
+        assertEquals("x, z", nodes.get(1).getLabel());
+        assertEquals("Row 2", nodes.get(2).getLabel());
+    }
+
     // A screen reader is told the grid's header and its visible rows, and a
     // row keeps its node through a sort.
     @FormTest

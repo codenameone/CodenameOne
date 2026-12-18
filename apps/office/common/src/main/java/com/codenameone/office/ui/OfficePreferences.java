@@ -151,7 +151,7 @@ public final class OfficePreferences {
         smart.setDescription("Turns straight quotes into curly ones and two hyphens into a dash");
 
         Settings.group(EDITING).setting(units).setting(spell).setting(smart)
-                .bool("office.autocorrect.capitalize", "Capitalize the first letter of sentences", true)
+                .bool("office.autocorrect.capitalize", "Capitalize sentences", true)
                 .bool(com.codenameone.office.edit.PresenterSettings.PREFIX + "nextProminent",
                         "Presenter: larger next slide", false)
                 .bool(com.codenameone.office.edit.PresenterSettings.PREFIX + "countdown",

@@ -327,10 +327,13 @@ public class DataGrid extends ScrollSurface {
                 getCellBounds(r, i, b);
                 String text = rows.isGroup(r) && i == 0 ? rows.groupLabel(r)
                         : vis[i].format(rows.value(r, vis[i].getModelColumn()));
-                if (label.length() > 0) {
-                    label.append(", ");
+                // an empty cell adds nothing to what is read out, not a pause per column
+                if (text != null && text.length() > 0) {
+                    if (label.length() > 0) {
+                        label.append(", ");
+                    }
+                    label.append(text);
                 }
-                label.append(text);
                 row.addChild(new com.codename1.ui.accessibility.AccessibilityNode(key + "c" + vis[i].getModelColumn())
                         .setRole(com.codename1.ui.accessibility.AccessibilityRole.CELL)
                         .setLabel(vis[i].getTitle() + ": " + text)
@@ -338,7 +341,9 @@ public class DataGrid extends ScrollSurface {
                                 r + (headerH > 0 ? 1 : 0), i))
                         .setBounds(new com.codename1.ui.geom.Rectangle(b[0], b[1], b[2], b[3])));
             }
-            row.setLabel(label.toString());
+            // a row with nothing in it is still a control a screen reader can activate, and one
+            // with no label is announced as nothing at all
+            row.setLabel(label.length() == 0 ? "Row " + (r + 1) : label.toString());
             out.add(row);
         }
         return out;

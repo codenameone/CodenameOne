@@ -95,7 +95,16 @@ public final class Popover {
             form.revalidate();
         }
         int gap = CN.convertToPixels(1);
-        int w = Math.min(frame.getPreferredW(), layer.getWidth() - 2 * gap);
+        // sideways it stays clear of a notch or a rounded corner: a phone on its side put the
+        // menu under the camera, and the inset the form then added cut its longest item
+        int left = gap;
+        int right = layer.getWidth() - gap;
+        Rectangle safe = form.getSafeArea();
+        if (safe != null && safe.getWidth() > 0) {
+            left = Math.max(left, safe.getX() - layer.getAbsoluteX() + gap);
+            right = Math.min(right, safe.getX() + safe.getWidth() - layer.getAbsoluteX() - gap);
+        }
+        int w = Math.min(frame.getPreferredW(), Math.max(0, right - left));
         int below = layer.getAbsoluteY() + layer.getHeight() - (at.getY() + at.getHeight()) - 2 * gap;
         int above = at.getY() - layer.getAbsoluteY() - 2 * gap;
         // the items' whole height: a scrolling container reports only part of it
@@ -109,7 +118,7 @@ public final class Popover {
             h = Math.min(h, above);
             y = at.getY() - gap - h - layer.getAbsoluteY();
         }
-        int x = Math.max(gap, Math.min(at.getX() - layer.getAbsoluteX(), layer.getWidth() - w - gap));
+        int x = Math.max(left, Math.min(at.getX() - layer.getAbsoluteX(), right - w));
         LayeredLayout ll = (LayeredLayout) layer.getLayout();
         ll.setInsets(frame, y + "px auto auto " + x + "px");
         frame.setPreferredW(w);

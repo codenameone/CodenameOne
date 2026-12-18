@@ -26,6 +26,7 @@ import com.codenameone.office.commands.Trouble;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.printing.Printer;
 import com.codename1.system.Lifecycle;
+import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Dialog;
@@ -440,9 +441,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         Command register = new Command("Create account");
         // a server that has not said its name yet (an address typed, not tested) is "your server"
         String server = OfficeServer.name();
+        // two commands under the fields and the two other ways in above them: four commands in
+        // one row left a phone showing "Organ" and "Create"
+        final Command[] other = new Command[1];
         Command picked = Dialog.show(server == null ? "Sign in to your server" : "Sign in to " + server,
-                BoxLayout.encloseY(email, password),
-                signIn, browser, register, new Command("Cancel"));
+                BoxLayout.encloseY(email, password, otherWay(browser, other), otherWay(register, other)),
+                signIn, new Command("Cancel"));
+        if (other[0] != null) {
+            picked = other[0];
+        }
         Runnable done = () -> {
             storage = new ServerStorageProvider();
             com.codename1.io.Preferences.set("office.storage", SERVER);
@@ -463,6 +470,19 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             // the server applies its registration rules there; then sign in here
             CN.execute(OfficeServer.registerUrl());
         }
+    }
+
+    // a way to sign in other than the dialog's own command: it closes the dialog and is the answer
+    private static Button otherWay(final Command way, final Command[] answer) {
+        final Button b = new Button(way.getCommandName(), "DialogButton");
+        b.addActionListener(e -> {
+            answer[0] = way;
+            com.codename1.ui.Form f = b.getComponentForm();
+            if (f instanceof Dialog) {
+                ((Dialog) f).dispose();
+            }
+        });
+        return b;
     }
 
     // after sign-in: a new device shows its code and waits, a trusted one approves

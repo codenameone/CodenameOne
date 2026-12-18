@@ -1,0 +1,3 @@
+# Findings of scripts/verify-screens.sh that are accepted, each with its reason.
+# <rule> <screen> <condition> <text> -- <reason>
+truncated-text sheets-insert light-landscape insert.receipt -- the menu is sized for its items when it opens, and the verifier rotates the simulator under an open menu and refreshes the theme, which re-measures every font about 2% wider (12px here); a menu opened in landscape fits its items
