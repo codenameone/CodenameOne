@@ -29,6 +29,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -183,5 +184,25 @@ class AndroidMinorPlatformVersionTest {
         List<String> installed = Collections.singletonList("36");
         assertNull(AndroidGradleBuilder.compileSdkPlatformName(37, installed));
         assertEquals("37", AndroidGradleBuilder.compileSdkGradleValue("37", installed));
+    }
+
+    /**
+     * An installed preview platform is not the compile SDK.
+     *
+     * <p>A runner image shipped android-38.0-beta1 beside android-37.2. The
+     * name read as API 38, the builder wrote compileSdk 38, and Gradle failed
+     * on "Failed to find Platform SDK with path: platforms;android-38.0".</p>
+     */
+    @Test
+    void aPreviewPlatformIsRecognised() {
+        assertTrue(AndroidGradleBuilder.isPreviewPlatform("38.0-beta1"));
+        assertTrue(AndroidGradleBuilder.isPreviewPlatform("37.2-beta2"));
+        assertTrue(AndroidGradleBuilder.isPreviewPlatform("38.0-RC1"));
+        assertTrue(AndroidGradleBuilder.isPreviewPlatform("38.0-alpha3"));
+        assertFalse(AndroidGradleBuilder.isPreviewPlatform("37.2"));
+        assertFalse(AndroidGradleBuilder.isPreviewPlatform("36"));
+        assertFalse(AndroidGradleBuilder.isPreviewPlatform("36-ext18"));
+        assertFalse(AndroidGradleBuilder.isPreviewPlatform("37.2-ext25"));
+        assertFalse(AndroidGradleBuilder.isPreviewPlatform(null));
     }
 }
