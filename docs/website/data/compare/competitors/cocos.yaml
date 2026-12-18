@@ -83,7 +83,7 @@ story:
       We have not measured Cocos. Codename One's 2D game benchmark ran against libGDX, Godot and Bevy, and Cocos was not in that run. For what it says about Codename One alone: with 1,000 to 20,000 moving entities it used the least memory of the four, **61 to 72 MB** PSS, and the least disk, 8.6 MB unpacked. Its slowest simulation step in a minute was 2.95 ms at 5,000 entities and 4.36 ms at 20,000.
   - title: Moving a Cocos game over
     body: |-
-      Codename One has no importer for Cocos projects, so moving a game over is a port. The TypeScript game logic is rewritten in Java, Kotlin or Python. The art carries over: sprite images, fonts and audio are files, and the new project uses them as they are. A studio that also has Unity 2D work can bring that in directly, because `cn1:import-unity-project` compiles a Unity 2D project's C# scripts, scenes and prefabs to Java classes at build time.
+      Codename One has no importer for Cocos projects, so moving a game over is a port. The TypeScript game logic is rewritten in Java, Kotlin or Python. Most of the art carries over: PNG and JPEG images, TrueType fonts and audio files load in Codename One as they are. Sprite atlases and bitmap fonts are repacked as single images or TrueType fonts. A studio that also has Unity 2D work can bring that in directly, because `cn1:import-unity-project` compiles a Unity 2D project's C# scripts, scenes and prefabs to Java classes at build time.
   - title: The game is one part of the product
     body: |-
       Cocos covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.

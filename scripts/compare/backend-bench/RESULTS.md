@@ -308,8 +308,8 @@ conformance check. Raw samples: `orders-grid-cn1-results.json`; tables from `gri
   before every cell, and only 200 responses count as `rps`. With one generator core the closed loop capped a cell near 175k req/s, so
   the earlier GET figures of every server were floors.
 - **6 rounds run, all 6 kept by the calibration filter.** Medians of 6.
-- **Earlier re-runs, one-core generator** (same harness otherwise): at runtime `e4898c0351` (6 rounds) POST c8 was 63,703 req/s and list c8 9,378;
-  at `f6330a67bd` (5 rounds) POST c8 42,469 and list c8 4,412. Before any runtime fix (`orders-cells-results.json`): POST c8 22,338, list c8 1,348.
+- **Earlier re-runs, one-core generator** (same harness otherwise): two intermediate runtime states measured POST c8 at 63,703 req/s
+  and list c8 at 9,378 (6 rounds), and POST c8 at 42,469 and list c8 at 4,412 (5 rounds). Before any runtime fix (`orders-cells-results.json`): POST c8 22,338, list c8 1,348.
 - **Footprint, measured per cell:** peak RSS under POST (median over rounds, c8 / c64): CN1 43.5 / 43.9 MB, Actix 7.8 / 10.2, Go 15.2 / 16.0,
   ASP.NET 24.7 / 25.4. Binary: CN1 13,145,584 bytes (12.5 MB).
 - Start is process start to first 200 on `/hello`, polled, so 8 to 13 ms is the polling floor for the native arms, not a measured difference.
@@ -376,9 +376,36 @@ p99 latency ms (median)
 
 **Files:** `orders_grid.py` (driver), `grid_inner.py` (container halves, from `orders_inner.py`), `grid_meta.sh` (LOC, deps, artifact size), `grid_report.py` (tables and `results.json` merge), `grid/` (the 11 apps; `orders-grid-results.json` has all samples, `grid-meta.json` the static metrics).
 
+## orders: every arm in one run
+
+All ten arms in one interleaved run, so no ratio crosses two runs: `orders_grid.py` with the two-core load generator, 6 rounds, the
+same container limits as above. The host was busy with other jobs for the whole run (1-minute load average 13.3, 16.2, 25.0, 26.7, 31.1, 16.4), so the
+calibration filter would have kept one round of six. `samerun_summary.py` keeps all six and reports, per cell, the median request
+rate and, in brackets, the median over rounds of Codename One's rate divided by that arm's rate in the same round. Absolute rates are
+lower than a quiet host gives; the ratios are the result. Raw rounds: `orders-samerun-rounds.json`; summary:
+`orders-samerun-results.json` (`python3 -I samerun_summary.py orders-samerun-rounds.json` regenerates it).
+
+| Arm | Start (ms) | Idle RSS (MB) | POST c1 | POST c8 | POST c64 | GET one c1 | GET one c8 | GET one c64 | list 100 c1 | list 100 c8 | list 100 c64 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Gin | 29 | 19.1 | 9,700 (2.0x) | 36,916 (2.0x) | 41,464 (1.8x) | 8,151 (1.7x) | 57,543 (2.5x) | 70,280 (2.3x) | 1,365 (1.6x) | 2,262 (2.0x) | 3,256 (2.2x) |
+| Express (Node.js) | 381 | 106.0 | 39 (505.1x) | 37 (2369.4x) | 0 (1451.4x) | 2,009 (5.6x) | 29 (6335.4x) | 9 (661.5x) | 613 (3.8x) | 279 (23.5x) | 0 (50.9x) |
+| NestJS (Node.js) | 894 | 106.8 | 27 (704.6x) | 32 (2273.6x) | 38 (1728.1x) | 17 (946.6x) | 15 (9416.8x) | 21 (8158.7x) | 407 (6.3x) | 183 (17.9x) | 0 (266.4x) |
+| FastAPI | 443 | 59.1 | 5,865 (3.1x) | 9,961 (7.5x) | 11,195 (6.7x) | 3,649 (4.6x) | 12,716 (12.9x) | 10,426 (16.6x) | 201 (8.3x) | 382 (19.7x) | 501 (16.6x) |
+| Spring Boot, native image | 182 | 97.3 | 5,365 (3.1x) | 14,516 (5.3x) | 20,848 (3.6x) | 6,998 (3.6x) | 25,895 (6.3x) | 32,387 (6.3x) | 565 (3.2x) | 2,198 (3.6x) | 1,864 (3.8x) |
+| Spring Boot, JVM | never up | 112.8 | none served | none served | none served | none served | none served | none served | none served | none served | none served |
+| Quarkus, native image | 119 | 70.3 | 2,051 (6.0x) | 23,358 (3.3x) | 13,393 (4.7x) | 9,946 (2.1x) | 49,640 (3.4x) | 60,711 (3.4x) | 1,315 (2.8x) | 2,411 (3.1x) | 793 (7.8x) |
+| Quarkus, JVM | 1001 | 111.9 | 108 (187.4x) | 647 (91.1x) | 0 (2827.3x) | 438 (93.3x) | 45 (2626.0x) | 44 (4734.9x) | 143 (11.5x) | 206 (37.6x) | none served |
+| Micronaut, JVM | 816 | 113.2 | 584 (25.8x) | 1,499 (46.1x) | 919 (60.3x) | 2,867 (3.5x) | 12,442 (11.3x) | 14,693 (12.6x) | 326 (10.4x) | 582 (12.1x) | 651 (13.8x) |
+| Codename One backend (ParparVM, musl) | 21 | 28.8 | 19,091 | 76,028 | 72,899 | 17,618 | 156,483 | 192,795 | 3,375 | 7,284 | 7,875 |
+
+- A bracketed ratio is the median of six per-round ratios, so it need not equal the quotient of the two medians shown.
+- Spring Boot on the JVM never answered inside 128 MB. Quarkus on the JVM ran out of memory in 12 of its 54 cells.
+- Express and NestJS idled at about 106 MB of the 128 MB cap and served tens of requests a second from eight connections on; the run
+  recorded no out-of-memory kill for either, so the cause is not established. Read their concurrent cells with that in mind.
+
 ## orders: audit of the Actix POST number
 
-This audit was made on the earlier re-run (one-core generator, runtime `e4898c0351`); its figures are that run's, not the tables above.
+This audit was made on the earlier re-run (one-core generator, an intermediate runtime state); its figures are that run's, not the tables above.
 Its closed-loop finding is why the generator now has two cores.
 
 Actix's POST c8 (184k req/s) is 3 to 4 times every other native arm and above its own GET, so it was checked from outside the harness

@@ -7,7 +7,7 @@ evidence:
     date: 2026-10-18
     competitors: [flutter]
     numbers:
-      - "Table caption: October 18, 2026 · Flutter 3.35.4 · Codename One d2d7ec3f25"
+      - "Table caption: October 18, 2026 · Flutter 3.35.4"
       - "Android emulator: startup speedup 3.60×, idle RAM reduction 42%, executable code reduction 77%, compute speedup 1.39×"
       - "Linux: startup speedup 1.56×, idle RAM reduction 63%, executable code reduction 14%, compute speedup 1.94×"
       - "Windows: startup speedup 1.70×, idle RAM reduction 37%, executable code reduction 22%, compute speedup 2.03×"

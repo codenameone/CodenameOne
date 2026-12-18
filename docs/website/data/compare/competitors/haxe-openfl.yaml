@@ -79,7 +79,7 @@ story:
     body: |-
       Both projects draw their own pixels, so neither is restyled by an operating system update. OpenFL stops at the display list, which suits games and animated content well.
 
-      Codename One continues upward. Its toolkit has 3,125 public API entries in 107 areas: components, layouts, navigation and forms, styled with CSS compiled at build time, with the platform's maps, browser and video embedded as peer components. Screenshot suites run on every target in CI, so the drawing is held identical everywhere.
+      Codename One continues upward. Its toolkit has over 3,000 public API entries in over 100 areas: components, layouts, navigation and forms, styled with CSS compiled at build time, with the platform's maps, browser and video embedded as peer components. Screenshot suites run on every target in CI, so the drawing is held identical everywhere.
   - title: Java or Kotlin
     body: |-
       OpenFL is written in Haxe. Codename One is Java or Kotlin, in IntelliJ IDEA, VS Code, Eclipse or NetBeans, with Maven or Gradle and JUnit. Python apps run on the same targets. Beyond the phones, desktops and the web it covers Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.

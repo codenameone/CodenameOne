@@ -72,7 +72,7 @@ story:
     body: |-
       Solar2D gives a game a scene and a scripting language. A product usually needs more around it: forms, lists, navigation, settings, sign-in, a store screen.
 
-      Codename One has a UI toolkit of 3,125 public API entries in 107 areas, styled with CSS that is compiled at build time, and it embeds the platform's maps, browser and video as peer components. It is built for apps and games, in the same project.
+      Codename One has a UI toolkit of over 3,000 public API entries in over 100 areas, styled with CSS that is compiled at build time, and it embeds the platform's maps, browser and video as peer components. It is built for apps and games, in the same project.
   - title: Java or Kotlin, with types
     body: |-
       Solar2D is scripted in Lua. Codename One is Java or Kotlin, statically typed and compiled ahead of time, with JUnit tests that run headless and the IDEs Java teams already use. Python apps run on the same targets.

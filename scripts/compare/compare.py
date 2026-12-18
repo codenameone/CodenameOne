@@ -390,13 +390,20 @@ def capability_counts():
 
 
 def check_counts(dims, errors):
-    """Counts on Codename One's own rows are recomputed, never typed."""
+    """Counts on Codename One's own rows are floors the capability index must meet.
+
+    A floor, not the exact count: the index is regenerated whenever a public API
+    is added, and an exact figure here would fail every such pull request in a
+    file its author never touched. The floor only has to be lowered when the API
+    shrinks, which is the case worth stopping a build for."""
     by = {d["id"]: d for d in dims}
     v = by["ui.components"]["cn1"]["v"]
     entries, areas = capability_counts()
-    want = "{:,} public API entries in {} areas".format(entries, areas)
-    if not v.startswith(want):
-        errors.append("dimensions ui.components: the capability index now gives '%s'" % want)
+    m = re.match(r"Over ([\d,]+) public API entries in over (\d+) areas", v)
+    if not m:
+        errors.append("dimensions ui.components: must read 'Over <N> public API entries in over <M> areas'")
+    elif int(m.group(1).replace(",", "")) > entries or int(m.group(2)) > areas:
+        errors.append("dimensions ui.components: the capability index has only %d entries in %d areas" % (entries, areas))
     v = by["reach.count"]["cn1"]["v"]
     m = re.match(r"(\d+) client targets: ([^;]+);", v)
     if not m or int(m.group(1)) != len([t for t in m.group(2).split(",") if t.strip()]):

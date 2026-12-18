@@ -20,5 +20,5 @@ if "--write" in sys.argv:
     J = json.load(open(H + "/results.json")); J["orders_grid"]["cn1"] = "see cn1_rerun"
     J["orders_grid"]["cn1_rerun"] = {"rounds_run": R["rounds_run"], "rounds_kept": R["rounds_kept"], "arms": ARMS, "medians": M, "runtime_commit": os.environ.get("RT_COMMIT", ""),
         "artifact_kb": SIZE_KB, "deps": DEPS, "before_runtime_fixes": "orders-cells-results.json (e.g. POST c8 22,338 req/s, list c8 1,348 req/s)",
-        "earlier_rerun": "runtime f6330a67bd (5 rounds): POST c8 42,469, GET c8 181,932, list c8 4,412 req/s; idle RSS 28.1 MB; steady 1.9% CPU / 51.9 MB PSS; Actix, Go, ASP.NET beside it"}
+        "earlier_rerun": "an intermediate runtime (5 rounds): POST c8 42,469, GET c8 181,932, list c8 4,412 req/s; idle RSS 28.1 MB; steady 1.9% CPU / 51.9 MB PSS; Actix, Go, ASP.NET beside it"}
     json.dump(J, open(H + "/results.json", "w"), indent=1)
