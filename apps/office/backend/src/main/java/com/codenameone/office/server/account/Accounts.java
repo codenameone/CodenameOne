@@ -116,6 +116,29 @@ public class Accounts {
         invites.used(username);
     }
 
+    /// The roles `existing` has once it is, or is no longer, an administrator. Every
+    /// place that rewrites an account's roles goes through here, so the mark of an
+    /// account with no password ([#NO_PASSWORD]) is not lost with the change.
+    ///
+    /// #### Parameters
+    ///
+    /// - `existing`: the account as stored
+    /// - `admin`: whether it is to be an administrator
+    ///
+    /// #### Returns
+    ///
+    /// the role names
+    public static String[] rolesOf(UserDetails existing, boolean admin) {
+        boolean noPassword = false;
+        for (GrantedAuthority held : existing.getAuthorities()) {
+            noPassword |= ("ROLE_" + NO_PASSWORD).equals(held.getAuthority());
+        }
+        if (admin) {
+            return noPassword ? new String[] {ROLE, ADMIN, NO_PASSWORD} : new String[] {ROLE, ADMIN};
+        }
+        return noPassword ? new String[] {ROLE, NO_PASSWORD} : new String[] {ROLE};
+    }
+
     /// Creates the first admin, or makes the account of that name one.
     @Transactional(rollbackFor = IOException.class)
     public void createAdmin(String username, String password) throws IOException {
@@ -144,7 +167,7 @@ public class Accounts {
             }
         }
         users.updateUser(User.withUsername(username).password(existing.getPassword())
-                .roles(ROLE, ADMIN).build());
+                .roles(rolesOf(existing, true)).build());
     }
 
     /// Whether a folded address has the shape of one.

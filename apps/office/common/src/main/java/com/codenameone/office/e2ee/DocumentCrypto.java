@@ -85,6 +85,7 @@ public final class DocumentCrypto {
     private final Map<String, String> roster = new LinkedHashMap<String, String>();
     // true while the newest own wrap read has no roster section; EDT only
     private boolean rosterLegacy;
+    private boolean rosterSeen;
     /// False writes this account's own wrap as it was before readers were recorded in
     /// it, the bare key: how a test makes a document that was shared back then.
     boolean writeRoster = true;
@@ -376,9 +377,15 @@ public final class DocumentCrypto {
             System.arraycopy(opened, 0, key, 0, 32);
         }
         if (own && current && ep >= rosterEpoch) {
+            // once a wrap with a roster was read, an older bare one served again does not
+            // turn the document back into one whose readers are whoever the server lists
+            if (opened.length == 32 && rosterSeen) {
+                return reject();
+            }
+            rosterSeen |= opened.length > 32;
+            rosterLegacy = opened.length == 32;
             // the newest epoch's roster is the document's list of readers
             rosterEpoch = ep;
-            rosterLegacy = opened.length == 32;
             readRoster(opened, 32);
         }
         keys.put(Integer.valueOf(ep), key);

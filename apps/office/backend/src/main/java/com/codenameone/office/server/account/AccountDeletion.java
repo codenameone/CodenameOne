@@ -26,6 +26,7 @@ import com.codename1.appkit.server.Grants;
 import com.codename1.backend.DataSource;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
+import com.codename1.backend.Transactions;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.backend.security.GrantedAuthority;
 import com.codename1.backend.security.SecuritySchema;
@@ -188,7 +189,21 @@ public class AccountDeletion {
         }
         users.deleteUser(username);
         policies.record(username, ACCOUNT_DELETED, username, "");
-        documents.dropData(gone);
+        // once the deletion is committed, never before: a failed commit brings the rows
+        // back, and their content has to be there still
+        final List<OfficeDocument> content = gone;
+        if (!Transactions.isActive()) {
+            documents.dropData(content);
+            return;
+        }
+        Transactions.registerSynchronization(new Transactions.Synchronization() {
+            @Override
+            public void afterCompletion(Transactions.Outcome outcome) {
+                if (outcome == Transactions.Outcome.COMMITTED) {
+                    documents.dropData(content);
+                }
+            }
+        });
     }
 
     private static boolean isAdmin(UserDetails account) {

@@ -195,23 +195,13 @@ public final class ShareDialog {
         try {
             // the strict level: nobody is given the key on keys the server merely claims
             // are theirs
-            if (com.codename1.io.Preferences.get(ServerStorageProvider.VERIFY_FIRST_PREF, false)
-                    && storage.isSealed(id)) {
-                String number = storage.safetyNumber(id, user);
-                if (number == null) {
-                    // nothing to compare is not a reason to skip comparing
-                    Dialog.show("Not shared", user + " has no keys on this server yet, so there is no safety "
-                            + "number to compare. Share again once they have signed in.", "OK", null);
-                    return;
-                }
-                if (!ServerStorageProvider.isVerified(user, number)) {
-                    if (!Dialog.show("Verify " + user, "You have not compared safety numbers with " + user
-                            + " yet. Compare this one with them in person or on a call; it is the same on "
-                            + "their device when nobody is in between:\n\n" + number, "They match", "Cancel")) {
-                        return;
-                    }
-                    ServerStorageProvider.setVerified(user, number);
-                }
+            if (com.codename1.io.Preferences.get(ServerStorageProvider.VERIFY_FIRST_PREF, false)) {
+                report(user, storage.shareVerified(id, user, "editor", (who, number) -> Dialog.show(
+                        "Verify " + who, "You have not compared safety numbers with " + who + " yet. Compare "
+                        + "this one with them in person or on a call; it is the same on their device when "
+                        + "nobody is in between:\n\n" + number, "They match", "Cancel")));
+                refresh();
+                return;
             }
             report(user, storage.shareWith(id, user, "editor"));
         } catch (IOException ex) {

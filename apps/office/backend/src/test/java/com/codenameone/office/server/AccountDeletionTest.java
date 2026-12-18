@@ -60,6 +60,8 @@ class AccountDeletionTest {
     @Autowired
     private FederatedAccounts federated;
     @Autowired
+    private com.codename1.backend.security.core.userdetails.JdbcUserDetailsManager users;
+    @Autowired
     private SubmissionRepository submissions;
     @Autowired
     private JoinRequestRepository requests;
@@ -109,9 +111,14 @@ class AccountDeletionTest {
         assertTrue(accounts.exists(carol));
         assertEquals(200, status(mvc, as(json(post("/api/account/delete"), request(carol, Http.PASSWORD)), carol)));
 
+        String carolStays = Http.account(accounts, "carol-stays");
         String dave = "dave-federated@office.test";
         accounts.createFederated(dave);
         assertTrue(federated.link("idp", "subject-dave", dave));
+        // an administrator changing its roles keeps the mark, or it could never be deleted
+        assertEquals(3, Accounts.rolesOf(users.loadUserByUsername(dave), true).length, "the no-password mark was lost");
+        assertEquals(2, Accounts.rolesOf(users.loadUserByUsername(dave), false).length);
+        assertEquals(1, Accounts.rolesOf(users.loadUserByUsername(carolStays), false).length);
         assertEquals(200, status(mvc, as(json(post("/api/account/delete"), request(dave, "")), dave)));
         assertFalse(accounts.exists(dave));
     }

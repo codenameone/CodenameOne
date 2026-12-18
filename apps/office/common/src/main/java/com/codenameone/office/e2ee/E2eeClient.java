@@ -243,9 +243,16 @@ public final class E2eeClient {
     /// addressed to this user. Null when no wrap opens, as for a revoked member.
     public DocumentCrypto open(String documentId) throws IOException {
         DocumentCrypto c = new DocumentCrypto(documentId, identity);
+        List<String> wraps = exchange.wraps(documentId);
+        // This device's own wraps first: they carry the roster, with the account root
+        // each reader was shared under, and that has to be known before the server's
+        // list of members is read, or its answer would be pinned on first sight.
+        for (String line : wraps) {
+            c.acceptWrap(line);
+        }
         loadMembers(c, documentId);
-        boolean any = false;
-        for (String line : exchange.wraps(documentId)) {
+        boolean any = c.getEpoch() > 0;
+        for (String line : wraps) {
             any |= c.acceptWrap(line);
         }
         return any ? c : null;

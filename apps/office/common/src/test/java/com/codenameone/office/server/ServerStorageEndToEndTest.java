@@ -532,4 +532,46 @@ public class ServerStorageEndToEndTest {
         assertEquals(ServerStorageProvider.DEVICE_TRUSTED, next.deviceSetup());
         assertNull(first.pendingDeviceCode());
     }
+
+    /// The stricter level: a new person gets the key only after the safety number was
+    /// compared, a refusal leaves nothing shared, and a confirmed number is not asked
+    /// for twice.
+    @Test
+    public void strictSharingSendsTheKeyOnlyAfterTheNumbersWereCompared() throws Exception {
+        Server s = new Server();
+        DeviceIdentity aliceId = DeviceIdentity.generate("alice");
+        ServerStorageProvider alice = client(s, aliceId, new KeyPins());
+        String id = alice.save(null, "Plan", utf8("strictly between us"));
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        ServerStorageProvider bob = client(s, bobId, new KeyPins());
+        bob.list();
+        final String[] shown = new String[1];
+        final boolean[] answer = new boolean[1];
+        final int[] asked = new int[1];
+        ServerStorageProvider.Compare ask = (who, number) -> {
+            asked[0]++;
+            shown[0] = number;
+            return answer[0];
+        };
+
+        // no keys yet: nothing to compare, nothing sent, and nobody asked
+        assertEquals(ServerStorageProvider.NO_KEYS, alice.shareVerified(id, "bob", "editor", ask));
+        assertEquals(0, asked[0]);
+        refused(bob, id); // publishes bob's device keys
+
+        assertEquals(ServerStorageProvider.DECLINED, alice.shareVerified(id, "bob", "editor", ask));
+        assertEquals(1, asked[0], "a new person was shared with and no number was shown");
+        assertTrue(shown[0] != null && shown[0].length() > 0);
+        bob.list();
+        refused(bob, id);
+
+        answer[0] = true;
+        assertEquals(ServerStorageProvider.SHARED, alice.shareVerified(id, "bob", "editor", ask));
+        assertEquals(2, asked[0]);
+        bob.list();
+        assertArrayEquals(utf8("strictly between us"), bob.load(id));
+        // the same number again is the person's own word already
+        assertEquals(ServerStorageProvider.SHARED, alice.shareVerified(id, "bob", "editor", ask));
+        assertEquals(2, asked[0], "a number that was confirmed was asked for again");
+    }
 }

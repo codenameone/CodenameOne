@@ -2056,6 +2056,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             public String privacyMode(boolean on) {
                 String err = com.codenameone.office.ui.IdentityGate.set(file, on);
                 if (err == null) {
+                    if (on) {
+                        // now, and not with the save that follows, which may fail or be
+                        // cancelled: the picture and the searchable text are content
+                        file.setThumbnail(null);
+                        if (doc.target != null) {
+                            deviceStorage().rememberLook(doc.target.getId(), doc.editor.getKind(), null);
+                            com.codenameone.office.search.LocalSearch.get().remove(doc.target.getId());
+                        }
+                    }
                     doc.edited();
                     doc.save();
                 }

@@ -156,11 +156,7 @@ public class AdminEndpoint implements AdminApiServer {
         UserDetails existing = users.loadUserByUsername(name);
         User.UserBuilder b = User.withUsername(existing.getUsername()).password(existing.getPassword())
                 .disabled(!in.enabled());
-        if (in.admin()) {
-            b.roles(Accounts.ROLE, Accounts.ADMIN);
-        } else {
-            b.roles(Accounts.ROLE);
-        }
+        b.roles(Accounts.rolesOf(existing, in.admin()));
         users.updateUser(b.build());
         if (!in.enabled() || !in.admin()) {
             // Tokens carry the roles they were issued with; ending them makes the change

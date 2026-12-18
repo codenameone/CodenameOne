@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server.workflow;
 
+import com.codename1.backend.Transactions;
 import com.codenameone.office.server.Ids;
 
 import java.io.IOException;
@@ -127,7 +128,24 @@ public final class LtiNonces {
             return false;
         }
         used.put(key, Long.valueOf(until));
+        if (stored != null && Transactions.isActive()) {
+            // a launch that fails after this rolls the stored nonce back; this instance
+            // must forget it too, or the platform's retry of that launch is a replay here
+            final String rolledBack = key;
+            Transactions.registerSynchronization(new Transactions.Synchronization() {
+                @Override
+                public void afterCompletion(Transactions.Outcome outcome) {
+                    if (outcome == Transactions.Outcome.ROLLED_BACK) {
+                        forget(rolledBack);
+                    }
+                }
+            });
+        }
         return true;
+    }
+
+    private synchronized void forget(String key) {
+        used.remove(key);
     }
 
     // false when the nonce is already there: used before a restart, or on another instance

@@ -568,6 +568,75 @@ public final class ServerStorageProvider implements StorageProvider {
         return encrypted ? sendKey(id, user) : SHARED;
     }
 
+    /// [#shareVerified] shared nothing: the person here did not confirm the safety
+    /// number.
+    public static final int DECLINED = 3;
+
+    /// Asks the person at this device to compare a safety number with somebody.
+    public interface Compare {
+        /// Shows `number` and waits for the answer.
+        ///
+        /// #### Parameters
+        ///
+        /// - `user`: who to compare it with
+        /// - `number`: the safety number
+        ///
+        /// #### Returns
+        ///
+        /// true when the person says the two match
+        boolean matches(String user, String number);
+    }
+
+    /// Shares the document as [#shareWith] does, at the stricter level: for an
+    /// encrypted document the key is sent only once the person here has compared the
+    /// safety number with `user`, now or before. The server learns of the share first,
+    /// because it lists a person's keys only for the members of a document; the key
+    /// itself never leaves before the answer, and a refusal takes the share back.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `user`: the account to share with
+    /// - `role`: `editor` or `viewer`
+    /// - `ask`: how the person is asked
+    ///
+    /// #### Returns
+    ///
+    /// [#SHARED], [#NO_KEYS] or [#DECLINED]
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: as [#shareWith]
+    public int shareVerified(final String id, final String user, final String role, Compare ask)
+            throws IOException {
+        boolean encrypted = endToEndOnServer(id);
+        if (encrypted && e2ee() == null) {
+            throw new IOException("This document is end-to-end encrypted and this device has no keys "
+                    + "to share it with; it was not shared");
+        }
+        this.<List<ShareDto>>await((a, d) -> a.share(id, new ShareDto(user, role), d));
+        if (!encrypted) {
+            return SHARED;
+        }
+        String number = safetyNumber(id, user);
+        if (number == null) {
+            // no keys to compare yet: the share waits for them, as it does unverified
+            return NO_KEYS;
+        }
+        if (!isVerified(user, number)) {
+            if (!ask.matches(user, number)) {
+                // no key was sent, so there is none to rotate away from
+                this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
+                return DECLINED;
+            }
+            setVerified(user, number);
+        }
+        int sent = sendKey(id, user);
+        // the number just confirmed is the one for the keys the server lists now, so
+        // keys that differ from an older pin are the ones the person agreed to
+        return sent == KEY_CHANGED ? acceptKeys(id, user) : sent;
+    }
+
     /// Whether the server holds the document end-to-end encrypted, asked of the server
     /// itself; also brings this provider's record of it up to date.
     private boolean endToEndOnServer(String id) throws IOException {
