@@ -398,6 +398,9 @@ lower than a quiet host gives; the ratios are the result. Raw rounds: `orders-sa
 | Micronaut, JVM | 816 | 113.2 | 584 (25.8x) | 1,499 (46.1x) | 919 (60.3x) | 2,867 (3.5x) | 12,442 (11.3x) | 14,693 (12.6x) | 326 (10.4x) | 582 (12.1x) | 651 (13.8x) |
 | Codename One backend (ParparVM, musl) | 21 | 28.8 | 19,091 | 76,028 | 72,899 | 17,618 | 156,483 | 192,795 | 3,375 | 7,284 | 7,875 |
 
+- Re-checked against Gin with the server built from the runtime as it is merged (6 more rounds, host load 26 to 84): medians of
+  Codename One over Gin from 1.64 (GET one, c64) to 2.44 (POST, c1), the same range as the table. Two rounds at load 84 and 26
+  had Gin ahead at 8 connections on POST and GET one; the median of every cell stayed above 1.6.
 - A bracketed ratio is the median of six per-round ratios, so it need not equal the quotient of the two medians shown.
 - Spring Boot on the JVM never answered inside 128 MB. Quarkus on the JVM ran out of memory in 12 of its 54 cells.
 - Express and NestJS idled at about 106 MB of the 128 MB cap and served tens of requests a second from eight connections on; the run
