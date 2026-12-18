@@ -29,6 +29,7 @@ import java.util.List;
 /// profanity match, or anything else. Returning a non-null reason
 /// blocks the chat call and propagates an [LlmException] whose
 /// [LlmException#getType()] is `INVALID_REQUEST`.
+@com.codename1.impl.SharedWithBackend
 public interface SafetyFilter {
     /// Returns `null` to allow the call, or a human-readable reason
     /// string to block it.

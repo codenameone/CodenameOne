@@ -46,6 +46,115 @@ import static org.junit.jupiter.api.Assertions.*;
 class ChatViewTest extends UITestBase {
 
     @FormTest
+    void aRowThatWasNeverLaidOutReportsItsWrappedHeight() {
+        // A TextArea wraps to its current width and a new row has none, so a
+        // plain container reports one line however long the text is. This is
+        // what a list's BoxLayout asks before it gives the row any width.
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            text.append("word ");
+        }
+        com.codename1.ui.Container parent = new com.codename1.ui.Container(
+                new com.codename1.ui.layouts.BoxLayout(com.codename1.ui.layouts.BoxLayout.Y_AXIS));
+        parent.setWidth(300);
+        parent.setHeight(600);
+        ChatView.RowBox row = new ChatView.RowBox(new com.codename1.ui.layouts.FlowLayout());
+        ChatBubble bubble = new ChatBubble(ChatMessage.user(text.toString()));
+        row.add(bubble);
+        parent.add(row);
+        ChatView.RowBox shortRow = new ChatView.RowBox(new com.codename1.ui.layouts.FlowLayout());
+        shortRow.add(new ChatBubble(ChatMessage.user("hi")));
+        parent.add(shortRow);
+        assertTrue(row.getPreferredH() > 3 * shortRow.getPreferredH(),
+                "wrapped at the parent's width: " + row.getPreferredH() + " vs " + shortRow.getPreferredH());
+    }
+
+    @FormTest
+    void aRowInAListWithNoWidthYetDoesNotRecurse() {
+        // the JavaScript port asks for preferred sizes before the first
+        // layout; a row asking an unsized list for its layout width made the
+        // list measure the row again, without end
+        ChatView.MessageList list = new ChatView.MessageList();
+        list.setScrollableY(true);
+        ChatView.RowBox row = new ChatView.RowBox(new com.codename1.ui.layouts.FlowLayout());
+        row.add(new ChatBubble(ChatMessage.user("a message long enough to wrap somewhere")));
+        list.add(row);
+        assertTrue(list.getPreferredH() > 0);
+    }
+
+    @FormTest
+    void historyAddedBeforeTheChatIsShownOpensAtTheNewestMessage() {
+        // an app fills the chat with history and then shows it; no form to
+        // scroll in yet, so the first layout scrolls to the newest message
+        ChatView v = new ChatView();
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            text.append("word ");
+        }
+        ChatBubble last = null;
+        for (int i = 0; i < 60; i++) {
+            last = v.addMessage(ChatMessage.user(i % 3 == 0 ? text.toString() : "hi " + i));
+        }
+        last = v.addMessage(ChatMessage.assistant(text.toString()));
+        com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+        f.add(com.codename1.ui.layouts.BorderLayout.CENTER, v);
+        f.show();
+        f.revalidate();
+        com.codename1.ui.Container list = last.getParent();
+        while (list != null && !(list instanceof ChatView.MessageList)) {
+            list = list.getParent();
+        }
+        assertNotNull(list);
+        assertTrue(list.getScrollY() > 0, "scrolled at all");
+        // a scrolled container's getAbsoluteY() already subtracts its own
+        // scroll; its visible area starts where it is drawn
+        int top = list.getAbsoluteY() + list.getScrollY();
+        int bottom = last.getAbsoluteY() + last.getHeight();
+        assertTrue(bottom <= top + list.getHeight() + 1,
+                "the newest bubble is fully in view: " + bottom + " > " + (top + list.getHeight()));
+        assertTrue(last.getAbsoluteY() >= top, "and starts in view");
+    }
+
+    @FormTest
+    void aLongMessageWrapsAndIsScrolledIntoViewInOneLayout() {
+        // A row measures itself at the list's width (ChatView.RowBox), so the
+        // first layout wraps the text and the scroll runs after it.
+        com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+        ChatView v = new ChatView();
+        f.add(com.codename1.ui.layouts.BorderLayout.CENTER, v);
+        f.show();
+        ChatBubble shortOne = null;
+        for (int i = 0; i < 30; i++) {
+            shortOne = v.addMessage(ChatMessage.user("hi " + i));
+        }
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            text.append("word ");
+        }
+        ChatBubble longOne = v.addMessage(ChatMessage.user(text.toString()));
+        assertTrue(longOne.getHeight() > 2 * shortOne.getHeight(),
+                "wrapped on the first layout: " + longOne.getHeight() + " vs " + shortOne.getHeight());
+        com.codename1.ui.Component body = longOne.getComponentAt(0);
+        body.setShouldCalcPreferredSize(true);
+        assertTrue(body.getPreferredH() <= body.getHeight(),
+                "the text fits the height it was laid out in: " + body.getPreferredH() + " > " + body.getHeight());
+        int first = longOne.getHeight();
+        int firstBody = longOne.getComponentAt(0).getHeight();
+        f.revalidate();
+        assertEquals(first, longOne.getHeight(), "a second layout changes nothing");
+        assertEquals(firstBody, longOne.getComponentAt(0).getHeight(), "the text keeps its height");
+        com.codename1.ui.Container list = longOne.getParent();
+        while (list != null && !(list instanceof ChatView.MessageList)) {
+            list = list.getParent();
+        }
+        assertNotNull(list);
+        int bottom = longOne.getAbsoluteY() + longOne.getHeight();
+        assertTrue(bottom <= list.getAbsoluteY() + list.getHeight() + 1,
+                "the newest bubble is fully in view: " + bottom + " > "
+                        + (list.getAbsoluteY() + list.getHeight()));
+    }
+
+    @FormTest
     void streamedTextReachesTheStoredMessage() {
         // A streamed reply only ever reached the bubble: the ChatMessage stored
         // when beginAssistantStream() created it stayed empty, so anything

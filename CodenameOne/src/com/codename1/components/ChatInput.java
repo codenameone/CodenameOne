@@ -24,6 +24,9 @@ package com.codename1.components;
 
 import com.codename1.ui.Button;
 import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
 import com.codename1.ui.TextField;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
@@ -41,12 +44,15 @@ import com.codename1.ui.layouts.BoxLayout;
 ///
 /// Default UIIDs: `ChatInput` on the container, `ChatInputField` on
 /// the text field, `ChatSendButton` / `ChatAttachButton` /
-/// `ChatVoiceButton` on the respective buttons.
+/// `ChatVoiceButton` on the respective buttons; the emoji button shares
+/// `ChatAttachButton`.
 public class ChatInput extends Container {
     private final TextField field;
     private final Button send;
     private final Button attach;
     private final Button voice;
+    private final Button emoji;
+    private EmojiPicker picker;
 
     private ActionListener onSend;
     private ActionListener onAttach;
@@ -100,7 +106,22 @@ public class ChatInput extends Container {
             }
         });
 
+        emoji = new Button();
+        // styled like the attach button, which every theme defines
+        emoji.setUIID("ChatAttachButton");
+        FontImage.setMaterialIcon(emoji, FontImage.MATERIAL_SENTIMENT_SATISFIED, 4);
+        emoji.setAccessibilityText("Emoji");
+        emoji.setVisible(false);
+        emoji.setHidden(true);
+        emoji.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                toggleEmoji();
+            }
+        });
+
         Container right = new Container(new BoxLayout(BoxLayout.X_AXIS));
+        right.add(emoji);
         right.add(voice);
         right.add(send);
         add(BorderLayout.WEST, attach);
@@ -140,6 +161,54 @@ public class ChatInput extends Container {
         this.onVoice = listener;
         voice.setVisible(listener != null);
         return this;
+    }
+
+    /// Shows an emoji button that opens an [EmojiPicker] under the field;
+    /// a picked emoji goes in at the cursor. Off by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: true to show the button
+    ///
+    /// #### Returns
+    ///
+    /// this input
+    public ChatInput setEmojiEnabled(boolean enabled) {
+        emoji.setVisible(enabled);
+        emoji.setHidden(!enabled);
+        if (!enabled && picker != null && picker.getParent() != null) {
+            toggleEmoji();
+        }
+        return this;
+    }
+
+    /// The emoji button, hidden unless [#setEmojiEnabled(boolean)] is on.
+    public Button getEmojiButton() {
+        return emoji;
+    }
+
+    /// Opens or closes the emoji picker under the field.
+    public void toggleEmoji() {
+        if (picker == null) {
+            picker = new EmojiPicker();
+            picker.setName("ChatEmojiPicker");
+            picker.bindTo(field);
+            picker.setPreferredH(Display.getInstance().convertToPixels(45));
+        }
+        if (picker.getParent() == null) {
+            add(BorderLayout.SOUTH, picker);
+        } else {
+            removeComponent(picker);
+        }
+        Form f = getComponentForm();
+        if (f != null) {
+            f.revalidateLater();
+        }
+    }
+
+    /// Whether the emoji picker is open.
+    public boolean isEmojiOpen() {
+        return picker != null && picker.getParent() != null;
     }
 
     public Button getSendButton() {

@@ -64,6 +64,11 @@ public class NetworkTransport implements RpcTransport {
         for (String[] headersItem : headers) {
             r.addRequestHeader(headersItem[0], headersItem[1]);
         }
+        // Headers here are credentials (an API key, a bearer): a redirect
+        // would resend them to whatever origin it names, so it is an error.
+        if (!headers.isEmpty()) {
+            r.setFollowRedirects(false);
+        }
         if (contentType != null) {
             r.setContentType(contentType);
         }

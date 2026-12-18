@@ -34,21 +34,15 @@
  *  - Dark mode is the native one: the dark rules at the end are @media blocks the framework
  *    resolves per style when CN.isDarkMode() says so. There are no "...Dark" UIIDs.
  *
- * The one deliberate departure is the brand: the accent is Codename One blue on every
- * platform, and Save keeps the lime it has always had.
+ * The accent, the selection and the default button are the platform's as well: this file
+ * names no accent of its own, so the user's accent choice reaches the sidebar selection and
+ * Save here as it does in every other window. Bold is for headings; controls and values are
+ * the platform's regular weight.
  */
 #Constants {
     includeNativeBool: true;
     defaultSourceDPIInt: "0";
     fadeScrollBarBool: false;
-    --accent-color: #2F6BFF;
-    --accent-color-dark: #4D86FF;
-    --accent-fg-color: #FFFFFF;
-    --accent-fg-color-dark: #FFFFFF;
-    --accent-pressed-color: #2456D6;
-    --accent-pressed-color-dark: #3C74EB;
-    --selection-color: #2F6BFF;
-    --selection-color-dark: #4D86FF;
 }
 
 /* The desktop themes' palette vocabulary. Declared here, outside #Constants, these are
@@ -72,6 +66,10 @@ Container {
     --text-secondary-color-dark: #CFCFCF;
     --separator-color: #E5E5E5;
     --separator-color-dark: #2D2D2D;
+    --accent-color: #0067C0;
+    --accent-color-dark: #4CC2FF;
+    --accent-fg-color: #FFFFFF;
+    --accent-fg-color-dark: #000000;
     background-color: transparent;
     padding: 0;
     margin: 0;
@@ -95,62 +93,22 @@ SettingsForm {
 SettingsChrome {
     background-color: var(--headerbar-bg-color);
     color: var(--text-color);
-    border-bottom: 1px solid #E5E5E5;
-    padding: 2.6mm 3.2mm 2.6mm 3.2mm;
-}
-SettingsToolbarBrand {
-    background-color: transparent;
-    color: var(--text-color);
-    border-width: 0;
-    font-family: "native:MainBold";
-    font-size: 3.6mm;
-    padding: 1.4mm 0 1.4mm 0;
-    margin: 0 1.6mm 0 0;
-    text-align: left;
+    border-bottom: 1px solid var(--separator-color);
+    padding: 1.6mm 3.2mm 1.6mm 4mm;
 }
 SettingsTitle {
     background-color: transparent;
     color: var(--text-color);
     font-family: "native:MainBold";
-    font-size: 3.6mm;
-    padding: 0;
-    margin: 0;
-}
-SettingsMark {
-    background-color: transparent;
-    color: var(--text-color);
-    padding: 0;
-    margin: 0 1.6mm 0 0;
-    text-align: center;
-}
-SettingsAppName {
-    background-color: transparent;
-    color: var(--text-secondary-color);
-    border-width: 0;
-    font-family: "native:MainBold";
-    font-size: 3mm;
-    padding: 1.6mm 0 1.6mm 0;
-    margin: 0 1.8mm 0 0;
-    text-align: left;
-}
-SettingsPathChip {
-    cn1-derive: GroupBox;
-    background-color: var(--control-bg-color);
-    padding: 1.5mm 2mm 1.5mm 2mm;
-    margin: 0 1.5mm 0 0;
-}
-SettingsPathIcon {
-    background-color: transparent;
-    color: var(--text-secondary-color);
-    padding: 0 1.4mm 0 0;
-    margin: 0;
-    text-align: center;
+    font-size: 3.4mm;
+    padding: 1.2mm 0 1.2mm 0;
+    margin: 0 2.4mm 0 0;
 }
 SettingsPathText {
     background-color: transparent;
     color: var(--text-secondary-color);
     font-size: 3mm;
-    padding: 0;
+    padding: 1.2mm 0 1.2mm 0;
     margin: 0;
 }
 SettingsToolbarButton {
@@ -159,37 +117,30 @@ SettingsToolbarButton {
     margin: 0 0 0 1.5mm;
     text-align: center;
 }
+/* Save is the window's default action, so it is the platform's default button as it is. */
 SettingsSave {
     cn1-derive: RaisedButton;
-    background-color: #B8D532;
-    color: #12233F;
-    font-family: "native:MainBold";
-    font-size: 3.1mm;
-    padding: 1.5mm 3.2mm 1.5mm 3.2mm;
     margin: 0 0 0 1.5mm;
     text-align: center;
-}
-SettingsSave.pressed {
-    cn1-derive: RaisedButton;
-    background-color: #A3BD2A;
-    color: #12233F;
 }
 
 SettingsRail {
     background-color: var(--window-bg-color);
-    border-right: 1px solid #E5E5E5;
-    padding: 2.2mm 1.5mm 2.2mm 1.5mm;
+    border-right: 1px solid var(--separator-color);
+    padding: 2.4mm 1.6mm 2.4mm 1.6mm;
 }
+/* A source list row: the native list row, icon and name on one line. */
 SettingsRailItem, SettingsRailItemSelected {
     cn1-derive: ListRenderer;
-    font-family: "native:MainBold";
-    font-size: 2.4mm;
-    padding: 1.5mm 1.8mm 1.4mm 1.8mm;
-    margin: 0 0 0.8mm 0;
-    text-align: center;
+    font-family: "native:MainRegular";
+    font-size: 3.2mm;
+    padding: 1.7mm 5mm 1.7mm 2mm;
+    margin: 0 0 0.4mm 0;
+    icon-gap: 1.8mm;
+    text-align: left;
 }
 SettingsRailItem {
-    color: var(--text-secondary-color);
+    color: var(--text-color);
 }
 SettingsRailItemSelected {
     background-color: var(--accent-color);
@@ -208,7 +159,7 @@ SettingsPageTitle {
     background-color: transparent;
     color: var(--text-color);
     font-family: "native:MainBold";
-    font-size: 6mm;
+    font-size: 5.5mm;
     padding: 0;
     margin: 0 0 0.6mm 0;
 }
@@ -230,8 +181,8 @@ SettingsFieldGroup {
 SettingsFieldLabel {
     background-color: transparent;
     color: var(--text-secondary-color);
-    font-family: "native:MainBold";
-    font-size: 2.7mm;
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
     padding: 0;
     margin: 0 0 0.9mm 0;
 }
@@ -262,7 +213,7 @@ SettingsSearchBox {
 SettingsSearchBoxFocused {
     cn1-derive: TextField;
     background-color: var(--view-bg-color);
-    border: 2px solid #2F6BFF;
+    border: 2px solid var(--accent-color);
     border-radius: 1mm;
     margin: 0 0 3.2mm 0;
 }
@@ -316,8 +267,8 @@ SettingsIconDrop {
     margin: 0 0 4mm 0;
 }
 SettingsIconPreview {
-    background: linear-gradient(135deg, #2F6BFF 0%, #2A8A8A 100%);
-    color: #FFFFFF;
+    background-color: var(--accent-color);
+    color: var(--accent-fg-color);
     border-radius: 2.7mm;
     font-family: "native:MainBold";
     font-size: 4mm;
@@ -338,8 +289,8 @@ SettingsDivider {
 SettingsSectionTag {
     background-color: transparent;
     color: var(--text-secondary-color);
-    font-family: "native:MainBold";
-    font-size: 2.3mm;
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
     padding: 0;
     margin: 0 0 2.2mm 0;
 }
@@ -406,30 +357,40 @@ SettingsHintKeyCell, SettingsHintValueCell {
     margin: 0 1.2mm 0 0;
 }
 SettingsActiveBadge, SettingsExtensionTags {
+    border-radius: 1.5mm;
+    font-family: "native:MainRegular";
+    font-size: 2.4mm;
+    padding: 0.2mm 1.4mm 0.2mm 1.4mm;
+    margin: 0 0.9mm 0 1.4mm;
+}
+SettingsActiveBadge {
     background-color: var(--accent-color);
     color: var(--accent-fg-color);
-    border-radius: 1.5mm;
-    font-family: "native:MainBold";
-    font-size: 2.2mm;
-    padding: 0.2mm 1mm 0.2mm 1mm;
+}
+/* A category is a label, not a state: the accent is kept for what is selected or active. */
+SettingsExtensionTags {
+    background-color: var(--window-bg-color);
+    color: var(--text-secondary-color);
     margin: 0 0.9mm 0 0;
 }
 
 /* --- Buttons ------------------------------------------------------------------------------ */
 
-SettingsPrimary, SettingsExtensionPrimary {
+/* Buttons are the platform's, face and size included. */
+SettingsPrimary {
     cn1-derive: RaisedButton;
-    font-family: "native:MainBold";
-    font-size: 3.1mm;
-    padding: 1.6mm 3mm 1.6mm 3mm;
+    margin: 1.6mm 0 1.6mm 0;
+    text-align: center;
+}
+/* One per card, thirty cards to a page: a window has one default button, so these are
+   ordinary push buttons. */
+SettingsExtensionPrimary {
+    cn1-derive: Button;
     margin: 0;
     text-align: center;
 }
 SettingsOutline {
     cn1-derive: Button;
-    font-family: "native:MainBold";
-    font-size: 3.1mm;
-    padding: 1.6mm 2.4mm 1.6mm 2.4mm;
     margin: 0;
     text-align: center;
 }
@@ -440,37 +401,8 @@ SettingsSmallIconButton {
     text-align: center;
 }
 
-/* --- Popup menu and dialogs --------------------------------------------------------------- */
+/* --- Dialogs ------------------------------------------------------------------------------ */
 
-SettingsPopupMenu {
-    cn1-derive: PopupContentPane;
-    padding: 0;
-    margin: 0;
-}
-SettingsPopupItem {
-    background-color: transparent;
-    border-bottom: 1px solid #E5E5E5;
-    padding: 0;
-    margin: 0;
-}
-SettingsPopupLabel, SettingsPopupToggleLabel {
-    background-color: transparent;
-    color: var(--text-color);
-    border-width: 0;
-    font-family: "native:MainBold";
-    font-size: 3.1mm;
-    padding: 3.5mm 2.6mm 3.5mm 2.6mm;
-    margin: 0;
-    text-align: left;
-}
-SettingsPopupIcon {
-    background-color: transparent;
-    color: var(--text-secondary-color);
-    border-width: 0;
-    padding: 3.5mm 2.6mm 3.5mm 1mm;
-    margin: 0;
-    text-align: center;
-}
 SettingsDialogContent {
     cn1-derive: DialogBody;
     padding: 4mm;
@@ -523,7 +455,7 @@ SettingsExtensionMetaLabel {
 SettingsExtensionMetaValue {
     background-color: transparent;
     color: var(--text-color);
-    font-family: "native:MainBold";
+    font-family: "native:MainRegular";
     font-size: 2.9mm;
     padding: 0;
     margin: 0;
@@ -546,23 +478,18 @@ SettingsExtensionTagRow {
    Everything that derives from a native UIID picks up that UIID's own dark style. */
 @media (prefers-color-scheme: dark) {
     SettingsForm { background-color: var(--window-bg-color-dark); color: var(--text-color-dark); }
-    SettingsChrome { background-color: var(--headerbar-bg-color-dark); color: var(--text-color-dark); border-bottom: 1px solid #3A3A3A; }
-    SettingsToolbarBrand { color: var(--text-color-dark); }
+    SettingsChrome { background-color: var(--headerbar-bg-color-dark); color: var(--text-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
     SettingsTitle { color: var(--text-color-dark); }
-    SettingsMark { color: var(--text-color-dark); }
-    SettingsAppName { color: var(--text-secondary-color-dark); }
-    SettingsPathChip { background-color: var(--control-bg-color-dark); }
-    SettingsPathIcon { color: var(--text-secondary-color-dark); }
     SettingsPathText { color: var(--text-secondary-color-dark); }
-    SettingsRail { background-color: var(--window-bg-color-dark); border-right: 1px solid #3A3A3A; }
-    SettingsRailItem { color: var(--text-secondary-color-dark); }
+    SettingsRail { background-color: var(--window-bg-color-dark); border-right: 1px solid var(--separator-color-dark); }
+    SettingsRailItem { color: var(--text-color-dark); }
     SettingsRailItemSelected { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
     SettingsPage { background-color: var(--window-bg-color-dark); color: var(--text-color-dark); }
     SettingsPageTitle { color: var(--text-color-dark); }
     SettingsSub { color: var(--text-secondary-color-dark); }
     SettingsFieldLabel { color: var(--text-secondary-color-dark); }
     SettingsFieldError, SettingsFieldError.selected { background-color: var(--view-bg-color-dark); color: var(--text-color-dark); border: 1px solid #D96A6A; border-radius: 1mm; }
-    SettingsSearchBoxFocused { background-color: var(--view-bg-color-dark); border: 2px solid #4D86FF; border-radius: 1mm; }
+    SettingsSearchBoxFocused { background-color: var(--view-bg-color-dark); border: 2px solid var(--accent-color-dark); border-radius: 1mm; }
     SettingsSearchIcon { color: var(--text-secondary-color-dark); }
     SettingsSearchField, SettingsSearchField.selected { color: var(--text-color-dark); }
     SettingsIconDrop { background-color: var(--control-bg-color-dark); border: 1px dashed #5A5A5A; border-radius: 1mm; }
@@ -573,11 +500,9 @@ SettingsExtensionTagRow {
     SettingsRow { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
     SettingsCardTitle, SettingsRowTitle { color: var(--text-color-dark); }
     SettingsRowMeta, SettingsRowText { color: var(--text-secondary-color-dark); }
-    SettingsActiveBadge, SettingsExtensionTags { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
-    SettingsSave { background-color: #B8D532; color: #12233F; }
-    SettingsPopupItem { border-bottom: 1px solid #3A3A3A; }
-    SettingsPopupLabel, SettingsPopupToggleLabel { color: var(--text-color-dark); }
-    SettingsPopupIcon { color: var(--text-secondary-color-dark); }
+    SettingsActiveBadge { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
+    SettingsExtensionTags { background-color: var(--window-bg-color-dark); color: var(--text-secondary-color-dark); }
+    SettingsIconPreview { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
     SettingsExtensionCard { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
     SettingsExtensionTitle { color: var(--text-color-dark); }
     SettingsExtensionText { color: var(--text-color-dark); }

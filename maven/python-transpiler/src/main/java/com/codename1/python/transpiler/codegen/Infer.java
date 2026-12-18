@@ -359,6 +359,13 @@ final class Infer {
         /// The functions a guarded call passed a value of no known type:
         /// called, though no parameter has a type from it.
         final Set<Fn> objectArgs = Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
+        /// The functions a call the pass binds has reached (not only a
+        /// generic body's, through the guard). With no such call a
+        /// parameter's type is its default alone, while every value comes
+        /// in through the guard: a closure's cell of it, which has no
+        /// guard, reads as anything -- csv's `_Dialect.__init__`, called
+        /// only with `**fmtparams`, read its `dialect` cell as None.
+        final Set<Fn> boundCalls = Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
         /// Module globals that may be bound to a guessed value, per module.
         final Map<Infer, Set<String>> guessedGlobals = new IdentityHashMap<Infer, Set<String>>();
         /// List, tuple and dict sites whose elements may be guessed values:
@@ -1773,6 +1780,30 @@ final class Infer {
                     out.put(n, l);
                 }
                 l.add(p.modules.get(a.asname != null || dot < 0 ? a.name : n));
+            }
+            return;
+        }
+        if (o instanceof ImportFrom) {
+            // `from pkg import mod` binds a module too when mod is one of
+            // the package's and not a name it defines. Fieldline's home
+            // screen picks `todaysplit.TodaySplit()` or another class this
+            // way; unseen, the split's construction was not one, and its
+            // methods were left out of the build.
+            ImportFrom f = (ImportFrom) o;
+            String from = f.level == 0 ? f.module : relative(f.level, f.module);
+            Infer pkg = from == null ? null : p.modules.get(from);
+            for (Alias a : f.names) {
+                if ("*".equals(a.name)) {
+                    continue;
+                }
+                String n = a.asname != null ? a.asname : a.name;
+                Object x = pkg == null ? null : pkg.export(a.name, 0);
+                List<Infer> l = out.get(n);
+                if (l == null) {
+                    l = new ArrayList<Infer>();
+                    out.put(n, l);
+                }
+                l.add(x instanceof Infer ? (Infer) x : null);
             }
             return;
         }
@@ -4678,6 +4709,13 @@ final class Infer {
     /// build's own list.
     private boolean rooted(Fn f) {
         if (p.runtimeNames == null || entered(f)) {
+            return true;
+        }
+        if (p.runtimeNames.contains(f.def.name) && f.cls != null && f.cls.def.name.startsWith("_cn1_peer")) {
+            // The class a Python class extending a Java class gets between
+            // them (JavaInteropGenerator.addPeerStubs): its forwarders are
+            // called by the Java peer, by name, for whichever subclass is
+            // live, and are one line each.
             return true;
         }
         if (p.runtimeNames.contains(f.def.name) && (f.cls == null || classLive(f.cls))) {
@@ -7775,8 +7813,12 @@ final class Infer {
             }
             Fn inner = fns.get(d);
             if (inner != null) {
-                // Defaults fill parameters the call leaves out.
-                int first = inner.params.length - d.args.defaults.size();
+                // Defaults fill parameters the call leaves out. They are the
+                // last POSITIONAL ones: counted from the end of all the
+                // parameters, a `*` or keyword-only one shifted them, and
+                // sqlite3's `connect(..., factory=Connection, *, autocommit=...)`
+                // typed `factory` as the float timeout.
+                int first = d.args.positional.size() - d.args.defaults.size();
                 for (int i = 0; i < d.args.defaults.size(); i++) {
                     inner.params[first + i] = joinInto(inner.params[first + i], type(d.args.defaults.get(i), fn, sc));
                 }
@@ -7927,6 +7969,17 @@ final class Infer {
                 for (Alias a : f.names) {
                     boolean module = base != null && p.modules.containsKey(base + "." + a.name);
                     storeName(a.asname != null ? a.asname : a.name, module ? Ty.obj("module") : Ty.OBJECT, fn, sc);
+                    Infer from = base == null || module ? null : p.modules.get(base);
+                    Layouts.Cls k = from == null ? null : from.globalClasses.get(a.name);
+                    if (k != null && sc != moduleScope) { //NOPMD CompareObjectsWithEquals - identity is meant
+                        // A function-local import binds the class to a
+                        // local the pass holds as a plain object, so the
+                        // calls through it are not seen to construct it.
+                        // The class is held as a value: without this an
+                        // override only Java calls (Form.deinitialize) of
+                        // a class reached this way was left out.
+                        escapeClass(k);
+                    }
                 }
             }
         } else {
@@ -9284,7 +9337,7 @@ final class Infer {
                     if (pt != null) {
                         t = Ty.join(t, pt);
                     }
-                    if (t != null && pt != null && pt.unseen()) {
+                    if (t != null && pt != null && (pt.unseen() || !p.boundCalls.contains(of))) {
                         // A parameter whose callers are unseen, shared by a
                         // closure: the join ignored it, but a cell has no
                         // guard at the door, so what the stores say is not
@@ -9308,6 +9361,15 @@ final class Infer {
                         return Ty.OBJECT;
                     }
                     // Followed to where it is called (see [#funcValue]).
+                    // Kept whatever the following finds: the value can
+                    // still be lost on the way -- joined into a slot that
+                    // widens to OBJECT -- and then nothing reaches the
+                    // function, though it runs. A sqlalchemy dialect's
+                    // table of (type, ddl) pairs mixing a closure with a
+                    // module function left the function out of the build.
+                    if (sc.kind != Scope.Kind.MODULE && !p.done) {
+                        reach(f);
+                    }
                     return p.done ? Ty.OBJECT : funcValue(f);
                 }
                 Layouts.Cls k = globalClasses.get(n);
@@ -9982,7 +10044,7 @@ final class Infer {
                 escape(type(l.body, null, l.scope));
                 return Ty.OBJECT;
             }
-            int first = inner.params.length - l.args.defaults.size();
+            int first = l.args.positional.size() - l.args.defaults.size();
             for (int i = 0; i < l.args.defaults.size(); i++) {
                 inner.params[first + i] = joinInto(inner.params[first + i],
                         type(l.args.defaults.get(i), fn, sc));
@@ -12935,6 +12997,9 @@ final class Infer {
                 }
             }
             return true;
+        }
+        if (p.boundCalls.add(f)) {
+            p.changed = true;
         }
         if (!exact) {
             escapeFn(f);

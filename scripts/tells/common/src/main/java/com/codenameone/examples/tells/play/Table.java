@@ -97,6 +97,11 @@ public final class Table {
     public int wins;
     public float time;
     public boolean over;
+    /// Whether the current hand's chips have been moved into the stacks.
+    /// A hand completes on one tick and settles on a later one, after the
+    /// view's pause: cashing out in between must settle it first, or the
+    /// result reads the stacks from before the hand.
+    private boolean settled;
     /// The poker face score for the session, 0 to 100; set by the trainer.
     public int faceScore;
     /// The biggest pot you took, for the result card.
@@ -240,6 +245,9 @@ public final class Table {
 
     /// Leaves the table with what you have.
     public void cashOut() {
+        if (!over && hand != null && hand.isComplete() && !settled) {
+            settle();
+        }
         end();
     }
 
@@ -250,6 +258,7 @@ public final class Table {
         BlindLevel lv = level();
         hand = new HoldemHand(stacks.clone(), button, lv.smallBlind(), lv.bigBlind(), lv.ante(),
                 new Deck(random.nextLong()));
+        settled = false;
         seen = 0;
         hands++;
         for (int i = 0; i < SEATS; i++) {
@@ -263,6 +272,7 @@ public final class Table {
     }
 
     private void settle() {
+        settled = true;
         int[] won = hand.winnings();
         int before = stacks[YOU];
         for (int i = 0; i < SEATS; i++) {

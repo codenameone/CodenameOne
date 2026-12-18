@@ -1,0 +1,66 @@
+# Copyright (c) 2026, Codename One and/or its affiliates.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+#
+"""The database: one engine for the process, a session per request.
+
+``cn1.datasource.url`` (``DATABASE_URL`` in production) names it as the
+Java server takes it: ``:memory:`` for the test and dev profiles, a file
+path for SQLite, or a ``postgresql://`` / ``mysql://`` URL. An in-memory
+database must be one connection for every session, which ``StaticPool``
+says to CPython's SQLAlchemy; Codename One's keeps one connection per
+engine anyway and accepts the same arguments.
+"""
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from papercut import config
+from papercut.domain import Base
+
+_engine = [None]
+
+
+def url_of(value):
+    v = (value or "").strip()
+    if v == "" or v == ":memory:":
+        return "sqlite://"
+    if "://" in v:
+        return v
+    return "sqlite:///" + v
+
+
+def engine():
+    if _engine[0] is None:
+        url = url_of(config.get("cn1.datasource.url"))
+        if url.startswith("sqlite"):
+            e = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
+        else:
+            e = create_engine(url)
+        Base.metadata.create_all(e)
+        _engine[0] = e
+    return _engine[0]
+
+
+def reset_for_tests():
+    """Drops every row: a fresh database for the next test."""
+    e = engine()
+    Base.metadata.drop_all(e)
+    Base.metadata.create_all(e)
+
+
+def session():
+    return Session(engine())

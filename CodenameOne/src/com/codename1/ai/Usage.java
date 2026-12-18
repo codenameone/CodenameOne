@@ -27,6 +27,7 @@ package com.codename1.ai;
 /// Token counts reported for one provider operation. Providers may count
 /// tokens differently, so use these values for billing and diagnostics rather
 /// than comparing tokenizers across services.
+@com.codename1.impl.SharedWithBackend
 public final class Usage {
     private final int promptTokens;
     private final int completionTokens;

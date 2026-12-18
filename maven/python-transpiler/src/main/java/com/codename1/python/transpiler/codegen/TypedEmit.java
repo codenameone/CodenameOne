@@ -9020,7 +9020,7 @@ final class TypedEmit {
                 // simply not the same object.
                 s = "((Object) " + l.c + " == (Object) " + r.c + ")";
             } else if (op.startsWith("is")) {
-                s = "((Object) " + box(l) + " == (Object) " + box(r) + ")";
+                s = "Py.identical(" + box(l) + ", " + box(r) + ")";
             } else {
                 throw new Unsupported("== on " + l.t + ", " + r.t);
             }
@@ -11508,7 +11508,11 @@ final class TypedEmit {
         }
         switch (binding(n)) {
             case LOCAL:
-                if (longLocals.contains(n)) {
+                // A comprehension's own target is held as its comprehension
+                // types it, never as the function's long local of the same
+                // name: `[s + str(at % 5) for at in ...]` beside a loop over
+                // `at` read the boxed target as a long.
+                if (longLocals.contains(n) && compVar(n) == null) {
                     if (!sc.params.contains(n) && !da.safe.contains(nm)) {
                         return null;
                     }

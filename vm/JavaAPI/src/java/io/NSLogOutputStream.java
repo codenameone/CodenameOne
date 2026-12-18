@@ -24,6 +24,18 @@
 package java.io;
 
 public class NSLogOutputStream extends OutputStream {
+    // Read by the native write: true sends the bytes to the standard error
+    // stream (System.err), false to standard output (System.out). Without it
+    // both went to stdout, and a program's stderr reached its stdout.
+    private final boolean stderr;
+
+    public NSLogOutputStream() {
+        this(false);
+    }
+
+    public NSLogOutputStream(boolean stderr) {
+        this.stderr = stderr;
+    }
 
     @Override
     public void write(int b) throws IOException {

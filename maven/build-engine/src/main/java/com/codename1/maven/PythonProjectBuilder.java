@@ -181,6 +181,52 @@ public final class PythonProjectBuilder {
         return r;
     }
 
+    private static final java.util.regex.Pattern JAVA_NAME_LITERAL = java.util.regex.Pattern.compile(
+            "\"([A-Za-z_][A-Za-z0-9_]*)\"");
+
+    /// The identifiers among the string literals of the project's Java,
+    /// `src/main/java` and the `src/test/java` beside it: what that Java may
+    /// look a Python function or method up by (`Py.getattr(o, "name")`).
+    /// Neither tree is compiled when Python is transpiled, so the class
+    /// path cannot show them as it shows the runtime's own lookups. Null
+    /// when the project has no Java sources.
+    private Set<String> javaNames() throws BuildException {
+        if (javaSourceDir == null || !javaSourceDir.isDirectory()) {
+            return null;
+        }
+        Set<String> names = new java.util.HashSet<String>();
+        File src = javaSourceDir.getParentFile() == null ? null : javaSourceDir.getParentFile().getParentFile();
+        File tests = src == null ? null : new File(src, "test" + File.separator + "java");
+        for (File root : new File[] {javaSourceDir, tests}) {
+            if (root != null && root.isDirectory()) {
+                collectJavaNames(root, names);
+            }
+        }
+        return names;
+    }
+
+    private static void collectJavaNames(File dir, Set<String> names) throws BuildException {
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File f : files) {
+            if (f.isDirectory()) {
+                collectJavaNames(f, names);
+            } else if (f.getName().endsWith(".java")) {
+                try {
+                    java.util.regex.Matcher m = JAVA_NAME_LITERAL.matcher(
+                            new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+                    while (m.find()) {
+                        names.add(m.group(1));
+                    }
+                } catch (IOException e) {
+                    throw new BuildException("cannot read " + f + ": " + e.getMessage(), e);
+                }
+            }
+        }
+    }
+
     /// Whether `dir` holds at least one `.py` file.
     public static boolean isPythonProject(File dir) {
         if (dir == null) {
@@ -255,7 +301,7 @@ public final class PythonProjectBuilder {
         try {
             List<String> deferred = new ArrayList<String>();
             out = PythonTranspiler.transpile(sources, entry, withProjectClasses(sources), nativeModules,
-                    stackBytes(), libraries, deferred);
+                    stackBytes(), libraries, deferred, javaNames());
             for (String d : deferred) {
                 log.info("Python: " + d);
             }

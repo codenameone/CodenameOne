@@ -1,0 +1,152 @@
+# Copyright (c) 2026, Codename One and/or its affiliates.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+#
+"""``FieldTest``: the planned week, a job from the road to a signed record,
+the board's rules, intake, absences and the assistant without a model."""
+from api import DISPATCHER, SECOND_TECHNICIAN, TECHNICIAN, get, ok, post, put
+
+PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+
+def _board(client):
+    return ok(get(client, "/api/dispatch/board?day=0&days=5", DISPATCHER))
+
+
+def _job_of(client, tech_id, kind):
+    found = None
+    for job in _board(client)["jobs"]:
+        if job["techId"] == tech_id and job["status"] == "SCHEDULED":
+            if job["kind"] == kind:
+                return job
+            if found is None:
+                found = job
+    assert found is not None, "the plan gave " + tech_id + " no work"
+    return found
+
+
+def _find(client, job_id):
+    for job in _board(client)["jobs"]:
+        if job["id"] == job_id:
+            return job
+    raise AssertionError("no job " + job_id)
+
+
+def test_the_demo_week_is_planned(client):
+    board = _board(client)
+    jobs = board["jobs"]
+    assert len(jobs) >= 60, "jobs: %d" % len(jobs)
+    assigned = sum(1 for j in jobs if len(j["techId"]) > 0)
+    # A handful may not fit anyone's week; most must.
+    assert assigned * 10 >= len(jobs) * 8, "%d of %d" % (assigned, len(jobs))
+    assert board["kpis"] is not None
+    assert board["lastRun"] is not None
+
+
+def test_a_job_is_taken_from_the_road_to_a_signed_record(client):
+    me = SECOND_TECHNICIAN
+    job = _job_of(client, "t102", "INSPECTION")
+    path = "/api/jobs/" + job["id"]
+    assert ok(post(client, path + "/status", me, {"status": "EN_ROUTE", "lat": 0, "lng": 0}))["status"] == "EN_ROUTE"
+    # Never backwards.
+    assert post(client, path + "/status", me, {"status": "SCHEDULED", "lat": 0, "lng": 0}).status_code == 409
+    # Checked in a long way from the site: allowed, and noted.
+    assert ok(post(client, path + "/status", me, {"status": "ON_SITE", "lat": 45.0, "lng": -122.0}))["status"] \
+        == "ON_SITE"
+    # Somebody else's job is not theirs to see.
+    assert get(client, path, TECHNICIAN).status_code == 403
+    # Not done until every line is answered.
+    assert post(client, path + "/status", me, {"status": "COMPLETED", "lat": 0, "lng": 0}).status_code == 409
+    checks = ok(get(client, path, me))["checklist"]
+    assert checks
+    answers = {"checklist": [{"index": i, "label": "", "result": "FAIL" if i == 1 else "PASS",
+                              "note": "Worn, replace next visit" if i == 1 else ""} for i in range(len(checks))],
+               "notes": "All good apart from one item."}
+    assert ok(put(client, path + "/checklist", me, answers))["checklist"][1]["result"] == "FAIL"
+
+    # A photo, and what the assistant makes of it.
+    photo = ok(post(client, path + "/photos", me, {"data": PIXEL, "mime": "image/png",
+                                                   "note": "Corrosion on the fitting"}))
+    assert photo["diagnosis"] is not None
+    assert len(photo["diagnosis"]["issue"]) > 0
+    assert len(ok(post(client, path + "/report", me))["summary"]) > 0
+
+    signed = ok(post(client, path + "/signature", me, {"signerName": "Chris Customer", "png": PIXEL + PIXEL,
+                                                       "lat": 45.5, "lng": -122.6}))
+    assert len(signed["reportHash"]) == 64
+    read = ok(get(client, path + "/signature", me))
+    assert read["verified"] is True and read["signerName"] == "Chris Customer"
+    # The signed record is closed.
+    assert put(client, path + "/checklist", me, answers).status_code == 409
+    assert ok(post(client, path + "/status", me, {"status": "COMPLETED", "lat": 0, "lng": 0}))["status"] \
+        == "COMPLETED"
+
+
+def test_a_drag_is_checked_against_the_rules(client):
+    # Priya climbs elevators; Luis does plumbing and gas.
+    job = _job_of(client, "t103", "MAINTENANCE")
+    answer = ok(post(client, "/api/dispatch/move", DISPATCHER,
+                     {"jobId": job["id"], "techId": "t104", "start": job["plannedStart"], "apply": False}))
+    if "PLUMBING" not in job["skills"] and "GAS" not in job["skills"]:
+        assert answer["ok"] is False
+        assert len(answer["message"]) > 0
+    # Technicians do not plan.
+    assert post(client, "/api/dispatch/move", TECHNICIAN, {}).status_code == 403
+
+
+def test_a_held_job_stays_off_the_plan_until_released(client):
+    job = _job_of(client, "t106", "REPAIR")
+    job_id = job["id"]
+    path = "/api/dispatch/jobs/" + job_id + "/intake"
+    # Technicians do not run intake.
+    assert post(client, path, TECHNICIAN, {"status": "BLOCKED"}).status_code == 403
+    # Holding a scheduled job takes it off its technician's route.
+    held = ok(post(client, path, DISPATCHER, {"status": "AWAITING_PARTS"}))
+    assert held["status"] == "AWAITING_PARTS"
+    assert held["techId"] == ""
+    # Intake never schedules, and a scheduled job is not released here.
+    assert post(client, path, DISPATCHER, {"status": "SCHEDULED"}).status_code == 409
+    # The planner leaves it alone and the board refuses to place it.
+    ok(post(client, "/api/dispatch/optimize", DISPATCHER))
+    after = _find(client, job_id)
+    assert after["status"] == "AWAITING_PARTS"
+    assert after["techId"] == ""
+    answer = ok(post(client, "/api/dispatch/move", DISPATCHER,
+                     {"jobId": job_id, "techId": "t106", "start": job["plannedStart"], "apply": True}))
+    assert answer["ok"] is False
+    # Released, it waits unassigned for the board.
+    released = ok(post(client, path, DISPATCHER, {"status": "UNASSIGNED"}))
+    assert released["status"] == "UNASSIGNED"
+    assert released["techId"] == ""
+
+
+def test_an_absence_is_covered_by_the_rest_of_the_crew(client):
+    board = _board(client)
+    start = board["dayStart"]
+    end = start + board["days"] * 24 * 3600 * 1000
+    run = ok(post(client, "/api/dispatch/absence", DISPATCHER,
+                  {"techId": "t108", "start": start, "end": end, "reason": "Sick"}))
+    assert run["id"] is not None
+    for job in _board(client)["jobs"]:
+        if job["status"] == "SCHEDULED":
+            assert job["techId"] != "t108", "still on t108: " + job["id"]
+
+
+def test_the_assistant_answers_without_a_model(client):
+    reply = ok(post(client, "/api/assistant", TECHNICIAN,
+                    {"message": "The boiler shows a lockout, what should I check?", "history": []}))
+    assert reply["source"] == "demo"
+    assert len(reply["reply"]) > 20, reply["reply"]

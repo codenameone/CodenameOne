@@ -1,0 +1,33 @@
+{{- $d := .d -}}
+<section class="cn1-v2-hero">
+  <div class="cn1-v2-hero__copy">
+    <p class="cn1-eyebrow">{{ $d.eyebrow }}</p>
+    <h1>{{ $d.title }}<br><span>{{ $d.title_em }}</span></h1>
+    <p class="cn1-v2-hero__lead">{{ $d.lead | safeHTML }}</p>
+    <div class="cn1-lang-choice" role="group" aria-label="Choose your language">
+      {{- range $id, $t := .tracks }}
+      <a class="cn1-lang-choice__card{{ if eq $id $.track }} is-active{{ end }}" href="{{ $t.home }}" data-cn1-lang="{{ $id }}"{{ if eq $id $.track }} aria-current="page"{{ end }} data-cn1-conversion="{{ $.events }}-lang-{{ $id }}">
+        <strong>{{ $t.name | safeHTML }}</strong>
+        <span>{{ $t.tagline | safeHTML }}</span>
+      </a>
+      {{- end }}
+    </div>
+    <div class="cn1-action-row">
+      {{- range $d.ctas }}
+      {{ partial "cn1-cta.html" . }}
+      {{- end }}
+    </div>
+    <p class="cn1-v2-hero__note">{{ $d.note }}</p>
+  </div>
+  <div class="cn1-v2-hero__product" aria-label="Application source and real Codename One runtime captures">
+    <div class="cn1-code-window">
+      <div class="cn1-code-window__bar"><span></span><span></span><span></span><strong>{{ $d.code.file }}</strong></div>
+      <pre><code>{{ $d.code.html | safeHTML }}</code></pre>
+    </div>
+    {{ partial "home/runtime-proof.html" . }}
+  </div>
+</section>
+
+<div class="cn1-section-shell">
+  {{ partial "cn1-proof-strip.html" . }}
+</div>

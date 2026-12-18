@@ -26,6 +26,7 @@ package com.codename1.ai;
 /// are [TextPart], [ImagePart], and [ToolResultPart]. Each provider
 /// client translates parts to its own wire schema (OpenAI/Anthropic use
 /// content arrays; Gemini uses `parts` with `inline_data` / `text`).
+@com.codename1.impl.SharedWithBackend
 public abstract class MessagePart {
     MessagePart() {
         // package-private -- instantiate via concrete subclass

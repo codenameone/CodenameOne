@@ -26,6 +26,7 @@ package com.codename1.ai;
 /// copied on construction and access so callers cannot mutate stored results.
 /// {@link #getIndex()} identifies the corresponding input position in a
 /// batched {@link EmbeddingRequest}.
+@com.codename1.impl.SharedWithBackend
 public final class Embedding {
     private final float[] vector;
     private final int index;

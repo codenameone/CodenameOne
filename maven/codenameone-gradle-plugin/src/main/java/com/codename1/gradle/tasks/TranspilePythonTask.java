@@ -71,7 +71,8 @@ public abstract class TranspilePythonTask extends Cn1Task {
     public abstract Property<String> getVirtualThreadStack();
 
     /// `src/main/java`: a class Python imports from it is compiled before
-    /// the transpile, for its signatures.
+    /// the transpile, for its signatures. With `src/test/java` beside it,
+    /// whose string literals name the Python members a test looks up.
     @InputFiles
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getJavaSources();

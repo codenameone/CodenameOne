@@ -81,6 +81,8 @@
 {{- $cn1Crisp := resources.Get "js/cn1-crisp.js" | minify | fingerprint }}
 {{- $cn1Acquisition := resources.Get "js/cn1-acquisition.js" | minify | fingerprint }}
 {{- $cn1PortStatus := resources.Get "js/cn1-port-status.js" | minify | fingerprint }}
+{{- $cn1Lang := resources.Get "js/cn1-lang.js" | minify | fingerprint }}
+<script defer src="{{ $cn1Lang.RelPermalink }}" integrity="{{ $cn1Lang.Data.Integrity }}"></script>
 <script defer src="{{ $cn1Site.RelPermalink }}" integrity="{{ $cn1Site.Data.Integrity }}"></script>
 {{- if or (hasPrefix (.RelPermalink | default "") "/demo-") (eq .Layout "demos") }}
 <script defer src="{{ $cn1Demo.RelPermalink }}" integrity="{{ $cn1Demo.Data.Integrity }}"></script>

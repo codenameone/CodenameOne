@@ -719,10 +719,12 @@ TabbedPane { background-color: transparent; padding: 0; margin: 0; }
    geometry number. */
 TabsContainer { background-color: #fafafa; border-bottom: 0.26mm solid #d8d4d0; padding: 0; margin: 0; }
 TabsContainerHost { background-color: #fafafa; padding: 0; margin: 0; }
-Tab { color: #5e5c64; background-color: transparent; border: none; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
-Tab.selected { color: #2e3436; background-color: transparent; border-bottom: 0.79mm solid #3584e4; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
-Tab.pressed { color: #2e3436; background-color: #ededed; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
-Tab.hover { color: #2e3436; background-color: #ededed; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
+/* Tab names its font: without one a tab fell to the unscaled default system font, a third
+   the size of every label beside it on a HiDPI display. */
+Tab { color: #5e5c64; background-color: transparent; border: none; font-family: "native:MainRegular"; font-size: 3.88mm; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
+Tab.selected { color: #2e3436; background-color: transparent; border-bottom: 0.79mm solid #3584e4; font-family: "native:MainRegular"; font-size: 3.88mm; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
+Tab.pressed { color: #2e3436; background-color: #ededed; font-family: "native:MainRegular"; font-size: 3.88mm; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
+Tab.hover { color: #2e3436; background-color: #ededed; font-family: "native:MainRegular"; font-size: 3.88mm; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
 
 /* --- Chat ------------------------------------------------------------------------------ */
 /*
@@ -966,10 +968,10 @@ RightSideCommand.hover { color: var(--text-color, #2e3436); background-color: #d
     TabbedPane { background-color: transparent; padding: 0; margin: 0; }
     TabsContainer { background-color: #242424; border-bottom: 0.26mm solid #3d3846; padding: 0; margin: 0; }
     TabsContainerHost { background-color: #242424; padding: 0; margin: 0; }
-    Tab { color: #c0bfbc; background-color: transparent; border: none; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
-    Tab.selected { color: #ffffff; background-color: transparent; border-bottom: 0.79mm solid #3584e4; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
-    Tab.pressed { color: #ffffff; background-color: #353535; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
-    Tab.hover { color: #ffffff; background-color: #353535; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
+    Tab { color: #c0bfbc; background-color: transparent; border: none; font-family: "native:MainRegular"; font-size: 3.88mm; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
+    Tab.selected { color: #ffffff; background-color: transparent; border-bottom: 0.79mm solid #3584e4; font-family: "native:MainRegular"; font-size: 3.88mm; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
+    Tab.pressed { color: #ffffff; background-color: #353535; font-family: "native:MainRegular"; font-size: 3.88mm; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
+    Tab.hover { color: #ffffff; background-color: #353535; font-family: "native:MainRegular"; font-size: 3.88mm; padding: 1.6mm 3.2mm 1.6mm 3.2mm; margin: 0; }
 
 
     /* Chat. Accent-bound in dark too -- see the light rules; the dark block's accent goes

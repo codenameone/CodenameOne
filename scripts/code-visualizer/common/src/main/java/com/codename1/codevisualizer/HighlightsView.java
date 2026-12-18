@@ -100,12 +100,12 @@ final class HighlightsView {
         text.add(new SpanLabel(Data.s(item, "why", ""), "VizSummaryLead"));
         bar.add(BorderLayout.CENTER, text);
         Button prev = new Button("Previous", "VizAction");
-        FontImage.setMaterialIcon(prev, FontImage.MATERIAL_CHEVRON_LEFT);
+        prev.setMaterialIcon(FontImage.MATERIAL_CHEVRON_LEFT);
         prev.setName("Previous highlight");
         prev.setEnabled(index > 0);
         prev.addActionListener(e -> app.replace(new Place("highlights", String.valueOf(index - 1), "Highlights")));
         Button next = new Button("Next", "VizAction");
-        FontImage.setMaterialIcon(next, FontImage.MATERIAL_CHEVRON_RIGHT);
+        next.setMaterialIcon(FontImage.MATERIAL_CHEVRON_RIGHT);
         next.setTextPosition(Component.LEFT);
         next.setName("Next highlight");
         next.setEnabled(index < items.size() - 1);

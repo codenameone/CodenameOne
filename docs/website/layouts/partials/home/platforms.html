@@ -1,0 +1,29 @@
+<section class="cn1-v2-section cn1-v2-reach cn1-home-platforms" id="platforms">
+  <div class="cn1-v2-reach__copy">
+    <p class="cn1-eyebrow">Deployment targets</p>
+    <h2>{{ .s.title }}</h2>
+    <p>Phones, desktops, browsers, watches and TV, with a native backend for the server. See Port Status for supported versions, architectures and test evidence.</p>
+    <a class="cn1-reach-link" href="/port-status/" data-cn1-conversion="{{ .events }}-platforms">Inspect every port and test</a>
+
+  </div>
+  <ul class="cn1-platform-grid" aria-label="Supported deployment targets">
+    {{- range hugo.Data.port_status_support.deployment_support }}
+    <li>
+      <strong>{{ .platform }}</strong>
+      <span>{{ index (dict "android" "Phones &amp; tablets" "ios" "iPhone &amp; iPad" "macos" "Native desktop" "web" "Browser JavaScript" "linux" "Native desktop" "windows" "Native desktop" "watchos" "Apple Watch" "tvos" "Apple TV") .id | htmlUnescape }}</span>
+    </li>
+    {{- end }}
+    <li>
+      <strong>Vehicle integrations</strong>
+      <span>CarPlay and Android Auto</span>
+
+    </li>
+    <li>
+      <strong>System surfaces</strong>
+      <span>Widgets, Live Activities, Dynamic Island</span>
+
+    </li>
+    <li><strong>Native backend</strong><span>{{ .s.backend | safeHTML }}</span></li>
+    <li><strong>Android surfaces</strong><span>Wear OS &amp; Android TV</span></li>
+  </ul>
+</section>

@@ -36,11 +36,49 @@ class TypeEngine:
     def ddl(self):
         return self._ddl
 
+    def compile(self, dialect=None):
+        """The type as ``dialect`` spells it in a CREATE TABLE."""
+        return (dialect if dialect is not None else _active[-1]).type_ddl(self)
+
     def bind(self, value):
         return value
 
     def result(self, value):
         return value
+
+    def with_variant(self, type_, *dialect_names):
+        """This type, spelled as ``type_`` on the named dialects."""
+        return _Variant(self, type_, dialect_names)
+
+
+class _Variant(TypeEngine):
+    """``TypeEngine.with_variant``: a base type and the types some dialects
+    use instead. Values are bound and read as the base type does."""
+
+    def __init__(self, base, type_, dialect_names):
+        self.base = base.base if isinstance(base, _Variant) else base
+        self.variants = dict(base.variants) if isinstance(base, _Variant) else {}
+        for name in dialect_names:
+            self.variants[name] = _to_type(type_)
+
+    def ddl(self):
+        return self.base.ddl()
+
+    def bind(self, value):
+        return self.base.bind(value)
+
+    def result(self, value):
+        return self.base.result(value)
+
+    @property
+    def length(self):
+        return getattr(self.base, "length", None)
+
+
+def _for_dialect(t, name):
+    if isinstance(t, _Variant):
+        return t.variants.get(name, t.base)
+    return t
 
 
 class NullType(TypeEngine):
@@ -88,6 +126,17 @@ class Float(TypeEngine):
 
     def result(self, value):
         return None if value is None else float(value)
+
+
+class Double(Float):
+    """An 8-byte float: ``FLOAT`` is single precision on MySQL."""
+    _ddl = "DOUBLE"
+
+
+class _LongText(Text):
+    """``sqlalchemy.dialects.mysql.LONGTEXT``: up to 4 GB, where MySQL's
+    ``TEXT`` holds 64 KB."""
+    _ddl = "LONGTEXT"
 
 
 class Numeric(Float):
@@ -183,6 +232,16 @@ class Date(TypeEngine):
 
 class LargeBinary(TypeEngine):
     _ddl = "BLOB"
+
+    def __init__(self, length=None, *args, **kwargs):
+        self.length = length
+
+
+def _mysql_blob(t):
+    # MySQL's plain BLOB holds 64 KB. BLOB(n), as SQLAlchemy writes a
+    # LargeBinary with a length, makes the server pick a type that holds n.
+    n = getattr(t, "length", None)
+    return "BLOB" if n is None else "BLOB(%d)" % n
 
 
 def _to_type(t):
@@ -320,6 +379,19 @@ class ColumnElement(ClauseElement):
     def __invert__(self):
         return not_(self)
 
+    # a & b, a | b: SQLAlchemy's spelling of and_(a, b) and or_(a, b).
+    def __and__(self, other):
+        return and_(self, other)
+
+    def __rand__(self, other):
+        return and_(other, self)
+
+    def __or__(self, other):
+        return or_(self, other)
+
+    def __ror__(self, other):
+        return or_(other, self)
+
     def in_(self, values):
         if isinstance(values, (Select, CompoundSelect, ScalarSelect)):
             return InExpression(self, [_SubqueryList(values)], False)
@@ -366,6 +438,9 @@ class ColumnElement(ClauseElement):
 
     def asc(self):
         return UnaryExpression(self, None, "ASC", self.type)
+
+    def distinct(self):
+        return UnaryExpression(self, "DISTINCT", None, self.type)
 
     def label(self, name):
         return Label(name, self)
@@ -471,6 +546,11 @@ def desc(col):
 
 def asc(col):
     return col.asc()
+
+
+def distinct(expr):
+    """`DISTINCT expr`, as in `func.count(distinct(col))`."""
+    return expr.distinct()
 
 
 class BooleanClauseList(ColumnElement):
@@ -752,6 +832,36 @@ class ColumnCollection:
         return list(self._cols)
 
 
+class PrimaryKeyConstraint:
+    """Table.primary_key: SQLAlchemy answers a constraint, not a list.
+    Code reads its columns (``table.primary_key.columns``) and also iterates,
+    indexes and tests membership on it directly, so it answers both."""
+
+    def __init__(self, *cols):
+        self._list = list(cols)
+        self.columns = ColumnCollection()
+        for c in self._list:
+            self.columns._add(c)
+
+    def __iter__(self):
+        return iter(list(self._list))
+
+    def __len__(self):
+        return len(self._list)
+
+    def __getitem__(self, i):
+        return self._list[i]
+
+    def __contains__(self, col):
+        for c in self._list:
+            if c is col:
+                return True
+        return False
+
+    def __bool__(self):
+        return len(self._list) > 0
+
+
 class FromClause(ClauseElement):
     def join(self, right, onclause=None, isouter=False, full=False):
         return Join(self, _from_obj(right), onclause, isouter)
@@ -760,22 +870,59 @@ class FromClause(ClauseElement):
         return Join(self, _from_obj(right), onclause, True)
 
 
+class Index:
+    """``Index(name, *columns, unique=False)``: columns by name or as
+    ``Column``s, given to a ``Table`` (or a model's ``__table_args__``) and
+    created with it."""
+
+    def __init__(self, name, *expressions, **kw):
+        self.name = name
+        self.expressions = list(expressions)
+        self.unique = kw.get("unique", False)
+        self.table = None
+
+    def _column_names(self):
+        return [e if isinstance(e, str) else e.name for e in self.expressions]
+
+    def _ddl(self, d):
+        cols = ", ".join(d.quote(n) for n in self._column_names())
+        return "%sINDEX %s" % ("UNIQUE " if self.unique else "", d.quote(self.name)), cols
+
+    def create(self, bind, checkfirst=True):
+        with bind.begin() as conn:
+            _active.append(conn.engine.dialect)
+            try:
+                for sql in self.table._index_sql([self]):
+                    conn._run(sql, ())
+            finally:
+                _active.pop()
+
+
+def _inline_indexes(d):
+    # MySQL has no CREATE INDEX IF NOT EXISTS; its CREATE TABLE takes them inline.
+    return d.name in ("mysql", "mariadb")
+
+
 class Table(FromClause):
     def __init__(self, name, metadata, *args, **kw):
         self.name = name
         self.metadata = metadata
         self.c = self.columns = ColumnCollection()
         self.constraints = []
+        self.indexes = []
         for a in args:
             if isinstance(a, Column):
                 a.table = self
                 self.c._add(a)
+            elif isinstance(a, Index):
+                a.table = self
+                self.indexes.append(a)
         metadata.tables[name] = self
         metadata._order.append(self)
 
     @property
     def primary_key(self):
-        return [c for c in self.c if c.primary_key]
+        return PrimaryKeyConstraint(*[c for c in self.c if c.primary_key])
 
     @property
     def foreign_keys(self):
@@ -817,11 +964,34 @@ class Table(FromClause):
                 if fk.ondelete:
                     s += " ON DELETE " + fk.ondelete
                 parts.append(s)
+        if _inline_indexes(d):
+            for ix in self.indexes:
+                head, cols = ix._ddl(d)
+                parts.append("%s (%s)" % (head, cols))
         return "CREATE TABLE IF NOT EXISTS %s (\n\t%s\n)" % (q(self.name), ", \n\t".join(parts))
+
+    def _index_sql(self, indexes):
+        """The statements that create ``indexes`` after the table, where
+        the dialect does not take them inside its CREATE TABLE."""
+        d = _active[-1]
+        if _inline_indexes(d):
+            return []
+        out = []
+        for ix in indexes:
+            head, cols = ix._ddl(d)
+            out.append("CREATE %s ON %s (%s)" % (head.replace("INDEX", "INDEX IF NOT EXISTS", 1),
+                                                 d.quote(self.name), cols))
+        return out
 
     def create(self, bind, checkfirst=True):
         with bind.begin() as conn:
-            conn._run(self._create_sql(), ())
+            _active.append(conn.engine.dialect)
+            try:
+                conn._run(self._create_sql(), ())
+                for sql in self._index_sql(self.indexes):
+                    conn._run(sql, ())
+            finally:
+                _active.pop()
 
     def drop(self, bind, checkfirst=True):
         with bind.begin() as conn:
@@ -919,6 +1089,8 @@ class MetaData:
                 for t in self.sorted_tables:
                     if tables is None or t in tables:
                         conn._run(t._create_sql(), ())
+                        for sql in t._index_sql(t.indexes):
+                            conn._run(sql, ())
             finally:
                 _active.pop()
 
@@ -2061,7 +2233,10 @@ class _Dialect:
         return isinstance(c.type, Integer)
 
     def column_ddl(self, c, table):
-        return c.type.ddl()
+        return self.type_ddl(c.type)
+
+    def type_ddl(self, t):
+        return _for_dialect(t, self.name).ddl()
 
     def limit_clause(self, ctx, limit, offset):
         ctx.params.append(limit if limit is not None else -1)
@@ -2108,11 +2283,14 @@ class PGDialect(_Dialect):
             if isinstance(t, SmallInteger):
                 return "SMALLSERIAL"
             return "SERIAL"
-        return _server_type(t, (
+        return self.type_ddl(t)
+
+    def type_ddl(self, t):
+        return _server_type(_for_dialect(t, self.name), (
             (Text, "TEXT"), (String, _varchar("postgresql")), (BigInteger, "BIGINT"),
             (SmallInteger, "SMALLINT"), (Integer, "INTEGER"), (Boolean, "BOOLEAN"),
             (DateTime, "TIMESTAMP WITHOUT TIME ZONE"), (Date, "DATE"), (Numeric, "NUMERIC"),
-            (Float, "FLOAT"), (LargeBinary, "BYTEA")))
+            (Double, "DOUBLE PRECISION"), (Float, "FLOAT"), (LargeBinary, "BYTEA")))
 
     def limit_clause(self, ctx, limit, offset):
         sql = ""
@@ -2135,6 +2313,7 @@ class MySQLDialect(_Dialect):
     _quote_char = "`"
 
     def cast_ddl(self, t):
+        t = _for_dialect(t, self.name)
         # MySQL's CAST takes CHAR, SIGNED, DECIMAL, DATE...; not VARCHAR or
         # INTEGER. The names SQLAlchemy's MySQL compiler renders.
         if isinstance(t, (String, Text)):
@@ -2153,11 +2332,14 @@ class MySQLDialect(_Dialect):
         return t.ddl()
 
     def column_ddl(self, c, table):
-        return _server_type(c.type, (
-            (Text, "TEXT"), (String, _varchar(self.name)), (BigInteger, "BIGINT"),
+        return self.type_ddl(c.type)
+
+    def type_ddl(self, t):
+        return _server_type(_for_dialect(t, self.name), (
+            (_LongText, "LONGTEXT"), (Text, "TEXT"), (String, _varchar(self.name)), (BigInteger, "BIGINT"),
             (SmallInteger, "SMALLINT"), (Integer, "INTEGER"), (Boolean, "BOOL"),
-            (DateTime, "DATETIME"), (Date, "DATE"), (Numeric, "NUMERIC"), (Float, "FLOAT"),
-            (LargeBinary, "BLOB")))
+            (DateTime, "DATETIME"), (Date, "DATE"), (Numeric, "NUMERIC"), (Double, "DOUBLE"),
+            (Float, "FLOAT"), (LargeBinary, _mysql_blob)))
 
     def limit_clause(self, ctx, limit, offset):
         if offset is None:

@@ -80,6 +80,26 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { description: No credential stored }
 
+  /appsec/7.0/apple/app-record:
+    get:
+      tags: [Credential]
+      summary: Check that an App Store upload of a bundle id can work
+      description: "Read-only. Reports whether an App Store Connect API key is saved, whether Apple accepted it just now, and whether an App Store Connect app record exists for the bundle id. The key is never returned. Use it before a TestFlight or App Store upload."
+      operationId: appRecord
+      parameters:
+        - name: bundleId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppRecordStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /appsec/7.0/apple/notarization/credentials:
     get:
       tags: [Credential]
@@ -180,6 +200,16 @@ paths:
           required: false
           description: Password to protect the .p12 (empty if omitted).
           schema: { type: string }
+        - name: withInstaller
+          in: query
+          required: false
+          description: "Also put the matching installer identity in the same .p12, for builders that import one .p12 per build: MAC_APP_DISTRIBUTION and DISTRIBUTION pair with the newest unexpired MAC_INSTALLER_DISTRIBUTION, DEVELOPER_ID_APPLICATION with DEVELOPER_ID_INSTALLER. 409 names the installer type when the account has none whose key is held here."
+          schema: { type: boolean }
+        - name: installerId
+          in: query
+          required: false
+          description: The installer certificate to pair (implies withInstaller), for an account with several.
+          schema: { type: integer, format: int64 }
       responses:
         "200":
           description: The .p12 bytes
@@ -584,6 +614,15 @@ components:
                  MAC_APP_DEVELOPMENT, MAC_APP_DISTRIBUTION, MAC_INSTALLER_DISTRIBUTION,
                  DEVELOPER_ID_APPLICATION, DEVELOPER_ID_INSTALLER]
         displayName: { type: string, nullable: true, description: Optional friendly name; also used as the .p12 alias and CSR common name. }
+    AppRecordStatus:
+      type: object
+      properties:
+        credentialsSaved: { type: boolean }
+        credentialsUsable: { type: boolean }
+        appRecordExists: { type: boolean, nullable: true, description: Absent when Apple could not be asked. }
+        appleAppId: { type: string, nullable: true }
+        appName: { type: string, nullable: true }
+        message: { type: string, nullable: true }
     CertDTO:
       type: object
       properties:
@@ -591,6 +630,7 @@ components:
         appleCertId: { type: string, nullable: true, description: Apple's /v1/certificates resource id. }
         certificateType: { type: string }
         displayName: { type: string, nullable: true }
+        commonName: { type: string, nullable: true, description: "The certificate subject's common name, e.g. \"3rd Party Mac Developer Application: Name (TEAM)\": what a builder's signingIdentity hint is matched against. Absent if the stored certificate could not be read." }
         serialNumber: { type: string, nullable: true }
         expiresAt: { type: integer, format: int64, nullable: true, description: Expiry in epoch millis (from the X.509 notAfter). }
         status: { type: string, enum: [ACTIVE, REVOKED, EXPIRED] }

@@ -88,6 +88,28 @@ class TableTest {
     }
 
     @Test
+    void cashingOutBetweenAHandAndItsSettlementKeepsTheHandsChips() {
+        // A hand completes on one tick and settles on a later one, after
+        // the view's pause; a cash-out in that window once scored the
+        // stack from before the hand.
+        Table t = new Table(Table.SOLO, 23);
+        t.setAutopilot(new Bot(Personality.MANIAC, new SeededRandom(5)));
+        for (int i = 0; i < 30 * 600 && !t.over; i++) {
+            t.advance(STEP);
+            HoldemHand h = t.hand();
+            if (h != null && h.isComplete() && h.stack(Table.YOU) != t.stack(Table.YOU)
+                    && h.stack(Table.YOU) > 0) {
+                int after = h.stack(Table.YOU);
+                t.cashOut();
+                assertTrue(t.over);
+                assertEquals(after, t.score());
+                return;
+            }
+        }
+        throw new AssertionError("no hand changed your stack");
+    }
+
+    @Test
     void theSameSeedDealsTheSameSession() {
         Table a = play(Table.DAILY, 99, 600);
         Table b = play(Table.DAILY, 99, 600);

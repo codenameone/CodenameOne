@@ -87,7 +87,9 @@ class CertificateWizardThemeTest {
                 "--text-secondary-color-dark"}) {
             assertTrue(css.contains("var(" + variable + ")"), "theme.css should bind to " + variable);
         }
-        assertTrue(css.contains("--accent-color: #2F6BFF;"), "the brand accent is Codename One blue");
+        assertTrue(css.contains("var(--accent-color)"), "the selection uses the platform accent");
+        assertFalse(css.contains("#2F6BFF") || css.contains("#B8D532"),
+                "no brand colour: the accent and the default button are the platform's");
         assertTrue(css.contains("@media (prefers-color-scheme: dark)"));
         int constants = css.indexOf("#Constants");
         String constantsBlock = css.substring(constants, css.indexOf('}', constants));
@@ -142,14 +144,17 @@ class CertificateWizardThemeTest {
         }
     }
 
-    /// The primary action is a lime button. White on it lands near 2:1, a label you hunt for.
+    /// The primary action is the platform's default button, with nothing restated on top of
+    /// it: a colour or a face here is how the tool stopped looking like the desktop it runs on.
     @Test
-    void primaryButtonLabelIsReadableOnLime() throws IOException {
+    void primaryButtonIsThePlatformDefaultButton() throws IOException {
         String css = themeCss();
-        for (String part : new String[] {light(css), dark(css)}) {
-            assertTrue(contrast(property(part, "CWPrimary", "color"),
-                    property(part, "CWPrimary", "background-color")) >= 4.5, "CWPrimary label contrast");
-        }
+        int at = css.indexOf("CWPrimary, CWAccent {");
+        assertTrue(at >= 0, "CWPrimary rule");
+        String rule = css.substring(at, css.indexOf('}', at));
+        assertTrue(rule.contains("cn1-derive: RaisedButton"), rule);
+        assertFalse(rule.contains("color") || rule.contains("font"), rule);
+        assertFalse(dark(css).contains("CWPrimary"), "the dark appearance is the native theme's too");
     }
 
     /// Status pills and banners keep fixed semantic tints, since no desktop theme declares one.

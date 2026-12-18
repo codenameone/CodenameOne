@@ -33,6 +33,7 @@ import java.util.List;
 /// Use [#execute(List)] to dispatch to the matching [Tool] handler
 /// from the request's tool list. See the [Tool] class javadoc for
 /// the full pattern.
+@com.codename1.impl.SharedWithBackend
 public final class ToolCall {
     private final String id;
     private final String name;

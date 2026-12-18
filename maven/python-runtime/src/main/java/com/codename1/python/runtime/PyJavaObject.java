@@ -56,8 +56,47 @@ public final class PyJavaObject extends PyObject {
         if (b.hasMethod(value, name)) {
             return new PyJavaMethod(b, null, value, name);
         }
+        String bare = keywordMember(name);
+        if (bare != null) {
+            return getAttrOrNull(bare);
+        }
         return super.getAttrOrNull(name);
     }
+
+    @Override
+    public void setAttr(String name, Object v) {
+        JavaBridge b = JavaBridge.get();
+        if (b.setField(value, name, v)) {
+            return;
+        }
+        String bare = keywordMember(name);
+        if (bare != null && b.setField(value, bare, v)) {
+            return;
+        }
+        super.setAttr(name, v);
+    }
+
+    /// Java members Python cannot spell: `Promise.except` is a keyword in
+    /// Python, so PEP 8's trailing underscore reaches it -- `p.except_(f)`.
+    /// The Java member named `name` minus the underscore, or null.
+    public static String keywordMember(String name) {
+        int n = name.length();
+        if (n < 3 || name.charAt(n - 1) != '_' || name.charAt(n - 2) == '_') {
+            return null;
+        }
+        String bare = name.substring(0, n - 1);
+        for (String k : KEYWORDS) {
+            if (k.equals(bare)) {
+                return bare;
+            }
+        }
+        return null;
+    }
+
+    /// Python keywords that are legal Java identifiers.
+    private static final String[] KEYWORDS = {"and", "as", "async", "await", "def", "del", "elif",
+        "except", "from", "global", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise",
+        "with", "yield"};
 
     @Override
     public Object toJava() {
@@ -84,6 +123,10 @@ public final class PyJavaObject extends PyObject {
 
     @Override
     public int len() {
+        int n = JavaArrays.length(value);
+        if (n >= 0) {
+            return n;
+        }
         if (value instanceof java.util.Collection) {
             return ((java.util.Collection) value).size();
         }
@@ -113,6 +156,8 @@ public final class PyJavaObject extends PyObject {
             it = ((java.util.Map) value).keySet().iterator();
         } else if (value instanceof java.util.Iterator) {
             it = (java.util.Iterator) value;
+        } else if (JavaArrays.length(value) >= 0) {
+            return new PyJavaIter(new ArraySource(value));
         } else {
             return super.iter();
         }
@@ -133,8 +178,53 @@ public final class PyJavaObject extends PyObject {
         }
     }
 
+    /// Python iteration over a Java array.
+    private static final class ArraySource implements PyJavaIter.Source {
+        private final Object array;
+        private int next;
+
+        ArraySource(Object array) {
+            this.array = array;
+        }
+
+        @Override
+        public Object next() {
+            return next < JavaArrays.length(array) ? JavaArrays.get(array, next++) : null;
+        }
+    }
+
+    @Override
+    public void setItem(Object key, Object v) {
+        int n = JavaArrays.length(value);
+        if (n >= 0) {
+            JavaArrays.set(value, JavaArrays.index(key, n), v);
+            return;
+        }
+        if (value instanceof java.util.List && Py.isInt(key)) {
+            java.util.List l = (java.util.List) value;
+            long i = Py.asLong(key);
+            if (i < 0) {
+                i += l.size();
+            }
+            if (i < 0 || i >= l.size()) {
+                throw Py.error(Py.INDEX_ERROR, "list assignment index out of range");
+            }
+            l.set((int) i, JavaBridge.toJava(v));
+            return;
+        }
+        if (value instanceof java.util.Map) {
+            ((java.util.Map) value).put(JavaBridge.toJava(key), JavaBridge.toJava(v));
+            return;
+        }
+        super.setItem(key, v);
+    }
+
     @Override
     public Object getItem(Object key) {
+        int n = JavaArrays.length(value);
+        if (n >= 0) {
+            return JavaArrays.get(value, JavaArrays.index(key, n));
+        }
         if (value instanceof java.util.List && Py.isInt(key)) {
             java.util.List l = (java.util.List) value;
             long i = Py.asLong(key);

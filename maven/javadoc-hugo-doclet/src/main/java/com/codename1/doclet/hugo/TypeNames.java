@@ -41,8 +41,16 @@ final class TypeNames {
 
     private final CommentRenderer.Links links;
 
+    /** True when the labels are Python's spelling of each type (the Python reference). */
+    private final boolean python;
+
     TypeNames(CommentRenderer.Links links) {
+        this(links, false);
+    }
+
+    TypeNames(CommentRenderer.Links links, boolean python) {
         this.links = links;
+        this.python = python;
     }
 
     /**
@@ -56,7 +64,7 @@ final class TypeNames {
      */
     Map<String, Object> reference(TypeMirror type) {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("label", label(type));
+        out.put("label", python ? pythonLabel(type) : label(type));
         out.put("url", url(type));
         return out;
     }
@@ -100,6 +108,123 @@ final class TypeNames {
                 return type.toString();
         }
     }
+
+    /**
+     * The type as Python code sees it across the interop boundary
+     * (Python-Interop.asciidoc, "Values cross the boundary"): {@code long} is
+     * {@code int}, {@code String} is {@code str}, {@code byte[]} is
+     * {@code bytes}, a {@code List} is a {@code list}. A single-method interface
+     * also accepts a Python function, so it reads {@code ActionListener | Callable}.
+     */
+    String pythonLabel(TypeMirror type) {
+        if (type == null) {
+            return "";
+        }
+        switch (type.getKind()) {
+            case BOOLEAN:
+                return "bool";
+            case BYTE:
+            case SHORT:
+            case INT:
+            case LONG:
+                return "int";
+            case CHAR:
+                return "str";
+            case FLOAT:
+            case DOUBLE:
+                return "float";
+            case VOID:
+                return "None";
+            case ARRAY: {
+                TypeMirror component = ((ArrayType) type).getComponentType();
+                if (component.getKind() == javax.lang.model.type.TypeKind.BYTE) {
+                    return "bytes";
+                }
+                return "list[" + pythonLabel(component) + "]";
+            }
+            case DECLARED: {
+                DeclaredType declared = (DeclaredType) type;
+                if (!(declared.asElement() instanceof TypeElement element)) {
+                    return declared.asElement().getSimpleName().toString();
+                }
+                List<? extends TypeMirror> arguments = declared.getTypeArguments();
+                String builtin = PYTHON_BUILTINS.get(element.getQualifiedName().toString());
+                if (builtin != null) {
+                    boolean generic = "list".equals(builtin) || "dict".equals(builtin);
+                    return generic && !arguments.isEmpty()
+                            ? builtin + "[" + pythonArguments(arguments) + "]" : builtin;
+                }
+                String name = Refs.nestedDisplayName(element);
+                String rendered = arguments.isEmpty() ? name : name + "[" + pythonArguments(arguments) + "]";
+                return isFunctional(element) ? rendered + " | Callable" : rendered;
+            }
+            case WILDCARD: {
+                WildcardType wildcard = (WildcardType) type;
+                if (wildcard.getExtendsBound() != null) {
+                    return pythonLabel(wildcard.getExtendsBound());
+                }
+                if (wildcard.getSuperBound() != null) {
+                    return pythonLabel(wildcard.getSuperBound());
+                }
+                return "object";
+            }
+            case TYPEVAR:
+                return ((TypeVariable) type).asElement().getSimpleName().toString();
+            default:
+                return type.toString();
+        }
+    }
+
+    private String pythonArguments(List<? extends TypeMirror> arguments) {
+        List<String> rendered = new ArrayList<>(arguments.size());
+        for (TypeMirror argument : arguments) {
+            rendered.add(pythonLabel(argument));
+        }
+        return String.join(", ", rendered);
+    }
+
+    /** Java types that arrive in Python as a built-in type. */
+    private static final Map<String, String> PYTHON_BUILTINS = Map.ofEntries(
+            Map.entry("java.lang.Object", "object"),
+            Map.entry("java.lang.String", "str"),
+            Map.entry("java.lang.CharSequence", "str"),
+            Map.entry("java.lang.Boolean", "bool"),
+            Map.entry("java.lang.Byte", "int"),
+            Map.entry("java.lang.Short", "int"),
+            Map.entry("java.lang.Integer", "int"),
+            Map.entry("java.lang.Long", "int"),
+            Map.entry("java.math.BigInteger", "int"),
+            Map.entry("java.lang.Character", "str"),
+            Map.entry("java.lang.Float", "float"),
+            Map.entry("java.lang.Double", "float"),
+            Map.entry("java.lang.Number", "int | float"),
+            Map.entry("java.lang.Runnable", "Callable[[], None]"),
+            Map.entry("java.util.List", "list"),
+            Map.entry("java.util.ArrayList", "list"),
+            Map.entry("java.util.Collection", "list"),
+            Map.entry("java.util.Map", "dict"),
+            Map.entry("java.util.HashMap", "dict"));
+
+    /**
+     * An interface with exactly one abstract method: a Python function or lambda
+     * passed where it is expected becomes an implementation of it.
+     */
+    static boolean isFunctional(TypeElement element) {
+        if (element.getKind() != javax.lang.model.element.ElementKind.INTERFACE) {
+            return false;
+        }
+        int abstractMethods = 0;
+        for (Element member : element.getEnclosedElements()) {
+            if (member.getKind() == javax.lang.model.element.ElementKind.METHOD
+                    && member.getModifiers().contains(Modifier.ABSTRACT)
+                    && !OBJECT_METHODS.contains(member.getSimpleName().toString())) {
+                abstractMethods++;
+            }
+        }
+        return abstractMethods == 1;
+    }
+
+    private static final java.util.Set<String> OBJECT_METHODS = java.util.Set.of("equals", "hashCode", "toString");
 
     /** The page documenting a type's raw form, or null when we do not publish it. */
     String url(TypeMirror type) {

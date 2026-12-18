@@ -59,6 +59,21 @@ public interface SigningService {
     void deleteApnsKey(String keyId, OnComplete<Result<Void>> callback);
     void clearSigningData(OnComplete<Result<Void>> callback);
     void downloadP12(Long certificateId, String password, String suggestedName, OnComplete<Result<String>> callback);
+
+    /// Whether App Store Connect has an app record for `bundleId`. An upload to TestFlight or
+    /// the App Store has nowhere to go without one, and Apple offers no API to create it. The
+    /// value is null when Apple could not be asked.
+    default void appRecord(String bundleId, OnComplete<Result<Boolean>> callback) {
+        callback.completed(Result.<Boolean>ok(null));
+    }
+
+    /// Downloads an application certificate and `installerId`'s installer certificate as ONE
+    /// PKCS#12, which is what a Mac build that produces a `.pkg` is signed from. A null
+    /// `installerId` is the plain download.
+    default void downloadP12(Long certificateId, Long installerId, String password, String suggestedName,
+                             OnComplete<Result<String>> callback) {
+        downloadP12(certificateId, password, suggestedName, callback);
+    }
     void downloadProfile(Long profileId, String suggestedName, OnComplete<Result<String>> callback);
 
     final class Result<T> {

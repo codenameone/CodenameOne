@@ -1,0 +1,23 @@
+{{- /*
+  The same listing in more than one language: Java, Kotlin, Python.
+
+  Usage: fenced code blocks, one per language, Java first:
+
+    {{< code-langs >}}
+    ```java
+    ...
+    ```
+    ```python
+    ...
+    ```
+    {{< /code-langs >}}
+
+  The blocks render in source order with the language named above each one.
+  A reader on the Python track (cn1-lang.js sets data-cn1-active-track on the
+  root element) sees the Python block first; cn1-blog-post.css does that with
+  the flex order alone, so feeds and syndicated copies, which never run the
+  script, keep the source order and lose nothing.
+*/ -}}
+<div class="cn1-code-langs">
+{{ .Inner | .Page.RenderString (dict "display" "block") }}
+</div>

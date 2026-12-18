@@ -36,8 +36,8 @@ print(m.get("k"), m["k"], len(m), "k" in m)
 print(isinstance(l, ArrayList), isinstance(sb, ArrayList), isinstance(b, ArrayList))
 try:
     Integer.parseInt("nope")
-except RuntimeError as e:
-    print("caught", "NumberFormatException" in str(e))
+except ValueError as e:  # NumberFormatException, as int("nope") would raise
+    print("caught", "nope" in str(e))
 try:
     l.get("bad")
 except TypeError as e:

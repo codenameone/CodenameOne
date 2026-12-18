@@ -304,6 +304,8 @@ _autocommit
 _children
 _clear
 _closed
+_cn1_base
+_cn1_peer
 _cn1aes
 _cn1binascii
 _cn1bisect
@@ -399,6 +401,7 @@ all
 alloc
 allocate_lock
 amp
+and
 and_
 anext
 any
@@ -414,6 +417,7 @@ asend
 asin
 asinh
 assign
+async
 async_generator
 async_generator_asend
 atan
@@ -425,6 +429,7 @@ atmsbd
 attrgetter
 attrib
 available
+await
 b
 b2a_base64
 bBhHiIlLqQnNP
@@ -538,11 +543,13 @@ dd_init
 dd_missing
 decimal
 decode
+def
 default
 default_factory
 deflate
 deflate_new
 degrees
+del
 delattr
 delete
 deleter
@@ -569,6 +576,7 @@ dropwhile
 dumps
 e
 eEfFgG
+elif
 ellipsis
 enable
 encode
@@ -592,6 +600,7 @@ escape
 eval
 exact
 exc_info
+except
 exception
 exceptions
 exec
@@ -644,6 +653,7 @@ format_map
 frame
 freeze
 frexp
+from
 from_bytes
 from_iterable
 frombytes
@@ -687,6 +697,7 @@ getpixel
 getrecursionlimit
 getter
 gif
+global
 group
 groupby
 groupdict
@@ -716,6 +727,7 @@ id
 ignore
 imag
 implementation
+in
 in_transaction
 index
 indices
@@ -737,6 +749,7 @@ intersection_update
 inv
 invert
 io
+is
 is_
 is_integer
 is_none
@@ -792,6 +805,7 @@ kind
 known
 l1
 la
+lambda
 lastgroup
 lastindex
 lastrowid
@@ -869,6 +883,8 @@ new
 next
 nextafter
 no
+nonlocal
+not
 not_
 now_datetime
 nt_new
@@ -882,6 +898,7 @@ offset
 open
 operator
 options
+or
 or_
 ord
 ordered_attributes
@@ -889,6 +906,7 @@ pack
 pairwise
 palette
 partition
+pass
 password
 paste
 path
@@ -928,6 +946,7 @@ quot
 quote
 r
 radians
+raise
 range
 raw
 re
@@ -1115,6 +1134,7 @@ warn
 weakref
 where
 width
+with
 with_traceback
 write
 x
@@ -1125,6 +1145,7 @@ xmlns
 xor
 y
 yes
+yield
 zfill
 zip
 zip_longest

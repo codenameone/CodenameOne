@@ -1,0 +1,9 @@
+# Where a page of one language track has its counterpart in the other.
+# The header's Java | Python switch (layouts/partials/track-twin.html) swaps
+# the prefix and links to the other track's page when Hugo built one at that
+# path, and to the other track's home when it did not.
+pairs:
+  - { java: "/developer-guide/", python: "/python/developer-guide/" }
+  - { java: "/getting-started/", python: "/python/getting-started/" }
+  - { java: "/demos/", python: "/python/demos/" }
+  - { java: "/javadoc/", python: "/python/api/" }

@@ -1,0 +1,9 @@
+{{- /* One claim and the measurement behind it. */ -}}
+{{- $s := .s -}}
+<section class="cn1-v2-section{{ with $s.class }} {{ . }}{{ end }}"{{ with $s.id }} id="{{ . }}"{{ end }}>
+  {{ partial "home/intro.html" $s.intro }}
+  <figure class="cn1-home-visual">
+    <img src="{{ $s.img }}" alt="{{ $s.alt }}" loading="lazy">
+    <figcaption>{{ $s.caption | safeHTML }}</figcaption>
+  </figure>
+</section>

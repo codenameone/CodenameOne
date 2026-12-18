@@ -1,0 +1,18 @@
+{{- /* A section's heading block: eyebrow, title, text, calls to action. */ -}}
+{{- $i := . -}}
+<div class="cn1-v2-section__intro{{ with $i.align }} cn1-v2-section__intro--{{ . }}{{ end }}">
+  {{- with $i.eyebrow }}
+  <p class="cn1-eyebrow">{{ . }}</p>
+  {{- end }}
+  <h2>{{ $i.title | safeHTML }}</h2>
+  {{- range $i.text }}
+  <p>{{ . | safeHTML }}</p>
+  {{- end }}
+  {{- with $i.ctas }}
+  <div class="cn1-action-row">
+    {{- range . }}
+    {{ partial "cn1-cta.html" . }}
+    {{- end }}
+  </div>
+  {{- end }}
+</div>

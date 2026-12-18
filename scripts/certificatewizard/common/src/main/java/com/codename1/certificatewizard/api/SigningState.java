@@ -139,8 +139,14 @@ public final class SigningState {
         private final Long expiresAt;
         private final String status;
         private final boolean privateKeyPresent;
+        private final String commonName;
 
         public Certificate(Long id, String appleCertId, String certificateType, String displayName, String serialNumber, Long expiresAt, String status, boolean privateKeyPresent) {
+            this(id, appleCertId, certificateType, displayName, serialNumber, expiresAt, status, privateKeyPresent, null);
+        }
+
+        public Certificate(Long id, String appleCertId, String certificateType, String displayName, String serialNumber, Long expiresAt, String status, boolean privateKeyPresent, String commonName) {
+            this.commonName = commonName;
             this.id = id;
             this.appleCertId = appleCertId;
             this.certificateType = certificateType;
@@ -157,6 +163,12 @@ public final class SigningState {
 
         public String appleCertId() {
             return appleCertId;
+        }
+
+        /// The certificate subject's common name, which is the name the keychain lists the
+        /// identity under, or null when the service could not read it.
+        public String commonName() {
+            return commonName;
         }
 
         public String certificateType() {

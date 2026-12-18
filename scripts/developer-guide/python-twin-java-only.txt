@@ -1,0 +1,49 @@
+# <tag> <reason>: snippets the Python guide shows as Java on purpose.
+smsListener is Android port code, written in Java
+walletBridgeActivity is Android port code, written in Java
+androidPermissionPromptCallback is Android port code, written in Java
+nativeLookup needs the Class of a Java class the snippet defines
+myNativeInterface declares a Java interface (a native interface is declared in Java)
+jsPrintMethod declares a Java interface (a native interface is declared in Java)
+jsAddTwoArgs declares a Java interface (a native interface is declared in Java)
+jsAddArray declares a Java interface (a native interface is declared in Java)
+peerComponentApi declares a Java interface (a native interface is declared in Java)
+allTypesSignature declares a Java interface (a native interface is declared in Java)
+nativeSmsInterceptor declares a Java interface (a native interface is declared in Java)
+androidCheckForPermission is Android port code, written in Java
+androidRunOnUiThread is Android port code, written in Java
+androidRunOnUiThreadAndBlock is Android port code, written in Java
+nativeSmsInterceptorImpl is Android port code, written in Java
+walletTrustedCallerSignature is Android port code, written in Java
+androidPeerImplementation is Android port code, written in Java
+androidAllTypesSignature is Android port code, written in Java
+myNativeAndroidStub is a native interface's platform implementation, written in Java
+myNativeAndroidImpl is a native interface's platform implementation, written in Java
+javascriptAllTypesSignature is a native interface's platform implementation, written in Java
+nativeCallsImpl is a native interface's platform implementation, written in Java
+smsCallback is a native interface's platform implementation, written in Java
+nativeCallback declares Java static methods native code calls back
+nativeCallbackInt declares Java static methods native code calls back
+nativeCallbackString declares Java static methods native code calls back
+nativeCallbackReturn declares Java static methods native code calls back
+fireMapChangeEvent declares Java static methods native code calls back
+nativeCallbackUsage declares Java static methods native code calls back
+performance-java-011 declares an annotated Java class
+performance-java-fused is about a Java volatile field, which Python has no form of
+appendix-goal-generate-graphql-java-003 implements a multi-method Java interface
+appendix-goal-generate-graphql-java-001 is Java server code or a generated Java client interface
+appendix-goal-generate-graphql-java-002 is Java server code or a generated Java client interface
+appendix-goal-generate-grpc-java-001 is Java server code or a generated Java client interface
+appendix-goal-generate-grpc-java-002 is Java server code or a generated Java client interface
+appendix-goal-generate-openapi-java-001 is Java server code or a generated Java client interface
+appendix-goal-generate-openapi-java-002 is Java server code or a generated Java client interface
+appendix-goal-generate-openapi-java-003 is Java server code or a generated Java client interface
+annotation-component-binding-java-001 declares annotated Java classes
+annotation-component-binding-java-003 declares annotated Java classes
+buildHintAnnotations declares annotated Java classes
+app-intents-java-001 declares annotated Java classes
+app-intents-java-002 declares annotated Java classes
+app-intents-java-003 declares annotated Java classes
+backend-discovery uses API outside the client class path (backend or JDK-only)
+cli-console-output uses API outside the client class path (backend or JDK-only)
+cli-console-prompts uses API outside the client class path (backend or JDK-only)

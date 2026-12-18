@@ -161,7 +161,7 @@ public final class PyComplex extends PyObject {
             }
             return new PyComplex(0, 0);
         }
-        if (b.imag == 0 && b.real == Math.floor(b.real) && Math.abs(b.real) <= 100) {
+        if (b.imag == 0 && b.real == Math.floor(b.real) && b.real >= -100 && b.real <= 100) {
             // CPython's c_powi: square-and-multiply for small integral powers.
             long n = (long) b.real;
             PyComplex r = new PyComplex(1, 0);

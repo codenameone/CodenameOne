@@ -26,6 +26,7 @@ package com.codename1.ai;
 /// inline encoded bytes with a MIME type or a provider-accessible URL. Inline
 /// bytes are copied on construction and access so later caller mutations
 /// cannot change a request that already contains this part.
+@com.codename1.impl.SharedWithBackend
 public final class ImagePart extends MessagePart {
     private final byte[] data;
     private final String mimeType;

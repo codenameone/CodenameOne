@@ -1,0 +1,68 @@
+[[python-backend]]
+== Python on the server
+
+A Flask or FastAPI application builds into one native server executable. It runs on the same runtime as the Java backend: ParparVM translates the application to C, clang compiles it together with the backend's HTTP server, and nothing interprets Python while the server runs. There's no CPython and no JVM to install beside the executable, and the same file still runs under CPython during development.
+
+This part of the guide is the Python counterpart of the server-side chapters. It covers what a Python server has: <<python-backend-web,routing, views and sockets>>, <<python-backend-data,SQLAlchemy over PostgreSQL, MySQL, MariaDB and SQLite>>, <<python-backend-security,sign-in and security>>, <<python-backend-scheduling,scheduled work>>, <<python-backend-testing,testing>> and <<python-backend-operations,operations>>, and how to <<python-backend-java,call the Java backend's classes>>. What the Java annotations did, such as controllers, beans, GraphQL, gRPC and the mail and messaging starters, has no counterpart in this edition unless a chapter says so.
+
+=== Getting started
+
+`cn1 new --kind server` creates a Flask application, and <<_servers,Servers>> shows how `cn1 run` and `cn1 build` serve and compile it. A server of your own starts the way a Flask or FastAPI one always does:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_flask.py[tag=python-backend-flask-run,indent=0]
+----
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_fastapi.py[tag=python-backend-fastapi-run,indent=0]
+----
+
+`app.run()` and `uvicorn.run(app)` are lowered onto the backend's HTTP server, so the call keeps its meaning under CPython and becomes the native server's start-up in a build.
+
+[[python-backend-which]]
+=== Flask or FastAPI
+
+Both work, and a server can use both at once. Choose by what the code needs:
+
+* *Flask* for handlers that are plain functions. A Flask view reads the request itself, so a malformed body can be answered with whatever status and text the client expects. Every sample template's server is a Flask application, because the Java server it replaces answered a bad body with `400` and the reason as plain text, which FastAPI's own validation doesn't do: it answers `422` with JSON of its own.
+* *FastAPI* for typed parameters, dependencies, `response_model`, generated OpenAPI and async code, and for WebSocket endpoints, which Flask has no way to serve.
+* *Both*, when a Flask server needs a socket: a FastAPI application owns the sockets and mounts the Flask application underneath it, as <<python-backend-websockets>> shows.
+
+[[python-backend-site]]
+=== What the build carries
+
+Codename One carries its own implementation of the packages a server imports, written over the backend's runtime, so a server doesn't depend on the CPython packages of the same names:
+
+[cols="1,3",options="header"]
+|===
+| Package | What works
+
+| `flask`
+| Routing and converters, blueprints, request hooks, error handlers, `jsonify`, `abort`, `redirect`, `url_for`, sessions, `flash`, Jinja templates, multipart uploads, streamed responses and the test client.
+
+| `fastapi`, `starlette`
+| Path, query, body and header parameters, dependencies, `response_model`, OpenAPI, middleware, WebSocket endpoints, `mount` and the test client.
+
+| `uvicorn`, `a2wsgi`
+| `uvicorn.run(app)` on the backend's server, and a WSGI application mounted in an ASGI one.
+
+| `sqlalchemy`
+| Core and the ORM over SQLite, and over PostgreSQL, MySQL and MariaDB through the backend's drivers.
+
+| `jinja2`, `werkzeug`, `itsdangerous`, `markupsafe`
+| What Flask's templates, errors and session cookies are built on.
+
+| `pydantic`, `httpx`, `requests`
+| Models for FastAPI, and clients for calling other services.
+|===
+
+A pure Python package from PyPI can be added to the project as <<_libraries,Libraries>> describes, with the same limits: a C extension needs the treatment <<python-c-extensions,C extensions>> describes.
+
+[[python-backend-limits]]
+=== What isn't supported
+
+* *A migration tool.* Nothing in the build or in the sample servers runs Alembic or a similar tool. A sample server creates its tables with `Base.metadata.create_all(engine)` when it starts, so a column added to a model reaches an existing database only when you apply the change to it yourself, with `text()` or with the database's own tooling.
+* *SQLAlchemy's own drivers.* A URL such as `postgresql+psycopg://` selects the backend's driver for that database. The driver package it names is never imported.
+* *`create_function` outside the JVM.* A SQLite function registered from Python needs a platform that allows one; <<_sqlite3,`sqlite3`>> lists where.

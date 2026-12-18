@@ -19,6 +19,17 @@ project as a template, from five resources this script derives from it:
 Nothing else is copied. The reactor pom, the platform modules, the launchers and
 the Maven wrapper are the ones every Initializr project gets, from common.zip.
 
+A template that has a Python edition (scripts/python-template.py EDITIONS) also gets
+the four resources of that edition, derived from the project python-template.py assembles:
+
+  <name>-python-src.zip        the edition's own sources: the entry class and src/main/python
+  <name>-python-pom.xml        the common pom, with the Python profile and transpile goal
+  <name>-python-settings.properties
+                       the build hints, with the Python main module
+  <name>-python-extra.zip      python-backend (the server in Python) and the journey test
+
+Everything else (the stylesheet, the resources, `shared`, `backend`) is the Java template's.
+
 Four things are changed on the way, all of them so that the generator can then
 make the project the developer's own:
 
@@ -102,12 +113,49 @@ def tree(base, prefix, skip=()):
         return found
     for path in sorted(base.rglob('*')):
         relative = path.relative_to(base).as_posix()
-        if not path.is_file() or path.name == '.DS_Store':
+        if not path.is_file() or path.name == '.DS_Store' or path.suffix == '.pyc' \
+                or {'__pycache__', '.pytest_cache'} & set(path.relative_to(base).parts):
             continue
         if any(relative == s or relative.startswith(s + '/') for s in skip):
             continue
         found[prefix + relative] = read(path)
     return found
+
+
+def python_expected():
+    """The resources of the template's Python edition, from the assembled project."""
+    import importlib.util
+    import tempfile
+    spec = importlib.util.spec_from_file_location('python_template', root / 'scripts/python-template.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    global sample
+    original = sample
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / name
+        import contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            module.assemble(name, out)
+        sample = out
+        try:
+            main = sample / 'common/src/main'
+            # What the edition adds to the Java template's own resources; the entry class
+            # is the only Java the edition keeps.
+            sources = {}
+            for part in ('java', 'python'):
+                sources.update(tree(main / part, part + '/', skip=('__pycache__',)))
+            extra = {}
+            extra.update(tree(sample / 'python-backend', 'python-backend/'))
+            extra.update(tree(sample / 'common/src/test', 'common/src/test/'))
+            pom = common_pom(python=True)
+            return {
+                name + '-python-src.zip': sources,
+                name + '-python-extra.zip': extra,
+                name + '-python-pom.xml': pom,
+                name + '-python-settings.properties': settings(),
+            }
+        finally:
+            sample = original
 
 
 def expected():
@@ -170,7 +218,7 @@ APP_KIT_DEPENDENCY = """        <!-- The Codename One app kit, a cn1lib: the net
 """
 
 
-def common_pom():
+def common_pom(python=False):
     """The common module's pom for the template.
 
     Not the sample's own: that one belongs to the reactor the sample has, built
@@ -188,7 +236,14 @@ def common_pom():
     added = SHARED_DEPENDENCY
     if '<artifactId>cn1-app-kit-lib</artifactId>' in (sample / 'common/pom.xml').read_text('utf-8'):
         added += APP_KIT_DEPENDENCY
-    return pom.replace(marker, marker + added, 1).encode('utf-8')
+    pom = pom.replace(marker, marker + added, 1)
+    if python:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('python_template', root / 'scripts/python-template.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        pom = module.wire_pom(pom)
+    return pom.encode('utf-8')
 
 
 def keys(properties):
@@ -251,6 +306,8 @@ def leftovers(entries):
 
 def main():
     wanted = expected()
+    if (root / 'scripts' / name / 'python').is_dir():
+        wanted.update(python_expected())
     poms = dict(wanted[name + '-modules.zip'])
     poms[name + '-pom.xml'] = wanted[name + '-pom.xml']
     bad = leftovers(poms)

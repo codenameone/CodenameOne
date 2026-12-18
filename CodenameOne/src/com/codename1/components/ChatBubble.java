@@ -23,6 +23,7 @@
 package com.codename1.components;
 
 import com.codename1.ai.ChatMessage;
+import com.codename1.ai.ChatMessageEntry;
 import com.codename1.ai.Role;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.messaging.Attachment;
@@ -71,7 +72,7 @@ public class ChatBubble extends Container {
     private ChatEntry message;
 
     public ChatBubble(ChatMessage message) {
-        this((ChatEntry) message);
+        this(new ChatMessageEntry(message));
     }
 
     /// Creates a bubble for any conversation entry. Entries that are not AI
@@ -84,8 +85,8 @@ public class ChatBubble extends Container {
     public ChatBubble(ChatEntry message) {
         super(new BorderLayout());
         this.message = message;
-        setUIID(message instanceof ChatMessage
-                ? defaultUiidFor(((ChatMessage) message).getRole())
+        setUIID(message instanceof ChatMessageEntry
+                ? defaultUiidFor(((ChatMessageEntry) message).getMessage().getRole())
                 : defaultUiidFor(message.getDirection()));
         this.body = new TextArea(message.getText());
         // The bubble starts out showing the message's text, so that text is
@@ -99,7 +100,7 @@ public class ChatBubble extends Container {
         body.setActAsLabel(true);
         body.getAllStyles().setBgTransparency(0);
         add(BorderLayout.CENTER, body);
-        if (!(message instanceof ChatMessage)) {
+        if (!(message instanceof ChatMessageEntry)) {
             addEntryDecorations(message);
         }
     }
@@ -387,7 +388,7 @@ public class ChatBubble extends Container {
     }
 
     public ChatMessage getMessage() {
-        return message instanceof ChatMessage ? (ChatMessage) message : null;
+        return message instanceof ChatMessageEntry ? ((ChatMessageEntry) message).getMessage() : null;
     }
 
     /// The entry this bubble shows.

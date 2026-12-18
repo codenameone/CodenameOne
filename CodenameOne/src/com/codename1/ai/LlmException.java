@@ -24,7 +24,7 @@ package com.codename1.ai;
 
 import java.io.IOException;
 
-/// The single checked-error type raised by [LlmClient]. Extends
+/// The single checked-error type raised by `LlmClient`. Extends
 /// [IOException] so callers' existing network catch blocks pick it
 /// up. Inspect [#getType()] for the failure category and switch on
 /// the [ErrorType] enum -- no separate exception subclass per error.
@@ -54,6 +54,7 @@ import java.io.IOException;
 /// returned them. `getRetryAfterSeconds()` returns `-1` for every
 /// non-rate-limit error and for rate-limit errors where the provider
 /// didn't send a `Retry-After` header.
+@com.codename1.impl.SharedWithBackend
 public class LlmException extends IOException {
 
     /// Coarse-grained classification of every failure path the

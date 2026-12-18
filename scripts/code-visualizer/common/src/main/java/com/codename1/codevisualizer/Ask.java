@@ -93,7 +93,7 @@ final class Ask {
     /// The toolbar button that arms a pick.
     Button button() {
         button = new Button("", "VizTool");
-        com.codename1.ui.FontImage.setMaterialIcon(button, com.codename1.ui.FontImage.MATERIAL_CONTACT_SUPPORT, 4);
+        button.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_CONTACT_SUPPORT, 4);
         button.setName(NAME);
         button.setTooltip("Ask the assistant: click here, then click a box, a line of code or any text. "
                 + "Or right-click anything and choose Explain This");

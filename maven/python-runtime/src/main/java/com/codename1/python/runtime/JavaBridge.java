@@ -64,6 +64,13 @@ public abstract class JavaBridge {
     /// `obj.name`: a public instance field's value, or null.
     public abstract Object getField(Object target, String name);
 
+    /// `obj.name = value`: true when `obj` has a public, non-final instance
+    /// field `name` the value fits and it was set. A program that assigns
+    /// no Java field gets this answer.
+    public boolean setField(Object target, String name, Object value) {
+        return false;
+    }
+
     /// Whether `obj` has an instance method `name`.
     public abstract boolean hasMethod(Object target, String name);
 
@@ -105,7 +112,22 @@ public abstract class JavaBridge {
         if (v instanceof Character) {
             return String.valueOf(((Character) v).charValue());
         }
+        if (v instanceof PyPeer) {
+            return ((PyPeer) v).cn1Python();
+        }
         return new PyJavaObject(v);
+    }
+
+    /// The id of the public class nested in `cls` as `name`
+    /// (`Toolbar.BackCommandPolicy`), or -1.
+    public int nestedClass(int cls, String name) {
+        return -1;
+    }
+
+    /// The `Class` object of imported class `cls`, or null for none.
+    /// Generated: the subclass names every class literally.
+    public Class<?> classObject(int cls) {
+        return null;
     }
 
     /// A Python value handed to a parameter of type `Object`: a wrapped
@@ -177,10 +199,22 @@ public abstract class JavaBridge {
         return v instanceof PyList || v instanceof PyTuple;
     }
 
-    /// A Java exception thrown into Python code, as a `RuntimeError` naming
-    /// the Java class and message.
+    /// The length of a list or tuple ([#isSequence] must hold).
+    public static int seqLen(Object v) {
+        return v instanceof PyList ? ((PyList) v).size() : ((PyTuple) v).size();
+    }
+
+    /// Element `i` of a list or tuple ([#isSequence] must hold).
+    public static Object seqItem(Object v, int i) {
+        return v instanceof PyList ? ((PyList) v).get(i) : ((PyTuple) v).get(i);
+    }
+
+    /// A Java exception thrown into Python code, under its Python name.
     public static PyException javaError(Exception e) {
-        return Py.runtimeError(e.toString());
+        // The same names a try in Python code gives a Java failure: an
+        // IOException is an OSError, an IndexOutOfBoundsException an
+        // IndexError, anything else a RuntimeError naming the Java type.
+        return Py.convert(e);
     }
 
     /// Whether `v` can go to a parameter of reference type `t`, whose
@@ -240,6 +274,89 @@ public abstract class JavaBridge {
         } finally {
             Gil.exit();
         }
+    }
+
+    // ---- Python classes extending Java classes (see PyPeer) -------------
+
+    /// Makes the Java peer of `self`, an instance of a Python class whose
+    /// Java base the bridge numbers `base`, passing `args` (a list) to the
+    /// base's constructor. The peer comes back wrapped as a Java object, so
+    /// Python keeps a handle on the Java side of its own instance.
+    public static Object newPeer(int base, Object self, Object args) {
+        // seqLen/seqItem cast unchecked (a no-op CHECKCAST on iOS): refuse
+        // anything else here rather than read it as a tuple.
+        if (!(args instanceof PyList) && !(args instanceof PyTuple)) {
+            throw Py.error(Py.TYPE_ERROR, "the base class arguments must be a list or a tuple");
+        }
+        int n = seqLen(args);
+        Object[] a = new Object[n];
+        for (int i = 0; i < n; i++) {
+            a[i] = seqItem(args, i);
+        }
+        Object peer = get().createPeer(base, self, a);
+        if (peer == null) {
+            throw Py.typeError("no Python class of this program extends Java class number " + base);
+        }
+        return peer;
+    }
+
+    /// The peer of Java base `base` for `self`, wrapped as a [PyJavaObject];
+    /// the generated bridge overrides it for each base the program extends.
+    public Object createPeer(int base, Object self, Object[] args) {
+        return null;
+    }
+
+    /// Whether Java base `base` (a peer number, as [#createPeer] takes) is
+    /// imported class `cls` or extends or implements it; the generated
+    /// bridge overrides it from the class hierarchy it read at build time.
+    public boolean peerExtends(int base, int cls) {
+        return false;
+    }
+
+    /// `super().name` in a Python class extending a Java class: the next call
+    /// of `name` on the peer runs the Java superclass's method.
+    public static void superCall(Object peer, String name) {
+        Object j = toJava(peer);
+        if (j instanceof PyPeer) {
+            ((PyPeer) j).cn1Super(name);
+        }
+    }
+
+    /// `peer.name` for the Java peer of a Python object: an attribute its
+    /// Python class does not define. The bridge hands `peer` here unwrapped.
+    public static Object peerAttr(Object peer, String name) {
+        PyObject o = peer instanceof PyObject ? (PyObject) peer : new PyJavaObject(peer);
+        Object v = o.getAttrOrNull(name);
+        if (v == null) {
+            final Object j = toJava(peer);
+            if (j instanceof PyPeer && ((PyPeer) j).cn1Has(name)) {
+                // A protected method of the base (calcPreferredSize): only
+                // the peer, a subclass, may call it.
+                return new PyBuiltin(name, (args, kw) -> ((PyPeer) j).cn1Call(name, args));
+            }
+            throw Py.attributeError("'" + o.type().name + "' object has no attribute '" + name + "'");
+        }
+        return v;
+    }
+
+    /// `super().name` in a Python class extending a Java class: the Java
+    /// superclass's `name`, bound to the peer.
+    public static Object superAttr(Object peer, String name) {
+        superCall(peer, name);
+        return peerAttr(peer, name);
+    }
+
+    /// The method `name` of Python object `py`, bound, when its class
+    /// defines one; null when it does not, and the peer runs the Java one.
+    public static Object peerMethod(Object py, String name) {
+        if (!(py instanceof PyInstance)) {
+            return null;
+        }
+        PyInstance i = (PyInstance) py;
+        if (i.cls.lookup(name) == null) {
+            return null;
+        }
+        return i.genericAttrOrNull(name);
     }
 
     /// The error for a call no overload accepts.

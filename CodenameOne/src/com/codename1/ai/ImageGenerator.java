@@ -228,7 +228,7 @@ public abstract class ImageGenerator {
                     } catch (UnsupportedEncodingException ignored) {
                         // UTF-8 is universally available; defensive only.
                     }
-                    failOnEdt(result, OpenAiSseDecoder.mapErrorStatic(sc, bodyText));
+                    failOnEdt(result, OpenAiProtocol.error(sc, bodyText));
                 }
             };
             cr.setUrl(baseUrl + "/images/generations");

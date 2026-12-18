@@ -10,19 +10,170 @@ name and package, when you pick the language learning template. Everything in
 it's released under MIT No Attribution, so take any part of it into your own
 application.
 
+[only=python]
+--
+[[lingo-python-edition]]
+=== The Python edition
+
+The Python edition of Lingo is the same project with its app and its server written in Python. The app is in `scripts/lingo/python`, the server in `scripts/lingo/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
+
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+
+==== Running the Python edition
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=lingo-sh-python-run,indent=0]
+----
+
+The first command assembles the edition, builds the Java server and runs the app's journey in the simulator against it. The second builds `python-backend` with `scripts/python-backend/build.sh` into one native executable, starts it on the test profile and runs the same journey against that, so the app can't tell the two servers apart. To work on the server in Python, run `python src/main.py [port]` in `python-backend` under CPython: the port is the argument, else `CN1_SERVER_PORT`, else 8080.
+
+==== The app's packages
+
+[cols="1,3",options="header"]
+|===
+| Package | What it holds
+
+| `lingo.net`
+| the session, and the typed clients generated from the contracts in the `shared` module. Nothing else in the app builds a URL.
+
+| `lingo.live`
+| the WebSocket the server pushes changes down, and the WebRTC live classroom.
+
+| `lingo.notify`
+| push notifications, for a phone that's not looking.
+
+| `lingo.ui`
+| shared screens; `lingo.learn` -- the learner's tabs, lessons, rewards and certificates; `lingo.studio` -- the creator's courses and classes.
+
+| `lingo.ai`
+| the tutor engines and how one is chosen; `lingo.speech` -- listening, speaking and scoring pronunciation.
+
+| `lingo.prefs`
+| what the user chose in Settings.
+
+| `lingo.telemetry`
+| what's reported about how the app is used, once the user has agreed to it.
+
+|===
+
+==== The server's packages and modules
+
+[cols="1,3",options="header"]
+|===
+| Package or module | What it holds
+
+| `account/`
+| `account_endpoint`, `accounts`, `demo_accounts`, `preferences`
+
+| `admin/`
+| `admin_endpoint`
+
+| `ai/`
+| `claude_client`
+
+| `app.py`
+| The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the dev and test profiles.
+
+| `cert/`
+| `certificate_keys`, `certificates`, `verify_page`
+
+| `clock.py`
+| `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
+
+| `community/`
+| `community`, `community_endpoint`
+
+| `config.py`
+| Settings: `application.properties` and its profiles, as Python.
+
+| `db.py`
+| The database: one engine for the process, a session per request.
+
+| `domain.py`
+| The tables: `domain` and `db/migration` of the Java server, as SQLAlchemy models.
+
+| `ids.py`
+| `Ids` and `Roles`: random row ids, the digests rows are keyed by, and the three roles an account can hold.
+
+| `jose.py`
+| The signing keys and the JWTs, from the Codename One backend the Java server signs with.
+
+| `learn/`
+| `badges`, `catalogue`, `learn_endpoint`, `learning`, `seed_files`, `tutor`
+
+| `live/`
+| `live_endpoint`, `live_hub`, `live_tickets`
+
+| `media_files.py`
+| `MediaFiles`: recordings and seed videos at `/media/<id>`, open to anyone with the address, with `ETag` and single `Range` requests (a video element seeks with them).
+
+| `push/`
+| `push_devices`, `sender`
+
+| `security.py`
+| `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
+
+| `server.py`
+| The server as it's served: a FastAPI application with the live-class socket on `/ws/live` and the Flask application (`lingo.app`, every HTTP route) mounted under it.
+
+| `studio/`
+| `studio`, `studio_endpoint`
+
+| `text.py`
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it's wrong.
+
+| `web.py`
+| What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.
+
+|===
+
+==== Settings
+
+The Python server reads a setting from the environment first, spelled as the Java server's relaxed binding spells it, so `lingo.iap.provider` is `LINGO_IAP_PROVIDER`. It then reads the defaults of the profile that `CN1_PROFILE` names, and then the base defaults. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers. The database is `cn1.datasource.url`, or `DATABASE_URL` in production: a file path or `:memory:` for SQLite, or a PostgreSQL or MySQL URL. The setting names in this chapter are the Java server's; their values go in the environment instead of `application.properties`.
+
+==== Tests
+
+Each `@Test` of the Java server has a function of the same name in `python-backend/tests`, run by pytest over the same Java rules:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=lingo-sh-python-test,indent=0]
+----
+
+
+The same tests run against a real database when `CN1_TEST_DATABASE_URL` names one. `postgres://` and `mysql://` URLs are accepted, as are the file or in-memory SQLite forms:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=lingo-sh-python-test-db,indent=0]
+----
+
+
+The server's live socket needs a FastAPI application, so `python-backend/src/lingo/server.py` serves a FastAPI application with the socket on it and the Flask application, which holds every HTTP route, mounted underneath. The tests drive it with FastAPI's `TestClient`. <<python-backend-websockets>> describes the pattern.
+
+--
+
+
 === Running it
 
 The development profile needs nothing installed:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/lingo.sh[tag=lingo-sh-server,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/lingo.sh[tag=lingo-sh-simulator,indent=0]
 ----
+--
 
 === The modules
 
@@ -131,10 +282,13 @@ forwarding unit (SFU) in place of the host; the signalling stays the same.
 `backend/application.properties` lists every setting. A production start looks
 like this:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/lingo.sh[tag=lingo-sh-production,indent=0]
 ----
+--
 
 Outside a development profile the only account created is the administrator,
 who grants the first creators from the studio's *Accounts* button. The seed
@@ -142,10 +296,13 @@ courses are loaded on every profile, from `src/main/resources/seed/courses.json`
 
 === Tests
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/lingo.sh[tag=lingo-sh-tests,indent=0]
 ----
+--
 
 The server's tests run from `mvn -pl shared,backend -Dcodename1.platform=backend test`,
 and `scripts/ci/sample-server-tests-on-database.sh scripts/lingo` runs them again

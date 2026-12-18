@@ -1,0 +1,16 @@
+in True True
+get ['a', 'b'] ['a', 'b']
+item ['a', 'b'] ['a', 'b']
+only 1 True 1 1
+small 2 ['x', '', 'y']
+comp 0 True {'': 0, 'ab': 2, 'abc': 3}
+dict() 0 0
+dict kw e {'': 'e', 'q': 1}
+setdefault [] True
+after [5] {'': [5]}
+assign v v False
+many -1 True -1
+lit 9 True
+del False 8
+update 2 {'k': 1, '': 2}
+eq True

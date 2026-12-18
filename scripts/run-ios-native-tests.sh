@@ -223,16 +223,41 @@ fi
 ARCH_XCCONFIG="$(mktemp -t cn1-ios-archs).xcconfig"
 printf 'EXCLUDED_ARCHS[sdk=watchsimulator*] = %s\n' "$WATCH_SIM_EXCLUDED_ARCHS" > "$ARCH_XCCONFIG"
 DERIVED_ARGS+=(-xcconfig "$ARCH_XCCONFIG")
+run_native_tests() {
+  cn1_xcodebuild_quiet "$TEST_LOG" xcodebuild \
+    "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
+    -scheme "$TEST_SCHEME" \
+    -destination "$DESTINATION" \
+    ${DERIVED_ARGS[@]+"${DERIVED_ARGS[@]}"} \
+    ${SIMULATOR_ARCH_ARGS[@]+"${SIMULATOR_ARCH_ARGS[@]}"} \
+    test
+}
 ri_log "Running xcodebuild test (scheme=$TEST_SCHEME, destination=$DESTINATION)"
 set +e
-cn1_xcodebuild_quiet "$TEST_LOG" xcodebuild \
-  "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
-  -scheme "$TEST_SCHEME" \
-  -destination "$DESTINATION" \
-  ${DERIVED_ARGS[@]+"${DERIVED_ARGS[@]}"} \
-  ${SIMULATOR_ARCH_ARGS[@]+"${SIMULATOR_ARCH_ARGS[@]}"} \
-  test
+# cn1_xcodebuild_quiet keeps stdout only in $TEST_LOG; the destination error is on stderr.
+TEST_ERR="$TEST_LOG.stderr"
+run_native_tests 2> "$TEST_ERR"
 RC=$?
+cat "$TEST_ERR" >&2
+# The CoreSimulator service can die under a running job: xcodebuild then sits
+# silent for twenty minutes and fails with "Unable to find a device matching the
+# provided destination specifier", naming the simulator this script booted. No
+# test ran, so that is not a test result. Restart the service, boot the same
+# device and run once more; a second failure is reported as it is.
+if [ "$RC" -ne 0 ] && [ -n "$SIMULATOR_ID" ] \
+    && grep -q "Unable to find a device matching the provided destination specifier" "$TEST_ERR" 2>/dev/null; then
+  ri_log "Simulator $SIMULATOR_ID vanished under xcodebuild; restarting CoreSimulator and retrying once"
+  cp "$TEST_LOG" "$TEST_LOG.first-attempt" 2>/dev/null || true
+  killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null || true
+  sleep 5
+  xcrun simctl boot "$SIMULATOR_ID" >/dev/null 2>&1 || true
+  xcrun simctl bootstatus "$SIMULATOR_ID" -b >/dev/null 2>&1 || true
+  if [ -n "$BUNDLE_ID" ]; then
+    xcrun simctl privacy "$SIMULATOR_ID" grant notifications "$BUNDLE_ID" >/dev/null 2>&1 || true
+  fi
+  run_native_tests
+  RC=$?
+fi
 set -e
 
 ri_log "xcodebuild test exit code: $RC"

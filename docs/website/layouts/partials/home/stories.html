@@ -1,0 +1,17 @@
+{{- /* Alternating text and evidence: each item is a body and the figure that backs it. */ -}}
+{{- $s := .s -}}
+<section class="cn1-v2-section{{ with $s.class }} {{ . }}{{ end }}"{{ with $s.id }} id="{{ . }}"{{ end }}>
+  {{ partial "home/intro.html" $s.intro }}
+  <div class="cn1-home-stories">
+    {{- range $s.items }}
+    <article class="cn1-home-story{{ if .reverse }} cn1-home-story--reverse{{ end }}">
+      <div>
+        {{ .body | safeHTML }}
+      </div>
+      <figure class="cn1-home-visual{{ with .figure_class }} {{ . }}{{ end }}">
+        {{ .figure | safeHTML }}
+      </figure>
+    </article>
+    {{- end }}
+  </div>
+</section>

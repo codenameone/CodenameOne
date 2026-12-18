@@ -93,7 +93,10 @@ public class FeedTest extends E2e {
 
         // Open it, and react: the reader's state is what the server then says.
         click("comments-" + id);
-        waitForForm("Post");
+        // A phone opens a Post screen; a tablet or desktop window shows the
+        // post in the pane beside the feed and the form stays the Feed.
+        until(() -> "Post".equals(Display.getInstance().getCurrent().getName()) || has("answer")
+                || has("react-" + id) || has("up-" + id), 30000, "the post");
         final String kind = has("react-" + id) ? "react-" : "up-";
         until(() -> has(kind + id), 20000, "the reaction button");
         // The state is read and the button pressed in one EDT pass: the post's
@@ -124,7 +127,9 @@ public class FeedTest extends E2e {
             click("send");
             until(() -> showing(words), 30000, "the answer to be listed");
         }
-        back();
+        if ("Post".equals(Display.getInstance().getCurrent().getName())) {
+            back();
+        }
         waitForForm("Feed");
 
         // Write a post of the first type the member may write.

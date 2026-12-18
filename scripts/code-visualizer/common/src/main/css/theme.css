@@ -294,8 +294,13 @@ VizSidebar {
     padding: 0;
 }
 
+/* A chart draws its labels in this style's font, so it is named here: with none the
+   treemap fell to the unscaled default system font and was unreadable on a HiDPI display. */
 VizContent {
     background-color: var(--view-bg-color);
+    color: var(--text-color);
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
     padding: 0;
 }
 
@@ -347,6 +352,8 @@ DiffContext {
     color: var(--text-color);
     font-family: "native:MainRegular";
     font-size: 2.5mm;
+    border: none;
+    padding: 0;
 }
 
 DiffAdded {
@@ -447,15 +454,16 @@ VizSigModified { cn1-derive: Label; font-family: "native:MainRegular"; font-size
 VizSigPlain { cn1-derive: Label; font-size: 2.5mm; color: var(--text-secondary-color, #5f5f5f); padding: 0.4mm 0 0.4mm 0; margin: 0; }
 VizAction { cn1-derive: Button; font-size: 2.5mm; color: var(--accent-color, #2f6bff); background-color: transparent; border: 1px solid var(--separator-color, #d0d0d0); border-radius: 1.2mm; padding: 0.8mm 2.2mm 0.8mm 2.2mm; margin: 1mm 1.2mm 0 0; }
 VizAction.pressed { background-color: rgba(47,107,255,0.12); }
-VizActionOn { cn1-derive: VizAction; color: #ffffff; background-color: #2e9e5b; border: 1px solid #2e9e5b; }
+/* White, as every other accent-filled rule here: this sheet declares no --accent-fg-color,
+   and a var() the compiler cannot resolve in a text colour fails the build. */
+VizActionOn { cn1-derive: VizAction; color: #ffffff; background-color: var(--accent-color, #2f6bff); border: 1px solid var(--accent-color, #2f6bff); }
 /* Dialog buttons: a visible focus ring for keyboard users, and a pressed state. */
 VizDialogButton { cn1-derive: Button; font-size: 2.6mm; padding: 1.2mm 3mm 1.2mm 3mm; margin: 1mm; border: 1px solid #8a93a6; border-radius: 1.2mm; }
 VizDialogButton.selected { border: 2px solid var(--accent-color, #2f6bff); }
 VizDialogButton.pressed { color: #ffffff; background-color: var(--accent-color, #2f6bff); border: 2px solid var(--accent-color, #2f6bff); }
-VizPrimary { cn1-derive: Button; font-size: 2.7mm; font-weight: bold; color: #ffffff; background-color: var(--accent-color, #2f6bff); border: 1px solid var(--accent-color, #2f6bff); border-radius: 1.2mm; padding: 1.2mm 3mm 1.2mm 3mm; margin: 0 2.5mm 0 0; }
-VizPrimary.pressed { background-color: #2457d6; }
-VizPrimary.disabled { color: #ffffff; background-color: #9aa4b8; border: 1px solid #9aa4b8; }
-VizPrimaryOn { cn1-derive: VizPrimary; background-color: #2e9e5b; border: 1px solid #2e9e5b; }
+/* The default action is the platform's default button, face and accent included. */
+VizPrimary { cn1-derive: RaisedButton; margin: 0 2.5mm 0 0; text-align: center; }
+VizPrimaryOn { cn1-derive: VizPrimary; }
 ComboBox { color: var(--text-color, #1a1a1a); background-color: var(--control-bg-color, #ffffff); border: 1px solid var(--separator-color, #c8c8c8); border-radius: 1.2mm; padding: 0.8mm 2mm 0.8mm 2mm; margin: 0 1.2mm 0 0; font-size: 2.5mm; }
 ComboBoxItem, ComboBoxFocus { color: var(--text-color, #1a1a1a); background-color: transparent; font-size: 2.5mm; padding: 0; margin: 0; }
 PopupContentPane, ComboBoxList { background-color: var(--control-bg-color, #ffffff); }
@@ -501,8 +509,6 @@ VizRowOn { cn1-derive: VizRow; background-color: rgba(47,107,255,0.10); }
 VizRowTitle { cn1-derive: Button; border: none; font-size: 2.8mm; color: var(--text-color, #1a1a1a); background-color: transparent; text-align: left; padding: 0; margin: 0; }
 
 @media (prefers-color-scheme: dark) {
-    VizPrimary { background-color: var(--accent-color-dark); border: 1px solid var(--accent-color-dark); }
-    VizPrimaryOn { background-color: #2e9e5b; border: 1px solid #2e9e5b; }
     ComboBox { color: var(--text-color-dark); background-color: var(--control-bg-color-dark); border: 1px solid var(--separator-color-dark); }
     ComboBoxItem, ComboBoxFocus, PopupItem { color: var(--text-color-dark); }
     PopupContentPane, ComboBoxList { background-color: var(--control-bg-color-dark); }

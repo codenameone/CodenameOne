@@ -858,7 +858,7 @@ The window has three columns:
 
 - *Inspector* -- on the right. It shows the selected component under three tabs: *Properties*, *Layout*, and *Events*.
 
-The toolbar carries *Save*, *Undo*, *Redo* and *Refresh* on the left, and *CSS* and *Code* on the right. Changes are written to the `.gui` file when you press *Save*.
+The commands are in the menu bar: *File* has *Save Form* and *Reload Project Forms*, *Edit* has *Undo* and *Redo*, and *Editors* opens the stylesheet and the companion source. Changes are written to the `.gui` file when you choose *Save Form*.
 
 The two dividers between the columns can be dragged, so you can give the canvas more room while positioning components and give the inspector more room while filling in properties.
 
@@ -897,14 +897,14 @@ Containers can be nested as far as you need, and a component can be dragged out 
 
 ==== The theme and the companion source
 
-The *CSS* button opens the project stylesheet inside the builder.
+*Editors > Edit theme.css with Live Preview*, or the *Edit theme.css* button in the inspector, opens the project stylesheet inside the builder.
 
 .Editing the project stylesheet; the canvas re-renders as you type
 image::img/gui-builder-css-editor.png[Editing theme.css inside the GUI builder,scaledwidth=90%]
 
 The stylesheet is compiled and applied to the canvas as you edit it, so a color or a font change is visible immediately on the form you are designing. This is the same `src/main/css/theme.css` the application builds with, described in <<working-with-css-themes,Working with CSS themes>>.
 
-The *Code* button opens the companion Java source.
+*Editors > Edit Companion Java Source* opens the companion Java source.
 
 .The companion Java source, generated from the form
 image::img/gui-builder-code-editor.png[The generated companion source,scaledwidth=90%]

@@ -83,6 +83,10 @@ public final class PythonTranspiler {
         return false;
     }
 
+    /// The functions of the main module an application's entry class calls
+    /// by name through the generated `callMain`, when the module defines them.
+    static final String[] LIFECYCLE = {"start", "stop", "destroy"};
+
     /// @param sources relative `.py` path to source text
     /// @param mainModule the module run as `__main__`, or null for a library
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule) {
@@ -183,6 +187,20 @@ public final class PythonTranspiler {
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
             List<java.io.File> classPath, Map<String, String> nativeModules, int virtualThreadStack,
             Set<String> libraries, List<String> deferred) {
+        return transpile(sources, mainModule, classPath, nativeModules, virtualThreadStack, libraries, deferred,
+                null);
+    }
+
+    /// As [#transpile(Map, String, List, Map, int, Set, List)], with
+    /// `javaNames`: the identifiers the project's own Java may look up by
+    /// name -- the string literals of its sources, its tests among them,
+    /// which are compiled only after the Python is transpiled and so are not
+    /// on the class path. A function or method of that name is kept in the
+    /// build as one the runtime looks up is, so that `Py.getattr(view,
+    /// "setBeforeTick")` in a test finds it. May be null.
+    public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
+            List<java.io.File> classPath, Map<String, String> nativeModules, int virtualThreadStack,
+            Set<String> libraries, List<String> deferred, Set<String> javaNames) {
         if (virtualThreadStack <= 0) {
             throw new IllegalArgumentException("virtual thread stack must be positive: " + virtualThreadStack);
         }
@@ -335,10 +353,12 @@ public final class PythonTranspiler {
         }
         String interop = null;
         Set<String> javaAnswered = new HashSet<String>();
+        Set<String> calledFromJava = new HashSet<String>();
         if (com.codename1.python.transpiler.codegen.JavaInteropGenerator.usesJava(trees.values())) {
             try (com.codename1.python.transpiler.codegen.ClassPathReader cp =
                     new com.codename1.python.transpiler.codegen.ClassPathReader(classPath)) {
-                interop = com.codename1.python.transpiler.codegen.JavaInteropGenerator.generate(trees, cp, PACKAGE, javaAnswered);
+                interop = com.codename1.python.transpiler.codegen.JavaInteropGenerator.generate(trees, cp, PACKAGE, javaAnswered,
+                        calledFromJava);
             } catch (IOException e) {
                 throw new IllegalStateException("cannot read the class path: " + e.getMessage(), e);
             }
@@ -401,6 +421,15 @@ public final class PythonTranspiler {
         com.codename1.python.transpiler.codegen.Directives directives =
                 com.codename1.python.transpiler.codegen.Directives.parse(
                         sources.get(com.codename1.python.transpiler.codegen.Directives.FILE), sources);
+        // The entry class calls the main module's lifecycle functions by name
+        // (PythonModules.callMain), which nothing in the program can show:
+        // they are kept as if keep= named them.
+        Set<String> keep = new HashSet<String>(directives.keep());
+        if (mainModule != null) {
+            for (String hook : LIFECYCLE) {
+                keep.add(mainModule + "." + hook);
+            }
+        }
         Map<String, Node.Module> byName = new LinkedHashMap<String, Node.Module>();
         // Only a package's files lose their main blocks. A top-level file is a
         // script, and the generated exec(runName) can run any module as
@@ -412,6 +441,14 @@ public final class PythonTranspiler {
             byName.put(moduleOf(e.getKey()), e.getValue());
             if (e.getKey().indexOf('/') >= 0) {
                 inPackage.add(moduleOf(e.getKey()));
+            } else if (mainModule == null) {
+                // A library build names no main module, yet any top-level
+                // file can be run as __main__ through its exec(runName), and
+                // callMain then reaches its lifecycle functions by name: each
+                // such file's hooks are roots, as the main module's are.
+                for (String hook : LIFECYCLE) {
+                    keep.add(moduleOf(e.getKey()) + "." + hook);
+                }
             }
         }
         directives.apply(byName);
@@ -426,6 +463,14 @@ public final class PythonTranspiler {
         // a time (see Liveness), and nothing downstream sees it.
         Set<String> dead = new HashSet<String>();
         Set<String> runtimeNames = runtimeNames(classPath, nativeModules);
+        if (runtimeNames != null) {
+            // A Python override of a Java method is called by the generated
+            // peer, by name, like the runtime's own lookups.
+            runtimeNames.addAll(calledFromJava);
+            if (javaNames != null) {
+                runtimeNames.addAll(javaNames);
+            }
+        }
         truncateDoomed(trees, nativeModules, runtimeNames);
         // Library mode (no main module): the application's own modules are
         // the roots, each kept whole, and what they import is pruned as it is
@@ -454,7 +499,7 @@ public final class PythonTranspiler {
                 }
             }
             dead = com.codename1.python.transpiler.codegen.Liveness.prune(bodies, packages, roots,
-                    directives.keep(), runtimeNames);
+                    keep, runtimeNames);
             for (java.util.Iterator<String> it = trees.keySet().iterator(); it.hasNext();) {
                 if (dead.contains(moduleOf(it.next()))) {
                     it.remove();
@@ -493,7 +538,7 @@ public final class PythonTranspiler {
             emitters.put(path, emitter);
             classes.put(module, cls);
         }
-        program.roots(runtimeNames == null ? null : new HashSet<String>(runtimeNames), directives.keep());
+        program.roots(runtimeNames == null ? null : new HashSet<String>(runtimeNames), keep);
         program.main(mainModule);
         if (mainModule == null) {
             // Library mode: the application's own modules are the roots.
@@ -1719,6 +1764,30 @@ public final class PythonTranspiler {
         } else {
             sb.append("        return 0;\n");
         }
+        sb.append("    }\n\n");
+        sb.append("    /// Calls the function `name` of the main module with no arguments,\n");
+        sb.append("    /// when the module ran and defines one: how an application's\n");
+        sb.append("    /// lifecycle (`start`, `stop`, `destroy`) reaches its Python code.\n");
+        sb.append("    /// An exception is reported on stderr, never thrown, as `runMain`\n");
+        sb.append("    /// reports one. Answers whether the function was there.\n");
+        sb.append("    public static boolean callMain(String name) {\n");
+        sb.append("        if (!com.codename1.python.runtime.PyModule.available(\"__main__\")) {\n");
+        sb.append("            return false;\n");
+        sb.append("        }\n");
+        sb.append("        com.codename1.python.runtime.Gil.enter();\n");
+        sb.append("        try {\n");
+        sb.append("            Object f = com.codename1.python.runtime.PyModule.load(\"__main__\").getGlobal(name);\n");
+        sb.append("            if (f == null) {\n");
+        sb.append("                return false;\n");
+        sb.append("            }\n");
+        sb.append("            com.codename1.python.runtime.Py.call(f);\n");
+        sb.append("            return true;\n");
+        sb.append("        } catch (com.codename1.python.runtime.PyException e) {\n");
+        sb.append("            com.codename1.python.runtime.StdModules.exitStatus(e);\n");
+        sb.append("            return true;\n");
+        sb.append("        } finally {\n");
+        sb.append("            com.codename1.python.runtime.Gil.exit();\n");
+        sb.append("        }\n");
         sb.append("    }\n");
         sb.append("}\n");
         return sb.toString();

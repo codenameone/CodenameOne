@@ -1,10 +1,11 @@
 {{ define "main" }}
+{{ $base := .Params.guide_base | default "/developer-guide" }}{{ $python := eq $base "/python/developer-guide" }}{{ $data := .Params.guide_data | default "developer-guide" }}
 <div class="cn1-guide-layout">
   {{ partial "guide-sidebar.html" . }}
   <article class="post-single cn1-guide-chapter{{ if eq .Params.guide_id "_build_hints_reference" }} cn1-build-hints{{ end }}">
     {{ partial "guide-pagination.html" (dict "page" . "position" "top") }}
     <header class="post-header">
-      <nav class="cn1-guide-crumbs" aria-label="Breadcrumb"><a href="/developer-guide/">Developer Guide</a> / {{ .Params.guide_group }}</nav>
+      <nav class="cn1-guide-crumbs" aria-label="Breadcrumb"><a href="{{ $base }}/">Developer Guide</a> / {{ .Params.guide_group }}</nav>
       <h1 class="post-title" id="{{ .Params.guide_id }}">{{ .Title }}</h1>
     </header>
     {{ if .Fragments.Headings }}
@@ -14,8 +15,10 @@
     {{ partial "guide-pagination.html" (dict "page" . "position" "bottom") }}
     <footer class="cn1-guide-tools">
       <a href="https://github.com/codenameone/CodenameOne/blob/master/{{ .Params.guide_source }}">Edit this chapter</a>
-      <a href="/developer-guide/single-page/#{{ .Params.guide_id }}">Full book</a>
-      <a href="/files/developer-guide.pdf">PDF</a>
+      {{- if not $python }}
+      <a href="{{ $base }}/single-page/#{{ .Params.guide_id }}">Full book</a>
+      {{- end }}
+      <a href="/files/{{ if $python }}developer-guide-python{{ else }}developer-guide{{ end }}.pdf">PDF</a>
     </footer>
   </article>
 </div>

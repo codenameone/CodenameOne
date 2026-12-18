@@ -126,6 +126,9 @@ dependency-reduced-pom.xml
 # The backend API reference, generated beside it the same way.
 /docs/website/content/backend/
 /docs/website/static/backend-javadoc-search.json
+# The Python API reference (doclet --audience python plus the bundled modules).
+/docs/website/content/python/api/
+/docs/website/static/python/api-search.json
 # Left behind by the previous integration, which copied the whole standard
 # doclet tree into static/ and served it through a scoping script.
 /docs/website/static/javadoc/
@@ -207,6 +210,9 @@ cn1-build-hints.json
 # Chapter Markdown and navigation are regenerated from the AsciiDoc book.
 /docs/website/content/developer-guide/chapters/
 /docs/website/data/developer-guide.json
+/docs/website/content/python/developer-guide/chapters/
+/docs/website/data/developer-guide-python.json
+/docs/website/static/python/developer-guide/
 /docs/website/data/guide-links.json
 
 # Concatenated CSS the native-theme build feeds the compiler. Regenerated on
@@ -222,3 +228,4 @@ docs/website/data/port_status_flutter_benchmark.json
 docs/website/data/port_status_jdk25.json
 # The Skin Designer bundle scripts/website/build.sh builds into the site.
 /docs/website/static/skindesigner-app/
+/codenameone-skins-master.zip

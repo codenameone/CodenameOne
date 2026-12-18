@@ -436,6 +436,22 @@ def strip_fence_attributes(body: str) -> str:
     return _FENCE_ATTRS_RE.sub(r"\1", body)
 
 
+# {{< code-langs >}} holds the same listing in several languages. The website
+# labels each block with CSS, which no syndication target has, so the label is
+# written out as a line of text above its fence.
+_CODE_LANGS_RE = re.compile(r"\{\{<\s*code-langs\s*>\}\}(.*?)\{\{<\s*/\s*code-langs\s*>\}\}", re.DOTALL)
+_CODE_LANG_FENCE_RE = re.compile(r"^```(java|kotlin|python)[ \t]*$", re.MULTILINE)
+_CODE_LANG_LABELS = {"java": "Java", "kotlin": "Kotlin", "python": "Python"}
+
+
+def label_code_langs(body: str) -> str:
+    def block(match: re.Match[str]) -> str:
+        return _CODE_LANG_FENCE_RE.sub(
+            lambda m: f"**{_CODE_LANG_LABELS[m.group(1)]}**\n\n```{m.group(1)}", match.group(1))
+
+    return _CODE_LANGS_RE.sub(block, body)
+
+
 _SVG_REF_RE = re.compile(r'(src="|\]\()(/[^")\s]+)\.svg(?=[")])')
 
 
@@ -555,6 +571,7 @@ def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: d
     body = _HUGO_FOOTER_RE.sub("", body)
     body = render_mermaid_as_images(body)
     body = strip_fence_attributes(body)
+    body = label_code_langs(body)
     body = render_post_links(body, posts or [], today or dt.date.today())
     body = retitle_weekly_preview(body)
     body = retitle_weekly_more(body)

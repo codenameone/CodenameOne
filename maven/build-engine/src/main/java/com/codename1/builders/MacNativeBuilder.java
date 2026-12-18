@@ -524,7 +524,9 @@ class MacNativeBuilder {
                 .append("</string>\n");
         if (signingIdentity != null && !signingIdentity.isEmpty()) {
             sb.append("    <key>signingCertificate</key>\n    <string>")
-                    .append(signingIdentity).append("</string>\n");
+                    // A certificate's full name is whatever the company is called, "A & B
+                    // Inc" included, and a bare ampersand makes the plist unreadable.
+                    .append(escapeEntitlementValue(signingIdentity)).append("</string>\n");
         }
         if ("manual".equalsIgnoreCase(signingStyle)) {
             String profile = request.getArg(
@@ -536,7 +538,7 @@ class MacNativeBuilder {
                         : bundleId;
                 sb.append("    <key>provisioningProfiles</key>\n    <dict>\n")
                         .append("        <key>").append(macBundleId).append("</key>\n")
-                        .append("        <string>").append(profile).append("</string>\n")
+                        .append("        <string>").append(escapeEntitlementValue(profile)).append("</string>\n")
                         .append("    </dict>\n");
             }
         }

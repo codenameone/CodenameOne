@@ -1,0 +1,20 @@
+{{- /* The Java and Python links of the header's language switch for the page
+       in context: the page itself for its own track, the other track's
+       counterpart when one was built, else that track's home. */ -}}
+{{- $p := .RelPermalink -}}
+{{- $set := partialCached "page-url-set.html" . -}}
+{{- $out := dict "java" "/java/" "python" "/python/" -}}
+{{- if eq $p "/java/" }}{{ $out = merge $out (dict "java" $p) }}{{ end -}}
+{{- if eq $p "/python/" }}{{ $out = merge $out (dict "python" $p) }}{{ end -}}
+{{- range hugo.Data.track_twins.pairs -}}
+  {{- if strings.HasPrefix $p .java -}}
+    {{- $out = merge $out (dict "java" $p) -}}
+    {{- $c := printf "%s%s" .python (strings.TrimPrefix .java $p) -}}
+    {{- if index $set $c }}{{ $out = merge $out (dict "python" $c) }}{{ end -}}
+  {{- else if strings.HasPrefix $p .python -}}
+    {{- $out = merge $out (dict "python" $p) -}}
+    {{- $c := printf "%s%s" .java (strings.TrimPrefix .python $p) -}}
+    {{- if index $set $c }}{{ $out = merge $out (dict "java" $c) }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+{{- return $out -}}

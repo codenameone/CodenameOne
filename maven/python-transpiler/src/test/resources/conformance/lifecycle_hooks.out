@@ -1,0 +1,6 @@
+main ran
+stop ran, flushed ['stop']
+stop defined: true
+destroy ran
+destroy defined: true
+pause defined: false

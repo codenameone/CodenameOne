@@ -1031,10 +1031,14 @@ ForgeStep.pressed {
 }
 
 ForgeCheck {
+    /* A check box with no background of its own is drawn on white, which
+       hid its white label. */
+    background-color: var(--stone-dark);
+    border-radius: 1.5mm;
     color: var(--text);
     font-size: 3mm;
     text-align: left;
-    padding: 1mm;
+    padding: 1.5mm 2mm;
     margin: 0.5mm 2mm;
 }
 

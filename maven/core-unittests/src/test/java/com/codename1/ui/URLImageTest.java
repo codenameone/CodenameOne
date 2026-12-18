@@ -80,7 +80,6 @@ class URLImageTest extends UITestBase {
         URLImage img = URLImage.createToStorage(placeholder, "storageKey", url, URLImage.RESIZE_SCALE);
 
         // This should trigger download
-        img.fetch();
 
         try {
             Thread.sleep(100);
@@ -114,10 +113,20 @@ class URLImageTest extends UITestBase {
         };
         TestCodenameOneImplementation.getInstance().addNetworkMockResponse(url, 200, "OK", data);
 
+        // The cache URLImage reads is Storage, under the key it was given. This
+        // used to write FileSystemStorage, so the cache was always missed and a
+        // real download started: its cache check runs as a background task and
+        // queues the request only afterwards, so the network queue could look
+        // idle before the request arrived and the test failed on CI after 36ms.
+        java.io.OutputStream os = null;
         try {
-            com.codename1.io.FileSystemStorage.getInstance().openOutputStream("cachedKey").write(data);
-            com.codename1.io.FileSystemStorage.getInstance().openOutputStream("cachedKey").close();
-        } catch(java.io.IOException err) {}
+            os = com.codename1.io.Storage.getInstance().createOutputStream("cachedKey");
+            os.write(data);
+        } catch (java.io.IOException err) {
+            Assertions.fail(err);
+        } finally {
+            com.codename1.io.Util.cleanup(os);
+        }
 
         URLImage img = URLImage.createToStorage(placeholder, "cachedKey", url, URLImage.RESIZE_SCALE);
 
@@ -126,21 +135,10 @@ class URLImageTest extends UITestBase {
         Image buffer = Image.createImage(10, 10);
         buffer.getGraphics().drawImage(img, 0, 0);
 
-        // Drawing it starts a fetch on the network thread. Left running, its
-        // request reaches the next test's queue instead, where a test that
-        // counts what it sent (PushClientTransportTest) sees one too many.
-        long deadline = System.currentTimeMillis() + 5000;
-        com.codename1.ui.DisplayTest.flushEdt();
-        while (!com.codename1.io.NetworkManager.getInstance().isQueueIdle()
-                && System.currentTimeMillis() < deadline) {
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException e) {
-                break;
-            }
-            com.codename1.ui.DisplayTest.flushEdt();
-        }
+        // A cached image loads synchronously and asks the network for nothing,
+        // so no request can leak into the next test's queue.
+        Assertions.assertArrayEquals(data, img.getImageData(), "the cached image was not loaded from Storage");
         Assertions.assertTrue(com.codename1.io.NetworkManager.getInstance().isQueueIdle(),
-                "the image fetch is still running");
+                "a cached image must not start a download");
     }
 }

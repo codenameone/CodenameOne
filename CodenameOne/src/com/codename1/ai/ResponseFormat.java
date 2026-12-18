@@ -26,6 +26,7 @@ package com.codename1.ai;
 /// [#JSON_OBJECT] forces the model to emit valid JSON (OpenAI/Gemini
 /// honour this directly; Anthropic emulates via a system-prompt
 /// guardrail in the client).
+@com.codename1.impl.SharedWithBackend
 public enum ResponseFormat {
     TEXT,
     JSON_OBJECT

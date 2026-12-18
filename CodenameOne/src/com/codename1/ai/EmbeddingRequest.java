@@ -27,10 +27,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/// Request payload for [LlmClient#embed(EmbeddingRequest)]. Carries
+/// Request payload for `LlmClient#embed(EmbeddingRequest)`. Carries
 /// one or more input strings plus optional `dimensions` (OpenAI's
 /// `dimensions`, Gemini's `outputDimensionality`). A `null` value means
 /// "use the model's default dimensionality".
+@com.codename1.impl.SharedWithBackend
 public final class EmbeddingRequest {
     private final String model;
     private final List<String> inputs;

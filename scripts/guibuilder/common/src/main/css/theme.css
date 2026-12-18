@@ -21,6 +21,29 @@
  * need additional information or have any questions.
  */
 
+/*
+ * The GUI Builder's own chrome sits on the platform's desktop theme -- Windows 11 Fluent, macOS
+ * Aqua or GNOME Adwaita, picked by @DesktopBuild(themeMode = "native") -- and is styled in that
+ * theme's terms, the way the Settings app and the Certificate Wizard are:
+ *
+ *  - Controls derive from the native UIID they are (cn1-derive: Button, RaisedButton,
+ *    TextField, CheckBox, GroupBox, ListRenderer), so borders, fills and focus rings are the
+ *    platform's. Toolbar, Title, Tab, Dialog, Tooltip and the scrollbars are not declared here
+ *    at all beyond a separator: the native theme styles them for both appearances.
+ *  - Surfaces and text bind to the palette variables every desktop theme declares
+ *    (--window-bg-color, --text-secondary-color and so on). The values in the Container rule
+ *    are only what a legacy base theme sees.
+ *  - Dark mode is the @media block at the end. There is no accent in #Constants and no brand
+ *    colour: the selection and the default button follow the user's platform accent. Bold is
+ *    for headings only.
+ *
+ * THE DESIGN SURFACE IS NOT CHROME. It previews the user's application with the user's own
+ * theme (the builder swaps the project's theme in while it renders the preview), so nothing
+ * here restyles a previewed component. The rules in the "Design surface" section are the
+ * builder's overlays ON that preview -- the device frame, the selection outline, the drop
+ * marker, the in-place editor. Their colours are fixed on purpose: they have to stay visible
+ * over whatever theme the project brings, which no platform palette can promise.
+ */
 #Constants {
     includeNativeBool: true;
     globalToolbarBool: true;
@@ -28,131 +51,160 @@
     centeredPopupBool: true;
 }
 
+/* The desktop themes' palette vocabulary. Declared outside #Constants these are only the
+   compiler's values for var(): each use records a binding to the name, and at run time the
+   installed native theme's own value replaces what is baked in. In #Constants they would be
+   exported as theme constants and pin every platform to these Fluent values. */
+Container {
+    --window-bg-color: #F3F3F3;
+    --window-bg-color-dark: #202020;
+    --headerbar-bg-color: #F3F3F3;
+    --headerbar-bg-color-dark: #202020;
+    --control-bg-color: #FBFBFB;
+    --control-bg-color-dark: #2C2C2C;
+    --view-bg-color: #FFFFFF;
+    --view-bg-color-dark: #1F1F1F;
+    --text-color: #1A1A1A;
+    --text-color-dark: #FFFFFF;
+    --text-secondary-color: #5D5D5D;
+    --text-secondary-color-dark: #CFCFCF;
+    --separator-color: #E5E5E5;
+    --separator-color-dark: #2D2D2D;
+    --accent-color: #0067C0;
+    --accent-color-dark: #4CC2FF;
+    --accent-fg-color: #FFFFFF;
+    --accent-fg-color-dark: #000000;
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+/* --- Window and navigation -------------------------------------------------------------- */
+
 Form, BuilderCanvasArea, BuilderStage {
-    background-color: #f4f6fa;
-    color: #182033;
+    background-color: var(--window-bg-color);
+    color: var(--text-color);
     font-family: "native:MainRegular";
 }
 
 Toolbar {
-    background-color: #17233b;
-    color: #ffffff;
+    background-color: var(--headerbar-bg-color);
+    color: var(--text-color);
     padding: 1mm 2mm;
-    border: none;
+    border-bottom: 1px solid var(--separator-color);
 }
 
-Title, TitleCommand {
+Title {
     background-color: transparent;
-    color: #ffffff;
+    color: var(--text-color);
     font-family: "native:MainBold";
     font-size: 3mm;
 }
 
-BuilderSidebar, BuilderInspector {
-    background-color: #ffffff;
-    border-right: 0.25mm solid #d8deea;
+TitleCommand {
+    cn1-derive: Button;
+    font-size: 2.55mm;
+    padding: 1.2mm 1.8mm;
+    margin: 0 0 0 1mm;
+}
+
+BuilderSidebar {
+    background-color: var(--view-bg-color);
+    border-right: 1px solid var(--separator-color);
 }
 
 BuilderInspector {
-    border-left: 0.25mm solid #d8deea;
-    border-right: none;
+    background-color: var(--view-bg-color);
+    border-left: 1px solid var(--separator-color);
 }
 
 BuilderSectionTitle {
-    background-color: #f8f9fc;
-    color: #65708a;
+    background-color: transparent;
+    color: var(--text-secondary-color);
     font-family: "native:MainBold";
     font-size: 2.1mm;
     padding: 2mm 2.5mm 1.4mm 2.5mm;
-    border-bottom: 0.25mm solid #e1e5ee;
+    border-bottom: 1px solid var(--separator-color);
 }
 
 BuilderFormItem, BuilderFormItemSelected {
+    cn1-derive: ListRenderer;
     background-color: transparent;
-    color: #313b52;
+    color: var(--text-color);
     text-align: left;
     font-size: 2.55mm;
     padding: 1.7mm 2mm;
     margin: 0.4mm 1mm;
-    border: none;
-}
-
-BuilderFormItemSelected {
-    background-color: #eaf1ff;
-    color: #2459b8;
-    border-left: 0.7mm solid #4f8cff;
+    border-radius: 1.2mm;
 }
 
 BuilderHierarchyItem, BuilderHierarchySelected {
+    cn1-derive: ListRenderer;
     background-color: transparent;
-    color: #34415a;
-    border: none;
+    color: var(--text-color);
     text-align: left;
     font-size: 2.2mm;
     padding: 1.2mm 1mm;
     margin: 0.2mm 0.5mm;
+    border-radius: 1.2mm;
 }
 
-BuilderHierarchySelected {
-    background-color: #eaf1ff;
-    color: #2459b8;
-    border-left: 0.6mm solid #4f8cff;
+BuilderFormItemSelected, BuilderHierarchySelected {
+    background-color: var(--accent-color);
+    color: var(--accent-fg-color);
 }
 
 SplitPaneDivider {
-    background-color: #d8deea;
+    background-color: var(--separator-color);
+    border: none;
 }
 
 SplitPaneDragHandle {
-    color: #71809e;
+    background-color: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    color: var(--text-secondary-color);
+}
+
+/* Transparent on purpose: an icon is drawn from its UIID's style, and a native Label fill
+   would paint a box behind the glyph on a selected row. */
+/* A material icon is drawn at its style's font height, so the size is stated: with none
+   the glyphs came out at the default system font's height, a speck beside their labels. */
+BuilderFormIcon, BuilderInlineIcon, BuilderPaletteIcon, BuilderCanvasIcon, BuilderDangerIcon {
+    background-color: transparent;
+    border: none;
+    font-size: 3mm;
 }
 
 BuilderFormIcon, BuilderInlineIcon, BuilderPaletteIcon {
-    color: #71809e;
+    color: var(--text-secondary-color);
     padding: 0 1mm 0 0;
 }
 
+/* --- Palette and fields ----------------------------------------------------------------- */
+
 BuilderPalette {
-    background-color: #f8f9fc;
-    border-top: 0.25mm solid #d8deea;
+    background-color: transparent;
+    border-top: 1px solid var(--separator-color);
     padding: 0 1mm 1mm 1mm;
 }
 
-BuilderSearch, BuilderField, BuilderPicker {
-    background-color: #ffffff;
-    color: #182033;
-    border: 0.25mm solid #c7cfdd;
-    border-radius: 1.4mm;
-    padding: 1.4mm 1.6mm;
+BuilderSearch, BuilderField, BuilderPicker, BuilderFieldError {
+    cn1-derive: TextField;
     margin: 1mm;
     font-size: 2.55mm;
 }
 
+/* Error is one of the semantic tints no desktop theme declares. */
 BuilderFieldError {
-    background-color: #fff0f0;
-    color: #bd3232;
-    border: 1px solid #d64545;
-    border-radius: 1.4mm;
-    padding: 1.4mm 1.6mm;
-    margin: 1mm;
-    font-size: 2.55mm;
-}
-
-BuilderInlineEditor {
-    background-color: #ffffff;
-    color: #182033;
-    border: 2px solid #20b486;
-    border-radius: 1mm;
-    padding: 1mm;
-    margin: 0;
-    font-size: 2.7mm;
+    color: #C42B1C;
+    border: 1px solid #C42B1C;
+    border-radius: 1.2mm;
 }
 
 BuilderPaletteItem {
-    background-color: #ffffff;
-    color: #34415a;
-    border: 0.25mm solid #dce1eb;
-    border-radius: 1.5mm;
+    cn1-derive: Button;
     text-align: left;
     font-size: 2.2mm;
     padding: 1.8mm 1.2mm;
@@ -160,14 +212,14 @@ BuilderPaletteItem {
 }
 
 BuilderCanvasToolbar {
-    background-color: #ffffff;
+    background-color: var(--headerbar-bg-color);
     padding: 0.7mm;
-    border-bottom: 0.25mm solid #d8deea;
+    border-bottom: 1px solid var(--separator-color);
 }
 
 BuilderCanvasButton {
     background-color: transparent;
-    color: #5f6c86;
+    color: var(--text-secondary-color);
     border: none;
     border-radius: 1.2mm;
     padding: 1.2mm;
@@ -175,11 +227,17 @@ BuilderCanvasButton {
 }
 
 BuilderCanvasButton.pressed {
-    background-color: #eaf1ff;
-    color: #2459b8;
+    background-color: var(--accent-color);
+    color: var(--accent-fg-color);
 }
 
-BuilderCanvasIcon { color: #5f6c86; }
+BuilderCanvasIcon { color: var(--text-secondary-color); }
+
+BuilderStage {
+    padding: 6mm;
+}
+
+/* --- Design surface: overlays on the user's preview, deliberately not native ------------ */
 
 BuilderSelectionActions {
     background-color: #192437;
@@ -200,24 +258,14 @@ BuilderSelectionAction {
 
 BuilderSelectionAction.pressed { background-color: #356dcc; }
 
-TooltipDialog {
-    background-color: #192437;
-    border: 0.3mm solid #4f8cff;
-    border-radius: 1.6mm;
-    padding: 0;
+BuilderInlineEditor {
+    background-color: #ffffff;
+    color: #182033;
+    border: 2px solid #20b486;
+    border-radius: 1mm;
+    padding: 1mm;
     margin: 0;
-}
-
-Tooltip {
-    background-color: #192437;
-    color: #ffffff;
-    border: none;
-    padding: 1.2mm 2.2mm;
-    font-size: 2.2mm;
-}
-
-BuilderStage {
-    padding: 6mm;
+    font-size: 2.7mm;
 }
 
 BuilderDevice {
@@ -257,197 +305,158 @@ BuilderDropSpacer {
 }
 
 BuilderEmptyHint, BuilderEmptyProject {
-    background-color: #f7f9fc;
-    color: #7c879b;
-    border: 0.25mm solid #bdc6d6;
+    background-color: transparent;
+    color: var(--text-secondary-color);
+    border: 1px solid var(--separator-color);
     padding: 4mm;
     margin: 1mm;
     text-align: center;
 }
 
-BuilderInspectorTabs {
-    background-color: #ffffff;
+/* --- Inspector -------------------------------------------------------------------------- */
+
+/* The panels are a third of a window wide, so their tabs take the chrome's text size and a
+   tighter cell than the platform's full-size tab: three of those did not fit the inspector
+   and "Properties" lost its last letter. Colours and the selected pill stay the theme's. */
+Tab, Tab.selected, Tab.pressed {
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    padding: 1.2mm 2mm 1.2mm 2mm;
 }
 
-TabsContainer, TabContainer {
-    background-color: #ffffff;
-    border: none;
-}
-
-Tab, TabSelected {
-    background-color: #f8f9fc;
-    color: #68738a;
-    border: none;
-    border-bottom: 0.3mm solid #d8deea;
-    padding: 1.7mm 1mm;
-    font-size: 2.2mm;
-}
-
-TabSelected {
-    background-color: #ffffff;
-    color: #2459b8;
-    border-bottom: 0.7mm solid #4f8cff;
+BuilderInspectorTabs, BuilderInspectorFields {
+    background-color: transparent;
 }
 
 BuilderInspectorFields {
-    background-color: #ffffff;
     padding: 1.5mm;
 }
 
 BuilderInspectorComponent {
-    background-color: #eef4ff;
-    color: #2459b8;
+    background-color: transparent;
+    color: var(--text-color);
     font-family: "native:MainBold";
-    padding: 1.7mm 2mm;
+    font-size: 2.7mm;
+    padding: 1.7mm 1mm;
     margin: 0.7mm;
-    border-radius: 1.4mm;
 }
 
 BuilderCommandCard {
-    background-color: #f7f9fc;
-    border: 0.25mm solid #d8deea;
-    border-radius: 1.5mm;
+    cn1-derive: GroupBox;
     padding: 1mm;
     margin: 1mm;
 }
 
 BuilderEditorPane {
-    background-color: #ffffff;
-    border-right: 0.25mm solid #d8deea;
+    background-color: var(--view-bg-color);
+    border-right: 1px solid var(--separator-color);
 }
 
 BuilderEditorToolbar {
-    background-color: #f8f9fc;
-    border-bottom: 0.25mm solid #d8deea;
+    background-color: var(--headerbar-bg-color);
+    border-bottom: 1px solid var(--separator-color);
     padding: 0.5mm;
 }
 
 BuilderEditorTitle {
-    color: #34415a;
+    color: var(--text-color);
     font-family: "native:MainBold";
     padding: 2mm;
 }
 
 BuilderFieldLabel {
     background-color: transparent;
-    color: #606c83;
+    color: var(--text-secondary-color);
     font-size: 2.25mm;
     padding: 1.2mm 1mm 0 1mm;
 }
 
-BuilderCheck, BuilderCheck.selected {
-    background-color: transparent;
-    color: #34415a;
-    border: none;
-    padding: 1.2mm 1mm;
+BuilderCheck {
+    cn1-derive: CheckBox;
     font-size: 2.45mm;
 }
 
 BuilderHelp {
-    background-color: #f7f9fc;
-    color: #68738a;
+    background-color: transparent;
+    color: var(--text-secondary-color);
     font-size: 2.25mm;
     padding: 2mm;
     margin: 1mm;
-    border-radius: 1.2mm;
 }
 
-BuilderPrimaryAction, BuilderSecondaryAction, BuilderDangerAction {
-    background-color: #3677e8;
-    color: #ffffff;
-    border: none;
-    border-radius: 1.5mm;
-    padding: 1.7mm 2mm;
+/* The primary action is the platform's default button: accent-filled on Windows and GNOME,
+   the key-equivalent one on macOS. */
+BuilderPrimaryAction {
+    cn1-derive: RaisedButton;
     margin: 1mm;
     font-size: 2.45mm;
 }
 
-BuilderSecondaryAction {
-    background-color: #eef2f8;
-    color: #34415a;
+BuilderSecondaryAction, BuilderDangerAction {
+    cn1-derive: Button;
+    margin: 1mm;
+    font-size: 2.45mm;
 }
 
-BuilderDangerAction {
-    background-color: #fff0f0;
-    color: #bd3232;
-}
-
-BuilderDangerIcon { color: #bd3232; }
+BuilderDangerAction, BuilderDangerIcon { color: #C42B1C; }
 
 BuilderStatus {
-    background-color: #17233b;
-    color: #d9e2f4;
+    background-color: var(--headerbar-bg-color);
+    color: var(--text-secondary-color);
+    border-top: 1px solid var(--separator-color);
     padding: 1mm 2mm;
     font-size: 2.1mm;
 }
 
 BuilderWelcome {
-    background-color: #ffffff;
-    border: 0.25mm solid #d8deea;
-    border-radius: 2.5mm;
+    cn1-derive: GroupBox;
     padding: 7mm;
 }
 
 BuilderWelcomeTitle {
-    color: #182033;
+    color: var(--text-color);
     font-family: "native:MainBold";
     font-size: 5mm;
     text-align: center;
 }
 
 BuilderWelcomeCopy {
-    color: #68738a;
+    color: var(--text-secondary-color);
     font-size: 2.8mm;
     text-align: center;
     padding: 2mm;
 }
 
 @media (prefers-color-scheme: dark) {
-    Form, BuilderCanvasArea, BuilderStage { background-color: #071B4D; color: #F5F8FF; }
-    Toolbar { background-color: #071B4D; color: #F5F8FF; }
-    Title, TitleCommand { background-color: transparent; color: #F5F8FF; }
-    BuilderSidebar { background-color: #102B66; border-right: 1px solid #36558F; }
-    BuilderInspector { background-color: #102B66; border-left: 1px solid #36558F; border-right: none; }
-    BuilderSectionTitle { background-color: #163575; color: #D8E2F7; border-bottom: 1px solid #36558F; }
-    BuilderFormItem { background-color: transparent; color: #F5F8FF; }
-    BuilderFormItemSelected { background-color: #21478F; color: #F5F8FF; border-left-color: #4D86FF; }
-    BuilderHierarchyItem { background-color: transparent; color: #F5F8FF; }
-    BuilderHierarchySelected { background-color: #21478F; color: #F5F8FF; border-left-color: #4D86FF; }
-    SplitPaneDivider { background-color: #36558F; }
-    SplitPaneDragHandle, BuilderFormIcon, BuilderInlineIcon, BuilderPaletteIcon, BuilderCanvasIcon { color: #A8B8DA; }
-    BuilderPalette { background-color: #163575; border-top: 1px solid #36558F; }
-    BuilderSearch, BuilderField, BuilderPicker { background-color: #0E2A61; color: #F5F8FF; border: 1px solid #5876A9; }
-    BuilderFieldError { background-color: #4B2940; color: #FFC2CC; border: 1px solid #D96A7A; }
-    BuilderInlineEditor { background-color: #0E2A61; color: #F5F8FF; border: 2px solid #41D6A4; }
-    BuilderPaletteItem { background-color: #102B66; color: #F5F8FF; border: 1px solid #36558F; }
-    BuilderCanvasToolbar { background-color: #102B66; border-bottom: 1px solid #36558F; }
-    BuilderCanvasButton { background-color: transparent; color: #A8B8DA; }
-    BuilderCanvasButton.pressed { background-color: #21478F; color: #F5F8FF; }
-    BuilderSelectionActions { background-color: #07132F; border: 1px solid #5876A9; }
-    BuilderSelectionAction { background-color: transparent; color: #F5F8FF; }
-    BuilderSelectionAction.pressed { background-color: #21478F; }
-    BuilderDevice { background-color: #102B66; border: 1px solid #5876A9; }
-    BuilderDesktopSurface { background-color: #071B4D; border: none; }
-    BuilderFormToolbar { background-color: #071B4D; color: #F5F8FF; border-bottom: 1px solid #36558F; }
+    Form, BuilderCanvasArea, BuilderStage { background-color: var(--window-bg-color-dark); color: var(--text-color-dark); }
+    Toolbar { background-color: var(--headerbar-bg-color-dark); color: var(--text-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    Title { background-color: transparent; color: var(--text-color-dark); }
+    BuilderSidebar { background-color: var(--view-bg-color-dark); border-right: 1px solid var(--separator-color-dark); }
+    BuilderInspector { background-color: var(--view-bg-color-dark); border-left: 1px solid var(--separator-color-dark); }
+    BuilderSectionTitle { color: var(--text-secondary-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    BuilderFormItem, BuilderHierarchyItem { background-color: transparent; color: var(--text-color-dark); }
+    BuilderFormItemSelected, BuilderHierarchySelected { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
+    SplitPaneDivider { background-color: var(--separator-color-dark); border: none; }
+    SplitPaneDragHandle, BuilderFormIcon, BuilderInlineIcon, BuilderPaletteIcon, BuilderCanvasIcon { color: var(--text-secondary-color-dark); }
+    BuilderPalette { border-top: 1px solid var(--separator-color-dark); }
+    BuilderFieldError { color: #FF99A4; border: 1px solid #FF99A4; }
+    BuilderCanvasToolbar { background-color: var(--headerbar-bg-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    BuilderCanvasButton { background-color: transparent; color: var(--text-secondary-color-dark); }
+    BuilderCanvasButton.pressed { background-color: var(--accent-color-dark); color: var(--accent-fg-color-dark); }
+    BuilderEmptyHint, BuilderEmptyProject { color: var(--text-secondary-color-dark); border: 1px solid var(--separator-color-dark); }
+    BuilderInspectorComponent, BuilderEditorTitle, BuilderWelcomeTitle { color: var(--text-color-dark); }
+    BuilderEditorPane { background-color: var(--view-bg-color-dark); border-right: 1px solid var(--separator-color-dark); }
+    BuilderEditorToolbar { background-color: var(--headerbar-bg-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    BuilderFieldLabel, BuilderHelp, BuilderWelcomeCopy { color: var(--text-secondary-color-dark); }
+    BuilderDangerAction, BuilderDangerIcon { color: #FF99A4; }
+    /* The dark appearance is a style of its own, so the tab metrics are stated again. */
+    Tab, Tab.selected, Tab.pressed { font-family: "native:MainRegular"; font-size: 2.8mm; padding: 1.2mm 2mm 1.2mm 2mm; }
+    BuilderStatus { background-color: var(--headerbar-bg-color-dark); color: var(--text-secondary-color-dark); border-top: 1px solid var(--separator-color-dark); }
+    /* Design surface overlays: the frame around the preview follows the appearance, the
+       preview inside it is the project's. */
+    BuilderDevice { background-color: #1F1F1F; border: 1px solid #5A5A5A; }
+    BuilderDesktopSurface { background-color: #1F1F1F; border: none; }
     BuilderSelection { background-color: #163575; border: 2px solid #4D86FF; }
     BuilderDropSpacer { background-color: #41D6A4; color: #41D6A4; border: 1px solid #20B486; }
-    BuilderEmptyHint, BuilderEmptyProject { background-color: #163575; color: #D8E2F7; border: 1px solid #5876A9; }
-    BuilderInspectorTabs, TabsContainer, TabContainer, BuilderInspectorFields { background-color: #102B66; }
-    Tab { background-color: #163575; color: #D8E2F7; border: none; border-bottom: 1px solid #36558F; }
-    TabSelected { background-color: #102B66; color: #F5F8FF; border-bottom-color: #4D86FF; }
-    BuilderInspectorComponent { background-color: #21478F; color: #F5F8FF; }
-    BuilderCommandCard { background-color: #163575; border: 1px solid #36558F; }
-    BuilderEditorPane { background-color: #102B66; border-right: 1px solid #36558F; }
-    BuilderEditorToolbar { background-color: #102B66; border-bottom: 1px solid #36558F; }
-    BuilderEditorTitle { color: #F5F8FF; }
-    BuilderFieldLabel { background-color: transparent; color: #A8B8DA; }
-    BuilderCheck, BuilderCheck.selected { background-color: transparent; color: #F5F8FF; border: none; }
-    BuilderHelp { background-color: #163575; color: #D8E2F7; }
-    BuilderPrimaryAction { background-color: #4D86FF; color: #F5F8FF; }
-    BuilderSecondaryAction { background-color: #163575; color: #F5F8FF; border: 1px solid #36558F; }
-    BuilderDangerAction { background-color: #4B2940; color: #FFC2CC; }
-    BuilderStatus { background-color: #071B4D; color: #F5F8FF; }
-    BuilderWelcome { background-color: #102B66; border: 1px solid #36558F; }
-    BuilderWelcomeTitle { color: #F5F8FF; }
-    BuilderWelcomeCopy { color: #A8B8DA; }
+    BuilderInlineEditor { background-color: #1F1F1F; color: #FFFFFF; border: 2px solid #41D6A4; }
 }

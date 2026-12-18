@@ -278,6 +278,22 @@ static void cn1dwMetrics(IDWriteTextFormat* fmt, float* height, float* ascent) {
         *ascent = lm.baseline;
     }
     layout->Release();
+    // The baseline above is the tallest font the layout used, and an icon font has
+    // no "Ag": DirectWrite substitutes a text font and reports ITS baseline, which
+    // put a Material glyph placed by getAscent() well above where it was asked for
+    // (LargeGlyph). A layout of no text has one line with the format's own font
+    // metrics, which is the baseline a run in that font is drawn on. The height
+    // keeps the "Ag" measurement every layout was sized with.
+    IDWriteTextLayout* own = nullptr;
+    if (SUCCEEDED(f->CreateTextLayout(L"", 0, fmt, CN1_DW_HUGE, CN1_DW_HUGE, &own))) {
+        DWRITE_LINE_METRICS ownLine;
+        UINT32 ownCount = 0;
+        if (SUCCEEDED(own->GetLineMetrics(&ownLine, 1, &ownCount)) && ownCount > 0
+                && ownLine.baseline > 0.0f) {
+            *ascent = ownLine.baseline;
+        }
+        own->Release();
+    }
 }
 
 extern "C" float cn1dwFontHeight(void* format) {

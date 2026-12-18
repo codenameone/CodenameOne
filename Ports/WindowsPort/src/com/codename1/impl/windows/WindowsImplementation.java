@@ -2096,6 +2096,18 @@ public class WindowsImplementation extends CodenameOneImplementation {
         return WindowsNative.fontHeight(peer(nativeFont == null ? defaultFont : nativeFont));
     }
 
+    // The native draw puts the baseline this far below y; the inherited default
+    // (70 percent of the height) is a guess that TextBaselineTest catches on Windows.
+    @Override
+    public int getFontAscent(Object nativeFont) {
+        return WindowsNative.fontAscent(peer(nativeFont == null ? defaultFont : nativeFont));
+    }
+
+    @Override
+    public int getFontDescent(Object nativeFont) {
+        return Math.max(0, getHeight(nativeFont) - getFontAscent(nativeFont));
+    }
+
     @Override
     public boolean isTrueTypeSupported() {
         return true;

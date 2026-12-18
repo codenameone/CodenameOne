@@ -3,7 +3,7 @@
 The *Game Builder* is a visual level / map editor for the
 <<Game Development,`com.codename1.gaming`>> API. You lay out a game world -- tiles,
 characters, items, the camera -- set per-object behavior values, preview it live, and
-*Build* it into your project as a data file plus a small Java companion that the runtime
+*Save* it into your project as a data file plus a small Java companion that the runtime
 plays. It's to games what the GUI builder is to forms.
 
 This chapter covers the whole feature: the underlying model, the editor UI, building a
@@ -97,8 +97,8 @@ image::img/gamebuilder-editor.png[The Game Builder editing a 2D platformer,width
 
 * *Top bar* -- the project / scene dropdown (switch scenes, rename, or start a *new
 scene of any game type*), undo / redo, the *grid* and *snap* toggles, zoom, a *text-size*
-toggle (Small / Medium / Large), the `</>` button (*opens the scene's Java in your IDE*),
-*Live* (play in place) and *Build* (save into the project).
+toggle (Small / Medium / Large), *Live* (play in place) and *Save* (save into the
+project). *File > Open Java in IDE* opens the scene's Java in your editor.
 * *Tool rail* (left) -- Select, Move, Brush, Fill, Erase, Pan.
 * *Resizable panels* -- drag the thin divider on the inner edge of the left panel or the
 inspector to resize it.
@@ -139,7 +139,7 @@ you can always see which band each one is on. The *eye* hides a layer while you 
 *+* adds a layer. To move a selected object to a different layer (changing its draw
 order), use the *Layer* picker in the Inspector's _Transform_ section.
 . *Undo / redo* every change with the toolbar arrows.
-. *Save* with *Build* -- it writes `Level1.game` and, the first time, the companion
+. Press *Save* -- it writes `Level1.game` and, the first time, the companion
 `Level1.java`.
 
 === Defining game rules
@@ -240,7 +240,7 @@ companion in your app, where the scene is rendered by the GPU-accelerated
 
 === Build, save and run
 
-*Build* writes the level to `src/main/resources/games/<Scene>.game` and (once) the
+*Save* writes the level to `src/main/resources/games/<Scene>.game` and (once) the
 companion `<Scene>.java`. To show the scene in your app, instantiate the companion and
 `start()` it:
 [source,java]

@@ -201,7 +201,7 @@ public class CodeVisualizer extends Lifecycle {
         if (hasBase()) {
             commitButton = new com.codename1.ui.Button("", "VizCommitPicker");
             commitButton.setName("Commits");
-            FontImage.setMaterialIcon(commitButton, FontImage.MATERIAL_COMMIT, 3.5f);
+            commitButton.setMaterialIcon(FontImage.MATERIAL_COMMIT, 3.5f);
             commitButton.addActionListener(e -> pickCommit());
             updateCommitButton();
             middle.add(commitButton);
@@ -362,7 +362,7 @@ public class CodeVisualizer extends Lifecycle {
             return;
         }
         boolean hiding = Approvals.isHiding();
-        FontImage.setMaterialIcon(approvedButton, hiding ? FontImage.MATERIAL_VISIBILITY_OFF
+        approvedButton.setMaterialIcon(hiding ? FontImage.MATERIAL_VISIBILITY_OFF
                 : FontImage.MATERIAL_VISIBILITY, 4);
         String tip = (hiding ? "Showing only changes not approved yet" : "Showing every change")
                 + " (" + (approvals == null ? 0 : approvals.size()) + " approved). Click to switch.";
@@ -401,7 +401,7 @@ public class CodeVisualizer extends Lifecycle {
 
     private static com.codename1.ui.Button tool(char icon, String tip, final Runnable action) {
         com.codename1.ui.Button b = new com.codename1.ui.Button("", "VizTool");
-        FontImage.setMaterialIcon(b, icon, 4);
+        b.setMaterialIcon(icon, 4);
         b.setTooltip(tip);
         b.setName(tip);
         b.addActionListener(e -> action.run());

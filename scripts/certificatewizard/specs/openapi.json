@@ -121,6 +121,44 @@
         }
       }
     },
+    "/appsec/7.0/apple/app-record": {
+      "get": {
+        "tags": [
+          "Credential"
+        ],
+        "summary": "Check that an App Store upload of a bundle id can work",
+        "description": "Read-only. Reports whether an App Store Connect API key is saved, whether Apple accepted it just now, and whether an App Store Connect app record exists for the bundle id. The key is never returned. Use it before a TestFlight or App Store upload.",
+        "operationId": "appRecord",
+        "parameters": [
+          {
+            "name": "bundleId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRecordStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
     "/appsec/7.0/apple/notarization/credentials": {
       "get": {
         "tags": [
@@ -289,6 +327,25 @@
             "description": "Password to protect the .p12 (empty if omitted).",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "withInstaller",
+            "in": "query",
+            "required": false,
+            "description": "Also put the matching installer identity in the same .p12, for builders that import one .p12 per build: MAC_APP_DISTRIBUTION and DISTRIBUTION pair with the newest unexpired MAC_INSTALLER_DISTRIBUTION, DEVELOPER_ID_APPLICATION with DEVELOPER_ID_INSTALLER. 409 names the installer type when the account has none whose key is held here.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "installerId",
+            "in": "query",
+            "required": false,
+            "description": "The installer certificate to pair (implies withInstaller), for an account with several.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         ],
@@ -1188,6 +1245,11 @@
           "privateKeyPresent": {
             "type": "boolean",
             "description": "True if we hold the private key (a .p12 can be downloaded); false for imported/reconciled certs."
+          },
+          "commonName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The certificate subject's common name, e.g. \"3rd Party Mac Developer Application: Name (TEAM)\": what a builder's signingIdentity hint is matched against. Absent if the stored certificate could not be read."
           }
         }
       },
@@ -1452,6 +1514,34 @@
           "createdAt": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "AppRecordStatus": {
+        "type": "object",
+        "properties": {
+          "credentialsSaved": {
+            "type": "boolean"
+          },
+          "credentialsUsable": {
+            "type": "boolean"
+          },
+          "appRecordExists": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Absent when Apple could not be asked."
+          },
+          "appleAppId": {
+            "type": "string",
+            "nullable": true
+          },
+          "appName": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
           }
         }
       }

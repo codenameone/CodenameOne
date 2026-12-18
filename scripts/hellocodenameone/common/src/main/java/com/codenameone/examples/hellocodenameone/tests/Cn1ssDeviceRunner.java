@@ -726,6 +726,8 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
             new FloatingToStringTest(),
             new StringFormatTest(),
             new ClipboardRoundTripTest(),
+            // Glyphs land where Font.getAscent() says the baseline is (#6258).
+            new TextBaselineTest(),
             new CurrencyApiTest(),
             // Browser only: a cross-origin ConnectionRequest goes through the
             // page's cn1-cors-proxy (the harness serves both and checks the hit).

@@ -154,7 +154,8 @@ final class Views {
         chartBox.add(BorderLayout.CENTER, chart);
         c.add(chartBox);
         c.add(heading("Entity by engine"));
-        Label legend = new Label("Each cell is the worst finding that applies to the entity on that engine.", "StudioSubtle");
+        SpanLabel legend = new SpanLabel("Each cell is the worst finding that applies to the entity on that engine.");
+        legend.setTextUIID("StudioSubtle");
         c.add(legend);
         c.add(matrix(app, model));
         return page(header("Summary", Data.s(s, "flavour", "") + " ORM, " + Data.i(s, "queries", 0)

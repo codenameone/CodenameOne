@@ -1,0 +1,24 @@
+{{- $s := .s -}}
+<section class="cn1-v2-section cn1-home-templates"{{ with $s.id }} id="{{ . }}"{{ end }}>
+  {{ partial "home/intro.html" $s.intro }}
+  <div class="cn1-home-templates__grid">
+    {{- range $s.items }}
+    <article class="cn1-home-template">
+      <a class="cn1-home-template__screen" href="{{ .href }}" data-cn1-conversion="{{ .event }}" aria-label="{{ .label }}">
+        {{- if .img }}
+        <img src="{{ .img }}" alt="{{ .alt }}"{{ with .width }} width="{{ . }}"{{ end }}{{ with .height }} height="{{ . }}"{{ end }} loading="lazy">
+        {{- else }}
+        {{- /* A template with no capture yet shows the command that creates it. */}}
+        <pre class="cn1-home-template__command"><code>{{ .command }}</code></pre>
+        {{- end }}
+      </a>
+      <div class="cn1-home-template__body">
+        <p class="cn1-eyebrow">{{ .eyebrow }}</p>
+        <h3>{{ .title }}</h3>
+        <p>{{ .text | safeHTML }}</p>
+        <a href="{{ .href }}" data-cn1-conversion="{{ .event }}">{{ .link | default (printf "Explore %s" .title) }} →</a>
+      </div>
+    </article>
+    {{- end }}
+  </div>
+</section>

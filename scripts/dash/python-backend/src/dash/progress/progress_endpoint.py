@@ -1,0 +1,53 @@
+# Copyright (c) 2026, Codename One and/or its affiliates.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+#
+"""``ProgressEndpoint``: ``ProgressApi``'s routes."""
+from flask import Blueprint
+
+from dash.progress import progression
+from dash.social import referrals
+from dash.web import body, caller, endpoint, string
+
+bp = Blueprint("progress", __name__)
+
+
+@bp.route("/api/progress", methods=["GET"])
+@endpoint()
+def progress(s):
+    return progression.view(s, caller())
+
+
+@bp.route("/api/progress/quest", methods=["POST"])
+@endpoint()
+def claim_quest(s):
+    return progression.claim(s, caller(), string(body(), "questId"))
+
+
+@bp.route("/api/progress/chest", methods=["POST"])
+@endpoint()
+def open_chest(s):
+    return progression.open_chest(s, caller())
+
+
+@bp.route("/api/progress/tutorial", methods=["POST"])
+@endpoint()
+def tutorial_done(s):
+    reward = progression.tutorial_done(s, caller())
+    # The tutorial run is a race: an invited player who finished it has
+    # played, and their inviter is paid.
+    referrals.played(s, caller())
+    return reward

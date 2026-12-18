@@ -70,6 +70,7 @@ import java.util.Set;
 ///     __cn1_sa_parent__ = None          # the mapped base, for inheritance
 ///     __cn1_sa_table__ = "users"        # None: single-table inheritance
 ///     __cn1_sa_args__ = None            # __mapper_args__
+///     __cn1_sa_targs__ = None           # __table_args__: its Index and constraint items
 ///     __cn1_sa_nslots__ = 2
 ///     def __cn1_sa_kw__(self, kw): ...  # keyword hook for a user __init__'s super() call
 ///     def __init__(self, *, id=__cn1_sa__._UNSET, addresses=__cn1_sa__._UNSET):
@@ -401,6 +402,7 @@ public final class SqlAlchemyLowering {
         List<String> cols = new ArrayList<String>();
         List<String> ownRels = new ArrayList<String>();
         boolean args = false;
+        boolean tableArgs = false;
         for (int i = 0; i < c.body.size(); i++) {
             Stmt s = c.body.get(i);
             if (s instanceof FunctionDef && "__init__".equals(((FunctionDef) s).name) && !superInitFirst((FunctionDef) s)) {
@@ -411,6 +413,9 @@ public final class SqlAlchemyLowering {
             }
             if ("__mapper_args__".equals(boundName(s))) {
                 args = true;
+            }
+            if ("__table_args__".equals(boundName(s))) {
+                tableArgs = true;
             }
             Expr v = attrValue(s, colFn, relFn, mappedFn);
             if (v == null) {
@@ -489,6 +494,7 @@ public final class SqlAlchemyLowering {
         b.append(")\n__cn1_sa_parent__ = ").append(m.parent != null ? m.parent.name : "None");
         b.append("\n__cn1_sa_table__ = ").append(table != null ? DeclarativeMap.quote(table) : "None");
         b.append("\n__cn1_sa_args__ = ").append(args ? "__mapper_args__" : "None");
+        b.append("\n__cn1_sa_targs__ = ").append(tableArgs ? "__table_args__" : "None");
         b.append("\n__cn1_sa_nslots__ = ").append(m.slots.size());
         b.append("\n");
         b.append("def __cn1_sa_kw__(self, kw):\n    pass\n");

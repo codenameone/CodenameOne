@@ -95,6 +95,20 @@ StudioNav {
 StudioNav.pressed {
     background-color: var(--separator-color);
 }
+/* A source that could not be read: the sidebar entry is dimmed, in both modes. */
+StudioNavProblem {
+    color: #8A8A8A;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    text-align: left;
+    border-radius: 1.2mm;
+    padding: 1.1mm 2mm 1.1mm 2mm;
+    margin: 0 1.6mm 0 1.6mm;
+}
+StudioNavProblem.pressed {
+    background-color: var(--separator-color);
+}
 StudioNavOn {
     color: #FFFFFF;
     background-color: var(--accent-color);
@@ -163,14 +177,11 @@ StudioToolOn {
     padding: 0.9mm 2.2mm 0.9mm 2.2mm;
     margin: 0 0 0 1mm;
 }
+/* The window's default action is the platform's default button, face and accent included. */
 StudioPrimary {
-    color: #FFFFFF;
-    background-color: var(--accent-color);
-    border-radius: 1.2mm;
-    font-family: "native:MainBold";
-    font-size: 2.7mm;
-    padding: 1.1mm 3mm 1.1mm 3mm;
+    cn1-derive: RaisedButton;
     margin: 0 1mm 0 0;
+    text-align: center;
 }
 StudioPrimary.disabled {
     color: #FFFFFF;
@@ -422,8 +433,9 @@ NodeGraphEdgeLabel {
         TableHeader, NodeGraphEdge, NodeGraphEdgeLabel { color: var(--text-secondary-color-dark); }
     StudioCard, StudioRow { background-color: var(--card-bg-color-dark); border: 1px solid var(--separator-color-dark); }
     StudioTool { border: 1px solid var(--separator-color-dark); }
-    StudioNavOn, StudioToolOn, StudioPrimary { background-color: var(--accent-color-dark); }
+    StudioNavOn, StudioToolOn { background-color: var(--accent-color-dark); }
     StudioLink, StudioStatusLink { color: var(--accent-color-dark); }
+    StudioNavProblem { color: #8A8A8A; }
     TableHeader, TableCell { border-bottom: 1px solid var(--separator-color-dark); }
     NodeGraphNode, NodeGraphNodeSelected { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
     NodeGraphGrid { color: var(--separator-color-dark); }

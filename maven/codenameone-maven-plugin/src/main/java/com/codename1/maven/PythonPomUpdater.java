@@ -49,6 +49,16 @@ final class PythonPomUpdater {
             + "                    <artifactId>codenameone-python-runtime</artifactId>\n"
             + "                    <version>${cn1.version}</version>\n"
             + "                </dependency>\n"
+            // The device's java.*: `from java.java.lang import Thread` must
+            // resolve against what a device has, not the host JDK, or the
+            // generated interop names members (Thread.stop, System.in) the
+            // compliance check then rejects.
+            + "                <dependency>\n"
+            + "                    <groupId>com.codenameone</groupId>\n"
+            + "                    <artifactId>java-runtime</artifactId>\n"
+            + "                    <version>${cn1.version}</version>\n"
+            + "                    <scope>provided</scope>\n"
+            + "                </dependency>\n"
             + "            </dependencies>\n"
             + "        </profile>\n";
 

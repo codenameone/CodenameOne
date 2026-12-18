@@ -1,0 +1,13 @@
+{{- /* Where a reader of this track goes next: the guide, the API reference, the demos. */ -}}
+{{- $s := .s -}}
+<section class="cn1-v2-section"{{ with $s.id }} id="{{ . }}"{{ end }}>
+  {{ partial "home/intro.html" $s.intro }}
+  <div class="cn1-v2-ownership__grid">
+    {{- range $s.items }}
+    <article class="cn1-v2-feature">
+      <h3><a href="{{ .href }}" data-cn1-conversion="{{ .event }}">{{ .title }}</a></h3>
+      <p>{{ .text | safeHTML }}</p>
+    </article>
+    {{- end }}
+  </div>
+</section>

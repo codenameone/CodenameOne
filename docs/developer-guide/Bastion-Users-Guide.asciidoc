@@ -11,17 +11,45 @@ Out of the box nothing in Bastion is real money. Deposits are a counter, cards s
 
 The server runs on the JVM with an in-memory database and demo accounts, with nothing to install but a JDK 17:
 
+[only=jvm]
+--
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/bastion.sh[tag=bastion-sh-users-1,indent=0]
+----
+--
+
+The app then runs in the simulator from another terminal:
+
+[only=jvm]
+--
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/bastion.sh[tag=bastion-sh-users-2,indent=0]
+----
+--
+
+[only=python]
+--
+The Python edition is the same project with the app written in Python. Assemble it into a directory of its own, then start the server and the simulator in that directory. The server there is the Java one, so the commands are the Java edition's:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=bastion-sh-python-assemble,indent=0]
+----
+
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/bastion.sh[tag=bastion-sh-users-1,indent=0]
 ----
 
-The app then runs in the simulator from another terminal:
-
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/bastion.sh[tag=bastion-sh-users-2,indent=0]
 ----
+
+The server written in Python is built into one native executable and started on the test profile by `scripts/bastion/run-python-e2e.sh --python-server`, which runs the app against it.
+--
 
 `CN1_PROFILE=dev backend/server.sh run --web` also builds the app for the browser and serves it at the server's own address, `http://localhost:8080/`. The screenshots in this chapter come from that browser build, at a phone's width.
 

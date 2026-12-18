@@ -28,11 +28,12 @@ import java.util.List;
 
 /// The terminal response from a chat call. For streaming requests, the
 /// `ChatResponse` carries the *aggregated* final assistant message --
-/// the individual deltas were delivered through [StreamingListener]
+/// the individual deltas were delivered through `StreamingListener`
 /// before this object was produced.
 ///
 /// `finishReason` is one of: `"stop"`, `"length"`, `"tool_calls"`,
 /// `"content_filter"`, `"error"` (normalized across providers).
+@com.codename1.impl.SharedWithBackend
 public final class ChatResponse {
     private final ChatMessage assistantMessage;
     private final List<ToolCall> toolCalls;

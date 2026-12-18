@@ -53,8 +53,8 @@ class UnsupportedTest {
         {"x = 1\nfrom java.java.util import NoSuchList\n", "2", "no Java class java.util.NoSuchList"},
         {"import java.java.util\n", "1", "import the Java classes by name"},
         {"from java.java.util import *\n", "1", "imported by name"},
-        {"from java.java.util import ArrayList\n\nclass L(ArrayList):\n    pass\n", "3",
-            "cannot extend the Java class ArrayList"},
+        {"from java.java.lang import StringBuilder\n\nclass L(StringBuilder):\n    pass\n", "3",
+            "cannot extend the Java class StringBuilder: it is final"},
         // ImmutableSlots: a store outside the generated constructor.
         {"class Immutable:\n    __slots__ = ('_hash',)\n    def __init__(self, **kwargs):\n        temp = []\n"
             + "        for k, v in kwargs.items():\n            temp.append(type(v))\n            temp.append(v)\n"

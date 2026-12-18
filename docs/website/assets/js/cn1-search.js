@@ -55,7 +55,11 @@
     if (!tokens.length) return [];
     // Filter EACH attempt before deciding whether a fallback is needed: an exact
     // match in the blog must not suppress typo recovery in the guide.
-    const inScope = hits => hits.filter(hit => scope === "all" || sectionOf(docsById.get(hit.ref)) === scope);
+    // Only the reader's language track (assets/js/cn1-lang.js) and generic pages.
+    const track = window.cn1LangTrack ? window.cn1LangTrack() : "java";
+    const onTrack = doc => !doc || !doc.track || doc.track === "both" || doc.track === track;
+    const inScope = hits => hits.filter(hit => onTrack(docsById.get(hit.ref)) &&
+      (scope === "all" || sectionOf(docsById.get(hit.ref)) === scope));
     let matches = inScope(pageIndex().query(q => {
       tokens.forEach(term => q.term(term, { presence: lunr.Query.presence.REQUIRED }));
     }));
@@ -90,7 +94,11 @@
 
   const buildEntries = (payloads) => {
     const out = [];
+    const track = window.cn1LangTrack ? window.cn1LangTrack() : "java";
     for (const payload of payloads) {
+      // The Python reference documents the same classes with Python signatures;
+      // a reader sees one reference or the other, never both.
+      if ((payload.audience === "python") !== (track === "python")) continue;
       const isBackendIndex = payload.audience === "backend";
       for (const type of payload.types || []) {
         if (isBackendIndex && type.sh) continue;
@@ -125,7 +133,7 @@
     return out;
   };
 
-  const AUDIENCE_LABELS = { client: "client", backend: "backend", shared: "client + backend" };
+  const AUDIENCE_LABELS = { client: "client", backend: "backend", shared: "client + backend", python: "python" };
 
   // Lower sorts first. Types outrank members at equal quality of match, because
   // a query that names a type usually means the type.
@@ -226,10 +234,12 @@
       docsById = new Map(docs.map(doc => [String(doc.id), doc]));
     }).catch(error => { pagesFailed = true; console.error(error); })
     .finally(() => { pagesReady = true; run(); });
-  Promise.allSettled([load("/javadoc-search.json"), load("/backend-javadoc-search.json")])
+  Promise.allSettled([load("/javadoc-search.json"), load("/backend-javadoc-search.json"), load("/python/api-search.json")])
     .then(results => {
       const payloads = results.filter(result => result.status === "fulfilled").map(result => result.value);
-      apiFailed = payloads.length < results.length;
+      // Only the indexes of the reader's track can make the API search incomplete.
+      const python = (window.cn1LangTrack ? window.cn1LangTrack() : "java") === "python";
+      apiFailed = results.some((result, i) => result.status !== "fulfilled" && (i === 2) === python);
       entries = buildEntries(payloads);
       apiReady = true;
       run();

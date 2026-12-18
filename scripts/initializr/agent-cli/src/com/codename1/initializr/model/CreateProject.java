@@ -80,7 +80,11 @@ public final class CreateProject {
             case PULSE: return "Gym / studio: class schedule, bookings, memberships, check-in, Java backend.";
             case SLATE: return "Appointment booking: providers, rooms, deposits, waitlist, calendar sync, Java backend.";
             case PLAZA: return "Social network (microblog, friends feed, pin board or forum) configured by schema, with a CDN-friendly Java backend.";
-            default: return t.name();
+            default:
+                return t.isPythonEdition()
+                        ? describe(t.base()) + " The app is written in Python"
+                        + (t == Template.PLAZA_PYTHON ? "." : ", with the server in Python too.")
+                        : t.name();
         }
     }
 
@@ -168,11 +172,13 @@ public final class CreateProject {
         // beside cn1-create.jar), so the common case stays small. create-app.sh
         // adds it to the class path; without it the generator would fail deep
         // inside with a missing resource, so say what is missing here.
-        String probe = "/" + template.toLowerCase(java.util.Locale.ROOT) + "-pom.xml";
+        // A Python edition (LEDGE_PYTHON) is in its Java template's download.
+        String fetched = t.base().name().toLowerCase(java.util.Locale.ROOT);
+        String probe = t.POM_XML == null ? "/" + fetched + "-pom.xml" : t.POM_XML;
         if (CreateProject.class.getResource(probe) == null && t != Template.BAREBONES && t != Template.KOTLIN) {
             System.err.println("The " + template + " template is not on the class path. It is downloaded"
                     + " separately: create-app.sh --template " + template + " fetches templates/"
-                    + template.toLowerCase(java.util.Locale.ROOT) + ".jar from codenameone.com/agents/.");
+                    + fetched + ".jar from codenameone.com/agents/.");
             System.exit(1);
         }
         if (dir == null && zip == null) {

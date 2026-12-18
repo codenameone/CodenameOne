@@ -65,10 +65,10 @@ public abstract class LlmClient {
     //   - Anthropic Messages compat     -- /v1
     //   - Google Gemini OpenAI compat   -- /v1beta/openai
     //   - Ollama OpenAI-compat shim     -- /v1
-    public static final String DEFAULT_OPENAI_URL    = "https://api.openai.com/v1";
-    public static final String DEFAULT_ANTHROPIC_URL = "https://api.anthropic.com/v1";
-    public static final String DEFAULT_GEMINI_URL    = "https://generativelanguage.googleapis.com/v1beta/openai";
-    public static final String DEFAULT_OLLAMA_URL    = "http://localhost:11434/v1";
+    public static final String DEFAULT_OPENAI_URL    = LlmEndpoint.OPENAI_URL;
+    public static final String DEFAULT_ANTHROPIC_URL = LlmEndpoint.ANTHROPIC_URL;
+    public static final String DEFAULT_GEMINI_URL    = LlmEndpoint.GEMINI_URL;
+    public static final String DEFAULT_OLLAMA_URL    = LlmEndpoint.OLLAMA_URL;
 
     private String baseUrl;
     private int httpTimeoutMs = 60000;

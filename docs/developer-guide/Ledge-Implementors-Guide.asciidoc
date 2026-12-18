@@ -17,6 +17,128 @@ It shares the module layout and the accounts with <<papercut-implementors-guide,
 and <<skirmish-implementors-guide,Skirmish>>. This chapter shows where each part
 lives and what to change to make the game yours.
 
+[only=python]
+--
+[[ledge-python-edition]]
+=== The Python edition
+
+The Python edition of Ledge is the same project with its app and its server written in Python. The app is in `scripts/ledge/python`, the server in `scripts/ledge/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
+
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+
+==== Running the Python edition
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=ledge-sh-python-run,indent=0]
+----
+
+The first command assembles the edition, builds the Java server and runs the app's journey in the simulator against it. The second builds `python-backend` with `scripts/python-backend/build.sh` into one native executable, starts it on the test profile and runs the same journey against that, so the app can't tell the two servers apart. To work on the server in Python, run `python src/main.py [port]` in `python-backend` under CPython: the port is the argument, else `CN1_SERVER_PORT`, else 8080.
+
+==== The app's packages
+
+[cols="1,3",options="header"]
+|===
+| Package | What it holds
+
+| `ledge.play`
+| the game on screen: `LedgeView` is a `com.codename1.gaming.platformer.view.PlatformView` over the core simulation, `ledgeart` maps the generated art onto it, and the HUD and sound sit beside them. The rules aren't here: they're the core `com.codename1.gaming.platformer` package, which the server runs too.
+
+| `ledge.ui`
+| every other screen, ordinary widgets that `css/theme.css` dresses as the game.
+
+| `ledge.net`
+| the session and the REST clients generated from `shared`.
+
+| `ledge.engage`
+| the store, ads and push.
+
+| `ledge.admin`
+| the console, for an account with the ADMIN role.
+
+|===
+
+==== The server's packages and modules
+
+[cols="1,3",options="header"]
+|===
+| Package or module | What it holds
+
+| `account/`
+| `account_endpoint`, `accounts`, `demo_accounts`, `lists`
+
+| `admin/`
+| `admin_endpoint`, `flags`, `moderation`
+
+| `ai/`
+| `level_ai`, `levels_endpoint`
+
+| `app.py`
+| The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the dev and test profiles.
+
+| `clock.py`
+| `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
+
+| `config.py`
+| Settings: `application.properties` and its profiles, as Python.
+
+| `db.py`
+| The database: one engine for the process, a session per request.
+
+| `domain.py`
+| The tables: `domain` and `db/migration/V1__game.sql` of the Java server, as SQLAlchemy models.
+
+| `friends/`
+| `friends`
+
+| `ids.py`
+| `Ids` and `Roles`: random row ids and the digests rows are keyed by.
+
+| `jose.py`
+| The signing keys and the JWTs, from the Codename One backend the Java server signs with.
+
+| `levels.py`
+| The game rules, from the Java the app and this server share.
+
+| `progress/`
+| `achievements`, `progress`
+
+| `push/`
+| `broadcasts`, `push_devices`
+
+| `run/`
+| `boards`, `daily_seeds`, `modes`, `run_endpoint`, `runs`
+
+| `security.py`
+| `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
+
+| `shop/`
+| `catalog`, `receipts`, `shop`, `shop_endpoint`
+
+| `text.py`
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it's wrong.
+
+| `web.py`
+| What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.
+
+|===
+
+==== Settings
+
+The Python server reads a setting from the environment first, spelled as the Java server's relaxed binding spells it, so `ledge.iap.provider` is `LEDGE_IAP_PROVIDER`. It then reads the defaults of the profile that `CN1_PROFILE` names, and then the base defaults. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers. The database is `cn1.datasource.url`, or `DATABASE_URL` in production: a file path or `:memory:` for SQLite, or a PostgreSQL or MySQL URL. The setting names in this chapter are the Java server's; their values go in the environment instead of `application.properties`.
+
+==== Tests
+
+Each `@Test` of the Java server has a function of the same name in `python-backend/tests`, run by pytest over the same Java rules:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=ledge-sh-python-test,indent=0]
+----
+
+--
+
+
 [[ledge-launch]]
 === Running it
 
@@ -24,25 +146,34 @@ The project is in `scripts/ledge`, and the Initializr generates it under your ow
 package and name. Start the server on the development profile, which keeps its
 database in memory, seeds the demo accounts and simulates purchases:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/ledge.sh[tag=ledge-sh-server,indent=0]
 ----
+--
 
 Then run the app in the simulator, from the project's directory:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/ledge.sh[tag=ledge-sh-simulator,indent=0]
 ----
+--
 
 To build the native iOS app on a Mac, generate the Xcode project, which lands under
 `ios/target`, then open it and run it on a simulator or a device from Xcode:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/ledge.sh[tag=ledge-sh-ios,indent=0]
 ----
+--
 
 The game plays without a server, and so does the editor; you only need one to sign
 in, put runs on the boards, race other players and shop. Four demo accounts exist on
@@ -194,10 +325,13 @@ include::../../scripts/ledge/levels/src/1-1.sketch[lines=1-3]
 `k` a key. `LevelSketch` lists every letter. To add a level, compile its sketch,
 have the solver prove it can be finished, and pack it:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/ledge.sh[tag=ledge-sh-level,indent=0]
 ----
+--
 
 The solver (`Solver`, in `shared`) is a search over the real simulation: it tries
 input patterns from the spawn, keeps the positions that got furthest, and stops
@@ -229,10 +363,13 @@ assembles from proven pieces, and a note says so. Offline, or with no model set
 up, the generator answers directly. To set up a model, give the server a provider
 and a key:
 
+[only=jvm]
+--
 [source,properties]
 ----
 include::../demos/common/src/main/snippets/developer-guide/ledge.sh[tag=ledge-sh-ai,indent=0]
 ----
+--
 
 The key stays on the server; the app never sees it. Requests are limited per
 player, and a description has a length limit.
@@ -266,10 +403,13 @@ five tile sets, the hero's poses, seven enemies, items, three parallax layers pe
 world and nineteen sound effects. Nothing is downloaded or traced. Run it again
 after changing a palette, a pose or an envelope:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/ledge.sh[tag=ledge-sh-art,indent=0]
 ----
+--
 
 To use hand-drawn art instead, keep the file names and sizes that `ART.md` lists.
 
@@ -288,10 +428,13 @@ To use hand-drawn art instead, keep the file names and sizes that `ART.md` lists
 [[ledge-tests]]
 === Tests
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/ledge.sh[tag=ledge-sh-tests,indent=0]
 ----
+--
 
 The server's tests replay every level's route on several seeds, have the solver
 finish every level from nothing, and check that each sketch still compiles to the

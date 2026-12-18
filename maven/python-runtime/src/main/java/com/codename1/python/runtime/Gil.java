@@ -132,9 +132,18 @@ public final class Gil {
         }
         // Per-thread interpreter state is switched here, once per hand-over,
         // so that Python code reads it from a static rather than a ThreadLocal
-        // on every use.
-        Typed.adoptThread();
+        // on every use. Every call into Java releases the lock and takes it
+        // back (JavaInteropGenerator), so a thread taking back the lock it
+        // held last keeps the state it has.
+        if (last != me) {
+            Typed.adoptThread();
+            last = me;
+        }
     }
+
+    /// The key of the thread that held the lock last. Written only by the
+    /// owner, under the lock; the compare-and-set on [#OWNER] orders it.
+    private static long last;
 
     /// One step aside for a thread waiting on something another thread
     /// will change: the virtual thread yields its host, a platform thread

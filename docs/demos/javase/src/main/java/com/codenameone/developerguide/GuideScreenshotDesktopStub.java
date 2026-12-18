@@ -74,6 +74,18 @@ public final class GuideScreenshotDesktopStub implements Runnable {
         // generator -- the committed localization figure was rendered on a Mac set
         // to Israel and could not be reproduced anywhere else. Set them before
         // Display.init, because the implementation reads them as it comes up.
+        // A real support desk for the Support Chat figures, seeded with
+        // fixed times; started before the EDT so the figures find it.
+        if (!MODE_SCHEMATIC.equals(mode)) {
+            try {
+                SupportFigureServer.start();
+                if ("android".equals(mode)) {
+                    SupportFigureServer.captureWidget(new File(System.getProperty("guide.screenshot.output")));
+                }
+            } catch (Exception e) {
+                throw new IllegalStateException("the support desk for the figures did not start", e);
+            }
+        }
         Locale.setDefault(Locale.US);
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
 

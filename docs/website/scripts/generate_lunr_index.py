@@ -109,8 +109,27 @@ def extract_main_content(html_doc: str) -> str:
     return page.text(page.article or page.main or page.fallback)
 
 
+# Pages that only a Java or Kotlin developer needs. Everything under /python/
+# is the Python track; every other root page (home, blog, pricing, templates)
+# is generic and shows in both. Root URLs never move, so this list is how the
+# Java track is told apart from the generic pages.
+JAVA_ONLY_PREFIXES = (
+    "/developer-guide/", "/javadoc/", "/backend/javadoc/", "/how-do-i/",
+    "/getting-started/", "/download/", "/java/", "/cn1libs/",
+    "/build-tools/", "/demo-", "/demos/",
+)
+
+
+def search_track(url: str) -> str:
+    if url == "/python/" or url.startswith("/python/"):
+        return "python"
+    if url.startswith(JAVA_ONLY_PREFIXES):
+        return "java"
+    return "both"
+
+
 def search_section(url: str) -> str:
-    if url.startswith("/developer-guide/"):
+    if url.startswith(("/developer-guide/", "/python/developer-guide/")):
         return "guide"
     if url.startswith("/blog/"):
         return "blog"
@@ -174,6 +193,7 @@ def build_index() -> Dict[str, object]:
                 "url": url,
                 "date": date,
                 "section": search_section(url),
+                "track": search_track(url),
                 "content": content,
             }
         )

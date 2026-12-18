@@ -28,6 +28,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guide_languages  # noqa: E402
+
 ASCIIDOC_EXTENSIONS = {".adoc", ".asciidoc"}
 INCLUDE_RE = re.compile(r"^include::([^\[]+)\[([^\]]*)\]\s*$")
 INLINE_CONDITIONAL_INCLUDE_RE = re.compile(r"^(ifdef|ifndef|ifeval)::[^\[]*\[.*include::")
@@ -200,6 +203,19 @@ class Walker:
             if not match:
                 continue
             target_raw, attrs = match.group(1), match.group(2)
+            only = guide_languages.only_attribute(attrs)
+            if only is not None:
+                # Which language editions render the chapter
+                # (docs/developer-guide/languages.json); a misspelt id or trait
+                # would drop it from every edition without a word.
+                try:
+                    if not guide_languages.selected(only, guide_languages.ids()[0]):
+                        # Not in the source edition this check renders: the
+                        # title is required where the chapter is rendered, so
+                        # it is held to the level checks only, as a conditional.
+                        self.conditional.add((path.parent / target_raw).resolve())
+                except ValueError as err:
+                    self.errors.append(f"{path.name}:{index + 1}: {err}")
             if "{" in target_raw:
                 # An attribute-built target resolves to a literal "{name}" here, which
                 # has no .adoc suffix and was therefore filed as a snippet and ignored.
@@ -442,7 +458,7 @@ def occurrence_counts(root: Path, edges: collections.Counter) -> dict[Path, int]
         counts[node] = total
         return total
 
-    for child in incoming:
+    for child in list(incoming):
         count_for(child)
     return counts
 
@@ -451,7 +467,11 @@ def render(root: Path) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "guide.html"
         result = subprocess.run(
-            ["asciidoctor", "--require", "rouge", "-o", str(out), str(root)],
+            # The source edition, through the guide's extension (it holds
+            # every chapter any edition has; without the extension an
+            # [only=...] block's sections would not be sections).
+            guide_languages.render_command(guide_languages.ids()[0])
+            + ["--require", "rouge", "-o", str(out), str(root)],
             capture_output=True,
             text=True,
         )

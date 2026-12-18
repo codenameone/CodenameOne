@@ -466,8 +466,10 @@ For example, The Google Maps library requires the Google Maps API to be included
 }
 ----
 
-NOTE: This example uses the "//" prefix for the URL instead of specifying the protocol directly. This allow the library to work for both http and https hosting. You could but specify the protocol as well:
-+
+[NOTE]
+====
+This example uses the "//" prefix for the URL instead of specifying the protocol directly. This allows the library to work for both http and https hosting. You can also specify the protocol:
+
 ----
 {
     "javascript" : {
@@ -477,6 +479,7 @@ NOTE: This example uses the "//" prefix for the URL instead of specifying the pr
     }
 }
 ----
+====
 
 ===== Including CSS files
 

@@ -429,6 +429,11 @@ public final class PyBytes extends PyObject {
                 // this on every buffer it is handed.
                 return x;
             }
+            if (x instanceof PyJavaObject && ((PyJavaObject) x).value instanceof byte[]) {
+                // A Java byte[] (a digest, a signature) is signed only in how
+                // Java reads it; its bits are the bytes.
+                return new PyBytes(((byte[]) ((PyJavaObject) x).value).clone());
+            }
             if (x instanceof PyByteArray) {
                 return new PyBytes(((PyByteArray) x).bytes());
             }

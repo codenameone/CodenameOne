@@ -1786,3 +1786,21 @@ body.dark .cn1-footer-logo {
   .cn1-home-template__body { padding: 18px 14px; }
   .cn1-home-template__body h3 { font-size: 26px; }
 }
+
+/* Header language switch (assets/js/cn1-lang.js marks the active track). */
+.cn1-lang-switch {
+  display: inline-flex;
+  border: 1px solid var(--cn1-border);
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: .82rem;
+}
+.cn1-lang-switch a {
+  padding: 4px 10px;
+  color: var(--cn1-muted);
+  text-decoration: none;
+}
+.cn1-lang-switch a.is-active {
+  background: var(--cn1-accent);
+  color: #fff;
+}

@@ -58,6 +58,8 @@ final class PythonExtensionStubs {
     // there is, which is quadratic on a hostile line.
     private static final Pattern FROM = Pattern.compile(
             "^([ \\t]*+)from[ \\t]++(\\.*+)([\\w.]*+)[ \\t]+import[ \\t]+\\(?([^#)\\n]*)", Pattern.MULTILINE);
+    private static final Pattern OPENING = Pattern.compile(
+            "[ \\t]*+from[ \\t]++[\\w.]++[ \\t]++import[ \\t]*+\\(");
     private static final Pattern IMPORT = Pattern.compile(
             "^([ \\t]*)import[ \\t]+([\\w.]+)(?:[ \\t]+as[ \\t]+(\\w+))?", Pattern.MULTILINE);
 
@@ -204,6 +206,69 @@ final class PythonExtensionStubs {
         return rest.isEmpty() ? base : base.isEmpty() ? rest : base + "." + rest;
     }
 
+    /// The comma-separated names of the import `m` matched. A parenthesized
+    /// import may run over several lines, each with its own comment, and
+    /// `FROM` stops at the first newline: the names on the following lines
+    /// would get no stub, and the build would fail later on a missing function.
+    static String imported(String text, Matcher m) {
+        if (text.substring(m.end(3), m.start(4)).indexOf('(') < 0) {
+            return m.group(4);
+        }
+        int close = closing(text, m.start(4));
+        if (close < 0) {
+            return m.group(4);
+        }
+        StringBuilder out = new StringBuilder();
+        for (String line : text.substring(m.start(4), close).split("\n")) {
+            int hash = line.indexOf('#');
+            out.append(hash < 0 ? line : line.substring(0, hash)).append(' ');
+        }
+        return out.toString();
+    }
+
+    /// The first `)` at or after `from` that is not inside a comment, or -1.
+    /// A comment on the opening line may hold one: `import (  # the (old) API`.
+    static int closing(String text, int from) {
+        boolean comment = false;
+        for (int i = from; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n') {
+                comment = false;
+            } else if (c == '#') {
+                comment = true;
+            } else if (c == ')' && !comment) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// Where the import statement starting at `offset` ends: the end of its
+    /// line, or just past the closing parenthesis of a parenthesized one.
+    static int statementEnd(String text, int offset) {
+        int eol = text.indexOf('\n', offset);
+        if (eol < 0) {
+            eol = text.length();
+        }
+        String line = text.substring(offset, eol);
+        int hash = line.indexOf('#');
+        if (hash >= 0) {
+            line = line.substring(0, hash);
+        }
+        // Only the parenthesis that opens the name list counts. One further
+        // along the line belongs to another statement: `import a; x = "("`.
+        Matcher m = OPENING.matcher(line);
+        if (!m.lookingAt()) {
+            return eol;
+        }
+        int open = m.end() - 1;
+        if (line.indexOf(')', open) >= 0) {
+            return eol;
+        }
+        int close = closing(text, offset + open);
+        return close < 0 ? eol : close + 1;
+    }
+
     /// The start offset and indent of every import of `module` in `text`,
     /// adding the names taken from it to `names` when that is given.
     static java.util.List<int[]> imports(String text, String pkg, String module, TreeSet<String> names) {
@@ -215,7 +280,7 @@ final class PythonExtensionStubs {
             if (from.equals(module)) {
                 at.add(new int[] {m.start(), m.group(1).length()});
                 if (names != null) {
-                    for (String part : m.group(4).split(",")) {
+                    for (String part : imported(text, m).split(",")) {
                         String n = part.trim().split("\\s+")[0];
                         if (!n.isEmpty()) {
                             names.add(n);
@@ -224,7 +289,7 @@ final class PythonExtensionStubs {
                 }
             } else if (module.equals(from.isEmpty() ? leaf : from + "." + leaf)) {
                 // from pkg import _speedups [as alias]
-                for (String part : m.group(4).split(",")) {
+                for (String part : imported(text, m).split(",")) {
                     String[] w = part.trim().split("\\s+");
                     if (w[0].equals(leaf)) {
                         at.add(new int[] {m.start(), m.group(1).length()});
@@ -256,7 +321,7 @@ final class PythonExtensionStubs {
 
     /// Whether the line at `offset` sits directly in a `try:` whose handlers
     /// include one for `ImportError` (or a broader one).
-    private static boolean guarded(String text, int offset, int indent) {
+    static boolean guarded(String text, int offset, int indent) {
         String[] before = text.substring(0, offset).split("\n", -1);
         int tryIndent = -1;
         int tryLine = -1;
@@ -277,7 +342,10 @@ final class PythonExtensionStubs {
         if (tryLine < 0) {
             return false;
         }
-        String[] after = text.substring(offset).split("\n");
+        // From the end of the whole statement: the closing parenthesis of a
+        // multi-line import may sit at the indent of the try, and is not a
+        // statement after it.
+        String[] after = text.substring(statementEnd(text, offset)).split("\n");
         for (String l : after) {
             String t = l.trim();
             if (t.isEmpty() || t.startsWith("#") || indentOf(l) > tryIndent) {

@@ -691,6 +691,30 @@ directory, so it needs nothing of its own.
 documented sources, so doclint never reads its comments: a broken reference in
 an internal class passes the gate. Write those references fully qualified.
 
+### The developer guide has one edition per language
+
+`docs/developer-guide/languages.json` lists the guide's languages (Java, the
+source, and Python today). Every renderer and checker reads it; none names a
+language. `scripts/developer-guide/guide_languages.rb` is the asciidoctor
+extension and `scripts/developer-guide/render-guide.sh <id> <tool> ...` the way
+to render one edition.
+
+- **Never write `ifdef`/`ifndef` for a language.** A chapter is chosen by its
+  include, `include::Backend.asciidoc[leveloffset=+1,only=jvm]`; prose by an
+  open block, `[only=python]` then `--` ... `--` (it may hold section titles).
+  `only=` takes language ids and **traits** -- `jvm` is the Maven, Gradle and
+  backend material -- so a Kotlin edition is one registry entry with
+  `traits: ["jvm"]`, not an edit to every chapter. Several go in quotes:
+  `only="jvm,python"`.
+- **Snippets are twins, not conditionals.** A source snippet's tag has a twin
+  at the language's `snippets.dir`; with none, the Java renders titled "Java".
+  `snippet-twin-coverage.py --language <id>` reports gaps, and the language's
+  `snippets.check` script proves every twin builds.
+- Filtering happens before parsing, so a section an edition drops never takes
+  an id and each edition's anchors are what it would have alone. A
+  cross-reference to a dropped section renders as its title and the edition
+  that has it.
+
 ### No `@author`, `@version` or `@since` in documentation
 
 All three are banned, each by its own gate. `@since` (and "#### Since" sections)

@@ -54,6 +54,20 @@ def fib(n):
     return jsonify({"n": n, "fib": str(a)})
 
 
+@app.get("/tally")
+def tally():
+    """The todos counted by an in-memory SQLite database: the one a server
+    opens with create_engine("sqlite://"), which must open on the JVM build
+    as it does natively."""
+    import sqlite3
+    db = sqlite3.connect(":memory:")
+    db.execute("create table todo (id integer primary key, done integer)")
+    db.executemany("insert into todo values (?, ?)", [(t["id"], int(t["done"])) for t in todos.values()])
+    total, done = db.execute("select count(*), coalesce(sum(done), 0) from todo").fetchone()
+    db.close()
+    return jsonify({"total": total, "done": done})
+
+
 @app.route("/stream")
 def stream():
     """Streamed as it is produced: one line a second, naming the request."""

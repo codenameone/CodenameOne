@@ -30,6 +30,7 @@ package com.codename1.ai;
 ///
 /// Pair with [Tool] via the four-argument constructor, then call
 /// [ToolCall#execute(java.util.List)] to dispatch.
+@com.codename1.impl.SharedWithBackend
 public interface ToolHandler {
     /// Invokes the tool. Throw any exception to propagate it back
     /// through [ToolCall#execute] -- the calling code can decide

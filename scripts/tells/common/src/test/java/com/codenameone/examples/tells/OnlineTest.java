@@ -45,8 +45,7 @@ public class OnlineTest extends E2e {
         int acted = 0;
         boolean threw = false;
         while (System.currentTimeMillis() < end) {
-            Component call = findByName("call");
-            if (call != null && call.isVisible() && call.getParent() != null && call.getParent().isVisible()) {
+            if (shown(findByName("call"))) {
                 click("call");
                 acted++;
                 waitFor(600);
@@ -61,6 +60,23 @@ public class OnlineTest extends E2e {
         assertTrue(acted > 0, "it was the player's turn at least once");
         click("leaveTable");
         waitForForm("home");
+        return true;
+    }
+
+    /// Whether `c` is on screen: it and every container above it visible.
+    /// The answer buttons sit in a row inside the action bar, and the bar is
+    /// what hides after an action; testing only the row clicked a hidden
+    /// button and sent the server an action out of turn ("It is not your
+    /// turn") every pass of the loop.
+    private static boolean shown(Component c) {
+        if (c == null) {
+            return false;
+        }
+        for (Component x = c; x != null; x = x.getParent()) {
+            if (!x.isVisible()) {
+                return false;
+            }
+        }
         return true;
     }
 }

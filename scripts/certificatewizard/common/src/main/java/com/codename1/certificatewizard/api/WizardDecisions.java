@@ -329,6 +329,96 @@ public final class WizardDecisions {
         return out;
     }
 
+    /// The installer certificate type that goes with an application certificate, or null when
+    /// the type signs nothing that is packaged.
+    ///
+    /// A Mac `.pkg` is signed by `productbuild` with an installer certificate, which is a
+    /// different certificate from the one that signs the application inside it: "3rd Party Mac
+    /// Developer Installer" for the App Store, "Developer ID Installer" for direct download. The
+    /// cloud builder imports ONE PKCS#12 per build, so the installer identity has to travel in
+    /// the same file as the application identity. The wizard used to install the application
+    /// identity alone, and every Mac App Store build signed that way stopped at the package.
+    public static String installerCertificateType(String applicationCertificateType) {
+        if ("MAC_APP_DISTRIBUTION".equals(applicationCertificateType)
+                || "DISTRIBUTION".equals(applicationCertificateType)) {
+            return "MAC_INSTALLER_DISTRIBUTION";
+        }
+        // Not DEVELOPER_ID_APPLICATION_G2: the signing service pairs the three types above
+        // and refuses an installer for any other, which would fail the whole install over a
+        // certificate that channel does not require.
+        if ("DEVELOPER_ID_APPLICATION".equals(applicationCertificateType)) {
+            return "DEVELOPER_ID_INSTALLER";
+        }
+        return null;
+    }
+
+    /// Whether a build signed for this profile type cannot be produced without an installer
+    /// identity. The App Store takes a signed `.pkg` and nothing else. Developer ID ships a
+    /// `.dmg` unless the project asks for a package, so there the installer is paired when the
+    /// account has one and is not demanded when it does not.
+    public static boolean installerRequired(String profileType) {
+        // Not Catalyst: that slice is exported by the iOS build, which never runs productbuild
+        // and reads no installer identity.
+        return "MAC_APP_STORE".equals(profileType);
+    }
+
+    /// The installer certificate to put in the same PKCS#12 as `application`: the active one of
+    /// the matching type that expires last and whose private key is held, or null. A certificate
+    /// that was only synced from Apple has no key here and cannot be exported, so it is never
+    /// the answer however valid it is.
+    public static SigningState.Certificate installerFor(SigningState state, SigningState.Certificate application) {
+        String type = application == null ? null : installerCertificateType(application.certificateType());
+        if (type == null || state == null) {
+            return null;
+        }
+        SigningState.Certificate best = null;
+        long now = System.currentTimeMillis();
+        for (SigningState.Certificate c : state.certificates) {
+            if (!type.equals(c.certificateType()) || !"ACTIVE".equals(c.status()) || !c.privateKeyPresent()) {
+                continue;
+            }
+            if (c.expiresAt() != null && c.expiresAt().longValue() <= now) {
+                continue;
+            }
+            if (best == null || expiry(c) > expiry(best)) {
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    private static long expiry(SigningState.Certificate c) {
+        return c.expiresAt() == null ? Long.MAX_VALUE : c.expiresAt().longValue();
+    }
+
+    /// The name a builder finds a certificate of this type by, or null for a type no Mac build
+    /// is signed with.
+    ///
+    /// It is the leading part of the certificate's common name, which is what `codesign`,
+    /// `productbuild` and `security find-identity` all match on. The Mac builder's own default
+    /// for the App Store is "Apple Distribution"; a MAC_APP_DISTRIBUTION certificate is named
+    /// "3rd Party Mac Developer Application", so a project signed with one has to say so or the
+    /// build looks for an identity the PKCS#12 does not hold.
+    public static String signingIdentityName(String certificateType) {
+        if ("MAC_APP_DISTRIBUTION".equals(certificateType)) {
+            return "3rd Party Mac Developer Application";
+        }
+        if ("DISTRIBUTION".equals(certificateType)) {
+            return "Apple Distribution";
+        }
+        if ("DEVELOPER_ID_APPLICATION".equals(certificateType)
+                || "DEVELOPER_ID_APPLICATION_G2".equals(certificateType)) {
+            return "Developer ID Application";
+        }
+        if ("MAC_INSTALLER_DISTRIBUTION".equals(certificateType)) {
+            return "3rd Party Mac Developer Installer";
+        }
+        if ("DEVELOPER_ID_INSTALLER".equals(certificateType)) {
+            return "Developer ID Installer";
+        }
+        return null;
+    }
+
     /// The certificate types the wizard can generate, and how they are labelled.
     ///
     /// Kept here rather than inside the dialog so the set is one thing: every type

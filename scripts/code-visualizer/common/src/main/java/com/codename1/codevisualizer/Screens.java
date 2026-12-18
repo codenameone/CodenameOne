@@ -98,6 +98,13 @@ final class Screens {
         }
     }
 
+    /// The line a pane shows when it has nothing to list; it wraps where the pane is narrow.
+    private static Component empty(String text) {
+        SpanLabel l = new SpanLabel(text);
+        l.setTextUIID("VizEmpty");
+        return l;
+    }
+
     /// A pane: a header line (title, detail, optional actions on the right) above `body`.
     static Container pane(String title, String detail, Component actions, Component body) {
         Container header = new Container(new BorderLayout());
@@ -272,8 +279,7 @@ final class Screens {
             }
             List<Object> links = Data.list(flow, "links");
             if (links.isEmpty()) {
-                cb.ready(pane("Impact", null, null, new Label("Nothing outside the change calls into it.",
-                        "VizEmpty")));
+                cb.ready(pane("Impact", null, null, empty("Nothing outside the change calls into it.")));
                 return;
             }
             SankeySeries s = new SankeySeries("Calls into the change");

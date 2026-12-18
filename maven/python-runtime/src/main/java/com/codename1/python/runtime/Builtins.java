@@ -1214,7 +1214,7 @@ public final class Builtins {
             if (Double.isInfinite(d)) {
                 throw Py.overflowError("cannot convert float infinity to integer");
             }
-            if (Math.abs(d) < 9.2e18) {
+            if (d > -9.2e18 && d < 9.2e18) {
                 return PyInt.of((long) d);
             }
             return Py.mul(PyInt.parse(Formatting.fixed(Math.abs(d), 0), 10), PyInt.of(d < 0 ? -1 : 1));
@@ -1388,7 +1388,11 @@ public final class Builtins {
     }
 
     static boolean isCallable(Object x) {
+        // A Java method read off an object or class (`graph.fitToView`) is
+        // callable too, and so stands for a Runnable or any other functional
+        // interface a Java parameter takes (JavaBridge.isFunction).
         return x instanceof PyFunction || x instanceof PyBuiltin || x instanceof PyMethod || x instanceof PyType
+                || x instanceof PyJavaMethod
                 || x instanceof PyStaticMethod || x instanceof PyInstance && Py.typeOf(x).lookup("__call__") != null;
     }
 
@@ -1573,6 +1577,9 @@ public final class Builtins {
                 }
             }
             return false;
+        }
+        if (t instanceof PyJavaClass) {
+            return ((PyJavaClass) t).isSubclass((PyType) c);
         }
         if (!(t instanceof PyType)) {
             Object check = Py.typeOf(t).lookup("__subclasscheck__");
