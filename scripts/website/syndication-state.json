@@ -3980,6 +3980,11 @@
         "status": "submitted",
         "published": false,
         "syndicated_at": "2026-12-18T01:01:41+00:00"
+      },
+      "devto": {
+        "id": 5304271,
+        "url": "https://dev.to/codenameone/i-see-dead-apps-3h4l",
+        "syndicated_at": "2026-12-18T14:33:17+00:00"
       }
     }
   }
