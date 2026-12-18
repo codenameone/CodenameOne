@@ -39,7 +39,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Django is Python's high-level framework for database-backed web applications. Codename One compiles a Python or Java server ahead of time into one native binary, 12.5 MB in our orders benchmark, with a first response 8 ms after launch and no interpreter on the host. We have not benchmarked the two against each other, so this page argues from how each is built and deployed.
+  Django is Python's high-level framework for database-backed web applications. Codename One compiles a Python or Java server ahead of time into one native binary, 12.5 MB in our orders benchmark, with a first response 8 ms after launch and no interpreter on the host. The comparison that follows is how each is built and deployed.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Django gives you the server side of a web application; Codename One gives you a server and the apps that call it.
 story:
@@ -64,4 +64,4 @@ story:
 
       Django builds the database-backed web application, and a Codename One project also contains every client. The apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux are built from one codebase in Java or Kotlin, the language the server is written in too. Entity and ORM classes are not copied between the two sides, they are the same classes, so a validation rule has one home and one build flags a model change as a compile error in each place that depends on it.
 
-      If the product is a database-backed website and your team knows Django, it is a proven way to build one. If the product is a server plus iOS, Android, web and desktop apps, Codename One builds all of them from one codebase.
+      If you are building a database-backed website and your team knows Django, it is a proven way to build one. If you are building a server plus iOS, Android, web and desktop apps, pick Codename One and build all of them from one codebase.

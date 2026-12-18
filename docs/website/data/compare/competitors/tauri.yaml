@@ -8,8 +8,8 @@ languages:
 website: https://tauri.app
 summary: Framework that builds a web front end into desktop and mobile applications with a Rust backend,
   using the operating system's own web renderer.
-blurb: Web front end in the system webview with a Rust core. Tauri's bundle is smaller; Codename One measured
-  at a seventh of the memory in one process, started sooner, and runs Java on every target.
+blurb: Web front end in the system webview with a Rust core. Codename One measured a seventh of the memory in
+  one process and a sooner first frame, against a smaller Tauri bundle, and runs Java on every target.
 cells:
   reach.windows:
     v: 'Yes: Windows'
@@ -91,7 +91,7 @@ edge:
     one framework artifact instead of a package tree.
   src: ev:cap-index
 abstract: |-
-  Tauri builds a web front end into desktop and mobile applications with a Rust core, drawn by the operating system's own web renderer. In the same list application on Linux, Codename One idled at 40.8 MB in one process against Tauri's 289.5 MB across three, and reached its first frame in 189 ms cold against 1,124 ms. Tauri ships the smaller bundle, because the browser it needs is already on the machine.
+  Tauri builds a web front end into desktop and mobile applications with a Rust core, drawn by the operating system's own web renderer. In the same list application on Linux, Codename One idled at 40.8 MB in one process against Tauri's 289.5 MB across three, and reached its first frame in 189 ms cold against 1,124 ms. That is one process with its own renderer, and no web view to bring up.
 
   Tauri is two languages and a web view. Codename One is one language on every target, with its own renderer, a browser build Tauri does not list, and a server in the same Java compiled to a native binary.
 story:
@@ -101,9 +101,9 @@ story:
 
       Tauri does not bundle a browser, and on Linux that means WebKitGTK runs as extra processes beside the application. The memory is spent whether or not the browser is in your installer. Tauri used more of it than Electron did in the same run.
     charts: [desktop-footprint]
-  - title: The bundle is Tauri's win
+  - title: A smaller bundle, with the renderer left to the machine
     body: |-
-      Tauri's build was 4.2 MB unpacked and 1.3 MB compressed. Codename One's was 8.9 MB and 3.2 MB. Tauri is ahead, and the reason is its design: the renderer is the system's WebKitGTK, which the measurement does not count because the application does not ship it.
+      Tauri's build was 4.2 MB unpacked and 1.3 MB compressed. Codename One's was 8.9 MB and 3.2 MB. Tauri's is the smaller of the two, and the reason is its design: the renderer is the system's WebKitGTK, which the measurement does not count because the application does not ship it.
 
       Codename One's 8.9 MB is the whole application, renderer included. Nothing else has to be present on the machine, and nothing outside the executable decides how it draws.
   - title: First frame

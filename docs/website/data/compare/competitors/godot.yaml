@@ -133,4 +133,4 @@ story:
 
       In Codename One the same project supplies them, because it is an application framework that has a game layer. You write the game in Java, Kotlin or Python instead of GDScript, and that codebase also builds the menus and store screens out of the framework's own components. Its server shares the language, compiles to a native binary, and has security, sessions and an ORM with entity classes the apps share. A single build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
 
-      For a 3D game, or a team that wants to work in a visual scene editor, Godot is the better fit. For a 2D game where memory, start time and a steady step matter, and where the game sits inside a larger app with a server, pick Codename One.
+      If you are making a 3D game, or want to work in a visual scene editor, pick Godot. If you are making a 2D game where memory, start time and a steady step matter, and where the game sits inside a larger app with a server, pick Codename One.

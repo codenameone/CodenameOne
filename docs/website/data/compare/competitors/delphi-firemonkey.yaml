@@ -71,7 +71,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  FireMonkey is the cross-platform UI framework of Delphi and RAD Studio. It draws its controls with its own styles by default, as Codename One does. There is no shared benchmark on this page. The comparison is about reach and the build: Codename One runs on the web, treats Linux as a first-class target, and builds iOS apps without a Mac.
+  FireMonkey is the cross-platform UI framework of Delphi and RAD Studio. It draws its controls with its own styles by default, as Codename One does. The comparison is about reach and the build: Codename One runs on the web, treats Linux as a first-class target, and builds iOS apps without a Mac.
 
   FireMonkey gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -92,4 +92,4 @@ story:
     body: |-
       FireMonkey is a UI framework. Codename One also ships the server, in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
 
-      If you have a Delphi codebase and a team that knows it, FireMonkey keeps that investment working on phones. If you are choosing fresh, Codename One reaches the web and Linux, builds iOS without a Mac, and includes the server.
+      If you have a Delphi codebase and a team that knows it, FireMonkey keeps that investment working on phones. If you are choosing fresh, pick Codename One: it reaches the web and Linux, builds iOS without a Mac, includes the server, and takes the same project to watches, TV and embedded Linux.

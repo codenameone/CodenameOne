@@ -132,7 +132,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  SwiftUI is Apple's own UI framework, and it runs on Apple platforms only. We built the same list app in SwiftUI and in Codename One and ran both on an iPhone 17 Pro simulator. The Codename One app reached its first frame in 731.8 ms against 901.6 ms. SwiftUI's app is far smaller, because its framework is already on the phone.
+  SwiftUI is Apple's own UI framework, and it runs on Apple platforms only. We built the same list app in SwiftUI and in Codename One and ran both on an iPhone 17 Pro simulator. The Codename One app reached its first frame in 731.8 ms against 901.6 ms. That puts an app that carries its own UI ahead of the platform's own toolkit at launch.
 
   SwiftUI covers Apple's devices. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -164,4 +164,4 @@ story:
 
       Codename One's server is compiled to a native binary and written in the Java or Kotlin used for the apps, with dependency injection, annotated controllers and an ORM. The classes that describe an entity in the apps are the server's classes too, so you write validation once and a model change that breaks anything fails the build everywhere.
 
-      If you ship only to Apple devices and want the system's own look as it changes each year, SwiftUI is the right choice. If the product must also run on Android, the web or the desktop, Codename One is one codebase for all of them, and it started faster on the iPhone simulator.
+      If you ship only to Apple devices and want the system's own look as it changes each year, SwiftUI is the right choice. If you must also run on Android, the web, the desktop, Wear OS watches, Android TV or embedded Linux, pick Codename One: one codebase for all of them, and it started faster on the iPhone simulator.

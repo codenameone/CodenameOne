@@ -7,35 +7,30 @@ languages:
 - Java
 website: https://docs.spring.io/spring-boot/reference/
 summary: Java framework for standalone server applications, with Spring Ahead-of-Time processing for GraalVM native images.
-blurb: Java's default server framework. Codename One keeps the Spring-style API and compiles it to a 12.5 MB native binary
-  that ran where Spring's JVM was killed at 128 MB.
+blurb: Java's default server framework. Codename One keeps the Spring-style API and compiles it to a 12.5 MB native binary that served 3 to 6 times Spring's native image in one run, in a 128 MB container where Spring on the JVM never started.
 cells:
   backend.startup:
-    v: 'JVM 21: never answered, OOM-killed by the 128 MB cap during startup in 27 of 30 cells; GraalVM native image: 156 ms
-      to first response'
+    v: 'JVM: never came up inside the 128 MB cap, 0 of 6 rounds; GraalVM native image: 182 ms to first response; Codename One 21 ms in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.rss:
-    v: 'JVM 21: 112 MB idle at a 128 MB cap; native image: 98 MB idle'
+    v: 'JVM: 112.8 MB at a 128 MB cap; native image: 97.3 MB idle; Codename One 28.8 MB in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.throughput:
-    v: 'Native image: GET 26,882 req/s, POST 14,037, list of 100 2,861 at 8 connections; JVM: 0, killed at 128 MB'
+    v: 'Native image: GET 25,895 req/s, POST 14,516, list of 100 2,198 at 8 connections, where Codename One served 6.3, 5.3 and 3.6 times those in the same run; JVM: 0, never started at 128 MB'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.image:
     v: Native image 91.4 MB; JVM jar 20.6 MB plus a JDK
     r: win
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Survives a small container. In a 128 MB container Spring Boot 3.3 on the JVM was OOM-killed during startup in 27
-    of 30 cells. Its GraalVM native image served 26.9k GETs, 14.0k POSTs and 2.9k lists of 100 a second at 8 connections;
-    Codename One served 253k, 94k and 9.9k.
-  src: ev:orders-grid-2026-12
-- claim: Smaller and quicker to start. Codename One is a 12.5 MB binary that idles at 34 MB and answers 8 ms after launch;
-    Spring's native image is 91.4 MB, idles at 98 MB and answers after 156 ms.
-  src: ev:orders-grid-2026-12
+- claim: Survives a small container. In one run in a 128 MB container Spring Boot on the JVM never came up, in 0 of 6 rounds. Its GraalVM native image did, and Codename One was ahead of it on all nine cells, by 3.1 to 6.3 times. At 8 connections the native image served 25.9k GETs, 14.5k POSTs and 2.2k lists of 100 a second; Codename One served 156k, 76k and 7.3k.
+  src: ev:orders-samerun-2026-12
+- claim: Lighter and quicker to start. In the same run Codename One idled at 28.8 MB and answered 21 ms after launch; Spring's native image idled at 97.3 MB and answered after 182 ms.
+  src: ev:orders-samerun-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -53,20 +48,21 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Spring Boot is the default way to write a Java server. Codename One keeps the programming model Java developers know from it, annotated controllers, dependency injection, security and tests, and compiles the result to a 12.5 MB native binary. In a 128 MB container Spring Boot on the JVM was killed for memory during startup in 27 of 30 cells; its GraalVM native image served 26,882 reads a second at eight connections where Codename One served 252,772.
+  Spring Boot is the default way to write a Java server. Codename One keeps the programming model Java developers know from it, annotated controllers, dependency injection, security and tests, and compiles the result to a 12.5 MB native binary. In one run in a 128 MB container Spring Boot on the JVM never came up, and Codename One served 3 to 6 times what Spring's GraalVM native image did on every cell, with 156,483 reads a second at eight connections to its 25,895.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Spring Boot gives you a server; Codename One gives you one with the same style of API, and the apps that call it in the same Java.
 story:
   - title: A 128 MB container is enough
     body: |-
-      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you. Spring Boot 3.3 on JDK 21 idled at 112 MB under that cap and was OOM-killed during startup in **27 of 30 cells**. It never answered.
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with every server in one interleaved run of six rounds. Spring Boot on the JVM sat at 112.8 MB under that cap and never came up. It served **0 of 6 rounds**.
 
-      Spring's GraalVM native image did run. At eight connections it served 26,882 GETs of a 2.4 KB order, 14,037 validated POSTs and 2,861 lists of 100 orders a second. Codename One served 252,772, 94,094 and 9,939: more than nine times the reads and more than six times the writes.
+      Spring's GraalVM native image did run, and Codename One was ahead of it on all nine cells, by **3.1 to 6.3 times**. At eight connections the native image served 25,895 GETs of a 2.4 KB order, 14,516 validated POSTs and 2,198 lists of 100 orders a second. Codename One served 156,483, 76,028 and 7,284.
 
-      The two sets of figures are from different runs of one harness. Spring Boot's are from the grid run: three rounds, load generator on one core. Codename One's are from the six-round run that followed, with a two-core generator. Service, container and the two server cores did not change between them.
-  - title: Smaller, and answering in 8 ms
+      The host was busy during the run, so each ratio is taken inside a round and the median is reported.
+    charts: [orders-samerun]
+  - title: Smaller, and answering in 21 ms
     body: |-
-      Codename One's deployable is a 12.5 MB static binary with the runtime inside it. It idles at 34 MB and answered its first request **8 ms** after launch. Spring's native image is 91.4 MB, idles at 98 MB and answered after 156 ms. The JVM form is a 20.6 MB jar plus a JDK.
+      Codename One's deployable is a 12.5 MB static binary with the runtime inside it. In the same run it idled at 28.8 MB and answered its first request **21 ms** after launch. Spring's native image is 91.4 MB, idled at 97.3 MB and answered after 182 ms. The JVM form is a 20.6 MB jar plus a JDK.
 
       A separate benchmark, an embedded JSON service on two cores, shows Spring Boot on the JVM when it has the memory to start: Spring Boot 3.5 on JDK 21 took 1,340 ms to start, idled at 164 MB and peaked at 33,300 requests a second. Codename One started in 40 ms, idled at 9.2 MB and peaked at 379,900.
   - title: The Spring you know, without the reflection

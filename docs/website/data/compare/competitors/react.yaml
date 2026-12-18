@@ -111,7 +111,7 @@ edge:
 blurb: Client-side JavaScript UI library. Codename One's server-rendered HTML views with htmx measured a third of React's
   page weight and a fifth of its time to interactive on Slow 4G, with the server in Java.
 abstract: |-
-  React is the JavaScript library most web front ends are built on, so we built the same 1,000-row list app with React and with Codename One's server-rendered HTML views and htmx, and loaded both in headless Chrome. The Codename One page was 22 KB against React's 72 KB, and it was interactive in 192 ms against 926 ms on Slow 4G with a throttled CPU. React keeps the steadier filter times, because it filters in the browser.
+  React is the JavaScript library most web front ends are built on, so we built the same 1,000-row list app with React and with Codename One's server-rendered HTML views and htmx, and loaded both in headless Chrome. The Codename One page was 22 KB against React's 72 KB, and it was interactive in 192 ms against 926 ms on Slow 4G with a throttled CPU. The Java server that renders the page is counted in those numbers.
 
   The page weight is half of the argument. React gives you a browser UI and leaves the API server, the phone apps and the desktop apps to other codebases. Codename One writes the page, the controller and the data layer in one Java codebase, compiles the server to a native binary, and builds the iOS, Android and desktop apps from the same entity classes.
 story:

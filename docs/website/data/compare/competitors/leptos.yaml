@@ -85,7 +85,7 @@ edge:
 blurb: Rust compiled to WebAssembly with server rendering. Codename One serves pages as server-rendered HTML views with
   htmx, measured at 22 KB and 192 ms to interactive on Slow 4G, written in garbage-collected Java.
 abstract: |-
-  Leptos is a Rust web framework that compiles to WebAssembly and renders on the server as well. Codename One serves pages as server-rendered HTML views with htmx, written in garbage-collected Java, and on our 1,000-row list app such a page was 22 KB and interactive in 192 ms on Slow 4G. We have not benchmarked Leptos; those are Codename One's own numbers.
+  Leptos is a Rust web framework that compiles to WebAssembly and renders on the server as well. Codename One serves pages as server-rendered HTML views with htmx, written in garbage-collected Java, and on our 1,000-row list app such a page was 22 KB and interactive in 192 ms on Slow 4G.
 
   Leptos covers the web. Codename One compiles the same codebase to the browser and to iOS, Android and desktop apps, and its server is a native binary in the same language, sharing entity classes with every app.
 story:
@@ -110,4 +110,4 @@ story:
 
       A Codename One codebase in Java or Kotlin builds the web app plus apps for Android, iOS, macOS, Windows, Linux, watches, TV and embedded Linux. Their server is compiled to a native binary and is Java or Kotlin as well. One set of entity and validation classes serves both the server and every app.
 
-      A Rust team that wants its web front end in Rust has a strong option in Leptos. A team building a product with web pages, store apps, desktop apps and a server gets all of them from one Java codebase with Codename One.
+      If you are a Rust team that wants its web front end in Rust, Leptos is a strong option. If you are building a product with web pages, store apps, desktop apps and a server, pick Codename One and write all of them in one Java codebase.

@@ -98,7 +98,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  AppKit is Apple's framework for macOS user interfaces, and macOS is the only place it runs. There is no shared benchmark on this page. The comparison is one codebase for every platform against one codebase for the Mac, with a UI that a macOS update cannot restyle.
+  AppKit is Apple's framework for macOS user interfaces, and macOS is the only place it runs. The comparison is one codebase for every platform against one codebase for the Mac, with a UI that a macOS update cannot restyle.
 
   AppKit covers one target. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -123,4 +123,4 @@ story:
 
       Codename One has them in one build. The server is the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use.
 
-      If the app is for the Mac only and should feel like the Mac in every detail, AppKit is the right tool. If it has to run anywhere else, Codename One is one codebase for all of it.
+      If you are building for the Mac only and the app should feel like the Mac in every detail, pick AppKit. If you need it anywhere else, pick Codename One: the same code builds for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server is written in the same language.

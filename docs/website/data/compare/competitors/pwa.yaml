@@ -76,7 +76,7 @@ edge:
 blurb: Web app installed from the browser. Codename One builds store-installable iOS and Android apps with its own renderer;
   its Android list app measured a 2.0 MB APK and 27.2 MB idle.
 abstract: |-
-  A progressive web app is a web app the browser installs. Codename One builds store-installable iOS and Android apps with its own renderer compiled in. Its Android build of a list app measured a 2.0 MB APK, a 296 ms cold start and 27.2 MB idle. We have not benchmarked a PWA against it.
+  A progressive web app is a web app the browser installs. Codename One builds store-installable iOS and Android apps with its own renderer compiled in. Its Android build of a list app measured a 2.0 MB APK, a 296 ms cold start and 27.2 MB idle.
 
   A PWA is a client, and the server it reads from is a separate application. Codename One builds the apps for phones, desktops and the web and the server they call from one codebase, with shared entity classes.
 story:
@@ -99,4 +99,4 @@ story:
 
       A progressive web app is installed from the browser and needs a server that is a separate application. In Codename One, one codebase in Java or Kotlin builds the apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is the same language compiled to a native binary. Server and apps share the classes that define entities and validation.
 
-      Choose a PWA when the product is a website that benefits from being installable. Choose Codename One when it needs store packages, compiled apps on phones and desktops, and a server written with them.
+      If your product is a website that benefits from being installable, choose a PWA. If you need store packages, compiled apps on phones and desktops, and a server written with them, pick Codename One.

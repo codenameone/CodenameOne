@@ -39,7 +39,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Rails is Ruby's full-stack web framework, serving HTML and JSON from a server process. Codename One compiles a Java or Python server to one native binary, 12.5 MB in our orders benchmark, with a first response 8 ms after launch, and it builds the client apps as well. We have not benchmarked the two against each other, so this page argues from how each is built and what each covers.
+  Rails is Ruby's full-stack web framework, serving HTML and JSON from a server process. Codename One compiles a Java or Python server to one native binary, 12.5 MB in our orders benchmark, with a first response 8 ms after launch, and it builds the client apps as well. The comparison turns on how each is built and what each covers.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Rails is full stack for the web; Codename One is full stack for the web, the phone, the desktop, the watch and the TV.
 story:
@@ -64,4 +64,4 @@ story:
 
       Rails is full stack in the sense of serving HTML and JSON from a server process. Codename One's full stack includes the clients: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, all built from one Java or Kotlin codebase that also holds the server. Both sides compile the same entity and ORM classes. A validation rule is written one time, and a model change is caught as a compile error everywhere it matters in one build.
 
-      If the product is a server-rendered web application and your team writes Ruby, Rails remains one of the quickest ways to ship it. If the product needs apps on phones and desktops as well as a server, Codename One builds all of it from one codebase.
+      If you are building a server-rendered web application and your team writes Ruby, Rails remains one of the quickest ways to ship it. If you need apps on phones and desktops as well as a server, pick Codename One and build all of it from one codebase.

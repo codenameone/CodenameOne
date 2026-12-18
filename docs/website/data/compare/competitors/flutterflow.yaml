@@ -99,4 +99,4 @@ story:
 
       Those needs are met by one Codename One build. From a single Java or Kotlin codebase it produces apps for iOS, Android, web, Windows, macOS and Linux, plus watches, TV and embedded Linux, and it adds a server written in the same language, compiled to a native binary, with entity and ORM classes shared with the apps. Model and validation code is written once and tested with JUnit, no device needed, and a Linux runner or BuildCloud does the building.
 
-      For a prototype or a first mobile app built by a designer or a small team without a build setup, FlutterFlow is fast. For a product a Java or Kotlin team will own, extend and run for years, pick Codename One.
+      If you are a designer or a small team without a build setup and need a prototype or a first mobile app, FlutterFlow is fast. If you are a Java or Kotlin team building a product to own, extend and run for years, pick Codename One.

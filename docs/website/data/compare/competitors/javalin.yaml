@@ -43,7 +43,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Javalin is a lightweight web library for Java and Kotlin that runs on embedded Jetty. Codename One adds the ORM, security and messaging a real service ends up needing, and compiles the result to a 12.5 MB native binary that answers 8 ms after launch. We have not benchmarked the two against each other, so this page argues from what each includes and how it deploys.
+  Javalin is a lightweight web library for Java and Kotlin that runs on embedded Jetty. Codename One adds the ORM, security and messaging a real service ends up needing, and compiles the result to a 12.5 MB native binary that answers 8 ms after launch. The contrast is in what each includes and how it deploys.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Javalin gives you HTTP routing; Codename One gives you the whole server and the apps that call it.
 story:

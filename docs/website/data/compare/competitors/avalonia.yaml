@@ -92,4 +92,4 @@ story:
 
       Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
 
-      If your team writes C# and has XAML skills, Avalonia is a strong fit. If it writes Java or Kotlin, Codename One is the same model in a smaller footprint, with the build service and the server included.
+      If your team writes C# and has XAML skills, Avalonia is a strong fit. If you write Java or Kotlin, pick Codename One: the same model in a smaller footprint, with the build service and the server included, and watches, TV and embedded Linux from the same project.

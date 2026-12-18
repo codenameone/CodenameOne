@@ -55,7 +55,7 @@ edge:
 blurb: Java-to-Closure JavaScript transpiler with no UI layer. Codename One brings the UI toolkit, compiles it with the
   app to JavaScript and native targets, and serves light pages as HTML views with htmx.
 abstract: |-
-  J2CL transpiles Java to Closure-style JavaScript and stops there: it has no UI layer. Codename One brings the UI toolkit, compiles it together with the app to JavaScript, and builds the same source for iOS, Android and desktop. We have not benchmarked J2CL; the numbers on this page are Codename One's own.
+  J2CL transpiles Java to Closure-style JavaScript and stops there: it has no UI layer. Codename One brings the UI toolkit, compiles it together with the app to JavaScript, and builds the same source for iOS, Android and desktop.
 
   A transpiler leaves the UI, the build pipeline and the server to the team. Codename One supplies all three in one Java codebase, with entity classes shared between the native server and every app.
 story:
@@ -78,4 +78,4 @@ story:
 
       J2CL turns Java into JavaScript and leaves the rest of the product to you. Codename One has a single codebase, Java or Kotlin, from which the web app and the apps for iOS, Android, Windows, macOS, Linux, watches, TV and embedded Linux are built. The server behind them is compiled to a native binary in that language. Every app and the server use the same entity and validation classes.
 
-      Pick J2CL when you only need Java logic inside an existing JavaScript build. Pick Codename One when you want the UI, the apps for every platform and the server from the same Java.
+      If you only need Java logic inside an existing JavaScript build, pick J2CL. If you want the UI, the apps for every platform and the server from the same Java, pick Codename One.

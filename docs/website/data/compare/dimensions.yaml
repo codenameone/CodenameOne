@@ -49,8 +49,8 @@ dimensions:
   - {id: reach.windows, group: reach, label: Windows desktop, cn1: {v: "Yes: native executable", src: "ev:doc-windows"}}
   - {id: reach.macos, group: reach, label: macOS desktop, cn1: {v: "Yes: native .app", src: "ev:desktop-compat-macos-size"}}
   - {id: reach.linux, group: reach, label: Linux desktop, cn1: {v: "Yes: native executable", src: "ev:doc-linux"}}
-  - {id: reach.watch, group: reach, label: Watches (watchOS, Wear OS), cn1: {v: "Apple Watch and Wear OS", src: "ev:doc-wearables"}}
-  - {id: reach.tv, group: reach, label: TV (tvOS, Android TV), cn1: {v: "Apple TV and Android TV", src: "ev:doc-tv"}}
+  - {id: reach.watch, group: reach, label: "Watches (watchOS, Wear OS)", cn1: {v: "Apple Watch and Wear OS", src: "ev:doc-wearables"}}
+  - {id: reach.tv, group: reach, label: "TV (tvOS, Android TV)", cn1: {v: "Apple TV and Android TV", src: "ev:doc-tv"}}
   - {id: reach.embedded, group: reach, label: Embedded Linux without a desktop, cn1: {v: "Yes: framebuffer, no GPU required, in about one twenty-second of a Chromium kiosk's memory (same arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026"}}
   - {id: reach.console, group: reach, label: Game consoles, cn1: {v: "No console targets", src: "ev:doc-intro"}}
   - {id: reach.server, group: reach, label: Server in the same language and runtime, cn1: {v: "Yes: the same language, compiled to a native server binary", src: "ev:doc-backend"}}
@@ -62,7 +62,7 @@ dimensions:
 
   - {id: ui.model, group: ui, label: How the UI is drawn, cn1: {v: "Own renderer, statically linked into the app", src: "ev:doc-ios"}, by_category: {web: {v: "Web pages: HTML rendered on the server by compiled templates, updated in place by htmx fragments. A whole app: the JavaScript port runs the Java app and its own renderer in the browser, on a canvas", src: "ev:doc-backend-views"}}}
   - {id: ui.stability, group: ui, label: OS update can restyle the shipped UI, cn1: {v: "No: the UI ships inside the app, so an OS update cannot restyle it", src: "ev:doc-ios"}}
-  - {id: ui.native_embed, group: ui, label: Embeds native views (maps, web, video), cn1: {v: "Yes: native maps, browser and video as peer components", src: "ev:cap-index"}}
+  - {id: ui.native_embed, group: ui, label: "Embeds native views (maps, web, video)", cn1: {v: "Yes: native maps, browser and video as peer components", src: "ev:cap-index"}}
   - {id: ui.styling, group: ui, label: Styling, cn1: {v: "CSS, compiled at build time", src: "ev:doc-css"}}
   - {id: ui.components, group: ui, label: Built-in component breadth, cn1: {v: "3,125 public API entries in 107 areas", src: "ev:cap-index"}}
 
@@ -98,7 +98,7 @@ dimensions:
   - {id: dev.reload, group: dev, label: Live reload, cn1: {v: "CSS reload and code hot reload in the simulator", src: "ev:doc-gradle"}}
   - {id: dev.simulator, group: dev, label: Desktop simulator of every target, cn1: {v: "Yes: device skins for phones, tablets, watches and TV", src: "ev:cap-index"}}
   - {id: dev.ide, group: dev, label: IDE support, cn1: {v: "IntelliJ IDEA, VS Code, Eclipse, NetBeans", src: "ev:cap-index"}}
-  - {id: dev.ai, group: dev, label: AI agent tooling (MCP, skills), cn1: {v: "MCP servers for the app, the backend and BuildCloud; an agent skill in every project", src: "ev:doc-buildcloud-mcp"}}
+  - {id: dev.ai, group: dev, label: "AI agent tooling (MCP, skills)", cn1: {v: "MCP servers for the app, the backend and BuildCloud; an agent skill in every project", src: "ev:doc-buildcloud-mcp"}}
   - {id: dev.source, group: dev, label: Where the app's source lives, cn1: {v: "Java or Kotlin source in your own repository, built with Maven or Gradle locally or on BuildCloud", src: "ev:doc-intro"}}
 
   - {id: migrate.import, group: migrate, label: Imports existing projects, cn1: {v: "Imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects", src: "ev:doc-android-interop"}, by_category: {game: {v: "Imports a Unity 2D project with cn1:import-unity-project; C# scripts, scenes and prefabs are compiled to Java classes at build time", src: "ev:doc-unity-interop"}, desktop: {v: "Imports a Swing or JavaFX project with cn1:import-desktop-project; the same source then builds for iOS, Android, web and desktop", src: "ev:doc-desktop-interop"}}}
@@ -116,4 +116,4 @@ dimensions:
   - {id: biz.license, group: biz, label: License, cn1: {v: "GPL v2 with Classpath Exception; free for commercial apps", src: "ev:license"}}
   - {id: biz.cost, group: biz, label: Cost to ship, cn1: {v: "Free, including native desktop builds; the hosted build cloud, which other frameworks do not offer, has a free tier and per-developer paid plans", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}
   - {id: biz.support, group: biz, label: Commercial support, cn1: {v: "Paid plans include support", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}
-  - {id: biz.traction, group: biz, label: Adoption, cn1: {v: "1.9k GitHub stars; a smaller community than Flutter or React Native", src: "https://github.com/codenameone/CodenameOne", at: 2026-12-16}}
+  - {id: biz.traction, group: biz, label: Adoption, cn1: {v: "Open source on GitHub since 2012", src: "https://github.com/codenameone/CodenameOne", at: 2026-12-16}}

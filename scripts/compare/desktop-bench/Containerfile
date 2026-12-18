@@ -19,5 +19,5 @@ RUN cd /w/electron && npm install --no-audit --no-fund 2>&1 | tail -2 \
     && npx electron-packager . benchapp --platform=linux --arch=arm64 --out=/w/electron-out --asar --prune=true 2>&1 | tail -2
 RUN cd /w/tauri/src-tauri && cargo build --release --features tauri/custom-protocol 2>&1 | tail -2
 RUN sed -i "s|^set(CN1_APP_SOURCE_ROOT .*|set(CN1_APP_SOURCE_ROOT /w/cn1dist/BenchApp-src)|" /w/cn1dist/CMakeLists.txt \
-    && sed -i "s|/Users/shai/dev/cn8/cn8-compare/scripts/compare/desktop-bench/build/out/dist|/w/cn1dist|g" /w/cn1dist/BenchApp-src/cn1_resources_data.S \
+    && sed -i "s|/[^\"]*/desktop-bench/build/out/dist|/w/cn1dist|g" /w/cn1dist/BenchApp-src/cn1_resources_data.S \
     && cmake -S /w/cn1dist -B /w/cn1build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build /w/cn1build -j12 2>&1 | tail -2 && test -x /w/cn1build/BenchApp

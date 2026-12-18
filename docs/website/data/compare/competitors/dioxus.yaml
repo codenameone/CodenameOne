@@ -65,7 +65,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  Dioxus is a Rust framework for web, desktop and mobile apps. On mobile it renders through the platform's WebView by default, and its GPU renderer is experimental. There is no shared benchmark on this page. The comparison is architectural: Codename One draws its own UI on every target, builds iOS apps in the cloud, and runs screenshot tests on all of them.
+  Dioxus is a Rust framework for web, desktop and mobile apps. On mobile it renders through the platform's WebView by default, and its GPU renderer is experimental. The comparison is architectural: Codename One draws its own UI on every target, builds iOS apps in the cloud, and runs screenshot tests on all of them.
 
   Dioxus is a UI framework with server functions added in its fullstack mode. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -86,4 +86,4 @@ story:
     body: |-
       Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the iOS, Android, web and desktop apps, so validation is written once and a model change fails the build everywhere.
 
-      If your team is committed to Rust and a web-first UI, Dioxus fits. If you want a UI drawn by the app on every target, iOS builds without a Mac, and the server in the same build, pick Codename One.
+      If your team is committed to Rust and a web-first UI, Dioxus fits. If you want a UI drawn by the app on every target, watches, TV and embedded Linux among them, with iOS builds that need no Mac and the server in the same build, pick Codename One.

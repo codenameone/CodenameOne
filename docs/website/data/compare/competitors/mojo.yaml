@@ -90,7 +90,7 @@ story:
     body: |-
       Mojo is its own language. Its page describes Python interop, which means importing Python libraries into Mojo code, rather than running Python programs. Moving to it means writing in it.
 
-      Codename One takes the Python you have. A Python program builds into an iOS, Android, desktop or web app, compiled ahead of time rather than shipped with an interpreter.
+      Codename One takes the Python you have. A Python program builds into an iOS, Android, desktop or web app, compiled ahead of time rather than shipped with an interpreter. A package with C extensions compiles when its compiled modules have a Java replacement, and the developer guide lists the ones provided.
 
       We measured that compiler against the CPython and PyPy interpreters on the same programs. It started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, and on the Are We Fast Yet suite its geometric mean run time was 0.09 of CPython's, against PyPy's 0.13. Mojo was not in that run, and it is aimed at a different kind of code.
   - title: Where the code can run
@@ -104,4 +104,4 @@ story:
 
       In Codename One the compiler is one part of an application framework. Ordinary Python builds into an app for iOS, Android, the desktop or the web, and Codename One's own renderer draws it. On the server, a Flask or FastAPI application is built into the same native server executable as a Java backend for Codename One, and one build takes both the Python for the API and the Python for the screens. The base is the framework Java and Kotlin teams use: a single codebase that covers iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, with a same-language server sharing entity and ORM classes with the apps.
 
-      For numeric and systems code where you want control close to the hardware, Mojo is built for that work. For an application written in Python that ships to devices and browsers with its server, pick Codename One.
+      If you write numeric and systems code and want control close to the hardware, pick Mojo. If you are writing an application in Python that ships to devices and browsers with its server, pick Codename One.

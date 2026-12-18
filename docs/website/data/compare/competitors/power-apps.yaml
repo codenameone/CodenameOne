@@ -71,4 +71,4 @@ story:
 
       Codename One covers each of those from one build. The codebase is Java or Kotlin and reaches iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux; the server uses the same language, is compiled to a native binary, and shares its entity and ORM classes with the apps. That means the model and validation exist once, JUnit tests them with no device, and the build runs on a Linux runner or on BuildCloud.
 
-      For an internal app in an organisation that already works in Microsoft's tools, built by the people who use it, Power Apps is a sensible choice. For a product you ship to customers, own as source and run offline, pick Codename One.
+      If you work in an organisation that already runs on Microsoft's tools and the people who use the app will build it, Power Apps is a sensible choice. If you are shipping a product to customers, to own as source and run offline, pick Codename One.

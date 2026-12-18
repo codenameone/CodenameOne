@@ -136,4 +136,4 @@ story:
 
       Codename One is the whole stack in one build. One Java or Kotlin codebase produces apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server, compiled to a native binary. The apps and the server share entity and validation classes, so the model is written once and checked by the compiler everywhere.
 
-      A team with deep TypeScript experience building a browser-only application will be well served by Angular. A team that has to ship the server and the apps as well gets them from one codebase with Codename One.
+      If you have deep TypeScript experience and the application lives only in the browser, pick Angular. If you have to ship the server and the apps as well, pick Codename One and get them from one codebase.

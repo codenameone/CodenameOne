@@ -109,4 +109,4 @@ story:
 
       Codename One keeps app and server as two outputs of one build. The app runs on the device. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
 
-      For a data app that analysts open in a browser, Streamlit is hard to beat on time to a first chart. For an app that people install and use on their own devices, pick Codename One.
+      If you are building a data app that analysts open in a browser, Streamlit is hard to beat on time to a first chart. If you are building an app that people install and use on their own devices, pick Codename One.

@@ -99,16 +99,15 @@ cells:
     src: https://go.dev/doc/install/source
     at: 2026-12-16
   backend.startup:
-    v: 1.2 times Codename One's start time for Go net/http (embedded JSON service; same arm64 container, 2 pinned
-      cores)
+    v: Go net/http starts in 48 ms against Codename One's 40 ms in the embedded JSON service (same arm64 container, 2 pinned cores)
     r: win
     src: ev:embedded-json-service-2026
   backend.rss:
-    v: Idle PSS 0.57 times Codename One's; memory growth at peak load 0.52 times
+    v: Go idles at 5.2 MB against Codename One's 9.2 MB in the embedded JSON service, and grows to 12 MB at peak against 23 MB
     r: loss
     src: ev:embedded-json-service-2026
   backend.throughput:
-    v: 0.47 times Codename One's peak requests per second for Go net/http, p99 2.7 times Codename One's
+    v: Go net/http peaks at 178,900 requests/s against Codename One's 379,900 in the embedded JSON service; p99 0.59 ms against 0.22 ms
     r: win
     src: ev:embedded-json-service-2026
   backend.image:

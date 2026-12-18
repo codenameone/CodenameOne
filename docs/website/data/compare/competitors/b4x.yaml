@@ -42,8 +42,6 @@ cells:
     src: https://www.b4x.com/b4j.html
     at: 2026-12-16
 edge:
-- claim: Codename One builds for the web from the same codebase; B4X's own documentation lists no such target.
-  src: https://www.b4x.com/b4j.html
 - claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
     codebase per platform.
   src: ev:doc-intro
@@ -58,7 +56,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  B4X is a family of BASIC-style tools: B4A for Android, B4i for iOS and B4J for Java desktop and server programs, with the B4XPages library shared between them. There is no shared benchmark on this page. The comparison is one codebase and one build against a tool per platform, and a web target B4X does not list.
+  B4X is a family of BASIC-style tools: B4A for Android, B4i for iOS and B4J for Java desktop and server programs, with the B4XPages library shared between them. The comparison is one codebase and one build against a tool per platform.
 
   B4X gives you a tool for each platform. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -66,7 +64,7 @@ story:
     body: |-
       A B4X product is a B4A project, a B4i project and a B4J project that share a UI library. Codename One is one project. The same source, built once per target, produces the iOS app, the Android app, the Windows, macOS and Linux executables and the web app.
 
-      The B4X tools list no browser target. Codename One compiles the same codebase to JavaScript. It also covers Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+      Codename One compiles the same codebase to JavaScript for the browser. It also covers Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
   - title: A UI the OS cannot restyle
     body: |-
       Codename One draws its UI with its own renderer, linked into the app, so the screen is the same on every target and an operating system update cannot restyle it. Screenshot suites run on every target in CI, and a visual change is caught before a release.
@@ -77,4 +75,4 @@ story:
     body: |-
       B4J can write a server, as a separate program in a separate tool. Codename One's server is part of the same stack: Java or Kotlin with annotated controllers, an ORM and dependency injection, compiled to a native binary. Its entity classes are the same classes the apps use, so validation is written once and a model change fails the build everywhere.
 
-      If you want a BASIC-style language and a quick path to a phone app, B4X is approachable and direct. If you want one codebase across phones, desktops and the web, with the server sharing its model, pick Codename One.
+      If you want a BASIC-style language and a quick path to a phone app, B4X is approachable and direct. If you want one codebase across phones, desktops, the web, watches, TV and embedded Linux, with the server sharing its model, pick Codename One.

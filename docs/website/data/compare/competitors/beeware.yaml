@@ -105,4 +105,4 @@ story:
 
       Codename One has those in one build. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
 
-      If the goal is a Python app assembled from each platform's own toolkit, BeeWare is built for exactly that. If the goal is one Python codebase that looks the same everywhere, with its server in the same build, pick Codename One.
+      If you want a Python app assembled from each platform's own toolkit, pick BeeWare, which is built for exactly that. If you want one Python codebase that looks the same everywhere, with its server in the same build, pick Codename One.

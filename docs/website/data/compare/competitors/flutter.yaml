@@ -102,7 +102,7 @@ story:
     body: |-
       A list app is small, so we also took Flutter's Gallery, the application Flutter uses to show itself off, and ran the same source on Codename One. On an Android emulator it started cold in **395 ms against 1,247 ms**, rested at 46 MB against 79 MB, and carried 4.7 MB of executable code against 20.6 MB.
 
-      CI collects 26 metrics for that pair and Codename One is ahead on all 26. Compute is closer: across eleven workloads Codename One is faster or tied in 38 of the 43 measured cells, and Flutter takes the other 5.
+      CI collects 26 size, start and memory measurements for that pair, and Codename One is ahead on all 26. Compute is a separate table and a closer one: across eleven workloads Codename One is faster or tied in 38 of the 43 measured cells, and Flutter is faster in the other 5.
     charts: [flutter-gallery-android]
   - title: The same story on the desktop
     body: |-
@@ -112,7 +112,7 @@ story:
     charts: [desktop-footprint]
   - title: Building and shipping it
     body: |-
-      Flutter and Codename One reach the same six platforms: iOS, Android, the web, Windows, macOS and Linux. What differs is the work around the code. Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target can be built from a Linux runner. Screenshot suites run on every target in CI, so a visual change is caught before a release. A new project resolves one framework dependency, because the runtime, the UI and every port come from one repository.
+      Flutter and Codename One both reach iOS, Android, the web, Windows, macOS and Linux, and Codename One also builds for watches, TV and embedded Linux. What differs is the work around the code. Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target can be built from a Linux runner. Screenshot suites run on every target in CI, so a visual change is caught before a release. A new project resolves one framework dependency, because the runtime, the UI and every port come from one repository.
 
       Because both toolkits draw their own UI, an operating system update restyles neither. That is a point Flutter and Codename One share against toolkits that hand drawing to the OS.
   - title: The client is half of a product
@@ -121,4 +121,4 @@ story:
 
       Codename One ships that server too. It is written in the same Java or Kotlin, with annotated controllers, an ORM and dependency injection, and it compiles to a native binary. The entity classes on the server are the same classes the iOS, Android, web and desktop apps use, so validation is written once and a change to the model is a compile error everywhere in one build.
 
-      If your team already writes Dart and has Flutter screens in production, Flutter is a sound choice. If you are a Java or Kotlin team, or the product needs a server as well as apps, Codename One measured smaller and faster on the client and brings the rest of the stack with it.
+      If your team already writes Dart and has Flutter screens in production, Flutter is a sound choice. If you are a Java or Kotlin team, or the product needs a server as well as apps, pick Codename One: it measured smaller and faster on the client, and it brings watches, TV, embedded Linux and the server with it.

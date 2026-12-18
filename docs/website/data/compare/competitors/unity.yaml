@@ -70,7 +70,7 @@ edge:
     builds the app's menus, store screens and its server.
   src: ev:doc-python
 abstract: |-
-  Unity is the engine many 2D games start in: an editor, a C# scripting API, and 2D and 3D runtimes. Codename One imports a Unity 2D project and builds it, with its C# compiled to Java classes, for the targets Codename One reaches, including Apple Watch, Wear OS, Apple TV and Android TV. Unity keeps the consoles, which Codename One does not target.
+  Unity is the engine many 2D games start in: an editor, a C# scripting API, and 2D and 3D runtimes. Codename One imports a Unity 2D project and builds it, with its C# compiled to Java classes, for the targets Codename One reaches, including Apple Watch, Wear OS, Apple TV and Android TV.
 
   A game engine covers the game. Codename One is an application framework with a game layer: the same Java, Kotlin or Python project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
 story:
@@ -92,4 +92,4 @@ story:
 
       Those belong to the same project in Codename One, which is an application framework that includes a game layer. The imported game sits beside Java, Kotlin or Python code, and the same codebase builds the menus and store screens from the framework's own components. The server follows suit: same language, compiled to a native binary, with security, sessions, and an ORM whose entity classes are shared with the apps. From one build you get iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
 
-      For 3D, for consoles, and for a team that lives in the Unity editor, Unity is the right tool. For a 2D game that also needs app screens, a server, and a place on watches and TV from one codebase, import it into Codename One.
+      If you are building in 3D, shipping to consoles, or your team lives in the Unity editor, Unity is the right tool. If you have a 2D game that also needs app screens, a server, and a place on watches and TV from one codebase, import it into Codename One.

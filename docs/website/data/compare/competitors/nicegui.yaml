@@ -108,4 +108,4 @@ story:
 
       Codename One keeps them as two outputs of one build. The app runs on the device. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
 
-      For a control panel or an internal tool that lives beside its Python process and is opened in a browser, NiceGUI is a short path. For an app that people install on a phone and use away from your server, pick Codename One.
+      If you need a control panel or an internal tool that lives beside its Python process and opens in a browser, NiceGUI is a short path. If you are building an app that people install on a phone and use away from your server, pick Codename One.

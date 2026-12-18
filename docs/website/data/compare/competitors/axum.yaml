@@ -21,17 +21,17 @@ cells:
     src: https://github.com/tokio-rs/axum
     at: 2026-12-16
   backend.startup:
-    v: '0.88 times Codename One''s start time: axum in the embedded JSON service (same arm64 container, 2 pinned cores)'
+    v: '35 ms against Codename One''s 40 ms in the embedded JSON service (same arm64 container, 2 pinned cores)'
     r: loss
     src: ev:embedded-json-service-2026
     at: 2026-12-16
   backend.rss:
-    v: 'Idle and steady PSS 0.17 times Codename One''s: axum in the same harness'
+    v: '1.6 MB idle against Codename One''s 9.2 MB in the embedded JSON service'
     r: loss
     src: ev:embedded-json-service-2026
     at: 2026-12-16
   backend.throughput:
-    v: '0.76 times Codename One''s peak requests per second: axum on the same two cores'
+    v: '290,200 requests/s peak against Codename One''s 379,900 in the embedded JSON service, same two cores'
     r: win
     src: ev:embedded-json-service-2026
     at: 2026-12-16

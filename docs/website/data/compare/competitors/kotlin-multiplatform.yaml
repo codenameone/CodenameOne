@@ -41,7 +41,7 @@ cells:
     src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
     at: 2026-12-16
   perf.app_size:
-    v: Compose Multiplatform executable 22.9 MB stripped, against 8.9 MB for the same Keynote app in Codename One
+    v: Compose Multiplatform executable 22.9 MB stripped, against 16.8 MB for the same Compose source in Codename One
       (iPhone 17 Pro simulator build)
     r: win
     src: ev:kmp-compose-keynote
@@ -51,8 +51,7 @@ cells:
     r: win
     src: ev:kmp-compose-keynote
 edge:
-- claim: 'The same Compose Keynote app on an iPhone 17 Pro simulator: a day change took 1.5 ms in Codename One against
-    19.2 ms in Compose Multiplatform, and the executable was 8.9 MB against 22.9 MB.'
+- claim: 'The same Compose source on an iPhone 17 Pro simulator: a day change took 4.58 ms in Codename One against 19.24 ms in Compose Multiplatform, and the executable was 16.8 MB against 22.9 MB. Written against Codename One''s Java API, the same app takes 1.49 ms and 8.9 MB.'
   src: ev:kmp-compose-keynote
 - claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
     codebase per platform.

@@ -96,4 +96,4 @@ story:
 
       One Codename One build has the server and the screens. A FastAPI or Flask application compiles into the native server executable that a Codename One Java backend also compiles into, which puts the API's Python and the screens' Python in one build. Under that is the framework used by Java and Kotlin teams: iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux from one codebase, and a server in the same language, its entity and ORM classes shared with the apps.
 
-      Kivy is a good fit for a Python team that wants widgets drawn on OpenGL on phones and desktops. If the product also needs a browser version and a server, Codename One builds all of it from one codebase.
+      If you are a Python team that wants widgets drawn on OpenGL on phones and desktops, Kivy is a good fit. If you also need a browser version and a server, pick Codename One and build all of it from one codebase.

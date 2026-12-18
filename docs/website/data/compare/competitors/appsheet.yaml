@@ -93,4 +93,4 @@ story:
 
       Codename One has those in one build. It is one Java or Kotlin codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language, compiled to a native binary, whose entity and ORM classes are shared with the apps. The model and its validation are written once, tested with JUnit without a device, and built on a Linux runner or on BuildCloud.
 
-      For a team that needs a working app over a spreadsheet this week and has no developers, AppSheet is the right tool. For software that developers will own, extend and ship to every kind of device, pick Codename One.
+      If you need a working app over a spreadsheet this week and have no developers, pick AppSheet. If you are building software that developers will own, extend and ship to every kind of device, pick Codename One.

@@ -82,10 +82,26 @@ charts:
       - {slug: actix-web, values: [8, 1.5, 7.7, 3.5]}
       - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [31, 10.8, 24.4, 10.8]}
       - {slug: go-net-http, values: [13, 4.2, 12.4, 5.2]}
+  - id: orders-samerun
+    ev: orders-samerun-2026-12
+    title: The same service, one run
+    note: "Requests per second, medians of six interleaved rounds with both servers in every round. Two server cores in a 128 MB container, load generator on two other cores. The host was busy, so read the bars against each other."
+    unit: req/s
+    better: higher
+    groups: [{label: Read one order at 8 connections}, {label: Read one order at 64 connections}, {label: POST an order at 8 connections}, {label: POST an order at 64 connections}, {label: List 100 orders at 8 connections}]
+    series:
+      - {slug: cn1, values: [156483, 192795, 76028, 72899, 7284]}
+      - {slug: gin, own_page: true, values: [57543, 70280, 36916, 41464, 2262]}
+      - {slug: nodejs-express, own_page: true, values: [29, 9, 37, 0, 279]}
+      - {slug: nestjs, own_page: true, values: [15, 21, 32, 38, 183]}
+      - {slug: fastapi, own_page: true, values: [12716, 10426, 9961, 11195, 382]}
+      - {slug: spring-boot, label: Spring Boot (native image), own_page: true, values: [25895, 32387, 14516, 20848, 2198]}
+      - {slug: quarkus, label: Quarkus (native image), own_page: true, values: [49640, 60711, 23358, 13393, 2411]}
+      - {slug: micronaut, label: Micronaut (JVM), own_page: true, values: [12442, 14693, 1499, 919, 582]}
   - id: flutter-gallery-android
     ev: flutter-gallery-blog-2026-10
     title: The same gallery app on Android
-    note: "One gallery application written for both toolkits, measured on an Android emulator: time from launch to the first frame, memory at rest and the size of the executable code."
+    note: "One gallery application, the same Dart source built by both toolkits, measured on an Android emulator: time from launch to the first frame, memory at rest and the size of the executable code."
     better: lower
     groups:
       - {label: Cold start, unit: ms}
@@ -394,7 +410,7 @@ charts:
       - {slug: quarkus, label: Quarkus (JVM), values: [636, 118.0, 401.0]}
       - {slug: quarkus, label: Quarkus (native image), values: [146, 38.1, 45.3]}
       - {slug: micronaut, values: [862, 114.0, 482.7]}
-      - {slug: aspnet-core, values: [1713, 68.8, 73.5]}
+      - {slug: aspnet-core, label: ASP.NET Core (JIT), values: [1713, 68.8, 73.5]}
   - id: server-frameworks-load
     ev: server-frameworks-2026-12
     title: The same service under load
@@ -409,7 +425,7 @@ charts:
       - {slug: quarkus, label: Quarkus (JVM), values: [107834, 1.59]}
       - {slug: quarkus, label: Quarkus (native image), values: [83057, 2.48]}
       - {slug: micronaut, values: [186690, 0.46]}
-      - {slug: aspnet-core, values: [144992, 0.57]}
+      - {slug: aspnet-core, label: ASP.NET Core (JIT), values: [144992, 0.57]}
   - id: game-step
     ev: game-bench-2026-12
     title: Simulation step in a 2D game loop

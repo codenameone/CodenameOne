@@ -8,8 +8,8 @@ languages:
 website: https://defold.com
 summary: Open-source game engine with its own editor, a Lua scripting layer and a 2D and 3D renderer, publishing to desktop,
   mobile, web and consoles.
-blurb: Lua game engine with its own editor. Codename One writes games in Java, Kotlin or Python and imports Unity 2D projects;
-  Defold was not in Codename One's game benchmark.
+blurb: Lua game engine with its own editor. Codename One writes games in Java, Kotlin or Python, imports Unity
+  2D projects, and puts the app screens and the server in one codebase with the game.
 cells:
   reach.console:
     v: 'Yes: Xbox, PS4, PS5 and Nintendo Switch'
@@ -109,4 +109,4 @@ story:
 
       Codename One gets all of them from one project. It is an application framework and the game layer is one part of it, so the Java, Kotlin or Python codebase that holds the game also holds menus and store screens made with the framework's own components. A server in the same language, compiled to a native binary, adds security, sessions and an ORM whose entity classes the apps use too. The build reaches iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux in one pass.
 
-      For a console release, or a team that likes Lua and an integrated editor, Defold is a good fit. For a 2D game in Java, Kotlin or Python that sits inside an app with screens and a server, pick Codename One.
+      If you are planning a console release, or your team likes Lua and an integrated editor, pick Defold. If you want a 2D game in Java, Kotlin or Python as one part of an app that has screens and a server, pick Codename One.

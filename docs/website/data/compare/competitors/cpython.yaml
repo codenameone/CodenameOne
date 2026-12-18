@@ -103,11 +103,11 @@ story:
     body: |-
       CPython's platform tiers cover Windows, macOS, Linux, iOS and Android. PEP 11 lists no browser app target; its WebAssembly targets put an interpreter in the page.
 
-      Codename One builds a Python program into a web app as well as an iOS, Android or desktop one, and what it produces on each is an app ready to ship, not an interpreter you still have to package.
+      Codename One builds a Python program into a web app as well as an iOS, Android or desktop one, and what it produces on each is an app ready to ship, not an interpreter you still have to package. The exception is a package built on C extensions: it compiles once its compiled modules have a Java replacement, which the developer guide covers.
   - title: A runtime is not an application framework
     body: |-
       CPython gives you the language. It runs your program. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
 
       Codename One is an application framework with the compiler inside it. A Python program builds into an iOS, Android, desktop or web app, drawn by Codename One's own renderer. A Flask or FastAPI application builds into the same native server executable as a Codename One Java backend. The Python you write for the screens and the Python you write for the API go through one build. Underneath is the framework Java and Kotlin teams use: one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language whose entity and ORM classes are shared with the apps.
 
-      For scripts, notebooks and anything that must run on the reference implementation, CPython is the answer and will stay so. For a Python application that ships to devices and browsers with its server, pick Codename One.
+      If you write scripts, notebooks or anything that must run on the reference implementation, CPython is the answer and will stay so. If you are shipping a Python application to devices and browsers with its server, pick Codename One.

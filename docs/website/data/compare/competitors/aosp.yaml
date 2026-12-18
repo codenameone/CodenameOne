@@ -52,4 +52,4 @@ story:
 
       A device maker building on the Android Open Source Project still needs the software around the device, and Codename One supplies it as a full stack. One codebase, in Java or Kotlin, becomes the embedded Linux screen, the Android and iOS apps, the web app, the desktop apps for Windows, macOS and Linux, and the watch and TV apps. The server is that language again, compiled to a native binary. Its entity and ORM classes are the classes every app carries, so the model and the validation rules have one source.
 
-      If the product needs the Android platform, its app ecosystem and its services, build on AOSP and run Codename One on top. If it needs a screen on a small Linux board, skip the Android system image.
+      If you need the Android platform, its app ecosystem and its services, build on AOSP and run Codename One on top. If you need a screen on a small Linux board, skip the Android system image and pick Codename One alone.

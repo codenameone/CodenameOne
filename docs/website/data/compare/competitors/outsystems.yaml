@@ -69,4 +69,4 @@ story:
 
       One Codename One build has them. A team coming from OutSystems gets a single Java or Kotlin codebase that targets iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, and a server in the same language that is compiled to a native binary and shares entity and ORM classes with those apps. You write the model and its validation one time, run JUnit tests against them without a device, and build on BuildCloud or a Linux runner.
 
-      For an organisation that wants a managed platform and visual development across many internal apps, OutSystems is built for that. For a team of developers who want the source, the build and the runtime in their own hands, pick Codename One.
+      If you run an organisation that wants a managed platform and visual development across many internal apps, OutSystems is built for that. If you are a team of developers who want the source, the build and the runtime in your own hands, pick Codename One.

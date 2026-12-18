@@ -79,7 +79,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  GTK is the widget toolkit behind GNOME, styled with CSS, with backends for Linux, Windows and macOS. It is a desktop toolkit: its documentation lists no iOS or Android backend. There is no shared benchmark on this page. The comparison is one codebase that also reaches phones, the web and the server.
+  GTK is the widget toolkit behind GNOME, styled with CSS, with backends for Linux, Windows and macOS. It is a desktop toolkit: its documentation lists no iOS or Android backend. The comparison is one codebase that also reaches phones, the web and the server.
 
   GTK covers the desktop. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -100,4 +100,4 @@ story:
 
       Codename One has them in one build. The server is the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use. The hosted build compiles and signs the iOS app, so a Linux team ships to iPhones without a Mac.
 
-      If you are writing a GNOME application that should sit naturally in a Linux desktop, GTK is the right tool. If the same application has to reach phones and browsers, Codename One is one codebase for all of it.
+      If you are writing a GNOME application that should sit naturally in a Linux desktop, GTK is the right tool. If you need the same application on phones, in browsers, on watches, TV and embedded Linux, pick Codename One, which is one codebase for all of it.

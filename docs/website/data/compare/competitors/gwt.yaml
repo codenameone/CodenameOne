@@ -55,7 +55,7 @@ edge:
 blurb: Java compiled to browser JavaScript. Codename One compiles the whole Java app, UI toolkit included, to JavaScript
   and to native iOS, Android and desktop builds, and serves light pages as HTML views with htmx.
 abstract: |-
-  GWT compiles Java source to JavaScript for the browser. Codename One also compiles a Java app to JavaScript, and it compiles the same app, UI toolkit included, to native iOS, Android and desktop builds. GWT's output is browser JavaScript only. We have not benchmarked GWT; the numbers on this page are Codename One's own.
+  GWT compiles Java source to JavaScript for the browser. Codename One also compiles a Java app to JavaScript, and it compiles the same app, UI toolkit included, to native iOS, Android and desktop builds. GWT's output is browser JavaScript only.
 
   A compiler to JavaScript covers one target. Codename One is a UI framework, a build pipeline and a server in one Java codebase: the browser app, the store apps, the desktop apps and the native backend they call all share the same entity classes.
 story:

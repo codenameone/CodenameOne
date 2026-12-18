@@ -86,4 +86,4 @@ story:
 
       A single Codename One build has those. A team that writes Qt screens in Python can write the API in Python as well: a Flask or FastAPI application is built into the native server executable used for a Codename One Java backend, and the screen code and the API code pass through one build. The layer below is the framework of Java and Kotlin teams, with one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux and a server in the same language sharing entity and ORM classes with the apps.
 
-      For a desktop application that needs the depth of Qt, PySide is a strong choice. For one Python codebase that ships to phones, desktops and the browser with its server, pick Codename One.
+      If you are writing a desktop application that needs the depth of Qt, PySide is a strong choice. If you want one Python codebase that ships to phones, desktops and the browser with its server, pick Codename One.

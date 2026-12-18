@@ -43,7 +43,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Ktor is Kotlin's coroutine-based server framework. Codename One compiles Java or Kotlin servers to a 12.5 MB native binary with the ORM, security and messaging built in, a first response 8 ms after launch, and no third-party runtime packages. We have not benchmarked the two against each other, so this page argues from what each includes and how it deploys.
+  Ktor is Kotlin's coroutine-based server framework. Codename One compiles Java or Kotlin servers to a 12.5 MB native binary with the ORM, security and messaging built in, a first response 8 ms after launch, and no third-party runtime packages. They differ in what each includes and how it deploys.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Ktor gives you a Kotlin server; Codename One gives you a Java or Kotlin server and the apps that call it.
 story:

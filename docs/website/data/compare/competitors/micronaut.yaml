@@ -6,32 +6,30 @@ license: Apache-2.0
 languages: []
 website: https://micronaut.io/
 summary: Application framework for server applications that compiles to JVM programs or GraalVM native executables.
-blurb: Compile-time DI Java framework. Codename One compiles the whole server to native code and served 24 times Micronaut's
-  GETs at 128 MB.
+blurb: Compile-time DI Java framework. Codename One compiles the whole server to native code and in one run served 11 times Micronaut's reads and 46 times its writes at eight connections, inside 128 MB.
 cells:
   backend.throughput:
-    v: GET 10,430 req/s, POST 1,703, list of 100 301 at 8 connections (JVM 21, 128 MB)
+    v: 'GET 12,442 req/s, POST 1,499, list of 100 582 at 8 connections (JVM, 128 MB), where Codename One served 11.3, 46 and 12.1 times those in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.startup:
-    v: 728 ms to first response (JVM 21)
+    v: '816 ms to first response (JVM); Codename One 21 ms in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.rss:
-    v: 113 MB idle at a 128 MB cap (JVM 21)
+    v: '113.2 MB idle at a 128 MB cap (JVM); Codename One 28.8 MB in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.image:
     v: 10.6 MB jar plus a JDK
     r: win
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Fits a small container. At 8 connections in a 128 MB container Codename One served 253k GETs, 94k POSTs and 9.9k
-    lists of 100 a second; Micronaut 4.6 on JDK 21 idled at 113 MB and served 10.4k, 1.7k and 301.
-  src: ev:orders-grid-2026-12
-- claim: No JVM warm-up. Codename One answers 8 ms after launch; Micronaut on the JVM took 728 ms.
-  src: ev:orders-grid-2026-12
+- claim: Fits a small container. In one run in a 128 MB container Codename One was ahead of Micronaut on the JVM on all nine cells, by 3.6 to 60 times. At 8 connections it served 156k GETs, 76k POSTs and 7.3k lists of 100 a second; Micronaut idled at 113.2 MB and served 12.4k, 1.5k and 582.
+  src: ev:orders-samerun-2026-12
+- claim: No JVM warm-up. Codename One answered 21 ms after launch; Micronaut on the JVM took 816 ms in the same run.
+  src: ev:orders-samerun-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -49,25 +47,26 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Micronaut made compile-time dependency injection mainstream in server-side Java. Codename One applies the same idea to the whole server and compiles it to native code. In a 128 MB container on two cores, Codename One served 252,772 reads a second at eight connections; Micronaut on JDK 21 idled at 113 MB under the cap and served 10,430.
+  Micronaut made compile-time dependency injection mainstream in server-side Java. Codename One applies the same idea to the whole server and compiles it to native code. In one run in a 128 MB container on two cores, Codename One was ahead of Micronaut on every cell. At eight connections it served 156,483 reads a second to Micronaut's 12,442 and 76,028 validated writes to its 1,499, while Micronaut on the JVM idled at 113.2 MB under the cap.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Micronaut gives you a server; Codename One gives you one too, and the apps that call it in the same Java.
 story:
   - title: Room to work in 128 MB
     body: |-
-      We ran the same orders service on two cores in a 128 MB container. Micronaut 4.6 on JDK 21 idled at 113 MB, which leaves the JVM almost nothing to work with. At eight connections it served 10,430 GETs of a 2.4 KB order, 1,703 validated POSTs and 301 lists of 100 orders a second. Codename One idled at 34 MB and served **252,772**, 94,094 and 9,939.
+      We ran the same orders service on two cores in a 128 MB container, with both servers in one interleaved run of six rounds. Micronaut on the JVM idled at 113.2 MB, which leaves the JVM almost nothing to work with. Codename One idled at 28.8 MB and was ahead on all nine cells, by **3.6 to 13.8 times** on reads and lists and by 26 to 60 times on validated POSTs.
+
+      At eight connections Micronaut served 12,442 GETs of a 2.4 KB order, 1,499 validated POSTs and 582 lists of 100 orders a second. Codename One served **156,483**, 76,028 and 7,284. The host was busy during the run, so each ratio is taken inside a round and the median is reported.
 
       Micronaut can also build a GraalVM native executable, and we measured its JVM form only, so this is a comparison with Micronaut on the JVM in a small container, not with every way of deploying it.
-
-      A note on how the numbers were taken: Micronaut was measured in this harness's grid run, which had three rounds and a load generator on one core, while Codename One was measured in the later run of six rounds with a generator on two cores. The service, the container and the two server cores were the same in both.
+    charts: [orders-samerun]
   - title: No JVM to warm up
     body: |-
-      Codename One answered its first request **8 ms** after launch. Micronaut on the JVM took 728 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it; Micronaut's is a 10.6 MB jar plus a JDK.
+      In the same run Codename One answered its first request **21 ms** after launch. Micronaut on the JVM took 816 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it; Micronaut's is a 10.6 MB jar plus a JDK.
   - title: Compile-time everything
     body: |-
       Micronaut developers already prefer generated code to reflection. The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
 
-      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+      While you write a Codename One backend it is an ordinary JVM program: set a breakpoint in IntelliJ, change a controller, run again. Compiling to a native binary happens once, when you deploy, so Micronaut users give up none of the loop they have today.
 
       The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. The Codename One orders service has **no third-party runtime packages**; the same service on Micronaut resolved 36. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
   - title: The same Java runs in the apps

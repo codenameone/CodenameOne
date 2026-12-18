@@ -6,7 +6,7 @@ languages:
 - Go
 website: https://github.com/gin-gonic/gin
 summary: Go web framework for HTTP APIs, web applications and microservices, with a Martini-style routing API.
-blurb: Popular Go web framework. Codename One served about 2.1 times Gin's GETs, 4.2 times its POSTs and 1.8 times its lists, with no third-party packages.
+blurb: Go web framework. In one run Codename One served about twice Gin's rate on every request type, 1.6 to 2.5 times, with no third-party packages.
 cells:
   lang.primary:
     v: Go
@@ -19,26 +19,25 @@ cells:
     src: https://github.com/gin-gonic/gin
     at: 2026-12-16
   backend.startup:
-    v: 19 ms to first response
+    v: '29 ms to first response; Codename One 21 ms in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.rss:
-    v: 19.7 MB idle; 2.0% CPU at a steady 200 req/s
+    v: '19.1 MB idle; Codename One 28.8 MB in the same run'
     r: par
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.throughput:
-    v: GET 122,704 req/s, POST 22,291, list of 100 5,610 at 8 connections
+    v: 'GET 57,543 req/s, POST 36,916, list of 100 2,262 at 8 connections; Codename One served 2.5, 2.0 and 2.0 times those in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.image:
     v: 7.9 MB binary
     r: loss
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Faster than Gin. At 8 connections Codename One served 253k GETs, 94k validated POSTs and 9.9k lists of 100 a second to
-    Gin's 123k, 22k and 5.6k (Gin from the earlier 3-round grid run); at one connection 23.1k GETs to 16.1k.
-  src: ev:orders-grid-2026-12
+- claim: About twice Gin's rate on every cell. In one interleaved run of both servers Codename One was ahead on all nine cells, by 1.6 to 2.5 times. At 8 connections it served 156k GETs, 76k validated POSTs and 7.3k lists of 100 a second to Gin's 58k, 37k and 2.3k.
+  src: ev:orders-samerun-2026-12
 - claim: No validator package. Gin's binding tags come from a third-party validator (16 packages in its module graph); Codename
     One generates the checks from annotations with none.
   src: ev:orders-grid-2026-12
@@ -59,20 +58,21 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Gin is the Go web framework many teams reach for when net/http feels too bare. On the same orders service, on two cores in a 128 MB container, Codename One served about 2.1 times Gin's reads, 4.2 times its validated writes and 1.8 times its lists at eight connections, with no third-party packages where the Gin service resolves 16.
+  Gin is the Go web framework many teams reach for when net/http feels too bare. On the same orders service, in one run on two cores in a 128 MB container, Codename One served about twice Gin's rate on every cell, 1.6 to 2.5 times across reads, validated writes and lists at one, eight and 64 connections, with no third-party packages where the Gin service resolves 16.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Gin gives you routing and binding for a Go server; Codename One gives you a server, and then the rest of the product.
 story:
-  - title: More of every request type
+  - title: About twice Gin on every request type
     body: |-
-      At eight connections Codename One returned a 2.4 KB order **252,772 times a second to Gin's 122,704**. It served 9,939 lists of 100 orders to Gin's 5,610. On a single connection, reads ran at 23.1k a second to 16.1k.
+      Both servers ran in one interleaved run of six rounds, each on two cores in a 128 MB container. Codename One was ahead of Gin on all nine cells, by **1.6 to 2.5 times**. The host was busy during the run, so each ratio is taken inside a round and the median is reported.
 
-      Validated POSTs are the widest gap: 94,094 a second to 22,291. Gin's binding tags come from a third-party validator. Codename One reads the same kind of declaration, an annotation on a record, and writes the check as plain code at build time.
+      At eight connections Codename One returned a 2.4 KB order **156,483 times a second to Gin's 57,543**, and at 64 connections 192,795 times to 70,280. It served 7,284 lists of 100 orders a second to Gin's 2,262.
 
-      One note on method: the Gin figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+      Validated POSTs ran at 76,028 a second to Gin's 36,916. Gin's binding tags come from a third-party validator. Codename One reads the same kind of declaration, an annotation on a record, and writes the check as plain code at build time.
+    charts: [orders-samerun]
   - title: What it costs to run
     body: |-
-      Codename One answered its first request 8 ms after launch, to Gin's 19 ms. Gin is the smaller process, as Go programs tend to be: it idles at 19.7 MB to Codename One's 34 MB, ships a 7.9 MB binary to our 12.5 MB, and used 2.0% of a processor at a steady 200 requests a second to our 2.7%. On a 128 MB container none of those figures changes what you pay for. Requests served per core does.
+      In the same run Codename One answered its first request 21 ms after launch, to Gin's 29 ms. Gin is the smaller process, as Go programs tend to be: it idled at 19.1 MB to Codename One's 28.8 MB and ships a 7.9 MB binary to our 12.5 MB. On a 128 MB container neither figure changes what you pay for. Requests served per core does.
   - title: The code you write
     body: |-
       The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.

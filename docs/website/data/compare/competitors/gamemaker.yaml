@@ -8,8 +8,8 @@ languages:
 website: https://gamemaker.io
 summary: Game engine with its own editor, the GML scripting language and a visual scripting option, exporting to desktop,
   mobile, web and, on the Enterprise tier, consoles.
-blurb: 2D game engine with its own editor and GML. Codename One writes games in Java, Kotlin or Python and imports Unity
-  2D projects; GameMaker was not in Codename One's game benchmark.
+blurb: 2D game engine with its own editor and GML. Codename One writes games in Java, Kotlin or Python,
+  imports Unity 2D projects, and ships the store screens and the server from the same code.
 cells:
   reach.console:
     v: 'Yes: Xbox Series X|S, PS5 and Nintendo Switch; console export needs a paid licence'
@@ -94,4 +94,4 @@ story:
 
       Codename One is an application framework first, with a game layer on top, and that is why one project can hold everything on that list. Game code is Java, Kotlin or Python rather than GML. The menus and store screens are in the same codebase, built with the framework's own components, and the server is the same language compiled to a native binary, bringing security, sessions and an ORM that shares entity classes with the apps. iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux are covered by one build.
 
-      For a first 2D game, a solo developer, or a console release, GameMaker is a well-worn path. For a 2D game in a mainstream language that sits inside an app with screens and a server, pick Codename One.
+      If you are a solo developer making a first 2D game, or you need a console release, GameMaker is a well-worn path. If you want a 2D game in a mainstream language, placed in an app with screens and a server, pick Codename One.

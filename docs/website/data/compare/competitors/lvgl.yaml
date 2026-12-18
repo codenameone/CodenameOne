@@ -84,4 +84,4 @@ story:
 
       LVGL is a C library for the display, while Codename One is a full stack. Java or Kotlin in one codebase builds the embedded Linux screen along with the apps for iOS, Android, the web, Windows, macOS and Linux and the apps for watches and TVs. The server is compiled to a native binary and is written in that same language. Every app contains the server's own entity and ORM classes, so the model is written once and so are its validation rules.
 
-      If the hardware is a microcontroller, use LVGL. If it runs Linux and ships with a phone app and a service, Codename One builds the screen, the app and the server from one codebase.
+      If you are building for a microcontroller, use LVGL. If your hardware runs Linux and ships with a phone app and a service, pick Codename One and build the screen, the app and the server from one codebase.

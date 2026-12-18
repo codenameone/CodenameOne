@@ -106,4 +106,4 @@ story:
 
       Phones, the browser version and the server are all in one Codename One build. Flask and FastAPI applications build into a native server executable, the same executable a Codename One Java backend builds into, so the Python behind the API and the Python behind the screens travel through one build. What carries them is the framework Java and Kotlin teams use, which has one codebase for Windows, macOS, Linux, iOS, Android, web, watches, TV and embedded Linux and a server in the same language whose entity and ORM classes are shared with the apps.
 
-      For a small desktop utility that should run wherever CPython is installed, Tkinter is already there. When the tool has to reach a phone or a browser, Codename One takes the same language to all of them.
+      If you need a small desktop utility that runs wherever CPython is installed, Tkinter is already there. If you need the tool on a phone or in a browser, pick Codename One, which takes the same language to all of them.

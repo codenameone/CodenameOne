@@ -74,7 +74,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  Valdi is a TypeScript UI framework whose components compile to the platform's own views on iOS, Android and macOS. There is no shared benchmark on this page. The comparison is architectural: Codename One draws its own UI, so a shipped screen cannot be restyled by an OS update, builds iOS apps without a Mac, and carries the server in the same language.
+  Valdi is a TypeScript UI framework whose components compile to the platform's own views on iOS, Android and macOS. The comparison is architectural: Codename One draws its own UI, so a shipped screen cannot be restyled by an OS update, builds iOS apps without a Mac, and carries the server in the same language.
 
   Valdi is a client framework. Codename One is a single codebase in Java or Kotlin for the client on iOS, Android, the web, Windows, macOS, Linux, TV, watches and embedded Linux, and for the server too. The server compiles to a native binary in that language and uses the entity and validation classes the apps use.
 story:
@@ -97,4 +97,4 @@ story:
 
       Codename One's server is compiled to a native binary and is written in the Kotlin or Java of the apps, with dependency injection, annotated controllers and an ORM. Its entity classes and the apps' are the same classes, so validation exists once.
 
-      If you are a TypeScript team that wants the platform's own views on Apple and Android devices, Valdi is built for that. If you want one tested UI on every target and the server in the same build, pick Codename One.
+      If you are a TypeScript team that wants the platform's own views on Apple and Android devices, Valdi is built for that. If you want one tested UI on every target, including watches, TV and embedded Linux, and the server in the same build, pick Codename One.

@@ -100,7 +100,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  WPF is Microsoft's XAML desktop framework in .NET, with vector rendering and data binding, and it runs on Windows only. There is no shared benchmark on this page. The comparison is one codebase for every platform against one codebase for Windows, with a UI that an operating system update cannot restyle.
+  WPF is Microsoft's XAML desktop framework in .NET, with vector rendering and data binding, and it runs on Windows only. The comparison is one codebase for every platform against one codebase for Windows, with a UI that an operating system update cannot restyle.
 
   Windows is the single target WPF covers. Codename One takes one codebase in Java or Kotlin to Windows, macOS, Linux, iOS, Android, the web, watches, TV and embedded Linux. The server is in the same language and compiled to a native binary, and it shares its entity and validation classes with the apps.
 story:
@@ -121,4 +121,4 @@ story:
 
       All of those come out of one Codename One build. Its server uses annotated controllers, dependency injection and an ORM, is written in the Java or Kotlin of the apps and compiled to a native binary, and the entity classes in it are the apps' own. A .NET team on Windows does not need a Mac to reach iPhones, because the hosted build compiles and signs the iOS app.
 
-      If you maintain a WPF application that will only ever run on Windows, WPF remains a sound home for it. If you are starting something that has to reach other platforms, Codename One is one codebase for all of them.
+      If you maintain a WPF application that will only ever run on Windows, WPF remains a sound home for it. If you are starting something that has to reach other platforms, pick Codename One: phones, the web, macOS, Linux, watches, TV and embedded Linux come from one codebase, and so does the server.

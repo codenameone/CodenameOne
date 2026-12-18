@@ -71,7 +71,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  OpenFL is a Haxe framework built around a Flash-style display list. It draws its own 2D and 3D graphics and compiles one codebase to iOS, Android, the desktops and the web. Its reach is close to Codename One's, and there is no shared benchmark on this page. The difference is what sits above the drawing layer: Codename One has a full UI toolkit, a hosted build and a server.
+  OpenFL is a Haxe framework built around a Flash-style display list. It draws its own 2D and 3D graphics and compiles one codebase to iOS, Android, the desktops and the web. Its reach is close to Codename One's. The difference is what sits above the drawing layer: Codename One has a full UI toolkit, a hosted build and a server.
 
   OpenFL gives you a display list. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -92,4 +92,4 @@ story:
 
       Codename One ships it in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once.
 
-      If you are porting Flash-era content or building a game around a display list, OpenFL is made for that. If you are building an application with forms, data and a backend, Codename One has those in one build.
+      If you are porting Flash-era content or building a game around a display list, OpenFL is made for that. If you are building an application with forms, data and a backend, pick Codename One: it has those in one build, and that build also covers watches, TV and embedded Linux.

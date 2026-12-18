@@ -8,7 +8,7 @@
     <p>Mobile, desktop, embedded, web, Python, game and server frameworks, each compared with Codename One on its own page. Every claim links its source, and every measurement links the script that produced it.</p>
   </header>
 
-  {{- range $cat, $label := $cats }}
+  {{- range $cat := slice "mobile" "native" "desktop" "embedded" "web" "jvm-native" "backend" "python" "game" "lowcode" }}{{ $label := index $cats $cat }}
     {{- $members := slice }}{{ range $s, $c := hugo.Data.compare.competitors }}{{ if eq $c.category $cat }}{{ $members = $members | append (merge $c (dict "slug" $s)) }}{{ end }}{{ end }}
     {{- with $members }}
   <section class="cn1-compare-detail" id="{{ $cat }}">

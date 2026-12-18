@@ -118,15 +118,15 @@ cells:
     r: win
     src: ev:rust-wordcraft-2026-10
   backend.startup:
-    v: 0.88 times Codename One's start time for axum (embedded JSON service; same arm64 container, 2 pinned cores)
+    v: axum starts in 35 ms against Codename One's 40 ms in the embedded JSON service (same arm64 container, 2 pinned cores)
     r: loss
     src: ev:embedded-json-service-2026
   backend.rss:
-    v: Idle PSS 0.17 times Codename One's for axum
+    v: axum idles at 1.6 MB against Codename One's 9.2 MB in the embedded JSON service
     r: loss
     src: ev:embedded-json-service-2026
   backend.throughput:
-    v: 0.76 times Codename One's peak requests per second for axum, p99 1.1 times Codename One's
+    v: axum peaks at 290,200 requests/s against Codename One's 379,900 in the embedded JSON service; p99 0.25 ms against 0.22 ms
     r: win
     src: ev:embedded-json-service-2026
   supply.deps:

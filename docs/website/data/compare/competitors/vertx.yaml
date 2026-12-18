@@ -32,7 +32,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Vert.x is a reactive toolkit for the JVM, with handlers run on event-loop threads. Codename One takes the other road to the same goal: plain blocking Java on virtual threads, compiled to a 12.5 MB native binary that answers 8 ms after launch. We have not benchmarked the two against each other, so this page argues from programming model and deployment.
+  Vert.x is a reactive toolkit for the JVM, with handlers run on event-loop threads. Codename One takes the other road to the same goal: plain blocking Java on virtual threads, compiled to a 12.5 MB native binary that answers 8 ms after launch. The choice comes down to programming model and deployment.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Vert.x gives you a toolkit for the server; Codename One gives you a server and the apps that call it, in the same Java.
 story:

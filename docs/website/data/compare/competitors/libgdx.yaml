@@ -8,8 +8,8 @@ languages:
 website: https://libgdx.com
 summary: Java game development framework with one codebase for desktop, Android, iOS and the browser, under the Apache-2.0
   license.
-blurb: Java game framework on the JVM. On one 2D benchmark Codename One used a third of libGDX's memory and had a lower
-  worst step at 5k and 20k entities; libGDX's median step was faster.
+blurb: Java game framework on the JVM. On one 2D benchmark Codename One, slower than libGDX on the median
+  step, used a third of its memory and had a lower worst step at 5k and 20k entities.
 cells:
   reach.windows:
     v: 'Yes: the site lists Windows'
@@ -100,7 +100,7 @@ edge:
     as phones, desktop and the web.
   src: ev:doc-wearables
 abstract: |-
-  libGDX is a Java game framework that runs on the JVM, with one codebase for desktop, Android, iOS and the browser. We ran the same 2D benchmark on both. Codename One used a third of libGDX's memory, started in 111 ms against 301 ms, and its slowest step was 2.95 ms at 5,000 entities against libGDX's 10.9 ms. libGDX's median step was faster.
+  libGDX is a Java game framework that runs on the JVM, with one codebase for desktop, Android, iOS and the browser. We ran the same 2D benchmark on both. Codename One used a third of libGDX's memory, started in 111 ms against 301 ms, and its slowest step was 2.95 ms at 5,000 entities against libGDX's 10.9 ms.
 
   The framework is half of the argument. Codename One is an application framework with a game layer: the same Java project builds the game's menus, its store screens and its server, for phones, the web, desktops, watches, TV and embedded Linux.
 story:
@@ -114,7 +114,7 @@ story:
     charts: [game-step]
   - title: Where libGDX is faster
     body: |-
-      libGDX wins the median step, and at small scale it wins by a lot. At 1,000 entities its median was 0.020 ms against 0.400 ms, 20 times quicker. At 5,000 it was 0.17 against 0.90, and at 20,000 it was 1.56 against 2.56, 1.6 times quicker.
+      libGDX has the quicker median step, most of all at small scale. At 1,000 entities its median was 0.020 ms against 0.400 ms, 20 times quicker. At 5,000 it was 0.17 against 0.90, and at 20,000 it was 1.56 against 2.56, 1.6 times quicker.
 
       The reason is HotSpot. The benchmark allocates on every step, and the JIT compiler removes most of those allocations at run time. That is what a JVM is optimised for: a long-running process that it can profile and recompile.
 
@@ -133,4 +133,4 @@ story:
 
       Those parts live in the same Codename One project as the game, since Codename One is an application framework carrying a game layer. A libGDX team keeps writing Java, or picks Kotlin or Python, and the menus and store screens are built from the framework's own components in the same codebase. The server is written in that language and compiled to a native binary; it has security, sessions and an ORM, and the ORM's entity classes are shared with the apps. The targets of one build are iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
 
-      If the game is the whole product and peak median throughput on a JVM is what you need, libGDX is a proven choice. If the game needs a low worst step, a small download, and app screens and a server around it in the same Java, pick Codename One.
+      If you are shipping a game that is the whole product, and peak median throughput on a JVM is what you need, libGDX is a proven choice. If you need a low worst step, a small download, and app screens and a server around the game in the same Java, pick Codename One.

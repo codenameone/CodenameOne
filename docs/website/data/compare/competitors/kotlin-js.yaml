@@ -61,7 +61,7 @@ edge:
 blurb: Kotlin compiled to JavaScript or WebAssembly. Codename One ships Java to the browser as a whole app with its own
   UI toolkit, or as server-rendered HTML views with htmx measured at 22 KB a page.
 abstract: |-
-  Kotlin/JS and Kotlin/Wasm compile Kotlin for the browser. Codename One ships JVM code to the browser two ways: as a whole app with its own UI toolkit, or as server-rendered HTML views with htmx, measured at 22 KB a page. Kotlin works in Codename One too, and the same code builds iOS, Android and desktop apps. We have not benchmarked Kotlin/JS.
+  Kotlin/JS and Kotlin/Wasm compile Kotlin for the browser. Codename One ships JVM code to the browser two ways: as a whole app with its own UI toolkit, or as server-rendered HTML views with htmx, measured at 22 KB a page. Kotlin works in Codename One too, and the same code builds iOS, Android and desktop apps.
 
   A compiler target gives you the language in the browser. Codename One gives you the UI framework, the build for every platform and a native server in one codebase, with entity classes shared between the server and the apps.
 story:

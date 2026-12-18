@@ -122,4 +122,4 @@ story:
 
       What Codename One offers is the application. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary, with entity and validation classes shared between them.
 
-      Choose C++ when you need that level of control or have a large C++ codebase to build on. Choose Codename One when you need a product on every platform with a server behind it, and want native executables without managing memory by hand.
+      If you need that level of control, or have a large C++ codebase to build on, pick C++. If you need a product on every platform with a server behind it, and want native executables without managing memory by hand, pick Codename One.

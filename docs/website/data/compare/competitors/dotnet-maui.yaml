@@ -84,7 +84,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  .NET MAUI is Microsoft's C# and XAML framework for Android, iOS, macOS and Windows, with controls that call each platform's APIs. There is no shared benchmark on this page, so the comparison rests on architecture: Codename One draws its own UI instead of handing it to each operating system, builds iOS apps without a Mac, and runs on the web and Linux from the same codebase.
+  .NET MAUI is Microsoft's C# and XAML framework for Android, iOS, macOS and Windows, with controls that call each platform's APIs. The comparison rests on architecture: Codename One draws its own UI instead of handing it to each operating system, builds iOS apps without a Mac, and runs on the web and Linux from the same codebase.
 
   MAUI gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -114,4 +114,4 @@ story:
 
       Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the same classes in the apps, so validation is written once and a model change is a compile error everywhere in one build.
 
-      If your team writes C# and XAML and wants each platform's own controls, MAUI is the natural choice. If you want one UI you can test once, iOS builds without a Mac, the web and Linux, and the server in the same build, pick Codename One.
+      If your team writes C# and XAML and wants each platform's own controls, MAUI is the natural choice. If you want one UI you can test once, iOS builds without a Mac, the web, Linux, watches, TV and embedded Linux, and the server in the same build, pick Codename One.

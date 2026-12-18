@@ -9,8 +9,8 @@ languages:
 website: https://www.cocos.com/en/creator
 summary: Open-source game engine with an editor, TypeScript and JavaScript scripting, and a 2D and 3D renderer, publishing
   to mobile, web, desktop and mini-game platforms.
-blurb: Game engine for 2D and 3D. Codename One writes games in Java, Kotlin or Python and imports Unity 2D projects; Cocos
-  was not in Codename One's game benchmark.
+blurb: Game engine for 2D and 3D. Codename One writes games in Java, Kotlin or Python, imports Unity 2D
+  projects, and builds the menus and the server in the same project.
 cells:
   reach.ios:
     v: 'Yes: the engine README lists iOS as a supported platform'
@@ -90,4 +90,4 @@ story:
 
       Because Codename One is an application framework with a game layer, one project produces those along with the game. Where Cocos scripts are TypeScript or JavaScript, the game code here is Java, Kotlin or Python, and the codebase that holds it builds menus and store screens from the framework's own components. The server, in the same language and compiled to a native binary, provides security, sessions and an ORM, and shares the ORM's entity classes with the apps. iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux all come from one build.
 
-      For mini-game platforms, 3D, or a team that works in TypeScript and a visual editor, Cocos is the natural choice. For a 2D game in Java, Kotlin or Python that sits inside an app with screens and a server, pick Codename One.
+      If you are targeting mini-game platforms or 3D, or your team works in TypeScript and a visual editor, pick Cocos. If you are writing a 2D game in Java, Kotlin or Python that sits inside an app with screens and a server, pick Codename One.

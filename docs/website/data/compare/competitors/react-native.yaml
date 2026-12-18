@@ -138,4 +138,4 @@ story:
 
       Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the same classes in the iOS, Android, web and desktop apps, so a rule is written once and a model change fails the build everywhere it matters.
 
-      If your team lives in React and wants the platform's own views on two phones, React Native fits. If you want a fraction of the size and memory, a UI that stays as you shipped it, and the desktop, the web and the server from one codebase, pick Codename One.
+      If your team lives in React and wants the platform's own views on two phones, React Native fits. If you want a fraction of the size and memory, a UI that stays as you shipped it, and the desktop, the web, watches, TV, embedded Linux and the server from one codebase, pick Codename One.

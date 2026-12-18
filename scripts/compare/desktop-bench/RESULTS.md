@@ -68,3 +68,12 @@ Min-max per metric is in results.json. Errors: 0 runs.
 - Because the podman VM disk was nearly full, the arms were built one stage at a time and mounted read-only into the runtime image rather than assembled by the final stage of `Containerfile.arms`. The final stage does the same copies; it was not exercised.
 - Tauri idle CPU is measured, not tuned: WebKitGTK under Xvfb keeps repainting. No framework got extra flags beyond `--no-sandbox` for Electron as root.
 - Not measured: macOS or Windows builds, a real GPU, installers, battery, Wayland.
+
+## Start times on a quiet host
+
+The first run of this harness had three arms and an idle host. Median over 5 interleaved rounds, (min-max) in brackets; the last columns are Electron and Tauri divided by Codename One.
+
+| Metric | Codename One | Electron | Tauri | Electron / CN1 | Tauri / CN1 |
+|---|---|---|---|---|---|
+| Cold start to first frame (ms) | 189.0 (158.0-355.0) | 973.0 (718.0-1352.0) | 1124.0 (820.0-1291.0) | 5.1x | 5.9x |
+| Warm start to first frame (ms) | 92.0 (74.0-121.0) | 302.0 (244.0-342.0) | 406.0 (335.0-430.0) | 3.3x | 4.4x |

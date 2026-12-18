@@ -109,4 +109,4 @@ story:
 
       Codename One has the compiler inside an application framework. Give it a Python program and it builds an iOS, Android, desktop or web app whose UI Codename One's own renderer draws. Give it a Flask or FastAPI application and it builds the native server executable that a Codename One Java backend also becomes. Screen Python and API Python go through a single build. Below is the framework that Java and Kotlin teams use, one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, and a server in the same language whose entity and ORM classes are shared with the apps.
 
-      For a long-running Python process on a desktop or server that should run unchanged, PyPy is a good choice. For a Python application that ships to devices and browsers with its server, pick Codename One.
+      If you run a long-lived Python process on a desktop or server and it should run unchanged, PyPy is a good choice. If you are shipping a Python application to phones, desktops and browsers together with its server, pick Codename One.

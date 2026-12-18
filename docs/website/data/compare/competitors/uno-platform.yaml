@@ -62,7 +62,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  Uno Platform runs C# and WinUI XAML on Windows, macOS, Linux, the web, Android, iOS and Apple TV. Its reach on phones, desktops and the web matches Codename One's, and there is no shared benchmark on this page. The differences are the language, the build pipeline and what ships beyond the client.
+  Uno Platform runs C# and WinUI XAML on Windows, macOS, Linux, the web, Android, iOS and Apple TV. Its reach on phones, desktops and the web matches Codename One's. The differences are the language, the build pipeline and what ships beyond the client.
 
   Uno gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -85,4 +85,4 @@ story:
 
       Codename One ships the server, compiled to a native binary from the Kotlin or Java the apps use, with an ORM, annotated controllers and dependency injection. Because the server's entity classes and the apps' entity classes are one and the same, validation is written a single time and a model change fails the build on every side.
 
-      If your code and your team are WinUI and C#, Uno carries them furthest. If they are Java or Kotlin, Codename One gives the same reach, iOS builds without a Mac, and the server in the same build.
+      If your code and your team are WinUI and C#, Uno carries them furthest. If they are Java or Kotlin, pick Codename One: the same reach with watches, TV and embedded Linux in the list, iOS builds without a Mac, and the server in the same build.

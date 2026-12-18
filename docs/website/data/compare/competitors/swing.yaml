@@ -124,4 +124,4 @@ story:
 
       The entity and ORM classes the desktop application uses run unchanged in the phone app and on a Codename One server. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
 
-      If the application will only ever run on desktops that already have the right Java installed, Swing on the JVM remains the simplest thing to keep running. If it needs a smaller installer, a quicker start, or a life on phones and the web, import it and keep the code.
+      If you know the application will only ever run on desktops that already have the right Java installed, Swing on the JVM remains the simplest thing to keep running. If you need a smaller installer, a quicker start, or a life on phones and the web, import it into Codename One and keep the code.

@@ -97,4 +97,4 @@ story:
 
       Nuitka stops at the executable; Codename One puts its compiler inside an application framework. The result of building a Python program is an iOS, Android, desktop or web app drawn by Codename One's own renderer, and the result of building a Flask or FastAPI application is the native server executable a Codename One Java backend builds into as well. The API's Python and the screens' Python are handled in one build. Supporting this is the framework of Java and Kotlin teams, where one codebase serves iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux and the server, in the same language, shares its entity and ORM classes with the apps.
 
-      To hand someone a standalone executable of an existing Python program on a desktop or server, Nuitka is a direct tool for the job. To build a Python application for phones, browsers and desktops with its server, pick Codename One.
+      If you want to hand someone a standalone executable of an existing Python program on a desktop or server, Nuitka is a direct tool for the job. If you are building a Python application for phones, browsers and desktops with its server, pick Codename One.

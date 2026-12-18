@@ -11,8 +11,8 @@ languages:
 website: https://slint.dev
 summary: Declarative UI toolkit with its own markup language, bound to Rust, C++, JavaScript and Python, for desktop,
   mobile, web and embedded screens.
-blurb: Declarative UI toolkit for Rust and C++. On one animated gauge Slint used less CPU and disk; Codename One
-  used three quarters of its memory and reached a warm first frame in half the time, in Java.
+blurb: Declarative UI toolkit for Rust and C++. On one animated gauge Codename One, though heavier on CPU and
+  disk, used three quarters of Slint's memory and reached a warm first frame in half the time, in Java.
 cells:
   reach.embedded:
     v: 'Yes: microcontrollers and embedded Linux'
@@ -98,7 +98,7 @@ edge:
     debugger; the device build is a build step.
   src: ev:doc-gradle
 abstract: |-
-  Slint is a declarative UI toolkit with its own markup language, bound to Rust, C++, JavaScript and Python, and it is the closest competitor we measured on embedded Linux. Drawing one animated gauge with no GPU, Codename One used 18 MB of memory to Slint's 23 MB and reached a warm first frame in 53 ms against 103 ms. Slint used less processor and mapped less from disk.
+  Slint is a declarative UI toolkit with its own markup language, bound to Rust, C++, JavaScript and Python, and it is the closest competitor we measured on embedded Linux. Drawing one animated gauge with no GPU, Codename One used 18 MB of memory to Slint's 23 MB and reached a warm first frame in 53 ms against 103 ms. That is Java, ahead of a toolkit built for small devices on memory and on the first frame.
 
   The gauge is one screen. Codename One also builds the same Java for phones, desktop and the web, and ships the device's server side in the same language as a native binary.
 story:

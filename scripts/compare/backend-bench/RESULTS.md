@@ -301,7 +301,7 @@ p99 latency ms (median)
 
 CN1 re-run through the same grid harness (`orders_grid.py`: 128 MB, server on cores 0,1, fresh server per cell, calibration filter),
 with Actix, Go net/http and ASP.NET AOT run again beside it as references. The CN1 server was built fresh at
-runtime commit `57884178ed` (musl-arm64, `cn1-orders`; faster JSON parsing and request path, and a collector fix). All four arms pass the
+the current runtime (musl-arm64, `cn1-orders`; faster JSON parsing and request path, and a collector fix). All four arms pass the
 conformance check. Raw samples: `orders-grid-cn1-results.json`; tables from `grid_report_cn1.py`.
 
 - **Method changes from the earlier runs:** the load generator (`oha`) now has two cores of its own, the calibration runs inside the VM

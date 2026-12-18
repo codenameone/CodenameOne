@@ -85,7 +85,7 @@ edge:
 blurb: Rust compiled to WebAssembly in the browser. Codename One serves pages as server-rendered HTML views with htmx,
   measured at 22 KB and 192 ms to interactive on Slow 4G, written in garbage-collected Java.
 abstract: |-
-  Yew is a Rust framework for building browser apps in WebAssembly. Codename One serves pages as server-rendered HTML views with htmx, written in garbage-collected Java, and on our 1,000-row list app such a page was 22 KB and interactive in 192 ms on Slow 4G. We have not benchmarked Yew; those are Codename One's own numbers.
+  Yew is a Rust framework for building browser apps in WebAssembly. Codename One serves pages as server-rendered HTML views with htmx, written in garbage-collected Java, and on our 1,000-row list app such a page was 22 KB and interactive in 192 ms on Slow 4G.
 
   A browser UI is what Yew provides. With Codename One one codebase compiles to the browser, to desktop apps and to iOS and Android apps. The server is written in the same language and built as a native binary, and every app shares its entity classes.
 story:

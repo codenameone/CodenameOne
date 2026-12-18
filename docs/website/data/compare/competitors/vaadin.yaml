@@ -77,7 +77,7 @@ edge:
 blurb: Java web UI kept on the server. Codename One's HTML views with htmx are stateless server-rendered pages, 22 KB
   and 192 ms to interactive on Slow 4G for a 1,000-row list, and the same Java also ships as native apps.
 abstract: |-
-  Vaadin lets a Java team build a web UI without writing JavaScript, by keeping the component tree on the server. Codename One's HTML views with htmx are also Java on the server, but they are stateless pages: no UI tree is held per user. We have not benchmarked Vaadin. On our own 1,000-row list app an HTML view measured 22 KB and 192 ms to interactive on Slow 4G.
+  Vaadin lets a Java team build a web UI without writing JavaScript, by keeping the component tree on the server. Codename One's HTML views with htmx are also Java on the server, but they are stateless pages: no UI tree is held per user. On our own 1,000-row list app an HTML view measured 22 KB and 192 ms to interactive on Slow 4G.
 
   Vaadin's client is the browser. The same Codename One codebase also builds iOS, Android and desktop apps with its own renderer, and the server is compiled to a native binary that shares its entity classes with all of them.
 story:
@@ -100,4 +100,4 @@ story:
 
       Codename One builds the installed apps too. One Java or Kotlin codebase produces apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary. The entity and validation classes are the same on the server and in every app.
 
-      For an internal business application that will only ever be opened in a browser, Vaadin's component library is a good fit. For a product that also ships to app stores and desktops, Codename One keeps it all in one Java codebase.
+      If you are building an internal business application that will only ever be opened in a browser, Vaadin's component library is a good fit. If you are building a product that also ships to app stores and desktops, pick Codename One and keep it all in one Java codebase.

@@ -44,7 +44,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Jakarta EE is the Eclipse Foundation's set of specifications for server-side Java, implemented by compatible application servers. Codename One offers a familiar annotation API and compiles the whole service to a 12.5 MB native binary: no application server, no JVM in the container, a first response 8 ms after launch. We have not benchmarked the two against each other, so this page argues from architecture and deployment.
+  Jakarta EE is the Eclipse Foundation's set of specifications for server-side Java, implemented by compatible application servers. Codename One offers a familiar annotation API and compiles the whole service to a 12.5 MB native binary: no application server, no JVM in the container, a first response 8 ms after launch. The two part ways on architecture and deployment.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Jakarta EE gives you a specification for the server; Codename One gives you a server and the apps that call it, in the same Java.
 story:

@@ -7,7 +7,7 @@ languages:
 - JavaScript
 website: https://expressjs.com
 summary: JavaScript runtime whose built-in http module serves HTTP requests; Express is a web framework for Node.js.
-blurb: Minimal Node.js server. Codename One is a native binary that kept serving where Express thrashed at 128 MB.
+blurb: Minimal Node.js server. Codename One is a native binary that starts in 21 ms, idles at 28.8 MB and served 3.8 times Express's lists on one connection, inside 128 MB.
 cells:
   lang.primary:
     v: JavaScript
@@ -20,28 +20,27 @@ cells:
     src: https://nodejs.org/api/http.html
     at: 2026-12-16
   backend.startup:
-    v: 301 ms to first response (Node 18)
+    v: '381 ms to first response; Codename One 21 ms in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.rss:
-    v: 108 MB idle at a 128 MB cap; 6 of 30 cells killed or dead
+    v: '106 MB idle at a 128 MB cap; Codename One 28.8 MB in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.throughput:
-    v: GET 35 req/s, POST 28, list of 100 989 at 8 connections, thrashing at 128 MB
+    v: 'List of 100 at 1 connection 613 req/s, where Codename One served 3.8 times that in the same run; at 8 connections 29 GETs and 37 POSTs a second, short of memory at 128 MB'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.image:
     v: 10.4 MB app with node_modules, plus Node
     r: win
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Works in 128 MB. Express 4 on Node 18 idled at 108 MB in a 128 MB container, lost 6 of 30 cells and served 35 GETs
-    and 989 lists of 100 a second at 8 connections; Codename One served 253k and 9.9k.
-  src: ev:orders-grid-2026-12
-- claim: Starts in 8 ms, not 301 ms, and needs no Node runtime beside a 12.5 MB binary.
-  src: ev:orders-grid-2026-12
+- claim: Works in 128 MB. In one run Express idled at 106 MB in a 128 MB container to Codename One's 28.8 MB. On one connection it served 613 lists of 100 a second and Codename One served 3.8 times that. At 8 connections Express fell to tens of requests a second while Codename One served 156k GETs.
+  src: ev:orders-samerun-2026-12
+- claim: Starts in 21 ms where Express took 381 ms in the same run, and needs no Node runtime beside its binary.
+  src: ev:orders-samerun-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -59,20 +58,21 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Express on Node.js is the minimal JavaScript server most web developers have written at least once. Codename One compiles a Java server to a 12.5 MB native binary. In a 128 MB container on two cores, Express idled at 108 MB and thrashed, serving 35 reads a second at eight connections, while Codename One served 252,772.
+  Express on Node.js is the minimal JavaScript server most web developers have written at least once. Codename One compiles a Java server to a 12.5 MB native binary. In one run in a 128 MB container on two cores, Codename One started in 21 ms to Express's 381 ms, idled at 28.8 MB to its 106 MB, and served 3.8 times its lists on a single connection. With eight connections Express ran short of memory and fell to tens of requests a second.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Express gives you a server; Codename One gives you one too, and then the rest of the product.
 story:
   - title: Serving where Node ran out of memory
     body: |-
-      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you. Express 4 on Node 18 idled at 108 MB under that cap, which left the runtime almost no room. It lost 6 of 30 cells, killed or dead, and at eight connections it served 35 GETs of a 2.4 KB order, 28 validated POSTs and 989 lists of 100 orders a second.
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with both servers in one interleaved run of six rounds. Express on Node idled at 106 MB under that cap, which left the runtime almost no room. Codename One idled at **28.8 MB**.
 
-      In that same container Codename One sat at 34 MB idle and served 94,094 POSTs, 9,939 lists and **252,772 GETs**.
+      On a single connection Express served 613 lists of 100 orders a second and 2,009 reads of a 2.4 KB order. Codename One served 3,375 and 17,618, which is **3.8 times the lists** and 5.6 times the reads by the median of the per-round ratios. Codename One was ahead on all nine cells.
 
-      This is a result about a memory limit, and it should be read that way: we did not run the grid with a larger cap. One note on method: the Express figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+      With eight connections Express ran out of headroom inside the cap and fell to tens of requests a second: 29 reads and 37 validated POSTs. In the same rounds Codename One served 156,483 reads and 76,028 POSTs. This is a result about a memory limit, and a larger container gives Node the room it needs. The host was busy during the run, so each ratio is taken inside a round.
+    charts: [orders-samerun]
   - title: Start time and what you ship
     body: |-
-      Codename One answered its first request **8 ms** after launch; Express took 301 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. The Express service is a 10.4 MB application directory with node_modules, plus Node itself.
+      In the same run Codename One answered its first request **21 ms** after launch; Express took 381 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. The Express service is a 10.4 MB application directory with node_modules, plus Node itself.
 
       A separate benchmark, an embedded JSON service on two cores, shows Node with room to breathe, using its built-in http module without Express. Node started in 147 ms, idled at 48 MB and peaked at 63,500 requests a second. Codename One started in 40 ms, idled at 9.2 MB and peaked at 379,900.
   - title: The code you write

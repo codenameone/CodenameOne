@@ -32,7 +32,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Helidon is Oracle's Java framework for microservices. Codename One is a Java backend with a Spring-style API that compiles to a 12.5 MB native binary: no JVM in the container, a first response 8 ms after launch, and no third-party runtime packages. We have not benchmarked the two against each other, so this page argues from how each is built and deployed.
+  Helidon is Oracle's Java framework for microservices. Codename One is a Java backend with a Spring-style API that compiles to a 12.5 MB native binary: no JVM in the container, a first response 8 ms after launch, and no third-party runtime packages. The difference lies in how each is built and deployed.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Helidon gives you microservices; Codename One gives you the service and the apps that call it, in the same Java.
 story:

@@ -6,8 +6,8 @@ languages:
 - C#
 website: https://github.com/MonoGame/MonoGame
 summary: C# framework for creating games for desktop PC, mobile and video game console targets.
-blurb: C# game framework. Codename One writes games in Java, Kotlin or Python and imports Unity 2D projects; MonoGame was
-  not in Codename One's game benchmark.
+blurb: C# game framework. Codename One writes games in Java, Kotlin or Python, imports Unity 2D projects, and
+  surrounds the game with an app and a server in the same language.
 cells:
   reach.ios:
     v: 'Yes: iOS and iPadOS 12.2 and up (OpenGL)'
@@ -102,4 +102,4 @@ story:
 
       A Codename One project includes them, as the game layer sits inside an application framework. The game is written in Java, Kotlin or Python, the framework's own components build the menus and store screens from that same codebase, and the server, also in that language, compiles to a native binary with security, sessions and an ORM. Its entity classes are shared with the apps. One build then goes to iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
 
-      For a C# team shipping to consoles, MonoGame is the right framework. For a 2D game that should also run in a browser, on a watch and on a TV, inside an app with screens and a server, pick Codename One.
+      If you are a C# team shipping to consoles, MonoGame is the right framework. If you want a 2D game that also runs in a browser, on a watch and on a TV, inside an app with screens and a server, pick Codename One.

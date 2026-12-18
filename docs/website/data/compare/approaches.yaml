@@ -10,7 +10,7 @@
 approaches:
   - id: lightweight-ui
     title: Lightweight UI with native peers
-    question: Why does Codename One draw its own UI instead of using the platform's widgets?
+    question: Codename One draws its own UI instead of handing each component to a platform widget. This is why.
     summary: >-
       A heavyweight toolkit hands each component to a widget the operating system owns.
       A lightweight toolkit draws every pixel itself and compiles the UI into the app.
@@ -32,7 +32,7 @@ approaches:
 
   - id: bytecode-compilation
     title: Compiling bytecode instead of translating source
-    question: Why does Codename One compile JVM bytecode rather than transpile Java source to another language?
+    question: Codename One compiles JVM bytecode instead of translating Java source into another language. This is why.
     summary: >-
       Source-to-source translators (J2ObjC, GWT and J2CL, Skip, Haxe) turn one language's
       source into another's and depend on both languages' semantics lining up. Codename One's
@@ -53,7 +53,7 @@ approaches:
 
   - id: gpl-license
     title: GPL with the Classpath Exception
-    question: Why is Codename One GPL rather than MIT or Apache, and what does that mean for a commercial app?
+    question: Codename One is GPL with the Classpath Exception, and a commercial app built on it stays closed. This is why.
     summary: >-
       Codename One is licensed under the GNU GPL version 2 with the Classpath Exception, the
       license the JDK ships under. Your applications stay yours; the framework itself cannot be

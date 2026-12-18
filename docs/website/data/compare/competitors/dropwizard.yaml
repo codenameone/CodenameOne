@@ -42,7 +42,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Dropwizard bundles configuration, metrics and logging with an embedded server for production-ready REST services on the JVM. Codename One ships the same kind of service as a single 12.5 MB native binary with no third-party runtime packages and a first response 8 ms after launch. We have not benchmarked the two against each other, so this page argues from what each bundles and how it deploys.
+  Dropwizard bundles configuration, metrics and logging with an embedded server for production-ready REST services on the JVM. Codename One ships the same kind of service as a single 12.5 MB native binary with no third-party runtime packages and a first response 8 ms after launch. What separates them is what each bundles and how it deploys.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Dropwizard gives you a REST service; Codename One gives you the service and the apps that call it, in the same Java.
 story:

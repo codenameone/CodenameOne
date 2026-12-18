@@ -7,8 +7,7 @@ languages:
 - Python
 website: https://fastapi.tiangolo.com/
 summary: Python web framework for building APIs from standard Python type hints, served by Uvicorn.
-blurb: Python API framework. Codename One served sixteen times FastAPI's reads from FastAPI-style Python or Java, as a native
-  binary.
+blurb: Python API framework. In one run Codename One served 3 to 20 times FastAPI's rate on every cell, from FastAPI-style Python or Java, as a native binary.
 cells:
   lang.primary:
     v: Python
@@ -21,29 +20,27 @@ cells:
     src: https://fastapi.tiangolo.com/
     at: 2026-12-16
   backend.startup:
-    v: 314 ms to first response (uvicorn, Python 3.11)
+    v: '443 ms to first response (uvicorn); Codename One 21 ms in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.rss:
-    v: 59 MB idle; 4.1% CPU at a steady 200 req/s
+    v: '59.1 MB idle; Codename One 28.8 MB in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.throughput:
-    v: GET 15,425 req/s, POST 12,114, list of 100 467 at 8 connections (one uvicorn worker)
+    v: 'GET 12,716 req/s, POST 9,961, list of 100 382 at 8 connections (one uvicorn worker); Codename One served 12.9, 7.5 and 19.7 times those in the same run'
     r: win
-    src: ev:orders-grid-2026-12
+    src: ev:orders-samerun-2026-12
   backend.image:
     v: 38.8 MB app with site-packages, plus Python
     r: win
     src: ev:orders-grid-2026-12
 strengths: []
 edge:
-- claim: Sixteen times FastAPI's reads. At 8 connections Codename One served 253k GETs, 94k POSTs and 9.9k lists of 100 a second;
-    FastAPI with one uvicorn worker on Python 3.11 served 15.4k, 12.1k and 467.
-  src: ev:orders-grid-2026-12
-- claim: No interpreter to ship. A 12.5 MB binary that answers in 8 ms and idles at 34 MB, against FastAPI's 314 ms start
-    and 59 MB idle, plus a Python runtime.
-  src: ev:orders-grid-2026-12
+- claim: Three to twenty times FastAPI's rate. In one interleaved run Codename One was ahead on all nine cells, by 3.1 to 19.7 times. At 8 connections it served 156k GETs, 76k POSTs and 7.3k lists of 100 a second; FastAPI with one uvicorn worker served 12.7k, 10.0k and 382.
+  src: ev:orders-samerun-2026-12
+- claim: No interpreter to ship. A native binary that answered in 21 ms and idled at 28.8 MB, against FastAPI's 443 ms start and 59.1 MB idle in the same run, plus a Python runtime.
+  src: ev:orders-samerun-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -61,18 +58,21 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  FastAPI builds Python APIs from type hints and is served by Uvicorn. On the same orders service, on two cores in a 128 MB container, Codename One served 252,772 reads a second at eight connections to FastAPI's 15,425, sixteen times as many, from a 12.5 MB native binary with no interpreter to ship. A Codename One server can be written in Java or as a FastAPI-style Python application.
+  FastAPI builds Python APIs from type hints and is served by Uvicorn. On the same orders service, in one run on two cores in a 128 MB container, Codename One was ahead of FastAPI on every cell, by 3 to 20 times. At eight connections it served 156,483 reads a second to FastAPI's 12,716, from a 12.5 MB native binary with no interpreter to ship. A Codename One server can be written in Java or as a FastAPI-style Python application.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. FastAPI gives you an API server; Codename One gives you one too, and then the rest of the product.
 story:
-  - title: Sixteen times the reads
+  - title: Ahead on every cell, by 3 to 20 times
     body: |-
-      At eight connections Codename One returned a 2.4 KB order **252,772 times a second to FastAPI's 15,425**. It served 94,094 validated POSTs to 12,114, and 9,939 lists of 100 orders to 467. Lists are the widest gap.
+      Both servers ran in one interleaved run of six rounds, each on two cores in a 128 MB container. Codename One was ahead of FastAPI on all nine cells, by **3.1 to 19.7 times**. The host was busy during the run, so each ratio is taken inside a round and the median is reported.
 
-      FastAPI ran with one Uvicorn worker on Python 3.11, and the Codename One arm is the Java version of the service. One note on method: the FastAPI figures come from the grid run of this harness, three rounds with a one-core load generator, and the Codename One figures from the later six-round run with a two-core generator. Same service, same container, same two server cores.
+      At eight connections Codename One returned a 2.4 KB order **156,483 times a second to FastAPI's 12,716**. It served 76,028 validated POSTs to 9,961, and 7,284 lists of 100 orders to 382. Lists are the widest gap.
+
+      FastAPI ran with one Uvicorn worker, and the Codename One arm is the Java version of the service.
+    charts: [orders-samerun]
   - title: No interpreter to ship
     body: |-
-      Codename One's deployable is a 12.5 MB static binary with the runtime inside it. It answered its first request **8 ms** after launch and idles at 34 MB. FastAPI took 314 ms to start and idles at 59 MB, in a 38.8 MB application with site-packages, plus Python itself. At a steady 200 requests a second FastAPI used 4.1% of a processor to Codename One's 2.7%.
+      Codename One's deployable is a 12.5 MB static binary with the runtime inside it. In the same run it answered its first request **21 ms** after launch and idled at 28.8 MB. FastAPI took 443 ms to start and idled at 59.1 MB, in a 38.8 MB application with site-packages, plus Python itself.
   - title: Keep the Python, or the type hints
     body: |-
       FastAPI's best idea is that the types are the contract. Codename One works the same way. The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.

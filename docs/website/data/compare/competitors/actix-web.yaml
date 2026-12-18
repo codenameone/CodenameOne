@@ -84,7 +84,7 @@ edge:
     POST p99 fell from 4.4 ms to 1.7 ms, and GET throughput fell 28% and the list of 100 by a third. Codename One keeps
     the read performance.
   src: ev:orders-grid-2026-12
-- claim: Ahead of the other compiled servers on every cell. On the same two cores, validated POST at 8 connections is 94k
+- claim: Ahead of the other compiled servers on every throughput cell. On the same two cores, validated POST at 8 connections is 94k
     a second for Codename One, 63k for ASP.NET Core compiled ahead of time and 50k for Go's net/http; GET of one order
     is 253k, 120k and 100k; the list of 100 is 9.9k, 4.3k and 7.1k. Actix's 179k POSTs are the outlier of the four, and
     its 151k GETs sit between.
@@ -294,7 +294,7 @@ features:
     src: https://actix.rs/docs/testing
     at: 2026-12-16
 abstract: |-
-  Actix Web is the Rust framework other servers get measured against, so we built the same orders service on both and ran them side by side. Codename One, written in Java with Spring-style controllers, served more reads and more lists than Actix on the same two cores, and stayed ahead of Go and ASP.NET Core on every cell. Actix keeps the lead on high-concurrency writes, which is the workload it is tuned for.
+  Actix Web is the Rust framework other servers get measured against, so we built the same orders service on both and ran them side by side. Codename One, written in Java with Spring-style controllers, served more reads and more lists than Actix on the same two cores, and stayed ahead of Go and ASP.NET Core on every throughput cell. Actix keeps the lead on high-concurrency writes, which is the workload it is tuned for.
 
   The speed is half of the argument. A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Actix gives you a fast HTTP server; Codename One gives you one too, and then the rest of the product.
 story:

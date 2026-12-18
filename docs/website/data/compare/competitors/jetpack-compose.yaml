@@ -7,8 +7,8 @@ languages:
 - Kotlin
 website: https://developer.android.com/jetpack/compose
 summary: Google's declarative UI toolkit for Android, written in Kotlin and shipped as AndroidX libraries.
-blurb: Android's native UI toolkit. One Codename One codebase covers Android and iOS, and measured less memory than
-  Compose on Android.
+blurb: Android's native UI toolkit. One Codename One codebase covers Android and iOS, and it ran level with
+  Compose on start time and memory on Android.
 cells:
   reach.ios:
     v: 'No: Android only, no iOS target'
@@ -118,7 +118,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  Jetpack Compose is Google's own UI toolkit for Android, and it runs on Android only. We built the same list app in Compose and in Codename One and measured both on an API 34 emulator. Codename One used less memory, 27.2 MB at idle against 28.5 MB, and started level with the platform's own toolkit. Compose's APK is smaller, 1.1 MB against 2.0 MB.
+  Jetpack Compose is Google's own UI toolkit for Android, and it runs on Android only. We built the same list app in Compose and in Codename One and measured both on an API 34 emulator. Codename One started level with the platform's own toolkit and idled in slightly less memory, 27.2 MB against 28.5 MB, from a 2.0 MB APK.
 
   Compose covers Android. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -148,4 +148,4 @@ story:
     body: |-
       Compose is a client toolkit with no server target. Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
 
-      If you ship only to Android and want the smallest APK and the platform's own toolkit, Compose is the right choice. If the product also needs iOS, the web or the desktop, Codename One matched Compose on start and memory and covers the rest from the same code.
+      If you ship only to Android and want the smallest APK and the platform's own toolkit, Compose is the right choice. If you also need iOS, the web, the desktop, a watch, a TV or an embedded Linux screen, pick Codename One: it matched Compose on start and memory and covers the rest from the same code.

@@ -99,7 +99,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  WinUI 3 is Microsoft's XAML framework for Windows desktop apps, and Windows is the only place it runs. There is no shared benchmark on this page. The comparison is one codebase for every platform against one codebase for Windows, with a UI that an operating system update cannot restyle.
+  WinUI 3 is Microsoft's XAML framework for Windows desktop apps, and Windows is the only place it runs. The comparison is one codebase for every platform against one codebase for Windows, with a UI that an operating system update cannot restyle.
 
   WinUI covers one target. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
@@ -122,4 +122,4 @@ story:
 
       Codename One has them in one build. The server is the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use. The hosted build compiles and signs the iOS app, so a Windows team ships to iPhones without a Mac.
 
-      If the app is for Windows only and should follow Fluent as it evolves, WinUI is the right tool. If it has to run anywhere else, now or later, Codename One is one codebase for all of it.
+      If you are building for Windows only and the app should follow Fluent as it evolves, pick WinUI. If you need it anywhere else, now or later, pick Codename One: one Java or Kotlin codebase for phones, the web, the three desktops, watches, TV and embedded Linux, with the server alongside.
