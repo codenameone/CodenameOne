@@ -179,7 +179,11 @@ public final class PyType extends PyObject {
 
     /// Records the Java class the transpiler generated for this class's
     /// instances. Generated code passes a class literal: nothing can look a
-    /// class up by name on a device.
+    /// class up by name on a device. A class statement that runs more than
+    /// once (one inside a function) makes a new Python class each time, and
+    /// all of them answer the same `Class`: as a key, they are one. Where a
+    /// method is overloaded on `Class` and on `Object`, a Python class binds
+    /// to the `Class` one, as an imported Java class does.
     public PyType javaClass(Class<?> c) {
         javaClass = c;
         return this;

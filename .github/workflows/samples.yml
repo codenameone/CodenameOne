@@ -1526,7 +1526,8 @@ jobs:
     - name: Save JDK 8 Path
       # JAVA_HOME_8 and JAVA_HOME_17 are what every sample step of this job
       # exports JAVA_HOME and JDK_8_HOME from, and nothing defined them: the
-      # runner has only JAVA_HOME_17_X64. Each step therefore ran with an empty
+      # runner has them only with an architecture suffix (JAVA_HOME_17_X64).
+      # Each step therefore ran with an empty
       # JAVA_HOME and the java already on PATH, which was enough until a script
       # needed the variable itself -- scripts/python-backend/build.sh stops at
       # "JAVA17_HOME: set JAVA17_HOME", and every "against the Python server"
