@@ -4973,6 +4973,12 @@ public final class Emitter {
     /// Gives a compiled class its layout once its body has run, if its base
     /// is still the compiled class the layout extends.
     private void registerLayout(Layouts.Cls lc, StringBuilder out, int ind) {
+        // The class Java sees where a method takes a Class and the program
+        // passes this one (form.getLayeredPane(ActivityPane, True)). Named
+        // literally and whatever the layout test below answers: a device has
+        // no lookup by name, and a key needs only to be this class's own.
+        indent(out, ind);
+        out.append(lc.typeVar).append(".javaClass(").append(lc.javaName).append(".class);\n");
         indent(out, ind);
         out.append("if (");
         if (!lc.excBases.isEmpty()) {

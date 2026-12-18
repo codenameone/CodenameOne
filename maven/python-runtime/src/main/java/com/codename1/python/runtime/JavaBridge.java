@@ -156,6 +156,22 @@ public abstract class JavaBridge {
         return v;
     }
 
+    /// A Python value handed to a parameter of type `Class`: an imported Java
+    /// class as its `Class`, a class the program defines as the `Class` of
+    /// its compiled instances, and null for anything that has none. Only a
+    /// `Class` parameter converts a Python class this way; handed to an
+    /// `Object` it stays the Python class, so it reads back as what it was.
+    public static Class<?> asClass(Object v) {
+        Object j = toJava(v);
+        if (j instanceof Class) {
+            return (Class<?>) j;
+        }
+        if (j instanceof PyType) {
+            return ((PyType) j).javaClass();
+        }
+        return null;
+    }
+
     /// A Python list or tuple handed to a `java.util` collection parameter:
     /// a new `ArrayList` of its elements, so the Java side's changes are not
     /// seen by Python. A Java collection is passed as it is.

@@ -175,6 +175,22 @@ public final class PyType extends PyObject {
     public boolean patched;
     private static final List<PyType> LAYOUTS = new ArrayList<PyType>();
 
+    private Class<?> javaClass;
+
+    /// Records the Java class the transpiler generated for this class's
+    /// instances. Generated code passes a class literal: nothing can look a
+    /// class up by name on a device.
+    public PyType javaClass(Class<?> c) {
+        javaClass = c;
+        return this;
+    }
+
+    /// The Java class standing for this one where Java takes a `Class`, or
+    /// null for a class with none: a builtin, or one built at run time.
+    public Class<?> javaClass() {
+        return javaClass;
+    }
+
     /// Gives this class a compiled layout. `methods` are the names whose
     /// functions generated code calls without a lookup; `fields` the
     /// attributes that live in fields. Only this exact class uses the layout:
