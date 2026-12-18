@@ -85,4 +85,14 @@ final class RecordingHost implements HostCommands.Host {
     public void scripts() {
         log.add("scripts");
     }
+
+    @Override
+    public boolean privacyMode() {
+        return false;
+    }
+
+    @Override
+    public String privacyMode(boolean on) {
+        return null;
+    }
 }

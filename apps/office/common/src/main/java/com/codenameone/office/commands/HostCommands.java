@@ -94,6 +94,24 @@ public final class HostCommands {
         ///
         /// an error, or null
         String protect(String password);
+
+        /// Whether the file opens only after a biometric confirmation.
+        ///
+        /// #### Returns
+        ///
+        /// true in privacy mode
+        boolean privacyMode();
+
+        /// Turns privacy mode on or off and saves.
+        ///
+        /// #### Parameters
+        ///
+        /// - `on`: the new setting
+        ///
+        /// #### Returns
+        ///
+        /// an error, or null
+        String privacyMode(boolean on);
     }
 
     private HostCommands() {
@@ -220,6 +238,29 @@ public final class HostCommands {
                         "Only an administrator of this server can open its settings")
                 .hide().keywords("admin administrator secret lti scim registration sign-in storage"));
         com.codenameone.office.ui.CloudOnboarding.registerSettings();
+        set.add(new OfficeCommand("file.privacyMode", "File", "File", "Privacy mode", FontImage.MATERIAL_FINGERPRINT,
+                a -> {
+                    boolean on = !host.privacyMode();
+                    if (on && !Ask.confirm("Turn privacy mode on?", "This document will open only after a "
+                            + "fingerprint or face confirmation, on every device. A device without one cannot "
+                            + "open it.", "Turn on")) {
+                        return;
+                    }
+                    String err = host.privacyMode(on);
+                    Ask.tell("Privacy mode", err != null ? err : on
+                            ? "On. The document asks who is there every time it opens."
+                            : "Off. The document opens without asking.");
+                }).hide().keywords("biometric fingerprint face touch id identity confirm lock private"));
+        set.add(new OfficeCommand("file.signOut", "File", "File", "Sign out", FontImage.MATERIAL_LOGOUT,
+                a -> com.codenameone.office.server.AccountUi.signOut())
+                .enabledWhen(com.codenameone.office.server.OfficeServer::isSignedIn,
+                        "You are not signed in to a server")
+                .hide().keywords("log out logout leave account server"));
+        set.add(new OfficeCommand("file.deleteAccount", "File", "File", "Delete my account",
+                FontImage.MATERIAL_PERSON_REMOVE, a -> com.codenameone.office.server.AccountUi.deleteAccount())
+                .enabledWhen(com.codenameone.office.server.OfficeServer::isSignedIn,
+                        "Sign in to the server whose account you want to delete")
+                .hide().keywords("delete remove close erase account data privacy gdpr"));
         set.add(new OfficeCommand("file.administration", "File", "File", "Administration",
                 FontImage.MATERIAL_ADMIN_PANEL_SETTINGS, a -> com.codenameone.office.server.AdminCenter.show())
                 .enabledWhen(com.codenameone.office.server.OfficeServer::isSignedIn,

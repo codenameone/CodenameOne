@@ -193,6 +193,19 @@ public final class ShareDialog {
             return;
         }
         try {
+            // the strict level: nobody is given the key on keys the server merely claims
+            // are theirs
+            if (com.codename1.io.Preferences.get(ServerStorageProvider.VERIFY_FIRST_PREF, false)
+                    && storage.isFirstSighting(id, user)) {
+                String number = storage.safetyNumber(id, user);
+                if (number != null && !Dialog.show("Verify " + user, "This is the first time you share an "
+                        + "encrypted document with " + user + ". Compare this safety number with them in "
+                        + "person or on a call; it is the same on their device when nobody is in between:\n\n"
+                        + number, "They match", "Cancel")) {
+                    storage.declineKeys(user);
+                    return;
+                }
+            }
             report(user, storage.shareWith(id, user, "editor"));
         } catch (IOException ex) {
             Trouble.show("Cannot share", ex);

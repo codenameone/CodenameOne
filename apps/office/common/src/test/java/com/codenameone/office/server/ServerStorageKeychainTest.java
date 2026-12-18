@@ -81,4 +81,59 @@ class ServerStorageKeychainTest {
         }
         assertTrue(NeverAnsweringSecureStorage.waitFor(completed), "the load never completed");
     }
+
+    /// On a device with no secure storage the sign-in lasts for the session: the tokens
+    /// are held in memory and nothing is written to plain storage.
+    @Test
+    void withNoSecureStorageTheTokensAreNeverWrittenInThePlain() throws Exception {
+        final com.codename1.security.SecureStorage none = new com.codename1.security.SecureStorage() {
+        };
+        java.util.Map<String, Object> json = new java.util.HashMap<String, Object>();
+        json.put("access_token", "at-1");
+        json.put("refresh_token", "rt-1");
+        final com.codename1.io.oidc.OidcTokens tokens =
+                com.codename1.io.oidc.OidcTokens.fromTokenResponse(json, null);
+        final com.codename1.io.oidc.TokenStore store = OfficeServer.tokenStore(none);
+        final boolean[] done = new boolean[1];
+        final Object[] got = new Object[3];
+        Display.getInstance().callSerially(() -> store.save("no-keychain", tokens)
+                .ready(ok -> store.load("no-keychain").ready(t -> {
+                    got[0] = t;
+                    done[0] = true;
+                }).except(e -> {
+                    got[1] = e;
+                    done[0] = true;
+                })).except(e -> {
+                    got[1] = e;
+                    done[0] = true;
+                }));
+        assertTrue(NeverAnsweringSecureStorage.waitFor(done), "the save never completed");
+        assertTrue(got[1] == null, "saving failed: " + got[1]);
+        assertTrue(got[0] != null && "rt-1".equals(((com.codename1.io.oidc.OidcTokens) got[0]).getRefreshToken()),
+                "the session does not hold the tokens");
+
+        // nothing reached plain storage, and a restart is signed out
+        final boolean[] read = new boolean[1];
+        Display.getInstance().callSerially(() -> {
+            new com.codename1.io.oidc.TokenStore.DefaultStorageTokenStore().load("no-keychain")
+                    .ready(t -> {
+                        got[2] = t;
+                        read[0] = true;
+                    });
+        });
+        assertTrue(NeverAnsweringSecureStorage.waitFor(read), "the plain read never completed");
+        assertTrue(got[2] == null, "a refresh token was written to plain storage");
+        final boolean[] again = new boolean[1];
+        final Object[] after = new Object[1];
+        Display.getInstance().callSerially(() -> OfficeServer.tokenStore(none).load("no-keychain")
+                .ready(t -> {
+                    after[0] = t;
+                    again[0] = true;
+                }).except(e -> {
+                    after[0] = e;
+                    again[0] = true;
+                }));
+        assertTrue(NeverAnsweringSecureStorage.waitFor(again), "the load never completed");
+        assertTrue(after[0] == null, "a new session is signed out: " + after[0]);
+    }
 }

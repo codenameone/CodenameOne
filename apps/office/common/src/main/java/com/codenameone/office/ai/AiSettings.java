@@ -145,6 +145,85 @@ public final class AiSettings {
         clientOverride = client;
     }
 
+    /// Whether `url` names this device itself, where a model the person runs answers
+    /// and nothing leaves the machine.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: an endpoint
+    ///
+    /// #### Returns
+    ///
+    /// true for a loopback address
+    static boolean onThisDevice(String url) {
+        if (url == null) {
+            return false;
+        }
+        int at = url.indexOf("://");
+        String rest = at < 0 ? url : url.substring(at + 3);
+        int end = rest.length();
+        for (int i = 0; i < rest.length(); i++) {
+            char c = rest.charAt(i);
+            if (c == '/' || c == ':' && !rest.startsWith("[")) {
+                end = i;
+                break;
+            }
+        }
+        String host = rest.substring(0, end);
+        return "localhost".equalsIgnoreCase(host) || host.startsWith("127.") || rest.startsWith("[::1]");
+    }
+
+    /// Whether the chosen model is a service somewhere else that the person has not yet
+    /// agreed to send their text to. A model on the device needs no agreement: nothing
+    /// leaves it.
+    ///
+    /// #### Returns
+    ///
+    /// true until [#ensureConsent()] was answered with yes for this endpoint
+    public static boolean needsConsent() {
+        if (clientOverride != null || !ENDPOINT.equals(getKind())) {
+            return false;
+        }
+        String url = getEndpointUrl();
+        return !onThisDevice(url) && !url.equals(Preferences.get(P + "consentFor", ""));
+    }
+
+    /// What the person agrees to before anything is sent to an AI service.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the service's address
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    static String consentText(String url) {
+        return "You chose the AI service at " + url + ". When you use the assistant, what you ask and the "
+                + "parts of your documents it reads to answer are sent to that service, which handles them "
+                + "under its own terms. Nothing is sent before you ask, and a model on this device sends "
+                + "nothing at all. Do you agree to send this data to the AI service?";
+    }
+
+    /// Asks for consent to send data to the chosen AI service, once per service. Call on
+    /// the EDT before a request; a model on the device passes without a question.
+    ///
+    /// #### Returns
+    ///
+    /// true when the request may be sent
+    public static boolean ensureConsent() {
+        if (!needsConsent()) {
+            return true;
+        }
+        String url = getEndpointUrl();
+        if (!com.codenameone.office.commands.Ask.confirm("Consent to send data to an AI service",
+                consentText(url), "I agree")) {
+            return false;
+        }
+        Preferences.set(P + "consentFor", url);
+        DocumentAsk.install();
+        return true;
+    }
+
     /// Why the organization policy refuses the chosen model, or null.
     public static String policyRefusal() {
         return OrgPolicy.aiRefusal(getKind(), getEndpointUrl());
@@ -163,6 +242,11 @@ public final class AiSettings {
         }
         String kind = getKind();
         if (OrgPolicy.aiRefusal(kind, getEndpointUrl()) != null) {
+            return null;
+        }
+        // no client for a service the person has not agreed to send their text to, so
+        // that no caller can send before the question was asked
+        if (needsConsent()) {
             return null;
         }
         if (SYSTEM.equals(kind)) {

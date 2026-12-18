@@ -47,6 +47,21 @@ class ScreenMeasurerFontFamilyTest extends UITestBase {
     }
 
     @FormTest
+    void aFontThatArrivesLaterReplacesItsStandIn() {
+        ScreenMeasurer m = new ScreenMeasurer();
+        assertNull(TestCodenameOneImplementation.getInstalledFontName(
+                m.font(style("Produkt", false, false), 48).getNativeFont()), "drawn in a replacement meanwhile");
+        int before = Font.getInstalledFontGeneration();
+        // the platform fetched it in the background and says so
+        implementation.addInstalledFontFamily("Produkt");
+        implementation.installedFontsChanged();
+        assertEquals(before + 1, Font.getInstalledFontGeneration());
+        assertEquals("Produkt", TestCodenameOneImplementation.getInstalledFontName(
+                m.font(style("Produkt", false, false), 48).getNativeFont()),
+                "the same measurer looks the family up again");
+    }
+
+    @FormTest
     void missingFamilyFallsBackToNativeFont() {
         implementation.addInstalledFontFamily("Georgia");
         Font f = new ScreenMeasurer().font(style("Produkt", false, false), 48);

@@ -26,6 +26,7 @@ import com.codename1.appkit.server.Caller;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.office.api.AccountApiServer;
+import com.codenameone.office.api.DeleteAccountDto;
 import com.codenameone.office.api.InviteDto;
 import com.codenameone.office.api.RegisterDto;
 import com.codenameone.office.api.UserDto;
@@ -37,8 +38,10 @@ public class AccountEndpoint implements AccountApiServer {
     private final Accounts accounts;
     private final Invites invites;
     private final Policies policies;
+    private final AccountDeletion deletion;
 
-    public AccountEndpoint(Accounts accounts, Invites invites, Policies policies) {
+    public AccountEndpoint(Accounts accounts, Invites invites, Policies policies, AccountDeletion deletion) {
+        this.deletion = deletion;
         this.policies = policies;
         this.accounts = accounts;
         this.invites = invites;
@@ -60,6 +63,13 @@ public class AccountEndpoint implements AccountApiServer {
     @Override
     public UserDto register(RegisterDto request) throws Exception {
         return accounts.register(request);
+    }
+
+    @Override
+    public UserDto delete(DeleteAccountDto request) throws Exception {
+        String who = Caller.name();
+        deletion.delete(who, request == null ? null : request.email(), request == null ? null : request.password());
+        return new UserDto(who);
     }
 
     @Override

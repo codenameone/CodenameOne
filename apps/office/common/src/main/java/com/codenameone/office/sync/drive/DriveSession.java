@@ -454,6 +454,9 @@ public final class DriveSession {
             for (MemberKeys k : fresh) {
                 String who = key(k.getMember());
                 if (!who.equals(key(me)) && invited.contains(who) && !wrapped.contains(who)) {
+                    // invited by the person here: that is what makes them a reader,
+                    // never a key file somebody put in the folder
+                    crypto.addReader(k.getMember(), null);
                     if (removedOnce.remove(who)) {
                         // back after a removal: a new key generation, wrapped for everyone
                         // in now, them included, and a snapshot under it; the keys of the

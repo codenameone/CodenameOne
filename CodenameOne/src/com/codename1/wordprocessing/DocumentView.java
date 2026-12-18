@@ -199,6 +199,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private final Map<EmbeddedComponent, Image> embedPictures =
             new HashMap<EmbeddedComponent, Image>();
     private final ScreenMeasurer screenFonts = new ScreenMeasurer();
+    private int fontGeneration = Font.getInstalledFontGeneration();
     /// While painting: whether the item being painted ends its line.
     private boolean paintLastOnLine = true;
     private int pagesAcross = 1;
@@ -2747,6 +2748,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// - `g`: the graphics
     @Override
     public void paint(Graphics g) {
+        if (fontGeneration != Font.getInstalledFontGeneration()) {
+            // laid out in a replacement for a font that has since arrived: this paint
+            // still shows the old lines, the next one the document in its own font
+            fontGeneration = Font.getInstalledFontGeneration();
+            relayout();
+        }
         super.paint(g);
         paintShapeSelection(g);
         paintGhostCaret(g);

@@ -283,6 +283,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // Settings, Accounts, "Where documents live..." opens the same server connection
         com.codenameone.office.ui.CloudOnboarding.setOpener(this::connectToServer);
         com.codenameone.office.ui.CloudOnboarding.setDriveOpener(this::useStorage);
+        // signed out, or the account deleted: back to the files on this device
+        com.codenameone.office.server.AccountUi.setAfterLeaving(() -> useStorage("local"));
         // prompts open over the editor like the menus do, in the app's own look, rather
         // than as separate desktop windows styled apart from everything else
         Dialog.setDefaultNativeWindowMode(false);
@@ -1934,6 +1936,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     /// Opens a file's root part in its editor.
     void open(final String id, final OfficeFile file) {
+        // a document in privacy mode asks who is there before anything of it is shown
+        if (!com.codenameone.office.ui.IdentityGate.pass(file)) {
+            return;
+        }
         final PartEditor editor;
         try {
             editor = PartEditors.open(file);
@@ -2034,6 +2040,21 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 doc.edited();
                 doc.save();
                 return null;
+            }
+
+            @Override
+            public boolean privacyMode() {
+                return file.isConfirmIdentity();
+            }
+
+            @Override
+            public String privacyMode(boolean on) {
+                String err = com.codenameone.office.ui.IdentityGate.set(file, on);
+                if (err == null) {
+                    doc.edited();
+                    doc.save();
+                }
+                return err;
             }
 
             @Override
@@ -2150,7 +2171,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     @Override
                     public void voice() {
                         VoiceControl.listen(doc.commands, phrase -> {
-                            if (AiSettings.client() == null) {
+                            if (!AiSettings.ensureConsent() || AiSettings.client() == null) {
                                 return false;
                             }
                             AiPanel panel = new AiPanel(tools);

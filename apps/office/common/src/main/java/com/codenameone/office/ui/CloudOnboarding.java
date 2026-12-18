@@ -108,6 +108,13 @@ public final class CloudOnboarding {
         OfficePreferences.registerPane(OfficePreferences.ACCOUNTS, new com.codename1.settings.ActionSetting(
                 "office.accounts.admin", "Administration...", com.codenameone.office.server.AdminCenter::show)
                 .setDescription("Server health, storage and people, for a server you administer"));
+        OfficePreferences.registerPane(OfficePreferences.ACCOUNTS, new com.codename1.settings.ActionSetting(
+                "office.accounts.signOut", "Sign out...", com.codenameone.office.server.AccountUi::signOut)
+                .setDescription("Leave the server on this device; your documents stay there"));
+        OfficePreferences.registerPane(OfficePreferences.ACCOUNTS, new com.codename1.settings.ActionSetting(
+                "office.accounts.delete", "Delete my account...",
+                com.codenameone.office.server.AccountUi::deleteAccount)
+                .setDescription("Delete your account on the server and everything it owns, for good"));
     }
 
     private static boolean settingsRegistered;

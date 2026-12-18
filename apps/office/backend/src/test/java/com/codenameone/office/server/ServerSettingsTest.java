@@ -52,6 +52,7 @@ import static com.codenameone.office.server.Http.as;
 import static com.codenameone.office.server.Http.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -67,6 +68,9 @@ class ServerSettingsTest {
     private LtiSubmissions lti;
     @Autowired
     private LtiLaunchRecordRepository launches;
+
+    @Autowired
+    private com.codenameone.office.server.workflow.LtiUsedNonceRepository usedNonces;
     @Autowired
     private ServerSettingRepository store;
     @Autowired
@@ -151,8 +155,25 @@ class ServerSettingsTest {
         assertNotNull(lti.file(token, System.currentTimeMillis() / 1000L));
         // a restart: fresh beans over the same database
         LtiSubmissions restarted = new LtiSubmissions(new ServerSettings(store, config, policies), launches,
-                keys, documents, "");
+                keys, documents, usedNonces, "");
         assertNotNull(restarted.file(token, System.currentTimeMillis() / 1000L), "link died on restart");
+    }
+
+    /// A launch token posted once is refused when it is posted again after a restart,
+    /// or to another server instance over the same database: the used nonce is a row.
+    @Test
+    void aUsedLaunchNonceIsRefusedAfterARestart() {
+        long now = System.currentTimeMillis() / 1000L;
+        Long expires = Long.valueOf(now + 600L);
+        String nonce = "n-" + System.nanoTime();
+        assertTrue(new com.codenameone.office.server.workflow.LtiNonces(usedNonces)
+                .firstUse("https://lms.example", nonce, expires, now));
+        com.codenameone.office.server.workflow.LtiNonces restarted =
+                new com.codenameone.office.server.workflow.LtiNonces(usedNonces);
+        assertFalse(restarted.firstUse("https://lms.example", nonce, expires, now + 5L),
+                "replayed after a restart");
+        assertTrue(restarted.firstUse("https://other.example", nonce, expires, now + 5L),
+                "another platform's nonce is its own");
     }
 
     @Test

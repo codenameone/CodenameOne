@@ -22,6 +22,9 @@
  */
 package com.codenameone.office.server.workflow;
 
+import com.codenameone.office.server.Ids;
+
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -35,8 +38,11 @@ import java.util.Map;
 /// session's submissions would go to the platform under the token's learner. LTI
 /// 1.3 requires the tool to refuse a nonce it has seen; this is that check.
 ///
-/// Kept in memory: a token lives minutes, one backend runs per process, and a
-/// restart loses nothing that an expiry would not have dropped shortly after.
+/// A used nonce is a row in the database, keyed by a digest of the platform and the
+/// nonce, so it is refused after a restart and by every server instance that shares
+/// the database: the second insert of one key fails whichever instance tries it. The
+/// map in memory answers the common case without a query and is all there is when no
+/// repository was given.
 public final class LtiNonces {
     /// How long a nonce is kept when its token states no usable expiry, in seconds.
     static final long DEFAULT_SECONDS = 3600L;
@@ -53,6 +59,22 @@ public final class LtiNonces {
 
     private final Map<String, Long> used = new HashMap<String, Long>();
 
+    private final LtiUsedNonceRepository stored;
+
+    /// Nonces kept in memory only, for one process.
+    public LtiNonces() {
+        this(null);
+    }
+
+    /// Nonces kept in the database.
+    ///
+    /// #### Parameters
+    ///
+    /// - `stored`: where used nonces are kept, or null for memory only
+    public LtiNonces(LtiUsedNonceRepository stored) {
+        this.stored = stored;
+    }
+
     /// Records the nonce, and says whether this is its first use.
     ///
     /// #### Parameters
@@ -68,6 +90,9 @@ public final class LtiNonces {
         // swept once a minute, not on every launch, and whenever the cache is full
         if (now - swept >= SWEEP_SECONDS || used.size() >= MAX_KEPT) {
             swept = now;
+            if (stored != null) {
+                stored.deleteByExpiresLessThan(now);
+            }
             for (Iterator<Map.Entry<String, Long>> it = used.entrySet().iterator(); it.hasNext();) {
                 if (it.next().getValue().longValue() <= now) {
                     it.remove();
@@ -88,7 +113,38 @@ public final class LtiNonces {
         // to state, and the launch itself refuses a token that has expired
         long until = expires != null && expires.longValue() > now
                 ? Math.min(expires.longValue(), now + MAX_SECONDS) : now + DEFAULT_SECONDS;
+        if (stored != null && !store(key, until, now)) {
+            return false;
+        }
         used.put(key, Long.valueOf(until));
+        return true;
+    }
+
+    // false when the nonce is already there: used before a restart, or on another instance
+    private boolean store(String key, long until, long now) {
+        String id;
+        try {
+            id = Ids.sha256(key);
+        } catch (IOException e) {
+            return false;
+        }
+        LtiUsedNonce seen = stored.findById(id);
+        if (seen != null && seen.getExpires() > now) {
+            return false;
+        }
+        LtiUsedNonce row = new LtiUsedNonce();
+        row.setId(id);
+        row.setExpires(until);
+        try {
+            if (seen == null) {
+                stored.insert(row);
+            } else {
+                stored.save(row);
+            }
+        } catch (RuntimeException raced) {
+            // another instance stored the same nonce between the read and the insert
+            return false;
+        }
         return true;
     }
 }

@@ -58,6 +58,8 @@ public class DrawingCommandSweepTest {
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
             "tools.search", "tools.macros", "file.apiKeys", "file.groups", "file.joinGroup", "file.label",
             "file.audit", "file.serverSettings", "file.administration", "file.approvals", "file.submit", "file.startApproval",
+            // signed-in only, and a biometric prompt: AccountDeletionTest and IdentityGateTest
+            "file.signOut", "file.deleteAccount", "file.privacyMode",
             // print to the machine's real printer on the JavaSE port: a test never prints
             "file.print", "file.printMarkup",
             // switches the app's theme for every test that follows

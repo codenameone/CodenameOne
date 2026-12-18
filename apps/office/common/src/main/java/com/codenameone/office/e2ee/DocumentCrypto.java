@@ -56,6 +56,15 @@ import java.util.Map;
 /// `W1 TAB epoch TAB sender TAB recipient TAB alg TAB body TAB signature`, the key
 /// encrypted under a secret only the recipient's hybrid KEM key recovers, signed by
 /// the sharer so the server cannot hand a member a key of its own choosing.
+///
+/// Who receives a key is the document's own record, never the server's member list.
+/// The owner's wrap to themselves carries the *roster* after the key: every reader the
+/// owner shared with, and the account root their keys were vouched under at the time.
+/// It is encrypted and signed like the key, so the server can neither read it nor add
+/// a name to it, and a new epoch is wrapped for the roster alone: an account the
+/// server lists as a member that the owner never shared with gets nothing. A server
+/// that hands back an older copy of that wrap can only make a reader miss the next
+/// key, which is the rollback any relay can do.
 public final class DocumentCrypto {
     /// The kind of a batch of CRDT operations.
     public static final String OPS = "ops";
@@ -71,6 +80,10 @@ public final class DocumentCrypto {
     private final String documentId;
     private final DeviceIdentity identity;
     private final Map<String, MemberKeys> members = new LinkedHashMap<String, MemberKeys>();
+    /// The readers the owner shared with, each with the account root seen then ("" when
+    /// the account had no certificate chain). This device is always a reader.
+    private final Map<String, String> roster = new LinkedHashMap<String, String>();
+    private int rosterEpoch = -1;
     private final Map<Integer, byte[]> keys = new HashMap<Integer, byte[]>();
     private final Map<String, Long> lastSeq = new HashMap<String, Long>();
     private int epoch = -1;
@@ -125,6 +138,7 @@ public final class DocumentCrypto {
         for (String m : removed) {
             if (!m.equals(identity.getMember())) {
                 members.remove(m);
+                roster.remove(m);
             }
         }
         return newEpoch();
@@ -137,9 +151,96 @@ public final class DocumentCrypto {
         epoch = next;
         List<String> out = new ArrayList<String>();
         for (MemberKeys m : members.values()) {
-            out.add(wrap(m, next, key));
+            // the roster decides, not who the server says is a member
+            if (isReader(m.member)) {
+                out.add(wrap(m, next, key));
+            }
         }
+        rosterEpoch = next;
         return out;
+    }
+
+    /// Whether the owner shared this document with `member`: the only people a key is
+    /// ever wrapped for. This device's own account always is one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `member`: the member id
+    ///
+    /// #### Returns
+    ///
+    /// true for a reader
+    public boolean isReader(String member) {
+        return identity.getMember().equals(member) || roster.containsKey(member);
+    }
+
+    /// The account root `member` had when the owner shared with them, for a device
+    /// that never saw this member to pin instead of trusting the server's first answer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `member`: the member id
+    ///
+    /// #### Returns
+    ///
+    /// the root, or null when the member is no reader or had no certificate chain
+    public String rosterRoot(String member) {
+        String root = roster.get(member);
+        return root == null || root.length() == 0 ? null : root;
+    }
+
+    /// Records that the owner shares with `member`, before [#share] or [#shareHistory]
+    /// wraps a key for them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `member`: the member id
+    /// - `root`: the account root their keys are vouched under, or null
+    public void addReader(String member, String root) {
+        if (!identity.getMember().equals(member)) {
+            roster.put(member, root == null ? "" : root);
+        }
+    }
+
+    /// This device's own wrap of the current epoch, which carries the roster. Stored
+    /// again after every change to who the document is shared with.
+    ///
+    /// #### Returns
+    ///
+    /// the wrap line
+    public String selfWrap() {
+        return wrap(identity.publicKeys(), epoch, keys.get(Integer.valueOf(epoch)));
+    }
+
+    // member TAB root, one reader a line; neither can hold a TAB or a line break
+    private byte[] rosterBytes() {
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, String> e : roster.entrySet()) {
+            b.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+        }
+        return Envelope.utf8(b.toString());
+    }
+
+    private void readRoster(byte[] plain, int from) {
+        String text;
+        try {
+            text = new String(plain, from, plain.length - from, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return;
+        }
+        roster.clear();
+        int at = 0;
+        while (at < text.length()) {
+            int end = text.indexOf('\n', at);
+            if (end < 0) {
+                end = text.length();
+            }
+            int tab = text.indexOf('\t', at);
+            if (tab > at && tab <= end) {
+                roster.put(text.substring(at, tab), text.substring(tab + 1, end));
+            }
+            at = end + 1;
+        }
     }
 
     /// Wraps the current epoch key for one member, after sharing the document with them.
@@ -165,7 +266,8 @@ public final class DocumentCrypto {
     ///
     /// #### Returns
     ///
-    /// the wrap lines, oldest epoch first
+    /// the wrap lines, oldest epoch first, then this device's own wrap of the current
+    /// epoch with the roster
     public List<String> shareHistory(MemberKeys recipient) {
         addMember(recipient);
         List<String> out = new ArrayList<String>();
@@ -174,6 +276,10 @@ public final class DocumentCrypto {
             if (k != null) {
                 out.add(wrap(recipient, ep, k));
             }
+        }
+        if (epoch > 0 && !recipient.member.equals(identity.getMember())) {
+            // and this device's own wrap again: it is where the roster is kept
+            out.add(selfWrap());
         }
         return out;
     }
@@ -196,7 +302,9 @@ public final class DocumentCrypto {
         byte[][] kem = HybridKem.encapsulate(to.kemPublic);
         byte[] kek = Hkdf.derive(HASH, null, kem[0], info, 32);
         byte[] iv = SecureRandom.bytes(12);
-        byte[] body = Envelope.concat(Envelope.concat(kem[1], iv), Aes.gcmEncrypt(kek, iv, info, key));
+        // this device's own wrap carries the roster after the key
+        byte[] plain = to.member.equals(identity.getMember()) ? Envelope.concat(key, rosterBytes()) : key;
+        byte[] body = Envelope.concat(Envelope.concat(kem[1], iv), Aes.gcmEncrypt(kek, iv, info, plain));
         Signer s = identity.getSigner();
         byte[] sig = s.sign(Envelope.concat(info, body));
         return "W1\t" + ep + "\t" + identity.getMember() + "\t" + to.member + "\t" + s.algorithm() + "\t"
@@ -239,9 +347,21 @@ public final class DocumentCrypto {
         System.arraycopy(body, ct.length, iv, 0, 12);
         System.arraycopy(body, head, sealed, 0, sealed.length);
         byte[] kek = Hkdf.derive(HASH, null, HybridKem.decapsulate(identity.kemPrivate(), ct), info, 32);
-        byte[] key = Aes.gcmDecrypt(kek, iv, info, sealed);
-        if (key == null || key.length != 32) {
+        byte[] opened = Aes.gcmDecrypt(kek, iv, info, sealed);
+        boolean own = identity.getMember().equals(f[2]);
+        // only a wrap this account made for itself carries more than the key
+        if (opened == null || opened.length < 32 || opened.length > 32 && !own) {
             return reject();
+        }
+        byte[] key = opened;
+        if (opened.length > 32) {
+            key = new byte[32];
+            System.arraycopy(opened, 0, key, 0, 32);
+        }
+        if (own && current && ep >= rosterEpoch) {
+            // the newest epoch's roster is the document's list of readers
+            rosterEpoch = ep;
+            readRoster(opened, 32);
         }
         keys.put(Integer.valueOf(ep), key);
         if (current) {

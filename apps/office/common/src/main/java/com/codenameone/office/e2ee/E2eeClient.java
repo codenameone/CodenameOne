@@ -258,6 +258,9 @@ public final class E2eeClient {
         if (k == null || changed.contains(member)) {
             return false;
         }
+        // the person asked for this member by name: that, and nothing the server
+        // lists, is what puts them on the document's roster
+        c.addReader(member, roots.get(member));
         if (rotated.contains(member)) {
             // A replaced device: hand the new key every epoch, then start a new one so
             // the retired key's epochs end (see DocumentCrypto's floor).
@@ -275,6 +278,8 @@ public final class E2eeClient {
         }
         List<String> one = new ArrayList<String>();
         one.add(c.share(k));
+        // and this device's own wrap again, which is where the roster is kept
+        one.add(c.selfWrap());
         exchange.store(documentId, c.getEpoch(), one);
         return true;
     }
@@ -312,6 +317,12 @@ public final class E2eeClient {
                 out.put(k.getMember(), k);
                 c.addMember(k);
                 continue;
+            }
+            String shared = c.rosterRoot(k.getMember());
+            if (shared != null && !pins.hasRoot(k.getMember())) {
+                // a device that never met this reader pins the root the owner shared
+                // under, as the document records it, before the server's answer is read
+                pins.acceptRoot(k.getMember(), shared);
             }
             int rootSeen = pins.checkRoot(k.getMember(), trust.getRoot());
             int seen = pins.check(k);

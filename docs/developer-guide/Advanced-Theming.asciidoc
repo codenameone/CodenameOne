@@ -236,6 +236,9 @@ SoftKey, Touch, Bar, Title, Right, Native
 |dlgCommandGridBool
 |Places the dialog commands in a grid for uniform sizes
 
+|dlgDesktopButtonsBool
+|On by default. On a desktop, the commands of a dialog are a row of separate buttons at the trailing edge with the default one accented, whatever `dlgCommandGridBool` and `dlgInvisibleButtons` say. Set it to `false` to keep the layout those constants describe on a desktop too
+
 |dlgInvisibleButtons
 |Includes an RRGGBB color for the line separating dialog buttons, as is the case with Android 4 and iOS 7 buttons in dialogs
 

@@ -115,6 +115,7 @@ public class RelayClipsTest {
         DocumentCrypto alice = new DocumentCrypto("d1", aliceId);
         alice.addMember(aliceId.publicKeys());
         alice.addMember(bobId.publicKeys());
+        alice.addReader(bobId.getMember(), null);
         DocumentCrypto bob = new DocumentCrypto("d1", bobId);
         bob.addMember(aliceId.publicKeys());
         bob.addMember(bobId.publicKeys());

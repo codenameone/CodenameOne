@@ -44,6 +44,7 @@ public class ScreenMeasurer implements Measurer {
     static final int PIXELS_PER_POINT = 4;
 
     private final Map<String, Font> fonts = new HashMap<String, Font>();
+    private int fontGeneration = Font.getInstalledFontGeneration();
 
     /// The platform font a style is drawn in, at a pixel size.
     ///
@@ -58,6 +59,13 @@ public class ScreenMeasurer implements Measurer {
     /// the font
     public Font font(TextStyle style, int px) {
         String key = style.font + (style.bold ? "|b" : "|") + (style.italic ? "i" : "") + px;
+        int generation = Font.getInstalledFontGeneration();
+        if (generation != fontGeneration) {
+            // a font the platform was fetching arrived: the replacements kept here
+            // for a family that was missing are no longer the answer
+            fontGeneration = generation;
+            fonts.clear();
+        }
         Font f = fonts.get(key);
         if (f == null) {
             f = create(style, px);

@@ -1492,6 +1492,15 @@ Opens the administration settings of the Office server. Only administrators can 
 ## file.administration
 Opens Administration: the server's health, storage per person, and the accounts an administrator can search, disable or promote, followed by groups, settings, audit and API keys. You need to be signed in to a Quantum Office server; the dashboards appear only for administrators.
 
+## file.privacyMode
+Turns privacy mode on or off for the open file. In privacy mode the file opens only after the device confirms it is you with a fingerprint or a face, every time and on every device; a device with neither set up cannot open it. Turning it off asks for the same confirmation.
+
+## file.signOut
+Signs you out of the Quantum Office server on this device. Your files stay on the server, and signing in again opens them. You need to be signed in.
+
+## file.deleteAccount
+Deletes your account on the Quantum Office server for good, after you type its address and give its password. Every file you own there is deleted, also for the people you shared it with, along with your keys and memberships. Files on this device and in your own cloud drive stay. You need to be signed in.
+
 ## file.submit
 Submits the open file for approval or review in the workflow it belongs to. It tells you when the file is not part of a workflow.
 

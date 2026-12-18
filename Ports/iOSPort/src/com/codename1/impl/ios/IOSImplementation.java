@@ -2533,6 +2533,18 @@ public class IOSImplementation extends CodenameOneImplementation {
         Desktop.getInstance().monitorsChanged();
     }
 
+    /// Invoked on the main thread when a font the platform was fetching in the
+    /// background became available: a name `#loadInstalledFont(String, int)` answered
+    /// null for now resolves.
+    public static void installedFontsChangedCallback() {
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                instance.installedFontsChanged();
+            }
+        });
+    }
+
     /// Invoked when a trackpad magnify gesture ends.
     ///
     /// The AppKit port is the one that needs this: a trackpad pinch produces no

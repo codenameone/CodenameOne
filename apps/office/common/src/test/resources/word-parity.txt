@@ -480,6 +480,9 @@ file.groups	yes
 file.joinGroup	yes
 file.label	yes
 file.audit	yes
+file.privacyMode	yes
+file.signOut	yes
+file.deleteAccount	yes
 file.submit	yes
 chart.grouping	yes
 chart.trendline	yes

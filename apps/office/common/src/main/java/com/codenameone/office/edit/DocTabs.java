@@ -791,6 +791,9 @@ final class DocTabs {
     /// Looks a topic up with the configured model and inserts its summary at the caret, its
     /// source as a footnote. Answers why not when no model is set up.
     private String research(String topic) {
+        if (!com.codenameone.office.ai.AiSettings.ensureConsent()) {
+            return "Nothing was sent to the AI service.";
+        }
         com.codename1.ai.LlmClient client = com.codenameone.office.ai.AiSettings.client();
         if (client == null) {
             return "No model is set up for the Researcher. Choose one under Tools, Assistant Settings.";

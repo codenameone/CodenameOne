@@ -1853,7 +1853,21 @@ public class Dialog extends Form implements AbstractDialog {
     /// `DialogDefaultButton` when the theme defines it and `RaisedButton` otherwise, the
     /// way a native message box accents its default button.
     private void styleDefaultButton() {
-        if (!Display.getInstance().isDesktop() || buttonCommands == null) {
+        styleDefaultButtonImpl();
+    }
+
+    /// Whether the buttons of this dialog follow the desktop convention: a row of
+    /// separate buttons at the trailing edge, the default one accented, in place of the
+    /// theme's phone layout (`dlgCommandGridBool`, the separator lines). True on a
+    /// desktop unless the theme constant `dlgDesktopButtonsBool` is false, which gives a
+    /// desktop application the layout its theme describes for every other device.
+    private boolean desktopButtons() {
+        return Display.getInstance().isDesktop()
+                && getUIManager().isThemeConstant("dlgDesktopButtonsBool", true);
+    }
+
+    private void styleDefaultButtonImpl() {
+        if (!desktopButtons() || buttonCommands == null) {
             return;
         }
         // the default command can be set more than once: the button accented for the
@@ -1933,7 +1947,7 @@ public class Dialog extends Form implements AbstractDialog {
         // A desktop message box is a row of separate rounded buttons at the trailing edge,
         // the default one rightmost and accented, never the phone theme's edge-to-edge
         // button grid with hairline separators.
-        boolean desktop = Display.getInstance().isDesktop();
+        boolean desktop = desktopButtons();
         boolean commandGrid = !desktop && getUIManager().isThemeConstant("dlgCommandGridBool", false);
         if (desktop) {
             buttonArea = new Container(new FlowLayout(RIGHT));

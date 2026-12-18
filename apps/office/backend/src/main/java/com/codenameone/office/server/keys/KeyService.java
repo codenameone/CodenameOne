@@ -235,6 +235,27 @@ public class KeyService {
         }
     }
 
+    /// Drops everything kept for an account that is being deleted: its published
+    /// device keys, its certificates and every key wrapped for it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `user`: the account
+    public void forgetAccount(String user) throws IOException {
+        String u = Accounts.email(user);
+        if (keys.existsById(u)) {
+            keys.deleteById(u);
+        }
+        for (DeviceCertificate c : certificates.findByUsername(u)) {
+            certificates.deleteById(c.getId());
+        }
+        for (DocumentWrap w : wraps.findAll()) {
+            if (w.getRecipient().equals(u)) {
+                wraps.deleteById(w.getId());
+            }
+        }
+    }
+
     /// Drops every wrap addressed to `user`, as after an unshare.
     public void forget(String id, String user) throws IOException {
         String u = Accounts.email(user);

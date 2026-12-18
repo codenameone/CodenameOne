@@ -222,7 +222,8 @@ public final class OfficeServer {
     }
 
     /// The store the sign-in tokens are kept in: secure storage, worked off the EDT because
-    /// it may block on a keychain prompt.
+    /// it may block on a keychain prompt. Where there is no secure storage the tokens are
+    /// kept for the session only ([SessionTokenStore]), never in plain storage.
     ///
     /// #### Parameters
     ///
@@ -232,7 +233,7 @@ public final class OfficeServer {
     ///
     /// the store
     static TokenStore tokenStore(com.codename1.security.SecureStorage storage) {
-        return new OffEdtTokenStore(new SecureStorageTokenStore(storage).allowPlainStorageFallback(true));
+        return new OffEdtTokenStore(new SessionTokenStore(new SecureStorageTokenStore(storage)));
     }
 
     private static void start(String api) {

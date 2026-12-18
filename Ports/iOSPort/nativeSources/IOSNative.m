@@ -15590,45 +15590,51 @@ static NSFont *cn1MacSystemFontForAlias(NSString *name, CGFloat size) {
 }
 #endif
 
-/// Asks Core Text to activate an Apple downloadable font (Produkt, Avenir Next
-/// variants and the other faces iWork documents name) and answers whether it
-/// now resolves. These fonts are often already on disk, fetched for Keynote or
-/// Pages, yet stay invisible to a plain name lookup until a process requests
-/// them through CTFontDescriptorMatchFontDescriptorsWithProgressHandler. The
-/// wait is capped so a font that really has to be downloaded cannot stall the
-/// caller, and every name is tried once: a miss is remembered.
-static BOOL cn1ActivateDownloadableFont(NSString *name) {
+/// Asks Core Text, in the background, to activate an Apple downloadable font
+/// (Produkt, Avenir Next variants and the other faces iWork documents name).
+/// These fonts are often already on disk, fetched for Keynote or Pages, yet stay
+/// invisible to a plain name lookup until a process requests them through
+/// CTFontDescriptorMatchFontDescriptorsWithProgressHandler.
+///
+/// Nothing waits for it. The caller is answered "not installed" at once and
+/// draws in its replacement font; when the match ends and the name resolves,
+/// IOSImplementation.installedFontsChangedCallback tells the application, which
+/// looks the font up again. A font that has to be downloaded can take as long
+/// as the network takes without anything on screen stalling for it. Every name
+/// is asked for once: a miss is remembered.
+static void cn1RequestDownloadableFont(NSString *name) {
     static NSMutableSet *tried = nil;
     if (name == nil || [name length] == 0 || [name hasPrefix:@"native:"]) {
-        return NO;
+        return;
     }
     @synchronized ([CN1Font class]) {
         if (tried == nil) {
             tried = [[NSMutableSet alloc] init];
         }
         if ([tried containsObject:name]) {
-            return NO;
+            return;
         }
         [tried addObject:name];
     }
-    CTFontDescriptorRef byName = CTFontDescriptorCreateWithAttributes((BRIDGE_CAST CFDictionaryRef)@{(BRIDGE_CAST NSString *)kCTFontNameAttribute: name});
-    CTFontDescriptorRef byFamily = CTFontDescriptorCreateWithAttributes((BRIDGE_CAST CFDictionaryRef)@{(BRIDGE_CAST NSString *)kCTFontFamilyNameAttribute: name});
+    NSString *asked = [NSString stringWithString:name];
+    CTFontDescriptorRef byName = CTFontDescriptorCreateWithAttributes((BRIDGE_CAST CFDictionaryRef)@{(BRIDGE_CAST NSString *)kCTFontNameAttribute: asked});
+    CTFontDescriptorRef byFamily = CTFontDescriptorCreateWithAttributes((BRIDGE_CAST CFDictionaryRef)@{(BRIDGE_CAST NSString *)kCTFontFamilyNameAttribute: asked});
     NSArray *descs = @[(BRIDGE_CAST id)byName, (BRIDGE_CAST id)byFamily];
     CFRelease(byName);
     CFRelease(byFamily);
-    dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    __block BOOL signalled = NO;
     CTFontDescriptorMatchFontDescriptorsWithProgressHandler((BRIDGE_CAST CFArrayRef)descs, NULL,
         ^bool(CTFontDescriptorMatchingState state, CFDictionaryRef progress) {
-            if ((state == kCTFontDescriptorMatchingDidFinish || state == kCTFontDescriptorMatchingDidFailWithError)
-                    && !signalled) {
-                signalled = YES;
-                dispatch_semaphore_signal(done);
+            if (state == kCTFontDescriptorMatchingDidFinish) {
+                // Java is entered from the main thread, as every other callback of
+                // this port is; the matching queue is not a thread the VM knows.
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if ([CN1Font fontWithName:asked size:12] != nil) {
+                        com_codename1_impl_ios_IOSImplementation_installedFontsChangedCallback__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+                    }
+                });
             }
             return true;
         });
-    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
-    return [CN1Font fontWithName:name size:12] != nil;
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_createTruetypeFont___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT name) {
@@ -15697,8 +15703,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createTruetypeFont___java_lang_String
         cn1RegisterBundledFontsOnce();
         fnt = [CN1Font fontWithName:str size:pSize];
     }
-    if(fnt == nil && cn1ActivateDownloadableFont(str)) {
-        fnt = [CN1Font fontWithName:str size:pSize];
+    if(fnt == nil) {
+        cn1RequestDownloadableFont(str);
     }
 
 #ifndef CN1_USE_ARC

@@ -95,7 +95,9 @@ public final class AiPanel {
         c.add(BorderLayout.CENTER, view);
         Button docs = Shell.button("Ask your documents", FontImage.MATERIAL_TRAVEL_EXPLORE, "Button",
                 e -> askDocuments());
-        c.add(BorderLayout.SOUTH, docs);
+        Button report = Shell.button("Report this answer", FontImage.MATERIAL_FLAG, "Button",
+                e -> reportAnswer());
+        c.add(BorderLayout.SOUTH, com.codename1.ui.layouts.BoxLayout.encloseY(docs, report));
         p.setContent(c);
     }
 
@@ -109,8 +111,67 @@ public final class AiPanel {
         }
         view.getInput().setText("");
         view.addMessage(ChatMessage.user(q));
+        if (!AiSettings.ensureConsent()) {
+            view.addMessage(ChatMessage.assistant("Nothing was sent."));
+            return;
+        }
         DocumentAsk.ask(q, (text, passages) -> CN.callSerially(
                 () -> view.addMessage(ChatMessage.assistant(DocumentAsk.withSources(text, passages)))));
+    }
+
+    /// The report of the last answer: what was asked, what the model said and which
+    /// model it was, for whoever runs it.
+    ///
+    /// #### Returns
+    ///
+    /// the report, or null when the model has not answered yet
+    String lastAnswerReport() {
+        String answer = null;
+        String asked = "";
+        for (int i = history.size() - 1; i >= 0; i--) {
+            ChatMessage m = history.get(i);
+            if (answer == null && m.getRole() == com.codename1.ai.Role.ASSISTANT && m.getText() != null
+                    && m.getText().length() > 0) {
+                answer = m.getText();
+            } else if (answer != null && m.getRole() == com.codename1.ai.Role.USER) {
+                asked = m.getText();
+                break;
+            }
+        }
+        if (answer == null) {
+            return null;
+        }
+        String kind = AiSettings.getKind();
+        String model = AiSettings.ENDPOINT.equals(kind)
+                ? AiSettings.getEndpointModel() + " at " + AiSettings.getEndpointUrl()
+                : AiSettings.SYSTEM.equals(kind) ? "the device's own model" : AiSettings.getDownloadedModel();
+        return "Report of an AI answer in Quantum Office\nModel: " + model + "\n\nAsked:\n" + asked
+                + "\n\nAnswer:\n" + answer;
+    }
+
+    /// Reports the last answer as wrong, harmful or offensive: it is taken out of the
+    /// conversation, so the model is not given it again, and the report is copied for
+    /// the person to send to whoever runs the model.
+    void reportAnswer() {
+        String report = lastAnswerReport();
+        if (report == null) {
+            Ask.tell("Report this answer", "There is no answer to report yet.");
+            return;
+        }
+        if (!Ask.confirm("Report this answer?", "The answer is removed from this conversation and a report "
+                + "with your question, the answer and the model's name is copied, to send to the service that "
+                + "runs the model or to your administrator.", "Report")) {
+            return;
+        }
+        for (int i = history.size() - 1; i >= 0; i--) {
+            if (history.get(i).getRole() == com.codename1.ai.Role.ASSISTANT) {
+                history.remove(i);
+                break;
+            }
+        }
+        com.codename1.ui.Display.getInstance().copyToClipboard(report);
+        view.addMessage(ChatMessage.assistant("Reported: the answer above is out of this conversation and the "
+                + "report is on the clipboard."));
     }
 
     /// Sends a message for the user, as if typed and sent, and starts the model on it.
@@ -131,6 +192,11 @@ public final class AiPanel {
     }
 
     private void step(final int n) {
+        if (!AiSettings.ensureConsent()) {
+            view.addMessage(ChatMessage.assistant("Nothing was sent. Choose a model on this device under "
+                    + "Assistant settings, or agree to use the service you chose."));
+            return;
+        }
         LlmClient client = AiSettings.client();
         String refused = AiSettings.policyRefusal();
         if (refused != null) {
@@ -162,7 +228,7 @@ public final class AiPanel {
             String result;
             try {
                 String asks = consentFor(c.getName(), c.getArgumentsJson());
-                result = asks != null && !Ask.confirm("Allow the assistant?", asks, "Allow")
+                result = asks != null && !Ask.confirm("Let the assistant do this?", asks, "Go ahead")
                         ? "{\"error\":\"The person declined this.\"}" : c.execute(tools);
             } catch (Exception ex) { //NOPMD AvoidCatchingGenericException - a tool's failure is reported to the model, which can correct its call
                 result = "{\"error\":\"" + quote(ex.getMessage()) + "\"}";

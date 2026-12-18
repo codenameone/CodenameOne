@@ -101,6 +101,7 @@ public class SlideRenderer {
     private final ScreenMeasurer measurer = new ScreenMeasurer();
     private final LayoutPainter painter = new LayoutPainter(measurer);
     private final Map<Object, Object> cache = new HashMap<Object, Object>();
+    private int fontGeneration = Font.getInstalledFontGeneration();
 
     /// The measurer text is laid out with on the screen.
     ///
@@ -224,7 +225,11 @@ public class SlideRenderer {
 
     private void paintSlide(ScreenPainter p, Presentation presentation, Slide slide,
             Map<String, ElementState> states) {
-        if (cache.size() > MAX_CACHE) {
+        int generation = Font.getInstalledFontGeneration();
+        if (cache.size() > MAX_CACHE || generation != fontGeneration) {
+            // text laid out in a replacement for a font that has since arrived is
+            // laid out again
+            fontGeneration = generation;
             cache.clear();
         }
         paintSlide(p, presentation, slide, states, cache);

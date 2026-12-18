@@ -414,6 +414,10 @@ public class Font extends CN {
     /// another face: when no installed font has the name it answers null, so the caller can pick
     /// its own fallback.
     ///
+    /// A platform may fetch a font it does not have yet in the background (Apple's
+    /// downloadable fonts): this still answers null at once, and
+    /// `#getInstalledFontGeneration()` changes when asking again is worthwhile.
+    ///
     /// #### Parameters
     ///
     /// - `family`: the family name (e.g. `Georgia`) or PostScript name of the font
@@ -438,6 +442,19 @@ public class Font extends CN {
         f.ttf = true;
         f.fontUniqueId = "installed:" + family + "|" + style;
         return f.derive(sizePixels, style);
+    }
+
+    /// A number that changes when `#createInstalledFont(String, int, float)` may answer
+    /// differently than before, because a font the platform was fetching in the
+    /// background arrived. Code that caches a replacement for a missing font compares
+    /// this with the value it saw and looks the font up again when they differ. The
+    /// current form is repainted when it changes.
+    ///
+    /// #### Returns
+    ///
+    /// the generation
+    public static int getInstalledFontGeneration() {
+        return Display.impl.getInstalledFontGeneration();
     }
 
     /// Returns true if the underlying platform can create a TrueType or OpenType font

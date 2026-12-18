@@ -58,6 +58,7 @@ public final class OfficeFile implements VersionStore {
     static final String COLLAB_SNAPSHOT = "collab.snapshot";
     private String title;
     private String markup;
+    private boolean confirmIdentity;
     private String bib;
     private String collabLog;
     private String collabSnapshot;
@@ -223,6 +224,26 @@ public final class OfficeFile implements VersionStore {
     @Override
     public String getLocalReplica() {
         return null;
+    }
+
+    /// Whether the document opens only after the person at the device proved who they
+    /// are, with a fingerprint or a face.
+    ///
+    /// #### Returns
+    ///
+    /// true when it does
+    public boolean isConfirmIdentity() {
+        return confirmIdentity;
+    }
+
+    /// Makes the document open only after a biometric confirmation, on every device
+    /// it is opened on. The setting is in the file, so it travels with it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to ask
+    public void setConfirmIdentity(boolean value) {
+        confirmIdentity = value;
     }
 
     /// The markup format the document is restricted to.
@@ -471,6 +492,9 @@ public final class OfficeFile implements VersionStore {
         if (markup != null) {
             manifest.append("markup ").append(markup).append('\n');
         }
+        if (confirmIdentity) {
+            manifest.append("confirm-identity 1\n");
+        }
         for (Part p : parts.values()) {
             manifest.append(p.getId()).append(' ').append(p.getKind().getId()).append('\n');
         }
@@ -673,6 +697,10 @@ public final class OfficeFile implements VersionStore {
                 if (sp > 8) {
                     f.putReplicaName(line.substring(8, sp), line.substring(sp + 1));
                 }
+                continue;
+            }
+            if (line.startsWith("confirm-identity ")) {
+                f.confirmIdentity = "1".equals(line.substring(17).trim());
                 continue;
             }
             if (line.startsWith("markup ")) {

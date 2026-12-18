@@ -124,6 +124,8 @@ public class DriveRelayTest {
         Client a = new Client(f, DeviceIdentity.generate("alice"), "ra");
         Client b = new Client(f, DeviceIdentity.generate("bob"), "rb");
         a.relay.pull();
+        // alice invited bob: a key file in the folder alone makes nobody a reader
+        a.crypto.addReader(b.id.getMember(), null);
         a.relay.writeWraps(a.crypto.createFirstEpoch());
         b.relay.pull();
         return new Client[] {a, b};
@@ -178,6 +180,7 @@ public class DriveRelayTest {
         Client carol = new Client(f, DeviceIdentity.generate("carol"), "rc");
         c[0].relay.pull();
         c[0].crypto.addMember(carol.id.publicKeys());
+        c[0].crypto.addReader(carol.id.getMember(), null);
         c[0].relay.writeWraps(c[0].crypto.shareHistory(carol.id.publicKeys()));
         carol.relay.pull();
         assertEquals(c[0].text(), carol.text());

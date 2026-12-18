@@ -98,6 +98,46 @@ public class E2eeKeyExchangeTest {
         }
     }
 
+    /// The list of readers is the document's, kept in the owner's own wrap: a name the
+    /// server adds to its member list is never handed a key, and an owner who opens the
+    /// document again still wraps the next key for the people they shared with.
+    @Test
+    public void aMemberTheServerAddedIsNeverGivenTheKey() throws Exception {
+        Server s = new Server();
+        DeviceIdentity alice = DeviceIdentity.generate("alice");
+        DeviceIdentity bob = DeviceIdentity.generate("bob");
+        DeviceIdentity mallory = DeviceIdentity.generate("mallory");
+        KeyPins alicePins = new KeyPins();
+        E2eeClient a = new E2eeClient(alice, s.as("alice"), alicePins);
+        E2eeClient b = new E2eeClient(bob, s.as("bob"), new KeyPins());
+        E2eeClient m = new E2eeClient(mallory, s.as("mallory"), new KeyPins());
+        a.publish();
+        b.publish();
+        m.publish();
+        s.members.add("alice");
+        DocumentCrypto ac = a.create(DOC);
+        s.members.add("bob");
+        assertTrue(a.share(ac, DOC, "bob"));
+        assertTrue(ac.isReader("bob"));
+
+        // the server lists an account of its own; alice never shared with it
+        s.members.add("mallory");
+        assertNull(m.open(DOC), "no key was wrapped for it");
+
+        // alice opens the document again, as after a restart, and the key moves on
+        DocumentCrypto again = new E2eeClient(alice, s.as("alice"), alicePins).open(DOC);
+        assertNotNull(again);
+        assertTrue(again.isReader("bob"), "the roster came back with the owner's own wrap");
+        assertFalse(again.isReader("mallory"));
+        a.unshare(again, DOC, "nobody");
+        assertEquals(2, again.getEpoch());
+        String sealed = again.seal(DocumentCrypto.SNAPSHOT, "ra", "minutes".getBytes());
+        DocumentCrypto bc = b.open(DOC);
+        assertNotNull(bc);
+        assertEquals("minutes", new String(bc.open(sealed, DocumentCrypto.SNAPSHOT)), "bob still reads");
+        assertNull(m.open(DOC), "and the new key was not wrapped for the server's member either");
+    }
+
     @Test
     public void shareConvergeUnshareRotateAndKeyChange() throws Exception {
         Server s = new Server();

@@ -117,7 +117,7 @@ public class LtiSubmissions {
     /// How long a file link handed to a platform stays valid.
     static final long LINK_SECONDS = 24L * 3600L;
 
-    private final LtiNonces nonces = new LtiNonces();
+    private final LtiNonces nonces;
     private final ServerSettings settings;
     private final LtiLaunchRecordRepository launches;
     private final Documents documents;
@@ -130,9 +130,10 @@ public class LtiSubmissions {
     /// so links survive a restart. Platforms are those of `office.lti.platforms` and those
     /// an administrator added; both are read on every use, so a change needs no restart.
     public LtiSubmissions(ServerSettings settings, LtiLaunchRecordRepository launches,
-            LtiJwksEndpoint keys, Documents documents,
+            LtiJwksEndpoint keys, Documents documents, LtiUsedNonceRepository usedNonces,
             @Value("${cn1.security.authorizationserver.issuer:}") String publicUrl) throws IOException {
         this.settings = settings;
+        this.nonces = new LtiNonces(usedNonces);
         parse(settings.explicit(ServerSettings.LTI_PLATFORMS));
         this.launches = launches;
         this.documents = documents;

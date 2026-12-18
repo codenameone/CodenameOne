@@ -59,4 +59,63 @@ public class AiConsentTest {
         assertNotNull(AiPanel.consentFor("office_run_command", "not json"));
         assertNotNull(AiPanel.consentFor("office_run_command", "{}"));
     }
+
+    @Test
+    public void nothingIsSentToAServiceThePersonDidNotAgreeTo() {
+        final boolean[] agree = {false};
+        final int[] asked = {0};
+        com.codenameone.office.commands.Ask.Answers before = com.codenameone.office.commands.Ask.getAnswers();
+        String kind = com.codename1.io.Preferences.get("office.ai.kind", null);
+        String url = com.codename1.io.Preferences.get("office.ai.url", null);
+        com.codenameone.office.commands.Ask.setAnswers(new com.codenameone.office.commands.Ask.Answers() {
+            @Override
+            public String value(String title) {
+                return null;
+            }
+
+            @Override
+            public int choice(String title, String[] labels) {
+                asked[0]++;
+                return agree[0] ? 0 : 1;
+            }
+
+            @Override
+            public void told(String title, String text) {
+            }
+        });
+        try {
+            AiSettings.useEndpoint("https://ai.example.com/v1", "", "some-model");
+            com.codename1.io.Preferences.delete("office.ai.consentFor");
+            assertTrue(AiSettings.needsConsent());
+            assertNull(AiSettings.client(), "a client for a service nobody agreed to");
+            assertTrue(!AiSettings.ensureConsent() && asked[0] == 1);
+            assertNull(AiSettings.client());
+            agree[0] = true;
+            assertTrue(AiSettings.ensureConsent());
+            assertNotNull(AiSettings.client());
+            // agreed once; not asked again, until the service changes
+            assertTrue(AiSettings.ensureConsent() && asked[0] == 2);
+            AiSettings.useEndpoint("https://other.example.org/v1", "", "some-model");
+            assertTrue(AiSettings.needsConsent(), "agreeing to one service covered another");
+            // a model server on this machine sends nothing anywhere
+            AiSettings.useEndpoint("http://localhost:11434/v1", "", "some-model");
+            assertTrue(!AiSettings.needsConsent());
+            AiSettings.useEndpoint("http://127.0.0.1:8080/v1", "", "some-model");
+            assertTrue(!AiSettings.needsConsent());
+            assertTrue(AiSettings.consentText("https://ai.example.com/v1").contains("https://ai.example.com/v1"));
+        } finally {
+            com.codenameone.office.commands.Ask.setAnswers(before);
+            com.codename1.io.Preferences.delete("office.ai.consentFor");
+            if (kind == null) {
+                com.codename1.io.Preferences.delete("office.ai.kind");
+            } else {
+                com.codename1.io.Preferences.set("office.ai.kind", kind);
+            }
+            if (url == null) {
+                com.codename1.io.Preferences.delete("office.ai.url");
+            } else {
+                com.codename1.io.Preferences.set("office.ai.url", url);
+            }
+        }
+    }
 }

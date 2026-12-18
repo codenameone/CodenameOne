@@ -4868,6 +4868,30 @@ public abstract class CodenameOneImplementation {
         return null;
     }
 
+    private int installedFontGeneration;
+
+    /// A number that changes whenever `#loadInstalledFont(String, int)` may answer
+    /// differently than it did: a font the platform was fetching in the background
+    /// arrived.
+    ///
+    /// #### Returns
+    ///
+    /// the generation
+    public final int getInstalledFontGeneration() {
+        return installedFontGeneration;
+    }
+
+    /// Called by a port, on the EDT, when a font it answered null for is now there.
+    /// Code that drew in a replacement notices the generation changed on its next
+    /// paint, so the current form is repainted.
+    public final void installedFontsChanged() {
+        installedFontGeneration++;
+        Form current = getCurrentForm();
+        if (current != null) {
+            current.repaint();
+        }
+    }
+
     /// Indicates whether the implementation supports loading a font "natively" to handle one of the common
     /// native prefixes
     ///

@@ -51,6 +51,14 @@ A file opened from OneDrive can be edited by several people in an *encrypted ses
 
 On a server with end-to-end encryption, a file's content is encrypted on the devices of the people it's shared with, and the server stores and relays only encrypted data. A new device of yours is let in by one you already use. The first device shows a recovery key once: write it down and keep it, because it's the only way to let in a new device after every old one is lost, and neither the app nor the server keeps a copy.
 
+The list of people who may read an encrypted file is kept inside the file's own encrypted key record, so the server can't add a reader: a person it lists who isn't on your list is never given the key. *Settings*, *Privacy*, *Verify people before sharing encrypted documents* is the stricter level. With it on, the first time you share an encrypted file with a person the app shows a safety number to compare with them, in person or on a call, before they get the key. With it off, a person's keys are trusted the first time they're seen and you're asked only when they change.
+
+*Privacy mode* in the File menu makes a file open only after the device confirms it's you with a fingerprint or a face, every time and on every device, including when the device is already unlocked. A device with no fingerprint or face set up can't open such a file. Privacy mode is a second lock for a file that's already protected by a password or by end-to-end encryption: it doesn't encrypt anything on its own.
+
+=== Leaving a server and deleting your account
+
+*Settings*, *Accounts*, *Sign out* leaves the server on this device; your files stay there. *Delete my account* deletes the account for good, after you type its address and give its password. Every file you own on the server goes with it, also for the people you shared it with, along with your encryption keys, API keys and group memberships. Files on the device and in your own Google Drive or OneDrive stay. An organization under a legal hold doesn't delete accounts, and a server's only administrator has to make somebody else one first.
+
 === Settings
 
 *Settings* (in the Quantum Office menu on a Mac, Command and comma) opens one window with every choice the app remembers, in sections: General (what *New* makes, how many recent files to list, saving automatically, the default app), Appearance, Editing, Accounts (cloud and server accounts), AI (the assistant's model) and Advanced (restoring the defaults). The search field filters every section at once.
@@ -58,6 +66,8 @@ On a server with end-to-end encryption, a file's content is encrypted on the dev
 === The assistant
 
 The assistant button opens a chat beside the open file. It can read the file and change it: rewrite a paragraph, put values into cells, add a slide. *Assistant settings* choose the model: the one the operating system provides, a model downloaded to the device, or any server that speaks the OpenAI chat API. A downloaded model works with no network at all.
+
+A model on the device sends nothing anywhere. Before the first request to a service somewhere else, the app names the service and asks whether you agree to send it what you ask and the parts of your files it reads; it asks again if you change the service. *Report this answer* takes a wrong, harmful or offensive answer out of the conversation and copies a report of it for whoever runs the model.
 
 The same tools are available to other agents. On the desktop the app answers MCP requests, so an agent running on the same machine can open files and edit them.
 

@@ -293,6 +293,15 @@ public class GroupDirectory {
         links.deleteByGroupId(id);
     }
 
+    /// Removes every membership of an account that is being deleted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `username`: the account
+    public void forget(String username) {
+        dropUser(username);
+    }
+
     /// Removes every membership of a user, after SCIM deleted the account.
     void dropUser(String username) {
         members.deleteByUsername(username);

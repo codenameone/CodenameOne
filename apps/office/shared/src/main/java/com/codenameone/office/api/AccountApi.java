@@ -42,6 +42,14 @@ public interface AccountApi {
     @POST("/api/account/invites")
     void invite(@Body InviteDto request, OnComplete<Response<InviteDto>> callback);
 
+    /// Deletes the caller's own account and everything it owns, for good: its
+    /// documents (also for the people they were shared with), its keys, API keys and
+    /// memberships. 400 when the address typed is not the caller's, 403 for a wrong
+    /// password, 409 while the organization is under legal hold or the caller is its
+    /// only administrator.
+    @POST("/api/account/delete")
+    void delete(@Body DeleteAccountDto request, OnComplete<Response<UserDto>> callback);
+
     @GET("/api/me")
     void me(OnComplete<Response<UserDto>> callback);
 }

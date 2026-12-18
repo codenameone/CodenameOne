@@ -72,7 +72,11 @@ public class DocCommandSweepTest {
             "insert.subDocument",
             // offered only to a server's administrator, which the sweep's unsigned app is not;
             // PrivacyPolicyClientTest covers what it decides
-            "file.serverSettings", "file.audit", "file.administration"));
+            "file.serverSettings", "file.audit", "file.administration",
+            // offered only when signed in to a server; AccountDeletionTest covers the deletion
+            "file.signOut", "file.deleteAccount",
+            // asks the device for a fingerprint, which a test machine has none of; IdentityGateTest
+            "file.privacyMode"));
 
     /// Copying formatting only feeds pasting it, which the sweep runs after a copy.
     /// The ink tools only switch what a drag on the page does, hiding ink only changes what is

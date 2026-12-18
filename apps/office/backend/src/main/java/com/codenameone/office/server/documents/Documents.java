@@ -432,6 +432,33 @@ public class Documents {
         return purged;
     }
 
+    /// Deletes every document `owner` owns, for good and whatever the retention is --
+    /// content, shares and public links -- and the shares other people gave them: the
+    /// documents half of deleting an account.
+    ///
+    /// #### Parameters
+    ///
+    /// - `owner`: the account being deleted
+    ///
+    /// #### Returns
+    ///
+    /// the ids of the documents that were deleted, for the stores keyed by document
+    @Transactional(rollbackFor = IOException.class)
+    public List<String> deleteAllOf(String owner) throws IOException {
+        List<String> gone = new ArrayList<String>();
+        for (OfficeDocument document : documents.findByOwner(owner)) {
+            removeData(document);
+            shares.deleteByDocumentId(document.getId());
+            links.deleteByDocumentId(document.getId());
+            documents.deleteById(document.getId());
+            gone.add(document.getId());
+        }
+        for (DocumentShare given : shares.findByUsername(owner)) {
+            shares.deleteById(given.getId());
+        }
+        return gone;
+    }
+
     /// `office.blobs.quota`: bytes, at least zero.
     private static long parseQuota(String text) {
         try {

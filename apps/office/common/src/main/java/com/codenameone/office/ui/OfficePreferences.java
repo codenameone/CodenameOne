@@ -175,6 +175,13 @@ public final class OfficePreferences {
 
         // off until the person turns it on, here or from the banner after a crash
         Settings.group(PRIVACY).setting(new com.codenameone.office.crash.CrashReportsSetting());
+        // the levels of end-to-end encryption a person picks between: trust keys on first
+        // sight (off), or compare a safety number before anybody is given a document's key
+        Settings.group(PRIVACY)
+                .bool(com.codenameone.office.server.ServerStorageProvider.VERIFY_FIRST_PREF,
+                        "Verify people before sharing encrypted documents", false)
+                .describe("Compare a safety number with a person before they are first given the key to "
+                        + "an end-to-end encrypted document");
 
         Settings.group(ADVANCED).advanced()
                 .action("office.settings.reset", "Restore default settings", Settings::resetAll)

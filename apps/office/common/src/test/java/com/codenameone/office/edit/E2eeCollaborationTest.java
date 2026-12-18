@@ -58,6 +58,8 @@ public class E2eeCollaborationTest {
             c[i] = new DocumentCrypto(DOC, ids[i]);
             for (DeviceIdentity other : ids) {
                 c[i].addMember(other.publicKeys());
+                // the first is the owner, and these are the people it shares with
+                c[i].addReader(other.getMember(), null);
             }
         }
         for (String wrap : c[0].createFirstEpoch()) {
@@ -184,6 +186,7 @@ public class E2eeCollaborationTest {
         DeviceIdentity alice = DeviceIdentity.generate("alice");
         DocumentCrypto owner = new DocumentCrypto(DOC, alice);
         owner.addMember(fresh.publicKeys());
+        owner.addReader(fresh.getMember(), null);
         DocumentCrypto mc = new DocumentCrypto(DOC, m);
         mc.addMember(alice.publicKeys());
         boolean accepted = false;

@@ -615,6 +615,36 @@ public final class ServerStorageProvider implements StorageProvider {
         return k == null ? null : e2ee().safetyNumber(k);
     }
 
+    /// The preference that makes a first share of an encrypted document wait for the
+    /// safety numbers to be compared; off, keys seen for the first time are trusted.
+    public static final String VERIFY_FIRST_PREF = "office.e2ee.verifyFirst";
+
+    /// Whether sharing the encrypted document `id` with `user` would trust keys this
+    /// device has never seen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `user`: the person
+    ///
+    /// #### Returns
+    ///
+    /// true for an encrypted document and a person whose keys are not pinned
+    public boolean isFirstSighting(String id, String user) {
+        return sealed.contains(id) && e2ee() != null && !e2ee().getPins().knows(user);
+    }
+
+    /// Forgets keys that were looked at and not trusted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `user`: the person
+    public void declineKeys(String user) {
+        if (e2ee() != null) {
+            e2ee().getPins().forget(user);
+        }
+    }
+
     /// Whether `user`'s keys differ from those this device pinned.
     ///
     /// #### Parameters

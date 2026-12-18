@@ -442,6 +442,36 @@ class DialogTest extends UITestBase {
     }
 
     @FormTest
+    void aThemeCanKeepItsOwnDialogButtonsOnADesktop() {
+        Hashtable<String, Object> theme = new Hashtable<String, Object>();
+        theme.put("@dlgButtonCommandUIID", "DialogButton");
+        theme.put("@dlgCommandGridBool", "true");
+        theme.put("@dlgDesktopButtonsBool", "false");
+        UIManager.getInstance().setThemeProps(theme);
+        implementation.setDesktop(true);
+        try {
+            Dialog dialog = new Dialog("Save?", new BorderLayout());
+            Command save = new Command("Save");
+            Command discard = new Command("Discard");
+            dialog.placeButtonCommands(new Command[]{discard, save});
+            dialog.setDefaultCommand(save);
+            assertTrue(findButton(dialog, save).getParent().getLayout()
+                    instanceof com.codename1.ui.layouts.GridLayout, "the theme's command grid is kept");
+            assertEquals("DialogButton", findButton(dialog, save).getUIID(), "and no button is accented");
+
+            // the default is the desktop row
+            theme.put("@dlgDesktopButtonsBool", "true");
+            UIManager.getInstance().setThemeProps(theme);
+            Dialog desktop = new Dialog("Save?", new BorderLayout());
+            desktop.placeButtonCommands(new Command[]{discard, save});
+            assertTrue(findButton(desktop, save).getParent().getLayout()
+                    instanceof com.codename1.ui.layouts.FlowLayout);
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    @FormTest
     void onADesktopOnlyTheCurrentDefaultCommandsButtonIsAccented() {
         Hashtable<String, Object> theme = new Hashtable<String, Object>();
         theme.put("RaisedButton.fgColor", "ffffff");

@@ -139,6 +139,9 @@ file.groups	yes
 file.joinGroup	yes
 file.label	yes
 file.audit	yes
+file.privacyMode	yes
+file.signOut	yes
+file.deleteAccount	yes
 file.serverSettings	yes
 file.administration	yes
 file.submit	yes
