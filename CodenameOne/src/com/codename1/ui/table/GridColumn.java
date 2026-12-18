@@ -434,6 +434,11 @@ public class GridColumn {
         resized = true;
     }
 
+    // Whether the user dragged this column to its width.
+    boolean resized() {
+        return resized;
+    }
+
     boolean measured() {
         return widthMM <= 0 && !resized;
     }

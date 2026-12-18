@@ -31,6 +31,7 @@ import com.codenameone.office.server.documents.Documents;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -256,11 +257,29 @@ public class RelayHub {
         }
         String body = frame.substring(0, close).trim();
         frame = body + (body.endsWith("{") ? "" : ",") + "\"user\":\"" + escape(peer.username) + "\"}";
+        // presence says who is reading and where: a connection whose access went behind
+        // it neither sends that nor is sent it
+        if (!holds(peer, ROLE_FRESH_MILLIS)) {
+            from.close(4403, "access");
+            return;
+        }
         List<WebSocketSession> to;
+        List<WebSocketSession> stale = new ArrayList<WebSocketSession>();
         synchronized (this) {
             to = others(peer.documentId, from);
+            for (Iterator<WebSocketSession> it = to.iterator(); it.hasNext();) {
+                WebSocketSession session = it.next();
+                Object o = session.getAttachment();
+                if (o instanceof Peer && !holds((Peer) o, ROLE_FRESH_MILLIS)) {
+                    it.remove();
+                    stale.add(session);
+                }
+            }
         }
         send(to, frame);
+        for (WebSocketSession session : stale) {
+            session.close(4403, "access");
+        }
     }
 
     synchronized void leave(WebSocketSession session, Peer peer) {

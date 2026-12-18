@@ -41,6 +41,16 @@ public final class LtiNonces {
     /// How long a nonce is kept when its token states no usable expiry, in seconds.
     static final long DEFAULT_SECONDS = 3600L;
 
+    /// The longest a nonce is kept, in seconds.
+    static final long MAX_SECONDS = 86400L;
+
+    /// How many live nonces are kept before launches are refused.
+    static final int MAX_KEPT = 200000;
+
+    private static final long SWEEP_SECONDS = 60L;
+
+    private long swept;
+
     private final Map<String, Long> used = new HashMap<String, Long>();
 
     /// Records the nonce, and says whether this is its first use.
@@ -55,16 +65,29 @@ public final class LtiNonces {
         if (nonce == null || nonce.length() == 0) {
             return false;
         }
-        for (Iterator<Map.Entry<String, Long>> it = used.entrySet().iterator(); it.hasNext();) {
-            if (it.next().getValue().longValue() <= now) {
-                it.remove();
+        // swept once a minute, not on every launch, and whenever the cache is full
+        if (now - swept >= SWEEP_SECONDS || used.size() >= MAX_KEPT) {
+            swept = now;
+            for (Iterator<Map.Entry<String, Long>> it = used.entrySet().iterator(); it.hasNext();) {
+                if (it.next().getValue().longValue() <= now) {
+                    it.remove();
+                }
             }
         }
         String key = issuer + '\n' + nonce;
-        if (used.containsKey(key)) {
+        Long seen = used.get(key);
+        if (seen != null && seen.longValue() > now) {
             return false;
         }
-        long until = expires != null && expires.longValue() > now ? expires.longValue() : now + DEFAULT_SECONDS;
+        // full of nonces that are all still live: refusing a launch is the safe answer,
+        // forgetting one would let it be used twice
+        if (seen == null && used.size() >= MAX_KEPT) {
+            return false;
+        }
+        // never kept past a day, whatever the token claims: its expiry is the platform's
+        // to state, and the launch itself refuses a token that has expired
+        long until = expires != null && expires.longValue() > now
+                ? Math.min(expires.longValue(), now + MAX_SECONDS) : now + DEFAULT_SECONDS;
         used.put(key, Long.valueOf(until));
         return true;
     }

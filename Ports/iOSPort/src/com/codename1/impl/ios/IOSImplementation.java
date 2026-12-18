@@ -7965,7 +7965,11 @@ public class IOSImplementation extends CodenameOneImplementation {
             Util.cleanup(out);
             Util.cleanup(stream);
         }
-        IOSMedia m = new IOSMedia(path, mimeType.startsWith("video/"), onCompletion);
+        // As a file: URL, the form the native players turn into a file URL. A bare path
+        // reaches NSURL URLWithString as a URL with no scheme, which no player opens,
+        // and as nil when the path has a space in it. The type is ASCII by
+        // specification and compared without folding.
+        IOSMedia m = new IOSMedia("file://" + path, mimeType.regionMatches(true, 0, "video/", 0, 6), onCompletion);
         m.tempFile = path;
         return m;
     }

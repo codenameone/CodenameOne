@@ -50,6 +50,8 @@ class GraphQLApiTest {
     private MockMvc mvc;
     @Autowired
     private Accounts accounts;
+    @Autowired
+    private com.codenameone.office.server.workflow.Workflows workflows;
 
     private static String quote(String s) {
         StringBuilder out = new StringBuilder("\"");
@@ -117,6 +119,40 @@ class GraphQLApiTest {
         List all = (List) data(asUser(alice, "{ documents { id } myApprovals { id } }", null))
                 .get("documents");
         assertTrue(all.size() >= 1);
+    }
+
+    private String document(String owner, String title) throws Exception {
+        return (String) Json.parseObject(Http.body(mvc, as(json(post("/api/documents"),
+                "{\"title\":\"" + title + "\",\"data\":\"AAEC\"}"), owner))).get("id");
+    }
+
+    @Test
+    void anApprovalIsStartedOnlyOnADocumentTheCallerHolds() throws Exception {
+        String alice = Http.account(accounts, "alice-gqlflow");
+        String bob = Http.account(accounts, "bob-gqlflow");
+        workflows.define("admin@office.test", new com.codenameone.office.api.WorkflowDefinitionDto("",
+                "gql-flow", "Flow", java.util.Arrays.asList(
+                        new com.codenameone.office.api.WorkflowStepDto("Owner", "user:" + alice, "", "", "", 0))));
+        String hers = document(alice, "Hers");
+        String other = document(alice, "Other");
+        String start = "{\"documentId\":\"%s\",\"documentType\":\"gql-flow\",\"fields\":\"\","
+                + "\"versionHash\":\"h\"}";
+        // somebody else's document: not over REST, not over GraphQL
+        assertEquals(404, Http.status(mvc, as(json(post("/api/workflows"), String.format(start, hers)), bob)));
+        assertNotNull(firstError(asUser(bob, "mutation { startApproval(documentId: \"" + hers
+                + "\", documentType: \"gql-flow\") { id } }", null)));
+        // a file the server never held is still the caller's to route
+        assertEquals(200, Http.status(mvc, as(json(post("/api/workflows"),
+                String.format(start, "a-local-file")), bob)));
+        Map made = (Map) data(asUser(alice, "mutation { startApproval(documentId: \"" + other
+                + "\", documentType: \"gql-flow\") { id } }", null)).get("startApproval");
+        String approval = (String) made.get("id");
+
+        // a key limited to one document does not decide another document's approval
+        String limited = key(alice, "workflows", hers);
+        String decide = "mutation { decide(id: \"" + approval + "\", decision: \"approve\") { id } }";
+        assertTrue(firstError(withKey(limited, decide)).indexOf("another document") >= 0);
+        assertNotNull(data(withKey(key(alice, "workflows", other), decide)).get("decide"));
     }
 
     @Test

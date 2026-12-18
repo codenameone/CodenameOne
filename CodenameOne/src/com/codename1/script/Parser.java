@@ -96,8 +96,9 @@ abstract class Parser {
     /// the source is the depth of the stack twice over. A stack that runs out is not
     /// an error a translated application can catch, it is a crash, and a script is
     /// somebody else's text: thousands of nested brackets must be a `SyntaxError`.
-    /// No hand-written program comes near this.
-    static final int MAX_NESTING = 200;
+    /// A bracket costs two levels and one `else if` costs one, so this allows well
+    /// over a hundred of either, which no hand-written program comes near.
+    static final int MAX_NESTING = 300;
 
     /// How deep the parse is now, counted by [#enter].
     int nesting;

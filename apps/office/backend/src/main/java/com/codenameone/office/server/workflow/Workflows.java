@@ -143,6 +143,12 @@ public class Workflows {
         return dto(w);
     }
 
+    /// The document an approval is about, or null when there is no such approval.
+    public String documentOf(String id) throws IOException {
+        WorkflowInstance w = id == null ? null : instances.findById(id);
+        return w == null ? null : w.getDocumentId();
+    }
+
     /// Records a decision by `actor`, who must be the current step's assignee.
     public WorkflowDto decide(String actor, Predicate<String> hasRole, String id, DecisionDto in)
             throws IOException {

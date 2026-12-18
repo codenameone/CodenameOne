@@ -449,6 +449,16 @@ public class Documents {
         }
     }
 
+    /// Refuses a request that names a document of this server the caller has no role
+    /// on. An approval or a submission may be about a file the server never held, so
+    /// an id it does not know passes; one it does know must be the caller's to use, or
+    /// anyone could start a chain or record a hand-in against somebody else's document.
+    public void mayReference(String username, String id) throws IOException {
+        if (id != null && id.length() > 0 && documents.findById(id) != null) {
+            role(username, id);
+        }
+    }
+
     /// The caller's role on the document: [#OWNER], [#EDITOR] or [#READER].
     /// 404 when they have none.
     public String role(String username, String id) throws IOException {
@@ -666,6 +676,12 @@ public class Documents {
         document.setTitle(mode.endToEnd() ? sealedTitle(mode.title(), ENCRYPTED_TITLE)
                 : title(mode.title(), serverTitle(document)));
         document.setEndToEnd(mode.endToEnd());
+        if (mode.endToEnd()) {
+            // a sealed document has no public links -- createLink refuses them -- so the
+            // ones made while it was readable end here, or an old editor link would
+            // still write over the sealed content
+            links.deleteByDocumentId(id);
+        }
         String replaced = document.getData();
         storeData(document, data(mode.data()));
         document.setOps("");

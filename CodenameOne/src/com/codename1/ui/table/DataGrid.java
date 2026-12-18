@@ -1308,7 +1308,13 @@ public class DataGrid extends ScrollSurface {
         zoomedStyles.clear();
         zoomedFonts.clear();
         for (GridColumn c : columns) {
-            c.width(-1);
+            // a width the user dragged is theirs at every zoom: it scales with the
+            // cells, where a measured one is measured again
+            if (c.resized()) {
+                c.resizedTo(Math.max(1, Math.round(c.width() * ratio)));
+            } else {
+                c.width(-1);
+            }
         }
         ovFor = -1;
         dirty = true;

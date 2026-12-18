@@ -161,6 +161,12 @@ class ClassRosterTest {
         String seen = Http.body(mvc, as(get(base + "/shares"), sam));
         assertTrue(seen.contains(sam) && seen.contains(staff) && seen.contains(Privacy.HIDDEN_STUDENT), seen);
         assertFalse(seen.contains(ana), seen);
+        // and GraphQL answers what REST answers, not the list behind it
+        String id = base.substring(base.lastIndexOf('/') + 1);
+        String query = "{\"query\":\"{ document(id: \\\"" + id + "\\\") { members { username } } }\"}";
+        String overGraphQl = Http.body(mvc, as(json(post("/api/graphql"), query), sam));
+        assertTrue(overGraphQl.contains(staff), overGraphQl);
+        assertFalse(overGraphQl.contains(ana), overGraphQl);
         String ownerSees = Http.body(mvc, as(get(base + "/shares"), owner));
         assertTrue(ownerSees.contains(ana), ownerSees);
         assertEquals(200, status(mvc, admin(json(put("/api/privacy"), preset("pupils-mask", false)))));

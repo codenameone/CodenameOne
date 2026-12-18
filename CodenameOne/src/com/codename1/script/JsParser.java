@@ -377,15 +377,6 @@ final class JsParser extends Parser {
     }
 
     private Node assignment() {
-        enter();
-        try {
-            return assignment0();
-        } finally {
-            nesting--;
-        }
-    }
-
-    private Node assignment0() {
         if (arrowAhead()) {
             return arrow();
         }

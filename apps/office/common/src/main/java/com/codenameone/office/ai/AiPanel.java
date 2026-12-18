@@ -36,6 +36,7 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.util.AsyncResource;
+import com.codenameone.office.commands.Ask;
 import com.codenameone.office.ui.DockedPanel;
 import com.codenameone.office.ui.Shell;
 
@@ -160,7 +161,9 @@ public final class AiPanel {
         for (ToolCall c : calls) {
             String result;
             try {
-                result = c.execute(tools);
+                String asks = consentFor(c.getName(), c.getArgumentsJson());
+                result = asks != null && !Ask.confirm("Allow the assistant?", asks, "Allow")
+                        ? "{\"error\":\"The person declined this.\"}" : c.execute(tools);
             } catch (Exception ex) { //NOPMD AvoidCatchingGenericException - a tool's failure is reported to the model, which can correct its call
                 result = "{\"error\":\"" + quote(ex.getMessage()) + "\"}";
             }
@@ -171,6 +174,53 @@ public final class AiPanel {
             return;
         }
         step(n + 1);
+    }
+
+    /// What to ask the person before a tool call is run, or null for a call that
+    /// needs no asking.
+    ///
+    /// The model decides its calls from everything it has read, and that includes the
+    /// text of a document somebody else wrote: a file shared with the person can carry
+    /// instructions. Editing the open file is what the assistant is for and is undone
+    /// with Undo, so that runs. What reaches past the open file -- opening another
+    /// file, searching every file on the device, and the File commands, which share,
+    /// submit, export and print -- is the person's to allow, each time.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tool`: the tool's name
+    /// - `arguments`: its arguments, as JSON
+    ///
+    /// #### Returns
+    ///
+    /// the question, or null
+    static String consentFor(String tool, String arguments) {
+        if ("office_open_path".equals(tool)) {
+            return "The assistant wants to open another file on this device: " + argument(arguments, "path");
+        }
+        if ("searchDocuments".equals(tool)) {
+            return "The assistant wants to search the text of every file on this device for: "
+                    + argument(arguments, "query");
+        }
+        if ("office_run_command".equals(tool)) {
+            String id = argument(arguments, "id");
+            // unreadable arguments are asked about as well: what cannot be named is not run unseen
+            if (id.length() == 0 || id.startsWith("file.")) {
+                String value = argument(arguments, "value");
+                return "The assistant wants to run the command " + (id.length() == 0 ? "it named" : id)
+                        + (value.length() == 0 ? "." : " with: " + value);
+            }
+        }
+        return null;
+    }
+
+    private static String argument(String json, String key) {
+        try {
+            String v = com.codenameone.office.edit.EditorTools.arg(json, key);
+            return v == null ? "" : v;
+        } catch (java.io.IOException unreadable) {
+            return "";
+        }
     }
 
     private static String quote(String s) {

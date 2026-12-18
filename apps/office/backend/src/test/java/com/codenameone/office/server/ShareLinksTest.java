@@ -120,6 +120,20 @@ class ShareLinksTest {
     }
 
     @Test
+    void sealingADocumentEndsTheLinksMadeWhileItWasReadable() throws Exception {
+        String alice = Http.account(accounts, "alice-links-seal");
+        String id = create(alice);
+        String token = (String) link(alice, id, "{\"role\":\"editor\",\"expiresInSeconds\":0}").get("token");
+        assertEquals(200, status(mvc, get("/link/" + token)));
+        assertEquals(200, status(mvc, as(json(put("/api/documents/" + id + "/mode"),
+                "{\"title\":\"c2VhbGVk\",\"data\":\"c2VhbGVk\",\"endToEnd\":true}"), alice)));
+        // the old editor link neither reads the sealed bytes nor writes over them
+        assertEquals(401, status(mvc, get("/link/" + token)));
+        assertEquals(401, status(mvc, json(put("/link/" + token), "{\"title\":\"x\",\"data\":\"AQID\"}")));
+        assertTrue(Http.body(mvc, as(get("/api/documents/" + id + "/content"), alice)).indexOf("c2VhbGVk") > 0);
+    }
+
+    @Test
     void anEditorLinkWritesAndAnExpiredOneOpensNothing() throws Exception {
         String alice = Http.account(accounts, "alice-links-edit");
         String id = create(alice);

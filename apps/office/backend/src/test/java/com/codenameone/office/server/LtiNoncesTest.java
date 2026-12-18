@@ -48,4 +48,13 @@ class LtiNoncesTest {
         assertTrue(nonces.firstUse("https://lms.example", "n-3", null, 2000L));
         assertFalse(nonces.firstUse("https://lms.example", "n-3", null, 2001L));
     }
+
+    @Test
+    void aFarExpiryIsNotKeptForeverAndAFullCacheRefuses() {
+        LtiNonces nonces = new LtiNonces();
+        assertTrue(nonces.firstUse("iss", "far", Long.valueOf(Long.MAX_VALUE), 1000L));
+        assertFalse(nonces.firstUse("iss", "far", Long.valueOf(Long.MAX_VALUE), 1000L + 86399L));
+        // past a day the launch's own expiry check is what refuses the token
+        assertTrue(nonces.firstUse("iss", "far", Long.valueOf(Long.MAX_VALUE), 1000L + 86401L));
+    }
 }

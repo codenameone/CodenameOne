@@ -42,6 +42,7 @@ import com.codenameone.office.api.WorkflowEventDto;
 import com.codenameone.office.server.apikeys.ApiKeys;
 import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.policy.Policies;
+import com.codenameone.office.server.policy.Privacy;
 import com.codenameone.office.server.workflow.Workflows;
 
 import java.io.IOException;
@@ -72,7 +73,10 @@ public class OfficeGraphQL {
     private final Workflows workflows;
     private final Policies policies;
 
-    public OfficeGraphQL(Documents documents, Workflows workflows, Policies policies) {
+    private final Privacy privacy;
+
+    public OfficeGraphQL(Documents documents, Workflows workflows, Policies policies, Privacy privacy) {
+        this.privacy = privacy;
         this.documents = documents;
         this.workflows = workflows;
         this.policies = policies;
@@ -170,6 +174,7 @@ public class OfficeGraphQL {
         need(ApiKeys.WORKFLOWS);
         onlyDocument(documentId);
         try {
+            documents.mayReference(Caller.name(), documentId);
             return workflow(workflows.start(Caller.name(), new StartWorkflowDto(documentId,
                     documentType == null ? "" : documentType, fields == null ? "" : fields, "")));
         } catch (ResponseStatusException e) {
@@ -182,6 +187,10 @@ public class OfficeGraphQL {
             @Argument("decision") String decision, @Argument("comment") String comment)
             throws IOException {
         need(ApiKeys.WORKFLOWS);
+        // a key limited to one document decides approvals of that document only
+        if (ApiKeys.restriction(ApiKeys.current()) != null) {
+            onlyDocument(workflows.documentOf(id));
+        }
         try {
             return workflow(workflows.decide(Caller.name(), Caller::hasRole, id,
                     new DecisionDto(decision, comment == null ? "" : comment, "", "")));
@@ -195,7 +204,8 @@ public class OfficeGraphQL {
         String id = (String) source(env).get("id");
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         try {
-            for (ShareDto s : documents.shares(Caller.name(), id)) {
+            // what the REST list shows and no more: a student sees no classmate's address
+            for (ShareDto s : privacy.visibleShares(Caller.name(), id, documents.shares(Caller.name(), id))) {
                 Map<String, Object> m = new LinkedHashMap<String, Object>();
                 m.put("username", s.username());
                 m.put("role", s.role());

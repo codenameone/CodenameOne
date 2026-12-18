@@ -38,6 +38,7 @@ import com.codenameone.office.api.WorkflowApiServer;
 import com.codenameone.office.api.WorkflowDefinitionDto;
 import com.codenameone.office.api.WorkflowDto;
 import com.codenameone.office.api.WorkflowEventDto;
+import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.policy.Privacy;
@@ -55,9 +56,11 @@ public class WorkflowEndpoint implements WorkflowApiServer {
     private final LtiSubmissions lti;
     private final Privacy privacy;
     private final Submissions submissions;
+    private final Documents documents;
 
     public WorkflowEndpoint(Workflows workflows, SubmitTargetRepository targets, LtiSubmissions lti,
-            Privacy privacy, Submissions submissions) {
+            Privacy privacy, Submissions submissions, Documents documents) {
+        this.documents = documents;
         this.privacy = privacy;
         this.submissions = submissions;
         this.workflows = workflows;
@@ -78,6 +81,7 @@ public class WorkflowEndpoint implements WorkflowApiServer {
 
     @Override
     public WorkflowDto start(StartWorkflowDto start) throws Exception {
+        documents.mayReference(Caller.name(), start.documentId());
         return workflows.start(Caller.name(), start);
     }
 
@@ -150,6 +154,8 @@ public class WorkflowEndpoint implements WorkflowApiServer {
         if (t == null) {
             throw new ResponseStatusException(404, "No such target");
         }
+        // before the label check, whose refusal would say what a stranger's document is
+        documents.mayReference(Caller.name(), in.documentId());
         byte[] file = Base64.decode(in.data());
         String name = in.fileName() == null ? "document" : in.fileName();
         String type = in.contentType() == null ? "application/octet-stream" : in.contentType();

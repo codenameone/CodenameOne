@@ -95,6 +95,28 @@ class DataGridZoomTest extends UITestBase {
     }
 
     @FormTest
+    void aColumnTheUserDraggedKeepsItsWidthThroughAZoom() {
+        DataGrid g = show();
+        g.scrollTo(0, 0);
+        int[] b = bounds(g, 0, 0);
+        int x = b[0] + b[2] - 1;
+        int y = b[1] / 2;
+        int ax = g.getAbsoluteX();
+        int ay = g.getAbsoluteY();
+        g.pointerPressed(ax + x, ay + y);
+        g.pointerDragged(ax + x + 30, ay + y);
+        g.pointerDragged(ax + x + 60, ay + y);
+        g.pointerReleased(ax + x + 60, ay + y);
+        g.refreshLayout();
+        int dragged = bounds(g, 0, 0)[2];
+        assertTrue(dragged > b[2] + 40, "the column grew by the drag: " + b[2] + " to " + dragged);
+        g.setZoom(2f);
+        near(dragged * 2, bounds(g, 0, 0)[2]);
+        g.setZoom(1f);
+        near(dragged, bounds(g, 0, 0)[2]);
+    }
+
+    @FormTest
     void aDragResizeAtZoomTwoStoresUnzoomedMillimetres() {
         DataGrid g = show();
         g.setRowNumbersVisible(true);

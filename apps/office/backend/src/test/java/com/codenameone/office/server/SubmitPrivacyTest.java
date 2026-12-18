@@ -127,9 +127,13 @@ class SubmitPrivacyTest {
         // a clean file gets as far as the (unreachable) target
         byte[] clean = docx("<w:p><w:r><w:t>hello</w:t></w:r></w:p>");
         assertTrue(passesGuards(as(json(post("/api/submit"), submit(doc, clean)), alice)));
+        // a stranger hands in nothing against her document, and learns nothing of its label
+        String bob = Http.account(accounts, "bob-submit");
+        assertEquals(404, status(mvc, as(json(post("/api/submit"), submit(doc, clean)), bob)));
         assertEquals(200, status(mvc, as(json(put("/api/documents/" + doc + "/label"),
                 "{\"value\":\"Restricted\"}"), alice)));
         assertEquals(403, status(mvc, as(json(post("/api/submit"), submit(doc, clean)), alice)));
+        assertEquals(404, status(mvc, as(json(post("/api/submit"), submit(doc, clean)), bob)));
     }
 
     @Test

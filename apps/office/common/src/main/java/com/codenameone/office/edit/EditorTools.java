@@ -570,7 +570,17 @@ public final class EditorTools {
                 + ",\"controls\":" + p.isControlsShown() + "}";
     }
 
-    static String arg(String json, String key) throws IOException {
+    /// One argument of a tool call.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: the call's arguments, as JSON
+    /// - `key`: the argument's name
+    ///
+    /// #### Returns
+    ///
+    /// its value as text, or null when it is absent
+    public static String arg(String json, String key) throws IOException {
         if (json == null || json.length() == 0) {
             return null;
         }
