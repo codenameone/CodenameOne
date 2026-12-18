@@ -120,8 +120,11 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                             return;
                         }
                         Set<String> valid = validProducts(list);
+                        String justPaid = freshPurchaseId;
+                        freshPurchaseId = null;
                         for (Purchase p : list) {
-                            deliver(p, false, valid);
+                            deliver(p, justPaid != null && p.getPurchaseId() != null
+                                    && justPaid.equals(p.getPurchaseId().getValue()), valid);
                         }
                     }
                 }).addOnFailureListener(new OnFailureListener() {
@@ -153,6 +156,10 @@ public class RuStoreBillingSupport extends StoreBillingBase {
 
     /// `valid` is what [#validProducts] found in the answer `p` came from, or
     /// null for a purchase that arrived alone.
+    /// The purchase whose own read failed after payment; the next listing
+    /// reports it as a new purchase. Callbacks arrive on the main thread.
+    private String freshPurchaseId;
+
     private void deliver(Purchase p, boolean fresh, Set<String> valid) {
         String id = p.getPurchaseId() == null ? null : p.getPurchaseId().getValue();
         Date when = p.getPurchaseTime();
@@ -211,7 +218,7 @@ public class RuStoreBillingSupport extends StoreBillingBase {
         client.getPurchaseInteractor().purchase(params, PreferredPurchaseType.ONE_STEP, theme(), null)
                 .addOnSuccessListener(new OnSuccessListener<ProductPurchaseResult>() {
                     @Override
-                    public void onSuccess(ProductPurchaseResult r) {
+                    public void onSuccess(final ProductPurchaseResult r) {
                         // The result names the purchase; its full state (status,
                         // acknowledgement, time) comes from the store.
                         if (r == null || r.getPurchaseId() == null) {
@@ -227,6 +234,9 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                                 }).addOnFailureListener(new OnFailureListener() {
                                     @Override
                                     public void onFailure(Throwable t) {
+                                        // The listing below delivers this one purchase as fresh,
+                                        // not as a restore: it was paid for just now.
+                                        freshPurchaseId = r.getPurchaseId().getValue();
                                         // Paid but unread: the next resume's query delivers it. A
                                         // one-step consumable is the exception, since the store
                                         // confirms it with the payment and lists it no more; the

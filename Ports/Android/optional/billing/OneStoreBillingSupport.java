@@ -347,7 +347,13 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                 subscriptions.put(p.getProductId(), subscriptionType);
             }
         }
-        boolean consumable = !auto && !isSubscription(p.getProductId()) && isConsumable(p.getProductId());
+        boolean sub = auto || isSubscription(p.getProductId());
+        if (sub) {
+            // Recorded so isConsumable answers false for it, rather than
+            // falling back to the product name.
+            productKind(p.getProductId(), false);
+        }
+        boolean consumable = !sub && isConsumable(p.getProductId());
         delivered(p.getProductId(), transactionId(p), p.getPurchaseTime(), p.getOriginalJson(), p, consumable,
                 fresh, !consumable && p.isAcknowledged());
     }

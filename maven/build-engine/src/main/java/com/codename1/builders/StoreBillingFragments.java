@@ -371,7 +371,7 @@ public final class StoreBillingFragments {
      */
     public static String applicationAttr(Set<String> stores, String current) {
         String c = current == null ? "" : current;
-        if (!stores.contains(HUAWEI) || c.contains("tools:replace")) {
+        if (!stores.contains(HUAWEI) || attributeAt(c, "tools:replace") >= 0) {
             // A project with its own tools:replace owns the list.
             return "";
         }
@@ -396,13 +396,30 @@ public final class StoreBillingFragments {
         if (attrs == null) {
             return false;
         }
-        String name = "android:allowBackup";
-        for (int at = attrs.indexOf(name); at >= 0; at = attrs.indexOf(name, at + 1)) {
-            if (valueStart(attrs, at + name.length()) >= 0) {
-                return true;
+        return attributeAt(attrs, "android:allowBackup") >= 0;
+    }
+
+    /**
+     * Where attribute {@code name} starts in {@code s}, or -1. Text inside another
+     * attribute's quoted value is skipped, and the name must start the string or
+     * follow white space and be followed by an equals sign.
+     */
+    private static int attributeAt(String s, String name) {
+        char quote = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (quote != 0) {
+                if (ch == quote) {
+                    quote = 0;
+                }
+            } else if (ch == '"' || ch == '\'') {
+                quote = ch;
+            } else if ((i == 0 || isXmlSpace(s.charAt(i - 1))) && s.startsWith(name, i)
+                    && valueStart(s, i + name.length()) >= 0) {
+                return i;
             }
         }
-        return false;
+        return -1;
     }
 
     /** Where an attribute's value opens, given the offset after its name; -1 when no sign follows. */
@@ -429,7 +446,7 @@ public final class StoreBillingFragments {
             return current;
         }
         // Either quote, and white space on either side of the sign: XML takes all of it.
-        int at = current.indexOf("tools:replace");
+        int at = attributeAt(current, "tools:replace");
         int from = at < 0 ? -1 : valueStart(current, at + "tools:replace".length());
         if (from < 0 || from >= current.length()
                 || (current.charAt(from) != '"' && current.charAt(from) != '\'')) {

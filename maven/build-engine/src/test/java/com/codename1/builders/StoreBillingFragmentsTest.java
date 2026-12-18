@@ -174,6 +174,16 @@ class StoreBillingFragmentsTest {
         assertTrue(!StoreBillingFragments.declaresAllowBackup("tools:replace=\"android:allowBackup\""),
                 "a replace list names the attribute without setting it");
         assertTrue(!StoreBillingFragments.declaresAllowBackup(null), "no attributes");
+        assertTrue(!StoreBillingFragments.declaresAllowBackup("android:label=\"android:allowBackup=false\""),
+                "a name inside another value is not the attribute");
+        assertTrue(StoreBillingFragments.declaresAllowBackup("android:label='x' android:allowBackup=\"true\""),
+                "the attribute after a quoted value");
+        assertTrue(StoreBillingFragments.withAllowBackupReplaced(set("huawei"),
+                "android:label=\"tools:replace\" tools:replace=\"android:icon\"")
+                .equals("android:label=\"tools:replace\" tools:replace=\"android:icon,android:allowBackup\""),
+                "the list is found past a value naming it");
+        assertTrue(!StoreBillingFragments.applicationAttr(set("huawei"), "android:label=\"tools:replace=x\"").isEmpty(),
+                "a value naming tools:replace is not a list");
     }
 
     private static Set<String> set(String... v) {
