@@ -167,6 +167,9 @@ public class RuStoreBillingSupport extends StoreBillingBase {
             if (s == SubscriptionPurchaseStatus.ACTIVE) {
                 delivered(sku, id, time, orderData(id, sku, invoice), sp, false, fresh,
                         sp.getAcknowledgementState() != AcknowledgementState.PENDING);
+            } else if (s == SubscriptionPurchaseStatus.PAUSED) {
+                // No transaction id: owned no longer, and no cancellation reported.
+                revoked(sku, null, true);
             } else if (s == SubscriptionPurchaseStatus.EXPIRED || s == SubscriptionPurchaseStatus.TERMINATED
                     || s == SubscriptionPurchaseStatus.CLOSED) {
                 revoked(sku, id, true);
@@ -251,6 +254,12 @@ public class RuStoreBillingSupport extends StoreBillingBase {
 
     private void confirmThenDeliver(final ProductPurchase pp, final String sku, final String id, final long time,
             final String data, final boolean consumable, final boolean fresh) {
+        if (activity.getApp() == null) {
+            // Confirming cannot be undone and a confirmed consumable is not listed
+            // again, so it waits for an application to deliver to: the purchase
+            // stays PAID and the next query finds it.
+            return;
+        }
         client.getPurchaseInteractor().confirmTwoStepPurchase(pp.getPurchaseId(), null)
                 .addOnSuccessListener(new OnSuccessListener<kotlin.Unit>() {
                     @Override
@@ -263,6 +272,11 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                     @Override
                     public void onFailure(Throwable t) {
                         Log.w(TAG, "RuStore could not confirm " + id + ": " + t);
+                        // The money is held, not taken, and the next query tries again;
+                        // a purchase the user is waiting on has to hear that it did not finish.
+                        if (fresh) {
+                            failed(sku, "The purchase could not be confirmed");
+                        }
                     }
                 });
     }

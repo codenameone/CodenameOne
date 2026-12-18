@@ -207,12 +207,11 @@
                                      every other build deletes the file, so a
                                      Play app never compiles it. -->
                                 <exclude>com/codename1/impl/android/AmazonBillingSupport.java</exclude>
-                                <!-- The other stores' adapters, for the same
-                                     reason: each names its store's SDK and is
-                                     kept only in a build whose
-                                     android.billing.stores lists that store.
-                                     StoreBillingBase and StoreBilling have no
-                                     SDK in them and compile here. -->
+                                <!-- The other stores' adapters are not
+                                     here: they live in
+                                     Ports/Android/optional/billing and a
+                                     builder copies in the ones
+                                     android.billing.stores lists. -->
                             </excludes>
                         </configuration>
                     </plugin>
