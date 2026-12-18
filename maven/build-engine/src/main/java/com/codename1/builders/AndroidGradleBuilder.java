@@ -6226,12 +6226,62 @@ public class AndroidGradleBuilder extends Executor {
         // Which store the application's purchases go through. Read before anything
         // billing related is resolved, because the two stores share nothing: each
         // has its own library, its own manifest entries and its own port source.
-        String billingStore = request.getArg("android.billing.store", AmazonBillingFragments.STORE_PLAY);
-        String billingStoreRefusal = AmazonBillingFragments.refusalFor(billingStore);
-        if (billingStoreRefusal != null) {
-            throw new BuildException(billingStoreRefusal);
+        final java.util.Set<String> billingStores;
+        try {
+            billingStores = StoreBillingFragments.parse(
+                    request.getArg("android.billing.store", AmazonBillingFragments.STORE_PLAY),
+                    request.getArg("android.billing.stores", ""));
+        } catch (IllegalArgumentException refusal) {
+            throw new BuildException(refusal.getMessage(), refusal);
         }
-        final boolean amazonBilling = AmazonBillingFragments.isAmazon(billingStore);
+        final boolean playBilling = billingStores.contains(StoreBillingFragments.PLAY);
+        if (purchasePermissions) {
+            String setup = StoreBillingFragments.missingSetup(billingStores, agconnectServicesJson.exists(),
+                    request.getArg("android.rustore.consoleAppId", ""), request.getArg("android.onestore.publicKey", ""));
+            if (setup != null) {
+                throw new BuildException(setup);
+            }
+            for (String repo : StoreBillingFragments.repositories(billingStores)) {
+                String host = repo.substring(repo.indexOf("https://"), repo.indexOf('\'', repo.indexOf("https://")));
+                if (!request.getArg("android.repositories", "").contains(host)) {
+                    request.putArgument("android.repositories", request.getArg("android.repositories", "") + ";" + repo);
+                }
+            }
+            if (billingStores.contains(StoreBillingFragments.HUAWEI)) {
+                // HMS IAP reads the app id AppGallery Connect's plugin compiles from
+                // agconnect-services.json, as Huawei push does; a build with both has
+                // these from the push block above already.
+                if (!request.getArg("android.topDependency", "").contains("com.huawei.agconnect:agcp")) {
+                    request.putArgument("android.topDependency", request.getArg("android.topDependency", "")
+                            + "\n    classpath 'com.huawei.agconnect:agcp:1.6.0.300'\n");
+                }
+                if (!request.getArg("android.xgradle", "").contains("com.huawei.agconnect")) {
+                    request.putArgument("android.xgradle", request.getArg("android.xgradle", "")
+                            + "\napply plugin: 'com.huawei.agconnect'\n");
+                }
+            }
+            int storesMinSdk = StoreBillingFragments.minimumSdk(billingStores);
+            if (storesMinSdk > 0) {
+                String raised = maxInt(String.valueOf(storesMinSdk), minSDK);
+                if (!raised.equals(minSDK)) {
+                    log("The billing SDKs of " + billingStores + " require minSdk " + storesMinSdk
+                            + "; raising android.min_sdk_version from " + minSDK + " to " + raised);
+                }
+                minSDK = raised;
+            }
+            String rustoreValues = StoreBillingFragments.rustoreValues(billingStores,
+                    request.getArg("android.rustore.consoleAppId", ""), request.getPackageName());
+            if (rustoreValues != null) {
+                valsDir.mkdirs();
+                try {
+                    createFile(new File(valsDir, "cn1_rustore.xml"), rustoreValues.getBytes(StandardCharsets.UTF_8));
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to write cn1_rustore.xml", ex);
+                }
+                request.putArgument("android.xintent_filter", request.getArg("android.xintent_filter", "")
+                        + StoreBillingFragments.rustoreIntentFilter(request.getPackageName()));
+            }
+        }
 
         // The Play Billing version, resolved here rather than beside the gradle
         // dependency it feeds, because it also moves minSdk and the manifest that
@@ -6239,7 +6289,7 @@ public class AndroidGradleBuilder extends Executor {
         // late put the raised floor in build.gradle and left the manifest saying 19,
         // which is the merge failure it was meant to prevent.
         String billingClientVersion = null;
-        if (purchasePermissions && !amazonBilling) {
+        if (purchasePermissions && playBilling) {
             billingClientVersion = request.getArg("android.billingclient.version",
                     PlayBillingVersions.DEFAULT_VERSION);
             // The port's BillingSupport is written against the ProductDetails API, which
@@ -6266,10 +6316,28 @@ public class AndroidGradleBuilder extends Executor {
 
         // Each billing source compiles only against its own store's library, so the
         // one this build has no library for is removed -- both, without purchases.
-        for (String unused : AmazonBillingFragments.sourcesToRemove(purchasePermissions, amazonBilling)) {
+        for (String unused : StoreBillingFragments.sourcesToRemove(purchasePermissions, billingStores)) {
             File billingSupport = new File(srcDir, path("com", "codename1", "impl", "android", unused));
             if (billingSupport.exists()) {
                 billingSupport.delete();
+            }
+        }
+        if (purchasePermissions) {
+            // The adapters that stayed carry placeholders for what only the build knows.
+            File oneStore = new File(srcDir, path("com", "codename1", "impl", "android", "OneStoreBillingSupport.java"));
+            File samsung = new File(srcDir, path("com", "codename1", "impl", "android", "SamsungBillingSupport.java"));
+            String samsungMode = StoreBillingFragments.samsungMode(request.getArg("android.samsung.iapMode", ""));
+            try {
+                if (oneStore.exists()) {
+                    replaceInFile(oneStore, "\"CN1_ONESTORE_PUBLIC_KEY\"",
+                            "\"" + StoreBillingFragments.base64Only(request.getArg("android.onestore.publicKey", "")) + "\"");
+                }
+                if (samsung.exists() && samsungMode != null) {
+                    replaceInFile(samsung, "CN1_SAMSUNG_MODE = \"production\"",
+                            "CN1_SAMSUNG_MODE = \"" + samsungMode + "\"");
+                }
+            } catch (IOException ex) {
+                throw new BuildException("Failed to configure the store billing sources", ex);
             }
         }
 
@@ -6975,7 +7043,7 @@ public class AndroidGradleBuilder extends Executor {
             String k = request.getArg("android.licenseKey", null);
             //if the android.licenseKey is not defined abort the build
             // The key is Google Play's; an Amazon Appstore build has none to give.
-            if (k == null && !amazonBilling) {
+            if (k == null && playBilling) {
                 throw new BuildException("android.licenseKey must be defined in the build hints, grab the key from the \"Monetization setup\" section in the android dev portal" +
                         ", then paste the Base64-encoded RSA public key into the android.licenseKey build hint.\n\n");
             }
@@ -7001,16 +7069,14 @@ public class AndroidGradleBuilder extends Executor {
                     consumable = "\"" + cons + "\"";
                 }
             }
-            permissions += AmazonBillingFragments.permissions(amazonBilling);
-            billingServiceData = AmazonBillingFragments.receiver(amazonBilling,
+            permissions += StoreBillingFragments.permissions(billingStores);
+            billingServiceData = StoreBillingFragments.applicationEntries(billingStores,
                     request.getArg("android.xapplication", ""));
             activityBillingSource
                     = "    protected boolean isBillingEnabled() {\n"
                     + "        return true;\n"
                     + "    }\n\n"
-                    + "    protected com.codename1.impl.android.IBillingSupport createBillingSupport() {\n"
-                    + "        return new " + AmazonBillingFragments.billingSupportClass(amazonBilling) + "(this);\n"
-                    + "    }\n\n";
+                    + StoreBillingFragments.createBillingSupport(billingStores);
 
         }
 
@@ -8818,7 +8884,7 @@ public class AndroidGradleBuilder extends Executor {
 
             // Resolved earlier, with the minSdk raise, because the manifest that carries
             // minSdkVersion is written before this point.
-            additionalDependencies += AmazonBillingFragments.dependency(amazonBilling, billingClientVersion);
+            additionalDependencies += StoreBillingFragments.dependencies(billingStores, billingClientVersion);
         }
 
         // Play In-App Review library, added only when the app references the

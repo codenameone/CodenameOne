@@ -323,7 +323,7 @@ final class BuildHintsAndroid {
                         + "`android.rustore.consoleAppId`; `onestore` needs "
                         + "`android.onestore.publicKey`; `amazon` needs "
                         + "`AppstoreAuthenticationKey.pem` among the Android assets. `samsung` "
-                        + "and `rustore` raise the minimum SDK to 23. A missing setting or an "
+                        + "and `rustore` raise the minimum SDK to 23. A store whose own build hint is missing, or an "
                         + "unknown store fails the build with the reason."));
 
         h.add(new Hint("android.rustore.consoleAppId")
