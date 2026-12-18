@@ -74,6 +74,15 @@ final class JsParser extends Parser {
     }
 
     private Node statement() {
+        enter();
+        try {
+            return statement0();
+        } finally {
+            nesting--;
+        }
+    }
+
+    private Node statement0() {
         Token t = peek();
         int line = t.line;
         if (t.is("{") ) {
@@ -309,7 +318,7 @@ final class JsParser extends Parser {
     }
 
     @Override
-    Node expression() {
+    Node expression0() {
         return assignment();
     }
 
@@ -368,6 +377,15 @@ final class JsParser extends Parser {
     }
 
     private Node assignment() {
+        enter();
+        try {
+            return assignment0();
+        } finally {
+            nesting--;
+        }
+    }
+
+    private Node assignment0() {
         if (arrowAhead()) {
             return arrow();
         }
@@ -444,6 +462,15 @@ final class JsParser extends Parser {
     }
 
     private Node unary() {
+        enter();
+        try {
+            return unary0();
+        } finally {
+            nesting--;
+        }
+    }
+
+    private Node unary0() {
         Token t = peek();
         if (t.is("!") || t.is("-") || t.is("+") || t.is("~") || t.is("typeof")
                 || t.is("void")) {

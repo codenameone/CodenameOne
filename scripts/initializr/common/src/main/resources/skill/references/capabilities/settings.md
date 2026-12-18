@@ -14,5 +14,6 @@ IntSetting |  | com.codename1.settings.IntSetting | A whole number within a rang
 Setting |  | com.codename1.settings.Setting | One entry of the application's settings: a value persisted in com.codename1.io.Preferences under #getKey(), together with what the generated settings screen needs to show it -- a title, an optional description, a grou... | 
 SettingListener |  | com.codename1.settings.SettingListener | Hears about changes to a Setting's value. | 
 Settings |  | com.codename1.settings.Settings | The application's settings: one registry of Setting objects, a generated settings screen for them and a command that opens it from the right place on every platform. | 
-SettingsForm |  | com.codename1.settings.SettingsForm | The settings screen Settings#show() opens: every registered setting the user may see, grouped into sections, each with the control its type calls for. | 
+SettingsForm |  | com.codename1.settings.SettingsForm | The settings screen Settings#show() opens: a SettingsPanel in a form of its own, with a back command and a search field. | 
+SettingsPanel |  | com.codename1.settings.SettingsPanel | The settings themselves, as a component: what SettingsForm shows, and what an application embeds in a dialog, a sheet or a window of its own. | 
 TextSetting |  | com.codename1.settings.TextSetting | A free text setting, shown as a text field. | 

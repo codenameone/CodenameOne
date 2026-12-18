@@ -154,6 +154,37 @@ class RelaySocketTest {
         }
     }
 
+    /// Access that changes without the hub being told, as it does when it came
+    /// through a group, still ends an open connection's right to write.
+    @Test
+    void aRoleLostBehindAnOpenConnectionStopsItsWrites() throws Exception {
+        String alice = Http.account(accounts, "alice-revoke");
+        String bob = Http.account(accounts, "bob-revoke");
+        String id = documents.create(alice, "Minutes", "").id();
+        documents.share(alice, id, bob, Documents.EDITOR);
+        Tcp b = join(bob, id, "editor");
+        try {
+            readFrame(b);
+            assertEquals(SYNCED, text());
+            readFrame(b);
+            assertTrue(text().startsWith("{\"type\":\"peers\""), text());
+            String before = op("1@bob-desk", "written as an editor");
+            writeText(b, before);
+            readFrame(b);
+            assertEquals("{\"type\":\"ack\",\"version\":{\"bob-desk\":1}}", text());
+
+            // straight to the store, so nothing closes the connection for us
+            documents.share(alice, id, bob, Documents.READER);
+            writeText(b, op("2@bob-desk", "written after the downgrade"));
+            readFrame(b);
+            assertEquals(CLOSE, opcode);
+            assertEquals(4403, closeCode());
+            assertEquals(before, documents.log(id));
+        } finally {
+            b.close();
+        }
+    }
+
     @Test
     void noTicketOrNoAccessNoChannel() throws Exception {
         String[] paths = {"/ws/doc", "/ws/doc?ticket=", "/ws/doc?ticket=0123456789abcdef"};

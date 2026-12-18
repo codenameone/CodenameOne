@@ -1,0 +1,71 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server.workflow;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+/// The launch nonces already used, so a launch token is accepted once.
+///
+/// A launch arrives as an `id_token` the platform signed, posted through the
+/// learner's browser. The signature says who it was issued for, not who is
+/// presenting it: without this, a token seen in a proxy log or a browser history
+/// could be posted again inside another Office session until it expires, and that
+/// session's submissions would go to the platform under the token's learner. LTI
+/// 1.3 requires the tool to refuse a nonce it has seen; this is that check.
+///
+/// Kept in memory: a token lives minutes, one backend runs per process, and a
+/// restart loses nothing that an expiry would not have dropped shortly after.
+public final class LtiNonces {
+    /// How long a nonce is kept when its token states no usable expiry, in seconds.
+    static final long DEFAULT_SECONDS = 3600L;
+
+    private final Map<String, Long> used = new HashMap<String, Long>();
+
+    /// Records the nonce, and says whether this is its first use.
+    ///
+    /// #### Parameters
+    ///
+    /// - `issuer`: the platform that issued the token
+    /// - `nonce`: the token's `nonce` claim; a missing or empty one is never a first use
+    /// - `expires`: the token's `exp` in epoch seconds, or null
+    /// - `now`: the time in epoch seconds
+    public synchronized boolean firstUse(String issuer, String nonce, Long expires, long now) {
+        if (nonce == null || nonce.length() == 0) {
+            return false;
+        }
+        for (Iterator<Map.Entry<String, Long>> it = used.entrySet().iterator(); it.hasNext();) {
+            if (it.next().getValue().longValue() <= now) {
+                it.remove();
+            }
+        }
+        String key = issuer + '\n' + nonce;
+        if (used.containsKey(key)) {
+            return false;
+        }
+        long until = expires != null && expires.longValue() > now ? expires.longValue() : now + DEFAULT_SECONDS;
+        used.put(key, Long.valueOf(until));
+        return true;
+    }
+}

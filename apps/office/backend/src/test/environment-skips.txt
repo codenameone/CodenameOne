@@ -1,0 +1,5 @@
+# The only backend tests the office.yml test pass may skip, and why; the format and the
+# rules are those of common/src/test/environment-skips.txt.
+# This one needs a database server with row locks; the job's database leg
+# (scripts/test-on-database.sh) runs it against PostgreSQL and MySQL.
+com.codenameone.office.server.documents.FoldRaceStorageTest#aFoldDuringAnUploadIsNotUndone | needs a database server (apps/office/scripts/test-on-database.sh)

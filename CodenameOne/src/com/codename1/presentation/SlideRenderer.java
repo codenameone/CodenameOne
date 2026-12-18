@@ -29,6 +29,7 @@ import com.codename1.ui.Stroke;
 import com.codename1.ui.Transform;
 import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.geom.Shape;
+import com.codename1.util.MathUtil;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentLayout;
 import com.codename1.wordprocessing.LayoutItem;
@@ -433,7 +434,7 @@ public class SlideRenderer {
         float lineWidth = s.isLine() ? Math.max(1f, s.line.width) : 0;
         int steps = shadow.blur < 0.5f ? 1 : 4;
         float layer = steps == 1 ? shadow.opacity
-                : 1 - (float) Math.pow(1 - shadow.opacity, 1.0 / steps);
+                : 1 - (float) MathUtil.pow(1 - shadow.opacity, 1.0 / steps);
         for (int i = steps - 1; i >= 1; i--) {
             float w = lineWidth + shadow.blur * i / (steps - 1f);
             p.stroke(sh, new LineStyle(shadow.color, w, LineStyle.SOLID, layer,

@@ -91,7 +91,34 @@ abstract class Parser {
         return peek().line;
     }
 
-    abstract Node expression();
+    /// How deeply expressions and statements may nest. Both parsers are recursive
+    /// descent and the tree they build is evaluated by recursion, so the nesting of
+    /// the source is the depth of the stack twice over. A stack that runs out is not
+    /// an error a translated application can catch, it is a crash, and a script is
+    /// somebody else's text: thousands of nested brackets must be a `SyntaxError`.
+    /// No hand-written program comes near this.
+    static final int MAX_NESTING = 200;
+
+    /// How deep the parse is now, counted by [#enter].
+    int nesting;
+
+    /// Counts one more level of nesting; the caller takes it off again in a `finally`.
+    void enter() {
+        if (++nesting > MAX_NESTING) {
+            throw error("the script is nested too deeply");
+        }
+    }
+
+    final Node expression() {
+        enter();
+        try {
+            return expression0();
+        } finally {
+            nesting--;
+        }
+    }
+
+    abstract Node expression0();
 
     /// A template literal or f-string: literal parts and parsed embedded expressions.
     Node template(Token t) {
@@ -104,6 +131,8 @@ abstract class Parser {
                 specs.add(null);
             }
             Parser sub = sub(p.code.get(i).trim());
+            // a template inside a template inside a template is nesting too
+            sub.nesting = nesting;
             Node e = sub.expression();
             if (sub.peek().type != Lexer.EOF && sub.peek().type != Lexer.NEWLINE) {
                 throw error("bad expression in template: " + p.code.get(i));

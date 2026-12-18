@@ -70,6 +70,7 @@ LocalLlmClient | local LLM, llama.cpp, offline model | com.codename1.ai.LocalLlm
 MediaEditor | photo editor, video editor, image editing agent, crop rotate filters | com.codename1.ai.edit.MediaEditor | A ready-made photo and video editor over an EditSession: the canvas, undo and redo, panels for adjustments, filters (with previews), crop and rotation, text and AI tools, a prompt bar that hands requests to an EditAge... | 
 MessagePart |  | com.codename1.ai.MessagePart | A single content fragment within a ChatMessage. | 
 ModelCache |  | com.codename1.ai.inference.ModelCache | Downloads a large model into app-private storage and exposes it as a file-backed ModelSource. | 
+ModelManager |  | com.codename1.ai.ModelManager | Downloadable on-device models: a catalog, resumable downloads checked against a SHA-256, a storage quota, and a LocalLlmClient for any installed model. | 
 ModelSource |  | com.codename1.ai.inference.ModelSource | Describes where an InferenceSession should obtain a .tflite model. | 
 Pose |  | com.codename1.ai.vision.Pose | Portable body-pose result. | 
 PoseDetector |  | com.codename1.ai.vision.PoseDetector | Locates body joints, for rep counting, form feedback, or gesture input. | 

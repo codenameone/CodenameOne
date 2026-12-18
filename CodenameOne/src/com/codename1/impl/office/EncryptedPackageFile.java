@@ -182,6 +182,11 @@ public final class EncryptedPackageFile {
             info = readChain(path, fat, ssz, infoStart, infoSize);
         }
         OoxmlCrypto.AgileKey key = OoxmlCrypto.agileKey(info, password);
+        // the size is the file's own claim: a stream of more sectors than the file has
+        // is damage, and must not size an allocation
+        if (pkgSize < 0 || (pkgSize + ssz - 1) / ssz > sectors) {
+            throw damaged();
+        }
         int count = (int) ((pkgSize + ssz - 1) / ssz);
         int[] chain = new int[count];
         long s = pkgStart;

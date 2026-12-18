@@ -110,19 +110,74 @@ public class RelayHub {
         send(others(peer.documentId, session), "{\"type\":\"join\",\"user\":\"" + escape(peer.username) + "\"}");
     }
 
+    /// How long a recipient's role is trusted before it is read again.
+    private static final long ROLE_FRESH_MILLIS = 15000L;
+
     /// Stores the operation lines the log lacks and relays those to every other
     /// connection on the document. Duplicates are neither stored nor relayed.
-    synchronized void operations(WebSocketSession from, Peer peer, String text)
+    ///
+    /// The role a connection opened with is not trusted for its lifetime. A share
+    /// to a person closes that person's connections at once ([#dropUser]), but
+    /// access also comes through groups, and membership changes in many places
+    /// (an owner, an import, a roster sync, SCIM, a sign-in claim) that know
+    /// nothing of open documents. So the sender's role is read again for every
+    /// frame it writes, and a recipient's when it is older than
+    /// [#ROLE_FRESH_MILLIS]; a connection whose role is gone or different is
+    /// closed, and the app reconnects to be told what it may do now.
+    void operations(WebSocketSession from, Peer peer, String text)
             throws IOException {
-        String accepted = documents.appendOps(peer.documentId, text);
-        if (accepted.length() > 0) {
-            send(others(peer.documentId, from), accepted);
+        List<WebSocketSession> revoked = new ArrayList<WebSocketSession>();
+        boolean refused;
+        synchronized (this) {
+            refused = !holds(peer, 0L) || !Documents.canWrite(peer.role);
+            if (!refused) {
+                List<WebSocketSession> to = new ArrayList<WebSocketSession>();
+                for (WebSocketSession other : others(peer.documentId, from)) {
+                    Object o = other.getAttachment();
+                    if (o instanceof Peer && !holds((Peer) o, ROLE_FRESH_MILLIS)) {
+                        revoked.add(other);
+                    } else {
+                        to.add(other);
+                    }
+                }
+                String accepted = documents.appendOps(peer.documentId, text);
+                if (accepted.length() > 0) {
+                    send(to, accepted);
+                }
+                // appendOps has stored every well-formed line of the frame, or found it
+                // stored already: the sender may now forget them. Sent after the write,
+                // never before.
+                String ack = ack(text);
+                if (ack != null) {
+                    from.sendText(ack);
+                }
+            }
         }
-        // appendOps has stored every well-formed line of the frame, or found it stored
-        // already: the sender may now forget them. Sent after the write, never before.
-        String ack = ack(text);
-        if (ack != null) {
-            from.sendText(ack);
+        // closed outside the lock, as dropUser does: a close comes back into the hub
+        if (refused) {
+            from.close(4403, "access");
+        }
+        for (WebSocketSession session : revoked) {
+            session.close(4403, "access");
+        }
+    }
+
+    /// Whether the peer still has the role its connection was opened with. The
+    /// store is asked when the last answer is older than `maxAge` milliseconds.
+    /// A store that cannot answer counts as no: the app reconnects.
+    private boolean holds(Peer peer, long maxAge) {
+        long now = System.currentTimeMillis();
+        if (now - peer.checkedAt < maxAge) {
+            return true;
+        }
+        try {
+            String role = documents.role(peer.username, peer.documentId);
+            peer.checkedAt = now;
+            return role.equals(peer.role);
+        } catch (ResponseStatusException gone) {
+            return false;
+        } catch (IOException failed) {
+            return false;
         }
     }
 

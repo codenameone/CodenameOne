@@ -54,6 +54,17 @@ final class Ctx {
         }
     }
 
+    /// Counts work done in one operation that grows with a number the script chose,
+    /// such as the length of `"x" * n`: one step per unit, so a single expression
+    /// cannot do what the step limit forbids a loop.
+    void charge(long units, int line) {
+        if (units > maxSteps - steps) {
+            steps = maxSteps;
+            step(line);
+        }
+        steps += units > 0 ? units : 0;
+    }
+
     ScriptException error(String type, String message, int line) {
         return new ScriptException(type + ": " + message, line, new ScriptError(type, message));
     }

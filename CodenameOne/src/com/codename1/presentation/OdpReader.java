@@ -26,6 +26,7 @@ import com.codename1.impl.office.ClipSource;
 import com.codename1.impl.office.OdfText;
 import com.codename1.impl.office.ZipParts;
 import com.codename1.impl.xml.XmlScanner;
+import com.codename1.util.MathUtil;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
@@ -231,7 +232,7 @@ final class OdpReader {
         }
         float dx = len(p.get("draw:shadow-offset-x"), 3);
         float dy = len(p.get("draw:shadow-offset-y"), 3);
-        float angle = (float) Math.toDegrees(Math.atan2(dy, dx));
+        float angle = (float) Math.toDegrees(MathUtil.atan2(dy, dx));
         return new Shadow((float) Math.sqrt(dx * dx + dy * dy), angle,
                 len(p.get("loext:shadow-blur"), 0),
                 OdfText.color(p.get("draw:shadow-color"), 0x808080),
@@ -2380,8 +2381,8 @@ final class OdpReader {
             return new View3D(d.rotX, d.rotY, d.depthPercent, parallel, d.perspective,
                     d.gapDepth, null);
         }
-        int rotY = (int) Math.round(Math.toDegrees(Math.atan2(m[2], m[0])));
-        int rotX = (int) Math.round(Math.toDegrees(Math.atan2(m[7], m[4])));
+        int rotY = (int) Math.round(Math.toDegrees(MathUtil.atan2(m[2], m[0])));
+        int rotX = (int) Math.round(Math.toDegrees(MathUtil.atan2(m[7], m[4])));
         return new View3D(rotX, rotY, d.depthPercent, parallel, d.perspective, d.gapDepth,
                 null);
     }

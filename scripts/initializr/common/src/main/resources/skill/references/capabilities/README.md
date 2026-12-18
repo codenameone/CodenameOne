@@ -38,6 +38,7 @@ JDK subset (`references/java-api-subset.md`).
 - `charts.md` -- com.codename1.charts: The main ChartComponent Package
 - `cloud.md` -- com.codename1.cloud: Cloud services: remote configuration, and the legacy property-binding hook.
 - `codescan.md` -- com.codename1.codescan: Deprecated!!: Please use the cn1-codescan library instead.
+- `collab.md` -- com.codename1.collab: Collaborative editing: data that several people change at once, online or offline, and that ends up the same for everyone.
 - `compat.md` -- com.codename1.compat
 - `components.md` -- com.codename1.components: Generic elaborate components that make use of both UI elements and storage.
 - `contacts.md` -- com.codename1.contacts: Provides access to the contacts list from the device address book
@@ -86,6 +87,8 @@ JDK subset (`references/java-api-subset.md`).
 - `realtime.md` -- com.codename1.realtime: Real-time threads: periodic work released on time, at a fixed operating-system priority, that the garbage collector does not stop.
 - `router.md` -- com.codename1.router: Pop-navigation and deep-link routing support.
 - `scheduling.md` -- com.codename1.scheduling: Schedules and projects as data: what a Scheduler or a Gantt shows, and the engine that works out a project's dates.
+- `script.md` -- com.codename1.script: Sandboxed JavaScript and Python interpreters for scripting an application.
+- `search.md` -- com.codename1.search: Private, on-device full text search.
 - `security.md` -- com.codename1.security: Cryptographic primitives and conveniences: hashing, message authentication, symmetric/asymmetric encryption, digital signatures, JWTs, OTPs and random number generation.
 - `sensors.md` -- com.codename1.sensors: Cross platform access to the device motion sensors and high level gesture detection.
 - `settings.md` -- com.codename1.settings: Application settings that persist themselves and build their own screen.

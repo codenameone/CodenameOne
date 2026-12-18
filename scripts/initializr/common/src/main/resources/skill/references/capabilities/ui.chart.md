@@ -12,6 +12,7 @@ CandlestickSeries |  | com.codename1.ui.chart.series.CandlestickSeries | Open/hi
 CategoricalSeries |  | com.codename1.ui.chart.series.CategoricalSeries | Base of series made of named parts that fill the plot: pie slices, funnel stages. | 
 CategoryAxis |  | com.codename1.ui.chart.axis.CategoryAxis | An axis of named, evenly spaced categories. | 
 Chart | chart, graph, plot, MPAndroidChart, Charts (iOS), recharts, chart.js, fl_chart, line chart, bar chart, pie chart, candlestick, heatmap, sankey, treemap | com.codename1.ui.chart.Chart | An interactive, animated chart. | 
+Chart3DPainter |  | com.codename1.ui.chart.Chart3DPainter | Paints the three dimensional charts office documents carry -- columns, bars, lines, areas and pies -- from their data and a View3D. | 
 ChartContext |  | com.codename1.ui.chart.ChartContext | Everything a series needs to paint one frame: graphics, the plot rectangle, the axes and how far the current animation has progressed. | 
 ChartPoint |  | com.codename1.ui.chart.ChartPoint | A data point the user tapped, hovered or selected. | 
 ChartTheme |  | com.codename1.ui.chart.ChartTheme | Colours a chart is painted with. | 
@@ -55,6 +56,7 @@ TooltipRenderer |  | com.codename1.ui.chart.TooltipRenderer | Customizes the tex
 TreemapSeries |  | com.codename1.ui.chart.series.TreemapSeries | A squarified treemap: every node is a rectangle whose area is proportional to its value, nested inside its parent. | 
 TreeNode |  | com.codename1.ui.chart.TreeNode | A node of hierarchical data for treemaps and sunbursts. | 
 ValueFormatter |  | com.codename1.ui.chart.ValueFormatter | Turns a data value into the text an axis, tooltip or data label shows. | 
+View3D |  | com.codename1.ui.chart.View3D | How a three dimensional chart is viewed: the rotation, depth and perspective an Office chart records in c:view3D, plus the gap between rows of depth and the shape of a bar. | 
 VolumeSeries |  | com.codename1.ui.chart.series.VolumeSeries | Traded volume per period, each bar coloured by whether its period closed up or down. | 
 WaterfallSeries |  | com.codename1.ui.chart.series.WaterfallSeries | A waterfall (bridge) chart: each bar starts where the previous one ended, so a sequence of gains and losses reads as a running total. | 
 XYSeries |  | com.codename1.ui.chart.series.XYSeries | A series of (x, y) points in primitive arrays. | 

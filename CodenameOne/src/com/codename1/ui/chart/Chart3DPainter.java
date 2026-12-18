@@ -25,6 +25,7 @@ package com.codename1.ui.chart;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
+import com.codename1.util.MathUtil;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -184,7 +185,7 @@ public final class Chart3DPainter {
             span = 1;
         }
         double raw = span / 5;
-        double mag = Math.pow(10, Math.floor(Math.log(raw) / Math.log(10)));
+        double mag = MathUtil.pow(10, Math.floor(MathUtil.log(raw) / MathUtil.log(10)));
         double norm = raw / mag;
         double step;
         if (norm <= 1) {

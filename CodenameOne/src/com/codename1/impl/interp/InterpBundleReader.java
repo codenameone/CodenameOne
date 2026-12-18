@@ -432,7 +432,7 @@ public final class InterpBundleReader {
         }
         // Version 7 has no local variable table; the writer emits 8 only
         // when local names were asked for.
-        int localCount = version == InterpBundle.VERSION_NO_LOCALS ? 0 : in.readInt();
+        int localCount = version == InterpBundle.VERSION_NO_LOCALS ? 0 : count(in);
         if (localCount > 0) {
             m.localRanges = new int[localCount * 3];
             m.localNames = new String[localCount];
@@ -441,8 +441,8 @@ public final class InterpBundleReader {
                 m.localRanges[i * 3] = in.readInt();
                 m.localRanges[i * 3 + 1] = in.readInt();
                 m.localRanges[i * 3 + 2] = in.readInt();
-                m.localNames[i] = b.strings[in.readInt()];
-                m.localDescs[i] = b.strings[in.readInt()];
+                m.localNames[i] = str(in, b);
+                m.localDescs[i] = str(in, b);
             }
         }
 

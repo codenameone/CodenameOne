@@ -41,6 +41,6 @@ int main(void) {
     return fails == 0 ? 0 : 1;
 }
 EOF
-clang -fobjc-arc -I "$ROOT/Ports/iOSPort/nativeSources" -framework AppKit \
+clang -fno-objc-arc -I "$ROOT/Ports/iOSPort/nativeSources" -framework AppKit \
     "$WORK/check.m" -o "$WORK/check"
 "$WORK/check"

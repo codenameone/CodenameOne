@@ -59,17 +59,26 @@ until sim tools 2>&1 | grep -q office_tour_next; do
     sleep 3
 done
 sim freeze > /dev/null
+: > "$OUT/screens.txt"
 n=0
 done_=no
 while [ "$n" -lt 400 ]; do
     n=$((n + 1))
     r="$(sim call office_tour_next '{}' 2>&1)"
-    case "$r" in *done*) done_=yes; break ;; esac
-    case "$r" in *step:*) ;; *) echo "the tour stopped at step $n: $r" >&2; exit 2 ;; esac
+    # a step first: a screen's name, or an error's text, may well contain "done"
+    case "$r" in
+        *step:*) ;;
+        *rror*|*xception*) echo "the tour stopped at step $n: $r" >&2; exit 2 ;;
+        *done*) done_=yes; break ;;
+        *) echo "the tour stopped at step $n: $r" >&2; exit 2 ;;
+    esac
     name="$(echo "$r" | grep -o 'step:[A-Za-z0-9_.-]*' | head -1 | cut -c6-)"
     sim settle 3000 > /dev/null 2>&1
     [ -n "$name" ] || continue
-    sim verify "$OUT/$name" > "$OUT/$name.out" 2>&1
+    # the judge holds every screen named here to a report: one the verifier died
+    # on must not simply be missing from the count
+    echo "$name" >> "$OUT/screens.txt"
+    sim verify "$OUT/$name" > "$OUT/$name.out" 2>&1 || true
 done
 [ "$done_" = yes ] || { echo "the tour did not finish in $n steps" >&2; exit 2; }
 exec python3 "$HERE/verify-screens.py" "$OUT" "$OFFICE/verify-accepted.txt"

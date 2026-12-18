@@ -54,6 +54,12 @@ public class LtiFileEndpoint {
         if (r == null) {
             throw new ResponseStatusException(403, "This link is not valid or has expired");
         }
-        return new HttpServer.Response(200, r.getFileType(), Base64.decode(r.getFileData()));
+        // The bytes and their type are the submitter's, and this address is on the
+        // origin people sign in to: as a download and never sniffed, so a file that
+        // says it is HTML is saved, not run here.
+        return new HttpServer.Response(200, r.getFileType(), Base64.decode(r.getFileData()))
+                .header("Content-Disposition", "attachment")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "sandbox; default-src 'none'");
     }
 }

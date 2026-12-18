@@ -1,0 +1,3 @@
+# The end-to-end tests the office.yml test pass may skip, and why; the format and the
+# rules are those of common/src/test/environment-skips.txt. None: both suites run on
+# the runner, and a skip in either fails the step.

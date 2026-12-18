@@ -699,10 +699,18 @@ public final class SearchIndex {
                 doc.add(readString(in), readString(in), readString(in));
             }
             index.put(doc);
+            // every vector costs at least its length and every float four bytes: a count
+            // the rest of the file cannot hold is damage, not a size to allocate
             int vs = in.readInt();
+            if (vs < 0 || vs > in.available() / 4) {
+                throw new IOException("Damaged search index");
+            }
             float[][] vectors = new float[vs][];
             for (int i = 0; i < vs; i++) {
                 int len = in.readInt();
+                if (len > in.available() / 4) {
+                    throw new IOException("Damaged search index");
+                }
                 if (len >= 0) {
                     vectors[i] = new float[len];
                     for (int k = 0; k < len; k++) {

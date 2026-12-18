@@ -1856,6 +1856,13 @@ public class Dialog extends Form implements AbstractDialog {
         if (!Display.getInstance().isDesktop() || buttonCommands == null) {
             return;
         }
+        // the default command can be set more than once: the button accented for the
+        // last one goes back to the style it had, or two buttons read as the default
+        if (accentedButton != null) {
+            accentedButton.setUIID(accentedOldUiid);
+            accentedButton = null;
+            accentedOldUiid = null;
+        }
         Command def = getDefaultCommand();
         if (def == null) {
             return;
@@ -1872,18 +1879,18 @@ public class Dialog extends Form implements AbstractDialog {
         boolean restyled = false;
         for (int i = 0; i < area.getComponentCount(); i++) {
             Component c = area.getComponentAt(i);
-            if (c instanceof Button && ((Button) c).getCommand() == def) { //NOPMD CompareObjectsWithEquals
+            if (!restyled && c instanceof Button && ((Button) c).getCommand() == def) { //NOPMD CompareObjectsWithEquals
+                accentedButton = (Button) c;
+                accentedOldUiid = c.getUIID();
                 c.setUIID(uiid);
                 restyled = true;
             }
         }
-        if (!restyled) {
-            return;
-        }
         // The buttons were given one width, measured in the plain button style. The default
         // style is often bolder and more padded, so a lone "OK" kept the narrower width and
-        // painted as "O": measure them again in the styles they now have.
-        int largest = 0;
+        // painted as "O": measure them again in the styles they now have, from the floor
+        // the theme sets for a dialog button.
+        int largest = Integer.parseInt(getUIManager().getThemeConstant("dlgCommandButtonSizeInt", "0"));
         for (int i = 0; i < area.getComponentCount(); i++) {
             Component c = area.getComponentAt(i);
             if (c instanceof Button) {
@@ -1898,6 +1905,9 @@ public class Dialog extends Form implements AbstractDialog {
             }
         }
     }
+
+    private Button accentedButton;
+    private String accentedOldUiid;
 
     private Container findButtonArea() {
         Container cp = super.getContentPane();

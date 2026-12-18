@@ -300,6 +300,8 @@ jobs:
             common/src/test/environment-skips.txt
           mvn -B -Dcodename1.platform=backend -pl shared,backend -am verify \
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+          python3 scripts/check-test-skips.py backend/target/surefire-reports \
+            backend/src/test/environment-skips.txt
           # the end-to-end suite forks the real backend: RealBackendE2eeTest, and
           # TwoClientCollabTest, which runs two real app clients (and an anonymous
           # one), each a JVM of its own on the display, against it; the app's own tests
@@ -309,6 +311,15 @@ jobs:
             -DskipTests=false -Dtest='RealBackendE2eeTest,TwoClientCollabTest' -Dsurefire.failIfNoSpecifiedTests=false \
             -Djourney.out="$GITHUB_WORKSPACE/apps/office/e2e-tests/target/collab-shots" \
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+          # failIfNoSpecifiedTests is off because the modules built along the way have
+          # neither class; so a renamed or moved suite would run nothing and pass. Each
+          # must have left its report, with tests in it and none skipped.
+          for suite in RealBackendE2eeTest TwoClientCollabTest; do
+            ls e2e-tests/target/surefire-reports/TEST-*."$suite".xml > /dev/null \
+              || { echo "the end-to-end suite $suite did not run" >&2; exit 1; }
+          done
+          python3 scripts/check-test-skips.py e2e-tests/target/surefire-reports \
+            e2e-tests/src/test/environment-skips.txt
         env:
           JAVA_HOME: ${{ env.JDK_17_HOME }}
       - name: Tour every screen and dialog at phone and desktop size

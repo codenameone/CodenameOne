@@ -528,11 +528,12 @@ final class PptxWriter {
     }
 
     private static String hex8(int v) {
-        String h = Integer.toHexString(v).toUpperCase();
-        while (h.length() < 8) {
-            h = "0" + h;
+        // digit by digit: toUpperCase folds by the device's locale
+        StringBuilder h = new StringBuilder(8);
+        for (int shift = 28; shift >= 0; shift -= 4) {
+            h.append("0123456789ABCDEF".charAt((v >>> shift) & 0xf));
         }
-        return h;
+        return h.toString();
     }
 
     private static boolean isGuid(String s) {

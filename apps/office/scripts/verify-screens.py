@@ -42,6 +42,8 @@ import os
 import sys
 
 MIN_SCREENS = 40
+# A report that lists no conditions found nothing because it looked at nothing.
+CONDITIONS = ("light-portrait", "dark-portrait", "light-landscape")
 
 
 def accepted(path):
@@ -75,12 +77,21 @@ def main():
     rules = accepted(accept)
     files = sorted(glob.glob(os.path.join(reports, "*", "report.json")))
     failures = []
+    toured = [n.strip() for n in open(os.path.join(reports, "screens.txt"), encoding="utf-8") if n.strip()]
+    for screen in toured:
+        if not os.path.exists(os.path.join(reports, screen, "report.json")):
+            failures.append("%s: the tour showed it and the verifier wrote no report (see %s.out)"
+                            % (screen, screen))
     for f in files:
         screen = os.path.basename(os.path.dirname(f))
         report = json.load(open(f, encoding="utf-8"))
         if "failed" in report:
             failures.append("%s: could not be verified: %s" % (screen, report["failed"]))
             continue
+        seen = [c.get("name") for c in report.get("conditions", [])]
+        for needed in CONDITIONS:
+            if needed not in seen:
+                failures.append("%s: was not checked in %s" % (screen, needed))
         for c in report.get("conditions", []):
             for x in c.get("findings", []):
                 if x.get("severity") != "error":

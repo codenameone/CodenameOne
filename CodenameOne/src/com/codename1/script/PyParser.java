@@ -64,6 +64,15 @@ final class PyParser extends Parser {
 
     /// An indented block after `:`, or simple statements on the same line.
     private Node suite() {
+        enter();
+        try {
+            return suite0();
+        } finally {
+            nesting--;
+        }
+    }
+
+    private Node suite0() {
         int line = expect(":").line;
         List<Node> body = new ArrayList<Node>();
         if (peek().type != Lexer.NEWLINE) {
@@ -434,7 +443,7 @@ final class PyParser extends Parser {
     }
 
     @Override
-    Node expression() {
+    Node expression0() {
         if (is("lambda")) {
             int line = next().line;
             List<String> params = new ArrayList<String>();
@@ -481,6 +490,15 @@ final class PyParser extends Parser {
     }
 
     private Node not() {
+        enter();
+        try {
+            return not0();
+        } finally {
+            nesting--;
+        }
+    }
+
+    private Node not0() {
         if (is("not")) {
             int line = next().line;
             return new Node.Unary(line, "!", not());
@@ -579,6 +597,15 @@ final class PyParser extends Parser {
     }
 
     private Node factor() {
+        enter();
+        try {
+            return factor0();
+        } finally {
+            nesting--;
+        }
+    }
+
+    private Node factor0() {
         Token t = peek();
         if (t.is("-") || t.is("+") || t.is("~")) {
             next();

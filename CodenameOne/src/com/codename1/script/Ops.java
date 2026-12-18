@@ -164,16 +164,16 @@ final class Ops {
         }
         if (c.py && "*".equals(op)) {
             if (a instanceof String && isPyInt(b)) {
-                return repeat((String) a, toLong(b));
+                return repeat(c, line, (String) a, toLong(b));
             }
             if (b instanceof String && isPyInt(a)) {
-                return repeat((String) b, toLong(a));
+                return repeat(c, line, (String) b, toLong(a));
             }
             if (a instanceof List && isPyInt(b)) {
-                return repeatList((List<?>) a, toLong(b));
+                return repeatList(c, line, (List<?>) a, toLong(b));
             }
             if (b instanceof List && isPyInt(a)) {
-                return repeatList((List<?>) b, toLong(a));
+                return repeatList(c, line, (List<?>) b, toLong(a));
             }
         }
         if (c.py && "%".equals(op) && a instanceof String) {
@@ -289,7 +289,8 @@ final class Ops {
         throw c.error("SyntaxError", "unknown operator " + op, line);
     }
 
-    private static String repeat(String s, long n) {
+    private static String repeat(Ctx c, int line, String s, long n) {
+        chargeRepeat(c, line, s.length(), n);
         StringBuilder sb = new StringBuilder();
         for (long i = 0; i < n; i++) {
             sb.append(s);
@@ -297,7 +298,15 @@ final class Ops {
         return sb.toString();
     }
 
-    private static List<Object> repeatList(List<?> l, long n) {
+    // What a repeat builds is charged before it is built: the count is the script's.
+    static void chargeRepeat(Ctx c, int line, int size, long n) {
+        if (n > 0 && size > 0) {
+            c.charge(n > Long.MAX_VALUE / size ? Long.MAX_VALUE : n * size, line);
+        }
+    }
+
+    private static List<Object> repeatList(Ctx c, int line, List<?> l, long n) {
+        chargeRepeat(c, line, l.size(), n);
         List<Object> r = new ArrayList<Object>();
         for (long i = 0; i < n; i++) {
             r.addAll(l);

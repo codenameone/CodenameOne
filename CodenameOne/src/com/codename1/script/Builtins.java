@@ -665,7 +665,9 @@ final class Builtins {
             }
             if ("repeat".equals(name)) {
                 StringBuilder sb = new StringBuilder();
-                for (int i = integer(a, 0, 0, c, line); i > 0; i--) {
+                int times = integer(a, 0, 0, c, line);
+                Ops.chargeRepeat(c, line, s.length(), times);
+                for (int i = times; i > 0; i--) {
                     sb.append(s);
                 }
                 return sb.toString();

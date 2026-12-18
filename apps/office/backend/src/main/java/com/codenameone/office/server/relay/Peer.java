@@ -27,6 +27,9 @@ final class Peer {
     final String username;
     final String documentId;
     final String role;
+    /// When the hub last read this role from the store, in milliseconds. Read and
+    /// written only under the hub's lock.
+    long checkedAt;
     /// Whether the peer has said hello and been sent the log. Read and written
     /// only under the hub's lock.
     boolean joined;
@@ -35,5 +38,6 @@ final class Peer {
         this.username = username;
         this.documentId = documentId;
         this.role = role;
+        this.checkedAt = System.currentTimeMillis();
     }
 }

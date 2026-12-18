@@ -104,6 +104,56 @@ class ScriptEngineTest {
     }
 
     @Test
+    void oneExpressionCannotDoWhatTheStepLimitForbidsALoop() {
+        // the count is the script's: built before it was counted, this hung or ran out
+        // of memory in a single step
+        for (String src : new String[] {"'ab' * 10**12", "10**12 * 'ab'", "[1, 2] * 10**12"}) {
+            ScriptException e = assertThrows(ScriptException.class, () -> ScriptEngine.python().eval(src), src);
+            assertTrue(e.getMessage().contains("steps"), e.getMessage());
+        }
+        ScriptException js = assertThrows(ScriptException.class,
+                () -> ScriptEngine.javascript().eval("'abcdefgh'.repeat(2000000000)"));
+        assertTrue(js.getMessage().contains("steps"), js.getMessage());
+        // and an ordinary repeat still works, inside a small budget
+        ScriptEngine small = ScriptEngine.python();
+        small.setMaxSteps(1000);
+        assertEquals("ababab", String.valueOf(small.eval("'ab' * 3")));
+        assertEquals("[1, 2, 1, 2]", py("[1, 2] * 2"));
+        assertEquals("xxxx", js("'x'.repeat(4)"));
+        assertThrows(ScriptException.class, () -> small.eval("'ab' * 5000"));
+    }
+
+    @Test
+    void sourceNestedTooDeeplyIsASyntaxErrorAndNotAStackOverflow() {
+        StringBuilder open = new StringBuilder();
+        StringBuilder close = new StringBuilder();
+        StringBuilder nots = new StringBuilder();
+        StringBuilder blocks = new StringBuilder();
+        for (int i = 0; i < 20000; i++) {
+            open.append('(');
+            close.append(')');
+            nots.append('!');
+            blocks.append('{');
+        }
+        String[] javascript = {open + "1" + close, nots + "1", blocks.toString(),
+                open.toString().replace('(', '[') + close.toString().replace(')', ']')};
+        for (String src : javascript) {
+            ScriptException e = assertThrows(ScriptException.class, () -> ScriptEngine.javascript().eval(src));
+            assertTrue(e.getMessage().startsWith("SyntaxError"), e.getMessage());
+        }
+        String[] python = {open + "1" + close, nots.toString().replace("!", "not ") + "1",
+                nots.toString().replace('!', '-') + "1"};
+        for (String src : python) {
+            ScriptException e = assertThrows(ScriptException.class, () -> ScriptEngine.python().eval(src));
+            assertTrue(e.getMessage().startsWith("SyntaxError"), e.getMessage());
+        }
+        // what people write is nowhere near the limit
+        assertEquals("7.0", js("((((((((((((((((((((7))))))))))))))))))))"));
+        assertEquals("3.0", js("var x = 0; if (x == 1) {x = 1} else if (x == 2) {x = 2} else if (x == 3) {x = 4}"
+                + " else if (x == 5) {x = 5} else {x = 3} x"));
+    }
+
+    @Test
     void errorsAndLimits() {
         ScriptException e = assertThrows(ScriptException.class,
                 () -> ScriptEngine.python().eval("x = 1\nundefined_name"));

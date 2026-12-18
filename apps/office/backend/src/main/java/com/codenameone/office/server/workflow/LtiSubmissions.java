@@ -117,6 +117,7 @@ public class LtiSubmissions {
     /// How long a file link handed to a platform stays valid.
     static final long LINK_SECONDS = 24L * 3600L;
 
+    private final LtiNonces nonces = new LtiNonces();
     private final ServerSettings settings;
     private final LtiLaunchRecordRepository launches;
     private final Documents documents;
@@ -191,8 +192,12 @@ public class LtiSubmissions {
         if (p == null) {
             throw new ResponseStatusException(409, "No LTI platform is configured for " + target.getIssuer());
         }
-        return record(username, target.getId(),
-                new LtiLaunch(p.getJwksUrl(), p.getIssuer(), p.getClientId()).verify(idToken));
+        Jwt launch = new LtiLaunch(p.getJwksUrl(), p.getIssuer(), p.getClientId()).verify(idToken);
+        if (!nonces.firstUse(p.getIssuer(), launch.getClaimAsString("nonce"), launch.getClaimAsLong("exp"),
+                System.currentTimeMillis() / 1000L)) {
+            throw new ResponseStatusException(403, "This launch was already used. Launch again from your course.");
+        }
+        return record(username, target.getId(), launch);
     }
 
     /// Records an already verified launch, replacing the user's earlier launch from the same

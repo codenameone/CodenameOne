@@ -26,6 +26,7 @@ import com.codename1.ai.LlmClient;
 import com.codename1.ai.ModelManager;
 import com.codename1.ai.SystemLlmClient;
 import com.codename1.io.Preferences;
+import com.codename1.security.SecureStorage;
 import com.codenameone.office.server.OrgPolicy;
 
 /// Which model the assistant talks to, kept in `Preferences`. Nothing leaves the device
@@ -38,6 +39,8 @@ public final class AiSettings {
     public static final String DOWNLOADED = "downloaded";
     /// An OpenAI-compatible endpoint: Ollama, llama.cpp's server, vLLM, or a hosted API.
     public static final String ENDPOINT = "endpoint";
+    private static final String KEY_ACCOUNT = "office.ai.endpointKey";
+    private static String key;
 
     private static final String P = "office.ai.";
 
@@ -78,8 +81,30 @@ public final class AiSettings {
     public static void useEndpoint(String baseUrl, String apiKey, String model) {
         Preferences.set(P + "kind", ENDPOINT);
         Preferences.set(P + "url", baseUrl);
-        Preferences.set(P + "key", apiKey == null ? "" : apiKey);
+        // The key is a credential, so it goes where the cloud and server tokens go and
+        // never into preferences, which are a plain file that device backups copy. A
+        // platform with no secure storage keeps it for this run only.
+        key = apiKey == null ? "" : apiKey;
+        if (key.length() == 0) {
+            SecureStorage.getInstance().remove(KEY_ACCOUNT);
+        } else {
+            SecureStorage.getInstance().set(KEY_ACCOUNT, key);
+        }
+        Preferences.delete(P + "key");
         Preferences.set(P + "endpointModel", model);
+    }
+
+    /// The endpoint's key, read from secure storage once and kept for the run.
+    ///
+    /// #### Returns
+    ///
+    /// the key, empty when there is none
+    static String endpointKey() {
+        if (key == null) { //NOPMD NonThreadSafeSingleton - EDT only
+            String stored = SecureStorage.getInstance().get(KEY_ACCOUNT);
+            key = stored == null ? "" : stored;
+        }
+        return key;
     }
 
     /// The endpoint's base URL.
@@ -144,7 +169,7 @@ public final class AiSettings {
             return SystemLlmClient.isSupported() ? LlmClient.system() : null;
         }
         if (ENDPOINT.equals(kind)) {
-            String key = Preferences.get(P + "key", "");
+            String key = endpointKey();
             return LlmClient.localOpenAiCompatible(getEndpointUrl(), key.length() == 0 ? null : key, getEndpointModel());
         }
         String id = getDownloadedModel();

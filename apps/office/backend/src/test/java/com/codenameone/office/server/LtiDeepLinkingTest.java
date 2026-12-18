@@ -158,6 +158,9 @@ class LtiDeepLinkingTest {
         MockResponse got = mvc.perform(get(path)).andReturn().getResponse();
         assertEquals(200, got.getStatus());
         assertArrayEquals(pdf, got.getContentAsByteArray());
+        // the submitter chose the bytes and the type: saved, never shown on this origin
+        assertEquals("attachment", got.getHeader("Content-Disposition"));
+        assertEquals("nosniff", got.getHeader("X-Content-Type-Options"));
 
         char last = path.charAt(path.length() - 1);
         String tampered = path.substring(0, path.length() - 1) + (last == '0' ? '1' : '0');

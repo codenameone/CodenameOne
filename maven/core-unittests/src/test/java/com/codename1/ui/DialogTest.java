@@ -440,4 +440,34 @@ class DialogTest extends UITestBase {
         assertFalse(offEdt[0], "the waiting thread leaves the deadline to the EDT");
         assertTrue(dlg.isDisposed(), "on the EDT the passed deadline disposes the dialog");
     }
+
+    @FormTest
+    void onADesktopOnlyTheCurrentDefaultCommandsButtonIsAccented() {
+        Hashtable<String, Object> theme = new Hashtable<String, Object>();
+        theme.put("RaisedButton.fgColor", "ffffff");
+        theme.put("@dlgButtonCommandUIID", "DialogButton");
+        theme.put("@dlgCommandButtonSizeInt", "400");
+        UIManager.getInstance().setThemeProps(theme);
+        implementation.setDesktop(true);
+        try {
+            Dialog dialog = new Dialog("Save?", new BorderLayout());
+            Command save = new Command("Save");
+            Command discard = new Command("Discard");
+            dialog.placeButtonCommands(new Command[]{discard, save});
+            dialog.setDefaultCommand(save);
+            assertEquals("RaisedButton", findButton(dialog, save).getUIID());
+            assertEquals("DialogButton", findButton(dialog, discard).getUIID());
+
+            // the default moves: the old one must stop reading as the default
+            dialog.setDefaultCommand(discard);
+            assertEquals("RaisedButton", findButton(dialog, discard).getUIID());
+            assertEquals("DialogButton", findButton(dialog, save).getUIID(),
+                    "the button accented before goes back to the theme's dialog button");
+            // and the re-measure keeps the floor the theme sets for a dialog button
+            assertTrue(findButton(dialog, save).getPreferredW() >= 400,
+                    "width " + findButton(dialog, save).getPreferredW());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
 }

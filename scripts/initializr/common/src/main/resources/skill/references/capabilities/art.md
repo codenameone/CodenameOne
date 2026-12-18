@@ -5,6 +5,7 @@ Public API in `com.codename1.art` and its subpackages.
 `name | also known as | where (import / goal / tool / MCP server) | what it does | see`
 
 AdjustmentNode |  | com.codename1.art.AdjustmentNode | An adjustment layer: changes the colors of everything painted below it in the same group, as Photoshop's levels, curves or hue/saturation layers do. | 
+ArtComment |  | com.codename1.art.ArtComment | A comment on an artwork: a thread root, or a reply to one. | 
 ArtDocument |  | com.codename1.art.ArtDocument | An artwork: a canvas size and a tree of nodes. | 
 ArtEditor | drawing app, vector editor, image editor, photoshop psd, figma import | com.codename1.art.ArtEditor | A simple vector and raster editor: an ArtView with a tool bar, a layers panel and an inspector. | 
 ArtFonts |  | com.codename1.art.ArtFonts | Maps the font families an artwork names to Codename One fonts. | 
