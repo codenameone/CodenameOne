@@ -86,6 +86,33 @@ public final class DocumentCrypto {
     // true while the newest own wrap read has no roster section; EDT only
     private boolean rosterLegacy;
     private boolean rosterSeen;
+    private ReaderCheck legacyReaders = ACCEPT_ALL;
+
+    /// Decides which members of a document shared before readers were recorded become
+    /// its readers when its key next moves on.
+    public interface ReaderCheck {
+        /// Whether `keys` may be a reader.
+        ///
+        /// #### Parameters
+        ///
+        /// - `keys`: a member's keys
+        ///
+        /// #### Returns
+        ///
+        /// true to keep them as a reader
+        boolean accepts(MemberKeys keys);
+    }
+
+    private static final ReaderCheck ACCEPT_ALL = k -> true;
+
+    /// Sets the rule [ReaderCheck] applies; the default accepts every member.
+    ///
+    /// #### Parameters
+    ///
+    /// - `check`: the rule, or null for the default
+    public void setLegacyReaders(ReaderCheck check) {
+        legacyReaders = check == null ? ACCEPT_ALL : check;
+    }
     /// False writes this account's own wrap as it was before readers were recorded in
     /// it, the bare key: how a test makes a document that was shared back then.
     boolean writeRoster = true;
@@ -158,8 +185,12 @@ public final class DocumentCrypto {
         if (rosterLegacy) {
             // a document shared before its readers were written down: the people it is
             // shared with now are its readers, or rotating would lock every one of them out
+            // as far as the device's own rule lets it: at the stricter level only people
+            // whose safety number was compared
             for (MemberKeys m : members.values()) {
-                addReader(m.member, null);
+                if (legacyReaders.accepts(m)) {
+                    addReader(m.member, null);
+                }
             }
             rosterLegacy = false;
         }

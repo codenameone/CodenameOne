@@ -77,4 +77,27 @@ public class LegacyRosterTest {
         // and from here on the list is written down: carol is not a reader
         assertFalse(now.isReader("carol"));
     }
+
+    /// At the stricter level the members of an older document who become its readers
+    /// are only the ones the rule accepts: the server listing somebody is not enough.
+    @Test
+    public void onlyAcceptedMembersOfAnOlderDocumentBecomeReaders() {
+        DeviceIdentity alice = DeviceIdentity.generate("alice");
+        DeviceIdentity bob = DeviceIdentity.generate("bob");
+        DeviceIdentity mallory = DeviceIdentity.generate("mallory");
+        DocumentCrypto then = new DocumentCrypto("doc-strict", alice);
+        then.writeRoster = false;
+        then.addMember(bob.publicKeys());
+        then.addReader("bob", null);
+        List<String> first = then.createFirstEpoch();
+
+        DocumentCrypto now = new DocumentCrypto("doc-strict", alice);
+        now.setLegacyReaders(k -> "bob".equals(k.getMember()));
+        now.addMember(bob.publicKeys());
+        now.addMember(mallory.publicKeys());
+        assertTrue(now.acceptWrap(to(first, "alice")));
+        List<String> second = now.rotate(Collections.<String>emptyList());
+        assertTrue(to(second, "bob") != null, "the compared reader lost the document");
+        assertTrue(to(second, "mallory") == null, "a member nobody compared got the key");
+    }
 }

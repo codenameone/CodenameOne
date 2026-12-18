@@ -142,6 +142,17 @@ public final class ServerStorageProvider implements StorageProvider {
     ServerStorageProvider(DocumentApi api, E2eeClient e2ee) {
         this.api = api;
         this.e2ee = e2ee;
+        strictLegacyReaders(e2ee);
+    }
+
+    // At the stricter level a document shared before readers were recorded keeps as
+    // readers only the people whose safety number was compared; the others get the key
+    // when the owner shares with them again.
+    private static void strictLegacyReaders(final E2eeClient client) {
+        if (client != null) {
+            client.setLegacyReaders(k -> !Preferences.get(VERIFY_FIRST_PREF, false)
+                    || isVerified(k.getMember(), client.safetyNumber(k)));
+        }
     }
 
     // the device identity lives in secure storage, which may block on a keychain prompt: it
@@ -159,6 +170,7 @@ public final class ServerStorageProvider implements StorageProvider {
             if (id != null) {
                 KeyPins pins = KeyPins.parse(Preferences.get(PINS_KEY + user, ""));
                 e2ee = new E2eeClient(id, new KeyApiExchange(keys, user), pins);
+                strictLegacyReaders(e2ee);
             }
         });
     }
@@ -649,20 +661,36 @@ public final class ServerStorageProvider implements StorageProvider {
         if (!isVerified(user, number)) {
             if (!ask.matches(user, number)) {
                 // no key was sent, so there is none to rotate away from
-                final String was = before;
-                if (was == null) {
-                    this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
-                } else {
-                    this.<List<ShareDto>>await((a, d) -> a.share(id, new ShareDto(user, was), d));
-                }
+                restore(id, user, before);
                 return DECLINED;
             }
             setVerified(user, number);
         }
-        boolean sent = e2ee().shareConfirmed(cryptoFor(id), id, user, keys);
-        savePins();
+        boolean sent = false;
+        try {
+            sent = e2ee().shareConfirmed(cryptoFor(id), id, user, keys);
+            savePins();
+        } finally {
+            if (!sent) {
+                // nothing was sent: the share must not stay as if it had been
+                restore(id, user, before);
+            }
+        }
         // the keys changed between the comparison and the send: compare again
-        return sent ? SHARED : DECLINED;
+        return sent ? SHARED : CHANGED_WHILE_COMPARING;
+    }
+
+    /// [#shareVerified] sent nothing: the keys the server listed changed while the
+    /// person compared the number, so it has to be compared again.
+    public static final int CHANGED_WHILE_COMPARING = 4;
+
+    // puts the share back as it was before shareVerified: removed, or the earlier role
+    private void restore(final String id, final String user, final String was) throws IOException {
+        if (was == null) {
+            this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
+        } else {
+            this.<List<ShareDto>>await((a, d) -> a.share(id, new ShareDto(user, was), d));
+        }
     }
 
     /// Whether the server holds the document end-to-end encrypted, asked of the server

@@ -214,6 +214,9 @@ public final class ShareDialog {
         if (result == ServerStorageProvider.NO_KEYS) {
             Dialog.show("Shared", user + " has not signed in to this server yet. Share again once they "
                     + "have, so their device gets the key.", "OK", null);
+        } else if (result == ServerStorageProvider.CHANGED_WHILE_COMPARING) {
+            Dialog.show("Not shared", user + "'s keys changed while you compared the safety number, so "
+                    + "nothing was sent. Share again to compare the new number.", "OK", null);
         } else if (result == ServerStorageProvider.KEY_CHANGED) {
             confirmKeys(user);
         }

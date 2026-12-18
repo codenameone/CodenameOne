@@ -232,9 +232,22 @@ public final class E2eeClient {
         return pins;
     }
 
+    private DocumentCrypto.ReaderCheck legacyReaders;
+
+    /// Sets the rule documents opened from now on apply to the members of a document
+    /// shared before readers were recorded ([DocumentCrypto#setLegacyReaders]).
+    ///
+    /// #### Parameters
+    ///
+    /// - `check`: the rule, or null to accept every member
+    public void setLegacyReaders(DocumentCrypto.ReaderCheck check) {
+        legacyReaders = check;
+    }
+
     /// Starts a new document's first epoch and stores its wrap.
     public DocumentCrypto create(String documentId) throws IOException {
         DocumentCrypto c = new DocumentCrypto(documentId, identity);
+        c.setLegacyReaders(legacyReaders);
         exchange.store(documentId, 1, c.createFirstEpoch());
         return c;
     }
@@ -243,6 +256,7 @@ public final class E2eeClient {
     /// addressed to this user. Null when no wrap opens, as for a revoked member.
     public DocumentCrypto open(String documentId) throws IOException {
         DocumentCrypto c = new DocumentCrypto(documentId, identity);
+        c.setLegacyReaders(legacyReaders);
         List<String> wraps = exchange.wraps(documentId);
         // This device's own wraps first: they carry the roster, with the account root
         // each reader was shared under, and that has to be known before the server's

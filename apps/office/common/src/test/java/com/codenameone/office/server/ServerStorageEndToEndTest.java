@@ -592,8 +592,11 @@ public class ServerStorageEndToEndTest {
             refused(forged, doc);
             return true;
         });
-        assertEquals(ServerStorageProvider.DECLINED, r, "the key went to keys nobody compared");
+        assertEquals(ServerStorageProvider.CHANGED_WHILE_COMPARING, r, "the key went to keys nobody compared");
         refused(forged, id);
+        // bob was shared with before (the first call, which found no keys), so that
+        // share is what stays; the real bob still has no key either
+        refused(bob, id);
     }
 
     /// Saying no to the comparison for somebody who already had the document leaves
