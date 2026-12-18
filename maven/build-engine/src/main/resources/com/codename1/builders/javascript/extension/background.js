@@ -37,6 +37,9 @@
 var ext = (typeof browser !== 'undefined' && browser.runtime) ? browser : chrome;
 var VERSION = ext.runtime.getManifest().version;
 var MAX_PENDING = 50;
+// Guide results waiting for the application. They are never evicted to make room: when this
+// many are waiting, a new one is refused and its guide stays open so Send can be retried.
+var MAX_OUTCOMES = 200;
 var sessionArea = ext.storage.session || ext.storage.local;
 
 function contentScriptMatches(file) {
@@ -124,10 +127,15 @@ function appTabs() {
 }
 
 // Delivers to the preferred tab, else to any open tab of the application, else keeps the
-// message until a tab of the application says hello.
-// A result queued while an app tab is starting waits for that tab's hello. A tab can say hello
+// message until a tab of the application says hello. Resolves true only when a tab received it.
+// A message queued while an app tab is starting waits for that tab's hello. A tab can say hello
 // between the failed send and the enqueue and find the queue empty, so once queued the app tabs
-// are tried once more; a result that still finds no taker stays queued (``queuedOnly``).
+// are tried once more; a message that still finds no taker stays queued (``queuedOnly``).
+//
+// Two queues. Progress (steps, messages, surface actions) is bounded and may be coalesced or
+// dropped: a later step supersedes an earlier one. A guide's outcome is kept apart, durably,
+// until a tab acknowledges it, one outcome at a time, so neither progress nor a failed
+// delivery of another outcome can lose it.
 function toApp(msg, preferredTabId, queuedOnly) {
   // A guide the extension's own Java started (Extension.startGuide, session ids beginning with
   // ``x``) reports to that Java, never to a web application tab.
@@ -135,19 +143,41 @@ function toApp(msg, preferredTabId, queuedOnly) {
     var api = self.cn1ExtApi;
     return Promise.resolve(api && typeof api.guideEvent === 'function' ? api.guideEvent(msg) : null);
   }
+  if (isOutcome(msg)) {
+    return serialized(function() {
+      return storeOutcome(msg);
+    }).then(function() {
+      return candidateTabs(preferredTabId);
+    }).then(function(ids) {
+      var p = Promise.resolve(false);
+      ids.forEach(function(id) {
+        p = p.then(function(done) {
+          return done || flushOutcomes(id);
+        });
+      });
+      return p;
+    });
+  }
   var tryTabs = function(ids) {
     if (!ids.length) {
       return serialized(function() {
         return get(ext.storage.local, 'cn1.pending', []).then(function(pending) {
+          if (msg.type === 'guide.step') {
+            pending = pending.filter(function(m) {
+              return !(m && m.type === 'guide.step' && m.session === msg.session);
+            });
+          }
           pending.push(msg);
           return put(ext.storage.local, 'cn1.pending', pending.slice(-MAX_PENDING));
         });
       }).then(function() {
         if (queuedOnly) {
-          return null;
+          return false;
         }
         return appTabs().then(function(tabs) {
-          return tabs.length ? flushPending(tabs[0].id, true) : null;
+          return tabs.length ? flushPending(tabs[0].id, true).then(function() {
+            return false;
+          }) : false;
         });
       });
     }
@@ -155,6 +185,10 @@ function toApp(msg, preferredTabId, queuedOnly) {
       return ok ? true : tryTabs(ids.slice(1));
     });
   };
+  return candidateTabs(preferredTabId).then(tryTabs);
+}
+
+function candidateTabs(preferredTabId) {
   return appTabs().then(function(tabs) {
     var ids = [];
     if (preferredTabId != null) {
@@ -165,12 +199,62 @@ function toApp(msg, preferredTabId, queuedOnly) {
         ids.push(t.id);
       }
     });
-    return tryTabs(ids);
+    return ids;
   });
 }
 
 function isExtensionSession(id) {
   return typeof id === 'string' && id.charAt(0) === 'x';
+}
+
+function isOutcome(msg) {
+  return !!msg && (msg.type === 'guide.complete' || msg.type === 'guide.cancelled');
+}
+
+// Stores an outcome until a tab acknowledges it; one per session, so storing it again (a retried
+// Send) replaces it. Not serialized itself: callers already hold the queue.
+function storeOutcome(msg) {
+  return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
+    var kept = list.filter(function(m) {
+      return m.session !== msg.session;
+    });
+    if (kept.length >= MAX_OUTCOMES) {
+      throw new Error('Too many guide results are waiting for the application. Open it to receive them, then try again.');
+    }
+    kept.push(msg);
+    return put(ext.storage.local, 'cn1.outcomes', kept);
+  });
+}
+
+// Sends the stored outcomes to one tab in order, removing each only once that tab received it.
+// Stops at the first failure and leaves it, and everything after it, stored. Resolves true
+// when nothing is left waiting.
+function flushOutcomes(tabId) {
+  return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
+    var p = Promise.resolve(true);
+    list.forEach(function(msg) {
+      p = p.then(function(ok) {
+        if (!ok) {
+          return false;
+        }
+        return sendToTab(tabId, msg).then(function(sent) {
+          if (!sent) {
+            return false;
+          }
+          return serialized(function() {
+            return get(ext.storage.local, 'cn1.outcomes', []).then(function(now) {
+              return put(ext.storage.local, 'cn1.outcomes', now.filter(function(m) {
+                return !(m.session === msg.session && m.type === msg.type);
+              }));
+            });
+          }).then(function() {
+            return true;
+          });
+        });
+      });
+    });
+    return p;
+  });
 }
 
 function flushPending(tabId, queuedOnly) {
@@ -192,6 +276,8 @@ function flushPending(tabId, queuedOnly) {
       });
     });
     return p;
+  }).then(function() {
+    return flushOutcomes(tabId);
   });
 }
 
@@ -345,6 +431,17 @@ function onStepPage(s, url) {
   return !step || stepUrlMatches(step.url, url);
 }
 
+// Whether the current step may finish: a step tied to a page (``url``) finishes only once the
+// guide tab was last seen on that page, whether the user presses Next or the step completes
+// by itself. onStepPage limits what is collected; this limits what may advance.
+function mayFinishStep(s) {
+  var step = s.guide.steps[s.step];
+  if (!step || !step.url) {
+    return true;
+  }
+  return !!(s.seen && s.seen.step === s.step && s.seen.onPage);
+}
+
 // Sessions that ended while storage refused to drop them. Every read leaves them out, so a
 // reloaded guide tab cannot reattach and the next successful write removes them for good.
 var terminated = {};
@@ -365,7 +462,11 @@ function saveSessions(all) {
 function valueComplete(field, values) {
   var v = values[field.name];
   var has = v != null && String(v).length > 0;
-  if (field.kind === 'extract' || field.kind === 'file') {
+  if (field.kind === 'file') {
+    // An empty file is a file: its Base64 payload is empty, but the user did choose it.
+    return v != null;
+  }
+  if (field.kind === 'extract') {
     return has;
   }
   return !field.required || has;
@@ -446,7 +547,7 @@ function moveTo(session, step) {
 function autoAdvance(session) {
   while (session.step < session.guide.steps.length) {
     var step = session.guide.steps[session.step];
-    if (stepIsManual(step) || !stepComplete(session)) {
+    if (stepIsManual(step) || !stepComplete(session) || !mayFinishStep(session)) {
       return;
     }
     moveTo(session, session.step + 1);
@@ -464,6 +565,10 @@ function endGuide(session, outcome, reason) {
   ext.runtime.sendMessage({ cn1: 'guide.end', session: session.id }).catch(function() {});
   if (outcome !== 'app') {
     done.push(toApp(msg, session.appTab));
+  } else if (isExtensionSession(session.id)) {
+    // Extension.cancelGuide promises onGuideCancelled(session, "app"); a web application's
+    // BrowserExtension.cancelGuide reports its own cancel, so only Java's sessions hear it.
+    done.push(toApp({ type: 'guide.cancelled', session: session.id, reason: 'app' }, null));
   }
   if (session.guide.returnToApp !== false && outcome !== 'app' && outcome !== 'closed' && session.appTab != null) {
     done.push(focusTab(session.appTab));
@@ -529,7 +634,9 @@ function startGuide(msg, appTab) {
         });
       }).then(function(result) {
         if (result.silent) {
-          return null;
+          // Cancelled while its tab was opening. Java's own sessions still hear about it.
+          return isExtensionSession(msg.session)
+              ? toApp({ type: 'guide.cancelled', session: msg.session, reason: 'app' }, null) : null;
         }
         if (result.failed) {
           return toApp({ type: 'guide.cancelled', session: msg.session,
@@ -558,13 +665,20 @@ function updateSession(id, change) {
         return null;
       }
       var outcome = change(s);
-      if (outcome) {
-        delete all[id];
-        ended = { session: s, outcome: outcome.outcome, reason: outcome.reason };
-      } else {
-        current = s;
-      }
-      return saveSessions(all).catch(function(err) {
+      // The confirmed values are handed to the outcome store before the session, their only
+      // other copy, is deleted. If that store refuses them (full, or over quota) the session
+      // stays as it was and the panel's Send can be pressed again.
+      var handOff = outcome && outcome.outcome === 'complete' && !isExtensionSession(id)
+          ? storeOutcome({ type: 'guide.complete', session: id, values: s.values }) : Promise.resolve();
+      return handOff.then(function() {
+        if (outcome) {
+          delete all[id];
+          ended = { session: s, outcome: outcome.outcome, reason: outcome.reason };
+        } else {
+          current = s;
+        }
+        return saveSessions(all);
+      }).catch(function(err) {
         // A cancel or close still ends (Java retires an app cancel at once), and the session
         // is kept out of every later read. A completion is not announced until it is stored:
         // the panel shows the error and Send can be pressed again.
@@ -640,7 +754,7 @@ function panelAction(msg) {
     }
     switch (msg.action) {
       case 'next':
-        if (s.step < steps.length && (stepIsManual(steps[s.step]) || stepComplete(s))) {
+        if (s.step < steps.length && (stepIsManual(steps[s.step]) || stepComplete(s)) && mayFinishStep(s)) {
           moveTo(s, s.step + 1);
           autoAdvance(s);
         }

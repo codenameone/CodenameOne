@@ -130,6 +130,12 @@ class JavaScriptExtensionTest {
             r.putArgument(hint[0], hint[1]);
             assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r), hint[0] + "=" + hint[1]);
         }
+        BuildRequest spaced = request();
+        spaced.putArgument("javascript.extension.hosts", "https://bad host.example/*");
+        assertThrows(IOException.class, () -> JavaScriptExtension.manifest(spaced));
+        BuildRequest bare = request();
+        bare.putArgument("javascript.extension.startUrl", "https://");
+        assertThrows(IOException.class, () -> JavaScriptExtension.manifest(bare));
         BuildRequest wild = request();
         wild.putArgument("javascript.extension.appUrls", "https://*.example.com/*");
         assertThrows(IOException.class, () -> JavaScriptExtension.manifest(wild));
@@ -182,23 +188,11 @@ class JavaScriptExtensionTest {
         assertTrue(JavaScriptExtension.isWanted(r, false));
         r.putArgument("javascript.extension", "false");
         assertFalse(JavaScriptExtension.isWanted(r, true));
+        r.putArgument("javascript.extension", "FALSE");
+        assertTrue(JavaScriptExtension.isDisabled(r));
         BuildRequest forced = new BuildRequest();
         forced.putArgument("javascript.extension", "true");
         assertTrue(JavaScriptExtension.isWanted(forced, false));
-    }
-
-    @Test
-    void detectsTheApiInApplicationClassesOnly(@TempDir File dir) throws Exception {
-        byte[] user = ("....com/codename1/extension/BrowserExtension....").getBytes("US-ASCII");
-        File framework = new File(dir, "com/codename1/extension/Guide.class");
-        framework.getParentFile().mkdirs();
-        java.nio.file.Files.write(framework.toPath(), user);
-        File other = new File(dir, "com/example/Main.class");
-        other.getParentFile().mkdirs();
-        java.nio.file.Files.write(other.toPath(), "nothing here".getBytes("US-ASCII"));
-        assertFalse(JavaScriptExtension.isApiReferenced(dir), "the framework's own references do not count");
-        java.nio.file.Files.write(other.toPath(), user);
-        assertTrue(JavaScriptExtension.isApiReferenced(dir));
     }
 
     @Test

@@ -126,10 +126,12 @@ final class ExtensionPages {
         if (from.isDirectory()) {
             Files.createDirectories(to.toPath());
             File[] children = from.listFiles();
-            if (children != null) {
-                for (File c : children) {
-                    copyTree(c, new File(to, c.getName()));
-                }
+            if (children == null) {
+                // An unreadable directory would leave the extension silently short of its files.
+                throw new IOException("Cannot list " + from);
+            }
+            for (File c : children) {
+                copyTree(c, new File(to, c.getName()));
             }
         } else {
             Files.copy(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);

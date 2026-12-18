@@ -100,10 +100,18 @@ final class ExtensionUsage {
         final Set<String> utf8 = new HashSet<String>();
         /** The methods this class calls, {@code owner.name descriptor}. */
         final Set<String> calls = new HashSet<String>();
+        /** The classes this class names in its constant pool (internal names). */
+        final Set<String> classRefs = new HashSet<String>();
+        /** Whether the class lies in the framework's own package tree, {@code com/codename1/}. */
+        boolean framework;
     }
 
     /**
-     * Scans every class under {@code classesDir} outside the framework's own packages.
+     * Scans the classes under {@code classesDir}. The framework's classes are read only to
+     * resolve superclasses: what the framework itself calls never counts. An application class
+     * is anything outside {@code com/codename1/}, and the extension application's own package
+     * tree when the developer put it inside that namespace. {@code META-INF/} (a multi-release
+     * jar's versioned copies) and the JDK are not read at all.
      *
      * @throws IOException when a class cannot be read, or two classes are extension applications
      */
@@ -112,21 +120,39 @@ final class ExtensionUsage {
         if (classesDir == null || !classesDir.isDirectory()) {
             return u;
         }
-        List<ClassInfo> app = new ArrayList<ClassInfo>();
+        List<ClassInfo> classes = new ArrayList<ClassInfo>();
         Map<String, ClassInfo> all = new HashMap<String, ClassInfo>();
-        collect(classesDir, "", app, all);
+        collect(classesDir, "", classes, all);
         List<String> found = new ArrayList<String>();
-        for (ClassInfo c : app) {
-            if (!c.isAbstract && extendsApplication(c, all)) {
+        for (ClassInfo c : classes) {
+            if (!c.isAbstract && !APPLICATION.equals(c.name) && extendsApplication(c, all)) {
                 found.add(c.name);
             }
-            if (c.utf8.contains(PAGE)) {
+        }
+        Collections.sort(found);
+        if (found.size() > 1) {
+            throw new IOException("An application has one browser extension, but " + found.size()
+                    + " classes extend ExtensionApplication: " + found);
+        }
+        // An application placed under com.codename1 still owns its own package tree.
+        String appTree = null;
+        if (!found.isEmpty()) {
+            String name = found.get(0);
+            int slash = name.lastIndexOf('/');
+            String pkg = slash < 0 ? "" : name.substring(0, slash + 1);
+            appTree = "com/codename1/".equals(pkg) ? name : pkg;
+        }
+        for (ClassInfo c : classes) {
+            if (c.framework && (appTree == null || !c.name.startsWith(appTree))) {
+                continue;
+            }
+            if (c.classRefs.contains(PAGE)) {
                 u.usesPage = true;
             }
-            if (c.utf8.contains(BROWSER_EXTENSION)) {
+            if (c.classRefs.contains(BROWSER_EXTENSION)) {
                 u.usesBrowserExtension = true;
             }
-            if (c.utf8.contains(GUIDE)) {
+            if (c.classRefs.contains(GUIDE)) {
                 u.usesGuides = true;
             }
             for (String[] p : PERMISSIONS) {
@@ -134,11 +160,6 @@ final class ExtensionUsage {
                     u.permissions.add(p[1]);
                 }
             }
-        }
-        Collections.sort(found);
-        if (found.size() > 1) {
-            throw new IOException("An application has one browser extension, but " + found.size()
-                    + " classes extend ExtensionApplication: " + found);
         }
         if (!found.isEmpty()) {
             String name = found.get(0);
@@ -171,26 +192,27 @@ final class ExtensionUsage {
         return false;
     }
 
-    private static void collect(File dir, String path, List<ClassInfo> app, Map<String, ClassInfo> all)
+    private static void collect(File dir, String path, List<ClassInfo> classes, Map<String, ClassInfo> all)
             throws IOException {
         File[] children = dir.listFiles();
         if (children == null) {
-            return;
+            throw new IOException("Cannot list " + dir);
         }
         for (File child : children) {
             String p = path + child.getName();
             if (child.isDirectory()) {
-                // The framework and the JDK never hold the application's own classes.
+                // The JDK never holds the application's classes, and a multi-release jar's
+                // META-INF/versions copies would count each class twice.
                 String d = p + "/";
-                if (!"com/codename1/".equals(d) && !"java/".equals(d) && !"javax/".equals(d)
-                        && !"kotlin/".equals(d)) {
-                    collect(child, d, app, all);
+                if (!"java/".equals(d) && !"javax/".equals(d) && !"kotlin/".equals(d) && !"META-INF/".equals(d)) {
+                    collect(child, d, classes, all);
                 }
             } else if (child.getName().endsWith(".class")) {
                 ClassInfo c = read(child);
                 if (c != null) {
+                    c.framework = p.startsWith("com/codename1/");
                     all.put(c.name, c);
-                    app.add(c);
+                    classes.add(c);
                 }
             }
         }
@@ -276,6 +298,9 @@ final class ExtensionUsage {
             }
         }
         for (int i = 1; i < count; i++) {
+            if (classIndex[i] != 0 && utf8[classIndex[i]] != null) {
+                c.classRefs.add(utf8[classIndex[i]]);
+            }
             if (isMethodRef[i]) {
                 String owner = utf8[classIndex[refA[i]]];
                 int nat = refB[i];

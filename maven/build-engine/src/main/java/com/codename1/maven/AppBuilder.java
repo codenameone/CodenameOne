@@ -3396,6 +3396,11 @@ public class AppBuilder {
                     if (stale.isFile() && stale.getName().endsWith("-js-symbols.txt") && !stale.delete()) {
                         getLog().warn("Could not delete stale JavaScript symbol map " + stale);
                     }
+                    // Likewise an extension zip from a build that still wrote one: this build's,
+                    // if any, is copied below, and an old one would be mistaken for it.
+                    if (stale.isFile() && stale.getName().endsWith("-extension.zip") && !stale.delete()) {
+                        getLog().warn("Could not delete stale browser extension " + stale);
+                    }
                 }
             }
             for (File artifact : e.getJavaScriptBuildArtifacts()) {

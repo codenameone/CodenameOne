@@ -86,11 +86,13 @@
       var raw = node.textContent;
       if (node.nodeType === 1 && node.tagName !== 'SCRIPT' && node.tagName !== 'STYLE'
           && (raw.length <= limit || raw.length <= limit * 16 && norm(raw).length <= limit)
-          && same(raw, loc.value, loc.partial) && visible(node)) {
+          && visible(node) && same(textOf(node), loc.value, loc.partial)) {
         hits.push(node);
       }
       node = walker.nextNode();
     }
+    // The text compared is the rendered text (innerText), so a visible box whose matching text
+    // sits in a hidden child -- a "Done" not yet shown -- is not a match.
     // Innermost only: an element whose child carries the same text is a wrapper. Hits are in
     // document order, so a hit inside el is always the very next hit: one pass, not n squared.
     // Hidden hits were left out above, so a hidden copy cannot make its visible wrapper vanish.
@@ -119,31 +121,44 @@
     return global.CSS && global.CSS.escape ? global.CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&');
   }
 
-  function accessibleNames(el) {
-    var names = [];
-    var label = el.getAttribute('aria-label');
-    if (label) {
-      names.push(label);
-    }
+  // The accessible name, in the order the accessible name computation gives the sources: the
+  // first one that yields text wins, so a button showing "Save" with aria-label="Delete" is
+  // named Delete, never Save as well.
+  function accessibleName(el) {
     var by = el.getAttribute('aria-labelledby');
     if (by) {
       var parts = by.split(/\s+/).map(function(id) {
         var ref = el.ownerDocument.getElementById(id);
         return ref ? textOf(ref) : '';
-      });
-      names.push(parts.join(' '));
-    }
-    names = names.concat(labelsFor(el));
-    ['title', 'alt', 'placeholder'].forEach(function(a) {
-      if (el.getAttribute(a)) {
-        names.push(el.getAttribute(a));
+      }).join(' ');
+      if (norm(parts)) {
+        return parts;
       }
-    });
-    if (el.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(el.type)) {
-      names.push(el.value);
     }
-    names.push(textOf(el));
-    return names;
+    var label = el.getAttribute('aria-label');
+    if (norm(label)) {
+      return label;
+    }
+    var labels = labelsFor(el).join(' ');
+    if (norm(labels)) {
+      return labels;
+    }
+    if (el.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(el.type) && norm(el.value)) {
+      return el.value;
+    }
+    if (el.tagName === 'IMG' && norm(el.getAttribute('alt'))) {
+      return el.getAttribute('alt');
+    }
+    if (!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && norm(textOf(el))) {
+      return textOf(el);
+    }
+    var sources = ['title', 'placeholder'];
+    for (var i = 0; i < sources.length; i++) {
+      if (norm(el.getAttribute(sources[i]))) {
+        return el.getAttribute(sources[i]);
+      }
+    }
+    return '';
   }
 
   function byRole(scope, loc) {
@@ -169,12 +184,8 @@
         out.push(el);
         continue;
       }
-      var names = accessibleNames(el);
-      for (var k = 0; k < names.length; k++) {
-        if (same(names[k], loc.name, loc.partial)) {
-          out.push(el);
-          break;
-        }
+      if (same(accessibleName(el), loc.name, loc.partial)) {
+        out.push(el);
       }
     }
     return out;
@@ -287,8 +298,9 @@
         var out = [];
         byText(scope, loc).filter(visible).forEach(function(lab) {
           var v = valueOfLabel(lab);
-          // The label being visible says nothing about the field it names.
-          if (v && shown(v) && out.indexOf(v) < 0) {
+          // The label being visible says nothing about the field it names, and a label inside
+          // within(...) may point at a field outside it, which is not in scope.
+          if (v && scope.contains(v) && shown(v) && out.indexOf(v) < 0) {
             out.push(v);
           }
         });

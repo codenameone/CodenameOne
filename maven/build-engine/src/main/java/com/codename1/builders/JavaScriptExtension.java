@@ -84,17 +84,17 @@ final class JavaScriptExtension {
      */
     static final int CHUNK_BYTES = 3 * 1024 * 1024;
 
+    // A host is DNS labels (or an IPv4 address); a space, a port or any other character a match
+    // pattern does not allow there is a bad hint, reported here rather than by the browser.
     private static final Pattern MATCH_PATTERN =
-            Pattern.compile("^(https?|\\*)://(\\*|\\*\\.[^/*:]+|[^/*:]+)(/.*)$");
+            Pattern.compile("^(https?|\\*)://(\\*|\\*\\.[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*"
+                    + "|[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*)(/.*)$");
     private static final Pattern GECKO_ID =
             Pattern.compile("^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+$|^\\{[0-9a-fA-F-]{36}\\}$");
     private static final int[] ICON_SIZES = {16, 32, 48, 128};
 
     private JavaScriptExtension() {
     }
-
-    /** What the application's classes reference: the API that needs the extension. */
-    static final String API_REFERENCE = "com/codename1/extension/BrowserExtension";
 
     /**
      * Whether to write the extension. {@code javascript.extension} decides when set; otherwise
@@ -103,6 +103,9 @@ final class JavaScriptExtension {
      * since neither means anything without one.
      */
     static boolean isWanted(BuildRequest request, boolean apiReferenced) {
+        if (isDisabled(request)) {
+            return false;
+        }
         String explicit = trim(request.getArg(HINT, null));
         if (explicit != null) {
             return "true".equalsIgnoreCase(explicit);
@@ -110,48 +113,11 @@ final class JavaScriptExtension {
         return apiReferenced || trim(request.getArg(HINT + ".appUrls", null)) != null;
     }
 
-    /**
-     * Whether a class under {@code classesDir}, outside the framework's own extension and impl
-     * packages, names {@code BrowserExtension}. A constant-pool search: every reference to a
-     * class is stored as its internal name, so a match is a use (or, harmlessly, a string that
-     * happens to spell it).
-     */
-    static boolean isApiReferenced(File classesDir) throws IOException {
-        return classesDir != null && classesDir.isDirectory() && scanForApi(classesDir, "");
+    /** Whether {@code javascript.extension=false} turns the extension off, whatever the code uses. */
+    static boolean isDisabled(BuildRequest request) {
+        return "false".equalsIgnoreCase(trim(request.getArg(HINT, null)));
     }
 
-    private static boolean scanForApi(File dir, String relativePath) throws IOException {
-        File[] children = dir.listFiles();
-        if (children == null) {
-            return false;
-        }
-        byte[] needle = API_REFERENCE.getBytes(StandardCharsets.US_ASCII);
-        for (File child : children) {
-            String path = relativePath + child.getName();
-            if (child.isDirectory()) {
-                if (!"com/codename1/extension/".equals(path + "/") && !"com/codename1/impl/".equals(path + "/")
-                        && scanForApi(child, path + "/")) {
-                    return true;
-                }
-            } else if (child.getName().endsWith(".class") && contains(Files.readAllBytes(child.toPath()), needle)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean contains(byte[] haystack, byte[] needle) {
-        outer:
-        for (int i = 0; i <= haystack.length - needle.length; i++) {
-            for (int j = 0; j < needle.length; j++) {
-                if (haystack[i + j] != needle[j]) {
-                    continue outer;
-                }
-            }
-            return true;
-        }
-        return false;
-    }
 
     /**
      * Writes the unpacked extension to {@code <buildDir>/<appName>-extension} and its zip beside
@@ -188,6 +154,11 @@ final class JavaScriptExtension {
             usage.translatedChunks.addAll(ExtensionPages.translatedChunks(new File(dir, "app")));
             Files.write(new File(dir, "ext-context.js").toPath(),
                     "self.__cn1ExtContext = 'background';\n".getBytes(StandardCharsets.UTF_8));
+            // The background loads the port from app/ but has no database: port.js loads SQLite
+            // with a late importScripts, which an MV3 service worker refuses once it has
+            // started, and the OPFS pool it opens needs a dedicated worker. Database therefore
+            // reports itself unavailable there (the guide's Browser Extensions chapter says so);
+            // the pages run the port in a dedicated worker under app/ and have it.
             StringBuilder sw = new StringBuilder("// Chrome's service worker; Firefox lists the same scripts in the manifest.\n"
                     + "importScripts(");
             List<String> scripts = backgroundScripts(usage);
@@ -553,8 +524,17 @@ final class JavaScriptExtension {
     static String startUrl(BuildRequest request, List<String> appUrls) throws IOException {
         String explicit = trim(request.getArg(HINT + ".startUrl", null));
         if (explicit != null) {
-            if (!explicit.startsWith("https://") && !explicit.startsWith("http://")) {
-                throw new IOException(HINT + ".startUrl must be an http(s) address, not " + explicit);
+            String host = null;
+            String scheme = null;
+            try {
+                java.net.URI u = new java.net.URI(explicit);
+                host = u.getHost();
+                scheme = u.getScheme();
+            } catch (java.net.URISyntaxException ex) {
+                // reported below
+            }
+            if (host == null || host.isEmpty() || !("https".equals(scheme) || "http".equals(scheme))) {
+                throw new IOException(HINT + ".startUrl must be a complete http(s) address, not " + explicit);
             }
             return explicit;
         }

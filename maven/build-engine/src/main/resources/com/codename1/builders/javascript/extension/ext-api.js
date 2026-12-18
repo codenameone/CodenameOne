@@ -132,6 +132,21 @@
     // Only the extension's own pages take part. An options page opened in a tab has a
     // ``sender.tab`` too, so the page is told apart from a content script by its address.
     var own = typeof sender.url === 'string' && sender.url.indexOf(ext.runtime.getURL('')) === 0;
+    if (context === 'background' && own && request.cn1x === 'driven' && typeof request.tabId === 'number') {
+      driven[request.tabId] = true;
+      return false;
+    }
+    if (context === 'background' && own && request.cn1x === 'bg-op'
+        && Object.prototype.hasOwnProperty.call(backgroundOps, request.op)) {
+      new Promise(function(resolve) {
+        resolve(backgroundOps[request.op](request.args || {}));
+      }).then(function(value) {
+        sendResponse({ value: value === undefined ? null : value });
+      }, function(e) {
+        sendResponse({ error: errorText(e) });
+      });
+      return true;
+    }
     if (request.cn1x !== 'message' || !own) {
       return false;
     }
@@ -147,7 +162,16 @@
 
   // ---- web pages -----------------------------------------------------------------------
 
+  // Tabs a Page has driven, whose loads are reported as ``navigated``. Only the background
+  // listens to tabs.onUpdated, so a page that drives a tab registers it there as well.
   var driven = {};
+
+  function markDriven(tabId) {
+    driven[tabId] = true;
+    if (context !== 'background') {
+      ext.runtime.sendMessage({ cn1x: 'driven', tabId: tabId }).catch(function() {});
+    }
+  }
 
   function pageScript(tabId) {
     return ext.tabs.sendMessage(tabId, { cn1x: 'page', cmd: 'ping' }).then(function(r) {
@@ -171,13 +195,13 @@
       });
     }
     if (a.cmd === 'navigate') {
-      driven[tabId] = true;
+      markDriven(tabId);
       return ext.tabs.update(tabId, { url: String(a.args.url) }).then(function() {
         return null;
       });
     }
     return pageScript(tabId).then(function() {
-      driven[tabId] = true;
+      markDriven(tabId);
       return ext.tabs.sendMessage(tabId, { cn1x: 'page', cmd: a.cmd, args: a.args || {} });
     }).then(function(r) {
       if (r && r.error) {
@@ -198,6 +222,50 @@
       throw new Error('The extension does not have the ' + name + ' permission');
     }
     return ext[name];
+  }
+
+  // Operations background.js implements. The pages load ext-api.js without it, so there they
+  // are sent to the background and run there; the background answers only its own pages.
+  var backgroundOps = {
+    'sendToApp': function(a) {
+      if (typeof global.toApp !== 'function') {
+        return false;
+      }
+      // True only when an application tab received it; one kept for a tab not open yet is not.
+      return Promise.resolve(global.toApp({ type: 'ext.message', messageType: String(a.type), data: a.data || {} }))
+          .then(function(delivered) {
+            return delivered === true;
+          });
+    },
+    'guide.start': function(a) {
+      if (typeof global.startGuide !== 'function' || typeof a.session !== 'string' || a.session.charAt(0) !== 'x') {
+        throw new Error('Guides are not available in this extension');
+      }
+      // Not awaited: the outcome arrives as guide events, and the call must not hold the
+      // background's Java until the guide tab has opened.
+      global.startGuide({ session: a.session, guide: a.guide }, null);
+      return null;
+    },
+    'guide.cancel': function(a) {
+      if (typeof global.fromApp !== 'function' || typeof a.session !== 'string' || a.session.charAt(0) !== 'x') {
+        return null;
+      }
+      return Promise.resolve(global.fromApp({ type: 'guide.cancel', session: a.session }, {})).then(function() {
+        return null;
+      });
+    }
+  };
+
+  function viaBackground(op, a) {
+    if (context === 'background') {
+      return backgroundOps[op](a);
+    }
+    return ext.runtime.sendMessage({ cn1x: 'bg-op', op: op, args: a }).then(function(r) {
+      if (r && r.error) {
+        throw new Error(r.error);
+      }
+      return r ? r.value : null;
+    });
   }
 
   var methods = {
@@ -320,30 +388,13 @@
       });
     },
     'sendToApp': function(a) {
-      if (typeof global.toApp !== 'function') {
-        return false;
-      }
-      return Promise.resolve(global.toApp({ type: 'ext.message', messageType: String(a.type), data: a.data || {} }))
-          .then(function() {
-            return true;
-          });
+      return viaBackground('sendToApp', a);
     },
     'guide.start': function(a) {
-      if (typeof global.startGuide !== 'function' || typeof a.session !== 'string' || a.session.charAt(0) !== 'x') {
-        throw new Error('Guides are not available in this extension');
-      }
-      // Not awaited: the outcome arrives as guide events, and the call must not hold the
-      // background's Java until the guide tab has opened.
-      global.startGuide({ session: a.session, guide: a.guide }, null);
-      return null;
+      return viaBackground('guide.start', a);
     },
     'guide.cancel': function(a) {
-      if (typeof global.fromApp !== 'function' || typeof a.session !== 'string' || a.session.charAt(0) !== 'x') {
-        return null;
-      }
-      return Promise.resolve(global.fromApp({ type: 'guide.cancel', session: a.session }, {})).then(function() {
-        return null;
-      });
+      return viaBackground('guide.cancel', a);
     },
     'reply': function(a) {
       var r = replies[a.id];

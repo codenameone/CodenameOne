@@ -138,6 +138,40 @@ class ExtensionUsageTest {
     }
 
     @Test
+    void anApplicationUnderTheFrameworkNamespaceIsStillFound(@TempDir File dir) throws Exception {
+        File classes = compile(dir,
+                "com/codename1/notes/Notes.java", "package com.codename1.notes;\n"
+                + "public class Notes extends com.codename1.extension.ExtensionApplication {\n"
+                + "  void go() { com.codename1.extension.Extension.setAlarm(\"a\", 1, 0); } }");
+        ExtensionUsage u = ExtensionUsage.scan(classes);
+        assertEquals("com.codename1.notes.Notes", u.applicationClass);
+        assertTrue(u.permissions.contains("alarms"));
+    }
+
+    @Test
+    void frameworkCallsAndTextDoNotCount(@TempDir File dir) throws Exception {
+        File classes = compile(dir,
+                "com/codename1/extension/Helper.java", "package com.codename1.extension;\n"
+                + "class Helper { void go() { Extension.setAlarm(\"a\", 1, 0); Object p = new Page(); } }",
+                "com/example/Main.java", "package com.example;\n"
+                + "public class Main { String help = \"com/codename1/extension/BrowserExtension\"; }");
+        ExtensionUsage u = ExtensionUsage.scan(classes);
+        assertFalse(u.usesBrowserExtension, "a string that spells the name is not a use");
+        assertFalse(u.usesPage);
+        assertTrue(u.permissions.isEmpty(), u.permissions.toString());
+    }
+
+    @Test
+    void versionedCopiesAreNotSecondApplications(@TempDir File dir) throws Exception {
+        File classes = compile(dir,
+                "com/example/A.java", "package com.example; public class A extends com.codename1.extension.ExtensionApplication {}");
+        File versioned = new File(classes, "META-INF/versions/11/com/example/A.class");
+        versioned.getParentFile().mkdirs();
+        Files.copy(new File(classes, "com/example/A.class").toPath(), versioned.toPath());
+        assertEquals("com.example.A", ExtensionUsage.scan(classes).applicationClass);
+    }
+
+    @Test
     void rejectsBadCommands() {
         for (String bad : new String[]{"x:Shift+Y", "x:Ctrl+Shift+Alt+Y", "_x:Ctrl+Y", "a,b,c,d,e"}) {
             BuildRequest r = new BuildRequest();

@@ -43,7 +43,8 @@
   var note = null;
   var frame = null;
   var highlighted = null;
-  var watches = {};
+  // Ids come from Java and may be any string, "__proto__" included.
+  var watches = Object.create(null);
   var observer = null;
   var pending = false;
 
@@ -144,9 +145,17 @@
 
   document.addEventListener('click', function(e) {
     Object.keys(watches).forEach(function(id) {
-      var el = L.find(watches[id].locator);
-      if (el && e.target instanceof Node && el.contains(e.target)) {
-        send({ kind: 'click', id: id, value: L.read(el) });
+      // A watch may match several elements (a row of buttons); the one clicked is reported.
+      if (!(e.target instanceof Node)) {
+        return;
+      }
+      var loc = watches[id].locator;
+      var all = loc && loc.index ? [L.find(loc)].filter(Boolean) : L.findAll(loc);
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].contains(e.target)) {
+          send({ kind: 'click', id: id, value: L.read(all[i]) });
+          return;
+        }
       }
     });
   }, true);

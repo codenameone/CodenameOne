@@ -18,7 +18,7 @@ The build finds the class by itself; an application has at most one. It writes t
 
 ==== The background is short-lived
 
-The background runs while there is something to handle and is stopped when it's idle, in Chrome after about 30 seconds. Every event starts it again if needed, so the callbacks keep working, but fields don't survive between them. Keep state in `Extension.storage()`, which stays on the device, or in `Extension.syncStorage()`, which follows the user's browser profile. The pages run only while they're open.
+The background runs while there is something to handle and is stopped when it's idle, in Chrome after about 30 seconds. Every event starts it again if needed, so the callbacks keep working, but fields don't survive between them. Keep state in `Extension.storage()`, which stays on the device, or in `Extension.syncStorage()`, which follows the user's browser profile. `Database` isn't available in the background: the SQLite engine needs a dedicated worker, and Chrome's background is a service worker that can't load it. The pages can use it. The pages run only while they're open.
 
 Callbacks run one at a time, and a call such as `Extension.getActiveTab()` waits for the browser's answer without blocking the browser. A callback that throws an exception is reported to the console and doesn't stop later events.
 

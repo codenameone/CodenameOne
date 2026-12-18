@@ -41,7 +41,8 @@
     p.textContent = String(spec.text);
     body.appendChild(p);
   }
-  var inputs = {};
+  // Field names come from Java and may be any string, "__proto__" included.
+  var inputs = Object.create(null);
   (spec.fields || []).forEach(function(f) {
     var label = document.createElement('label');
     label.className = 'field';
@@ -68,7 +69,7 @@
       footer.appendChild(button);
     }
     button.addEventListener('click', function() {
-      var values = {};
+      var values = Object.create(null);
       Object.keys(inputs).forEach(function(k) {
         values[k] = inputs[k].value;
       });

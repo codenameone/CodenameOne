@@ -338,6 +338,19 @@ final class JavascriptBundleWriter {
             chunkStrings.add(chunks.get(i).toString());
             chunks.set(i, null);
         }
+        // A reused output directory may hold leading chunks of an earlier translation with a
+        // different chunk limit; writeWorker imports every translated_app_<n>.js it finds, so
+        // the stale ones would load before this translation's main.
+        File[] previous = outputDirectory.listFiles();
+        if (previous != null) {
+            for (File f : previous) {
+                String n = f.getName();
+                if (n.startsWith("translated_app_") && n.endsWith(".js")
+                        && n.substring(15, n.length() - 3).matches("[0-9]+") && !f.delete()) {
+                    throw new IOException("Cannot delete the stale chunk " + f);
+                }
+            }
+        }
         writeSymbolMap(outputDirectory, minifyGeneratedIdentifiers(chunkStrings));
         aliasHotCn1Identifiers(chunkStrings);
         mangleDispatchIds(chunkStrings, classes);

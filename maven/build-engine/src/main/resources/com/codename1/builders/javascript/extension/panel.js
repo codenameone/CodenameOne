@@ -155,7 +155,7 @@
       picker.accept = f.accept;
     }
     var size = value ? Math.floor(value.length * 3 / 4) : 0;
-    box.appendChild(el('div', null, value ? '✓ File received (' + size + ' bytes). Drop another to replace it.'
+    box.appendChild(el('div', null, value != null ? '✓ File received (' + size + ' bytes). Drop another to replace it.'
         : (f.label || 'Drop the file here, or click to choose it.')));
     var status = el('div', 'small muted');
     box.appendChild(status);
@@ -230,7 +230,13 @@
     return out;
   }
 
+  var ended = false;
+
   function render(s) {
+    // A reply already in flight when the guide ended must not bring it back.
+    if (ended) {
+      return;
+    }
     var focused = document.activeElement && document.activeElement.name;
     var caret = focused ? document.activeElement.selectionStart : null;
     var typed = focused ? document.activeElement.value : null;
@@ -261,7 +267,8 @@
         } else {
           row.appendChild(textInput(f, v));
         }
-        if ((f.kind !== 'input' || f.required) && !(v && v.length)) {
+        // A chosen file is present even when empty; a text value must not be blank.
+        if (f.kind === 'file' ? v == null : (f.kind !== 'input' || f.required) && !(v && v.length)) {
           ready = false;
         }
         body.appendChild(row);
@@ -309,7 +316,15 @@
       next.dataset.action = 'next';
     }
     if (focused) {
-      var again = body.querySelector('input[name="' + focused + '"]');
+      // Compared by property, not interpolated into a selector: a name may hold a quote.
+      var again = null;
+      var boxes = body.querySelectorAll('input');
+      for (var b = 0; b < boxes.length; b++) {
+        if (boxes[b].name === focused) {
+          again = boxes[b];
+          break;
+        }
+      }
       if (again) {
         // Keep what is in the box only when it is the user's draft, still waiting to be sent
         // or not yet saved; otherwise show the stored value, which is what Send would release.
@@ -327,6 +342,7 @@
   }
 
   function finished(text) {
+    ended = true;
     $('body').textContent = '';
     $('body').appendChild(el('p', 'muted', text));
     $('next').disabled = true;

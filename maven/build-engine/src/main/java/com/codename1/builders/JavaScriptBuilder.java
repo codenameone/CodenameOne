@@ -200,13 +200,22 @@ public class JavaScriptBuilder extends Executor {
             // Same point and same reason: the port names every native theme, so a scan after it
             // is merged in would keep them all.
             themeReferences = JavaScriptBuildHints.scanThemeReferences(stageClasses);
-            // Same point again: the framework's own extension classes name the API too.
-            boolean extensionApiReferenced = JavaScriptExtension.isApiReferenced(stageClasses);
+            // Same point again: the port's classes would read as the application's own.
             ExtensionUsage extensionUsage;
             try {
                 extensionUsage = ExtensionUsage.scan(stageClasses);
             } catch (IOException ex) {
                 throw new BuildException("Browser extension: " + ex.getMessage(), ex);
+            }
+            boolean extensionApiReferenced = extensionUsage.usesBrowserExtension;
+            if (extensionUsage.applicationClass != null && JavaScriptExtension.isDisabled(request)) {
+                if ((request.getPackageName() + "." + request.getMainClass()).equals(extensionUsage.applicationClass)) {
+                    throw new BuildException("Browser extension: the main class extends ExtensionApplication, "
+                            + "so the project is an extension, but javascript.extension=false turns the "
+                            + "extension off");
+                }
+                // Turned off: the web application is built alone, with no second translation.
+                extensionUsage = new ExtensionUsage();
             }
             String fullMainClass = request.getPackageName() + "." + request.getMainClass();
             // The main class itself extends ExtensionApplication: the project is an extension
