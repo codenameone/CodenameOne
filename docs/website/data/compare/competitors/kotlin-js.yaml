@@ -75,11 +75,11 @@ story:
       Kotlin/Wasm needs a browser with WebAssembly garbage collection. Codename One's JavaScript port and its htmx pages run on plain JavaScript, so there is no browser feature to check for before a user can open the app.
   - title: Kotlin is welcome
     body: |-
-      Choosing Codename One does not mean leaving Kotlin. It compiles from bytecode, so Kotlin works alongside Java, and a Kotlin Multiplatform Compose module can be imported and built for every target.
+      Choosing Codename One does not mean leaving Kotlin. It compiles from bytecode, so Kotlin works alongside Java, and a Kotlin Multiplatform Compose module can be imported and built as a Codename One app.
   - title: The browser plus everything else
     body: |-
       The Kotlin/JS target produces JavaScript, and no iOS or Android app comes out of it. The UI toolkit, the installed apps and the server are for the team to choose and build.
 
-      Kotlin/JS and Kotlin/Wasm put Kotlin in the browser. Codename One takes a Kotlin or Java codebase to the web and also to iOS, Android, Windows, macOS, Linux, watches, TV and embedded Linux. The apps talk to a server compiled to a native binary and written in the language they are written in, and the entity and validation classes are common to the server and all the apps.
+      Codename One takes a Kotlin or Java codebase to the web and also to iOS, Android, Windows, macOS, Linux, watches, TV and embedded Linux. The apps talk to a server compiled to a native binary and written in the language they are written in, and the entity and validation classes are common to the server and all the apps.
 
       If you want Kotlin in a web page and already have the rest of the product, Kotlin/JS is the direct route. If you want one build that produces the web app, the store apps, the desktop apps and the server, Codename One has it.

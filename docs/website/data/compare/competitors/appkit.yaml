@@ -109,7 +109,7 @@ story:
       Codename One builds a native macOS .app, and from the same source Windows and Linux executables, the iOS and Android apps, the web app, and Apple Watch and Apple TV apps.
   - title: A UI macOS cannot change under you
     body: |-
-      AppKit's views and controls are drawn by macOS, so a macOS update restyles an app that has already shipped. Codename One draws its UI with its own renderer, linked into the app. What you tested is what users keep.
+      AppKit's views and controls are drawn by macOS, so a macOS update can restyle an app that has already shipped. Codename One draws its UI with its own renderer, linked into the app. What you tested is what users keep.
 
       The trade is plain: an AppKit app is a Mac app in every detail, and follows the Mac as it changes. A Codename One app looks like itself on every platform.
   - title: The same behaviour everywhere, tested

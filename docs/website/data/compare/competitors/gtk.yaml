@@ -93,7 +93,7 @@ story:
       Both toolkits style their UI with CSS. Codename One compiles its CSS at build time and draws the result with its own renderer, linked into the app, so an OS update cannot restyle a shipped screen. Screenshot suites run on every target in CI, so Linux, Windows, the Mac and the phones are held to the same pixels.
   - title: Java or Kotlin instead of C
     body: |-
-      GTK is a C toolkit. Codename One is Java or Kotlin, compiled ahead of time to native executables, with IntelliJ IDEA, VS Code, Eclipse or NetBeans, Maven or Gradle, and JUnit tests that run headless. Python apps run on the same targets. A project resolves one framework dependency from one repository.
+      GTK is a C toolkit with bindings for other languages. Codename One is Java or Kotlin, compiled ahead of time to native executables, with IntelliJ IDEA, VS Code, Eclipse or NetBeans, Maven or Gradle, and JUnit tests that run headless. Python apps run on the same targets. A project resolves one framework dependency from one repository.
   - title: More than a desktop client
     body: |-
       A desktop toolkit gives you a desktop client. A product usually needs phones, a web front end and a server as well.

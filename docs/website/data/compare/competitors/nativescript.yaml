@@ -72,8 +72,8 @@ story:
       Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A new project resolves one framework dependency, because the runtime, the UI and every port come from one repository.
   - title: The client is half of a product
     body: |-
-      NativeScript is a client framework. The server is a separate project with its own copy of the model.
+      NativeScript is a client framework. The server is a separate project, usually with its own copy of the model.
 
-      Behind a NativeScript app someone still writes a server. With Codename One the server is in the Java or Kotlin the apps are written in. It has annotated controllers, dependency injection and an ORM and is compiled to a native binary. Its entity classes are the apps' entity classes, so there is one copy of the validation, and changing the model breaks the build everywhere it is used.
+      With Codename One the server is in the Java or Kotlin the apps are written in. It has annotated controllers, dependency injection and an ORM and is compiled to a native binary. Its entity classes are the apps' entity classes, so there is one copy of the validation, and changing the model breaks the build everywhere it is used.
 
       If you are a TypeScript team that wants the platform's own UI and its APIs at your fingertips on two phones, NativeScript fits. If you want one tested UI on every screen you ship to, and the server with it, pick Codename One.

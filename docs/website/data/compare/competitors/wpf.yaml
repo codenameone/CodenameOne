@@ -106,7 +106,7 @@ abstract: |-
 story:
   - title: One codebase against one per platform
     body: |-
-      WPF has no macOS, Linux, iOS, Android, web, watch, TV or server target. Many WPF applications are years of work, and the day the business asks for a Mac version, a phone version or a browser version, none of that UI code comes along.
+      WPF has no macOS, Linux, iOS, Android, web, watch, TV or server target. Many WPF applications are years of work, and the day the business asks for a Mac version, a phone version or a browser version, WPF takes none of that UI code along.
 
       The executable Codename One builds for Windows is native. The same source also produces a Linux executable, a native macOS .app, the web app and the Android and iOS apps.
   - title: A UI that stays as shipped

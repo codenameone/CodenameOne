@@ -112,6 +112,6 @@ story:
     body: |-
       Capacitor gives a web team a way into the app stores, with native plugins added per feature. The desktop apps and the backend are other projects.
 
-      An Ionic and Capacitor project stops at the web app and its iOS and Android shells. Codename One builds, from one Java or Kotlin codebase, apps for Android, iOS, the web, Windows, macOS, Linux, watches, TV and embedded Linux. The server those apps call is compiled to a native binary and written in the same language, and it shares its entity and validation classes with all of them.
+      Codename One builds, from one Java or Kotlin codebase, apps for Android, iOS, the web, Windows, macOS, Linux, watches, TV and embedded Linux. The server those apps call is compiled to a native binary and written in the same language, and it shares its entity and validation classes with all of them.
 
       A team with an existing web app that needs a store presence soon can get there with Capacitor. A team starting a product that needs compiled apps on phones and desktops plus a server should start with Codename One.

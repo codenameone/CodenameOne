@@ -118,6 +118,6 @@ story:
     body: |-
       Skip is a way to ship a Swift app on two phones. The server is another project.
 
-      Skip brings a Swift app to Android, and the server is a separate matter. Codename One includes it: annotated controllers, an ORM and dependency injection, in the same Kotlin or Java as the apps, compiled to a native binary. The apps and the server use one set of entity classes. Validation therefore has a single implementation, and a change to the model fails the build in every place that depends on it.
+      Codename One includes it: annotated controllers, an ORM and dependency injection, in the same Kotlin or Java as the apps, compiled to a native binary. The apps and the server use one set of entity classes. Validation therefore has a single implementation, and a change to the model fails the build in every place that depends on it.
 
       If you have a SwiftUI app, a team on Macs, and Android is the only gap, Skip closes it. If the product also needs the desktop, the web or a server, or the team is not on Macs, pick Codename One.

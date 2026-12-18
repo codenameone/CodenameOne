@@ -154,14 +154,14 @@ story:
     body: |-
       SwiftUI reaches iOS, macOS, watchOS and tvOS. It has no Android, web, Windows or Linux target, so a product on those platforms is a second codebase, and often a third, each with its own bugs.
 
-      Codename One builds every one of them, and Apple Watch and Apple TV too, from one Java or Kotlin source. The UI is drawn by its own renderer, so the app is the same on each, and screenshot suites run on every target in CI to prove it. SwiftUI's controls belong to the OS, so an OS update restyles an app that has already shipped.
+      Codename One builds every one of them, and Apple Watch and Apple TV too, from one Java or Kotlin source. The UI is drawn by its own renderer, so the app is the same on each, and screenshot suites run on every target in CI to prove it. SwiftUI's controls belong to the OS, so an OS update can restyle an app that has already shipped.
   - title: No Mac, no Xcode
     body: |-
       SwiftUI development means Xcode on a Mac, and CI on macOS runners. Codename One's hosted build compiles and signs the iOS app. You work in IntelliJ IDEA, VS Code, Eclipse or NetBeans on any desktop, and every target builds from a Linux runner.
   - title: The app is half of a product
     body: |-
-      SwiftUI is a client toolkit with no server target. The backend is another language and another copy of the model.
+      SwiftUI is a client toolkit with no server target. The backend is usually another language and another copy of the model.
 
-      SwiftUI covers the screens on Apple platforms and leaves the server to another stack. Codename One's server is compiled to a native binary and written in the Java or Kotlin used for the apps, with dependency injection, annotated controllers and an ORM. The classes that describe an entity in the apps are the server's classes too, so you write validation once and a model change that breaks anything fails the build everywhere.
+      Codename One's server is compiled to a native binary and written in the Java or Kotlin used for the apps, with dependency injection, annotated controllers and an ORM. The classes that describe an entity in the apps are the server's classes too, so you write validation once and a model change that breaks anything fails the build everywhere.
 
       If you ship only to Apple devices and want the system's own look as it changes each year, SwiftUI is the right choice. If the product must also run on Android, the web or the desktop, Codename One is one codebase for all of them, and it started faster on the iPhone simulator.

@@ -93,8 +93,8 @@ story:
       Valdi is TypeScript, with C++, Swift, Kotlin or Objective-C for its polyglot modules. Codename One is Java or Kotlin throughout, compiled ahead of time, and Python apps run on the same targets. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
   - title: The client is half of a product
     body: |-
-      Valdi is a UI framework. The server is another project with its own copy of the model.
+      Valdi is a UI framework. The server is another project, usually with its own copy of the model.
 
-      A Valdi client in TypeScript needs a server from somewhere. Codename One's is compiled to a native binary and is written in the Kotlin or Java of the apps, with dependency injection, annotated controllers and an ORM. Its entity classes and the apps' are the same classes, so validation exists once.
+      Codename One's server is compiled to a native binary and is written in the Kotlin or Java of the apps, with dependency injection, annotated controllers and an ORM. Its entity classes and the apps' are the same classes, so validation exists once.
 
       If you are a TypeScript team that wants the platform's own views on Apple and Android devices, Valdi is built for that. If you want one tested UI on every target and the server in the same build, pick Codename One.

@@ -138,12 +138,12 @@ story:
     charts: [android-size]
   - title: One codebase, not one per platform
     body: |-
-      Compose targets Android and Wear OS. It has no iOS, web, Windows, macOS or Linux target, so the iPhone app is a second codebase in a second language with a second team.
+      Jetpack Compose targets Android and Wear OS. It has no iOS, web, Windows, macOS or Linux target of its own: those need JetBrains' Compose Multiplatform, a separate toolkit, or a second codebase.
 
       Codename One builds all of them from one Java or Kotlin source, and it imports existing Android projects, so the code you have is where you start. Both toolkits ship their UI inside the app, so an OS update restyles neither. Codename One goes one step further and draws the same UI on every platform, with screenshot suites on every target in CI to hold it identical.
   - title: iOS without a Mac
     body: |-
-      Compose has no iOS build at all. Codename One's hosted build compiles and signs the iOS app, so an Android team ships to the App Store without buying Macs, and every target builds from a Linux runner. A project resolves one framework dependency from one repository.
+      Jetpack Compose has no iOS build. Codename One's hosted build compiles and signs the iOS app, so an Android team ships to the App Store without buying Macs, and every target builds from a Linux runner. A project resolves one framework dependency from one repository.
   - title: The app is half of a product
     body: |-
       Compose is a client toolkit with no server target. Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.

@@ -97,6 +97,6 @@ story:
     body: |-
       A PWA is the lightest way to put an installable icon on a device, and for a content site that is often enough.
 
-      A progressive web app is installed from the browser and needs a server someone else wrote. In Codename One, one codebase in Java or Kotlin builds the apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is the same language compiled to a native binary. Server and apps share the classes that define entities and validation.
+      A progressive web app is installed from the browser and needs a server that is a separate application. In Codename One, one codebase in Java or Kotlin builds the apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is the same language compiled to a native binary. Server and apps share the classes that define entities and validation.
 
       Choose a PWA when the product is a website that benefits from being installable. Choose Codename One when it needs store packages, compiled apps on phones and desktops, and a server written with them.

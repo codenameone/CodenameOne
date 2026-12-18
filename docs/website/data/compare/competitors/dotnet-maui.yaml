@@ -105,12 +105,12 @@ story:
       On the day-to-day loop the two are level. MAUI has .NET and XAML hot reload in Visual Studio and Visual Studio Code. Codename One has CSS reload and code hot reload in its simulator, in IntelliJ IDEA, VS Code, Eclipse or NetBeans.
   - title: Compiled ahead of time, one dependency
     body: |-
-      MAUI apps run on the CoreCLR runtime, with Native AOT as an opt-in publishing option. Codename One compiles the Java ahead of time on every build, to C on iOS, and on Android it runs on the system's own ART runtime.
+      MAUI apps run on the CoreCLR runtime, with Native AOT as an opt-in publishing option. Codename One compiles the Java ahead of time, to C on iOS, and on Android it runs on the system's own ART runtime.
 
       A new Codename One project resolves one framework dependency. The runtime, the UI and every port come from one repository.
   - title: The client is half of a product
     body: |-
-      MAUI is a client framework. The server behind it is another project with its own copy of the model.
+      MAUI is a client framework. The server behind it is another project in another framework.
 
       Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the same classes in the apps, so validation is written once and a model change is a compile error everywhere in one build.
 

@@ -66,7 +66,7 @@ story:
       Codename One works from compiled bytecode and treats the browser as one port among several. The JavaScript port compiles the whole app with its UI toolkit and renderer, and the same source builds native iOS, Android and desktop apps. The UI is written once and drawn by Codename One's own renderer on each of them.
   - title: What the whole app costs in a browser
     body: |-
-      On a 1,000-row list app the port downloaded 1.2 MB of brotli in 13 requests and was interactive in 7.6 s on Slow 4G with 4x CPU throttling. That download is about 0.8 times Blazor WebAssembly's on the same app.
+      On a 1,000-row list app the port downloaded 1.2 MB of brotli in 13 requests and was interactive in 7.6 s on Slow 4G with 4x CPU throttling. GWT was not part of that run.
 
       The runtime is a fixed cost, so a small app is its worst case. That is the price of shipping a complete UI toolkit, and it is why the port is for applications and not for content pages.
   - title: Light pages are HTML views

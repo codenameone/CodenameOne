@@ -82,7 +82,7 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  Flutter is Google's Dart toolkit, and like Codename One it draws its own UI on every platform, so the two can be measured like for like. We built the same list app in both. On Android the Codename One APK was 2.0 MB against Flutter's 15.7 MB, it started cold in 296 ms against 760 ms, and it idled in 27.2 MB against 76.6 MB. We then ran Flutter's own Gallery source on Codename One and the result was the same.
+  Flutter is Google's Dart toolkit, and like Codename One it draws its own UI on every platform, so the two can be measured like for like. We built the same list app in both. On Android the Codename One APK was 2.0 MB against Flutter's 15.7 MB, it started cold in 296 ms against 760 ms, and it idled in 27.2 MB against 76.6 MB. We then built Flutter's own Gallery from its Dart source with Codename One, and Codename One led again.
 
   Flutter gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and it also ships the server in the same language, compiled to a native binary, with the entity and validation classes shared between the server and the apps.
 story:
@@ -98,7 +98,7 @@ story:
 
       These are medians of five interleaved rounds on an emulator, not a phone. Jetpack Compose and React Native are in the same charts for scale.
     charts: [android-runtime]
-  - title: Flutter's own Gallery, in Java
+  - title: Flutter's own Gallery, built by Codename One
     body: |-
       A list app is small, so we also took Flutter's Gallery, the application Flutter uses to show itself off, and ran the same source on Codename One. On an Android emulator it started cold in **395 ms against 1,247 ms**, rested at 46 MB against 79 MB, and carried 4.7 MB of executable code against 20.6 MB.
 
@@ -117,7 +117,7 @@ story:
       Because both toolkits draw their own UI, an operating system update restyles neither. That is a point Flutter and Codename One share against toolkits that hand drawing to the OS.
   - title: The client is half of a product
     body: |-
-      Flutter is a UI toolkit. The server the app talks to is a second project in a second stack, with its own copy of the model and its own rules for what a valid record is.
+      Flutter is a UI toolkit. The server the app talks to is usually a second project in a second stack, with its own copy of the model and its own rules for what a valid record is.
 
       Codename One ships that server too. It is written in the same Java or Kotlin, with annotated controllers, an ORM and dependency injection, and it compiles to a native binary. The entity classes on the server are the same classes the iOS, Android, web and desktop apps use, so validation is written once and a change to the model is a compile error everywhere in one build.
 

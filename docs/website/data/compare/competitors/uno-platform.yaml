@@ -75,14 +75,14 @@ story:
     body: |-
       Codename One draws its UI with its own renderer, linked into the app, so an operating system update cannot restyle what you shipped. Screenshot suites run on every target in CI, and a visual change is caught before a release.
 
-      Beyond the targets both share, Codename One covers Apple Watch, Wear OS, Android TV and embedded Linux with no GPU.
+      Beyond the targets both share, Codename One covers Apple Watch, Wear OS and Android TV.
   - title: Building it
     body: |-
       Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A new project resolves one framework dependency: the runtime, the UI and every port come from one repository.
   - title: The client is half of a product
     body: |-
-      Uno is a UI platform. The server is another project with its own copy of the model.
+      Uno is a UI platform, and the server is another project in another framework.
 
-      A C# team on Uno Platform pairs the client with a server of its choosing. Codename One ships one, compiled to a native binary from the Kotlin or Java the apps use, with an ORM, annotated controllers and dependency injection. Because the server's entity classes and the apps' entity classes are one and the same, validation is written a single time and a model change fails the build on every side.
+      Codename One ships the server, compiled to a native binary from the Kotlin or Java the apps use, with an ORM, annotated controllers and dependency injection. Because the server's entity classes and the apps' entity classes are one and the same, validation is written a single time and a model change fails the build on every side.
 
       If your code and your team are WinUI and C#, Uno carries them furthest. If they are Java or Kotlin, Codename One gives the same reach, iOS builds without a Mac, and the server in the same build.

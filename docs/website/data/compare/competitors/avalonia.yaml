@@ -82,13 +82,13 @@ story:
     body: |-
       Avalonia and Codename One agree on the important decision: the toolkit draws the UI, not the operating system, so the app looks the same on every platform. Both reach iOS, Android, the web, Windows, macOS and Linux.
 
-      The choice between them starts with the language. Avalonia is C# and XAML. Codename One is Java or Kotlin, with Python apps on the same targets, and it adds Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+      The choice between them starts with the language. Avalonia is C# and XAML. Codename One is Java or Kotlin, with Python apps on the same targets, and it adds Apple Watch, Wear OS, Apple TV and Android TV.
   - title: Building and testing it
     body: |-
       Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. Screenshot suites run on every target in CI, which is how a toolkit that draws its own UI proves the pixels match. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
   - title: The client is half of a product
     body: |-
-      Avalonia is a UI framework. The server is another project with its own copy of the model.
+      Avalonia is a UI framework. The server is another project in another framework.
 
       Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
 
