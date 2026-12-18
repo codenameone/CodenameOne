@@ -136,11 +136,18 @@ calloc(size_t count, size_t size) {
 	return rpcalloc(count, size);
 }
 
+// No initializer() here. rpfree works from the block's own span and its heap's owner,
+// never the caller's heap: a block from another (or an orphaned) heap is deferred to
+// it. Initialising would re-create a heap for a thread that is exiting -- a TLS
+// destructor that runs after ours and frees something got a fresh heap, which re-armed
+// the key, and a heap re-created on the last destructor pass was never returned. A
+// non-null pointer also means something was allocated, so the global state is set up.
+// An exiting thread that ALLOCATES still gets a heap, and the re-armed key finalises
+// it on the next destructor pass.
 void
 free(void* ptr) {
 	if (!ptr)
 		return;
-	initializer();
 	rpfree(ptr);
 }
 

@@ -6682,6 +6682,13 @@ public final class HttpServer {
         /// The request bodyScratch was read for. Kept here and not found through
         /// liveRequest, which an idle wait clears and a bodiless request replaces:
         /// the array's last reader may be several requests back.
+        ///
+        /// With the pooled Request (the default) the owner is the connection's one
+        /// Request and this changes nothing observable. It matters with
+        /// CN1_HTTP_POOL_REQUEST=0, where each request is its own object and one a
+        /// handler kept past its exchange would otherwise read the next body. No
+        /// test covers that path: the backend tests run pooled, and a kept Request
+        /// is outside the documented contract (see the class comment) in either mode.
         Request bodyScratchOwner;
         byte[] buffer = new byte[0];
         int pos;

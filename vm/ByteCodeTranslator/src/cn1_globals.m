@@ -699,18 +699,33 @@ static long long cn1LinuxMemoryCapBytes(void) {
 
 // What the kernel holds against the container's cap: cgroup v2 memory.current less
 // inactive_file (the "working set" the kubelet and the JVM read), never less than this
-// process's own RSS; 0 when there is no cgroup v2 accounting to read. Process RSS alone
+// process's own RSS; 0 when there is no cgroup accounting to read. Process RSS alone
 // is the wrong meter for a cgroup cap. The cgroup is also charged for page cache (the
 // executable copied into the container's /tmp, 15MB of it active), kernel memory and
 // socket buffers. A 128MB container serving POST /orders at 64 connections sat at
 // RSS ~105MB -- "23MB of headroom" -- while memory.current was ~120MB, and the first
 // allocation burst past the real 8MB was an OOM kill (exit 137) 10-16 s into the run.
 // Inactive file pages are excluded because the kernel reclaims them before it kills.
+// cgroup v1 has the same two numbers under other names (memory.usage_in_bytes and
+// total_inactive_file in memory.stat), and cn1CgroupMemoryLimitBytes already reads a v1
+// cap, so a v1 host meters against it the same way rather than falling back to RSS.
+//
+// Three small procfs/sysfs reads per call, on purpose uncached: the callers are a GC
+// cycle start (cn1RefBeginCycle), a heap grow (cn1BibopGrowSurvivalPercent) and a
+// pacing park that is about to sleep, none of them on the allocation fast path, and a
+// cached figure is exactly the stale reading that let the container be OOM-killed.
 static long long cn1CgroupWorkingSetBytes(void) {
 #if defined(__linux__)
+    const char* statKey = "inactive_file ";
+    const char* statPath = "/sys/fs/cgroup/memory.stat";
     FILE* f = fopen("/sys/fs/cgroup/memory.current", "r");
     if(f == 0) {
-        return 0;
+        f = fopen("/sys/fs/cgroup/memory/memory.usage_in_bytes", "r");
+        if(f == 0) {
+            return 0;
+        }
+        statKey = "total_inactive_file ";
+        statPath = "/sys/fs/cgroup/memory/memory.stat";
     }
     char line[128];
     long long current = 0;
@@ -722,11 +737,12 @@ static long long cn1CgroupWorkingSetBytes(void) {
         return 0;
     }
     long long inactiveFile = 0;
-    f = fopen("/sys/fs/cgroup/memory.stat", "r");
+    f = fopen(statPath, "r");
     if(f != 0) {
+        size_t keyLen = strlen(statKey);
         while(fgets(line, sizeof(line), f) != 0) {
-            if(strncmp(line, "inactive_file ", 14) == 0) {
-                inactiveFile = strtoll(line + 14, 0, 10);
+            if(strncmp(line, statKey, keyLen) == 0) {
+                inactiveFile = strtoll(line + keyLen, 0, 10);
                 break;
             }
         }
