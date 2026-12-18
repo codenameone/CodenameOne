@@ -99,3 +99,26 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  WPF is Microsoft's XAML desktop framework in .NET, with vector rendering and data binding, and it runs on Windows only. There is no shared benchmark on this page. The comparison is one codebase for every platform against one codebase for Windows, with a UI that an operating system update cannot restyle.
+
+  WPF covers one target. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: One codebase against one per platform
+    body: |-
+      WPF has no macOS, Linux, iOS, Android, web, watch, TV or server target. Many WPF applications are years of work, and the day the business asks for a Mac version, a phone version or a browser version, none of that UI code comes along.
+
+      Codename One builds a native Windows executable, and from the same source a native macOS .app, a Linux executable, the iOS and Android apps and the web app.
+  - title: A UI that stays as shipped
+    body: |-
+      WPF draws its controls with its own rendering engine, as Codename One does, but its default look follows Windows themes, so an OS update can restyle a shipped app. Codename One's UI is drawn by a renderer linked into the app and styled by CSS compiled at build time. It does not change until you change it.
+  - title: The same behaviour everywhere, tested
+    body: |-
+      Screenshot suites run on every target in CI, so the Windows build, the Mac build and the phone builds are held to the same pixels. Java or Kotlin replaces C#, Visual Basic and XAML, and Python apps run on the same targets. A project resolves one framework dependency from one repository.
+  - title: More than a desktop client
+    body: |-
+      A Windows toolkit gives you a Windows client. A product usually needs phones, a web front end and a server as well.
+
+      Codename One has them in one build. The server is the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use. The hosted build compiles and signs the iOS app, so a Windows team ships to iPhones without a Mac.
+
+      If you maintain a WPF application that will only ever run on Windows, WPF remains a sound home for it. If you are starting something that has to reach other platforms, Codename One is one codebase for all of them.

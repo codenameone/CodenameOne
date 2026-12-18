@@ -71,3 +71,30 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  Lynx is a UI framework with a React flavour, ReactLynx, that renders on iOS, Android and the web and can be embedded as a building block inside an existing app. There is no shared benchmark on this page. The comparison is about reach and architecture: Codename One builds Windows, macOS and Linux from the same codebase, where Lynx's own documentation calls the desktop a preview and says Windows and Linux are not yet verified or guaranteed.
+
+  Lynx gives you a UI layer. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: Every desktop, from the same source
+    body: |-
+      Lynx supports iOS, Android and the web. On Windows and macOS a Lynx Explorer runtime exists as a preview, and the documentation says Windows and Linux are not yet verified or guaranteed.
+
+      Codename One builds a native executable for Windows and Linux and a native .app for macOS from the codebase that builds the phones. It also covers Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+  - title: A UI the OS cannot restyle
+    body: |-
+      On mobile, Lynx renders with the platform's views, so the operating system draws the controls and an OS update can change them. Codename One draws its UI with its own renderer, linked into the app, so a shipped screen stays as it was tested. Screenshot suites run on every target in CI.
+
+      Lynx has a strength Codename One does not aim at: it is designed to be dropped into an existing native or web app one screen at a time. If that is the job, it is the right tool.
+  - title: Java end to end
+    body: |-
+      Lynx apps are written in TypeScript. Codename One is Java or Kotlin from the UI to the server, compiled ahead of time, to C on iOS.
+
+      The hosted build compiles and signs the iOS app, so no Mac is needed. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The UI layer is one part of a product
+    body: |-
+      Lynx draws screens. The application framework around them, and the server behind them, are yours to assemble.
+
+      Codename One ships the server in the same language as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once.
+
+      If you need to add screens to an app you already have, Lynx is built for that. If you are building the product, on phones, desktops, the web and a server, Codename One is one codebase and one build for all of it.

@@ -103,3 +103,39 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  React Native runs JavaScript that creates the platform's views at run time. We built the same list app in React Native and in Codename One. On Android the Codename One APK was 2.0 MB against 18.7 MB, and after 50 filter operations it held 35.2 MB of memory against 136.6 MB. On iOS it idled in 46 MB against 74 MB. Cold start was level on both platforms.
+
+  React Native gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: A ninth of the APK
+    body: |-
+      The app is a list of 1,000 records with a filter field and a detail screen. On Android the Codename One APK is **2.0 MB against 18.7 MB**. Installed, with the compiled code Android adds, the code directory is 4.3 MB against 29.5 MB.
+
+      On iOS the device app is 12.0 MB against 14.3 MB, and zipped the way an .ipa is the two are close, 4.6 MB against 4.8 MB. The Android difference is the larger one because Codename One runs on Android's own ART runtime there, while a React Native app bundles the Hermes JavaScript engine.
+    charts: [android-size, ios-size]
+  - title: Memory, start and scrolling
+    body: |-
+      On an API 34 emulator the Codename One app idled at 27.2 MB PSS against 69.6 MB. After 50 filter operations it held **35.2 MB against 136.6 MB**. On an iPhone 17 Pro simulator the footprint was 46 MB against 74 MB at idle and 82 MB against 111 MB after the filters.
+
+      Cold start is a tie. Android reported 296 ms for Codename One and 310 ms for React Native, and on iOS the first frame came at 731.8 ms against 762.0 ms. Both are within 5%.
+
+      React Native leads on one row. None of its scroll frames ran past one and a half refresh intervals, against 4.8% for Codename One. Its list is the platform's own view, scrolled by the OS. Codename One draws its own list, and what it gets in exchange is in the next two sections. These are emulator and simulator numbers, not phones.
+    charts: [android-runtime, ios-runtime]
+  - title: No script engine in the app
+    body: |-
+      React Native ships Hermes with the app and, in release builds, precompiled Hermes bytecode for it to run. A Codename One app has no JavaScript engine. The Java is compiled ahead of time, to C on iOS, so there is no bridge between a script runtime and the UI, and the code that handles a tap is the same compiled code that draws the result.
+  - title: A UI the OS cannot change, on more targets
+    body: |-
+      React Native's UI is made of the platform's own views, so an operating system update can restyle an app that is already shipped. Codename One draws its UI with its own renderer, linked into the app. What you tested is what users see after the update, and screenshot suites run on every target in CI to hold it there.
+
+      Reach differs too. React Native's Windows and macOS platforms are maintained by a partner outside the core project. Codename One builds Windows, macOS, Linux and the web from the same codebase as the phones.
+
+      Building a React Native project with native code for iOS needs a Mac, on your desk or as a macOS runner. Expo's hosted service is one way to rent that. Codename One's hosted build compiles and signs iOS apps, and every target can be built from a Linux runner. Both toolkits reload code changes while the app runs.
+  - title: The client is half of a product
+    body: |-
+      React Native is a client framework. The server is a separate project, usually with its own copy of the model and its own validation.
+
+      Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the same classes in the iOS, Android, web and desktop apps, so a rule is written once and a model change fails the build everywhere it matters.
+
+      If your team lives in React and wants the platform's own views on two phones, React Native fits. If you want a fraction of the size and memory, a UI that stays as you shipped it, and the desktop, the web and the server from one codebase, pick Codename One.

@@ -98,3 +98,28 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  WinUI 3 is Microsoft's XAML framework for Windows desktop apps, and Windows is the only place it runs. There is no shared benchmark on this page. The comparison is one codebase for every platform against one codebase for Windows, with a UI that an operating system update cannot restyle.
+
+  WinUI covers one target. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: One codebase against one per platform
+    body: |-
+      WinUI 3 targets Windows 10 and later. It has no macOS, Linux, iOS, Android, web, watch, TV or server target. A product that leaves Windows is a second codebase in another toolkit, and each one after that is another.
+
+      Codename One builds a native Windows executable, and from the same source a native macOS .app, a Linux executable, the iOS and Android apps and the web app.
+  - title: A UI Windows cannot change under you
+    body: |-
+      WinUI's controls follow the Windows Fluent design system, so an OS update can restyle an app you have already shipped. Codename One draws its UI with its own renderer, linked into the app. What you tested is what users keep.
+
+      The trade is plain: a WinUI app looks like Windows, this year's Windows, without effort. A Codename One app looks like itself on every platform.
+  - title: The same behaviour everywhere, tested
+    body: |-
+      Screenshot suites run on every target in CI, so the Windows build, the Mac build and the phone builds are held to the same pixels and a visual change is caught before a release. Java or Kotlin replaces C#, C++ and XAML, and Python apps run on the same targets. A project resolves one framework dependency from one repository.
+  - title: More than a desktop client
+    body: |-
+      A Windows toolkit gives you a Windows client. A product usually needs phones, a web front end and a server as well.
+
+      Codename One has them in one build. The server is the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use. The hosted build compiles and signs the iOS app, so a Windows team ships to iPhones without a Mac.
+
+      If the app is for Windows only and should follow Fluent as it evolves, WinUI is the right tool. If it has to run anywhere else, now or later, Codename One is one codebase for all of it.

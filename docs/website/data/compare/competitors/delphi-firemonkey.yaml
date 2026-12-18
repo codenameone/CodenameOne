@@ -70,3 +70,26 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  FireMonkey is the cross-platform UI framework of Delphi and RAD Studio. It draws its controls with its own styles by default, as Codename One does. There is no shared benchmark on this page. The comparison is about reach and the build: Codename One runs on the web, treats Linux as a first-class target, and builds iOS apps without a Mac.
+
+  FireMonkey gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: The web and Linux, from the same source
+    body: |-
+      FireMonkey's supported target list names no web or WebAssembly target. Linux desktop needs the FmxLinux add-on, and is supported on a short list of distributions.
+
+      Codename One compiles the same codebase to JavaScript for the browser and to a native executable for Linux, beside iOS, Android, Windows and macOS. It also covers Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+  - title: The same rendering model
+    body: |-
+      The two toolkits agree on how a UI should be drawn. FireMonkey's controls are styles shipped inside the app unless you set a control to use the platform's own. Codename One draws all of its UI with its own renderer, linked into the app, so an OS update cannot restyle it. Screenshot suites run on every target in CI to hold the pixels in place.
+  - title: Java or Kotlin, built in the cloud
+    body: |-
+      FireMonkey is Object Pascal in RAD Studio. Codename One is Java or Kotlin in IntelliJ IDEA, VS Code, Eclipse or NetBeans, built with Maven or Gradle.
+
+      The hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      FireMonkey is a UI framework. Codename One also ships the server, in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
+
+      If you have a Delphi codebase and a team that knows it, FireMonkey keeps that investment working on phones. If you are choosing fresh, Codename One reaches the web and Linux, builds iOS without a Mac, and includes the server.

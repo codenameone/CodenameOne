@@ -83,3 +83,35 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  .NET MAUI is Microsoft's C# and XAML framework for Android, iOS, macOS and Windows, with controls that call each platform's APIs. There is no shared benchmark on this page, so the comparison rests on architecture: Codename One draws its own UI instead of handing it to each operating system, builds iOS apps without a Mac, and runs on the web and Linux from the same codebase.
+
+  MAUI gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: One UI, not four
+    body: |-
+      A MAUI control reaches the platform through a handler, and the platform draws it. The same XAML is therefore four different sets of pixels, and an operating system update can restyle an app that has already shipped.
+
+      Codename One draws the UI itself, with a renderer linked into the app. The screen is the same on every target and stays the same after an OS update. Screenshot suites run on every target in CI, so a visual change is caught before a release instead of by a user.
+
+      The trade is real. MAUI's controls are the platform's own, with the platform's own behaviour, and a team that wants exactly that gets it by default.
+  - title: More targets from the same source
+    body: |-
+      MAUI covers Android, iOS, Windows and macOS, the last through Mac Catalyst. Codename One covers those four and adds the web, Linux, Apple Watch and Wear OS, Apple TV and Android TV, and embedded Linux, all from the same codebase.
+  - title: Building for iOS without a Mac
+    body: |-
+      Building a MAUI app for iOS or macOS requires a Mac. Codename One's hosted build compiles and signs the iOS app, so a team on Windows or Linux ships to the App Store without owning one, and CI can run every target from a Linux runner.
+
+      On the day-to-day loop the two are level. MAUI has .NET and XAML hot reload in Visual Studio and Visual Studio Code. Codename One has CSS reload and code hot reload in its simulator, in IntelliJ IDEA, VS Code, Eclipse or NetBeans.
+  - title: Compiled ahead of time, one dependency
+    body: |-
+      MAUI apps run on the CoreCLR runtime, with Native AOT as an opt-in publishing option. Codename One compiles the Java ahead of time on every build, to C on iOS, and on Android it runs on the system's own ART runtime.
+
+      A new Codename One project resolves one framework dependency. The runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      MAUI is a client framework. The server behind it is another project with its own copy of the model.
+
+      Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the same classes in the apps, so validation is written once and a model change is a compile error everywhere in one build.
+
+      If your team writes C# and XAML and wants each platform's own controls, MAUI is the natural choice. If you want one UI you can test once, iOS builds without a Mac, the web and Linux, and the server in the same build, pick Codename One.

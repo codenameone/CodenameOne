@@ -78,3 +78,26 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  GTK is the widget toolkit behind GNOME, styled with CSS, with backends for Linux, Windows and macOS. It is a desktop toolkit: its documentation lists no iOS or Android backend. There is no shared benchmark on this page. The comparison is one codebase that also reaches phones, the web and the server.
+
+  GTK covers the desktop. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: Phones and the web, from the desktop's source
+    body: |-
+      GTK runs through its X11 and Wayland backends on Linux and through Windows and macOS backends. Its Broadway backend can display an application in a browser, and the documentation states no support level for it. None of the listed backends is iOS or Android, and there is no watch or TV target.
+
+      Codename One builds a native Linux executable, and from the same source the Windows and macOS apps, the iOS and Android apps, a web app compiled to JavaScript, and watch and TV apps.
+  - title: One UI, held identical
+    body: |-
+      Both toolkits style their UI with CSS. Codename One compiles its CSS at build time and draws the result with its own renderer, linked into the app, so an OS update cannot restyle a shipped screen. Screenshot suites run on every target in CI, so Linux, Windows, the Mac and the phones are held to the same pixels.
+  - title: Java or Kotlin instead of C
+    body: |-
+      GTK is a C toolkit. Codename One is Java or Kotlin, compiled ahead of time to native executables, with IntelliJ IDEA, VS Code, Eclipse or NetBeans, Maven or Gradle, and JUnit tests that run headless. Python apps run on the same targets. A project resolves one framework dependency from one repository.
+  - title: More than a desktop client
+    body: |-
+      A desktop toolkit gives you a desktop client. A product usually needs phones, a web front end and a server as well.
+
+      Codename One has them in one build. The server is the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use. The hosted build compiles and signs the iOS app, so a Linux team ships to iPhones without a Mac.
+
+      If you are writing a GNOME application that should sit naturally in a Linux desktop, GTK is the right tool. If the same application has to reach phones and browsers, Codename One is one codebase for all of it.

@@ -97,3 +97,30 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  AppKit is Apple's framework for macOS user interfaces, and macOS is the only place it runs. There is no shared benchmark on this page. The comparison is one codebase for every platform against one codebase for the Mac, with a UI that a macOS update cannot restyle.
+
+  AppKit covers one target. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: One codebase against one per platform
+    body: |-
+      AppKit is macOS only. Apple's own phones, watches and TVs use different frameworks, and there is no Windows, Linux, Android, web or server target. A Mac app that grows a Windows version or a phone version grows a new codebase each time.
+
+      Codename One builds a native macOS .app, and from the same source Windows and Linux executables, the iOS and Android apps, the web app, and Apple Watch and Apple TV apps.
+  - title: A UI macOS cannot change under you
+    body: |-
+      AppKit's views and controls are drawn by macOS, so a macOS update restyles an app that has already shipped. Codename One draws its UI with its own renderer, linked into the app. What you tested is what users keep.
+
+      The trade is plain: an AppKit app is a Mac app in every detail, and follows the Mac as it changes. A Codename One app looks like itself on every platform.
+  - title: The same behaviour everywhere, tested
+    body: |-
+      Screenshot suites run on every target in CI, so the Mac build, the Windows build and the phone builds are held to the same pixels. Java or Kotlin replaces Swift and Objective-C, and Python apps run on the same targets.
+
+      AppKit apps are built with Xcode, which runs only on macOS. Codename One's hosted build compiles and signs the iOS app without a Mac, so the team can work on any desktop, and a project resolves one framework dependency from one repository.
+  - title: More than a desktop client
+    body: |-
+      A Mac toolkit gives you a Mac client. A product usually needs phones, a web front end and a server as well.
+
+      Codename One has them in one build. The server is the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use.
+
+      If the app is for the Mac only and should feel like the Mac in every detail, AppKit is the right tool. If it has to run anywhere else, Codename One is one codebase for all of it.

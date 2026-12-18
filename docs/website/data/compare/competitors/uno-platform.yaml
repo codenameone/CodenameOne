@@ -61,3 +61,28 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  Uno Platform runs C# and WinUI XAML on Windows, macOS, Linux, the web, Android, iOS and Apple TV. Its reach on phones, desktops and the web matches Codename One's, and there is no shared benchmark on this page. The differences are the language, the build pipeline and what ships beyond the client.
+
+  Uno gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: Java and Kotlin, not C# and XAML
+    body: |-
+      Uno is the answer for a team that has WinUI code and wants it everywhere. Codename One is the same answer for a team that writes Java or Kotlin: one codebase, the IDE you already use (IntelliJ IDEA, VS Code, Eclipse or NetBeans), Maven or Gradle, and JUnit tests that run headless with no device. Python apps run on the same targets.
+
+      Codename One also imports existing Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, so the code a Java team already has is a starting point.
+  - title: A UI the OS cannot restyle, tested on every target
+    body: |-
+      Codename One draws its UI with its own renderer, linked into the app, so an operating system update cannot restyle what you shipped. Screenshot suites run on every target in CI, and a visual change is caught before a release.
+
+      Beyond the targets both share, Codename One covers Apple Watch, Wear OS, Android TV and embedded Linux with no GPU.
+  - title: Building it
+    body: |-
+      Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A new project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      Uno is a UI platform. The server is another project with its own copy of the model.
+
+      Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
+
+      If your code and your team are WinUI and C#, Uno carries them furthest. If they are Java or Kotlin, Codename One gives the same reach, iOS builds without a Mac, and the server in the same build.

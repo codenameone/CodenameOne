@@ -70,3 +70,26 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  OpenFL is a Haxe framework built around a Flash-style display list. It draws its own 2D and 3D graphics and compiles one codebase to iOS, Android, the desktops and the web. Its reach is close to Codename One's, and there is no shared benchmark on this page. The difference is what sits above the drawing layer: Codename One has a full UI toolkit, a hosted build and a server.
+
+  OpenFL gives you a display list. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: A UI toolkit above the renderer
+    body: |-
+      Both projects draw their own pixels, so neither is restyled by an operating system update. OpenFL stops at the display list, which suits games and animated content well.
+
+      Codename One continues upward. Its toolkit has 3,125 public API entries in 107 areas: components, layouts, navigation and forms, styled with CSS compiled at build time, with the platform's maps, browser and video embedded as peer components. Screenshot suites run on every target in CI, so the drawing is held identical everywhere.
+  - title: Java or Kotlin
+    body: |-
+      OpenFL is written in Haxe. Codename One is Java or Kotlin, in IntelliJ IDEA, VS Code, Eclipse or NetBeans, with Maven or Gradle and JUnit. Python apps run on the same targets. Beyond the phones, desktops and the web it covers Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+  - title: Building it
+    body: |-
+      Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The rest of the product
+    body: |-
+      A display list draws the client. Accounts, data and business rules need a server.
+
+      Codename One ships it in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once.
+
+      If you are porting Flash-era content or building a game around a display list, OpenFL is made for that. If you are building an application with forms, data and a backend, Codename One has those in one build.

@@ -117,3 +117,35 @@ edge:
 - claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
     artifact instead of a package tree.'
   src: ev:cap-index
+abstract: |-
+  Jetpack Compose is Google's own UI toolkit for Android, and it runs on Android only. We built the same list app in Compose and in Codename One and measured both on an API 34 emulator. Codename One used less memory, 27.2 MB at idle against 28.5 MB, and started level with the platform's own toolkit. Compose's APK is smaller, 1.1 MB against 2.0 MB.
+
+  Compose covers Android. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: Level with the platform's own toolkit
+    body: |-
+      The app is a list of 1,000 records with a filter field and a detail screen. At idle the Codename One app held **27.2 MB PSS against 28.5 MB** for Compose, and after 50 filter operations 35.2 MB against 38.4 MB.
+
+      Cold start, as Android reports it, was 296 ms against 307 ms. That is within 5%, so we call it a tie.
+
+      Compose scrolls more smoothly: 1.6% of its frames ran past one and a half refresh intervals against 4.8% for Codename One. Flutter and React Native are in the chart for scale, at two to four times the memory of either. These are emulator medians, not a phone.
+    charts: [android-runtime]
+  - title: A megabyte for every other platform
+    body: |-
+      Compose's APK is 1.1 MB and Codename One's is **2.0 MB**. Installed, with the compiled code Android adds, the code directories are 2.8 MB and 4.3 MB.
+
+      Compose is built for one platform and its size shows it. Codename One's extra megabyte is a renderer and a UI toolkit that also run on iOS, the web and the desktop. The other cross-platform toolkits in the same chart ship 15.7 MB and 18.7 MB APKs.
+    charts: [android-size]
+  - title: One codebase, not one per platform
+    body: |-
+      Compose targets Android and Wear OS. It has no iOS, web, Windows, macOS or Linux target, so the iPhone app is a second codebase in a second language with a second team.
+
+      Codename One builds all of them from one Java or Kotlin source, and it imports existing Android projects, so the code you have is where you start. Both toolkits ship their UI inside the app, so an OS update restyles neither. Codename One goes one step further and draws the same UI on every platform, with screenshot suites on every target in CI to hold it identical.
+  - title: iOS without a Mac
+    body: |-
+      Compose has no iOS build at all. Codename One's hosted build compiles and signs the iOS app, so an Android team ships to the App Store without buying Macs, and every target builds from a Linux runner. A project resolves one framework dependency from one repository.
+  - title: The app is half of a product
+    body: |-
+      Compose is a client toolkit with no server target. Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
+
+      If you ship only to Android and want the smallest APK and the platform's own toolkit, Compose is the right choice. If the product also needs iOS, the web or the desktop, Codename One matched Compose on start and memory and covers the rest from the same code.
