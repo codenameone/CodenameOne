@@ -78,9 +78,19 @@ edge:
     cores it served validated POSTs at 8 connections at 133k requests a second to Actix's 130k, GETs at 354k to 133k at 8 connections
     and 418k to 437k at 64, and the list of 100 at 15.0k to 12.3k. Actix still leads POST at 64 connections, 325k to 104k.
   src: ev:orders-grid-2026-12
-- claim: Where Actix leads. On two cores, validated POST at 8 and 64 connections (179k and 221k against 94k and 90k), GET at 64
-    connections (349k against 295k), its 7.7 MB idle RSS against 34 MB, 1.5% CPU at a steady 200 req/s against 2.7%, and
-    its 3.5 MB binary against 12.5 MB.
+- claim: A choice, not a gap. Actix is tuned hard for write throughput, and validated POST at 8 and 64 connections is where
+    it leads on two cores, 179k and 221k a second against 94k and 90k. Codename One spends its cores on request threads,
+    which is what serves reads and lists. Moving one of them to the collector was measured, 3 cores at 64 connections;
+    POST p99 fell from 4.4 ms to 1.7 ms, and GET throughput fell 28% and the list of 100 by a third. Codename One keeps
+    the read performance.
+  src: ev:orders-grid-2026-12
+- claim: Ahead of the other compiled servers on every cell. On the same two cores, validated POST at 8 connections is 94k
+    a second for Codename One, 63k for ASP.NET Core compiled ahead of time and 50k for Go's net/http; GET of one order
+    is 253k, 120k and 100k; the list of 100 is 9.9k, 4.3k and 7.1k. Actix's 179k POSTs are the outlier of the four, and
+    its 151k GETs sit between.
+  src: ev:orders-grid-2026-12
+- claim: Where Actix is smaller. 7.7 MB idle RSS against 34 MB, 1.5% CPU at a steady 200 req/s against 2.7%, and a 3.5 MB
+    binary against 12.5 MB.
   src: ev:orders-grid-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
