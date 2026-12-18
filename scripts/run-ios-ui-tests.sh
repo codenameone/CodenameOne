@@ -603,25 +603,27 @@ fi
 
 # Extract UDID and prefer id-only destination to avoid OS/SDK mismatches
 SIM_UDID="$(printf '%s\n' "$SIM_DESTINATION" | sed -n 's/.*id=\([^,]*\).*/\1/p' | tr -d '\r[:space:]')"
+# The simulator is NOT booted here: the run phase below boots it once the app
+# is built. xcodebuild builds for a shut-down simulator by id. Booted during
+# the cold build, it starved the machine: from runner image 20261216 the
+# Metal leg's build crawled through regenerating the SDK's explicit-module
+# PCMs (149 in 100 minutes, heartbeats 2 to 22 minutes apart instead of 2)
+# and every run hit the step's limit, on every branch. The same image built
+# the same workspace in 21 minutes one step earlier, with no simulator up.
 if [ -n "$SIM_UDID" ]; then
-  ri_log "Booting simulator $SIM_UDID"
-  BOOT_START=$(date +%s)
-  xcrun simctl boot "$SIM_UDID" >/dev/null 2>&1 || true
-  xcrun simctl bootstatus "$SIM_UDID" -b
-  BOOT_END=$(date +%s)
-  echo "Simulator Boot : $(( (BOOT_END - BOOT_START) * 1000 )) ms" >> "$ARTIFACTS_DIR/ios-test-stats.txt"
+  xcrun simctl shutdown "$SIM_UDID" >/dev/null 2>&1 || true
   SIM_DESTINATION="id=$SIM_UDID"
 fi
 if [ -n "$SIM_UDID" ]; then
-  # We have a concrete simulator that simctl already booted, so build against
-  # its id rather than generic/platform=iOS Simulator. The generic destination
+  # We have a concrete simulator (shut down until the run phase boots it), so
+  # build against its id rather than generic/platform=iOS Simulator. The generic destination
   # is resolved through the same `xcodebuild -showdestinations` enumeration that
   # returned no iOS devices for this scheme on tvOS-heavy GitHub runners (the
   # generated project gained tvOS support, so -showdestinations lists only Apple
   # TV destinations). A generic build there fails with "Unable to find a
   # destination matching ... { platform:iOS Simulator }" even though an iPhone
   # simulator is booted and usable. An id= destination is matched directly
-  # against the booted device and sidesteps that enumeration. ARCHS is still
+  # against the device, booted or not, and sidesteps that enumeration. ARCHS is still
   # pinned below while USE_GENERIC_BUILD_DESTINATION is set.
   BUILD_DESTINATION="$SIM_DESTINATION"
   ri_log "Building on concrete simulator destination '$BUILD_DESTINATION' and running on '$SIM_DESTINATION'"

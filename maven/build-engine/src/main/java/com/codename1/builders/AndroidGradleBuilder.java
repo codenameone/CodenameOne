@@ -2046,7 +2046,41 @@ public class AndroidGradleBuilder extends Executor {
             return false;
         }
     }
-    private int parseVersionStringAsInt(String versionString) {
+    /**
+     * Whether a platform name from the SDK list, with its "android-" prefix
+     * removed, is a pre-release: {@code 38.0-beta1}, {@code 37.2-beta2}, an
+     * {@code -rc}, {@code -alpha} or {@code -preview}. An extension platform
+     * ({@code 36-ext18}) is a release and is not one. The fold is by hand:
+     * these are ASCII tokens and toLowerCase() follows the default locale.
+     */
+    static boolean isPreviewPlatform(String platform) {
+        if (platform == null) {
+            return false;
+        }
+        int dash = platform.indexOf('-');
+        if (dash < 0) {
+            return false;
+        }
+        String suffix = platform.substring(dash + 1);
+        for (String marker : new String[]{"beta", "rc", "alpha", "preview"}) {
+            if (suffix.regionMatches(true, 0, marker, 0, marker.length())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The API level at the start of a version or platform name, or 0. An
+     * extension platform keeps its level: {@code 36-ext18} is API 36. It used
+     * to answer 0 here, so with 35 and 36-ext18 installed the build compiled
+     * against 35.
+     */
+    static int parseVersionStringAsInt(String versionString) {
+        int ext = versionString.indexOf("-ext");
+        if (ext > 0) {
+            versionString = versionString.substring(0, ext);
+        }
         if (versionString.indexOf(".") > 0) {
             try {
                 return Integer.parseInt(versionString.substring(0, versionString.indexOf(".")).trim());
@@ -2448,6 +2482,13 @@ public class AndroidGradleBuilder extends Executor {
         List<String> platformCandidates = installedPlatformNames.isEmpty()
                 ? installedPlatforms : installedPlatformNames;
         for (String ver : platformCandidates) {
+            // A preview is not a platform to compile against. The runner
+            // image installed android-38.0-beta1; it read as API 38, and
+            // Gradle then asked for "platforms;android-38.0", which nobody
+            // had -- the same failure as above, from an installed row.
+            if (isPreviewPlatform(ver)) {
+                continue;
+            }
             int verInt = parseVersionStringAsInt(ver);
             if (verInt > maxPlatformVersionInt) {
                 maxPlatformVersionInt = verInt;
