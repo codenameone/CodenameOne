@@ -105,7 +105,7 @@ static HRESULT cn1UwpAwaitAction(IAsyncAction* op, DWORD timeoutMillis) {
     }
     /* No park here: every caller already holds this thread parked, and the
      * yield/resume macros do not nest (an inner resume would reactivate it). */
-    DWORD cn1AwaitWait = WaitForSingleObject(h, timeoutMillis);
+    DWORD cn1AwaitWait = WaitForSingleObject(h, timeoutMillis); // cn1-blocking: wrapper; callers are checked
     if (cn1AwaitWait != WAIT_OBJECT_0) {
         ComPtr<IAsyncInfo> info;
         if (SUCCEEDED(op->QueryInterface(IID_PPV_ARGS(&info)))) {
@@ -113,7 +113,7 @@ static HRESULT cn1UwpAwaitAction(IAsyncAction* op, DWORD timeoutMillis) {
         }
         /* No park here: every caller already holds this thread parked, and the
          * yield/resume macros do not nest (an inner resume would reactivate it). */
-        WaitForSingleObject(h, 5000);
+        WaitForSingleObject(h, 5000); // cn1-blocking: wrapper; callers are checked
         return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
     }
     ComPtr<IAsyncInfo> info;
@@ -309,7 +309,7 @@ static int cn1UwpFill(CN1UwpSocket* s) {
     }
     /* No park here: socketRead already holds this thread parked, and the
      * yield/resume macros do not nest (an inner resume would reactivate it). */
-    DWORD cn1ReadWait = WaitForSingleObject(s->readDone, s->readTimeout > 0 ? (DWORD) s->readTimeout : INFINITE);
+    DWORD cn1ReadWait = WaitForSingleObject(s->readDone, s->readTimeout > 0 ? (DWORD) s->readTimeout : INFINITE); // cn1-blocking: wrapper; callers are checked
     if (cn1ReadWait != WAIT_OBJECT_0) {
         return 0;
     }

@@ -248,7 +248,7 @@ static HRESULT cn1WinHwAwait(IAsyncOperation<TOp>* op, TResultPtr result) {
     }
     /* No park here: every caller already holds this thread parked, and the
      * yield/resume macros do not nest (an inner resume would reactivate it). */
-    DWORD cn1AwaitWait = WaitForSingleObject(handler->done, 30000);
+    DWORD cn1AwaitWait = WaitForSingleObject(handler->done, 30000); // cn1-blocking: wrapper; callers are checked
     if (cn1AwaitWait != WAIT_OBJECT_0) {
         ComPtr<IAsyncInfo> info;
         if (SUCCEEDED(op->QueryInterface(IID_PPV_ARGS(&info)))) {

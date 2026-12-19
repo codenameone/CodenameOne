@@ -616,7 +616,7 @@ static bool cn1CameraStopRecording(CN1CameraSession* s) {
         if (s->audioSource) s->audioSource->Shutdown();
         /* No park here: both callers (cameraSessionStop, cameraSessionStopRecording) already holds this thread parked, and the
          * yield/resume macros do not nest (an inner resume would reactivate it). */
-        WaitForSingleObject(s->audioThread, INFINITE);
+        WaitForSingleObject(s->audioThread, INFINITE); // cn1-blocking: wrapper; callers are checked
         CloseHandle(s->audioThread);
         s->audioThread = NULL;
     }

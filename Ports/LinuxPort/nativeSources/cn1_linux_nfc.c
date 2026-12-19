@@ -179,7 +179,7 @@ static JAVA_LONG cn1NfcWait(JAVA_INT timeoutMs) {
             /* No reader plugged in (or none yet): poll again after a slice. */
             /* No park here: nfcWaitCard, the only caller, already holds this thread parked, and the
              * yield/resume macros do not nest (an inner resume would reactivate it). */
-            usleep(CN1_NFC_SLICE_MS * 1000);
+            usleep(CN1_NFC_SLICE_MS * 1000); // cn1-blocking: wrapper; callers are checked
             waited += CN1_NFC_SLICE_MS;
             continue;
         }

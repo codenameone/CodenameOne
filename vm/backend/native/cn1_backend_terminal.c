@@ -381,7 +381,7 @@ static JAVA_INT cn1TermReadConsole(HANDLE in, JAVA_INT timeoutMs) {
         }
         /* No park here: the only caller (readByteImpl) already holds this thread parked, and the
          * yield/resume macros do not nest (an inner resume would reactivate it). */
-        DWORD cn1ConsoleWait = WaitForSingleObject(in, wait);
+        DWORD cn1ConsoleWait = WaitForSingleObject(in, wait); // cn1-blocking: wrapper; callers are checked
         if (cn1ConsoleWait == WAIT_TIMEOUT) {
             return -2;
         }
