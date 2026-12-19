@@ -285,6 +285,11 @@ public final class OidcClient {
                 // approved.
             }
         };
+        // The https check on discoverFromUrl's URL means nothing if a redirect may take
+        // the fetch to plain http, and there the document picks the issuer and keys.
+        if (issuer == null) {
+            req.setFollowRedirects(false);
+        }
         req.setUrl(url);
         req.setPost(false);
         req.setReadResponseForErrors(true);
@@ -1395,38 +1400,18 @@ public final class OidcClient {
                             "Token endpoint response has no access_token"));
                     return;
                 }
-                Object tokenType = parsed.get("token_type");
-                if (!(tokenType instanceof String) || !"Bearer".equalsIgnoreCase((String) tokenType)) {
-                    out.error(new OidcException(OidcException.INVALID_RESPONSE,
-                            "Token endpoint response must use the Bearer token_type")
-                            .markTokensIssued());
-                    return;
-                }
-                OidcTokens received;
-                try {
-                    received = OidcTokens.fromTokenResponse(parsed, refreshTokenFallback);
-                } catch (IllegalArgumentException invalid) {
-                    out.error(new OidcException(OidcException.INVALID_RESPONSE, invalid.getMessage(), invalid)
-                            .markTokensIssued());
-                    return;
-                }
-                final OidcTokens tokens = received.getIdToken() == null && previous != null
-                        ? received.withIdentityFrom(previous) : received;
-                if (refreshTokenFallback == null && requestsOpenId() && tokens.getIdToken() == null) {
-                    out.error(new OidcException(OidcException.INVALID_ID_TOKEN,
-                            "An initial OpenID Connect response must contain an ID token"));
-                    return;
-                }
                 // A refresh answered with a DIFFERENT refresh token means the server
                 // rotated, and the one we sent is spent: a failure from here on cannot be
                 // retried with it, so it is marked for the authorizer to end the session
                 // with the real error rather than a later invalid_grant. A server that
-                // does not rotate (same token, or none) leaves a check that failed for a
-                // local reason -- a JWKS outage, an algorithm the platform lacks --
-                // retryable, as before.
+                // does not rotate (same token, or none) leaves a failure here retryable,
+                // whatever its cause -- a JWKS outage, a bad expires_in, an algorithm the
+                // platform lacks.
+                Object issuedRefresh = parsed.get("refresh_token");
                 final boolean rotated = refreshTokenFallback != null
-                        && tokens.getRefreshToken() != null
-                        && !tokens.getRefreshToken().equals(refreshTokenFallback);
+                        && issuedRefresh instanceof String
+                        && ((String) issuedRefresh).length() > 0
+                        && !issuedRefresh.equals(refreshTokenFallback);
                 final AsyncResource<OidcTokens> checked = !rotated ? out : new AsyncResource<OidcTokens>() {
                     @Override
                     public void error(Throwable t) {
@@ -1436,6 +1421,26 @@ public final class OidcClient {
                         out.error(t);
                     }
                 };
+                Object tokenType = parsed.get("token_type");
+                if (!(tokenType instanceof String) || !"Bearer".equalsIgnoreCase((String) tokenType)) {
+                    checked.error(new OidcException(OidcException.INVALID_RESPONSE,
+                            "Token endpoint response must use the Bearer token_type"));
+                    return;
+                }
+                OidcTokens received;
+                try {
+                    received = OidcTokens.fromTokenResponse(parsed, refreshTokenFallback);
+                } catch (IllegalArgumentException invalid) {
+                    checked.error(new OidcException(OidcException.INVALID_RESPONSE, invalid.getMessage(), invalid));
+                    return;
+                }
+                final OidcTokens tokens = received.getIdToken() == null && previous != null
+                        ? received.withIdentityFrom(previous) : received;
+                if (refreshTokenFallback == null && requestsOpenId() && tokens.getIdToken() == null) {
+                    out.error(new OidcException(OidcException.INVALID_ID_TOKEN,
+                            "An initial OpenID Connect response must contain an ID token"));
+                    return;
+                }
                 // Nothing is stored, told or returned until the ID token has been held to
                 // its issuer, its audience and its signature.
                 checkIdToken(tokens, enforceNonce ? expectedNonce : null, new Runnable() {

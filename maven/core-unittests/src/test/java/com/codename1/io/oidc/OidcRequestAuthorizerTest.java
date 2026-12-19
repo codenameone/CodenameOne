@@ -665,6 +665,23 @@ public class OidcRequestAuthorizerTest extends UITestBase {
     }
 
     @Test
+    void aRefusedRenewalThatDidNotRotateKeepsTheSession() {
+        authorizer.setTokens(expiring("AT-1", "RT-1", 30));
+        store.saved = authorizer.getTokens();
+        accepted = "Bearer AT-1";
+        tokenStatus = 200;
+        // No new refresh token: RT-1 still works, so the refusal is retryable.
+        tokenBody = "{\"access_token\":\"AT-2\",\"token_type\":\"MAC\"}";
+        final List<Throwable> told = new ArrayList<Throwable>();
+        authorizer.addSignInRequiredListener((source, reason) -> told.add(reason));
+        Probe p = new Probe(API + "/pets");
+        NetworkManager.getInstance().addToQueue(p);
+        settle(p);
+        assertTrue(told.isEmpty(), "a server that did not rotate leaves the session: " + told);
+        assertEquals("RT-1", authorizer.getTokens().getRefreshToken());
+    }
+
+    @Test
     void refusedTokenSetsCountAsASpentRefreshToken() {
         // Unmarked: the server did not rotate, or the check failed locally (a JWKS
         // outage), so the refresh token still works and the session stays.

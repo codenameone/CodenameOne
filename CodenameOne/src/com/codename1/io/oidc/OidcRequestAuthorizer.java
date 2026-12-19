@@ -409,6 +409,7 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
             return out;
         }
         final boolean[] abandoned = new boolean[1];
+        final long startedFor = tokenGeneration;
         exchanging = exchange;
         exchangeAbandoned = abandoned;
         exchange.ready(new SuccessCallback<OidcTokens>() {
@@ -438,7 +439,13 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
                 exchanging = null;
                 exchangeAbandoned = null;
                 renewal = null;
-                if (permanentRefreshError(err) || refreshTokenSpent(err)) {
+                if ((permanentRefreshError(err) || refreshTokenSpent(err))
+                        && startedFor != tokenGeneration) {
+                    // setTokens() replaced the session this exchange was renewing while it
+                    // was in flight: the refusal belongs to the old one, and must not end
+                    // the session that replaced it.
+                    Log.p("OIDC: a renewal of a replaced session failed: " + err, Log.WARNING);
+                } else if (permanentRefreshError(err) || refreshTokenSpent(err)) {
                     // A token set the client then refused still spent a rotating refresh
                     // token on the server. Trying it again would only bring back
                     // invalid_grant and hide this, the real reason, from the application.
