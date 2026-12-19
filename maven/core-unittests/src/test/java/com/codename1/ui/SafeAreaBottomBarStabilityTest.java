@@ -71,7 +71,21 @@ class SafeAreaBottomBarStabilityTest extends UITestBase {
     private Container top;
 
     private Form notched() {
-        Form f = Display.getInstance().getCurrent();
+        // A Form of its own, shown with no transition. The form the harness
+        // shows is reached through the transitions the theme of whatever test
+        // ran before left installed, so on a slow runner this test could start
+        // while that transition was still running and the form being laid out
+        // was not yet the current one; every measurement below then came from a
+        // layout the safe-area re-judge never saw. Nothing here may depend on
+        // what an earlier test left behind.
+        Form previous = Display.getInstance().getCurrent();
+        if (previous != null) {
+            previous.setTransitionOutAnimator(null);
+        }
+        Form f = new Form("notched");
+        f.setTransitionInAnimator(null);
+        f.setTransitionOutAnimator(null);
+        f.show();
         int w = Display.getInstance().getDisplayWidth();
         int h = Display.getInstance().getDisplayHeight();
         implementation.setDisplaySafeArea(new Rectangle(0, TOP_INSET, w, h - TOP_INSET - INSET));
