@@ -66,8 +66,11 @@ final class KotlinClasses {
     static final String MARKER = "kotlin/jvm/internal/DefaultConstructorMarker";
     static final String CONTINUATION = "kotlin/coroutines/Continuation";
 
-    /// Per class file: method key (`name + descriptor`) to what was read.
-    private static final Map<File, Map<String, Method>> CACHE = new HashMap<File, Map<String, Method>>();
+    /// Per class file: method key (`name + descriptor`) to what was read. Keyed
+    /// by the file's path, time and length as well as its name, because a Gradle
+    /// daemon keeps this class loaded across builds and a recompiled class keeps
+    /// its path.
+    private static final Map<String, Map<String, Method>> CACHE = new HashMap<String, Map<String, Method>>();
 
     private KotlinClasses() {
     }
@@ -385,7 +388,8 @@ final class KotlinClasses {
         if (file == null || !file.isFile()) {
             return Collections.emptyMap();
         }
-        Map<String, Method> cached = CACHE.get(file);
+        String key = file.getAbsolutePath() + '\n' + file.lastModified() + '\n' + file.length();
+        Map<String, Method> cached = CACHE.get(key);
         if (cached != null) {
             return cached;
         }
@@ -514,7 +518,7 @@ final class KotlinClasses {
             // then refused or ignored by the caller, never guessed.
             out.clear();
         }
-        CACHE.put(file, out);
+        CACHE.put(key, out);
         return out;
     }
 }
