@@ -1000,7 +1000,13 @@ PickerMaterialDial.selected {
 #Constants {
     --accent-color: #ff2d95;
     --accent-color-dark: #ff5fb0;
-    /* iOS light mode: the drop over the selected tab, as a decimal 0xRRGGBB */
+    /* iOS 26, light mode: the drop over the selected tab, as a decimal 0xRRGGBB */
     tabSelLensTintColorInt: 16723349;
+}
+
+/* iOS 26, dark mode: the selected tab icon is a fixed blue there */
+@media (prefers-color-scheme: dark) {
+    TabIcon.selected { color: #ff5fb0; }
+    TabIcon.pressed { color: #ff5fb0; }
 }
 /* end::native-themes-tab-bar-accent[] */

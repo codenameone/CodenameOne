@@ -409,7 +409,7 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
             return out;
         }
         final boolean[] abandoned = new boolean[1];
-        final long startedFor = tokenGeneration;
+        final String renewing = current.getRefreshToken();
         exchanging = exchange;
         exchangeAbandoned = abandoned;
         exchange.ready(new SuccessCallback<OidcTokens>() {
@@ -440,10 +440,13 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
                 exchangeAbandoned = null;
                 renewal = null;
                 if ((permanentRefreshError(err) || refreshTokenSpent(err))
-                        && startedFor != tokenGeneration) {
-                    // setTokens() replaced the session this exchange was renewing while it
-                    // was in flight: the refusal belongs to the old one, and must not end
-                    // the session that replaced it.
+                        && (tokens == null || renewing == null
+                            || !renewing.equals(tokens.getRefreshToken()))) {
+                    // The session no longer holds the refresh token this exchange spent:
+                    // setTokens() replaced it while the exchange was in flight, and the
+                    // refusal must not end the session that replaced it. Compared by the
+                    // token itself, not a generation counter: load() bumps the counter when
+                    // it re-reads the SAME session, which must still end here.
                     Log.p("OIDC: a renewal of a replaced session failed: " + err, Log.WARNING);
                 } else if (permanentRefreshError(err) || refreshTokenSpent(err)) {
                     // A token set the client then refused still spent a rotating refresh

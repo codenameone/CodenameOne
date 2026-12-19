@@ -860,7 +860,7 @@ public final class AccessibilityManager {
         for (AccessibilityAction action : leadNode.builder.actions) {
             if (!hasAction(node.builder.actions, action.getId())) {
                 node.builder.actions.add(new AccessibilityAction(action.getId(), action.getLabel(),
-                                                                 new LeadHandler(owner, action), action.isEnabled()));
+                                                                 new LeadHandler(owner, lead, action), action.isEnabled()));
             }
         }
         node.builder.focusable = true;
@@ -1413,20 +1413,30 @@ public final class AccessibilityManager {
     /// platform delivered it to.
     private static final class LeadHandler implements AccessibilityAction.Handler {
         private final Container owner;
+        private final Component lead;
         private final AccessibilityAction action;
 
-        private LeadHandler(Container owner, AccessibilityAction action) {
+        private LeadHandler(Container owner, Component lead, AccessibilityAction action) {
             this.owner = owner;
+            this.lead = lead;
             this.action = action;
         }
 
         @Override
         public boolean perform(Component source, Object argument) {
-            // Re-read the lead when the action runs: the node may outlive a lead that
-            // has since been replaced or removed, and acting on that one would press a
-            // control that is no longer the container's.
-            Component lead = owner.getLeadComponent();
-            if (lead == null || lead.getTopLevelContainer() == null) {
+            // The action was built from this lead's node, so it only applies while this
+            // lead is still the container's: a replaced lead may be another kind of
+            // control (a Slider where a Button was), and its action would misfire.
+            // A lead change invalidates the tree, so the next snapshot carries the new
+            // lead's actions.
+            if (owner.getLeadComponent() != lead) { // NOPMD CompareObjectsWithEquals - identity of the lead instance
+                return false;
+            }
+            // The container must be on screen. The lead need not be in the tree at all:
+            // ToastBar's lead button is never added, only assigned; but a lead that IS in
+            // a tree and was removed from it is gone.
+            if (owner.getTopLevelContainer() == null
+                    || (lead.getParent() != null && lead.getTopLevelContainer() == null)) {
                 return false;
             }
             return action.perform(lead, argument);

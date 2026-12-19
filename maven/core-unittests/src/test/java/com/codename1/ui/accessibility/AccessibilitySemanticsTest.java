@@ -454,7 +454,7 @@ class AccessibilitySemanticsTest extends UITestBase {
     }
 
     @FormTest
-    void activateReadsTheCurrentLeadWhenItRuns() {
+    void activateFromAStaleNodeDoesNothingOnceTheLeadChanged() {
         Form form = form();
         Container row = place(form, new Container(), 0, 0, 300, 60);
         place(row, new Label("Row"), 0, 0, 150, 30);
@@ -467,11 +467,18 @@ class AccessibilitySemanticsTest extends UITestBase {
         AccessibilityAction activate = find(AccessibilityInspector.snapshot(form), row)
                 .getAction(AccessibilityAction.ACTIVATE);
         row.setLeadComponent(second);
-        activate.perform(row, null);
+        // The action was built for the first lead; the new lead may be another kind of
+        // control, so the stale action does nothing and a fresh snapshot carries the
+        // new lead's own action.
+        assertFalse(activate.perform(row, null));
         assertEquals(0, clicks[0], "a replaced lead must not be activated");
+        assertEquals(0, clicks[1], "a stale action must not run on the new lead");
+        AccessibilityAction fresh = find(AccessibilityInspector.snapshot(form), row)
+                .getAction(AccessibilityAction.ACTIVATE);
+        fresh.perform(row, null);
         assertEquals(1, clicks[1]);
         row.setLeadComponent(null);
-        assertFalse(activate.perform(row, null));
+        assertFalse(fresh.perform(row, null));
         assertEquals(1, clicks[1]);
     }
 
