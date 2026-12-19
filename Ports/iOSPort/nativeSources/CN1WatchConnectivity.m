@@ -23,7 +23,7 @@
 
 #import "CN1WatchConnectivity.h"
 #if !TARGET_OS_WATCH
-// CN1_YIELD_THREAD_IF_ATTACHED around restorePendingComplications' wait (phone only).
+// CN1_YIELD_THREAD_IF_ATTACHED around enqueueComplicationUserInfo's durability wait (phone only).
 #include "cn1_globals.h"
 #endif
 
@@ -1054,20 +1054,21 @@ static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
 
 /// Reads back whatever the last process left waiting, and starts sending again.
 - (void)restorePendingComplications {
-    // Read on the write queue so a write scheduled before activation lands first.
-    // MRC: the block stores an owned (alloc'd) value and it is released here.
-    // Parked for the wait: activation can run on a Java thread (first use of the shared
-    // instance) and the queue may be finishing a file write. Nothing Java in the block.
-    __block NSData *owned = nil;
-    CN1_YIELD_THREAD_IF_ATTACHED(cn1RestoreTs);
-    dispatch_sync(cn1PendingComplicationsWriteQueue(), ^{
-        owned = [[NSData alloc] initWithContentsOfFile:cn1PendingComplicationsPath()];
+    // Asynchronous, on the write queue. This runs inside +shared's dispatch_once, and a
+    // wait there (even a parked one) would leave every other thread that calls +shared
+    // blocked in dispatch_once, unparked, for the length of a file read. The block is
+    // queued before +shared returns, so it reads ahead of any write a later enqueue
+    // schedules; a kind published before the merge below wins over the parked one.
+    // Nothing Java runs in the block. MRC: the block retains self (the singleton).
+    dispatch_async(cn1PendingComplicationsWriteQueue(), ^{
+        NSData *encoded = [NSData dataWithContentsOfFile:cn1PendingComplicationsPath()];
+        if (encoded != nil) {
+            [self restorePendingComplicationsFromData:encoded];
+        }
     });
-    CN1_RESUME_THREAD_IF_ATTACHED(cn1RestoreTs);
-    NSData *encoded = [owned autorelease];
-    if (encoded == nil) {
-        return;
-    }
+}
+
+- (void)restorePendingComplicationsFromData:(NSData *)encoded {
     id doc = [NSPropertyListSerialization propertyListWithData:encoded options:0 format:NULL
                                                          error:nil];
     if (![doc isKindOfClass:[NSDictionary class]]) {
@@ -1170,6 +1171,13 @@ static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
         [_pendingComplications setObject:info forKey:kind];
         [self persistPendingComplicationsLocked];
     }
+    // Durable before returning: wait, outside the monitor, for the write just scheduled
+    // (and every one before it -- the queue is serial). Otherwise a payload queued behind
+    // an in-flight kind lived only in memory until the block ran, and a process death in
+    // that window lost it. Parked for the wait, since the caller is usually a Java thread.
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1PersistTs);
+    dispatch_sync(cn1PendingComplicationsWriteQueue(), ^{ });
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1PersistTs);
     [self sendNextComplicationUserInfo];
 }
 

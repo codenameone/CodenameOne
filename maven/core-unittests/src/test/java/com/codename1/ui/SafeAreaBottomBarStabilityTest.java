@@ -25,6 +25,9 @@ package com.codename1.ui;
 
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
+import com.codename1.ui.animations.CommonTransitions;
+import com.codename1.ui.animations.Transition;
+import com.codename1.ui.plaf.LookAndFeel;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -32,6 +35,7 @@ import com.codename1.ui.layouts.GridLayout;
 import com.codename1.ui.layouts.Layout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// A safe-area tab bar at the bottom of a screen must keep one height across
@@ -78,14 +82,38 @@ class SafeAreaBottomBarStabilityTest extends UITestBase {
         // was not yet the current one; every measurement below then came from a
         // layout the safe-area re-judge never saw. Nothing here may depend on
         // what an earlier test left behind.
-        Form previous = Display.getInstance().getCurrent();
+        //
+        // So: let any transition the harness already queued finish first (a
+        // queued transition serializes the next setCurrent behind it), and show
+        // with the look and feel's default transitions cleared -- show() reloads
+        // a form's animators from them via initLaf when both are null, so
+        // nulling the form's own fields alone does not stop a theme transition.
+        Display d = Display.getInstance();
+        for (int i = 0; i < 200 && d.isInTransition(); i++) {
+            flushSerialCalls();
+        }
+        Form previous = d.getCurrent();
         if (previous != null) {
-            previous.setTransitionOutAnimator(null);
+            previous.setTransitionOutAnimator(CommonTransitions.createEmpty());
         }
         Form f = new Form("notched");
-        f.setTransitionInAnimator(null);
-        f.setTransitionOutAnimator(null);
-        f.show();
+        f.setTransitionInAnimator(CommonTransitions.createEmpty());
+        f.setTransitionOutAnimator(CommonTransitions.createEmpty());
+        LookAndFeel laf = f.getUIManager().getLookAndFeel();
+        Transition lafIn = laf.getDefaultFormTransitionIn();
+        Transition lafOut = laf.getDefaultFormTransitionOut();
+        laf.setDefaultFormTransitionIn(null);
+        laf.setDefaultFormTransitionOut(null);
+        try {
+            f.show();
+            for (int i = 0; i < 200 && (d.getCurrent() != f || d.isInTransition()); i++) {
+                flushSerialCalls();
+            }
+        } finally {
+            laf.setDefaultFormTransitionIn(lafIn);
+            laf.setDefaultFormTransitionOut(lafOut);
+        }
+        assertSame(f, d.getCurrent(), "the fixture form must be current before it is measured");
         int w = Display.getInstance().getDisplayWidth();
         int h = Display.getInstance().getDisplayHeight();
         implementation.setDisplaySafeArea(new Rectangle(0, TOP_INSET, w, h - TOP_INSET - INSET));
@@ -309,8 +337,7 @@ class SafeAreaBottomBarStabilityTest extends UITestBase {
         // A bottom Tabs bar is measured again from inside its own layout, when
         // its style already holds the snapped padding; adding the inset to
         // that again made its preferred size an inset too tall.
-        notched();
-        Form f = Display.getInstance().getCurrent();
+        Form f = notched();
         Tabs t = new Tabs(Component.BOTTOM);
         t.addTab("A", new Label("first"));
         t.addTab("B", new Label("second"));
