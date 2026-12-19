@@ -97,6 +97,9 @@ BUILD_SCRIPT = r"""
 repositories {
     google(); mavenCentral(); maven { url 'https://developer.huawei.com/repo/' }
     maven { url 'https://repo.codenameone.com/maven2' }
+    // RuStore Pay, which android.billing.stores=rustore adds.
+    maven { url 'https://nexus-external.rustore.ru/repository/maven-rustore-exposed'
+            content { includeGroupByRegex 'ru\\.rustore\\..*' } }
 }
 
 // AGP's own rules for the JVM environment attribute: a plain JVM library
