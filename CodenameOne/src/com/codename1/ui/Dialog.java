@@ -4324,6 +4324,11 @@ public class Dialog extends Form implements AbstractDialog {
     /// Allows a dialog component to grow or shrink to its new preferred size
     public void growOrShrink() {
         getDialogComponent().setShouldCalcPreferredSize(true);
+        Window w = nativeWindow;
+        if (w != null && !w.isWindowDisposed()) {
+            sizeAndPlaceNativeWindow(w, resolveHost());
+            return;
+        }
         growOrShrinkImpl(hostWidth(), hostHeight());
         forceRevalidate();
     }

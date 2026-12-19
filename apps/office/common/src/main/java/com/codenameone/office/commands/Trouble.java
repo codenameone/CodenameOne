@@ -192,7 +192,14 @@ public final class Trouble {
     /// - `title`: what could not be done, such as "Cannot save"
     /// - `ex`: the failure
     public static void show(String title, Throwable ex) {
+        record(title, ex);
         show(title, explain(ex), details(ex), null);
+    }
+
+    // into the log as well: a dialog the person dismisses was the only trace of the failure
+    private static void record(String title, Throwable ex) {
+        com.codename1.io.Log.p(title + ": " + ex, com.codename1.io.Log.ERROR);
+        com.codename1.io.Log.e(ex);
     }
 
     /// Shows a failure that can be tried again.
@@ -207,6 +214,7 @@ public final class Trouble {
     ///
     /// true when the person chose to try again
     public static boolean show(String title, Throwable ex, String retry) {
+        record(title, ex);
         return show(title, explain(ex), details(ex), retry);
     }
 
@@ -235,7 +243,17 @@ public final class Trouble {
         final Dialog d = new Dialog(title, new BorderLayout());
         d.setName("trouble");
         final boolean[] again = new boolean[1];
-        Container body = new Container(BoxLayout.y());
+        // the dialog's width is held here rather than with setPreferredW on its content pane:
+        // that fixes the height too, at what it was when the dialog opened, so "Show details"
+        // revealed text the dialog never grew to show
+        Container body = new Container(BoxLayout.y()) {
+            @Override
+            protected com.codename1.ui.geom.Dimension calcPreferredSize() {
+                com.codename1.ui.geom.Dimension pref = super.calcPreferredSize();
+                pref.setWidth(width);
+                return pref;
+            }
+        };
         TextArea message = new TextArea(text);
         message.setUIID("DialogBody");
         message.setEditable(false);
@@ -303,7 +321,6 @@ public final class Trouble {
         });
         // the keyboard starts on the default answer, not on the details
         d.addShowListener(e -> close.requestFocus());
-        d.getContentPane().setPreferredW(width);
         d.showPacked(BorderLayout.CENTER, true);
         return again[0];
     }

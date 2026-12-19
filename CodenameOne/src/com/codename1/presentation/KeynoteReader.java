@@ -64,6 +64,7 @@ final class KeynoteReader {
     private static final int MAX_SLIDES = 5000;
     private static final char PARAGRAPH_SEPARATOR = (char) 0x2029;
     private static final char LINE_SEPARATOR = (char) 0x2028;
+    private static final char OBJECT_ANCHOR = (char) 0xfffc;
 
     private static final int T_DOCUMENT = 1;
     private static final int T_SHOW = 2;
@@ -120,6 +121,8 @@ final class KeynoteReader {
     private int counter;
     // the transition the slide read last leaves by, as Keynote stores it (see [#leaving])
     private Transition leaving;
+    // a Pages body: the U+FFFC placeholders of objects anchored in the text are not read
+    private boolean dropAnchors;
 
     private KeynoteReader() {
     }
@@ -206,6 +209,77 @@ final class KeynoteReader {
         ClipSource s = media.get(name);
         return s != null ? Picture.streamed(id, s, mime, width, height)
                 : new Picture(id, parts.get(name), mime, width, height, null);
+    }
+
+    /// The body text of a Pages document: the same `Index/*.iwa` object archives as Keynote,
+    /// whose main text is a `TSWP.StorageArchive` (2001) of kind body (field 1, 0). The
+    /// longest such storage is the document's body; the others are text boxes, headers and
+    /// table cells, which are not read. Objects anchored in the text (pictures, tables,
+    /// shapes) stand in it as U+FFFC and are dropped.
+    static List<Block> pagesBody(byte[] data) throws IOException {
+        KeynoteReader r = new KeynoteReader();
+        r.parts = ZipParts.read(new ByteArrayInputStream(data), "Pages", ZipParts.MAX_TOTAL, PACKAGE_CEILING);
+        int budget = Snappy.DEFAULT_LIMIT;
+        boolean iwa = false;
+        Iterator<Map.Entry<String, byte[]>> entries = r.parts.entrySet().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<String, byte[]> e = entries.next();
+            String n = e.getKey();
+            if (n.endsWith(".iwph")) {
+                throw new IOException("This Pages document is encrypted");
+            }
+            if (n.startsWith("Index/") && n.endsWith(".iwa")) {
+                byte[] raw = Snappy.decompressIwa(e.getValue(), budget);
+                budget -= raw.length;
+                r.readArchive(raw);
+                iwa = true;
+            }
+        }
+        if (!iwa) {
+            throw new IOException("This Pages document was saved by a Pages older than 2013, which is not supported");
+        }
+        long best = -1;
+        int bestLength = -1;
+        Iterator<Map.Entry<Long, Integer>> it = r.types.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Long, Integer> e = it.next();
+            if (e.getValue().intValue() != T_STORAGE) {
+                continue;
+            }
+            Protobuf st = msg(r.payloads.get(e.getKey()));
+            long kind = 0;
+            int length = 0;
+            while (st.next()) {
+                if (st.field() == 1 && st.wireType() == Protobuf.VARINT) {
+                    kind = st.varint();
+                } else if (st.field() == 3 && st.wireType() == Protobuf.BYTES) {
+                    length += st.string().length();
+                }
+            }
+            if (kind == 0 && length > bestLength) {
+                best = e.getKey().longValue();
+                bestLength = length;
+            }
+        }
+        if (best < 0) {
+            throw new IOException("This Pages document has no body text");
+        }
+        r.dropAnchors = true;
+        return r.storage(best).blocks;
+    }
+
+    private static String withoutAnchors(String s) {
+        if (s.indexOf(OBJECT_ANCHOR) < 0) {
+            return s;
+        }
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (c != OBJECT_ANCHOR) {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     private Presentation readPackage(InputStream in) throws IOException {
@@ -2569,7 +2643,13 @@ final class KeynoteReader {
                     // layout breaks a line at '\n' and took U+2028 for a space, so a list
                     // with a blank line in it came out a line short and its middle-anchored
                     // box centred text Keynote shows filling the box from the top
-                    b.append(all.substring(pos, next).replace(LINE_SEPARATOR, '\n'), ts);
+                    String piece = all.substring(pos, next).replace(LINE_SEPARATOR, '\n');
+                    if (dropAnchors) {
+                        piece = withoutAnchors(piece);
+                    }
+                    if (piece.length() > 0) {
+                        b.append(piece, ts);
+                    }
                     pos = next;
                 }
                 Paragraph para0 = new Paragraph(nextId("p"), "Normal", Paragraph.LEFT,

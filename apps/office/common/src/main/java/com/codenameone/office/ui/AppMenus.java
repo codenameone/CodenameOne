@@ -293,23 +293,17 @@ public final class AppMenus {
         return this;
     }
 
-    /// Whether the system clipboard held something at the last [#noteClipboard], which is
-    /// what Paste is enabled by. Read on a click, never on each keystroke: a clipboard read
-    /// can cross to the platform.
+    /// Whether Paste is offered. Always: the clipboard is read only when the person pastes.
+    /// macOS asks the person's permission for every read of another application's copy
+    /// that the person did not start with Paste, so reading it to grey the entry out was a
+    /// system prompt after every click.
     ///
     /// #### Returns
     ///
-    /// true when there is something to paste
+    /// true
     public static boolean clipboardFull() {
-        return clipboardFull;
+        return true;
     }
-
-    /// Reads the system clipboard again for [#clipboardFull].
-    public static void noteClipboard() {
-        clipboardFull = com.codename1.ui.Display.getInstance().getPasteDataFromClipboard() != null;
-    }
-
-    private static boolean clipboardFull;
 
     /// Whether a text field is being edited, where Cut, Copy and Paste act on the field and
     /// are always offered.
@@ -483,12 +477,10 @@ public final class AppMenus {
             form.addPointerReleasedListener(e -> {
                 AppMenus now = of(form);
                 if (now != null) {
-                    noteClipboard();
                     now.sync();
                 }
             });
         }
-        noteClipboard();
         if (!CN.isDesktop()) {
             installSideMenu(form);
             return;

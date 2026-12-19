@@ -54,7 +54,7 @@ public final class Imports {
     private Imports() {
     }
 
-    private static final String[] DOCUMENT_EXT = {"docx", "docm", "dotx", "doc", "odt", "rtf", "txt", "md", "markdown",
+    private static final String[] DOCUMENT_EXT = {"docx", "docm", "dotx", "doc", "pages", "odt", "rtf", "txt", "md", "markdown",
         "adoc", "asciidoc", "asc", "tex", "latex", "ltx", "html", "htm", "cn1doc"};
     private static final String[] SHEET_EXT = {"xlsx", "xlsm", "xls", "ods", "csv", "tsv"};
     private static final String[] DECK_EXT = {"pptx", "pptm", "odp", "key", "ppt", "cn1slides"};
@@ -329,6 +329,10 @@ public final class Imports {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             NativeFormat.write(ArtFormats.read(data), out);
             return wrap(PartKind.DRAWING, title, out.toByteArray());
+        }
+        if ("numbers".equalsIgnoreCase(ext)) {
+            throw new IOException("Numbers spreadsheets cannot be opened yet. In Numbers, choose File > Export To > "
+                    + "Excel, then open the exported file.");
         }
         throw new IOException("Office cannot open ." + ext + " files");
     }

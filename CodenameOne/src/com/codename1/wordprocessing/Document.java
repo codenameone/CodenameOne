@@ -121,7 +121,13 @@ public final class Document {
         /// `MarkupProfile.isRaw`). Citations resolve against a BibTeX database passed to
         /// `fromTex(String, String, List)`. A block read from LaTeX that was not edited is
         /// written back exactly as it was read. Page features are not kept, as in Markdown.
-        TEX("tex");
+        TEX("tex"),
+
+        /// Apple Pages, the zipped package Pages has saved since 2013. Read only: the body's
+        /// paragraphs with their character formatting, alignment, spacing and bulleted lists
+        /// are read; text boxes, tables, pictures, headers and footers are not, and writing
+        /// throws.
+        PAGES("pages");
 
         private final String extension;
 
@@ -1324,6 +1330,20 @@ public final class Document {
         if (format == Format.PDF) {
             throw new IOException("Reading PDF is not supported");
         }
+        if (format == Format.PAGES) {
+            // Pages keeps a paragraph's writing direction where the reader does not look yet:
+            // a paragraph that starts in Hebrew or Arabic is taken as right to left, as Pages
+            // sets it when such text is typed, or it would read left aligned and backwards
+            List<Block> body = new ArrayList<Block>();
+            for (Block b : com.codename1.presentation.Presentation.readPagesBody(readAll(in))) {
+                if (b instanceof Paragraph && LayoutPainter.startsRtl(((Paragraph) b).text.toString())) {
+                    body.add(((Paragraph) b).withRtl(true));
+                } else {
+                    body.add(b);
+                }
+            }
+            return new Document(body, null, null, 0);
+        }
         String text = StringUtil.newString(readAll(in));
         if (text.length() > 0 && text.charAt(0) == 0xfeff) {
             text = text.substring(1);
@@ -1414,6 +1434,8 @@ public final class Document {
             PdfExport.write(this, out);
         } else if (format == Format.DOC) {
             throw new IOException("Writing DOC is not supported; write DOCX instead");
+        } else if (format == Format.PAGES) {
+            throw new IOException("Writing Pages is not supported; write DOCX instead");
         } else {
             String s;
             switch (format) {

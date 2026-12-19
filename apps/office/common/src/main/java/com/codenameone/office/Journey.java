@@ -249,6 +249,12 @@ final class Journey implements Runnable {
             sleep(Integer.parseInt(arg));
         } else if ("open".equals(cmd)) {
             open(arg);
+        } else if ("browse".equals(cmd)) {
+            // opens a file the way choosing it in the file browser does: through the
+            // storage provider showing it, not the platform's open-file callback
+            edt(() -> {
+                obs("browse.found", String.valueOf(app.openFromBrowser(arg)));
+            });
         } else if ("state".equals(cmd)) {
             edt(() -> {
                 state();

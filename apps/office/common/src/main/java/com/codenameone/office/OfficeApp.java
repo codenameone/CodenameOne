@@ -230,7 +230,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     // see runApp: consumed when the person cancels quitting over unsaved changes
     private final com.codename1.ui.events.ActionListener exitGate = e -> {
+        // logged: a quit that silently does nothing is otherwise impossible to diagnose
+        com.codename1.io.Log.p("Quit requested; open file: " + (openDoc != null), com.codename1.io.Log.INFO);
         if (!mayExit()) {
+            com.codename1.io.Log.p("Quit declined by the open file", com.codename1.io.Log.INFO);
             e.consume();
         }
     };
@@ -628,6 +631,31 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     // opens a file of a place's list in its editor; an office file is saved back to itself
+    /// Opens the listed file whose id ends with `idSuffix` as choosing it in the file browser
+    /// does. For the native journey (`Journey`), which cannot click.
+    ///
+    /// #### Parameters
+    ///
+    /// - `idSuffix`: the end of the file's id, a path for a synced folder
+    ///
+    /// #### Returns
+    ///
+    /// whether the current storage lists such a file
+    boolean openFromBrowser(String idSuffix) {
+        StorageProvider sp = storage;
+        try {
+            for (FileEntry fe : sp.list()) {
+                if (fe.getId().endsWith(idSuffix)) {
+                    openEntry(sp, fe);
+                    return true;
+                }
+            }
+        } catch (IOException ex) {
+            com.codename1.io.Log.e(ex);
+        }
+        return false;
+    }
+
     private void openEntry(StorageProvider sp, FileEntry fe) {
         try {
             String ext = fe.getFormat();
@@ -973,6 +1001,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         () -> Display.getInstance().minimizeApplication())
                 .system("Quit Quantum Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
                         () -> {
+                            com.codename1.io.Log.p("Quit chosen from the menu", com.codename1.io.Log.INFO);
                             if (Display.getInstance().requestExit()) {
                                 Display.getInstance().exitApplication();
                             }

@@ -1030,6 +1030,25 @@ public final class Presentation {
         PackageCrypto.lockTo(out, plain.toByteArray(), format == Format.ODP, password);
     }
 
+    /// The body text of an Apple Pages document, read with the same iWork archive reader as a
+    /// Keynote package. `com.codename1.wordprocessing.Document` reads its `PAGES` format through
+    /// this; text boxes, tables, pictures, headers and footers are not read.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pages`: the `.pages` file, a zip of `Index/*.iwa` archives
+    ///
+    /// #### Returns
+    ///
+    /// the body's paragraphs
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the file is not a Pages document this reads, or is encrypted
+    public static List<com.codename1.wordprocessing.Block> readPagesBody(byte[] pages) throws IOException {
+        return KeynoteReader.pagesBody(pages);
+    }
+
     /// Reads a presentation from bytes, telling the format from the content: a ZIP holding
     /// `ppt/presentation.xml` is PPTX, one with an ODF presentation mimetype is ODP, one
     /// with `Index/` archives is Keynote, one holding `presentation.xml` alone is
