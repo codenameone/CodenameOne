@@ -184,9 +184,18 @@ Listing copy is a guess until you see where the app ranks for what people type.
 The build cloud searches the App Store and Google Play once a day for each term
 an app tracks. It records the app's position, the top results and their strength,
 follows the competitors you name and records their listing changes,
-and keeps the app's rating and reviews. The app must be enrolled in analytics,
-and the feature needs a Basic plan or higher. Ranks come from public store
-search, so they approximate what a given device shows.
+and keeps the app's rating and reviews. The app must be enrolled in analytics.
+Ranks come from public store search, so they approximate what a given device
+shows.
+
+[cols="1,1,1,1",options="header"]
+|===
+| | Basic | Pro | Enterprise
+| Keywords per app | 10 | 50 | 200
+| Competitors per app | none | 5 | 20
+| Store reviews and replies | no | yes | yes
+| History | 30 days | 180 days | 2 years
+|===
 
 [source,bash]
 ----

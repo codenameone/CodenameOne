@@ -172,6 +172,10 @@ public final class StoreAso {
             out.add("Since the listing changed: mean rank " + change.opt("meanRankBefore") + " -> "
                     + change.opt("meanRankAfter") + (change.has("note") ? " (" + change.optString("note") + ")" : ""));
         }
+        String upgrade = in.optString("upgrade", "");
+        if (!upgrade.isEmpty()) {
+            out.add(upgrade);
+        }
         JSONObject reviews = in.optJSONObject("reviews");
         if (reviews != null) {
             out.add("Reviews: " + reviews.optInt("count") + " new, " + reviews.optInt("unanswered") + " unanswered");
@@ -251,8 +255,9 @@ public final class StoreAso {
             case 401:
                 return msg + ". Sign in again: delete the cached sign-in or pass -Dtoken=...";
             case 402:
-                return msg + ". The plan's keyword or competitor limit is reached; untrack some in the console "
-                        + "or upgrade.";
+                return msg + ". Basic tracks 10 keywords per app; Pro adds competitors and store reviews "
+                        + "(50 keywords, 5 competitors), Enterprise 200 and 20. Untrack some in the console or "
+                        + "upgrade.";
             case 403:
                 return msg + ". ASO needs a Basic plan or higher.";
             case 404:

@@ -101,10 +101,11 @@ and explain any WARN you leave.
 ## Track ranks and act on them
 
 Copy is a guess until you see where it ranks. The build cloud searches each store once a day
-for every term the app tracks. It records the app's position and the top results, follows up
-to a plan's number of competitors, and keeps their listing changes, the app's rating and its
-reviews. The app must be enrolled in analytics (Basic plan and up). Ranks come from public store
-search, so treat them as approximate.
+for every term the app tracks and records the app's position and the top results. The app must
+be enrolled in analytics. Basic tracks 10 keywords per app with 30 days of history; Pro adds
+competitors (5) with their listing changes and the store reviews inbox, 50 keywords and 180 days;
+Enterprise 200 keywords, 20 competitors and two years. A 402 answer names the limit: tell the
+user, do not retry. Ranks come from public store search, so treat them as approximate.
 
 1. **Track** the 5-10 terms a user would type, not the brand:
    `mvn cn1:aso-track -Dterms="habit tracker,streaks" -Dstore=apple -Dcountry=us`, and

@@ -248,8 +248,8 @@ destination with the developer before a `PRODUCTION` submission. Follow progress
   symbolicated GitHub issue in the repository mapped to the app's package. Reading, ranking,
   fixing and shipping those is in `crash-triage.md`.
 - **Search visibility (ASO):** once the app is live, track what people search for and let the
-  cloud record where the app ranks, daily. It needs the app enrolled in analytics and a Basic
-  plan or higher. The loop is in `aso-copy.md` ("Track ranks and act on them"). The endpoints,
+  cloud record where the app ranks, daily. It needs the app enrolled in analytics. Basic
+  tracks keywords only (10); competitors and reviews are Pro (402 below it). The loop is in `aso-copy.md` ("Track ranks and act on them"). The endpoints,
   under `/api/v2/aso/apps/{appId}` (the analytics app id from `GET /api/v2/analytics/apps`):
   `POST keywords` `{"store":"apple","country":"us","terms":[...]}`, `POST competitors`
   `{"store","country","storeId"}`, `GET insights`, `GET keywords`, `GET listings`,
