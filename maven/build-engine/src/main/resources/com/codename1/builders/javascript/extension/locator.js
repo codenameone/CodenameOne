@@ -80,6 +80,11 @@
         if (c.nodeType === 3) {
           out.push(c.nodeValue);
         } else if (c.nodeType === 1) {
+          // A line break separates words even though it has no box of its own.
+          if (c.tagName === 'BR') {
+            out.push(' ');
+            continue;
+          }
           if (c.hidden || c.getAttribute('aria-hidden') === 'true' || !visible(c)
               && c.ownerDocument.defaultView.getComputedStyle(c).display !== 'contents') {
             continue;
@@ -90,7 +95,16 @@
           } else if (c.tagName === 'IMG') {
             out.push(' ' + (c.getAttribute('alt') || '') + ' ');
           } else if (!/^(SCRIPT|STYLE|TEMPLATE)$/.test(c.tagName)) {
+            // A block child starts its own line, as innerText reads it; inline ones join words.
+            var display = c.ownerDocument.defaultView.getComputedStyle(c).display;
+            var block = display !== 'contents' && !/^inline/.test(display);
+            if (block) {
+              out.push(' ');
+            }
             walk(c);
+            if (block) {
+              out.push(' ');
+            }
           }
         }
       }
@@ -247,12 +261,16 @@
     }
     var grid = [];
     var rows = table.rows;
+    // Each row group's last row, found once per group rather than once per row.
+    var groupEnd = -1;
     for (var r = 0; r < rows.length; r++) {
       grid[r] = grid[r] || [];
-      var group = rows[r].parentElement;
-      var groupEnd = r;
-      while (groupEnd + 1 < rows.length && rows[groupEnd + 1].parentElement === group) {
-        groupEnd++;
+      if (r > groupEnd) {
+        var group = rows[r].parentElement;
+        groupEnd = r;
+        while (groupEnd + 1 < rows.length && rows[groupEnd + 1].parentElement === group) {
+          groupEnd++;
+        }
       }
       var col = 0;
       var cells = rows[r].cells;

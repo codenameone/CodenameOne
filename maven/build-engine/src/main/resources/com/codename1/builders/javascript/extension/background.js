@@ -207,13 +207,14 @@ function isOutcome(msg) {
 
 // The outbox. Every guide outcome for the application is one entry with its own id (``oid``),
 // kept in local storage until a tab of the application receives it. An outcome that ends a
-// session is staged BEFORE the session is deleted, uncommitted, and the deletion commits it:
-// the same storage write that removes the session records ``cn1.committed[session] = oid``.
-// An entry is deliverable only when it is marked committed or that record names its oid, so
-// neither a failed Send nor a later cancel by the application can release a staged completion
-// that never committed. After the commit the entry itself is marked committed, which is what
-// survives a browser restart (session storage does not); should that one write fail and the
-// browser restart before delivery, the outcome is not delivered.
+// session is staged, already marked committed, BEFORE the session is deleted, and is
+// deliverable only once its session no longer exists: deleting the session is the commit. A
+// Send whose session write fails removes its entry in the same queued operation, and the
+// application's own cancel removes every entry of its session, so neither can release a
+// completion that never committed. The mark is in local storage and so survives a browser
+// restart, which clears session storage and with it every session; nothing written after the
+// deletion is needed for delivery. (The deletion also records ``cn1.committed[session]``, which
+// covers an entry stored before this rule.)
 // Entries are removed by oid, so a delivery in flight for an earlier version can never remove
 // its replacement. Completions count against MAX_OUTCOMES and are refused past it, which keeps
 // their guide open; cancellations are tiny, one per session, and always kept.
@@ -266,41 +267,16 @@ function commitSessions(all, id, oid) {
   });
 }
 
-// Marks a committed entry so it stays deliverable after a browser restart, retrying a few
-// times with a growing pause: the session is already deleted, so this is the only durable
-// record left. Should every try fail, the record in session storage still covers this browser
-// session; only a restart before delivery then loses the outcome.
-function markCommitted(oid) {
-  var attempt = function(n) {
-    return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
-      var changed = false;
-      list.forEach(function(m) {
-        if (m.oid === oid && !m.committed) {
-          m.committed = true;
-          changed = true;
-        }
-      });
-      return changed ? put(ext.storage.local, 'cn1.outcomes', list) : null;
-    }).catch(function() {
-      if (n >= 3) {
-        return null;
-      }
-      return new Promise(function(resolve) {
-        setTimeout(resolve, 200 * Math.pow(4, n));
-      }).then(function() {
-        return attempt(n + 1);
-      });
-    });
-  };
-  return attempt(0);
-}
-
-// Removes the uncommitted entries of a session: what a refused Send left behind, once the
-// application cancels that guide itself. Best effort; the commit rule already keeps them back.
-function dropUncommitted(id) {
+// Removes every entry of a session the application cancelled itself: what a refused Send left
+// behind, should removing it then have failed too. The session still existed, so none of them
+// was ever delivered or deliverable. Should storage refuse this too, this worker keeps the
+// session in ``voided`` and delivers none of its entries.
+var voided = {};
+function dropSessionOutcomes(id) {
+  voided[id] = true;
   return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
     var kept = list.filter(function(m) {
-      return m.session !== id || m.committed;
+      return m.session !== id;
     });
     return kept.length === list.length ? null : put(ext.storage.local, 'cn1.outcomes', kept);
   }).catch(function() {});
@@ -314,7 +290,12 @@ function dropOutcome(oid) {
   });
 }
 
-function isDeliverable(msg, records) {
+// live: the sessions that still exist. An entry of one of them is staged for a Send whose
+// commit has not happened (or failed), never deliverable.
+function isDeliverable(msg, records, live) {
+  if (Object.prototype.hasOwnProperty.call(live, msg.session) || voided[msg.session]) {
+    return false;
+  }
   return !!msg.committed || records[msg.session] === msg.oid;
 }
 
@@ -386,19 +367,20 @@ function flushOutcomes(tabId) {
     if (!ok) {
       return false;
     }
-    return Promise.all([get(ext.storage.local, 'cn1.outcomes', []), committedRecords()]);
+    return Promise.all([get(ext.storage.local, 'cn1.outcomes', []), committedRecords(), sessions()]);
   }).then(function(r) {
     if (!r) {
       return false;
     }
     var records = r[1];
+    var live = r[2];
     var q = Promise.resolve(true);
     r[0].forEach(function(msg) {
       q = q.then(function(ok) {
         if (!ok) {
           return false;
         }
-        if (!isDeliverable(msg, records)) {
+        if (!isDeliverable(msg, records, live)) {
           // Staged for a guide still open, or for a Send that never committed.
           return true;
         }
@@ -893,7 +875,7 @@ function updateSession(id, change) {
       var record = outcome && outcome.outcome !== 'app' && !isExtensionSession(id);
       var stage = !record ? Promise.resolve() : storeOutcome(outcome.outcome === 'complete'
           ? { type: 'guide.complete', session: id, values: s.values }
-          : { type: 'guide.cancelled', session: id, reason: outcome.reason }).then(function(oid) {
+          : { type: 'guide.cancelled', session: id, reason: outcome.reason }, true).then(function(oid) {
             staged = oid;
           }, function(err) {
             // A completion that cannot be recorded is refused: the guide stays open and Send can
@@ -911,12 +893,9 @@ function updateSession(id, change) {
         }
         var write = outcome ? commitSessions(all, id, staged) : saveSessions(all);
         return write.then(function() {
-          if (staged) {
-            return markCommitted(staged);
-          }
           if (outcome && outcome.outcome === 'app') {
             // A completion a refused Send left staged must never follow the app's own cancel.
-            return dropUncommitted(id);
+            return dropSessionOutcomes(id);
           }
           return null;
         }, function(err) {
@@ -933,7 +912,6 @@ function updateSession(id, change) {
           terminated[id] = true;
           if (staged) {
             committedNow[id] = staged;
-            return markCommitted(staged);
           }
           return null;
         });

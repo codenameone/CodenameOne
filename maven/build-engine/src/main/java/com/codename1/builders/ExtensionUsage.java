@@ -360,7 +360,7 @@ final class ExtensionUsage {
         int classAttrs = in.readUnsignedShort();
         for (int a = 0; a < classAttrs; a++) {
             String attr = utf8[in.readUnsignedShort()];
-            int len = in.readInt();
+            long len = in.readInt() & 0xffffffffL;
             if ("InnerClasses".equals(attr)) {
                 int n = in.readUnsignedShort();
                 for (int k = 0; k < n; k++) {
@@ -373,7 +373,8 @@ final class ExtensionUsage {
                     }
                 }
             } else {
-                in.readFully(new byte[len]);
+                // Skipped, never allocated: a truncated class may declare a length of 4 GB.
+                skipBytes(in, len);
             }
         }
         return c;
@@ -412,16 +413,19 @@ final class ExtensionUsage {
             int attrs = in.readUnsignedShort();
             for (int a = 0; a < attrs; a++) {
                 in.readUnsignedShort();
-                long len = in.readInt() & 0xffffffffL;
-                long skipped = 0;
-                while (skipped < len) {
-                    long s = in.skip(len - skipped);
-                    if (s <= 0) {
-                        throw new IOException("Truncated class file");
-                    }
-                    skipped += s;
-                }
+                skipBytes(in, in.readInt() & 0xffffffffL);
             }
+        }
+    }
+
+    private static void skipBytes(DataInputStream in, long len) throws IOException {
+        long skipped = 0;
+        while (skipped < len) {
+            long s = in.skip(len - skipped);
+            if (s <= 0) {
+                throw new IOException("Truncated class file");
+            }
+            skipped += s;
         }
     }
 }
