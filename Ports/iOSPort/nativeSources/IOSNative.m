@@ -5688,21 +5688,24 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_nativeLoadSound___long_byte_1ARRAY_in
     // NSAutoreleasePool named `pool`, which shadows this parameter, and the
     // load message was sent to the autorelease pool.
     CN1SoundPool* sp = (BRIDGE_CAST CN1SoundPool*)((void *)pool);
+    // Copied before the main-queue hop: the block runs while this thread is
+    // parked, so it must not read the Java array.
+#ifndef NEW_CODENAME_ONE_VM
+    org_xmlvm_runtime_XMLVMArray* byteArray = b;
+    JAVA_ARRAY_BYTE* data = (JAVA_ARRAY_BYTE*)byteArray->fields.org_xmlvm_runtime_XMLVMArray.array_;
+    int len = byteArray->fields.org_xmlvm_runtime_XMLVMArray.length_;
+#else
+    void* data = CN1_ARRAY_DATA((JAVA_ARRAY)b);
+    int len = ((JAVA_ARRAY)b)->length;
+#endif
+    NSData* d = [[NSData alloc] initWithBytes:data length:len];
     cn1_soundPoolOnMain(^{
         POOL_BEGIN();
-#ifndef NEW_CODENAME_ONE_VM
-        org_xmlvm_runtime_XMLVMArray* byteArray = b;
-        JAVA_ARRAY_BYTE* data = (JAVA_ARRAY_BYTE*)byteArray->fields.org_xmlvm_runtime_XMLVMArray.array_;
-        int len = byteArray->fields.org_xmlvm_runtime_XMLVMArray.length_;
-#else
-        void* data = CN1_ARRAY_DATA((JAVA_ARRAY)b);
-        int len = ((JAVA_ARRAY)b)->length;
-#endif
-        NSData* d = [NSData dataWithBytes:data length:len];
         CN1Sound* s = [sp loadData:d ringSize:ringSize];
         result = (JAVA_LONG)((BRIDGE_CAST void*)s);
         POOL_END();
     });
+    [d release];
     return result;
 }
 

@@ -1995,14 +1995,25 @@ static dispatch_queue_t cn1MirrorQueue(void) {
     // for this monitor (cn1_wearable_forgetReceived, the complication queue) would then be blocked
     // in @synchronized without having parked, and the collector would wait for it forever. The
     // handler decides under the monitor; it only announces outside it.
-    NSArray *deliveries;
-    @synchronized (self) { // cn1-blocking: instance monitor guards _lastReceived and the context decision; Java deliveries run after release, holders never wait
-        deliveries = [[self handleReceivedContext:session context:applicationContext] retain];
+    //
+    // Deliveries of two handler runs must not interleave (a stale value, or a spurious removal,
+    // would reach the listener last). Each run's batch is queued, still under the monitor, onto
+    // one serial queue, so run N's deliveries finish before run N+1's start; dispatch_async never
+    // waits, and the queue's blocks run with no monitor held.
+    static dispatch_queue_t deliveryQueue;
+    static dispatch_once_t deliveryOnce;
+    dispatch_once(&deliveryOnce, ^{
+        deliveryQueue = dispatch_queue_create("com.codename1.wearable.context-delivery", DISPATCH_QUEUE_SERIAL);
+    });
+    @synchronized (self) { // cn1-blocking: instance monitor guards _lastReceived and the context decision; Java deliveries run on a serial queue after release, holders never wait
+        NSArray *deliveries = [[self handleReceivedContext:session context:applicationContext] retain];
+        dispatch_async(deliveryQueue, ^{
+            for (void (^deliver)(void) in deliveries) {
+                deliver();
+            }
+            [deliveries release];
+        });
     }
-    for (void (^deliver)(void) in deliveries) {
-        deliver();
-    }
-    [deliveries release];
 }
 
 - (NSArray *)handleReceivedContext:(WCSession *)session
