@@ -1251,6 +1251,7 @@ final class BackendBeans {
                     Point p = new Point("parameter " + (i + 1) + " of " + where, args[i],
                             generics == null ? null : generics[i]);
                     p.required = methodRequired;
+                    kotlinOptional(p, declaring, m, i);
                     readPoint(p, parameterAnnotations(m, i));
                     call.points.add(p);
                 }
@@ -1417,6 +1418,7 @@ final class BackendBeans {
         for (int i = 0; i < args.length; i++) {
             Point p = new Point("constructor parameter " + (i + 1) + " of " + cls.getSourceName(),
                     args[i], generics == null ? null : generics[i]);
+            kotlinOptional(p, cls, chosen, i);
             readPoint(p, parameterAnnotations(chosen, i));
             bean.constructorPoints.add(p);
         }
@@ -1477,6 +1479,7 @@ final class BackendBeans {
         for (int i = 0; i < args.length; i++) {
             Point p = new Point("parameter " + (i + 1) + " of @Bean " + where, args[i],
                     generics == null ? null : generics[i]);
+            kotlinOptional(p, cls, m, i);
             readPoint(p, parameterAnnotations(m, i));
             bean.constructorPoints.add(p);
         }
@@ -1512,6 +1515,15 @@ final class BackendBeans {
 
     private static String emptyToNull(String s) {
         return s == null || s.trim().length() == 0 ? null : s.trim();
+    }
+
+    /// A nullable Kotlin parameter is an optional dependency, as Spring reads
+    /// `foo: Foo?`: null when no bean has the type.
+    private static void kotlinOptional(Point p, AnnotatedClass cls, MethodInfo m, int i) {
+        if (KotlinClasses.isKotlin(cls) && p.type.getSort() == Type.OBJECT
+                && KotlinClasses.nullable(m, i)) {
+            p.required = false;
+        }
     }
 
     private void readPoint(Point p, Map<String, AnnotationValues> annotations) {

@@ -320,6 +320,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         /// A Kotlin handler called through its `$default` twin: the generated
         /// class (internal name) holding the static method that calls it.
         String kotlinBridge;
+        /// A Kotlin `suspend` handler: its last parameter is the continuation,
+        /// and the router waits for the coroutine's result.
+        boolean suspend;
+        /// A handler returning a Kotlin `Flow`: collected into a list, answered
+        /// as a JSON array.
+        boolean flow;
         /**
          * The statements that write `result` through the generated codecs, when the
          * return type is one of the application's own classes or holds one; null
@@ -378,6 +384,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         /// handler's `$default` twin, set when the request leaves it out; -1.
         int kotlinBit = -1;
     }
+
+    /// The generated helper that runs a Kotlin coroutine to its result.
+    static final String KOTLIN_SUSPEND = "com.codename1.generated.backend.KotlinCoroutines";
 
     /// Kotlin handlers called through their `$default` twins: per generated
     /// bridge class (internal name), the twins it calls.
@@ -1143,7 +1152,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         MethodInfo kotlinDefaults = kotlin ? KotlinClasses.defaultsMethod(cls, m) : null;
         Set<Integer> kotlinDefaulted = KotlinClasses.defaultPositions(cls, kotlinDefaults,
                 paramTypes.length);
-        for (int i = 0; i < paramTypes.length; i++) {
+        route.suspend = kotlin && KotlinClasses.isSuspend(m);
+        int bound = paramTypes.length - (route.suspend ? 1 : 0);
+        for (int i = 0; i < bound; i++) {
             Param p = new Param();
             String kotlinName = kotlinNames == null ? "" : kotlinNames.get(i);
             boolean kotlinOptional = kotlin && (KotlinClasses.nullable(m, i)
@@ -1450,6 +1461,32 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // the container without ever looking at what is IN it.
         route.returnJavaType = RestClientAnnotationProcessor.javaTypeFor(
                 Type.getReturnType(m.getDescriptor()), returnSignature(m.getSignature()));
+        String kotlinResult = route.suspend
+                ? KotlinClasses.continuationResult(genericParams == null ? null
+                        : genericParams[paramTypes.length - 1])
+                : returnSignature(m.getSignature());
+        if (route.suspend) {
+            if (kotlinResult == null) {
+                ctx.error(cls, cls.getBinaryName() + "." + m.getName() + " is a suspend "
+                        + "function whose result type the class file does not record");
+                return null;
+            }
+            route.returnJavaType = "Lkotlin/Unit;".equals(kotlinResult) ? "void"
+                    : RestClientAnnotationProcessor.javaTypeFor(
+                            Type.getType(erase(kotlinResult)), kotlinResult);
+        }
+        if (kotlin && kotlinResult != null && kotlinResult.startsWith(KotlinClasses.FLOW_SIG)) {
+            // Spring answers a Flow of objects as a JSON array; collected
+            // first here, then written like a List of the same elements.
+            route.flow = true;
+            String element = kotlinResult.substring(KotlinClasses.FLOW_SIG.length() + 1,
+                    kotlinResult.length() - 2);
+            if (element.startsWith("+") || element.startsWith("-")) {
+                element = element.substring(1);
+            }
+            route.returnJavaType = RestClientAnnotationProcessor.javaTypeFor(
+                    Type.getType("Ljava/util/List;"), "Ljava/util/List<" + element + ">;");
+        }
         // A return type this router can actually turn into JSON. Anything else
         // reached Json.write as an unknown object and came out as the QUOTED
         // result of its toString() -- "com.example.Note@1a2b3c" where the caller
@@ -2221,6 +2258,17 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         Object name = ctx.getAttribute(CommandAnnotationProcessor.CLI_NAME_ATTRIBUTE);
         cliName = name instanceof String ? (String) name : null;
         sources.put(wiring, generateWiring(entryPackage));
+        boolean usesKotlinCoroutines = false;
+        boolean usesKotlinFlow = false;
+        for (Controller controller : controllers.values()) {
+            for (Route route : controller.routes) {
+                usesKotlinCoroutines |= route.suspend || route.flow;
+                usesKotlinFlow |= route.flow;
+            }
+        }
+        if (usesKotlinCoroutines) {
+            sources.put(KOTLIN_SUSPEND, KotlinClasses.coroutinesSource(KOTLIN_SUSPEND, usesKotlinFlow));
+        }
         sources.put(bootstrap, generateBootstrap(entryPackage));
         try {
             List<File> cp = new ArrayList<File>();
@@ -2630,9 +2678,24 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         }
         emitValidation(sb, route, pad);
 
+        String kotlinArgs = args.toString();
+        if (route.suspend) {
+            kotlinArgs = kotlinArgs.length() == 0 ? "cn1Cont" : kotlinArgs + ", cn1Cont";
+        }
         String call = route.kotlinBridge == null
-                ? "impl." + route.javaMethod + "(" + args + ")"
-                : kotlinDefaultsCall(route, args.toString());
+                ? "impl." + route.javaMethod + "(" + kotlinArgs + ")"
+                : kotlinDefaultsCall(route, kotlinArgs);
+        if (route.suspend || route.flow) {
+            String body = route.suspend
+                    ? KOTLIN_SUSPEND + ".await(new " + KOTLIN_SUSPEND + ".Body() { public Object run("
+                      + "kotlin.coroutines.Continuation<Object> cn1Cont) { return " + call + "; } })"
+                    : call;
+            if (route.flow) {
+                body = KOTLIN_SUSPEND + ".collect(" + body + ")";
+            }
+            call = "void".equals(route.returnJavaType) ? body
+                    : "((" + BackendJsonCodecs.source(route.returnJavaType) + ") " + body + ")";
+        }
         if (route.view) {
             if ((MVC + "ModelAndView").equals(route.returnJavaType)) {
                 sb.append(pad).append(MVC).append("ModelAndView result = ").append(call).append(";\n");
@@ -3097,6 +3160,23 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
      * carries none. Only the descriptor is guaranteed to exist, and it is the
      * erased form.
      */
+    /// A generic signature with its type arguments dropped: a descriptor.
+    private static String erase(String signature) {
+        StringBuilder sb = new StringBuilder();
+        int depth = 0;
+        for (int i = 0; i < signature.length(); i++) {
+            char c = signature.charAt(i);
+            if (c == '<') {
+                depth++;
+            } else if (c == '>') {
+                depth--;
+            } else if (depth == 0) {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
     private static String returnSignature(String signature) {
         if (signature == null) {
             return null;

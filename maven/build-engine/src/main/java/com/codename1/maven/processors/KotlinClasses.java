@@ -25,6 +25,7 @@ package com.codename1.maven.processors;
 import com.codename1.maven.annotations.AnnotatedClass;
 import com.codename1.maven.annotations.AnnotationValues;
 import com.codename1.maven.annotations.MethodInfo;
+import com.codename1.maven.annotations.ProcessorContext;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -239,6 +240,144 @@ final class KotlinClasses {
         }
         w.visitEnd();
         return w.toByteArray();
+    }
+
+    /// Writes a public `<init>()V` that calls the superclass's into `cls`'s class
+    /// file in the output directory. False when the class is not there (it came
+    /// from a jar) or its superclass has no no-argument constructor to call.
+    static boolean addNoArgConstructor(ProcessorContext ctx, AnnotatedClass cls) {
+        final String superName = cls.getSuperInternalName() == null ? "java/lang/Object"
+                : cls.getSuperInternalName();
+        if (!"java/lang/Object".equals(superName)) {
+            AnnotatedClass parent = RestControllerAnnotationProcessor.resolveClass(ctx, superName);
+            boolean ok = false;
+            if (parent != null) {
+                for (MethodInfo m : parent.getMethods()) {
+                    ok |= m.isConstructor() && !m.isPrivate() && "()V".equals(m.getDescriptor());
+                }
+            }
+            if (!ok) {
+                return false;
+            }
+        }
+        java.io.File file = new java.io.File(ctx.getOutputClassDir(), cls.getInternalName() + ".class");
+        if (!file.isFile()) {
+            return false;
+        }
+        try {
+            ClassReader reader = new ClassReader(java.nio.file.Files.readAllBytes(file.toPath()));
+            ClassWriter w = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+            reader.accept(new ClassVisitor(Opcodes.ASM9, w) {
+                @Override
+                public void visitEnd() {
+                    MethodVisitor m = cv.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+                    m.visitCode();
+                    m.visitVarInsn(Opcodes.ALOAD, 0);
+                    m.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+                    m.visitInsn(Opcodes.RETURN);
+                    m.visitMaxs(0, 0);
+                    m.visitEnd();
+                    super.visitEnd();
+                }
+            }, 0);
+            java.nio.file.Files.write(file.toPath(), w.toByteArray());
+            return true;
+        } catch (java.io.IOException ex) {
+            return false;
+        }
+    }
+
+    /// The signature prefix of a `kotlinx.coroutines.flow.Flow<...>`.
+    static final String FLOW_SIG = "Lkotlinx/coroutines/flow/Flow";
+
+    /// The result type of a suspend function, from the signature of its
+    /// continuation parameter: `Lkotlin/coroutines/Continuation<-LFoo;>;`
+    /// answers `LFoo;`. Null when there is none.
+    static String continuationResult(String continuation) {
+        if (continuation == null) {
+            return null;
+        }
+        int open = continuation.indexOf('<');
+        if (open < 0 || !continuation.endsWith(">;")) {
+            return null;
+        }
+        String arg = continuation.substring(open + 1, continuation.length() - 2);
+        if (arg.startsWith("-") || arg.startsWith("+")) {
+            arg = arg.substring(1);
+        }
+        return arg.length() == 0 || "*".equals(arg) || arg.startsWith("T") ? null : arg;
+    }
+
+    /// The source of the helper the routers use to run a coroutine to its end
+    /// on the request's own thread -- Spring's blocking bridge for a suspend
+    /// handler under MVC. Only the standard library is named, and
+    /// kotlinx.coroutines only when a route returns a Flow.
+    static String coroutinesSource(String binary, boolean flow) {
+        int dot = binary.lastIndexOf('.');
+        StringBuilder sb = new StringBuilder();
+        sb.append("package ").append(binary, 0, dot).append(";\n\n");
+        sb.append("/** Generated: runs Kotlin coroutines for the routers. */\n");
+        sb.append("public final class ").append(binary.substring(dot + 1)).append(" {\n");
+        sb.append("    private static final Object PENDING = new Object();\n");
+        sb.append("    private ").append(binary.substring(dot + 1)).append("() {\n    }\n\n");
+        sb.append("    /** The call that starts the coroutine. */\n");
+        sb.append("    public interface Body {\n");
+        sb.append("        Object run(kotlin.coroutines.Continuation<Object> continuation);\n");
+        sb.append("    }\n\n");
+        sb.append("    private static final class Waiter implements kotlin.coroutines.Continuation<Object> {\n");
+        sb.append("        final java.util.concurrent.atomic.AtomicReference<Object> result =\n");
+        sb.append("                new java.util.concurrent.atomic.AtomicReference<Object>(PENDING);\n");
+        sb.append("        public kotlin.coroutines.CoroutineContext getContext() {\n");
+        sb.append("            return kotlin.coroutines.EmptyCoroutineContext.INSTANCE;\n");
+        sb.append("        }\n");
+        sb.append("        public void resumeWith(Object value) {\n");
+        sb.append("            result.set(value);\n");
+        sb.append("        }\n");
+        sb.append("    }\n\n");
+        sb.append("    /** The coroutine's result; what it threw is thrown. */\n");
+        sb.append("    public static Object await(Body body) {\n");
+        sb.append("        Waiter waiter = new Waiter();\n");
+        sb.append("        Object value = body.run(waiter);\n");
+        sb.append("        if (value != kotlin.coroutines.intrinsics.IntrinsicsKt.getCOROUTINE_SUSPENDED()) {\n");
+        sb.append("            return value;\n");
+        sb.append("        }\n");
+        sb.append("        // Resumed from whatever thread its dispatcher runs; polled rather than\n");
+        sb.append("        // waited on, since a monitor wait blocks the host of a virtual thread.\n");
+        sb.append("        while ((value = waiter.result.get()) == PENDING) {\n");
+        sb.append("            try {\n");
+        sb.append("                Thread.sleep(1);\n");
+        sb.append("            } catch (InterruptedException ex) {\n");
+        sb.append("                Thread.currentThread().interrupt();\n");
+        sb.append("                throw new IllegalStateException(\"interrupted waiting for a coroutine\", ex);\n");
+        sb.append("            }\n");
+        sb.append("        }\n");
+        sb.append("        kotlin.ResultKt.throwOnFailure(value);\n");
+        sb.append("        return value;\n");
+        sb.append("    }\n");
+        if (flow) {
+            sb.append("\n    /** Every element `flow` emits, in order. */\n");
+            sb.append("    @SuppressWarnings(\"rawtypes\")\n");
+            sb.append("    public static java.util.List collect(final Object flow) {\n");
+            sb.append("        final java.util.List<Object> out = new java.util.ArrayList<Object>();\n");
+            sb.append("        if (!(flow instanceof kotlinx.coroutines.flow.Flow)) {\n");
+            sb.append("            return null;\n");
+            sb.append("        }\n");
+            sb.append("        final kotlinx.coroutines.flow.Flow<?> f = (kotlinx.coroutines.flow.Flow<?>) flow;\n");
+            sb.append("        await(new Body() {\n");
+            sb.append("            public Object run(kotlin.coroutines.Continuation<Object> c) {\n");
+            sb.append("                return f.collect(new kotlinx.coroutines.flow.FlowCollector<Object>() {\n");
+            sb.append("                    public Object emit(Object v, kotlin.coroutines.Continuation<? super kotlin.Unit> k) {\n");
+            sb.append("                        out.add(v);\n");
+            sb.append("                        return kotlin.Unit.INSTANCE;\n");
+            sb.append("                    }\n");
+            sb.append("                }, c);\n");
+            sb.append("            }\n");
+            sb.append("        });\n");
+            sb.append("        return out;\n");
+            sb.append("    }\n");
+        }
+        sb.append("}\n");
+        return sb.toString();
     }
 
     private static synchronized Map<String, Method> read(AnnotatedClass cls) {
