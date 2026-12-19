@@ -1828,6 +1828,11 @@ public class MacOSNativeBuilder extends Executor {
             if (usesPurchaseApi(cls)) {
                 usesPurchase[0] = true;
             }
+            if (cls.startsWith("com/codename1/io/oidc/")) {
+                // OidcClient verifies ID-token signatures through the crypto natives.
+                usesCrypto[0] = true;
+                return;
+            }
             if (!cls.startsWith("com/codename1/security/")) {
                 return;
             }

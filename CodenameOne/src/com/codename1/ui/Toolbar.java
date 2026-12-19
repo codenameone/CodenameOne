@@ -804,6 +804,20 @@ public class Toolbar extends Container {
             case NEVER:
                 break;
         }
+        // The usual phone back command is an arrow with no text, which a screen
+        // reader can only announce as "button". An accessibility text the app set wins.
+        // The title area rebuilds its buttons (adding or removing a right bar command
+        // reinstalls the back button), so ToolbarSideMenu applies this again to every
+        // button it creates; this call covers the button that exists right now.
+        labelBackButton(cmd, findCommandComponent(cmd));
+    }
+
+    /// Gives an icon-only back button the localizable "Back" accessibility text,
+    /// unless an accessibility text is already set on it.
+    private static void labelBackButton(Command cmd, Button back) {
+        if (cmd != null && back != null && back.getAccessibilityText() == null && isEmptyText(back.getText())) {
+            back.setAccessibilityText(UIManager.getInstance().localize("back", "Back"));
+        }
     }
 
     /// Sets the back command in the title bar and in the form, back command
@@ -2565,6 +2579,7 @@ public class Toolbar extends Container {
         cmd.putClientProperty("Left", null);
         sideMenu.addCommand(cmd, 0);
         refreshDesktopHiddenNativeCommands();
+        labelIconOnlyCommand(cmd);
     }
 
     /// Adds a Command to the TitleArea on the left side.
@@ -2597,6 +2612,7 @@ public class Toolbar extends Container {
         cmd.putClientProperty("Left", Boolean.TRUE);
         sideMenu.addCommand(cmd, 0);
         refreshDesktopHiddenNativeCommands();
+        labelIconOnlyCommand(cmd);
     }
 
     /// Returns the commands within the right bar section which can be useful for
@@ -3992,7 +4008,22 @@ public class Toolbar extends Container {
 
         @Override
         protected Button createBackCommandButton() {
-            return new Button(getBackCommand());
+            Button b = new Button(getBackCommand());
+            labelBackButton(getBackCommand(), b);
+            return b;
+        }
+
+        @Override
+        void titleCommandButtonCreated(Command c, Button b) {
+            // The title area rebuilds its buttons (adding or removing a right bar
+            // command reinstalls the back button), so the back fallback is applied on
+            // every creation path, not only when setBackCommand ran.
+            Command unwrapped = c == null ? null : unwrapCommand(c);
+            Form host = getHostForm();
+            if (unwrapped != null && (unwrapped == getBackCommand() // NOPMD CompareObjectsWithEquals - identity: the back command
+                    || host != null && unwrapped == host.getBackCommand())) { // NOPMD CompareObjectsWithEquals - identity
+                labelBackButton(unwrapped, b);
+            }
         }
 
         @Override
@@ -4066,6 +4097,20 @@ public class Toolbar extends Container {
             Toolbar.this.initTitleBarStatus();
         }
 
+    }
+
+    /// A title bar command whose button shows only an icon falls back to the command
+    /// name as its accessibility text, so a screen reader has something to announce.
+    private void labelIconOnlyCommand(Command cmd) {
+        Button b = findCommandComponent(cmd);
+        if (b != null && b.getAccessibilityText() == null && isEmptyText(b.getText())
+                && !isEmptyText(cmd.getCommandName())) {
+            b.setAccessibilityText(cmd.getCommandName());
+        }
+    }
+
+    private static boolean isEmptyText(String s) {
+        return s == null || s.length() == 0;
     }
 
     /// The side menu and overflow buttons are icon-only, so without this a screen reader

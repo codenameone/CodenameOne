@@ -17299,7 +17299,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         int alg = signatureAlgorithmKind(algorithm);
         checkSignatureKeyFamily(alg, keyAlgorithm);
         int rc = alg >= 3
-                ? nativeInstance.ecVerify(alg, com.codename1.impl.EcP256Codec.pointFromSpki(publicKeyX509), data, signature)
+                ? nativeInstance.ecVerify(alg, com.codename1.impl.EcP256Codec.verificationPointFromSpki(publicKeyX509), data, signature)
                 : nativeInstance.verify(alg, publicKeyX509, data, signature);
         if (rc < 0) throw new RuntimeException("verify failed: code " + rc);
         return rc == 1;

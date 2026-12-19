@@ -767,6 +767,35 @@ public final class AccessibilityManager {
         if (grouping == AccessibilityGrouping.EXCLUDE) {
             expose = false;
         }
+        Component lead = grouping == AccessibilityGrouping.AUTO && component instanceof Container
+                && !(component instanceof Form) ? ((Container) component).getLeadComponent() : null;
+        // getLeadComponent() is inherited from an ancestor, so every sub-container of a
+        // MultiButton answers the same lead. Only the outermost owner becomes the node;
+        // it drops its descendants, inner ones included.
+        Container parent = component.getParent();
+        if (lead != null && parent != null && !(parent instanceof Form)
+                && parent.getLeadComponent() == lead) { // NOPMD CompareObjectsWithEquals - identity: the same lead instance
+            lead = null;
+        }
+        if (lead != null && lead != component) { // NOPMD CompareObjectsWithEquals - identity
+            // A container with a lead component is one control: a tap anywhere on it
+            // goes to the lead. Expose it as such -- the lead's role, state and actions,
+            // labelled by its content -- instead of a row of static texts beside a
+            // lead that is usually hidden and so never reaches the tree at all.
+            applyLead((Container) component, lead, config, node, children);
+            // A descendant with blockLead acts on its own (Accordion's delete button):
+            // it is not part of the lead's control, so it stays as a child of the merged
+            // node, with its subtree, rather than being dropped with the static texts.
+            List<BuildNode> independent = new ArrayList<BuildNode>();
+            for (BuildNode child : children) {
+                if (isUnderBlockLead(child.builder.component, component)) {
+                    independent.add(child);
+                }
+            }
+            children.clear();
+            children.addAll(independent);
+            expose = true;
+        }
         if (grouping == AccessibilityGrouping.MERGE_DESCENDANTS) {
             String merged = collectLabels(children);
             if (isEmpty(node.builder.label)) {
@@ -787,6 +816,59 @@ public final class AccessibilityManager {
         } else {
             destination.addAll(children);
         }
+    }
+
+    /// True when `c`, or an ancestor of it below `owner`, has `blockLead` set and so
+    /// handles its own input instead of forwarding it to the owner's lead.
+    private static boolean isUnderBlockLead(Component c, Component owner) {
+        while (c != null && c != owner) { // NOPMD CompareObjectsWithEquals - identity walk up to the owner
+            if (c.isBlockLead()) {
+                return true;
+            }
+            c = c.getParent();
+        }
+        return false;
+    }
+
+    private void applyLead(Container owner, Component lead, AccessibilityNode config, BuildNode node,
+                           List<BuildNode> children) {
+        BuildNode leadNode = buildComponentNode(lead, lead.getSemantics());
+        List<BuildNode> merging = new ArrayList<BuildNode>();
+        for (BuildNode child : children) {
+            if (!isUnderBlockLead(child.builder.component, owner)) {
+                merging.add(child);
+            }
+        }
+        String merged = collectLabels(merging);
+        if (isEmpty(merged)) {
+            merged = leadNode.builder.label;
+        }
+        if (isEmpty(node.builder.label)) {
+            node.builder.label = merged;
+        } else if (!isEmpty(merged)) {
+            node.builder.description = join(node.builder.description, merged);
+        }
+        if (config.getRole() == AccessibilityRole.NONE) {
+            node.builder.role = leadNode.builder.role;
+        }
+        if (config.getChecked() == AccessibilityCheckedState.UNSPECIFIED) {
+            node.builder.checked = leadNode.builder.checked;
+        }
+        if (node.builder.range == null) {
+            // A Slider lead's node is dropped in favour of this one, so its range has to
+            // come along or the merged SLIDER node is one nothing can read or adjust.
+            node.builder.range = leadNode.builder.range;
+        }
+        if (config.getEnabled() == null) {
+            node.builder.enabled = leadNode.builder.enabled;
+        }
+        for (AccessibilityAction action : leadNode.builder.actions) {
+            if (!hasAction(node.builder.actions, action.getId())) {
+                node.builder.actions.add(new AccessibilityAction(action.getId(), action.getLabel(),
+                                                                 new LeadHandler(owner, lead, action), action.isEnabled()));
+            }
+        }
+        node.builder.focusable = true;
     }
 
     private BuildNode buildComponentNode(final Component component, AccessibilityNode config) {
@@ -1329,6 +1411,40 @@ public final class AccessibilityManager {
             button.pressed();
             button.released();
             return true;
+        }
+    }
+
+    /// Runs one of the lead component's own actions on the lead, whatever node the
+    /// platform delivered it to.
+    private static final class LeadHandler implements AccessibilityAction.Handler {
+        private final Container owner;
+        private final Component lead;
+        private final AccessibilityAction action;
+
+        private LeadHandler(Container owner, Component lead, AccessibilityAction action) {
+            this.owner = owner;
+            this.lead = lead;
+            this.action = action;
+        }
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            // The action was built from this lead's node, so it only applies while this
+            // lead is still the container's: a replaced lead may be another kind of
+            // control (a Slider where a Button was), and its action would misfire.
+            // A lead change invalidates the tree, so the next snapshot carries the new
+            // lead's actions.
+            if (owner.getLeadComponent() != lead) { // NOPMD CompareObjectsWithEquals - identity of the lead instance
+                return false;
+            }
+            // The container must be on screen. The lead need not be in the tree at all:
+            // ToastBar's lead button is never added, only assigned; but a lead that IS in
+            // a tree and was removed from it is gone.
+            if (owner.getTopLevelContainer() == null
+                    || (lead.getParent() != null && lead.getTopLevelContainer() == null)) {
+                return false;
+            }
+            return action.perform(lead, argument);
         }
     }
 

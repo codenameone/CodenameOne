@@ -166,8 +166,9 @@ int cn1_crypto_ecdh(const uint8_t* priv97, const uint8_t* point65, uint8_t* out,
 int cn1_crypto_ec_sign(int algorithm, const uint8_t* priv97,
                        const uint8_t* data, int dataLen, uint8_t* out, int outCap);
 
-/// ECDSA verify of a DER signature. 1 valid, 0 invalid, negative on error.
-int cn1_crypto_ec_verify(int algorithm, const uint8_t* point65,
+/// ECDSA verify of a DER signature. `point` is an uncompressed P-256 (65 bytes)
+/// or P-384 (97 bytes) point. 1 valid, 0 invalid, negative on error.
+int cn1_crypto_ec_verify(int algorithm, const uint8_t* point, int pointLen,
                          const uint8_t* data, int dataLen, const uint8_t* sig, int sigLen);
 
 #endif /* CN1Crypto_h */
