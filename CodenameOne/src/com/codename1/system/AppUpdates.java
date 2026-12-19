@@ -38,6 +38,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /// Checks whether a newer version of the app is in the store, decides how
 /// strongly the user should be pushed to install it, and helps them do so.
@@ -339,7 +341,19 @@ public final class AppUpdates {
         if (current != null) {
             r.addArgument("version", current);
         }
+        // Silent: an app's global network-error listener (the archetype's shows a dialog) must
+        // not fire for a background check. Silent also means a refused connection reaches no
+        // handler of the request, so a timer answers from the cached policy instead; without
+        // it an offline launch would skip a cached required gate.
         r.setFailSilently(true);
+        r.setTimeout(POLICY_TIMEOUT_MS);
+        final PolicyRequest req = r;
+        CN.setTimeout(POLICY_TIMEOUT_MS + 2000, new Runnable() {
+            @Override
+            public void run() {
+                req.finishFromCache();
+            }
+        });
         NetworkManager.getInstance().addToQueue(r);
     }
 
@@ -388,6 +402,12 @@ public final class AppUpdates {
                     Dialog.show(text("cn1.appUpdate.title", "Update"), body,
                             text("cn1.appUpdate.update", "Update"), null);
                     startUpdate(true);
+                    // Ask again before closing the gate on the user once more: the developer
+                    // may have lowered the minimum, removed the policy or lost the plan that
+                    // serves it, and a user already behind the prompt must be let out.
+                    if (!stillRequired()) {
+                        break;
+                    }
                 }
             } finally {
                 PROVIDER.prompting = false;
@@ -411,6 +431,35 @@ public final class AppUpdates {
             }
         }
     }
+
+    /// Runs a fresh check and blocks (through `invokeAndBlock`) until it answers.
+    /// No answer within the timeout keeps the gate closed: the cached policy
+    /// still says the version is required.
+    private static boolean stillRequired() {
+        final AtomicInteger level = new AtomicInteger(-1);
+        check(new SuccessCallback<UpdateInfo>() {
+            @Override
+            public void onSucess(UpdateInfo info) {
+                level.set(info.getLevel());
+            }
+        });
+        final long deadline = System.currentTimeMillis() + RECHECK_TIMEOUT_MS;
+        Display.getInstance().invokeAndBlock(new Runnable() {
+            @Override
+            public void run() {
+                while (level.get() < 0 && System.currentTimeMillis() < deadline) {
+                    Util.sleep(100);
+                }
+            }
+        });
+        int l = level.get();
+        return l < 0 || l == LEVEL_REQUIRED;
+    }
+
+    private static final long RECHECK_TIMEOUT_MS = 15000;
+
+    /// How long a policy request may take before the cached policy answers.
+    private static final int POLICY_TIMEOUT_MS = 8000;
 
     /// Starts the update: Play's update flow on Android, or the store page
     /// otherwise (see `#openStore()`).
@@ -524,10 +573,19 @@ public final class AppUpdates {
             if (c < '0' || c > '9') {
                 break;
             }
+            if (v >= MAX_COMPONENT / 10) {
+                // A date-style component (20241219123) would overflow an int and could go
+                // negative. Saturate instead; the server compares with the same cap, so both
+                // sides rank versions alike.
+                return MAX_COMPONENT;
+            }
             v = v * 10 + (c - '0');
         }
         return v;
     }
+
+    /// The largest value a version component counts as: nine digits.
+    static final int MAX_COMPONENT = 999999999;
 
     private static boolean isEmpty(String s) {
         return s == null || s.length() == 0;
@@ -571,6 +629,16 @@ public final class AppUpdates {
         boolean newer = version != null && currentVersion != null
                 && compareVersions(version, currentVersion) > 0;
         return new UpdateInfo(newer, version, url);
+    }
+
+    /// Whether a parsed response came from the policy service, which marks
+    /// every answer, the empty one included, with `"v": 1`.
+    static boolean isPolicyAnswer(Map<String, Object> json) {
+        if (json == null) {
+            return false;
+        }
+        Object v = json.get("v");
+        return v instanceof Number && ((Number) v).intValue() == 1;
     }
 
     static Policy parsePolicy(Map<String, Object> json) {
@@ -699,6 +767,8 @@ public final class AppUpdates {
         private final String current;
         private final SuccessCallback<UpdateInfo> callback;
         private Policy result;
+        /// One answer per check, whichever comes first: the response, an error or the timer.
+        private final AtomicBoolean answered = new AtomicBoolean();
 
         PolicyRequest(String current, SuccessCallback<UpdateInfo> callback) {
             this.current = current;
@@ -720,11 +790,17 @@ public final class AppUpdates {
         @Override
         protected void readResponse(InputStream input) throws IOException {
             Map<String, Object> json = new JSONParser().parseJSON(new InputStreamReader(input, "UTF-8"));
-            result = parsePolicy(json);
+            // Only an answer from the policy service replaces the cache. A captive portal or a
+            // proxy's page also answers 200, and saving what it parsed to would clear a
+            // required gate; without the marker the cached policy stays in force.
+            result = isPolicyAnswer(json) ? parsePolicy(json) : null;
         }
 
         @Override
         protected void postResponse() {
+            if (!answered.compareAndSet(false, true)) {
+                return;
+            }
             Policy p = result;
             if (p == null) {
                 p = loadCachedPolicy();
@@ -734,14 +810,20 @@ public final class AppUpdates {
             checkStore(new Merge(p, current, callback));
         }
 
+        void finishFromCache() {
+            if (answered.compareAndSet(false, true)) {
+                checkStore(new Merge(loadCachedPolicy(), current, callback));
+            }
+        }
+
         @Override
         protected void handleErrorResponseCode(int code, String message) {
-            checkStore(new Merge(loadCachedPolicy(), current, callback));
+            finishFromCache();
         }
 
         @Override
         protected void handleIOException(IOException err) {
-            checkStore(new Merge(loadCachedPolicy(), current, callback));
+            finishFromCache();
         }
     }
 

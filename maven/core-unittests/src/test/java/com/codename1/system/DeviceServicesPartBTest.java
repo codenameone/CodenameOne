@@ -93,6 +93,10 @@ class DeviceServicesPartBTest extends UITestBase {
 
     @FormTest
     void updateLevels() {
+        // Date-style components saturate instead of overflowing, as on the server.
+        assertTrue(AppUpdates.compareVersions("1.20241219123", "1.2") > 0);
+        assertEquals(0, AppUpdates.compareVersions("1.20241219123", "1.30241219123"));
+
         assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.resolveLevel("1.0", "1.2", "1.5", "2.0", false));
         assertEquals(AppUpdates.LEVEL_RECOMMENDED, AppUpdates.resolveLevel("1.3", "1.2", "1.5", "2.0", false));
         assertEquals(AppUpdates.LEVEL_AVAILABLE, AppUpdates.resolveLevel("1.5", "1.2", "1.5", "2.0", false));
@@ -145,7 +149,13 @@ class DeviceServicesPartBTest extends UITestBase {
 
             // The cloud answers an empty policy once the plan no longer serves one; saving it must
             // drop the cached minimum, or a downgraded app would stay locked behind it forever.
-            AppUpdates.savePolicy(AppUpdates.parsePolicy(new HashMap<String, Object>()));
+            Map<String, Object> empty = new HashMap<String, Object>();
+            empty.put("v", 1.0);
+            assertTrue(AppUpdates.isPolicyAnswer(empty));
+            // A page that is not the service's answer (captive portal, proxy) is never saved.
+            assertFalse(AppUpdates.isPolicyAnswer(new HashMap<String, Object>()));
+            assertFalse(AppUpdates.isPolicyAnswer(null));
+            AppUpdates.savePolicy(AppUpdates.parsePolicy(empty));
             p = AppUpdates.loadCachedPolicy();
             assertNull(p.minimumVersion);
             assertNull(p.latestVersion);
