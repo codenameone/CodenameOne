@@ -132,6 +132,36 @@ case "$CN1_IAP_STOREKIT" in
 esac
 export TEST_RUNNER_CN1_IAP_STOREKIT="$CN1_IAP_STOREKIT"
 
+# Runs one xcodebuild test invocation under a deadline. Nothing inside a run
+# bounds it: the test's own waits are bounded, but a test host that never
+# launches, a runner that never connects or an app that deadlocks leaves
+# xcodebuild waiting until the job limit, and GitHub keeps no log of a
+# cancelled job. On the deadline this samples every live process, saves the
+# simulator log (capture-hang-diagnostics.sh) and kills the run, so the step
+# fails with evidence. Usage: run_bounded <seconds> <label> <log> -- cmd...
+run_bounded() {
+  local limit="$1" label="$2" log="$3"
+  shift 4
+  "$@" > "$log" 2>&1 &
+  local pid=$! start
+  start=$(date +%s)
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ $(( $(date +%s) - start )) -ge "$limit" ]; then
+      ri_log "$label exceeded ${limit}s; capturing diagnostics and killing it"
+      "$REPO_ROOT/scripts/ios/purchase-tests/capture-hang-diagnostics.sh" "$ARTIFACTS_DIR" "$label" || true
+      pkill -TERM -P "$pid" 2>/dev/null || true
+      kill -TERM "$pid" 2>/dev/null || true
+      sleep 10
+      kill -KILL "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      tail -n 60 "$log" || true
+      return 124
+    fi
+    sleep 15
+  done
+  wait "$pid"
+}
+
 # Compile once, as a step of its own. A bare "xcodebuild test" builds the whole
 # translated app first (about 1,800 compile units: 11 minutes on one hosted
 # runner, 20 on the next), and that compile used to be hidden inside the
@@ -167,12 +197,15 @@ if [ "$CN1_IAP_STOREKIT" = 2 ]; then
   ri_log "Warm-up run so StoreKit 2 settles on the local configuration (result ignored)"
   WARMUP_START=$(date +%s)
   set +e
-  xcodebuild \
+  run_bounded "${CN1_IAP_WARMUP_TIMEOUT_SEC:-600}" warmup \
+    "$ARTIFACTS_DIR/xcode-purchase-tests-warmup.log" -- \
+    xcodebuild \
     "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
     -scheme "$TEST_SCHEME" \
     -destination "$DESTINATION" \
+    -resultBundlePath "$ARTIFACTS_DIR/warmup.xcresult" \
     -only-testing:"${TEST_SCHEME}/PurchaseStoreKit2Tests" \
-    test > "$ARTIFACTS_DIR/xcode-purchase-tests-warmup.log" 2>&1
+    test
   WARMUP_RC=$?
   set -e
   ri_log "Warm-up exit code: $WARMUP_RC (ignored) after $(( $(date +%s) - WARMUP_START ))s"
@@ -180,13 +213,16 @@ fi
 
 ri_log "Running xcodebuild test (scheme=$TEST_SCHEME, destination=$DESTINATION, StoreKit $CN1_IAP_STOREKIT)"
 set +e
-xcodebuild \
+run_bounded "${CN1_IAP_TEST_TIMEOUT_SEC:-900}" test "$TEST_LOG" -- \
+  xcodebuild \
   "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
   -scheme "$TEST_SCHEME" \
   -destination "$DESTINATION" \
+  -resultBundlePath "$ARTIFACTS_DIR/test.xcresult" \
   "${ONLY_TESTING[@]}" \
-  test | tee "$TEST_LOG"
-RC=${PIPESTATUS[0]}
+  test
+RC=$?
+grep -E "Test Case|error:|failed|passed|\*\* " "$TEST_LOG" | tail -n 80 || true
 set -e
 
 ri_log "xcodebuild test exit code: $RC"
