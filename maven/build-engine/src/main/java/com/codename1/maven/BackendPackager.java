@@ -1133,6 +1133,12 @@ public class BackendPackager {
         if (checkedCasts) {
             command.add("-Dcn1.checkedCasts=true");
         }
+        // Linux servers link rpmalloc in place of libc's malloc. musl's allocator
+        // takes one global lock: the orders bench (2 cores, POST /orders) spent its
+        // request threads in __libc_malloc_impl and its collector in __libc_free.
+        if ((target != null && target.trim().length() > 0) || isLinuxHost()) {
+            command.add("-DUSE_RPMALLOC=true");
+        }
         // The entry point is the configured or generated one, never a scan: a
         // dependency class with a main() otherwise stops the translation.
         command.add("-Dcn1.mainClass=" + mainClass);
@@ -1293,6 +1299,10 @@ public class BackendPackager {
      *
      * @param osName the os.name of the machine that links
      */
+    private static boolean isLinuxHost() {
+        return System.getProperty("os.name", "").startsWith("Linux");
+    }
+
     static String deadStripFlag(String osName) {
         return osName.regionMatches(true, 0, "mac", 0, 3) ? "-Wl,-dead_strip"
                 : "-Wl,--gc-sections";

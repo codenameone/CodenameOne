@@ -589,6 +589,17 @@ static long cn1ProcFootprintBytes(void) {
 // probe counts inactive and purgeable pages; Windows reads ullAvailPhys. A platform
 // with neither, or a probe that fails, keeps the placeholder and therefore the old
 // pinned trigger. CN1_SIMULATE_FREE_MEMORY pins this reading like every other one.
+static long long cn1LinuxMemoryCapBytes(void);
+static long long cn1LinuxCapLeftBytes(void);
+// In a container MemAvailable is the HOST's, so the bound is clamped to what the
+// container's cap (or Realtime.setMemoryLimit) still leaves this process.
+static long long cn1ClampToMemoryCap(long long bound) {
+    long long left = cn1LinuxCapLeftBytes();
+    if(left >= 0 && left < bound) {
+        return left;
+    }
+    return bound;
+}
 static long long cn1HostMemoryBound(void) {
     long long simFree = cn1SimulatedFreeMemBytes();
     if(simFree > 0) {
@@ -610,7 +621,7 @@ static long long cn1HostMemoryBound(void) {
                 unsigned long long kb = strtoull(buf + 13, &end, 10);
                 fclose(f);
                 if(end != buf + 13 && kb > 0) {
-                    return (long long)(kb * 1024ULL);
+                    return cn1ClampToMemoryCap((long long)(kb * 1024ULL));
                 }
                 return (long long)cn1_available_memory();
             }
@@ -624,8 +635,350 @@ static long long cn1HostMemoryBound(void) {
 }
 
 static _Atomic int cn1ProcHasMemoryLimit = 0;
+
+// The memory cap of the container this process runs in: cgroup v2 memory.max, else
+// cgroup v1 memory.limit_in_bytes; 0 when there is none (or not Linux). A server in a
+// 128MB container was OOM-killed under load because nothing here knew the cap: the
+// headroom answered "no limit", the collection trigger was bounded by the HOST's
+// MemAvailable, and the heap ran ahead of the collector into the kernel's limit. The
+// cap is fixed for the life of the container, so it is read once. v1 reports
+// "unlimited" as a huge page-rounded number, so anything past 2^60 is no cap.
+#if defined(__linux__)
+// This process's own memory cgroup directory. /proc/self/cgroup says which cgroup the
+// process is in, relative to the hierarchy's root; /proc/self/mountinfo says where that
+// hierarchy is mounted and which of its directories the mount shows (a container sees
+// its own cgroup as the mount root). The directory is the mount point plus the
+// membership path less the mount's root. A systemd service (MemoryMax=) or a
+// non-namespaced container sits in a child cgroup whose limit the mount root's files do
+// not show, and a hierarchy is not always mounted at /sys/fs/cgroup. When the cgroup is
+// not visible from here, the mount point is the answer. The directory is used even
+// when it has no memory.max of its own (a v2 parent may limit children it does not
+// delegate the controller to): the walks skip levels without a limit file. Read once.
+static char cn1CgroupDirPath[1024];
+static char cn1CgroupMountPath[512];
+static int cn1CgroupIsV1;
+static pthread_once_t cn1CgroupDirOnce = PTHREAD_ONCE_INIT;
+static int cn1PathExists(const char* p) {
+    FILE* f = fopen(p, "r");
+    if(f == 0) {
+        return 0;
+    }
+    fclose(f);
+    return 1;
+}
+// Finds the memory hierarchy's mount: cgroup2, else a v1 cgroup mount whose super
+// options name "memory". Fills mount point and mount root; 0 when there is none.
+static int cn1CgroupFindMount(char* point, size_t pointLen, char* root, size_t rootLen, int* v1) {
+    FILE* f = fopen("/proc/self/mountinfo", "r");
+    if(f == 0) {
+        return 0;
+    }
+    char* line = 0;
+    size_t cap = 0;
+    int haveV2 = 0;
+    int haveV1 = 0;
+    while(!haveV1 && getline(&line, &cap, f) > 0) {
+        // id parent major:minor root mountpoint options [optional...] - fstype source superopts
+        char* sep = strstr(line, " - ");
+        if(sep == 0) {
+            continue;
+        }
+        char fstype[32];
+        char superopts[512];
+        superopts[0] = 0;
+        if(sscanf(sep + 3, "%31s %*s %511s", fstype, superopts) < 1) {
+            continue;
+        }
+        int isV2 = strcmp(fstype, "cgroup2") == 0;
+        int isV1Mem = strcmp(fstype, "cgroup") == 0 && strstr(superopts, "memory") != 0;
+        if((!isV2 || haveV2) && !isV1Mem) {
+            continue;
+        }
+        char r[512];
+        char m[512];
+        if(sscanf(line, "%*s %*s %*s %511s %511s", r, m) != 2) {
+            continue;
+        }
+        // A v1 memory mount wins over cgroup2 on a hybrid host, whose v2 tree carries
+        // no memory controller; so a cgroup2 mount is kept only until one turns up.
+        snprintf(point, pointLen, "%s", m);
+        snprintf(root, rootLen, "%s", r);
+        if(isV1Mem) {
+            haveV1 = 1;
+        } else {
+            haveV2 = 1;
+        }
+    }
+    free(line);
+    fclose(f);
+    *v1 = haveV1;
+    return haveV1 || haveV2;
+}
+static void cn1CgroupDirInit(void) {
+    char root[512];
+    int v1 = 0;
+    root[0] = 0;
+    cn1CgroupMountPath[0] = 0;
+    if(!cn1CgroupFindMount(cn1CgroupMountPath, sizeof(cn1CgroupMountPath), root, sizeof(root), &v1)) {
+        // No mountinfo: the conventional layout.
+        v1 = !cn1PathExists("/sys/fs/cgroup/memory.max") && !cn1PathExists("/sys/fs/cgroup/cgroup.controllers");
+        snprintf(cn1CgroupMountPath, sizeof(cn1CgroupMountPath), "%s", v1 ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup");
+        snprintf(root, sizeof(root), "/");
+    }
+    cn1CgroupIsV1 = v1;
+    snprintf(cn1CgroupDirPath, sizeof(cn1CgroupDirPath), "%s", cn1CgroupMountPath);
+    FILE* f = fopen("/proc/self/cgroup", "r");
+    if(f == 0) {
+        return;
+    }
+    char* line = 0;
+    size_t cap = 0;
+    while(getline(&line, &cap, f) > 0) {
+        // v2: "0::/path"; v1: "<n>:<controllers>:/path", the one listing "memory".
+        char* c1 = strchr(line, ':');
+        char* c2 = c1 != 0 ? strchr(c1 + 1, ':') : 0;
+        if(c2 == 0) {
+            continue;
+        }
+        *c2 = 0;
+        const char* controllers = c1 + 1;
+        int match = v1 ? (strstr(controllers, "memory") != 0) : (strncmp(line, "0", 1) == 0 && *controllers == 0);
+        if(!match) {
+            continue;
+        }
+        char* rel = c2 + 1;
+        size_t n = strlen(rel);
+        while(n > 0 && (rel[n - 1] == '\n' || rel[n - 1] == '/')) {
+            rel[--n] = 0;
+        }
+        // Strip the mount's root: a namespaced container's membership path is
+        // already relative to it, a bind-mounted subtree's is not.
+        size_t rootLen = strlen(root);
+        while(rootLen > 0 && root[rootLen - 1] == '/') {
+            rootLen--;
+        }
+        if(rootLen > 0 && strncmp(rel, root, rootLen) == 0 && (rel[rootLen] == '/' || rel[rootLen] == 0)) {
+            rel += rootLen;
+        }
+        if(*rel != 0) {
+            char probe[sizeof(cn1CgroupDirPath)];
+            int w = snprintf(probe, sizeof(probe), "%s%s/cgroup.procs", cn1CgroupMountPath, rel);
+            if(w > 0 && (size_t)w < sizeof(probe) && cn1PathExists(probe)) {
+                snprintf(cn1CgroupDirPath, sizeof(cn1CgroupDirPath), "%s%s", cn1CgroupMountPath, rel);
+            }
+        }
+        break;
+    }
+    free(line);
+    fclose(f);
+}
+static const char* cn1CgroupDir(void) {
+    pthread_once(&cn1CgroupDirOnce, cn1CgroupDirInit);
+    return cn1CgroupDirPath;
+}
+// One limit file's value; 0 for "max", unlimited, absent or unreadable.
+static long long cn1CgroupReadLimit(const char* path) {
+    long long v = 0;
+    FILE* f = fopen(path, "r");
+    if(f == 0) {
+        return 0;
+    }
+    // fgets + strtoll for the same __isoc23_fscanf link reason as cn1ProcFootprintBytes.
+    char line[64];
+    if(fgets(line, sizeof(line), f) != 0 && strncmp(line, "max", 3) != 0) {
+        char* end = 0;
+        long long n = strtoll(line, &end, 10);
+        if(end != line && n > 0 && n < (1LL << 60)) {
+            v = n;
+        }
+    }
+    fclose(f);
+    return v;
+}
+#endif
+
+static long long cn1CgroupMemoryLimitBytes(void) {
+#if defined(__linux__)
+    static _Atomic long long cached = -1;
+    long long v = atomic_load_explicit(&cached, memory_order_relaxed);
+    if(v >= 0) {
+        return v;
+    }
+    v = 0;
+    // The tightest limit from this process's cgroup up to the mount root: a parent
+    // slice's MemoryMax binds the service under it as much as its own.
+    char dir[1024];
+    snprintf(dir, sizeof(dir), "%s", cn1CgroupDir());
+    // cn1CgroupDir() has resolved the mount by now.
+    const char* mount = cn1CgroupMountPath;
+    size_t mountLen = strlen(mount);
+    while(1) {
+        char path[1100];
+        snprintf(path, sizeof(path), "%s/%s", dir, cn1CgroupIsV1 ? "memory.limit_in_bytes" : "memory.max");
+        long long n = cn1CgroupReadLimit(path);
+        if(n > 0 && (v == 0 || n < v)) {
+            v = n;
+        }
+        char* slash = strrchr(dir, '/');
+        if(strlen(dir) <= mountLen || slash == 0) {
+            break;
+        }
+        *slash = 0;
+    }
+    atomic_store_explicit(&cached, v, memory_order_relaxed);
+    return v;
+#else
+    return 0;
+#endif
+}
+
+// Realtime.setMemoryLimit's byte limit (defined with the real-time support below).
+// Atomic: the setter runs on an application thread while allocating threads and
+// the collector read it.
+static _Atomic long long cn1RtMemoryLimitBytes;
+
+// The hard memory cap this process is held to on Linux: the container's cap, or the
+// application's own Realtime.setMemoryLimit, whichever is lower; 0 for none. Cheap --
+// no system call once the cgroup has been read -- because the virtual-thread retire
+// path asks per request whether a budget exists.
+static long long cn1LinuxMemoryCapBytes(void) {
+    long long cap = cn1CgroupMemoryLimitBytes();
+    long long rt = cn1RtMemoryLimitBytes;
+    if(rt > 0 && (cap <= 0 || rt < cap)) {
+        cap = rt;
+    }
+    return cap;
+}
+
+// What the kernel holds against the container's cap: cgroup v2 memory.current less
+// inactive_file (the "working set" the kubelet and the JVM read), never less than this
+// process's own RSS; 0 when there is no cgroup accounting to read. Process RSS alone
+// is the wrong meter for a cgroup cap. The cgroup is also charged for page cache (the
+// executable copied into the container's /tmp, 15MB of it active), kernel memory and
+// socket buffers. A 128MB container serving POST /orders at 64 connections sat at
+// RSS ~105MB -- "23MB of headroom" -- while memory.current was ~120MB, and the first
+// allocation burst past the real 8MB was an OOM kill (exit 137) 10-16 s into the run.
+// Inactive file pages are excluded because the kernel reclaims them before it kills.
+// cgroup v1 has the same two numbers under other names (memory.usage_in_bytes and
+// total_inactive_file in memory.stat), and cn1CgroupMemoryLimitBytes already reads a v1
+// cap, so a v1 host meters against it the same way rather than falling back to RSS.
+//
+// Three small procfs/sysfs reads per call, on purpose uncached: the callers are a GC
+// cycle start (cn1RefBeginCycle), a heap grow (cn1BibopGrowSurvivalPercent) and a
+// pacing park that is about to sleep, none of them on the allocation fast path, and a
+// cached figure is exactly the stale reading that let the container be OOM-killed.
+static long long cn1CgroupWorkingSetBytesIn(const char* dir) {
+#if defined(__linux__)
+    char usagePath[1100];
+    char statPath[1100];
+    const char* statKey = cn1CgroupIsV1 ? "total_inactive_file " : "inactive_file ";
+    snprintf(usagePath, sizeof(usagePath), "%s/%s", dir, cn1CgroupIsV1 ? "memory.usage_in_bytes" : "memory.current");
+    snprintf(statPath, sizeof(statPath), "%s/memory.stat", dir);
+    FILE* f = fopen(usagePath, "r");
+    if(f == 0) {
+        return 0;
+    }
+    char line[128];
+    long long current = 0;
+    if(fgets(line, sizeof(line), f) != 0) {
+        current = strtoll(line, 0, 10);
+    }
+    fclose(f);
+    if(current <= 0) {
+        return 0;
+    }
+    long long inactiveFile = 0;
+    f = fopen(statPath, "r");
+    if(f != 0) {
+        size_t keyLen = strlen(statKey);
+        while(fgets(line, sizeof(line), f) != 0) {
+            if(strncmp(line, statKey, keyLen) == 0) {
+                inactiveFile = strtoll(line + keyLen, 0, 10);
+                break;
+            }
+        }
+        fclose(f);
+    }
+    long long ws = current - inactiveFile;
+    long long rss = (long long)cn1ProcFootprintBytes();
+    return ws > rss ? ws : rss;
+#else
+    (void)dir;
+    return 0;
+#endif
+}
+// What the cgroup hierarchy still leaves this process, or -1 with no limit: each
+// level's limit is metered against THAT level's usage, from this process's cgroup up
+// to the mount root, and the least wins. A parent slice's MemoryMax counts sibling
+// services too, so its own usage, not this cgroup's, says how much of it is left.
+static long long cn1CgroupLeftBytes(void) {
+#if defined(__linux__)
+    if(cn1CgroupMemoryLimitBytes() <= 0) {
+        return -1;
+    }
+    long long left = -1;
+    char dir[1024];
+    snprintf(dir, sizeof(dir), "%s", cn1CgroupDir());
+    // cn1CgroupDir() has resolved the mount by now.
+    const char* mount = cn1CgroupMountPath;
+    size_t mountLen = strlen(mount);
+    while(1) {
+        char path[1100];
+        snprintf(path, sizeof(path), "%s/%s", dir, cn1CgroupIsV1 ? "memory.limit_in_bytes" : "memory.max");
+        long long lim = cn1CgroupReadLimit(path);
+        if(lim > 0) {
+            long long used = cn1CgroupWorkingSetBytesIn(dir);
+            if(used <= 0) {
+                used = (long long)cn1ProcFootprintBytes();
+            }
+            if(used > 0) {
+                long long l = used >= lim ? 0 : lim - used;
+                if(left < 0 || l < left) {
+                    left = l;
+                }
+            }
+        }
+        char* slash = strrchr(dir, '/');
+        if(strlen(dir) <= mountLen || slash == 0) {
+            break;
+        }
+        *slash = 0;
+    }
+    return left;
+#else
+    return -1;
+#endif
+}
+// What the tighter of the two Linux ceilings still leaves, or -1 when there is
+// neither. Each is metered against its own usage: the container's cap against the
+// cgroup's working set (RSS when that cannot be read), Realtime.setMemoryLimit's
+// per-process budget against RSS. Comparing the ceilings and metering only the lower
+// one missed a cgroup with less left than a nominally lower Realtime limit.
+static long long cn1LinuxCapLeftBytes(void) {
+    long long left = cn1CgroupLeftBytes();
+    long long rss = -1;
+    long long rt = cn1RtMemoryLimitBytes;
+    if(rt > 0) {
+        if(rss < 0) {
+            rss = (long long)cn1ProcFootprintBytes();
+        }
+        if(rss > 0) {
+            long long l = rss >= rt ? 0 : rt - rss;
+            if(left < 0 || l < left) {
+                left = l;
+            }
+        }
+    }
+    return left;
+}
 static long cn1ProcessHeadroom(void) {
     long long simLimit = cn1SimulatedProcLimitBytes();
+    if(simLimit <= 0 && cn1LinuxMemoryCapBytes() > 0) {
+        // The Linux ceilings are metered like the simulated one (usage against a
+        // ceiling); the simulated hook still wins when set. See cn1LinuxCapLeftBytes.
+        long long left = cn1LinuxCapLeftBytes();
+        return left < 0 ? -1 : (long)left;
+    }
     if(simLimit > 0) {
         long long used = (long long)cn1ProcFootprintBytes();
         if(used <= 0) {
@@ -651,6 +1004,9 @@ static long cn1ProcessHeadroom(void) {
 // Whether this process runs under a memory budget (a real per-process limit, or the
 // simulated one). For code outside this file that only needs the yes/no.
 int cn1ProcessHasMemoryBudget(void) {
+    if(cn1SimulatedProcLimitBytes() > 0 || cn1LinuxMemoryCapBytes() > 0) {
+        return 1;
+    }
     return cn1ProcessHeadroom() >= 0;
 }
 
@@ -1521,6 +1877,15 @@ void cn1MarkDeadNow(JAVA_OBJECT o) {
 // two speeds rather than of either, so it reads the same on a loaded machine, unlike a
 // peak footprint. Tracer-gated, like the counters above.
 static _Atomic long long cn1GcAllocatedTotal = 0;
+// Always on, unlike the tracer above: collections since start and the bytes charged to
+// them (page heap plus large objects), for the backend's metrics (RuntimeGauges.nGcStat).
+// Two relaxed adds per CYCLE, never per allocation.
+static _Atomic long long cn1GcCyclesTotal = 0;
+static _Atomic long long cn1GcChargedBytesTotal = 0;
+long long cn1GcStat(int which) {
+    return atomic_load_explicit(which == 0 ? &cn1GcCyclesTotal : &cn1GcChargedBytesTotal,
+                                memory_order_relaxed);
+}
 static _Atomic int cn1GcOverflowTrace = -1;
 #ifdef CN1_GC_CONFORM
 void cn1RecordAllocation(struct clazz* parent, int size);
@@ -2434,8 +2799,24 @@ static long cn1HeapIndexCap = 0, cn1HeapIndexN = 0;
 static long cn1HeapIndexSlot(const void* o, long cap) {
     return (long)((((uintptr_t)o >> 3) * (uintptr_t)0x9E3779B97F4A7C15ULL) >> 20) & (cap - 1);
 }
+// Rehashes the table, dropping its tombstones, at a size chosen from the LIVE keys
+// alone: the smallest power of two (at least 4096) that leaves them under a quarter
+// full. cn1HeapIndexN counts keys AND tombstones, and a slot freed by
+// cn1HeapIndexForget becomes a tombstone that only an insert probing through it
+// reuses, so a server allocating and freeing a large array per request fills the table
+// with tombstones while holding a few hundred live keys. Doubling the old capacity at
+// every rehash, as this did, therefore grew the table without bound: a 128MB container
+// serving POST /orders at 64 connections reached a 2M-slot table (24MB of keys and
+// values, plus the old one during the copy) within seconds and was OOM-killed on the
+// next doubling. Sized from the live count it also shrinks back after a burst.
 static void cn1HeapIndexGrow(void) {
-    long ncap = cn1HeapIndexCap ? cn1HeapIndexCap * 2 : 4096;
+    long live = 0;
+    for(long i = 0 ; i < cn1HeapIndexCap ; i++) {
+        const void* k = cn1HeapIndexKeys[i];
+        if(k != 0 && k != CN1_HEAP_INDEX_TOMB) live++;
+    }
+    long ncap = 4096;
+    while(ncap < (live + 1) * 4) ncap *= 2;
     const void** nk = (const void**)calloc((size_t)ncap, sizeof(void*));
     int* nv = (int*)malloc((size_t)ncap * sizeof(int));
     if(nk == 0 || nv == 0) { free(nk); free(nv); return; }
@@ -3052,6 +3433,7 @@ static void cn1GraceAuditLegacy(CODENAME_ONE_THREAD_STATE);
 // page/extent index it classifies against).
 static int cn1GcVerifyActive;
 void cn1GcVerifyHeap(CODENAME_ONE_THREAD_STATE);
+void cn1GcVerifyQuarantinePassDone(void);
 void cn1GcVerifyChild(JAVA_OBJECT child, void* markSite);
 void cn1GcVerifyPoisonSlot(JAVA_OBJECT o, int slotSize);
 JAVA_BOOLEAN cn1GcVerifyQuarantineFree(JAVA_OBJECT obj);
@@ -3243,15 +3625,26 @@ JAVA_BOOLEAN cn1SatbBulkBegin(void) {
 // can read between any two stores. Keeping the count inside the block makes the pair
 // atomic by construction: whichever pointer the marker loads, the count it reads belongs
 // to that block.
-/* The immutable header travels with each allocation. Retired blocks wait in an array
- * rather than on a link through their headers, which no longer have room for one. The
- * array can fail to grow only when the process is out of memory, and then the block is
- * LEAKED and counted, never freed early: a marker may still be walking it. */
+/* The immutable header travels with each allocation. Retired blocks wait on a lock-free
+ * stack of small nodes rather than on a link through their headers, which no longer have
+ * room for one. A node can fail to allocate only when the process is out of memory, and
+ * then the block is LEAKED and counted, never freed early: a marker may still be walking it.
+ *
+ * The stack is lock-free because retirement is on the allocation path of every growing
+ * ArrayList and HashMap, and under allocation pressure a cycle is active nearly all the
+ * time. It used to be an array behind one process-wide mutex, and a request-serving
+ * backend spent more than half of its request-thread time convoyed on that mutex
+ * (POST of a 2.5 KB JSON body: throughput flat from 8 to 64 connections). Pushes only
+ * ever CAS onto the head and the drain takes the whole list with one exchange, so there
+ * is no ABA. */
+typedef struct CN1RetiredNode {
+    struct CN1RetiredNode* next;
+    JAVA_LONG block;
+} CN1RetiredNode;
 static pthread_mutex_t cn1RetiredMutex = PTHREAD_MUTEX_INITIALIZER;
-static JAVA_LONG* cn1RetiredBlocks = NULL;
-static long cn1RetiredCount = 0, cn1RetiredCap = 0;
+static CN1RetiredNode* _Atomic cn1RetiredHead = NULL;
 static _Atomic long cn1RetiredLeaked = 0;
-static int cn1NativeBlockCycleActive = 0;
+static _Atomic int cn1NativeBlockCycleActive = 0;
 static _Atomic size_t cn1NativeBlockLiveBytes = 0;
 #ifdef CN1_ALLOC_CENSUS
 // CUMULATIVE reference-slot bytes handed out in native blocks; see
@@ -3651,44 +4044,49 @@ JAVA_LONG cn1PrimitiveBlockResize(JAVA_LONG block, JAVA_INT bytes) {
 
 
 /* The collector enters before reading owners. Publishers store the new pointer
- * atomically before taking this lock. Thus an idle-cycle free cannot race a
- * marker that obtained the old pointer. No allocation or Java call holds this lock. */
+ * atomically before reading the cycle flag. Thus an idle-cycle free cannot race a
+ * marker that obtained the old pointer. */
 void cn1RefBlockBeginCycle(void) {
-    pthread_mutex_lock(&cn1RetiredMutex);
-    cn1NativeBlockCycleActive = 1;
-    pthread_mutex_unlock(&cn1RetiredMutex);
+    /* Dekker pairing with cn1RefBlockRetire: the flag is stored, then (fence) the
+     * collector reads owners; a publisher stores the new pointer, then (fence) reads the
+     * flag. With both sequentially consistent, either the marker sees the new pointer or
+     * the publisher sees the cycle and defers the free. */
+    atomic_store_explicit(&cn1NativeBlockCycleActive, 1, memory_order_seq_cst);
+    atomic_thread_fence(memory_order_seq_cst);
 }
 
 void cn1RefBlockRetire(JAVA_LONG block) {
     if(block == 0) return;
-    pthread_mutex_lock(&cn1RetiredMutex);
-    if(cn1NativeBlockCycleActive) {
-        if(cn1RetiredCount == cn1RetiredCap) {
-            long nc = cn1RetiredCap ? cn1RetiredCap * 2 : 1024;
-            JAVA_LONG* na = (JAVA_LONG*)realloc(cn1RetiredBlocks, (size_t)nc * sizeof(JAVA_LONG));
-            if(na == NULL) {
-                atomic_fetch_add_explicit(&cn1RetiredLeaked, 1, memory_order_relaxed);
-                pthread_mutex_unlock(&cn1RetiredMutex);
-                return;
-            }
-            cn1RetiredBlocks = na;
-            cn1RetiredCap = nc;
-        }
-        cn1RetiredBlocks[cn1RetiredCount++] = block;
-        atomic_fetch_add_explicit(&cn1NativeBlockRetiredBytes, cn1BlockHeader(block)->bytes, memory_order_relaxed);
-    } else {
+    atomic_thread_fence(memory_order_seq_cst);
+    if(!atomic_load_explicit(&cn1NativeBlockCycleActive, memory_order_seq_cst)) {
         cn1RefBlockFree(block);
+        return;
     }
-    pthread_mutex_unlock(&cn1RetiredMutex);
+    CN1RetiredNode* n = (CN1RetiredNode*)malloc(sizeof(CN1RetiredNode));
+    if(n == NULL) {
+        atomic_fetch_add_explicit(&cn1RetiredLeaked, 1, memory_order_relaxed);
+        return;
+    }
+    n->block = block;
+    atomic_fetch_add_explicit(&cn1NativeBlockRetiredBytes, cn1BlockHeader(block)->bytes, memory_order_relaxed);
+    CN1RetiredNode* head = atomic_load_explicit(&cn1RetiredHead, memory_order_relaxed);
+    do {
+        n->next = head;
+    } while(!atomic_compare_exchange_weak_explicit(&cn1RetiredHead, &head, n,
+            memory_order_release, memory_order_relaxed));
 }
 
+/* Only the collector drains; the mutex keeps two drains (sweep and end of cycle) from
+ * overlapping, never a retire. A block pushed after the exchange waits for the next drain. */
 static void cn1RefBlockDrainLocked(void) {
-    for(long i = 0 ; i < cn1RetiredCount ; i++) {
-        JAVA_LONG block = cn1RetiredBlocks[i];
-        atomic_fetch_sub_explicit(&cn1NativeBlockRetiredBytes, cn1BlockHeader(block)->bytes, memory_order_relaxed);
-        cn1RefBlockFree(block);
+    CN1RetiredNode* n = atomic_exchange_explicit(&cn1RetiredHead, NULL, memory_order_acquire);
+    while(n != NULL) {
+        CN1RetiredNode* next = n->next;
+        atomic_fetch_sub_explicit(&cn1NativeBlockRetiredBytes, cn1BlockHeader(n->block)->bytes, memory_order_relaxed);
+        cn1RefBlockFree(n->block);
+        free(n);
+        n = next;
     }
-    cn1RetiredCount = 0;
 }
 
 void cn1RefBlockDrainRetired(void) {
@@ -3699,7 +4097,7 @@ void cn1RefBlockDrainRetired(void) {
 
 void cn1RefBlockEndCycle(void) {
     pthread_mutex_lock(&cn1RetiredMutex);
-    cn1NativeBlockCycleActive = 0;
+    atomic_store_explicit(&cn1NativeBlockCycleActive, 0, memory_order_seq_cst);
     cn1RefBlockDrainLocked();
     pthread_mutex_unlock(&cn1RetiredMutex);
 }
@@ -8313,6 +8711,7 @@ void codenameOneGCSweep() {
     // "no survivor references reclaimed memory" invariant is either intact or
     // permanently broken.
     cn1GcVerifyHeap(threadStateData);
+    cn1GcVerifyQuarantinePassDone();
 #endif
 #ifdef CN1_GC_CONFORM
     // Live-set slot histogram: post-sweep is when "live" means live.
@@ -10103,6 +10502,10 @@ void cn1BibopBeginGcCycle(void) {
     // after it (charged to the next cycle) -- never dropped.
     legacyCycleAllocatedBytes = atomic_exchange_explicit(&cn1LegacyBytesSinceGc, 0,
                                                         memory_order_acq_rel);
+    atomic_fetch_add_explicit(&cn1GcCyclesTotal, 1, memory_order_relaxed);
+    atomic_fetch_add_explicit(&cn1GcChargedBytesTotal,
+                              (long long)bibopCycleAllocatedBytes + (long long)legacyCycleAllocatedBytes,
+                              memory_order_relaxed);
     // Latch AFTER the counter: an allocator racing between the two exchanges
     // still sees the old latch and skips, so the fresh latch can never be
     // consumed by bytes just charged to the cycle that is starting.
@@ -10228,11 +10631,28 @@ static inline int cn1InHeapWindow(const void* obj) {
     return (const char*)obj >= cn1HeapWindowBase && (const char*)obj < cn1HeapWindowEnd;
 }
 
+// A page-aligned region from the OS, never from malloc. The page heap never frees
+// what it gets here, so nothing has to give it back. Not posix_memalign: on Linux the
+// backend links rpmalloc as malloc, and rpmalloc refuses any alignment of its own
+// 64 KiB span size or more (EINVAL), so a fallback through malloc failed exactly
+// when it was needed -- when the reserved window could not be mapped.
+static void* cn1BibopMapAligned(size_t sz) {
+#ifdef _WIN32
+    void* mem = 0;
+    if(posix_memalign(&mem, CN1_BIBOP_PAGE_SIZE, sz) != 0) return 0;
+    return mem;
+#else
+    size_t slack = (size_t)CN1_BIBOP_PAGE_SIZE;
+    void* raw = mmap(NULL, sz + slack, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if(raw == MAP_FAILED) {
+        return 0;
+    }
+    return (void*)(((uintptr_t)raw + (CN1_BIBOP_PAGE_SIZE - 1)) & ~((uintptr_t)CN1_BIBOP_PAGE_SIZE - 1));
+#endif
+}
 static void* cn1BibopRawPage(void) {
 #ifdef CN1_BIBOP_NO_ARENA
-    void* mem = 0;
-    if(posix_memalign(&mem, CN1_BIBOP_PAGE_SIZE, CN1_BIBOP_PAGE_SIZE) != 0) return 0;
-    return mem;
+    return cn1BibopMapAligned(CN1_BIBOP_PAGE_SIZE);
 #else
     pthread_mutex_lock(&bibopArenaMutex);
     if(bibopArenaBase == 0 || bibopArenaUsed + CN1_BIBOP_PAGE_SIZE > bibopArenaCap) {
@@ -10240,7 +10660,8 @@ static void* cn1BibopRawPage(void) {
         void* mem = cn1HeapWindowCarve(sz);
         if(mem == 0) {
             // Window exhausted or unavailable. Same arena as before, just outside it.
-            if(posix_memalign(&mem, CN1_BIBOP_PAGE_SIZE, sz) != 0 || mem == 0) {
+            mem = cn1BibopMapAligned(sz);
+            if(mem == 0) {
                 pthread_mutex_unlock(&bibopArenaMutex);
                 return 0;
             }
@@ -11977,7 +12398,11 @@ static int cn1BibopMaybeGc(CODENAME_ONE_THREAD_STATE, int ci) {
     // them over many checks -- eight request threads held 15MB of admitted, not yet
     // counted pages, and a 64MB process peaked at 77MB. The claim covers that window
     // until the next collection boundary. (Without a budget pendingBytes is unused.)
-    if(cn1ProcessHeadroom() < 0
+    // Only WHETHER there is a budget matters here, never how much is left, so ask
+    // that: cn1ProcessHeadroom() measures the footprint, which on Linux under a cgroup
+    // cap is an open/read/close of /proc/self/statm on every page acquire. A 128MB
+    // container serving POSTs made one every three requests, ~100us each.
+    if(!cn1ProcessHasMemoryBudget()
        || __atomic_load_n(&bibopPartialPool[ci], __ATOMIC_RELAXED) == 0) {
         cn1PacingBibopClass = ci;
         cn1PacingPark(threadStateData, CN1_PACE_BIBOP, CN1_BIBOP_PAGE_SIZE);
@@ -12307,17 +12732,62 @@ static void cn1BibopRelabelStale(void) {
     cn1GcLastRelabelCycle = currentGcMarkValue;
     CN1BibopPage* p = atomic_load_explicit(&bibopAllPages, memory_order_acquire);
     while(p != 0) {
-        if(p->classIndex >= 0) {
-            int bump = atomic_load_explicit(&p->bumpIndex, memory_order_acquire);
-            char* base = (char*)p + p->firstSlotOffset;
+        // The cursor first: a page with nothing published (a pooled page a mutator may
+        // be reformatting right now) is skipped before ANY format field is read,
+        // classIndex included.
+        int bump = atomic_load_explicit(&p->bumpIndex, memory_order_acquire);
+        if(bump > 0 && p->classIndex >= 0) {
+            // THE GEOMETRY IS READ ONCE, AFTER THE CURSOR, AND THE WALK STAYS ON THE PAGE.
+            // This walk takes no lock, and a mutator reformats a free-pool page to another
+            // size class as it takes it (cn1BibopAcquirePage). The loop used to re-read
+            // p->slotSize on every iteration (the store through a char pointer below keeps
+            // the compiler from hoisting it), so a page reformatted from 24-byte to 64-byte
+            // slots in mid-walk was walked on to its OLD cursor at the NEW stride: 2,704
+            // slots of 64 bytes is 173KB, two pages past the end of this one. Every byte
+            // at a mark position of that phantom grid which read as a stale epoch -- any
+            // value from 1 to the window, so byte 2 of a pointer qualifies -- was
+            // overwritten with CN1_GC_MARK_ANCIENT (0xFE). Captured by CN1_GC_VERIFY on a
+            // JSON POST server: twenty Strings on one page, 192 bytes apart (the common
+            // period of 24 and 64), each with byte 2 of its value pointer turned to 0xFE.
+            // The Strings and their arrays were intact; the pointers no longer were.
+            //
+            // A nonzero cursor read here was published by an allocation that followed the
+            // page's last format (release store, acquire load), so the geometry read next
+            // is that format's, and a page with a published slot is not reformatted before
+            // a sweep empties it -- which this thread does, not while it is here. That
+            // rests on a pooled empty page having a ZERO cursor: see the reset where the
+            // sweep's walk pools a page it emptied, which is the half that was missing.
+            // The clamp is the backstop: whatever this reads, it writes inside the page.
+            int size = p->slotSize;
+            int first = p->firstSlotOffset;
+            int cap = (size > 0 && first > 0 && first < CN1_BIBOP_PAGE_SIZE)
+                    ? (CN1_BIBOP_PAGE_SIZE - first) / size : 0;
+            if(bump > cap) {
+                bump = cap;
+            }
+            char* base = (char*)p + first;
             for(int i = 0 ; i < bump ; i++) {
-                JAVA_OBJECT o = (JAVA_OBJECT)(base + (size_t)i * (size_t)p->slotSize);
+                JAVA_OBJECT o = (JAVA_OBJECT)(base + (size_t)i * (size_t)size);
                 signed char raw = __atomic_load_n(CN1_OBJ_MARK_PTR(o), __ATOMIC_ACQUIRE);
                 if(raw > 0 && cn1GcSweepReclaims(cn1GcMarkDecode(raw))) {
                     __atomic_compare_exchange_n(CN1_OBJ_MARK_PTR(o), &raw, CN1_GC_MARK_ANCIENT,
                                                 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
                 }
             }
+#ifdef CN1_GC_VERIFY
+            // The claim above, checked: a page walked here was not reformatted under the
+            // walk. A format zeroes the cursor and may change the slot size; a page that
+            // is only being allocated into does neither.
+            if(bump > 0 && (p->slotSize != size || p->firstSlotOffset != first
+                    || atomic_load_explicit(&p->bumpIndex, memory_order_acquire) < bump)) {
+                fprintf(stderr, "[GC-VERIFY] RELABEL RACED A REFORMAT: page %p walked %d slots of %d, "
+                        "now %d slots of %d (epoch %d)\n", (void*)p, bump, size,
+                        (int)atomic_load_explicit(&p->bumpIndex, memory_order_acquire),
+                        p->slotSize, currentGcMarkValue);
+                fflush(stderr);
+                abort();
+            }
+#endif
         }
         p = atomic_load_explicit(&p->nextAll, memory_order_acquire);
     }
@@ -14200,6 +14670,23 @@ static void cn1BibopSweep(CODENAME_ONE_THREAD_STATE) {
         page->gcNeedsReclaim = needsReclaim;
         page->gcGraceEpoch = V;
 #endif
+        if(liveCount == 0) {
+            // EMPTIED BY THE WALK: pooled with a ZERO cursor, like every other route into
+            // the free pool (the O(1) all-dead reset above, a minor's emptied page). This
+            // one used to keep bumpIndex == n and a free list threaded through every slot.
+            // Nothing allocates from a free-pool page as it stands -- cn1BibopAcquirePage
+            // reformats it -- but the cursor is what tells a lock-free reader how many
+            // slots the page publishes, and cn1BibopRelabelStale, which runs right after
+            // this sweep while the mutators are taking these very pages, read n, had the
+            // page reformatted to a larger size class under it and walked n slots of the
+            // new size: off the end of the page and over its neighbours, writing the
+            // ANCIENT mark into whatever byte looked like an old epoch. A pooled page
+            // publishes nothing, and now says so.
+            atomic_store_explicit(&page->bumpIndex, 0, memory_order_relaxed);
+            page->freeList = 0;
+            page->freeCount = 0;
+            page->gcSweptBump = 0;
+        }
         pthread_mutex_lock(&bibopMutex);
         if(liveCount == 0) {
             page->nextPool = bibopFreePool;
@@ -15393,6 +15880,23 @@ JAVA_OBJECT cn1ConservativeResolve(void* w) {
 #ifndef CN1_GC_VERIFY_QUARANTINE
 #define CN1_GC_VERIFY_QUARANTINE 65536
 #endif
+// The ring is bounded in BYTES as well as in blocks. A count alone is no bound at
+// all for an application whose legacy garbage is large: a server answering with a
+// 25KB body frees a buffer of that size per request, and 65536 of them is 1.6GB of
+// poisoned, resident memory the collector does not count. Measured on the backend
+// orders sample (GET of 100 rows, 512MB container): the process reached the cap in
+// about 20 seconds and was OOM-killed, and on the way there every thread stalled in
+// the kernel's reclaim for longer than CN1_GC_SAFEPOINT_WAIT_MAX_US -- reported as
+// hosts force-stopped "at a safepoint it never reached" and skipped sweeps, none of
+// which a build without the verifier does.
+//
+// Past this many bytes the OLDEST blocks are released, but only blocks a verify
+// pass has already seen quarantined (cn1GcVerifyQuarantinePassDone): one pass is
+// what the BiBOP slot quarantine keeps a slot for too, and a block freed by the
+// sweep in progress is never released before the pass that follows it.
+#ifndef CN1_GC_VERIFY_QUARANTINE_BYTES
+#define CN1_GC_VERIFY_QUARANTINE_BYTES (32L * 1024 * 1024)
+#endif
 // Power-of-two set, sized well above the ring so probes stay short.
 #define CN1_GC_QSET_SIZE (CN1_GC_VERIFY_QUARANTINE * 4)
 
@@ -15400,6 +15904,13 @@ typedef void (*cn1GcVerifyMarkFn)(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, JA
 
 static JAVA_OBJECT* cn1GcQRing = 0;        // quarantined blocks, insertion order
 static int cn1GcQRingPos = 0;
+// The ring as a queue: cn1GcQSeq blocks were ever quarantined and cn1GcQCount of
+// them are still held, so the oldest sits cn1GcQCount places behind the cursor.
+// Every block numbered below cn1GcQVerifiedSeq was held through a verify pass.
+static int cn1GcQCount = 0;
+static long long cn1GcQSeq = 0;
+static long long cn1GcQVerifiedSeq = 0;
+static long long cn1GcQBytes = 0;
 static JAVA_OBJECT* cn1GcQSet = 0;         // open-addressed membership set
 static pthread_mutex_t cn1GcQMutex = PTHREAD_MUTEX_INITIALIZER;
 static long cn1GcVerifyViolations = 0;
@@ -15595,6 +16106,16 @@ void cn1GcVerifyPoisonSlot(JAVA_OBJECT o, int slotSize) {
 // Returns TRUE when the block was quarantined and the caller must NOT free it,
 // FALSE when the quarantine could not be allocated and the caller should free
 // the block normally.
+static long cn1GcQBlockSize(JAVA_OBJECT obj) {
+#if defined(__APPLE__)
+    return (long)malloc_size(obj);
+#elif defined(__linux__)
+    return (long)malloc_usable_size(obj);
+#else
+    return 0;       // no size accounting: no poisoned payload and no byte bound
+#endif
+}
+
 JAVA_BOOLEAN cn1GcVerifyQuarantineFree(JAVA_OBJECT obj) {
     pthread_mutex_lock(&cn1GcQMutex);
     if(cn1GcQRing == 0) {
@@ -15613,31 +16134,82 @@ JAVA_BOOLEAN cn1GcVerifyQuarantineFree(JAVA_OBJECT obj) {
         cn1GcQRing = ring;
         cn1GcQSet = set;
     }
-    long sz = 0;
-#if defined(__APPLE__)
-    sz = (long)malloc_size(obj);
-#elif defined(__linux__)
-    sz = (long)malloc_usable_size(obj);
-#endif
+    long sz = cn1GcQBlockSize(obj);
     cn1GcVerifyFreedLegacy++;
     cn1GcPoisonBody(obj, sz);
     CN1_OBJ_MARK_STORE(obj, CN1_GC_POISON_MARK, __ATOMIC_RELAXED);
     CN1_OBJ_SET_HEAPPOS(obj, CN1_GC_POISON_POS);
-    JAVA_OBJECT evicted = cn1GcQRing[cn1GcQRingPos];
+    // Oldest first: one for the place this block takes when the ring is full, then
+    // as many already-verified ones as the byte bound asks for. A fixed handful per
+    // call, freed after the lock is dropped; a ring over its bound is back under it
+    // within a few frees, since each can release eight for the one it adds.
+    JAVA_OBJECT evicted[8];
+    int evictedCount = 0;
+    while(evictedCount < 8 && cn1GcQCount > 0
+            && (cn1GcQCount == CN1_GC_VERIFY_QUARANTINE
+                || (cn1GcQBytes + sz > (long long)CN1_GC_VERIFY_QUARANTINE_BYTES
+                    && cn1GcQSeq - cn1GcQCount < cn1GcQVerifiedSeq))) {
+        int oldest = cn1GcQRingPos - cn1GcQCount;
+        if(oldest < 0) {
+            oldest += CN1_GC_VERIFY_QUARANTINE;
+        }
+        JAVA_OBJECT gone = cn1GcQRing[oldest];
+        cn1GcQRing[oldest] = JAVA_NULL;
+        cn1GcQCount--;
+        cn1GcQBytes -= (long long)cn1GcQBlockSize(gone);
+        cn1GcQSetRemove(gone);
+        evicted[evictedCount++] = gone;
+    }
     cn1GcQRing[cn1GcQRingPos] = obj;
     cn1GcQSetAdd(obj);
+    cn1GcQCount++;
+    cn1GcQSeq++;
+    cn1GcQBytes += sz;
     cn1GcQRingPos++;
     if(cn1GcQRingPos == CN1_GC_VERIFY_QUARANTINE) {
         cn1GcQRingPos = 0;
     }
-    if(evicted != JAVA_NULL) {
-        cn1GcQSetRemove(evicted);
-    }
     pthread_mutex_unlock(&cn1GcQMutex);
-    if(evicted != JAVA_NULL) {
-        free(evicted);
+    while(evictedCount > 0) {
+        free(evicted[--evictedCount]);
     }
     return JAVA_TRUE;
+}
+
+// A verify pass has just finished: every block quarantined before it has been held
+// through one, which is as long as the byte bound above has to keep it.
+// One sweep can quarantine more than the byte bound before a pass makes any of it
+// eligible, and nothing else releases it if no legacy object is freed afterwards, so
+// the excess is trimmed here, oldest first, in batches freed outside the lock.
+void cn1GcVerifyQuarantinePassDone(void) {
+    pthread_mutex_lock(&cn1GcQMutex);
+    cn1GcQVerifiedSeq = cn1GcQSeq;
+    while(1) {
+        JAVA_OBJECT evicted[64];
+        int evictedCount = 0;
+        while(evictedCount < 64 && cn1GcQCount > 0 && cn1GcQRing != 0
+                && cn1GcQBytes > (long long)CN1_GC_VERIFY_QUARANTINE_BYTES
+                && cn1GcQSeq - cn1GcQCount < cn1GcQVerifiedSeq) {
+            int oldest = cn1GcQRingPos - cn1GcQCount;
+            if(oldest < 0) {
+                oldest += CN1_GC_VERIFY_QUARANTINE;
+            }
+            JAVA_OBJECT gone = cn1GcQRing[oldest];
+            cn1GcQRing[oldest] = JAVA_NULL;
+            cn1GcQCount--;
+            cn1GcQBytes -= (long long)cn1GcQBlockSize(gone);
+            cn1GcQSetRemove(gone);
+            evicted[evictedCount++] = gone;
+        }
+        pthread_mutex_unlock(&cn1GcQMutex);
+        if(evictedCount == 0) {
+            return;
+        }
+        while(evictedCount > 0) {
+            free(evicted[--evictedCount]);
+        }
+        pthread_mutex_lock(&cn1GcQMutex);
+    }
 }
 
 #define CN1_GC_VS_OK        0
@@ -16157,14 +16729,17 @@ void cn1GcVerifyHeap(CODENAME_ONE_THREAD_STATE) {
                 cn1GcVerifyCensusAge[3], cn1GcVerifyCensusAge[4]);
         fflush(stderr);
     } else if(getenv("CN1_GC_VERIFY_LOG") != 0) {
-        fprintf(stderr, "[GC-VERIFY] epoch=%d holders=%ld refs=%ld clean (ok=%ld unknown=%ld free=%ld stale=%ld quar=%ld dead=%ld stackEscape=%ld) reclaimed=%ld/%ld age[0..4+]=%ld/%ld/%ld/%ld/%ld\n",
+        fprintf(stderr, "[GC-VERIFY] epoch=%d holders=%ld refs=%ld clean (ok=%ld unknown=%ld free=%ld stale=%ld quar=%ld dead=%ld stackEscape=%ld) reclaimed=%ld/%ld age[0..4+]=%ld/%ld/%ld/%ld/%ld quarantineKB=%lld\n",
                 currentGcMarkValue, holders, cn1GcVerifyChecked,
                 cn1GcVerifyStatus[0], cn1GcVerifyStatus[1], cn1GcVerifyStatus[2],
                 cn1GcVerifyStatus[3], cn1GcVerifyStatus[4], cn1GcVerifyStatus[5],
                 cn1GcVerifyStatus[CN1_GC_VS_STACK_ESCAPE],
                 freedSlots, freedLegacy,
                 cn1GcVerifyAge[0], cn1GcVerifyAge[1], cn1GcVerifyAge[2],
-                cn1GcVerifyAge[3], cn1GcVerifyAge[4]);
+                cn1GcVerifyAge[3], cn1GcVerifyAge[4],
+                // Read without the lock: a diagnostic, and the sweep that writes it
+                // ran on this thread.
+                cn1GcQBytes / 1024);
         fflush(stderr);
     }
 }
@@ -16329,7 +16904,27 @@ static void cn1GcSignalHandler(int sig, siginfo_t* info, void* ucv) {
     // this spin costs is charged like every other park rather than being the one
     // uninstrumented way to stop a mutator.
     CN1_STALL_T0(__stallSig);
-    while((int)t->gcSigRelease < gen) { /* async-signal-safe spin */ }
+    // Spin briefly, then give the core away. A pure spin held its core for as long as
+    // the collector took to scan and release this thread, and when the collector shares
+    // the cores with the stopped threads (a server pinned to 2 cores running 2 carriers)
+    // the scheduler could run the spinner instead of the collector it waits for.
+    // nanosleep is a plain syscall and safe here; the release is a monotonic store, so a
+    // late wake only adds the sleep.
+    {
+        int __sigSpins = 0;
+        // The interrupted code may be between a failed call and its read of errno.
+        int __sigErrno = errno;
+        while((int)t->gcSigRelease < gen) {
+            if(__sigSpins < 2000) {
+                __sigSpins++;
+                cn1CpuRelax();
+            } else {
+                struct timespec __sigTs = { 0, 20000 };
+                nanosleep(&__sigTs, 0);
+            }
+        }
+        errno = __sigErrno;
+    }
     CN1_STALL_ADD(__stallSig, CN1_STALL_SIGNAL_STOP, t);
     // Only clear our own park marker -- a late-exiting older handler must not
     // wipe a newer generation's park the GC is currently waiting on.
@@ -16936,7 +17531,7 @@ static void cn1GcSelfCheckThreadStack(struct ThreadLocalData* t, int stackSize) 
 #endif /* CN1_CONSERVATIVE_GC_ROOTS */
 
 // The memory limit of com.codename1.realtime; defined with the rest of it at the end.
-static long long cn1RtMemoryLimitBytes;
+static _Atomic long long cn1RtMemoryLimitBytes;
 static void cn1RtAccount(int size);
 JAVA_OBJECT codenameOneGcMalloc(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent) {
     // Real-time admission, ahead of everything: a steady-state real-time cycle reaches
@@ -18333,7 +18928,29 @@ void gcMarkObject(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, JAVA_BOOLEAN force
     // corpus -- and every cycle's legacy sweep, grace pass and root snapshot walked them.
     if(__markFn != 0 && CN1_OBJ_HEAPPOS(obj) == CN1_BIBOP_HEAP_POS && !cn1GcStwCycle
 #if CN1_ADOPT_POLICY == 1
-       && (markSnapshot > 0 || gcCurrentlyMaturing)
+       // A SURVIVAL BY GRACE IS NOT A SURVIVAL. markSnapshot > 0 was meant as "a mark
+       // reached this object in an earlier cycle", but the sweep's grace rule stamps
+       // every fresh slot it meets with its epoch, garbage included, so one cycle later
+       // all of the previous cycle's allocation reads exactly like a survivor. The root
+       // drain has run to completion before the grace passes (see
+       // CN1_BIBOP_STAMP_MARKED_GRACE), so an object first reached DURING one is not
+       // reachable from any root: it hangs off a fresh object, and a fresh object is
+       // most often a dead one the walk traces only because it cannot tell. The sweep
+       // visits the pages of a request's objects milliseconds apart, so a large share of
+       // dead requests have a parent that is still fresh and children already stamped.
+       // MEASURED on a JSON POST server retaining nothing (40k requests/s, 2-5MB live):
+       // 0.9M objects a second tenured this way -- every OrderLine and String of four
+       // requests in ten -- each one an adoption-buffer lock, a legacy table entry, a
+       // page pinned out of the O(1) reclaim and a second cycle before its memory
+       // returned. So the direct rule waits for a mark the roots produced. An object
+       // that is really live is reached by the next cycle's root drain, its parent being
+       // no longer fresh, and tenures then: one cycle later, which the declined claim in
+       // cn1MatureObject already allows for. The cascade is untouched -- what an ADOPTED
+       // object points at still matures with it, in a grace pass too.
+       // cn1GcInGracePass is per marker thread and only the collector thread raises it,
+       // so a helper marker tenures as before. Either answer is sound; this one is
+       // cheaper.
+       && ((markSnapshot > 0 && !cn1GcInGracePass) || gcCurrentlyMaturing)
 #endif
        ) {
         cn1MatureObject(obj);
@@ -22525,7 +23142,7 @@ static void cn1NoteNativeAllocation(size_t bytes) {
 
 volatile int cn1RtThreadCount = 0;
 volatile int cn1RtOverMemoryLimit = 0;
-static long long cn1RtMemoryLimitBytes = 0;
+static _Atomic long long cn1RtMemoryLimitBytes = 0;
 static JAVA_OBJECT cn1RtOomError = JAVA_NULL;
 #ifdef CN1_VIRTUAL_THREADS
 // Never written with anything but 0: cn1BibopAlloc is the only writer of a non-null page

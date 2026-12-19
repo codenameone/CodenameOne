@@ -360,6 +360,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
          * one; null when the body binds as parsed.
          */
         String codecRead;
+        /// Reads the body's bytes straight into the class, or null when its
+        /// type is read from the parsed tree.
+        String codecStream;
         String formBinding;
         /**
          * The checks of the parameter's constraints, against the local
@@ -1280,6 +1283,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                     p.genericJavaType = bodyType;
                     p.codecRead = codecs(ctx).readStatements(bodyType, "parsed", "com.codename1"
                             + ".impl.backend.JsonCodec.Path.ROOT", "null", "-1", "0", "target", "");
+                    p.codecStream = codecs(ctx).streamStatements(bodyType, "cn1Stream", "target", "");
                     if (!prepareValidation(cls, m, p, annotations, genericType, i, route, ctx)) {
                         return null;
                     }
@@ -2773,7 +2777,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 test = "request.getBodyBytes() == null || request.getBodyBytes().length == 0";
                 what = "request body";
             } else if ("BODY".equals(p.kind)) {
-                test = "request.getBody() == null || request.getBody().length() == 0";
+                // Asked of the bytes: bodyIsText() has passed by now, so they are
+                // the text, and an empty String is exactly an empty array. The
+                // length, not the array: getBodyBytes() is how a handler takes the
+                // array, and the connection stops reusing one that was taken.
+                test = "request.getBodyLength() == 0L";
                 what = "request body";
             } else {
                 // A path variable cannot be absent: the route only matched because
@@ -3154,6 +3162,40 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 // bytes, and an image is not base64 (issue 6240).
                 continue;
             }
+            if (p.codecStream != null) {
+                // Read from the bytes, with no tree in between. A refusal is
+                // checked against the whole document before it is reported, so a
+                // body that is not JSON at all is still answered as one, whatever
+                // the reader met first.
+                String type = BackendJsonCodecs.source(p.genericJavaType);
+                p.local = "body" + i;
+                String raw = "raw" + i;
+                sb.append(pad).append(type).append(' ').append(p.local).append(" = null;\n");
+                sb.append(pad).append("byte[] ").append(raw).append(" = request.borrowBodyBytes();\n");
+                sb.append(pad).append("if (").append(raw).append(" != null && ").append(raw)
+                  .append(".length > 0) {\n");
+                sb.append(pad).append("    ").append(type).append(" target = null;\n");
+                sb.append(pad).append("    try {\n");
+                sb.append(pad).append("        com.codename1.impl.backend.JsonStream cn1Stream =\n");
+                sb.append(pad).append("                new com.codename1.impl.backend.JsonStream(")
+                  .append(raw).append(", 0, ").append(raw).append(".length);\n");
+                appendIndented(sb, p.codecStream, pad + "        ");
+                sb.append(pad).append("        cn1Stream.finish();\n");
+                sb.append(pad).append("    } catch (java.io.IOException err) {\n");
+                sb.append(pad).append("        return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                utf8(\"The request body is not valid JSON\"));\n");
+                sb.append(pad).append("    } catch (IllegalArgumentException err) {\n");
+                sb.append(pad).append("        if (bodyAsValue(request.getBody()) == MALFORMED) {\n");
+                sb.append(pad).append("            return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                    utf8(\"The request body is not valid JSON\"));\n");
+                sb.append(pad).append("        }\n");
+                sb.append(pad).append("        return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                utf8(String.valueOf(err.getMessage())));\n");
+                sb.append(pad).append("    }\n");
+                sb.append(pad).append("    ").append(p.local).append(" = target;\n");
+                sb.append(pad).append("}\n");
+                continue;
+            }
             if (p.codecRead != null) {
                 String type = BackendJsonCodecs.source(p.genericJavaType);
                 p.local = "body" + i;
@@ -3520,9 +3562,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         sb.append("        }\n");
         sb.append("    }\n\n");
         sb.append("    private static boolean bodyIsText(com.codename1.backend.HttpServer.Request request) {\n");
+        // isBodyText(), not getBody(): the question is whether the bytes are
+        // UTF-8, and getBody() answered it by building a String of the whole body
+        // that a codec binding, which reads the bytes, then never looked at.
         sb.append("        try {\n");
-        sb.append("            request.getBody();\n");
-        sb.append("            return true;\n");
+        sb.append("            return request.isBodyText();\n");
         sb.append("        } catch (IllegalStateException binary) {\n");
         sb.append("            return false;\n");
         sb.append("        }\n");

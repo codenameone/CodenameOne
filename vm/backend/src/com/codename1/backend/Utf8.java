@@ -44,12 +44,15 @@ final class Utf8 {
     }
 
     static boolean isValid(byte[] bytes, int offset, int length) {
-        int at = offset;
         int end = offset + length;
+        // Most text is mostly ASCII, and a run of it is skipped eight bytes at
+        // a time: checking a JSON body this way cost more than a fifth of what
+        // parsing it did.
+        int at = com.codename1.impl.backend.JsonScan.asciiEnd(bytes, offset, end);
         while (at < end) {
             int first = bytes[at] & 0xff;
             if (first < 0x80) {
-                at++;
+                at = com.codename1.impl.backend.JsonScan.asciiEnd(bytes, at + 1, end);
                 continue;
             }
             int following;

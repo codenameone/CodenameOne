@@ -61,13 +61,33 @@ public class ThreadLocal<T> extends Object {
     /// Package private rather than private: java.lang.Thread declares the array
     /// that holds these, and both classes live in java.lang.
     static final class Entry extends java.lang.ref.WeakReference {
+        /// The [#id] of the key, so that the entry is recognised without
+        /// reading the weak reference.
+        final long keyId;
         Object value;
         boolean initialised;
 
         Entry(ThreadLocal key, Object value) {
             super(key);
+            this.keyId = key.id;
             this.value = value;
         }
+    }
+
+    private static long lastId;
+
+    /// A number no other ThreadLocal has had. An entry is matched by it: reading
+    /// the entry's weak reference instead costs a collector guard every time,
+    /// for every entry of the table, and a server that asks for a dozen
+    /// variables per request spent a third of a small request doing it. A
+    /// collected key's number is never handed out again, so an entry left
+    /// behind by one cannot be taken for another's. A long, so the counter never
+    /// wraps around onto a number a live binding still has (an int did after 2^32
+    /// constructions).
+    private final long id = nextId();
+
+    private static synchronized long nextId() {
+        return ++lastId;
     }
 
     public ThreadLocal() {
@@ -92,6 +112,28 @@ public class ThreadLocal<T> extends Object {
             }
             table = new Entry[8];
             t.threadLocalValues = table;
+        }
+        // The entry is nearly always there, and then nothing else in the table
+        // matters: the walk below, which clears the entries of collected keys
+        // and looks for a free slot, is only for a key this thread meets for
+        // the first time.
+        long wanted = id;
+        for(int iter = 0 ; iter < table.length ; iter++) {
+            Entry e = table[iter];
+            if(e != null && e.keyId == wanted) {
+                // A thread that only ever reads bindings it already has would
+                // otherwise never sweep, and a dropped ThreadLocal's value stays
+                // strongly held by its entry until the thread ends. Sweep once
+                // every 64 hits: the cost of the walk stays off almost every read.
+                if(++t.threadLocalHits >= 64) {
+                    t.threadLocalHits = 0;
+                    sweepStale(table);
+                }
+                return e;
+            }
+        }
+        if(!create) {
+            return null;
         }
         Entry mine = null;
         int free = -1;
@@ -134,6 +176,16 @@ public class ThreadLocal<T> extends Object {
         return mine;
     }
 
+    /// Clears the entries whose ThreadLocal has been collected.
+    private static void sweepStale(Entry[] table) {
+        for(int iter = 0 ; iter < table.length ; iter++) {
+            Entry e = table[iter];
+            if(e != null && e.get() == null) {
+                table[iter] = null;
+            }
+        }
+    }
+
     public T get() {
         Entry e = entryOfCurrentThread(true);
         if(!e.initialised) {
@@ -165,7 +217,7 @@ public class ThreadLocal<T> extends Object {
         }
         for(int iter = 0 ; iter < table.length ; iter++) {
             Entry e = table[iter];
-            if(e != null && e.get() == this) {
+            if(e != null && e.keyId == id) {
                 table[iter] = null;
                 return;
             }

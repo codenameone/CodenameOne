@@ -610,12 +610,27 @@ public final class Backend {
             count++;
         }
 
+        private int waiters;
+
         synchronized void leave() {
             count--;
-            notifyAll();
+            // Only stop() waits here; waking nobody on every request is a cost
+            // each request paid for a shutdown that has not started.
+            if (count == 0 && waiters > 0) {
+                notifyAll();
+            }
         }
 
         synchronized void awaitIdle(long deadline) {
+            waiters++;
+            try {
+                awaitIdleLocked(deadline);
+            } finally {
+                waiters--;
+            }
+        }
+
+        private void awaitIdleLocked(long deadline) {
             while (count > 0) {
                 long left = deadline - System.currentTimeMillis();
                 if (left <= 0) {
