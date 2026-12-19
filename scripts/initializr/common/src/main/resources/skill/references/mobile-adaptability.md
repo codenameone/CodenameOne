@@ -204,15 +204,24 @@ For lazy network images use `URLImage.createToStorage(..., URLImage.RESIZE_SCALE
 
 ### Orientation-aware media display
 
+Change the layout, not the component's height: a `setHeight` call is overwritten by the next layout pass. In portrait the video sits in NORTH, where it gets its preferred height, which is set in millimetres so it is the same physical size on every density. In landscape it moves to CENTER, which stretches it over the whole form.
+
 ```java
-form.addOrientationListener(evt -> {
-    if (Display.getInstance().isPortrait()) {
-        videoComponent.setHeight(Display.getInstance().convertToPixels(60f));
+form.setLayout(new BorderLayout());
+Runnable place = () -> {
+    form.removeComponent(videoComponent);
+    if (CN.isPortrait()) {
+        videoComponent.setPreferredH(CN.convertToPixels(60f));
+        form.add(BorderLayout.NORTH, videoComponent);
+        form.add(BorderLayout.CENTER, details);
     } else {
-        videoComponent.setHeight(Display.getInstance().getDisplayHeight());   // landscape: full screen
+        form.removeComponent(details);
+        form.add(BorderLayout.CENTER, videoComponent);   // landscape: full screen
     }
     form.revalidate();
-});
+};
+place.run();
+form.addOrientationListener(evt -> place.run());
 ```
 
 ## Testing on multiple skins
