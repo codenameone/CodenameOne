@@ -28,6 +28,10 @@ extensions. `kotlinx-coroutines-core` is only needed for `suspend` handlers and
 include::../../scripts/backend-kotlin-sample/pom.xml[tag=backend-kotlin-dependencies,indent=0]
 ----
 
+The extensions are compiled with Kotlin 2.2, so the project needs Kotlin 2.2 or
+newer. An older compiler can't read their metadata and stops with an error
+about an incompatible metadata version.
+
 The Kotlin compiler then compiles `src/main/kotlin` and `src/test/kotlin`.
 Declare those directories as the module's source directories, as Kotlin's own
 Maven guide does, so that every goal finds the sources:

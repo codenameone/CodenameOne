@@ -2033,7 +2033,10 @@ jobs:
       - name: Run the Kotlin sample's tests on the JVM and compiled
         working-directory: scripts/backend-kotlin-sample
         run: |
-          mvn -B test -Dcn1.backend.compiledTests=true \
+          # The sample is outside the reactor and update-version.sh does not
+          # rewrite it, so it builds against the version just installed.
+          version=$(sed -n 's#^    <version>\(.*\)</version>#\1#p' "$GITHUB_WORKSPACE/maven/pom.xml" | head -1)
+          mvn -B test -Dcn1.backend.compiledTests=true -Dcn1.version="$version" \
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
           jvm=$(ls target/surefire-reports/TEST-*.xml | grep -vc -- '-compiled.xml' || true)
           compiled=$(ls target/surefire-reports/TEST-*-compiled.xml 2>/dev/null | wc -l)

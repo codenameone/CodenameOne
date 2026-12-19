@@ -344,15 +344,26 @@ final class KotlinClasses {
         sb.append("        if (value != kotlin.coroutines.intrinsics.IntrinsicsKt.getCOROUTINE_SUSPENDED()) {\n");
         sb.append("            return value;\n");
         sb.append("        }\n");
-        sb.append("        // Resumed from whatever thread its dispatcher runs; polled rather than\n");
-        sb.append("        // waited on, since a monitor wait blocks the host of a virtual thread.\n");
+        // Resumed from whatever thread its dispatcher runs; polled rather than
+        // waited on, since a monitor wait or a sleep blocks the host of a virtual
+        // thread. The nap gives the host back to the other requests, and grows
+        // from 1 ms to 20 as an @Async Future's wait does (AsyncTask). Off a
+        // virtual thread -- the JVM run, or a native platform thread -- the nap is
+        // a no-op, so the thread sleeps instead.
+        sb.append("        long nap = 1;\n");
         sb.append("        while ((value = waiter.result.get()) == PENDING) {\n");
-        sb.append("            try {\n");
-        sb.append("                Thread.sleep(1);\n");
-        sb.append("            } catch (InterruptedException ex) {\n");
-        sb.append("                Thread.currentThread().interrupt();\n");
-        sb.append("                throw new IllegalStateException(\"interrupted waiting for a coroutine\", ex);\n");
+        sb.append("            if (com.codename1.backend.VirtualThread.isVirtual()) {\n");
+        sb.append("                com.codename1.impl.backend.BackendAccess.get()\n");
+        sb.append("                        .napUntil(System.currentTimeMillis() + nap);\n");
+        sb.append("            } else {\n");
+        sb.append("                try {\n");
+        sb.append("                    Thread.sleep(nap);\n");
+        sb.append("                } catch (InterruptedException ex) {\n");
+        sb.append("                    Thread.currentThread().interrupt();\n");
+        sb.append("                    throw new IllegalStateException(\"interrupted waiting for a coroutine\", ex);\n");
+        sb.append("                }\n");
         sb.append("            }\n");
+        sb.append("            nap = Math.min(20, nap * 2);\n");
         sb.append("        }\n");
         sb.append("        kotlin.ResultKt.throwOnFailure(value);\n");
         sb.append("        return value;\n");
