@@ -7,9 +7,11 @@
 # `notes` (per value): a noted value gets an asterisk linking to its explanation
 # under the chart. Every number that looks wrong but is right carries a note.
 # A group is one panel: its own scale, and optionally its own unit, `better`
-# (higher or lower) and `decimals`.
+# (higher or lower) and `decimals`. `short` names the chart in the page radar when
+# two of its axes would otherwise share a label ("Android cold start").
 charts:
   - id: orders-get
+    short: "Read"
     ev: orders-grid-2026-12
     title: Reading one order
     note: "GET /orders/{id}, requests per second. Two server cores in a 128 MB container, load generator on two other cores, six interleaved rounds."
@@ -22,6 +24,7 @@ charts:
       - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [20795, 120014, 185019]}
       - {slug: go-net-http, values: [16055, 100170, 182133]}
   - id: orders-list
+    short: "List"
     ev: orders-grid-2026-12
     title: Listing 100 orders
     note: "GET /orders?limit=100, requests per second, same run. Each response is 100 records serialized to JSON."
@@ -34,6 +37,7 @@ charts:
       - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [2140, 4319, 4386]}
       - {slug: go-net-http, values: [3066, 7076, 7048]}
   - id: orders-post
+    short: "Create"
     ev: orders-grid-2026-12
     title: Creating a validated order
     note: "POST /orders, requests per second, same run. The body is parsed, validated and stored."
@@ -46,6 +50,7 @@ charts:
       - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [17087, 62995, 73335]}
       - {slug: go-net-http, values: [12036, 50358, 54636]}
   - id: orders-p99
+    short: "p99"
     ev: orders-grid-2026-12
     title: Slowest 1% of requests
     note: "p99 latency in milliseconds at 8 connections, same run."
@@ -59,6 +64,7 @@ charts:
       - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [0.12, 0.42, 4.76]}
       - {slug: go-net-http, values: [0.21, 0.57, 2.57]}
   - id: orders-3core
+    short: "3 cores"
     ev: orders-grid-2026-12
     title: With a third server core
     note: "Requests per second at 8 connections with the server on three cores, same four servers and method."
@@ -71,6 +77,7 @@ charts:
       - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [150763, 89970, 6407]}
       - {slug: go-net-http, values: [142096, 67355, 10589]}
   - id: orders-footprint
+    short: "Server"
     ev: orders-grid-2026-12
     title: What the server costs to run
     note: "Same run: time until the first response, memory after start, processor use while serving a steady 200 requests a second, and the size of the executable."
@@ -86,6 +93,7 @@ charts:
       - {slug: aspnet-core, label: ASP.NET Core (native AOT), values: [31, 10.8, 24.4, 10.8]}
       - {slug: go-net-http, values: [13, 4.2, 12.4, 5.2]}
   - id: orders-samerun
+    short: "Same run"
     ev: orders-samerun-2026-12
     title: The same service, one run
     note: "Requests per second, medians of six interleaved rounds with both servers in every round. Two server cores in a 128 MB container, load generator on two other cores. The host was busy, so read the bars against each other."
@@ -102,6 +110,7 @@ charts:
       - {slug: quarkus, label: Quarkus (native image), own_page: true, values: [49640, 60711, 23358, 13393, 2411]}
       - {slug: micronaut, label: Micronaut (JVM), own_page: true, values: [12442, 14693, 1499, 919, 582], note: "The JVM idles at about 113 MB of the 128 MB container. Reads still fit, but the POST cells allocate more for each request, and with no headroom left the collector runs almost continuously, so they fall to a tenth of the read rate."}
   - id: flutter-gallery-android
+    short: "Gallery"
     ev: flutter-gallery-blog-2026-10
     title: The same gallery app on Android
     note: "One gallery application, the same Dart source built by both toolkits, measured on an Android emulator: time from launch to the first frame, memory at rest and the size of the executable code."
@@ -114,6 +123,7 @@ charts:
       - {slug: cn1, values: [395, 46, 4.7]}
       - {slug: flutter, values: [1247, 79, 20.6]}
   - id: embedded-gauge-footprint
+    short: "Gauge"
     ev: embedded-gauge-2026
     title: An animated gauge with no GPU
     note: "One animated gauge drawn by each toolkit with software rendering, in an arm64 Linux container standing in for a board without a GPU: time to the first frame from a cold start, memory, files mapped from disk and the frame rate it held."
@@ -131,6 +141,7 @@ charts:
       - {slug: chromium-kiosk, values: [717, 398, 378, 60]}
       - {slug: flutter-pi, values: [767, 112, 233, 59]}
   - id: embedded-json-footprint
+    short: "JSON idle"
     ev: embedded-json-service-2026
     title: Footprint of a small JSON service
     note: "One small JSON service written for each stack, in the same arm64 Linux container: time to start, memory when idle, processor use under a steady load and the files it maps from disk."
@@ -148,6 +159,7 @@ charts:
       - {slug: fastapi, values: [270, 42, 22, 21]}
       - {slug: spring-boot, values: [1340, 164, 16, 183]}
   - id: embedded-json-peak
+    short: "JSON load"
     ev: embedded-json-service-2026
     title: The same service at full load
     note: "Same services and container: the most requests each served in a second, and the slowest 1% of responses at that load."
@@ -162,6 +174,7 @@ charts:
       - {slug: fastapi, values: [6700, 11]}
       - {slug: spring-boot, values: [33300, 3.3]}
   - id: desktop-compat-linux-size
+    short: "Linux"
     ev: desktop-compat-linux-size
     title: A desktop Java app's size on Linux
     note: "The same Swing or JavaFX application as a native build and as a jlink runtime image, on disk and zipped. Mandelbrot explorer is the largest gap of the eight applications measured; the native build was smaller in all eight."
@@ -173,6 +186,7 @@ charts:
       - {slug: cn1, label: Codename One native build, values: [17.7, 6.5, 19.6, 7.2]}
       - {slug: openjdk-jlink, label: JVM with a jlink image, values: [61.3, 38.9, 56.3, 34.6]}
   - id: desktop-compat-macos-size
+    short: "macOS"
     ev: desktop-compat-macos-size
     title: A desktop Java app's size on macOS
     note: "Mandelbrot explorer as a native .app and as a jlink runtime image. It is the largest gap of the eight applications measured; the native .app was smaller in all eight."
@@ -184,6 +198,7 @@ charts:
       - {slug: cn1, label: Codename One native build, values: [23.2, 7.9]}
       - {slug: openjdk-jlink, label: JVM with a jlink image, values: [56.8, 36.9]}
   - id: desktop-compat-linux-startup
+    short: "JavaFX start"
     ev: desktop-compat-linux-startup-cold
     title: Cold start of a JavaFX app on Linux
     note: "The JavaFX gallery sample started cold as a native build and on the JVM, with default and with tuned JVM settings. It is the largest gap of the eight applications measured; the native build was quicker in all eight."
@@ -194,6 +209,7 @@ charts:
       - {slug: cn1, label: Codename One native build, values: [116, 116]}
       - {slug: javafx, label: JavaFX on the JVM, values: [637, 422]}
   - id: desktop-compat-linux-memory
+    short: "JavaFX memory"
     ev: desktop-compat-linux-memory-idle
     title: Idle memory of a JavaFX app on Linux
     note: "The Address book application idle as a native build and on the JVM, with default and with tuned JVM settings. It is the largest gap of the eight applications measured; against the tuned JVM the native build was smaller in six and within 5% in two."
@@ -205,6 +221,7 @@ charts:
       - {slug: cn1, label: Codename One native build, values: [55.6, 55.6]}
       - {slug: javafx, label: JavaFX on the JVM, values: [233.6, 171.5]}
   - id: desktop-compat-zipped
+    short: "Zipped"
     ev: swing-javafx-phones-blog-2026-11
     title: Download size of four desktop Java apps
     note: "Four existing Swing and JavaFX applications, zipped: the native build against the same application with a JVM runtime image."
@@ -217,6 +234,7 @@ charts:
       - {slug: swing, label: Swing with a JVM image, values: [34.1, 32.8, null, null]}
       - {slug: javafx, label: JavaFX with a JVM image, values: [null, null, 39.1, 39.1]}
   - id: desktop-footprint
+    short: "Desktop"
     ev: desktop-bench-2026-12
     title: One desktop app, nine toolkits
     note: "One window with 1,000 records, a filter field and a detail pane, built with each toolkit on Linux: size on disk, size compressed, memory when idle and after 50 filter operations, each drawn before the next, counting every process the app starts."
@@ -235,6 +253,7 @@ charts:
       - {slug: avalonia, values: [32.3, 12.6, 75.3, 82.0]}
       - {slug: flutter, values: [21.4, 8.6, 207.4, 224.3]}
   - id: desktop-startup
+    short: "Desktop"
     ev: desktop-bench-quiet-2026-12
     title: Desktop start to first frame
     note: "The same application, median time from launch to the first frame on a quiet machine, cold and warm."
@@ -246,6 +265,7 @@ charts:
       - {slug: electron, values: [973, 302]}
       - {slug: tauri, values: [1124, 406]}
   - id: android-size
+    short: "Android"
     ev: mobile-bench-android-2026-12
     title: App size on Android
     note: "The same list-and-filter application built with each toolkit: the APK, and the code directory after install including the compiled code Android adds."
@@ -259,6 +279,7 @@ charts:
       - {slug: flutter, values: [15.7, 15.6]}
       - {slug: react-native, values: [18.7, 29.5]}
   - id: android-runtime
+    short: "Android"
     ev: mobile-bench-android-2026-12
     title: Start and memory on Android
     note: "Same four applications: cold start as Android reports it, memory when idle and after 50 filter operations. Scroll smoothness is not shown: the first run sampled only the last fling of each scroll, and it is being measured again."
@@ -273,6 +294,7 @@ charts:
       - {slug: flutter, values: [760, 76.6, 81.4]}
       - {slug: react-native, values: [310, 69.6, 136.6]}
   - id: ios-size
+    short: "iOS"
     ev: ios-bench-2026-12
     title: App size on iOS
     note: "The same list-and-filter application built with each toolkit: the unsigned device app, and the same app zipped as an .ipa would be."
@@ -289,6 +311,7 @@ charts:
       - {slug: flutter, values: [15.0, 6.3]}
       - {slug: react-native, values: [14.3, 4.8]}
   - id: ios-runtime
+    short: "iOS"
     ev: ios-bench-2026-12
     title: Start and memory on iOS
     note: "Same applications as Release builds on an iOS simulator: time from launch to the first frame, and memory footprint when idle and after 50 filter operations. The Flutter build was not measured for these."
@@ -302,6 +325,7 @@ charts:
       - {slug: swiftui, values: [901.6, 48, 54]}
       - {slug: react-native, values: [762.0, 74, 111]}
   - id: web-html-views-load
+    short: "Server page"
     ev: web-bench-html-views-2026-12
     title: Loading a server-rendered page
     note: "The same list-and-filter page as Codename One HTML views and as React and Angular single-page apps: bytes transferred, time until the page responds on a fast and on a throttled connection, and JavaScript memory after load."
@@ -316,6 +340,7 @@ charts:
       - {slug: react, values: [72, 28, 926, 1.9]}
       - {slug: angular, values: [74, 33, 916, 3.4]}
   - id: web-js-port-load
+    short: "Web app"
     ev: web-bench-js-port-2026-12
     title: Loading a whole app in the browser
     note: "The same application compiled to run in the browser: bytes transferred, number of requests, and time until it responds on a fast and on a throttled connection."
@@ -329,6 +354,7 @@ charts:
       - {slug: cn1, values: [1212, 13, 339, 7633]}
       - {slug: blazor, label: Blazor WebAssembly, values: [1535, 43, 289, 9771]}
   - id: hello-world-native
+    short: "Hello World"
     ev: why-another-java-server-2026-09
     title: Hello World as an executable
     note: "One Hello World program built three ways on an Apple silicon Mac: the files to deploy, median time for a full run and median peak memory."
@@ -343,6 +369,7 @@ charts:
       - {slug: graalvm-native-image, values: [8.18, 4.91, 8.40]}
       - {slug: openjdk-jlink, label: JDK 25 with a jlink runtime and AOT cache, values: [55.54, 18.02, 40.68]}
   - id: wordcraft-startup
+    short: "Startup"
     ev: rust-wordcraft-2026-10
     title: Word processor startup
     note: "The same word processor written in Rust and in Java on Codename One, time to start with a one-paragraph document on each desktop."
@@ -353,6 +380,7 @@ charts:
       - {slug: cn1, label: Java on Codename One, values: [166, 320, 189]}
       - {slug: rust, label: Rust (Wordcraft), values: [170, 651, 343]}
   - id: wordcraft-editing
+    short: "Editing"
     ev: rust-wordcraft-2026-10
     title: Typing and opening a document
     note: "Same two applications on macOS: time from a key press to the painted frame, and time to reopen the test DOCX."
@@ -364,6 +392,7 @@ charts:
       - {slug: cn1, label: Java on Codename One, values: [8.9, 31.6]}
       - {slug: rust, label: Rust (Wordcraft), values: [51.9, 132]}
   - id: wordcraft-build
+    short: "Build"
     ev: rust-wordcraft-2026-10
     title: Building and testing it
     note: "Same two applications: CI time per test, and a cold build plus the full test suite on the same runner."
@@ -375,6 +404,7 @@ charts:
       - {slug: cn1, label: Java on Codename One, values: [86, 97]}
       - {slug: rust, label: Rust (Wordcraft), values: [500, 961]}
   - id: kmp-compose-frame
+    short: "Frame"
     ev: kmp-compose-keynote
     title: Compose work per frame on iOS
     note: "One Compose screen on an iPhone simulator, median time: from a day change to the drawn frame, and the work done for one scroll frame. The middle arm is the same screen written in Java."
@@ -387,6 +417,7 @@ charts:
       - {slug: cn1, label: "Codename One, Java", values: [1.49, 1.76]}
       - {slug: kotlin-multiplatform, label: Compose Multiplatform, values: [19.24, 17.03]}
   - id: kmp-compose-footprint
+    short: "Compose"
     ev: kmp-compose-keynote
     title: Compose start, size and memory on iOS
     note: "Same three builds: cold start, the stripped executable and the physical memory footprint."

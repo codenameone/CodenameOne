@@ -16,7 +16,7 @@
           {{- $better := $g.better | default $ch.better }}{{ $unit := $g.unit | default $ch.unit }}{{ $dec := $g.decimals | default $ch.decimals | default 0 }}
           {{- $sa := 1.0 }}{{ $sb := 1.0 }}
           {{- if eq $better "lower" }}{{ if lt $a $b }}{{ $sb = div $a $b }}{{ else }}{{ $sa = div $b $a }}{{ end }}{{ else }}{{ if gt $a $b }}{{ $sb = div $b $a }}{{ else }}{{ $sa = div $a $b }}{{ end }}{{ end }}
-          {{- $axes = $axes | append (dict "label" $g.label "title" $ch.title "a" $sa "b" $sb "tip" (printf "%s, %s: Codename One %s, %s %s %s (%s is better)" $ch.title $g.label (lang.FormatNumber $dec $a) $.name (lang.FormatNumber $dec $b) $unit (cond (eq $better "lower") "lower" "higher"))) }}
+          {{- $axes = $axes | append (dict "label" $g.label "title" ($ch.short | default $ch.title) "a" $sa "b" $sb "tip" (printf "%s, %s: Codename One %s, %s %s %s (%s is better)" $ch.title $g.label (lang.FormatNumber $dec $a) $.name (lang.FormatNumber $dec $b) $unit (cond (eq $better "lower") "lower" "higher"))) }}
         {{- end }}
       {{- end }}
     {{- end }}
@@ -35,8 +35,11 @@
       {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}{{ $pts = $pts | append (printf "%.1f,%.1f" (add $c (mul (mul $r $ring) (math.Cos $t))) (add $c (mul (mul $r $ring) (math.Sin $t)))) }}{{ end }}
     <polygon class="cn1-vs-radar__ring" points="{{ delimit $pts " " }}"/>
     {{- end }}
+    {{- $titles := slice }}{{ range $axes }}{{ $titles = $titles | append .title }}{{ end }}
     {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}
-      {{- $lab := $a.label }}{{ $n := 0 }}{{ range $labels }}{{ if eq . $lab }}{{ $n = add $n 1 }}{{ end }}{{ end }}{{ if gt $n 1 }}{{ $lab = printf "%s: %s" $a.title $a.label }}{{ end }}
+      {{- /* Corners from several charts are named by the chart's short name ("Desktop idle memory",
+             "Android APK"), so a reader can tell which app and platform each one measures. */ -}}
+      {{- $lab := $a.label }}{{ if gt (len ($titles | uniq)) 1 }}{{ $lab = printf "%s %s" $a.title (cond (eq $a.label (upper $a.label)) $a.label (printf "%s%s" (lower (substr $a.label 0 1)) (substr $a.label 1))) }}{{ end }}
       {{- $anchor := cond (gt (math.Cos $t) 0.3) "start" (cond (lt (math.Cos $t) -0.3) "end" "middle") }}
     <line class="cn1-vs-radar__spoke" x1="{{ $c }}" y1="{{ $c }}" x2="{{ printf "%.1f" (add $c (mul $r (math.Cos $t))) }}" y2="{{ printf "%.1f" (add $c (mul $r (math.Sin $t))) }}"/>
     <text class="cn1-vs-radar__label" x="{{ printf "%.1f" (add $c (mul 112.0 (math.Cos $t))) }}" y="{{ printf "%.1f" (add (add $c (mul 112.0 (math.Sin $t))) 4) }}" text-anchor="{{ $anchor }}">{{ $lab }}</text>
