@@ -70,6 +70,21 @@ malloc_size(void* ptr);
 // the next span. Refuse such alignments up front, as POSIX allows (EINVAL).
 #define CN1_RP_MAX_ALIGNMENT ((size_t)65536)
 
+#include <stdint.h>
+// rpmalloc's own size arithmetic is unchecked unless it is built with validation on:
+// calloc's count * size, and the aligned path's size + alignment padding, wrap and
+// hand back a small block. These answer whether a request is safe to pass on. The
+// slack covers the alignment and the span header the aligned path adds.
+static inline int
+cn1_rp_aligned_size_ok(size_t alignment, size_t size) {
+	return size <= SIZE_MAX - alignment - 2 * CN1_RP_MAX_ALIGNMENT;
+}
+// A valid alignment for aligned_alloc and memalign: a power of two below the span.
+static inline int
+cn1_rp_alignment_ok(size_t alignment) {
+	return alignment != 0 && (alignment & (alignment - 1)) == 0 && alignment < CN1_RP_MAX_ALIGNMENT;
+}
+
 #ifdef _WIN32
 
 #include <windows.h>
@@ -166,6 +181,10 @@ void*
 calloc(size_t count, size_t size) {
 	if (!initializer())
 		return 0;
+	if (size != 0 && count > SIZE_MAX / size) {
+		errno = ENOMEM;
+		return 0;
+	}
 	return rpcalloc(count, size);
 }
 
@@ -216,6 +235,10 @@ valloc(size_t size) {
 	}
 	if (!size)
 		size = page_size;
+	if (!cn1_rp_aligned_size_ok(page_size, size)) {
+		errno = ENOMEM;
+		return 0;
+	}
 	return rpaligned_alloc(page_size, size);
 }
 
@@ -223,8 +246,14 @@ void*
 pvalloc(size_t size) {
 	if (!initializer())
 		return 0;
-	if (size % page_size)
-		size = (1 + (size / page_size)) * page_size;
+	if (size % page_size) {
+		size_t pad = page_size - (size % page_size);
+		if (pad > SIZE_MAX - size) {
+			errno = ENOMEM;
+			return 0;
+		}
+		size += pad;
+	}
 	return valloc(size);
 }
 
@@ -232,8 +261,12 @@ void*
 aligned_alloc(size_t alignment, size_t size) {
 	if (!initializer())
 		return 0;
-	if (alignment >= CN1_RP_MAX_ALIGNMENT) {
+	if (!cn1_rp_alignment_ok(alignment)) {
 		errno = EINVAL;
+		return 0;
+	}
+	if (!cn1_rp_aligned_size_ok(alignment, size)) {
+		errno = ENOMEM;
 		return 0;
 	}
 	return rpaligned_alloc(alignment, size);
@@ -243,8 +276,12 @@ void*
 memalign(size_t alignment, size_t size) {
 	if (!initializer())
 		return 0;
-	if (alignment >= CN1_RP_MAX_ALIGNMENT) {
+	if (!cn1_rp_alignment_ok(alignment)) {
 		errno = EINVAL;
+		return 0;
+	}
+	if (!cn1_rp_aligned_size_ok(alignment, size)) {
+		errno = ENOMEM;
 		return 0;
 	}
 	return rpmemalign(alignment, size);
@@ -257,6 +294,8 @@ int
 posix_memalign(void** memptr, size_t alignment, size_t size) {
 	if (alignment < sizeof(void*) || (alignment & (alignment - 1)) || alignment >= CN1_RP_MAX_ALIGNMENT)
 		return EINVAL;
+	if (!cn1_rp_aligned_size_ok(alignment, size))
+		return ENOMEM;
 	if (!initializer())
 		return ENOMEM;
 	void* p = rpaligned_alloc(alignment, size);

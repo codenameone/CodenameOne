@@ -63,7 +63,7 @@ public class ThreadLocal<T> extends Object {
     static final class Entry extends java.lang.ref.WeakReference {
         /// The [#id] of the key, so that the entry is recognised without
         /// reading the weak reference.
-        final int keyId;
+        final long keyId;
         Object value;
         boolean initialised;
 
@@ -74,17 +74,19 @@ public class ThreadLocal<T> extends Object {
         }
     }
 
-    private static int lastId;
+    private static long lastId;
 
     /// A number no other ThreadLocal has had. An entry is matched by it: reading
     /// the entry's weak reference instead costs a collector guard every time,
     /// for every entry of the table, and a server that asks for a dozen
     /// variables per request spent a third of a small request doing it. A
     /// collected key's number is never handed out again, so an entry left
-    /// behind by one cannot be taken for another's.
-    private final int id = nextId();
+    /// behind by one cannot be taken for another's. A long, so the counter never
+    /// wraps around onto a number a live binding still has (an int did after 2^32
+    /// constructions).
+    private final long id = nextId();
 
-    private static synchronized int nextId() {
+    private static synchronized long nextId() {
         return ++lastId;
     }
 
@@ -115,7 +117,7 @@ public class ThreadLocal<T> extends Object {
         // matters: the walk below, which clears the entries of collected keys
         // and looks for a free slot, is only for a key this thread meets for
         // the first time.
-        int wanted = id;
+        long wanted = id;
         for(int iter = 0 ; iter < table.length ; iter++) {
             Entry e = table[iter];
             if(e != null && e.keyId == wanted) {

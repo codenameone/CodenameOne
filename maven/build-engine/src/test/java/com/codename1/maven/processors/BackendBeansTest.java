@@ -5544,7 +5544,9 @@ public class BackendBeansTest {
             }
             ServerSocket s = new ServerSocket();
             try {
-                s.bind(new java.net.InetSocketAddress("127.0.0.1", port));
+                // The wildcard, as the backend binds: a listener on another local
+                // address (127.0.0.2) would pass a loopback probe and fail the server.
+                s.bind(new java.net.InetSocketAddress(port));
                 return port;
             } catch (java.io.IOException taken) {
                 // in use; try the next one

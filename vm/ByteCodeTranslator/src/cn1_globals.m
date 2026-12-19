@@ -644,13 +644,18 @@ static _Atomic int cn1ProcHasMemoryLimit = 0;
 // cap is fixed for the life of the container, so it is read once. v1 reports
 // "unlimited" as a huge page-rounded number, so anything past 2^60 is no cap.
 #if defined(__linux__)
-// This process's own memory cgroup directory, found through /proc/self/cgroup: in a
-// container with a cgroup namespace that is the mount root, but a systemd service
-// (MemoryMax=) or a non-namespaced container sits in a child cgroup, whose limit the
-// root files do not show. The relative path names a directory under the mount only
-// when the cgroup is visible from here; when it is not (a v1 container without a
-// namespace sees the HOST's path), the mount root is the right answer. Read once.
-static char cn1CgroupDirPath[512];
+// This process's own memory cgroup directory. /proc/self/cgroup says which cgroup the
+// process is in, relative to the hierarchy's root; /proc/self/mountinfo says where that
+// hierarchy is mounted and which of its directories the mount shows (a container sees
+// its own cgroup as the mount root). The directory is the mount point plus the
+// membership path less the mount's root. A systemd service (MemoryMax=) or a
+// non-namespaced container sits in a child cgroup whose limit the mount root's files do
+// not show, and a hierarchy is not always mounted at /sys/fs/cgroup. When the cgroup is
+// not visible from here, the mount point is the answer. The directory is used even
+// when it has no memory.max of its own (a v2 parent may limit children it does not
+// delegate the controller to): the walks skip levels without a limit file. Read once.
+static char cn1CgroupDirPath[1024];
+static char cn1CgroupMountPath[512];
 static int cn1CgroupIsV1;
 static pthread_once_t cn1CgroupDirOnce = PTHREAD_ONCE_INIT;
 static int cn1PathExists(const char* p) {
@@ -661,17 +666,74 @@ static int cn1PathExists(const char* p) {
     fclose(f);
     return 1;
 }
+// Finds the memory hierarchy's mount: cgroup2, else a v1 cgroup mount whose super
+// options name "memory". Fills mount point and mount root; 0 when there is none.
+static int cn1CgroupFindMount(char* point, size_t pointLen, char* root, size_t rootLen, int* v1) {
+    FILE* f = fopen("/proc/self/mountinfo", "r");
+    if(f == 0) {
+        return 0;
+    }
+    char* line = 0;
+    size_t cap = 0;
+    int haveV2 = 0;
+    int haveV1 = 0;
+    while(!haveV1 && getline(&line, &cap, f) > 0) {
+        // id parent major:minor root mountpoint options [optional...] - fstype source superopts
+        char* sep = strstr(line, " - ");
+        if(sep == 0) {
+            continue;
+        }
+        char fstype[32];
+        char superopts[512];
+        superopts[0] = 0;
+        if(sscanf(sep + 3, "%31s %*s %511s", fstype, superopts) < 1) {
+            continue;
+        }
+        int isV2 = strcmp(fstype, "cgroup2") == 0;
+        int isV1Mem = strcmp(fstype, "cgroup") == 0 && strstr(superopts, "memory") != 0;
+        if((!isV2 || haveV2) && !isV1Mem) {
+            continue;
+        }
+        char r[512];
+        char m[512];
+        if(sscanf(line, "%*s %*s %*s %511s %511s", r, m) != 2) {
+            continue;
+        }
+        // A v1 memory mount wins over cgroup2 on a hybrid host, whose v2 tree carries
+        // no memory controller; so a cgroup2 mount is kept only until one turns up.
+        snprintf(point, pointLen, "%s", m);
+        snprintf(root, rootLen, "%s", r);
+        if(isV1Mem) {
+            haveV1 = 1;
+        } else {
+            haveV2 = 1;
+        }
+    }
+    free(line);
+    fclose(f);
+    *v1 = haveV1;
+    return haveV1 || haveV2;
+}
 static void cn1CgroupDirInit(void) {
-    int v1 = !cn1PathExists("/sys/fs/cgroup/memory.max") && !cn1PathExists("/sys/fs/cgroup/cgroup.controllers");
-    const char* mount = v1 ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup";
-    snprintf(cn1CgroupDirPath, sizeof(cn1CgroupDirPath), "%s", mount);
+    char root[512];
+    int v1 = 0;
+    root[0] = 0;
+    cn1CgroupMountPath[0] = 0;
+    if(!cn1CgroupFindMount(cn1CgroupMountPath, sizeof(cn1CgroupMountPath), root, sizeof(root), &v1)) {
+        // No mountinfo: the conventional layout.
+        v1 = !cn1PathExists("/sys/fs/cgroup/memory.max") && !cn1PathExists("/sys/fs/cgroup/cgroup.controllers");
+        snprintf(cn1CgroupMountPath, sizeof(cn1CgroupMountPath), "%s", v1 ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup");
+        snprintf(root, sizeof(root), "/");
+    }
     cn1CgroupIsV1 = v1;
+    snprintf(cn1CgroupDirPath, sizeof(cn1CgroupDirPath), "%s", cn1CgroupMountPath);
     FILE* f = fopen("/proc/self/cgroup", "r");
     if(f == 0) {
         return;
     }
-    char line[512];
-    while(fgets(line, sizeof(line), f) != 0) {
+    char* line = 0;
+    size_t cap = 0;
+    while(getline(&line, &cap, f) > 0) {
         // v2: "0::/path"; v1: "<n>:<controllers>:/path", the one listing "memory".
         char* c1 = strchr(line, ':');
         char* c2 = c1 != 0 ? strchr(c1 + 1, ':') : 0;
@@ -689,15 +751,25 @@ static void cn1CgroupDirInit(void) {
         while(n > 0 && (rel[n - 1] == '\n' || rel[n - 1] == '/')) {
             rel[--n] = 0;
         }
-        if(n > 0 && n + strlen(mount) + 32 < sizeof(cn1CgroupDirPath)) {
-            char probe[600];
-            snprintf(probe, sizeof(probe), "%s%s/%s", mount, rel, v1 ? "memory.limit_in_bytes" : "memory.max");
-            if(cn1PathExists(probe)) {
-                snprintf(cn1CgroupDirPath, sizeof(cn1CgroupDirPath), "%s%s", mount, rel);
+        // Strip the mount's root: a namespaced container's membership path is
+        // already relative to it, a bind-mounted subtree's is not.
+        size_t rootLen = strlen(root);
+        while(rootLen > 0 && root[rootLen - 1] == '/') {
+            rootLen--;
+        }
+        if(rootLen > 0 && strncmp(rel, root, rootLen) == 0 && (rel[rootLen] == '/' || rel[rootLen] == 0)) {
+            rel += rootLen;
+        }
+        if(*rel != 0) {
+            char probe[sizeof(cn1CgroupDirPath)];
+            int w = snprintf(probe, sizeof(probe), "%s%s/cgroup.procs", cn1CgroupMountPath, rel);
+            if(w > 0 && (size_t)w < sizeof(probe) && cn1PathExists(probe)) {
+                snprintf(cn1CgroupDirPath, sizeof(cn1CgroupDirPath), "%s%s", cn1CgroupMountPath, rel);
             }
         }
         break;
     }
+    free(line);
     fclose(f);
 }
 static const char* cn1CgroupDir(void) {
@@ -735,13 +807,13 @@ static long long cn1CgroupMemoryLimitBytes(void) {
     v = 0;
     // The tightest limit from this process's cgroup up to the mount root: a parent
     // slice's MemoryMax binds the service under it as much as its own.
-    char dir[512];
+    char dir[1024];
     snprintf(dir, sizeof(dir), "%s", cn1CgroupDir());
-    // cn1CgroupDir() has set cn1CgroupIsV1 by now.
-    const char* mount = cn1CgroupIsV1 ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup";
+    // cn1CgroupDir() has resolved the mount by now.
+    const char* mount = cn1CgroupMountPath;
     size_t mountLen = strlen(mount);
     while(1) {
-        char path[600];
+        char path[1100];
         snprintf(path, sizeof(path), "%s/%s", dir, cn1CgroupIsV1 ? "memory.limit_in_bytes" : "memory.max");
         long long n = cn1CgroupReadLimit(path);
         if(n > 0 && (v == 0 || n < v)) {
@@ -797,8 +869,8 @@ static long long cn1LinuxMemoryCapBytes(void) {
 // cached figure is exactly the stale reading that let the container be OOM-killed.
 static long long cn1CgroupWorkingSetBytesIn(const char* dir) {
 #if defined(__linux__)
-    char usagePath[600];
-    char statPath[600];
+    char usagePath[1100];
+    char statPath[1100];
     const char* statKey = cn1CgroupIsV1 ? "total_inactive_file " : "inactive_file ";
     snprintf(usagePath, sizeof(usagePath), "%s/%s", dir, cn1CgroupIsV1 ? "memory.usage_in_bytes" : "memory.current");
     snprintf(statPath, sizeof(statPath), "%s/memory.stat", dir);
@@ -845,12 +917,13 @@ static long long cn1CgroupLeftBytes(void) {
         return -1;
     }
     long long left = -1;
-    char dir[512];
+    char dir[1024];
     snprintf(dir, sizeof(dir), "%s", cn1CgroupDir());
-    const char* mount = cn1CgroupIsV1 ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup";
+    // cn1CgroupDir() has resolved the mount by now.
+    const char* mount = cn1CgroupMountPath;
     size_t mountLen = strlen(mount);
     while(1) {
-        char path[600];
+        char path[1100];
         snprintf(path, sizeof(path), "%s/%s", dir, cn1CgroupIsV1 ? "memory.limit_in_bytes" : "memory.max");
         long long lim = cn1CgroupReadLimit(path);
         if(lim > 0) {
