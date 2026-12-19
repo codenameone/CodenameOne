@@ -2252,9 +2252,13 @@ static BOOL cn1MetalWaitCommandBufferBounded(id<MTLCommandBuffer> cb, double tim
             NSLog(@"CN1Metal: command buffer wait timed out after %.1fs (status=%ld); proceeding to avoid suite hang", timeoutSeconds, (long)st);
             return NO;
         }
-        CN1_YIELD_THREAD;
+        // _IF_ATTACHED: this runs inside main-queue blocks (readbacks under
+        // dispatch_sync while the Java caller is already parked) as well as on
+        // Java threads. A plain yield would register the main thread with the
+        // VM, or yield a second time on a parked thread.
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1WaitTs);
         [NSThread sleepForTimeInterval:0.004];
-        CN1_RESUME_THREAD;
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1WaitTs);
     }
 }
 

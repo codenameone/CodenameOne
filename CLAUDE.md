@@ -940,6 +940,17 @@ generated Java call. Where the call cannot block a Java thread (main thread
 only, a thread that never ran Java, a lock whose every holder never waits),
 say so on the line: `// cn1-blocking: <reason>`.
 
+The plain pair is not nesting-aware: a helper that yields, called from inside
+a region, yields twice. A helper reachable both from a parked caller and from
+the main queue uses `CN1_YIELD_THREAD_IF_ATTACHED(v)` /
+`CN1_RESUME_THREAD_IF_ATTACHED(v)`, which park only an attached, active thread
+and resume only what they parked. The gate also follows macros that touch Java
+state, keeps a yield inside a block or lambda to that block, fails a resume in
+a branch that does not leave, fails a call to a function that parks with the
+plain pair from inside a region, and fails a lock whose critical section does
+blocking I/O (`send`, `SSL_read`, `fwrite`, `writeToFile:` ...) outside a
+region -- no reason excuses that; park the acquirers or move the I/O out.
+
 `scripts/check-native-blocking-calls.py` (`source-gates.yml`) enforces it over
 the port natives, `vm/backend/native` and the runtime's native entry points.
 No baseline and no exclusions; the helper list is read from the headers.

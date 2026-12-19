@@ -64,7 +64,14 @@ Rules:
      yield, no nested yield, and no return/goto/@throw/longjmp (nor a break
      or continue at the yield's own brace depth) between them, block literal
      bodies excepted;
-  3. nothing inside a region uses Java state (above).
+  3. nothing inside a region uses Java state (above), including through a
+     #define whose body (transitively) does;
+  4. no lock whose critical section (to its unlock, or its brace block /
+     scope for @synchronized and guards) does blocking I/O -- send, recv,
+     connect, accept, SSL_*, fread/fwrite/fflush/fsync, ioctl, stat,
+     getaddrinfo, writeToFile:, WriteSample, ->Finalize ... -- unless the
+     lock and the I/O both run parked. Reported on the lock line; a
+     `cn1-blocking` reason cannot excuse it ("holders never wait" is false).
 `// cn1-blocking: <reason>` on the line excuses rule 1 only. Rule 2 is excused
 only by `// cn1-parking-helper: <reason>`, for a helper whose whole job is to
 yield or resume for its caller. Rule 3 is never excusable.
@@ -77,7 +84,18 @@ whole scope). A yield and its resume must sit in the same #if arm; anything
 else fails, since branches are read as straight-line code. An _IF_ATTACHED(v)
 yield must be closed by the _IF_ATTACHED(v) resume of the same variable. A resume in a
 nested branch that then returns (an error path) closes the region only until
-that branch's block ends.
+that branch's block ends; a resume in a nested branch that does NOT leave is
+a rule-2 finding unless the branch yields again before it ends.
+
+Block literals and C++ lambdas pair their own yields and resumes; a region
+open where the block is written stays open inside it for rules 1 and 3.
+
+Parking functions: CN1_YIELD_THREAD/CN1_RESUME_THREAD are not nesting-aware.
+A C function holding a plain (non-_IF_ATTACHED) yield, or calling a parking
+function outside any region, parks (fixed point, matched by name across
+files); calling one from inside any region is rule 2 (a double yield).
+_IF_ATTACHED pairs park only an attached active thread and resume only what
+they parked, so a function using only those is safe to nest.
 
 Rule 3 does not see a Java object read through a C pointer (`arr->length`,
 CN1_ARRAY_DATA); the collector does not move objects and the native's
@@ -95,7 +113,9 @@ collector and the thread machinery themselves, which implement parking and
 spin on purpose (CN1_RESUME_THREAD itself expands to usleep).
 
 Known gaps:
-  * blocking I/O (read, recv, select, poll, epoll_wait) is not listed;
+  * blocking I/O (read, recv, select, poll, ...) outside a lock section is
+    not reported; inside one only the rule-4 list counts (read/write are
+    too ambiguous between files and sockets);
   * a helper whose primitive carries a non-wrapper reason is trusted at its
     definition and its callers are not checked;
   * wrapper names are matched by name across files, so a static helper
@@ -203,6 +223,15 @@ WRAPPER_REASON = re.compile(r'//\s*cn1-blocking:\s*wrapper\b')
 PARKING = re.compile(r'//\s*cn1-parking-helper:\s*\S')
 NATIVE_ENTRY = re.compile(r'^(?:com|java|javax|net|org)_')
 BLOCK_LITERAL = re.compile(r'\^\s*(?:[A-Za-z_][\w \t*]*)?(?:\([^(){};]*\))?\s*\{')
+# A C++ lambda body: `[captures](args) mutable -> T {`.
+LAMBDA = re.compile(r'(?<![\w\])])\[[^\[\]{};]*\]\s*(?:\([^(){};]*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>*& ]+)?\{')
+UNLOCK = re.compile(r'\b\w*[Uu]nlock\w*\s*[(\]]|\bLeaveCriticalSection\s*\(|\bReleaseSRWLock\w*\s*\(|\sunlock\s*\]')
+# Blocking I/O: only counted inside a lock's critical section (rule 4).
+BLOCKING_IO = re.compile(
+    r'(?<![\w.>:])(?:send|sendto|recv|recvfrom|connect|accept|fwrite|fread|fflush|fsync|ioctl|stat'
+    r'|getaddrinfo|SSL_read|SSL_write|SSL_connect|SSL_do_handshake|SSL_CTX_load_verify_locations)\s*\('
+    r'|\b(?:writeToFile|writeToURL|dataWithContentsOfFile|contentsOfFile)\s*:'
+    r'|\bWriteSample\s*\(|(?:->|\.)\s*Finalize\s*\(')
 PP_DIRECTIVE = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif|elifdef|elifndef|else|endif)\b')
 DEFINE = re.compile(r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)')
 NOT_WRAPPER_NAMES = frozenset(['', 'if', 'while', 'for', 'switch', 'return', 'sizeof', 'main',
@@ -380,16 +409,21 @@ def _name_re(names, classes=()):
 
 
 def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=None,
-               wrappers=frozenset(), wrapper_classes=frozenset(), found_wrappers=None):
+               wrappers=frozenset(), wrapper_classes=frozenset(), found_wrappers=None,
+               java_macros=frozenset(), parking=frozenset(), found_parking=None):
     """Findings for one file. found_wrappers, when given, collects the names
     (functions, their classes, macros) that hold an unbracketed blocking call
-    or lock with no reason, or with the reason `wrapper`."""
+    or lock with no reason, or with the reason `wrapper`. found_parking
+    collects the functions that park with a plain (not _IF_ATTACHED) yield,
+    or call a parking function outside any region."""
     code = blank_preprocessor(blank(raw))
     raw_lines = raw.split('\n')
     arms = preprocessor_arms(raw)
     findings = []
     helper_re = _name_re(helpers)
     wrap_re = _name_re(wrappers, wrapper_classes)
+    park_re = _name_re(parking)
+    jmacro_re = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, java_macros))) + r')\b') if java_macros else None
 
     def marker(ln, pat):
         return ln <= len(raw_lines) and pat.search(raw_lines[ln - 1]) is not None
@@ -414,12 +448,20 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
             continue
         body = code[start:end + 1]
         blocks = []
-        for m in BLOCK_LITERAL.finditer(body):
-            b = m.end() - 1
-            blocks.append((b, matching_brace(body, b)))
+        for pat in (BLOCK_LITERAL, LAMBDA):
+            for m in pat.finditer(body):
+                if m.start() == 0:
+                    continue
+                b = m.end() - 1
+                blocks.append((b, matching_brace(body, b)))
+        blocks = sorted(set(blocks))
 
-        def in_block(p):
-            return any(s < p < e for s, e in blocks)
+        def scope_of(p):
+            best = None
+            for s, e in blocks:
+                if s < p < e and (best is None or s > best[0]):
+                    best = (s, e)
+            return best
 
         events = []
         macro_spans = []
@@ -431,19 +473,27 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
             macro_spans.append((m.start(), m.end()))
         for m in BLOCKING.finditer(body):
             events.append((m.start(), 'block', m.group(0).strip()))
+        locks = []
         for m in LOCKS.finditer(body):
             events.append((m.start(), 'lock', m.group(0).strip()))
+            locks.append(m)
         if wrap_re is not None:
             for m in wrap_re.finditer(body):
                 events.append((m.start(), 'wrap', m.group(0).rstrip('({ \t')))
+        if park_re is not None:
+            for m in park_re.finditer(body):
+                if m.group(0).rstrip('( \t') != name:
+                    events.append((m.start(), 'park', m.group(0).rstrip('( \t')))
         for m in EXIT.finditer(body):
             events.append((m.start(), 'exit', m.group(0)))
-        for m in JAVA_STATE_FIXED.finditer(body):
-            events.append((m.start(), 'java', m.group(0).rstrip('( \t')))
-        if helper_re is not None:
-            for m in helper_re.finditer(body):
-                events.append((m.start(), 'java', m.group(0).rstrip('( \t')))
+        for pat in (JAVA_STATE_FIXED, helper_re, jmacro_re):
+            if pat is not None:
+                for m in pat.finditer(body):
+                    events.append((m.start(), 'java', m.group(0).rstrip('( \t')))
+        for s, e in blocks:
+            events.append((s, 'scope', (s, e)))
         events.sort(key=lambda e: e[0])
+        open_spans = []  # (lo, hi) offsets in body that run parked
 
         def unbracketed(gpos, kind, text):
             ln = line_of(code, gpos)
@@ -465,68 +515,181 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
                 add(gpos, 2, 'CN1_YIELD_THREAD (line %d) and its resume are in different preprocessor arms;'
                     ' write the region outside the conditional' % yline)
 
-        open_at = None
-        open_text = None
-        open_depth = 0
-        closed_until = None  # a resume in a nested branch closes the region only to its block's end
-        for pos, kind, text in events:
-            gpos = start + pos
-            depth = body.count('{', 0, pos) - body.count('}', 0, pos)
-            if closed_until is not None and pos > closed_until:
-                closed_until = None
-            if closed_until is not None and kind != 'yield':
-                if kind == 'resume':
-                    add(gpos, 2, 'CN1_RESUME_THREAD with no CN1_YIELD_THREAD before it')
+        def walk(scope, inherited):
+            """One scope: the function body (None) or a block literal / lambda.
+            A block's yields and resumes pair among themselves; the enclosing
+            region, if open where the block is written, stays open inside it."""
+            lo, hi = scope if scope else (0, len(body))
+            open_at = None
+            open_text = None
+            open_depth = 0
+            closed_until = None  # a resume in a nested branch closes the region only to its block's end
+            branch = None        # (resume pos, exited) for that nested resume
+            for pos, kind, text in events:
+                if not lo <= pos < hi or (scope and pos == lo and kind == 'scope'):
+                    continue
+                inner = scope_of(pos if kind != 'scope' else pos)
+                if kind == 'scope':
+                    parent = scope_of(pos)
+                    if parent != scope:
+                        continue
+                elif inner != scope:
+                    continue
+                gpos = start + pos
+                depth = body.count('{', lo, pos) - body.count('}', lo, pos)
+                if closed_until is not None and pos > closed_until:
+                    if not branch[1]:
+                        add(start + branch[0], 2, 'CN1_RESUME_THREAD in a branch that does not leave the'
+                            ' function; the code after the branch may run unparked or parked')
+                    closed_until = None
+                parked = inherited or (open_at is not None and closed_until is None)
+                if kind == 'scope':
+                    walk(text, parked)
+                    continue
+                if closed_until is not None and kind != 'yield':
+                    if kind == 'resume':
+                        add(gpos, 2, 'CN1_RESUME_THREAD with no CN1_YIELD_THREAD before it')
+                    elif kind in ('block', 'lock', 'wrap'):
+                        unbracketed(gpos, kind, text)
+                    elif kind == 'exit':
+                        branch = (branch[0], True)
+                    elif kind == 'park' and scope is None and found_parking is not None:
+                        found_parking.add(name)
+                    elif kind == 'java' and inherited:
+                        add(gpos, 3, '`%s` uses Java state while yielded' % text)
+                    continue
+                if kind == 'yield':
+                    if closed_until is not None:
+                        closed_until = None  # re-parked before the branch ends
+                        open_spans.append((pos, pos))
+                        continue
+                    if open_at is not None:
+                        add(gpos, 2, 'CN1_YIELD_THREAD while already yielded (line %d)' % line_of(code, start + open_at))
+                    elif inherited and scope is not None:
+                        pass  # a block runs on its own thread; its pair is its own
+                    if not text and scope is None and found_parking is not None:
+                        found_parking.add(name)
+                    open_at = pos
+                    open_text = text
+                    open_depth = depth
+                elif kind == 'resume':
+                    if open_at is None:
+                        add(gpos, 2, 'CN1_RESUME_THREAD with no CN1_YIELD_THREAD before it')
+                        continue
+                    check_pair(gpos, open_text, text, line_of(code, start + open_at))
+                    open_spans.append((open_at, pos))
+                    if depth > open_depth:
+                        closed_until = enclosing_end(body, pos)
+                        branch = (pos, False)
+                        continue
+                    open_at = None
                 elif kind in ('block', 'lock', 'wrap'):
-                    unbracketed(gpos, kind, text)
-                continue
-            if kind == 'yield':
-                closed_until = None
-                if open_at is not None:
-                    add(gpos, 2, 'CN1_YIELD_THREAD while already yielded (line %d)' % line_of(code, start + open_at))
-                open_at = pos
-                open_text = text
-                open_depth = depth
-            elif kind == 'resume':
-                if open_at is None:
-                    add(gpos, 2, 'CN1_RESUME_THREAD with no CN1_YIELD_THREAD before it')
+                    if not parked:
+                        unbracketed(gpos, kind, text)
+                    elif stats is not None:
+                        stats['blocking' if kind == 'block' else 'locks' if kind == 'lock' else 'wrapped'] += 1
+                elif kind == 'park':
+                    if parked:
+                        add(gpos, 2, 'call to parking function `%s` while yielded; it yields again' % text)
+                    elif scope is None and found_parking is not None:
+                        found_parking.add(name)
+                elif kind == 'exit':
+                    if open_at is None:
+                        continue
+                    if text in ('break', 'continue') and depth > open_depth:
+                        continue
+                    add(gpos, 2, '`%s` leaves the function while yielded (yield at line %d)' % (text, line_of(code, start + open_at)))
+                elif kind == 'java':
+                    if any(a <= pos < b for a, b in macro_spans):
+                        continue  # the macro's own argument names the state it parks
+                    if parked:
+                        add(gpos, 3, '`%s` uses Java state while yielded' % text)
+            if open_at is not None:
+                if closed_until is None:
+                    add(start + open_at, 2, 'CN1_YIELD_THREAD with no CN1_RESUME_THREAD in %s'
+                        % ('this block' if scope else (name or 'this function')))
+            if inherited and scope is not None:
+                open_spans.append((lo, hi))
+
+        is_c_fn = c_function_head(code, start, name)
+        if found_parking is not None and not is_c_fn:
+            found_parking.discard(name)
+        walk(None, False)
+        if found_parking is not None and not is_c_fn:
+            found_parking.discard(name)
+
+        # Rule 4: blocking I/O inside a lock's critical section that is not parked.
+        for m in locks:
+            lp = m.start()
+            if '@synchronized' in m.group(0) or 'lock_guard' in m.group(0) or 'scoped_lock' in m.group(0) \
+                    or 'unique_lock' in m.group(0) or 'shared_lock' in m.group(0):
+                if '@synchronized' in m.group(0):
+                    b = body.find('{', m.end())
+                    sec_end = matching_brace(body, b) if b >= 0 else len(body)
+                else:
+                    sec_end = enclosing_end(body, lp)
+            else:
+                u = UNLOCK.search(body, m.end())
+                sec_end = u.start() if u else enclosing_end(body, lp)
+            for io in BLOCKING_IO.finditer(body, m.end(), sec_end):
+                if any(a <= lp and io.start() <= b for a, b in open_spans):
                     continue
-                check_pair(gpos, open_text, text, line_of(code, start + open_at))
-                if depth > open_depth:
-                    closed_until = enclosing_end(body, pos)
-                    continue
-                open_at = None
-            elif kind in ('block', 'lock', 'wrap'):
-                if open_at is None:
-                    unbracketed(gpos, kind, text)
-                elif stats is not None:
-                    stats['blocking' if kind == 'block' else 'locks' if kind == 'lock' else 'wrapped'] += 1
-            elif kind == 'exit':
-                if open_at is None or in_block(pos):
-                    continue
-                if text in ('break', 'continue') and depth > open_depth:
-                    continue
-                add(gpos, 2, '`%s` leaves the function while yielded (yield at line %d)' % (text, line_of(code, start + open_at)))
-            elif kind == 'java':
-                if any(a <= pos < b for a, b in macro_spans):
-                    continue  # the macro's own argument names the state it parks
-                if open_at is not None:
-                    add(gpos, 3, '`%s` uses Java state while yielded' % text)
-        if open_at is not None:
-            add(start + open_at, 2, 'CN1_YIELD_THREAD with no CN1_RESUME_THREAD in %s' % (name or 'this function'))
+                findings.append((path, line_of(code, start + lp), 4,
+                                 'lock `%s` is held across blocking I/O `%s` (line %d) on an unparked thread;'
+                                 ' park acquirers with CN1_YIELD_THREAD_IF_ATTACHED or move the I/O out'
+                                 % (m.group(0).strip(), io.group(0).strip(' (:'), line_of(code, start + io.start()))))
+                break
     return findings
 
 
-def derive_wrappers(sources, helpers=frozenset()):
-    """Iterate to a fixed point: (function names, class names) that block for their callers.
+def c_function_head(code, start, name):
+    """True when the body at start belongs to a C function `name(...)` (not an
+    Objective-C method, whose last selector word is not a callable name, and
+    not a macro-decorated or truncated head)."""
+    if not name or name.isupper() or NATIVE_ENTRY.match(name):
+        return False
+    head = code[max(0, start - 2000):start]
+    m = None
+    for m in re.finditer(r'(?<![\w:])' + re.escape(name) + r'\s*\([^{};]*\)[^{};()]*$', head):
+        pass
+    if m is None:
+        return False
+    line = head[head.rfind('\n', 0, m.start()) + 1:m.start()].lstrip()
+    return not line.startswith(('-', '+'))
+
+
+def derive_java_macros(texts, helpers=frozenset()):
+    """#define names whose body (transitively) uses Java state."""
+    defs = []
+    for raw in texts:
+        defs += [(n, b) for n, b in macros(raw) if not n.startswith(('CN1_YIELD_THREAD', 'CN1_RESUME_THREAD'))]
+    helper_re = _name_re(helpers)
+    found = set()
+    while True:
+        mre = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, found))) + r')\b') if found else None
+        new = set(found)
+        for n, b in defs:
+            if n in new:
+                continue
+            if JAVA_STATE_FIXED.search(b) or (helper_re and helper_re.search(b)) or (mre and mre.search(b)):
+                new.add(n)
+        if new == found:
+            return found
+        found = new
+
+
+def derive_wrappers(sources, helpers=frozenset(), java_macros=frozenset()):
+    """Iterate to a fixed point: (function names, class names, parking function names).
 
     sources: [(raw, entry_only)]."""
-    names, classes = set(), set()
+    names, classes, parks = set(), set(), set()
     while True:
         found = set()
+        fpark = set()
         for raw, entry_only in sources:
             check_text(raw, helpers=helpers, entry_only=entry_only, wrappers=names,
-                       wrapper_classes=classes, found_wrappers=found)
+                       wrapper_classes=classes, found_wrappers=found, java_macros=java_macros,
+                       parking=parks, found_parking=fpark)
         n2 = set(names)
         c2 = set(classes)
         for name, cls in found:
@@ -534,9 +697,10 @@ def derive_wrappers(sources, helpers=frozenset()):
                 n2.add(name)
             if cls:
                 c2.add(cls)
-        if n2 == names and c2 == classes:
-            return names, classes
-        names, classes = n2, c2
+        p2 = parks | {n for n in fpark if n and ':' not in n and n not in NOT_WRAPPER_NAMES}
+        if n2 == names and c2 == classes and p2 == parks:
+            return names, classes, parks
+        names, classes, parks = n2, c2, p2
 
 
 def tracked(dirs):
@@ -605,10 +769,38 @@ SELF_TEST = [
      'void f(void) {\n  CN1_YIELD_THREAD;\n  usleep(1);\n#ifdef A\n  CN1_RESUME_THREAD;\n#else\n  CN1_RESUME_THREAD;\n#endif\n}'),
     ('rule 1: new primitives', 1,
      'void f(void) { sem_wait(s); }'),
+    ('rule 3: Java state through a chain of macros', 3,
+     '#define GET_TS threadStateData\n#define MK(s) fromNSString(GET_TS, s)\n#define MK2(s) MK(s)\n'
+     'void f(CODENAME_ONE_THREAD_STATE) { CN1_YIELD_THREAD; r = MK2(s); CN1_RESUME_THREAD; }'),
+    ('rule 2: a yield inside a block does not open the enclosing function', 2,
+     'void f(void) { dispatch_async(q, ^{ CN1_YIELD_THREAD; }); usleep(1); CN1_RESUME_THREAD; }'),
+    ('rule 2: a block-local yield with no resume', 2,
+     'void f(void) { dispatch_async(q, ^{ CN1_YIELD_THREAD; usleep(1); }); }'),
+    ('rule 2: a lambda-local resume', 2,
+     'void f(void) { CN1_YIELD_THREAD; auto g = [&]() { CN1_RESUME_THREAD; }; usleep(1); CN1_RESUME_THREAD; }'),
+    ('rule 3: Java state in a block while the enclosing region is open', 3,
+     'void f(CODENAME_ONE_THREAD_STATE) { CN1_YIELD_THREAD; dispatch_sync(q, ^{ CN1_YIELD_THREAD; CN1_RESUME_THREAD; g(threadStateData); }); CN1_RESUME_THREAD; }'),
+    ('rule 2: a resume in a branch that does not leave', 2,
+     'void f(void) { CN1_YIELD_THREAD; if (x) { CN1_RESUME_THREAD; } usleep(1); CN1_RESUME_THREAD; }'),
+    ('rule 2: a parking function called while yielded', 2,
+     'static void waitIt(void) { CN1_YIELD_THREAD; usleep(1); CN1_RESUME_THREAD; }\n'
+     'static void outer(void) { waitIt(); }\n'
+     'void f(void) { CN1_YIELD_THREAD_IF_ATTACHED(v); outer(); CN1_RESUME_THREAD_IF_ATTACHED(v); }'),
+    ('rule 4: blocking I/O under an unparked lock', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' send(s, b, n, 0); pthread_mutex_unlock(&m); }'),
+    ('rule 4: unlock after the resume', 4,
+     'void f(void) { CN1_YIELD_THREAD; pthread_mutex_lock(&m); CN1_RESUME_THREAD; fwrite(b, 1, n, fp); pthread_mutex_unlock(&m); }'),
     ('rule 1: std::lock_guard', 1,
      'void f(void) { std::lock_guard<std::mutex> g(m); }'),
 ]
 SELF_TEST_PASS = [
+    ('IF_ATTACHED parking function nested, I/O under a parked lock, branch resume that re-parks',
+     'static void waitIt(void) { CN1_YIELD_THREAD_IF_ATTACHED(a); usleep(1); CN1_RESUME_THREAD_IF_ATTACHED(a); }\n'
+     'void f(void) { CN1_YIELD_THREAD_IF_ATTACHED(v); waitIt(); pthread_mutex_lock(&m); send(s, b, n, 0);\n'
+     ' pthread_mutex_unlock(&m); if (x) { CN1_RESUME_THREAD_IF_ATTACHED(v); log(); CN1_YIELD_THREAD_IF_ATTACHED(v); }\n'
+     ' CN1_RESUME_THREAD_IF_ATTACHED(v); }\n'
+     'void g(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n n++; pthread_mutex_unlock(&m); send(s, b, n, 0); }\n'),
     ('a parking helper and a reasoned wrapper called inside a region',
      'static void yieldIt(void) { CN1_YIELD_THREAD; // cn1-parking-helper: callers pair it\n}\n'
      'static void w(void) { pthread_join(t, 0); // cn1-blocking: wrapper; callers are checked\n}\n'
@@ -627,18 +819,22 @@ SELF_TEST_PASS = [
 ]
 
 
+def _self_check(src, helpers):
+    jm = derive_java_macros([src], helpers)
+    wn, wc, pk = derive_wrappers([(src, False)], helpers, jm)
+    return check_text(src, helpers=helpers, wrappers=wn, wrapper_classes=wc, java_macros=jm, parking=pk)
+
+
 def self_test():
     helpers = {'fromNSString', 'newStringFromCString'}
     ok = True
     for label, rule, src in SELF_TEST:
-        wn, wc = derive_wrappers([(src, False)], helpers)
-        rules = {f[2] for f in check_text(src, helpers=helpers, wrappers=wn, wrapper_classes=wc)}
+        rules = {f[2] for f in _self_check(src, helpers)}
         if rule not in rules:
             print('self-test FAILED: %s produced rules %s' % (label, sorted(rules)))
             ok = False
     for label, src in SELF_TEST_PASS:
-        wn, wc = derive_wrappers([(src, False)], helpers)
-        got = check_text(src, helpers=helpers, wrappers=wn, wrapper_classes=wc)
+        got = _self_check(src, helpers)
         if got:
             print('self-test FAILED: %s: %s' % (label, got))
             ok = False
@@ -670,12 +866,15 @@ def main(argv):
     for p, entry_only in files:
         texts[p] = read(p)
     # Wrappers are derived from the whole scope even when files are named.
-    wnames, wclasses = derive_wrappers([(texts[p], e) for p, e in files], helpers)
+    macro_texts = list(texts.values()) + [read(h) for h in tracked([RUNTIME_DIR]) if h.endswith('.h')]
+    jmacros = derive_java_macros(macro_texts, helpers)
+    wnames, wclasses, parks = derive_wrappers([(texts[p], e) for p, e in files], helpers, jmacros)
     if explicit:
         files = [(p, p.startswith(RUNTIME_DIR)) for p in explicit]
     for p, entry_only in files:
         raw = texts[p] if p in texts else read(p)
-        findings += check_text(raw, p, helpers, entry_only, stats, wnames, wclasses)
+        findings += check_text(raw, p, helpers, entry_only, stats, wnames, wclasses,
+                               java_macros=jmacros, parking=parks)
     if not explicit and (len(files) < MIN_FILES or stats['blocking'] < MIN_BLOCKING
                          or stats['locks'] < MIN_LOCKS):
         print('ERROR: scanned %d files, %d blocking calls and %d locks, below the floor (%d / %d / %d);'
@@ -686,8 +885,9 @@ def main(argv):
         print('%s:%d: rule %d: %s' % (path, ln, rule, msg))
     print('%d locks, %d wrapper calls, %d wrappers (%s)' % (stats['locks'], stats['wrapped'],
           len(wnames) + len(wclasses), ', '.join(sorted(wnames | wclasses))))
-    print('%d native files, %d blocking calls, %d Java-state helpers, %d findings'
-          % (len(files), stats['blocking'], len(helpers), len(findings)))
+    print('%d native files, %d blocking calls, %d Java-state helpers, %d Java-state macros,'
+          ' %d parking functions, %d findings'
+          % (len(files), stats['blocking'], len(helpers), len(jmacros), len(parks), len(findings)))
     if findings:
         print('Bracket the wait with CN1_YIELD_THREAD/CN1_RESUME_THREAD, keep Java state out of the'
               ' region, or say why on the line: // cn1-blocking: <reason>')
