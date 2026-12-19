@@ -178,6 +178,35 @@ in a slot. It warns about ranking and price words or emoji in a title, Apple
 keywords with spaces or that repeat words from the title or subtitle (Apple
 already indexes those), and keyword stuffing in a description.
 
+=== Search rank tracking
+
+Listing copy is a guess until you see where the app ranks for what people type.
+The build cloud searches the App Store and Google Play once a day for each term
+an app tracks. It records the app's position, the top results and how strong
+they are, follows the competitors you name and records their listing changes,
+and keeps the app's rating and reviews. The app must be enrolled in analytics,
+and the feature needs a Basic plan or higher. Ranks come from public store
+search, so they approximate what a given device shows.
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.sh[tag=store-listing-assets-bash-003,indent=0]
+----
+
+`cn1:aso-report` prints the terms that moved, the opportunities (terms close to
+the first page, or in demand with weak top results), competitor listing changes,
+ratings, new reviews, and how ranks moved after the last listing push. It also
+writes `target/cn1-aso/insights.json`. `AsoAdvisor` reads that file with
+`cn1-metadata` and lists, per store, the target words the listing doesn't index.
+With `--write` it refits the Apple keyword field. It never rewrites a name,
+subtitle or description; you or the agent write those. Gradle has the same
+tasks as `cn1AsoTrack` and `cn1AsoReport`, and an agent reaches the same data
+through the `codenameone-cloud` MCP server.
+
+Change one field per release, so the next report can say what moved the rank.
+The before and after comparison isn't a controlled experiment: seasons and
+competitors move ranks too.
+
 === Try it on the samples
 
 The Wayline and Bazaar samples each carry a storyboard, skin list and listing

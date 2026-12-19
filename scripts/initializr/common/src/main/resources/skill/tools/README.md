@@ -372,3 +372,19 @@ java tools/ListingCopy.java --report        # budget table only
 
 ERROR (limits, URLs, image sizes, alpha, image counts) exits 1; WARN covers wasted Apple keyword
 bytes, ranking and price words or emoji in titles, keyword stuffing and missing fields.
+
+### `AsoAdvisor.java`
+
+Turns the build cloud's App Store Optimization insights (`mvn cn1:aso-report` writes
+`target/cn1-aso/insights.json`; Gradle `cn1AsoReport` writes `build/cn1-aso/insights.json`) into
+proposed `cn1-metadata` edits. See `references/aso-copy.md` ("Track ranks and act on them").
+
+```bash
+java tools/AsoAdvisor.java                       # finds the insights file and cn1-metadata
+#   "habit tracker": not indexed (tracker)
+#   keyword field proposed: goals,streak,tracker,mood,journal  (33/100 bytes)
+java tools/AsoAdvisor.java --insights i.json --write   # also rewrites apple/<primary>/keywords.txt
+```
+
+Only `--write` changes a file, and only the Apple keyword field; the name, subtitle and
+description are listed for you to write. Run `ListingCopy.java` afterwards.

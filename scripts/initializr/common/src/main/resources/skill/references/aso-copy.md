@@ -97,3 +97,30 @@ java tools/ListingCopy.java --report     # just the per-field budget bars, for t
 
 Show the user every field per locale with its character count, fix all ERRORs,
 and explain any WARN you leave.
+
+## Track ranks and act on them
+
+Copy is a guess until you see where it ranks. The build cloud searches each store once a day
+for every term the app tracks. It records the app's position and the top results, follows up
+to a plan's number of competitors, and keeps their listing changes, the app's rating and its
+reviews. The app must be enrolled in analytics (Basic plan and up). Ranks come from public store
+search, so treat them as approximate.
+
+1. **Track** the 5-10 terms a user would type, not the brand:
+   `mvn cn1:aso-track -Dterms="habit tracker,streaks" -Dstore=apple -Dcountry=us`, and
+   `-Dcompetitors=<App Store id or Play package>` for the apps you compete with. From the
+   `codenameone-cloud` MCP server this is `POST /api/v2/aso/apps/{appId}/keywords`
+   (`cloud-agent.md`, "After release").
+2. **Wait** a week or two: one day's rank is noise.
+3. **Read** `mvn cn1:aso-report` (it writes `target/cn1-aso/insights.json`), or
+   `GET .../insights`. Opportunities are terms close to the first page, or in demand with weak
+   top results. Falling terms, competitor listing changes and the effect of the last push are
+   there too.
+4. **Propose** with `java tools/AsoAdvisor.java`. It prints, per store, which target words the
+   listing does not index yet. With `--write` it refits the Apple keyword field (dropping words
+   the name or subtitle already index). Words for a name, subtitle or description are prose: it
+   lists them and you write them, following the sections above.
+5. **Check and push:** `java tools/ListingCopy.java`, show the user the diff, then
+   `mvn cn1:metadata-push` with the next release. Change one field at a time, so the next
+   report can say what moved it. The report's before/after comparison is not a controlled
+   experiment.

@@ -5,9 +5,12 @@ Every `cn1:` Maven goal and every `tools/` utility.
 `name | also known as | where (import / goal / tool / MCP server) | what it does | see`
 
 AlignmentCheck |  | tools/AlignmentCheck.java | Detects whether UI elements line up on a consistent grid - the kind of thing a designer's alignment guides catch by eye. | 
+AsoAdvisor | aso suggestions, keyword suggestions, optimize listing, improve app visibility, app store keywords, keyword field optimizer | tools/AsoAdvisor.java | AsoAdvisor -- turns the build cloud's App Store Optimization insights into proposed edits to the listing text in cn1-metadata, for the developer (or you) to review before mvn cn1:metadata-push. | references/aso-copy.md
 BuildLog | build failed, explain build error, build log | tools/BuildLog.java | Names the cause of a failed build from its log, with the fix. | references/build-and-run.md
 cn1:agent | AI agent simulator, MCP simulator, headless agent run | cn1:agent | Runs the simulator for an AI agent: the loopback MCP server is listening from the first frame (no menu to click), the window never takes the focus, and on a Linux machine with no display an Xvfb server is started for it. | references/mcp-agent-control.md
 cn1:android-on-device-debugging |  | cn1:android-on-device-debugging | Drives an Android on-device debug session over adb. | 
+cn1:aso-report | aso report, keyword ranking report, app visibility, store search insights, rank history, aso insights | cn1:aso-report | Prints this app's App Store Optimization report from the Codename One build cloud: keywords that moved, opportunities, competitor listing changes, ratings, the effect of the last listing change and new reviews (-Ddays... | references/aso-copy.md
+cn1:aso-track | aso, app store optimization, keyword rank, keyword tracking, track keywords, app store rank, play store rank, search ranking, competitor tracking, apptweak, sensor tower, app radar | cn1:aso-track | Tracks App Store or Google Play search keywords and competitors for this app in the Codename One build cloud, which records their ranks once a day (-Dterms=habit tracker,streaks, -Dcompetitors=, -Dstore=apple/google,... | references/aso-copy.md
 cn1:attach-test-artifact |  | cn1:attach-test-artifact | Attaches the test artifact of the project to the build. | 
 cn1:backend | run backend, start server, Spring Boot run, server side | cn1:backend | Runs the project's backend server locally. | references/backend.md
 cn1:backend-package |  | cn1:backend-package | Packages the backend server for deployment. | references/backend.md
