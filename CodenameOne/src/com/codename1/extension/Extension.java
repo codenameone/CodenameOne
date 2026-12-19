@@ -310,12 +310,31 @@ public final class Extension {
     ///
     /// #### Returns
     ///
-    /// the receiver's reply, or null
+    /// the receiver's reply, or null when nobody answered within 10 seconds
+    ///
+    /// The call waits for the reply. A handler that sends to a side whose own handler sends back
+    /// and waits would hold both until the deadline; use `post(String, Map)` for a notification
+    /// that needs no answer.
     public static Object send(String type, Map<String, Object> data) {
         Map<String, Object> a = args();
         a.put("type", type);
         a.put("data", data);
         return api("send", a);
+    }
+
+    /// Sends a message like `send(String, Map)` without waiting for a reply, so it is safe from
+    /// inside `ExtensionApplication.onMessage(ExtensionMessage)`. The receiver's reply, if any,
+    /// is discarded.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the message type
+    /// - `data`: a JSON-shaped payload, or null
+    public static void post(String type, Map<String, Object> data) {
+        Map<String, Object> a = args();
+        a.put("type", type);
+        a.put("data", data);
+        api("post", a);
     }
 
     /// Sends a message to the paired web application's open tabs, where it reaches the listener

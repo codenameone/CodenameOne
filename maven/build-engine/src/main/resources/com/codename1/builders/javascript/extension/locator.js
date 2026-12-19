@@ -32,7 +32,8 @@
     button: 'button, input[type=button], input[type=submit], input[type=reset], summary',
     link: 'a[href]',
     textbox: 'input:not([type]), input[type=text], input[type=email], input[type=search], '
-        + 'input[type=url], input[type=tel], input[type=password], input[type=number], textarea',
+        + 'input[type=url], input[type=tel], input[type=password], textarea',
+    spinbutton: 'input[type=number]',
     checkbox: 'input[type=checkbox]',
     radio: 'input[type=radio]',
     combobox: 'select',
@@ -203,8 +204,39 @@
   }
 
   // The element holding the value a label presents.
+  // The first grid column a cell occupies, counting the colspans before it.
+  function columnOf(cell) {
+    var col = 0;
+    for (var c = cell.parentElement.firstElementChild; c && c !== cell; c = c.nextElementSibling) {
+      col += Math.max(1, c.colSpan || 1);
+    }
+    return col;
+  }
+
+  // The cell of ``row`` that occupies grid column ``col``.
+  function cellAtColumn(row, col) {
+    var at = 0;
+    for (var c = row.firstElementChild; c; c = c.nextElementSibling) {
+      var span = Math.max(1, c.colSpan || 1);
+      if (col < at + span) {
+        return c;
+      }
+      at += span;
+    }
+    return null;
+  }
+
   function valueOfLabel(lab) {
     var doc = lab.ownerDocument;
+    // Text matched inside a label (a span in <label for=...>) is labelled through that label:
+    // its explicit association wins over guessing from the elements beside it.
+    var owner = lab.closest ? lab.closest('label') : null;
+    if (owner && owner !== lab) {
+      var viaOwner = owner.htmlFor ? doc.getElementById(owner.htmlFor) : owner.querySelector('input, textarea, select');
+      if (viaOwner) {
+        return viaOwner;
+      }
+    }
     if (lab.tagName === 'LABEL') {
       if (lab.htmlFor) {
         var target = doc.getElementById(lab.htmlFor);
@@ -252,8 +284,10 @@
           var body = row.parentElement.nextElementSibling;
           next = body ? body.firstElementChild : null;
         }
-        if (next && next.children[el.cellIndex]) {
-          return next.children[el.cellIndex];
+        // By occupied column, not cell index: a colspan before the header shifts both rows.
+        var below = next ? cellAtColumn(next, columnOf(el)) : null;
+        if (below) {
+          return below;
         }
         if (cell) {
           return cell;

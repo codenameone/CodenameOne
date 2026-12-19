@@ -149,6 +149,27 @@ class ExtensionUsageTest {
     }
 
     @Test
+    void aWebMainUnderTheFrameworkNamespaceIsTheApplicationsOwn(@TempDir File dir) throws Exception {
+        File classes = compile(dir,
+                "com/codename1/notes/Main.java", "package com.codename1.notes;\n"
+                + "public class Main { Object b() { return com.codename1.extension.BrowserExtension.class; } }");
+        assertFalse(ExtensionUsage.scan(classes).usesBrowserExtension, "without the main class it is framework code");
+        assertTrue(ExtensionUsage.scan(classes, "com.codename1.notes.Main", true).usesBrowserExtension);
+    }
+
+    @Test
+    void turnedOffTwoApplicationsAreNotAnError(@TempDir File dir) throws Exception {
+        File classes = compile(dir,
+                "com/example/A.java", "package com.example;\n"
+                + "public class A extends com.codename1.extension.ExtensionApplication { }",
+                "com/example/B.java", "package com.example;\n"
+                + "public class B extends com.codename1.extension.ExtensionApplication { }");
+        assertThrows(IOException.class, () -> ExtensionUsage.scan(classes));
+        ExtensionUsage u = ExtensionUsage.scan(classes, "com.example.Main", false);
+        assertEquals(2, u.applicationClasses.size());
+    }
+
+    @Test
     void frameworkCallsAndTextDoNotCount(@TempDir File dir) throws Exception {
         File classes = compile(dir,
                 "com/codename1/extension/Helper.java", "package com.codename1.extension;\n"
@@ -173,11 +194,19 @@ class ExtensionUsageTest {
 
     @Test
     void rejectsBadCommands() {
-        for (String bad : new String[]{"x:Shift+Y", "x:Ctrl+Shift+Alt+Y", "_x:Ctrl+Y", "a,b,c,d,e"}) {
+        for (String bad : new String[]{"x:Shift+Y", "x:Ctrl+Shift+Alt+Y", "_x:Ctrl+Y",
+                "a:Ctrl+A,b:Ctrl+B,c:Ctrl+C,d:Ctrl+D,e:Ctrl+E"}) {
             BuildRequest r = new BuildRequest();
             r.putArgument("javascript.extension.commands", bad);
             assertThrows(IOException.class, () -> JavaScriptExtension.commands(r), bad);
         }
+    }
+
+    @Test
+    void commandsWithoutShortcutsAreNotLimited() throws Exception {
+        BuildRequest r = new BuildRequest();
+        r.putArgument("javascript.extension.commands", "a,b,c,d,e:Ctrl+E");
+        assertEquals(5, JavaScriptExtension.commands(r).size());
     }
 
     @Test

@@ -35,6 +35,9 @@
   var pendingEdits = {};
   // The latest file selection per field; an older read finishing later must not overwrite it.
   var fileGeneration = {};
+  // Files whose replacement failed to load. A failed choice is not "no choice": Send waits
+  // until another file loads or the user keeps the previous one.
+  var failedFiles = Object.create(null);
   var readsInFlight = 0;
 
   function $(id) {
@@ -181,13 +184,28 @@
           return;
         }
         var url = String(reader.result);
+        delete failedFiles[f.name];
         setValue(f.name, url.substring(url.indexOf(',') + 1), true);
       };
       reader.onerror = function() {
         finish();
         if (fileGeneration[f.name] === generation) {
+          failedFiles[f.name] = true;
           status.textContent = 'The file could not be read. Choose it again.';
-          $('next').disabled = false;
+          $('next').disabled = true;
+          if (value != null) {
+            var keep = el('button', 'link', 'Keep the previous file');
+            keep.type = 'button';
+            keep.addEventListener('click', function(e) {
+              e.stopPropagation();
+              delete failedFiles[f.name];
+              status.textContent = '';
+              keep.remove();
+              $('next').disabled = false;
+            });
+            status.appendChild(document.createTextNode(' '));
+            status.appendChild(keep);
+          }
         }
       };
       reader.readAsDataURL(file);
@@ -268,7 +286,7 @@
           row.appendChild(textInput(f, v));
         }
         // A chosen file is present even when empty; a text value must not be blank.
-        if (f.kind === 'file' ? v == null : (f.kind !== 'input' || f.required) && !(v && v.length)) {
+        if (f.kind === 'file' ? v == null || failedFiles[f.name] : (f.kind !== 'input' || f.required) && !(v && v.length)) {
           ready = false;
         }
         body.appendChild(row);
@@ -398,11 +416,25 @@
     return false;
   });
 
+  // Only an answer that the session is gone ends the panel. An error reply or a failed send is
+  // shown as recoverable: a broadcast that follows still renders the guide.
   ext.runtime.sendMessage({ cn1: 'panel.state', session: sessionId }).then(function(s) {
     if (s && s.id) {
       render(s);
+    } else if (s && s.error) {
+      loadError(s.error);
     } else {
       finished('This guide is no longer running.');
     }
+  }, function(err) {
+    loadError(err);
   });
+
+  function loadError(err) {
+    if (ended || $('body').childNodes.length) {
+      return;
+    }
+    $('body').textContent = 'The guide could not be loaded (' + (err && err.message || err)
+        + '). It will appear here when the extension answers.';
+  }
 })();

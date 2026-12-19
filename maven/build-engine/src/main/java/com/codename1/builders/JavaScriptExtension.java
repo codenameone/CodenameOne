@@ -330,7 +330,9 @@ final class JavaScriptExtension {
         }
 
         Map<String, Object> csp = new LinkedHashMap<String, Object>();
-        csp.put("extension_pages", "script-src 'self'; object-src 'self'; img-src 'self' data:");
+        // 'wasm-unsafe-eval' lets the pages compile the SQLite engine's WebAssembly (Database);
+        // it permits no JavaScript eval, and both stores accept it in MV3.
+        csp.put("extension_pages", "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; img-src 'self' data:");
         m.put("content_security_policy", csp);
 
         Map<String, Object> gecko = new LinkedHashMap<String, Object>();
@@ -381,8 +383,15 @@ final class JavaScriptExtension {
             c.put("description", cmd);
             out.put(cmd, c);
         }
-        if (out.size() > 4) {
-            throw new IOException(HINT + ".commands names " + out.size() + " commands; browsers allow 4 shortcuts");
+        // The limit is on suggested shortcuts; a command without one is assigned by the user.
+        int assigned = 0;
+        for (Object c : out.values()) {
+            if (c instanceof Map && ((Map<?, ?>) c).containsKey("suggested_key")) {
+                assigned++;
+            }
+        }
+        if (assigned > 4) {
+            throw new IOException(HINT + ".commands suggests " + assigned + " shortcuts; browsers allow 4");
         }
         return out;
     }
@@ -520,6 +529,59 @@ final class JavaScriptExtension {
         return nonZero;
     }
 
+    /**
+     * Whether a browser would apply match pattern {@code pattern} to {@code url}: scheme
+     * ({@code *} is http or https), host ({@code *.x} is x and its subdomains), any port, and
+     * the path and query against the pattern's path glob.
+     */
+    static boolean urlMatches(String url, String pattern) {
+        Matcher m = MATCH_PATTERN.matcher(pattern);
+        if (!m.matches()) {
+            return false;
+        }
+        java.net.URI u;
+        try {
+            u = new java.net.URI(url);
+        } catch (java.net.URISyntaxException ex) {
+            return false;
+        }
+        String scheme = u.getScheme();
+        String host = u.getHost();
+        if (scheme == null || host == null) {
+            return false;
+        }
+        String ps = m.group(1);
+        if ("*".equals(ps) ? !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                : !ps.equalsIgnoreCase(scheme)) {
+            return false;
+        }
+        String ph = m.group(2);
+        if (ph.startsWith("*.")) {
+            String base = ph.substring(2);
+            if (!host.equalsIgnoreCase(base) && !host.regionMatches(true, host.length() - base.length() - 1,
+                    "." + base, 0, base.length() + 1)) {
+                return false;
+            }
+        } else if (!"*".equals(ph) && !host.equalsIgnoreCase(ph)) {
+            return false;
+        }
+        String path = u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath();
+        if (u.getRawQuery() != null) {
+            path += "?" + u.getRawQuery();
+        }
+        StringBuilder re = new StringBuilder();
+        String[] pieces = m.group(3).split("\\*", -1);
+        for (int i = 0; i < pieces.length; i++) {
+            if (i > 0) {
+                re.append(".*");
+            }
+            if (!pieces[i].isEmpty()) {
+                re.append(Pattern.quote(pieces[i]));
+            }
+        }
+        return Pattern.compile(re.toString(), Pattern.DOTALL).matcher(path).matches();
+    }
+
     /** Where the popup's Open button goes: the hint, else the first app pattern made concrete. */
     static String startUrl(BuildRequest request, List<String> appUrls) throws IOException {
         String explicit = trim(request.getArg(HINT + ".startUrl", null));
@@ -535,6 +597,16 @@ final class JavaScriptExtension {
             }
             if (host == null || host.isEmpty() || !("https".equals(scheme) || "http".equals(scheme))) {
                 throw new IOException(HINT + ".startUrl must be a complete http(s) address, not " + explicit);
+            }
+            // The bridge runs only where appUrls match; an address outside them would open a page
+            // the extension and the application cannot talk on.
+            boolean paired = false;
+            for (String pattern : appUrls) {
+                paired |= urlMatches(explicit, pattern);
+            }
+            if (!paired) {
+                throw new IOException(HINT + ".startUrl (" + explicit + ") is not matched by any of " + HINT
+                        + ".appUrls " + appUrls + ", so the bridge would not run on the page it opens");
             }
             return explicit;
         }

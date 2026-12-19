@@ -201,15 +201,19 @@ public class JavaScriptBuilder extends Executor {
             // is merged in would keep them all.
             themeReferences = JavaScriptBuildHints.scanThemeReferences(stageClasses);
             // Same point again: the port's classes would read as the application's own.
+            String scannedMain = request.getPackageName() + "." + request.getMainClass();
+            boolean extensionOff = JavaScriptExtension.isDisabled(request);
             ExtensionUsage extensionUsage;
             try {
-                extensionUsage = ExtensionUsage.scan(stageClasses);
+                // Turned off, the companion's classes are not validated: only whether the main
+                // class itself is an extension matters.
+                extensionUsage = ExtensionUsage.scan(stageClasses, scannedMain, !extensionOff);
             } catch (IOException ex) {
                 throw new BuildException("Browser extension: " + ex.getMessage(), ex);
             }
             boolean extensionApiReferenced = extensionUsage.usesBrowserExtension;
-            if (extensionUsage.applicationClass != null && JavaScriptExtension.isDisabled(request)) {
-                if ((request.getPackageName() + "." + request.getMainClass()).equals(extensionUsage.applicationClass)) {
+            if (extensionOff) {
+                if (extensionUsage.applicationClasses.contains(scannedMain)) {
                     throw new BuildException("Browser extension: the main class extends ExtensionApplication, "
                             + "so the project is an extension, but javascript.extension=false turns the "
                             + "extension off");

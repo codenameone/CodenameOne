@@ -51,6 +51,8 @@ public final class BrowserExtension {
     private static int sessionCounter;
     private static boolean probing;
     private static GuideListener recoveryListener;
+    // Matches MAX_OUTCOMES in the extension's background.js.
+    private static final int MAX_HELD_OUTCOMES = 200;
     private static MessageListener messageListener;
     private static final List<Map<?, ?>> RECOVERED = new ArrayList<Map<?, ?>>();
     private static final Set<String> ISSUED = new HashSet<String>();
@@ -394,10 +396,19 @@ public final class BrowserExtension {
             }
             l = recoveryListener;
             if (l == null) {
-                // Bounded by what the extension itself holds for a closed app (50 messages), so a
-                // page that never sets a listener cannot grow without limit and none is dropped.
-                if (RECOVERED.size() < 50) {
+                // Bounded by what the extension holds for a closed app (MAX_OUTCOMES in
+                // background.js, one per session), so a page that never sets a listener cannot
+                // grow without limit. Past the bound the outcome is not marked seen, so a later
+                // delivery of it is not mistaken for a duplicate. The extension drops an outcome
+                // once a tab of the application receives it, not once Java holds it: an outcome
+                // past this bound is logged and lost. Reaching it takes 200 guides finished
+                // while the application was closed and never asked about.
+                if (RECOVERED.size() < MAX_HELD_OUTCOMES) {
                     RECOVERED.add(m);
+                } else {
+                    RECOVERED_IDS.remove(id);
+                    Log.p("BrowserExtension: no recovery listener and " + MAX_HELD_OUTCOMES
+                            + " outcomes already held; the outcome of guide " + id + " is dropped", Log.WARNING);
                 }
                 return;
             }

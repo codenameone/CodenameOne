@@ -38,6 +38,8 @@
     return;
   }
   var ext = (typeof browser !== 'undefined' && browser.runtime) ? browser : chrome;
+  // How long Extension.send waits for the receiver's reply.
+  var SEND_DEADLINE_MS = 10000;
   var context = global.__cn1ExtContext;
   if (!context) {
     var m = /[?&]cn1ext=([a-z]+)/.exec(global.location ? global.location.search : '');
@@ -103,11 +105,28 @@
       });
     }
     if (ext.tabs && ext.tabs.onUpdated) {
+      // Registered synchronously, so the load that woke a stopped background still reaches
+      // it; the driven table is restored from storage before the tab is looked up.
       ext.tabs.onUpdated.addListener(function(tabId, change, tab) {
-        if (change.status === 'complete' && driven[tabId]) {
-          push({ event: 'page', tabId: tabId, kind: 'navigated', url: tab.url || null });
+        if (change.status !== 'complete') {
+          return;
         }
+        restoreDriven().then(function() {
+          if (driven[tabId]) {
+            push({ event: 'page', tabId: tabId, kind: 'navigated', url: tab.url || null });
+          }
+        });
       });
+      if (ext.tabs.onRemoved) {
+        ext.tabs.onRemoved.addListener(function(tabId) {
+          restoreDriven().then(function() {
+            if (driven[tabId]) {
+              delete driven[tabId];
+              saveDriven();
+            }
+          });
+        });
+      }
     }
   }
 
@@ -133,7 +152,7 @@
     // ``sender.tab`` too, so the page is told apart from a content script by its address.
     var own = typeof sender.url === 'string' && sender.url.indexOf(ext.runtime.getURL('')) === 0;
     if (context === 'background' && own && request.cn1x === 'driven' && typeof request.tabId === 'number') {
-      driven[request.tabId] = true;
+      markDriven(request.tabId);
       return false;
     }
     if (context === 'background' && own && request.cn1x === 'bg-op'
@@ -154,6 +173,10 @@
     if (!forMe) {
       return false;
     }
+    if (request.oneWay) {
+      push({ event: 'message', type: request.type, data: request.data || {}, source: request.source, replyId: null });
+      return false;
+    }
     var id = 'r' + (++replyCounter);
     replies[id] = sendResponse;
     push({ event: 'message', type: request.type, data: request.data || {}, source: request.source, replyId: id });
@@ -164,13 +187,44 @@
 
   // Tabs a Page has driven, whose loads are reported as ``navigated``. Only the background
   // listens to tabs.onUpdated, so a page that drives a tab registers it there as well.
+  // Kept in browser-session storage by the background: Chrome stops an idle background while
+  // the tab stays open, and the worker it starts for the next load must still know the tab.
   var driven = {};
+  var drivenArea = ext.storage && (ext.storage.session || ext.storage.local);
+  var drivenRestored = null;
+
+  function restoreDriven() {
+    if (!drivenRestored) {
+      drivenRestored = !drivenArea ? Promise.resolve() : drivenArea.get('cn1.driven').then(function(items) {
+        var saved = items && items['cn1.driven'];
+        if (saved && typeof saved === 'object') {
+          Object.keys(saved).forEach(function(id) {
+            driven[id] = true;
+          });
+        }
+      }, function() {});
+    }
+    return drivenRestored;
+  }
+
+  function saveDriven() {
+    if (drivenArea) {
+      drivenArea.set({ 'cn1.driven': driven }).catch(function() {});
+    }
+  }
 
   function markDriven(tabId) {
-    driven[tabId] = true;
     if (context !== 'background') {
+      driven[tabId] = true;
       ext.runtime.sendMessage({ cn1x: 'driven', tabId: tabId }).catch(function() {});
+      return;
     }
+    restoreDriven().then(function() {
+      if (!driven[tabId]) {
+        driven[tabId] = true;
+        saveDriven();
+      }
+    });
   }
 
   function pageScript(tabId) {
@@ -379,13 +433,27 @@
       return ext.permissions.request({ origins: [String(a.origin)] });
     },
     'send': function(a) {
-      return ext.runtime.sendMessage({ cn1x: 'message', type: String(a.type), data: a.data || {},
+      var sent = ext.runtime.sendMessage({ cn1x: 'message', type: String(a.type), data: a.data || {},
           source: context === 'background' ? 'background' : 'page' }).then(function(r) {
         return r && 'value' in r ? r.value : null;
       }, function() {
         // Nobody is listening: no page open, or the background has no handler.
         return null;
       });
+      // A receiver that never answers (its handler is itself waiting on a send to us) must not
+      // hold this side's Java, and every callback queued behind it, forever.
+      var deadline = new Promise(function(resolve) {
+        setTimeout(function() {
+          resolve(null);
+        }, SEND_DEADLINE_MS);
+      });
+      return Promise.race([sent, deadline]);
+    },
+    'post': function(a) {
+      // One way: answered at once, the receiver is told not to keep a reply channel open.
+      ext.runtime.sendMessage({ cn1x: 'message', oneWay: true, type: String(a.type), data: a.data || {},
+          source: context === 'background' ? 'background' : 'page' }).catch(function() {});
+      return null;
     },
     'sendToApp': function(a) {
       return viaBackground('sendToApp', a);

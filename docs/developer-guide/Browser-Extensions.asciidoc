@@ -31,6 +31,8 @@ Callbacks run one at a time, and a call such as `Extension.getActiveTab()` waits
 include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=messaging,indent=0]
 ----
 
+`send` gives up after 10 seconds and returns null. A handler that only notifies the other side uses `Extension.post`, which doesn't wait: two handlers that each send and wait for the other would otherwise hold both sides until that deadline.
+
 A web application paired with the extension through `appUrls` reaches the background with `BrowserExtension.send`, and the background answers with `Extension.sendToApp`. Its messages arrive with the source `ExtensionMessage.SOURCE_APP`.
 
 ==== Working with web pages

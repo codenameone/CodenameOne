@@ -147,15 +147,7 @@ function toApp(msg, preferredTabId, queuedOnly) {
     return serialized(function() {
       return storeOutcome(msg);
     }).then(function() {
-      return candidateTabs(preferredTabId);
-    }).then(function(ids) {
-      var p = Promise.resolve(false);
-      ids.forEach(function(id) {
-        p = p.then(function(done) {
-          return done || flushOutcomes(id);
-        });
-      });
-      return p;
+      return deliverOutcomes(preferredTabId);
     });
   }
   var tryTabs = function(ids) {
@@ -211,43 +203,95 @@ function isOutcome(msg) {
   return !!msg && (msg.type === 'guide.complete' || msg.type === 'guide.cancelled');
 }
 
-// Stores an outcome until a tab acknowledges it; one per session, so storing it again (a retried
-// Send) replaces it. Not serialized itself: callers already hold the queue.
+// The outbox. Every guide outcome for the application is one entry with its own id (``oid``),
+// kept in local storage until a tab of the application receives it. An entry is written BEFORE
+// its session is deleted and is deliverable only while that session is no longer live, so
+// deleting the session is the single commit: a Send whose session write fails leaves an entry
+// nobody delivers, and the retry replaces it (one entry per session). Entries are removed by
+// oid, so a delivery in flight for an earlier version can never remove its replacement.
+// Completions count against MAX_OUTCOMES and are refused past it, which keeps their guide open;
+// cancellations are tiny, one per session, and always kept, so a cancel is never lost.
+// Not serialized itself: callers already hold the queue.
+var outcomeCounter = 0;
 function storeOutcome(msg) {
   return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
     var kept = list.filter(function(m) {
       return m.session !== msg.session;
     });
-    if (kept.length >= MAX_OUTCOMES) {
+    var completions = kept.filter(function(m) {
+      return m.type === 'guide.complete';
+    }).length;
+    if (msg.type === 'guide.complete' && completions >= MAX_OUTCOMES) {
       throw new Error('Too many guide results are waiting for the application. Open it to receive them, then try again.');
     }
-    kept.push(msg);
-    return put(ext.storage.local, 'cn1.outcomes', kept);
+    var entry = {};
+    Object.keys(msg).forEach(function(k) {
+      entry[k] = msg[k];
+    });
+    entry.oid = Date.now().toString(36) + '-' + (++outcomeCounter) + '-' + Math.random().toString(36).substring(2, 8);
+    kept.push(entry);
+    return put(ext.storage.local, 'cn1.outcomes', kept).then(function() {
+      return entry.oid;
+    });
   });
 }
 
-// Sends the stored outcomes to one tab in order, removing each only once that tab received it.
-// Stops at the first failure and leaves it, and everything after it, stored. Resolves true
-// when nothing is left waiting.
+function dropOutcome(oid) {
+  return get(ext.storage.local, 'cn1.outcomes', []).then(function(now) {
+    return put(ext.storage.local, 'cn1.outcomes', now.filter(function(m) {
+      return m.oid !== oid;
+    }));
+  });
+}
+
+// Tries the preferred tab, then every app tab, until one has taken everything deliverable.
+// Resolves true when nothing deliverable is left waiting.
+function deliverOutcomes(preferredTabId) {
+  return candidateTabs(preferredTabId).then(function(ids) {
+    var p = Promise.resolve(false);
+    ids.forEach(function(id) {
+      p = p.then(function(done) {
+        return done || flushOutcomes(id);
+      });
+    });
+    return p;
+  });
+}
+
+// Outcomes being sent right now, by oid: two tabs saying hello together must not both
+// receive one. Held while the send is pending, released when it fails.
+var claimedOutcomes = {};
+
+// Sends the deliverable outcomes to one tab in order, removing each only once that tab received
+// it. Stops at the first failure and leaves it, and everything after it, stored. Resolves true
+// when nothing deliverable is left waiting.
 function flushOutcomes(tabId) {
-  return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
+  return Promise.all([get(ext.storage.local, 'cn1.outcomes', []), sessions()]).then(function(r) {
+    var live = r[1];
     var p = Promise.resolve(true);
-    list.forEach(function(msg) {
+    r[0].forEach(function(msg) {
       p = p.then(function(ok) {
         if (!ok) {
           return false;
         }
+        if (Object.prototype.hasOwnProperty.call(live, msg.session) || claimedOutcomes[msg.oid]) {
+          // Not committed yet (its guide is still open), or another tab is taking it.
+          return true;
+        }
+        claimedOutcomes[msg.oid] = true;
         return sendToTab(tabId, msg).then(function(sent) {
           if (!sent) {
+            delete claimedOutcomes[msg.oid];
             return false;
           }
           return serialized(function() {
-            return get(ext.storage.local, 'cn1.outcomes', []).then(function(now) {
-              return put(ext.storage.local, 'cn1.outcomes', now.filter(function(m) {
-                return !(m.session === msg.session && m.type === msg.type);
-              }));
-            });
+            return dropOutcome(msg.oid);
           }).then(function() {
+            delete claimedOutcomes[msg.oid];
+            return true;
+          }, function() {
+            // Received but not removed: kept claimed, so this worker does not send it again;
+            // the app dedupes by session should a later worker do so.
             return true;
           });
         });
@@ -556,7 +600,9 @@ function autoAdvance(session) {
   }
 }
 
-function endGuide(session, outcome, reason) {
+// ``staged``: the outbox already holds this outcome (updateSession), so it is delivered from
+// there rather than queued again.
+function endGuide(session, outcome, reason, staged) {
   var msg = outcome === 'complete'
       ? { type: 'guide.complete', session: session.id, values: session.values }
       : { type: 'guide.cancelled', session: session.id, reason: reason };
@@ -565,7 +611,9 @@ function endGuide(session, outcome, reason) {
     done.push(ext.tabs.sendMessage(session.guideTab, { cn1: 'guide.end', session: session.id }).catch(function() {}));
   }
   ext.runtime.sendMessage({ cn1: 'guide.end', session: session.id }).catch(function() {});
-  if (outcome !== 'app') {
+  if (outcome !== 'app' && staged) {
+    done.push(deliverOutcomes(session.appTab));
+  } else if (outcome !== 'app') {
     done.push(toApp(msg, session.appTab));
   } else if (isExtensionSession(session.id)) {
     // Extension.cancelGuide promises onGuideCancelled(session, "app"); a web application's
@@ -634,6 +682,11 @@ function startGuide(msg, appTab) {
             return { failed: 'The guide could not be saved: ' + err };
           });
         });
+      }).catch(function(err) {
+        // The sessions could not even be read: the same clean-up and report as a failed save,
+        // or the tab stays open with no guide and the application never hears why.
+        ext.tabs.remove(tab.id).catch(function() {});
+        return { failed: 'The guide could not be registered: ' + err };
       }).then(function(result) {
         if (result.silent) {
           // Cancelled while its tab was opening. Java's own sessions still hear about it.
@@ -667,33 +720,48 @@ function updateSession(id, change) {
         return null;
       }
       var outcome = change(s);
-      // The confirmed values are handed to the outcome store before the session, their only
-      // other copy, is deleted. If that store refuses them (full, or over quota) the session
-      // stays as it was and the panel's Send can be pressed again.
-      var handOff = outcome && outcome.outcome === 'complete' && !isExtensionSession(id)
-          ? storeOutcome({ type: 'guide.complete', session: id, values: s.values }) : Promise.resolve();
-      return handOff.then(function() {
+      // A web application's outcome goes into the outbox before the session, the values' only
+      // other copy, is deleted; deleting it is what makes the entry deliverable (storeOutcome).
+      // The application's own cancel needs no record: it already knows.
+      var staged = null;
+      var record = outcome && outcome.outcome !== 'app' && !isExtensionSession(id);
+      var stage = !record ? Promise.resolve() : storeOutcome(outcome.outcome === 'complete'
+          ? { type: 'guide.complete', session: id, values: s.values }
+          : { type: 'guide.cancelled', session: id, reason: outcome.reason }).then(function(oid) {
+            staged = oid;
+          }, function(err) {
+            // A completion that cannot be recorded is refused: the guide stays open and Send can
+            // be pressed again. A cancel still ends; endGuide tries to send it directly.
+            if (outcome.outcome === 'complete') {
+              throw err;
+            }
+          });
+      return stage.then(function() {
         if (outcome) {
           delete all[id];
-          ended = { session: s, outcome: outcome.outcome, reason: outcome.reason };
+          ended = { session: s, outcome: outcome.outcome, reason: outcome.reason, staged: staged };
         } else {
           current = s;
         }
-        return saveSessions(all);
-      }).catch(function(err) {
-        // A cancel or close still ends (Java retires an app cancel at once), and the session
-        // is kept out of every later read. A completion is not announced until it is stored:
-        // the panel shows the error and Send can be pressed again.
-        if (!ended || ended.outcome === 'complete') {
-          ended = null;
-          throw err;
-        }
-        terminated[id] = true;
+        return saveSessions(all).catch(function(err) {
+          if (!ended || ended.outcome === 'complete') {
+            // Not committed. The staged completion stays undeliverable while the session is
+            // live, and is removed here when storage allows; the panel shows the error.
+            ended = null;
+            if (staged) {
+              dropOutcome(staged).catch(function() {});
+            }
+            throw err;
+          }
+          // A cancel or close still ends (Java retires an app cancel at once): the session is
+          // kept out of every later read, which also makes its staged cancel deliverable.
+          terminated[id] = true;
+        });
       });
     });
   }).then(function() {
     if (ended) {
-      return endGuide(ended.session, ended.outcome, ended.reason).then(function() {
+      return endGuide(ended.session, ended.outcome, ended.reason, ended.staged).then(function() {
         return null;
       });
     }
@@ -769,7 +837,10 @@ function panelAction(msg) {
           s.values[msg.name] = msg.value == null ? '' : String(msg.value);
           s.edited[msg.name] = true;
           s.revision = (s.revision || 0) + 1;
-          if (s.step < steps.length) {
+          // A step bound to a page is left to the guide tab: the broadcast of this change makes
+          // it observe again and report its current address, which advances the step only if
+          // it is still there. s.seen may describe a page the tab has since left.
+          if (s.step < steps.length && !steps[s.step].url) {
             autoAdvance(s);
           }
         }

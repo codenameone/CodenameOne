@@ -74,7 +74,9 @@ class JavaScriptExtensionTest {
         assertEquals("guide.js", scripts.getJSONObject(1).getJSONArray("js").getString(1));
         assertEquals("panel.html", m.getJSONArray("web_accessible_resources").getJSONObject(0)
                 .getJSONArray("resources").getString(0));
-        assertFalse(m.getJSONObject("content_security_policy").getString("extension_pages").contains("unsafe"));
+        String csp = m.getJSONObject("content_security_policy").getString("extension_pages");
+        assertFalse(csp.contains("'unsafe-eval'") || csp.contains("'unsafe-inline'"), csp);
+        assertTrue(csp.contains("'wasm-unsafe-eval'"), "the pages compile SQLite's WebAssembly");
     }
 
     @Test
@@ -125,6 +127,7 @@ class JavaScriptExtensionTest {
         bad.add(new String[]{"javascript.extension.version", "70000"});
         bad.add(new String[]{"javascript.extension.geckoId", "not an id"});
         bad.add(new String[]{"javascript.extension.startUrl", "file:///x"});
+        bad.add(new String[]{"javascript.extension.startUrl", "https://www.example.com/"});
         for (final String[] hint : bad) {
             final BuildRequest r = request();
             r.putArgument(hint[0], hint[1]);
@@ -193,6 +196,19 @@ class JavaScriptExtensionTest {
         BuildRequest forced = new BuildRequest();
         forced.putArgument("javascript.extension", "true");
         assertTrue(JavaScriptExtension.isWanted(forced, false));
+    }
+
+    @Test
+    void urlMatchesFollowsBrowserMatchPatterns() {
+        assertTrue(JavaScriptExtension.urlMatches("https://app.example.com/x?y=1", "https://app.example.com/*"));
+        assertTrue(JavaScriptExtension.urlMatches("http://localhost:8080/", "http://localhost/*"));
+        assertTrue(JavaScriptExtension.urlMatches("https://a.b.example.com/", "*://*.example.com/*"));
+        assertTrue(JavaScriptExtension.urlMatches("https://example.com/", "https://*.example.com/*"));
+        assertTrue(JavaScriptExtension.urlMatches("https://app.example.com/app/x/main", "https://app.example.com/app/*/main"));
+        assertFalse(JavaScriptExtension.urlMatches("https://www.example.com/", "https://app.example.com/*"));
+        assertFalse(JavaScriptExtension.urlMatches("https://badexample.com/", "https://*.example.com/*"));
+        assertFalse(JavaScriptExtension.urlMatches("http://app.example.com/", "https://app.example.com/*"));
+        assertFalse(JavaScriptExtension.urlMatches("https://app.example.com/other", "https://app.example.com/app/*"));
     }
 
     @Test

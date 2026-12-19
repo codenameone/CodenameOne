@@ -166,19 +166,31 @@
     }
     return new Promise(function(resolve) {
       var done = false;
-      var mo = new MutationObserver(function() {
+      var mo, poll, timer;
+      // A user's typing or clicking changes properties (value, checked) that no mutation
+      // reports, so input and change events, and a short poll, check the locator as well.
+      var check = function() {
         if (!done && L.find(loc)) {
-          done = true;
-          mo.disconnect();
-          resolve(true);
+          settle(true);
         }
-      });
+      };
+      var settle = function(result) {
+        done = true;
+        mo.disconnect();
+        clearInterval(poll);
+        clearTimeout(timer);
+        document.removeEventListener('input', check, true);
+        document.removeEventListener('change', check, true);
+        resolve(result);
+      };
+      mo = new MutationObserver(check);
       mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true });
-      setTimeout(function() {
+      document.addEventListener('input', check, true);
+      document.addEventListener('change', check, true);
+      poll = setInterval(check, 250);
+      timer = setTimeout(function() {
         if (!done) {
-          done = true;
-          mo.disconnect();
-          resolve(!!L.find(loc));
+          settle(!!L.find(loc));
         }
       }, Math.max(0, Math.min(Number(timeout) || 0, 120000)));
     });

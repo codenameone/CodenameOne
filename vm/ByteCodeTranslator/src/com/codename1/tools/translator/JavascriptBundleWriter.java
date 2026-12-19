@@ -346,7 +346,7 @@ final class JavascriptBundleWriter {
             for (File f : previous) {
                 String n = f.getName();
                 if (n.startsWith("translated_app_") && n.endsWith(".js")
-                        && n.substring(15, n.length() - 3).matches("[0-9]+") && !f.delete()) {
+                        && isDigits(n.substring(15, n.length() - 3)) && !f.delete()) {
                     throw new IOException("Cannot delete the stale chunk " + f);
                 }
             }
@@ -2643,5 +2643,20 @@ final class JavascriptBundleWriter {
             }
         }
         return tokens;
+    }
+
+    // A nonempty run of ASCII digits. Not String.matches: the translator translates itself, and
+    // ParparVM's java.lang.String has no regular expressions.
+    private static boolean isDigits(String s) {
+        if (s.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 }

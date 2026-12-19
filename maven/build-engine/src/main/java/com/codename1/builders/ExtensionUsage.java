@@ -78,6 +78,10 @@ final class ExtensionUsage {
 
     /** The binary name of the application class, or null for a companion-only extension. */
     String applicationClass;
+
+    /** Every concrete ExtensionApplication found (dotted names); several only when not validated. */
+
+    final List<String> applicationClasses = new ArrayList<String>();
     /** The pages the application class creates: {@code popup}, {@code options}, {@code sidepanel}. */
     final Set<String> pages = new LinkedHashSet<String>();
     /** Permissions beyond {@code storage}. */
@@ -117,6 +121,17 @@ final class ExtensionUsage {
      * @throws IOException when a class cannot be read, or two classes are extension applications
      */
     static ExtensionUsage scan(File classesDir) throws IOException {
+        return scan(classesDir, null, true);
+    }
+
+    /**
+     * Like {@link #scan(File)}, with the project's main class ({@code com.example.Main}, or null).
+     * The main class's package tree is the application's own too, so a web application under
+     * {@code com.codename1} that calls BrowserExtension is still seen calling it. With
+     * {@code validate} false, finding two extension applications is not an error: a build that
+     * turned the extension off only asks which classes they are.
+     */
+    static ExtensionUsage scan(File classesDir, String mainClass, boolean validate) throws IOException {
         ExtensionUsage u = new ExtensionUsage();
         if (classesDir == null || !classesDir.isDirectory()) {
             return u;
@@ -131,20 +146,24 @@ final class ExtensionUsage {
             }
         }
         Collections.sort(found);
-        if (found.size() > 1) {
+        for (String name : found) {
+            u.applicationClasses.add(name.replace('/', '.'));
+        }
+        if (validate && found.size() > 1) {
             throw new IOException("An application has one browser extension, but " + found.size()
                     + " classes extend ExtensionApplication: " + found);
         }
-        // An application placed under com.codename1 still owns its own package tree.
-        String appTree = null;
-        if (!found.isEmpty()) {
-            String name = found.get(0);
-            int slash = name.lastIndexOf('/');
-            String pkg = slash < 0 ? "" : name.substring(0, slash + 1);
-            appTree = "com/codename1/".equals(pkg) ? name : pkg;
+        // An application placed under com.codename1 still owns its own package tree, and so
+        // does the project's main class.
+        List<String> appTrees = new ArrayList<String>();
+        for (String name : found) {
+            appTrees.add(ownTree(name));
+        }
+        if (mainClass != null && !mainClass.isEmpty()) {
+            appTrees.add(ownTree(mainClass.replace('.', '/')));
         }
         for (ClassInfo c : classes) {
-            if (c.framework && (appTree == null || !c.name.startsWith(appTree))) {
+            if (c.framework && !inAny(c.name, appTrees)) {
                 continue;
             }
             if (c.classRefs.contains(PAGE)) {
@@ -181,6 +200,23 @@ final class ExtensionUsage {
             u.permissions.add("sidePanel");
         }
         return u;
+    }
+
+    /** A class's package tree, or the class itself when it sits directly in com/codename1/. */
+    private static String ownTree(String internalName) {
+        int slash = internalName.lastIndexOf('/');
+        String pkg = slash < 0 ? "" : internalName.substring(0, slash + 1);
+        return "com/codename1/".equals(pkg) || pkg.isEmpty() ? internalName : pkg;
+    }
+
+    private static boolean inAny(String name, List<String> trees) {
+        for (String t : trees) {
+            // A package tree ends in '/'; a lone class owns its nested classes too.
+            if (t.endsWith("/") ? name.startsWith(t) : name.equals(t) || name.startsWith(t + "$")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean extendsApplication(ClassInfo c, Map<String, ClassInfo> all) {

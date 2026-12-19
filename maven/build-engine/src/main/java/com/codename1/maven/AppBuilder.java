@@ -3354,9 +3354,13 @@ public class AppBuilder {
                 }
                 throw new BuildExecutionException("JavaScript build failed");
             }
+            // Everything this build writes into the build directory; the stale-file sweep below
+            // must never remove one of them.
+            java.util.Set<String> written = new java.util.HashSet<String>();
             File outputZip = e.getJavaScriptOutputZip();
             if (outputZip != null && outputZip.isFile()) {
                 File copyTo = new File(buildDirectory() + File.separator + finalName() + ".zip");
+                written.add(copyTo.getName());
                 try {
                     FileUtils.copyFile(outputZip, copyTo);
                 } catch (IOException ex) {
@@ -3373,6 +3377,7 @@ public class AppBuilder {
                 String classifier = "war".equals(extension) ? "webapp-proxy" : "proxy-"
                         + r.getArg("javascript.proxy.target", "jakarta-servlet");
                 File copyTo = new File(buildDirectory(), name);
+                written.add(copyTo.getName());
                 try {
                     FileUtils.copyFile(deployable, copyTo);
                 } catch (IOException ex) {
@@ -3397,14 +3402,24 @@ public class AppBuilder {
                         getLog().warn("Could not delete stale JavaScript symbol map " + stale);
                     }
                     // Likewise an extension zip from a build that still wrote one: this build's,
-                    // if any, is copied below, and an old one would be mistaken for it.
-                    if (stale.isFile() && stale.getName().endsWith("-extension.zip") && !stale.delete()) {
+                    // if any, is copied below, and an old one would be mistaken for it. Only a
+                    // zip that is an extension (a manifest.json at its root) and that this build
+                    // did not just write; a web bundle named ...-extension.zip is neither.
+                    if (stale.isFile() && stale.getName().endsWith("-extension.zip")
+                            && !written.contains(stale.getName()) && isBrowserExtensionZip(stale)
+                            && !stale.delete()) {
                         getLog().warn("Could not delete stale browser extension " + stale);
                     }
                 }
             }
             for (File artifact : e.getJavaScriptBuildArtifacts()) {
                 File copyTo = new File(buildDirectory(), artifact.getName());
+                if (written.contains(copyTo.getName())) {
+                    // finalName "notes-extension" names the web bundle notes-extension.zip, the
+                    // companion's own name; the companion steps aside rather than replace it.
+                    copyTo = new File(buildDirectory(), finalName() + "-browser-extension.zip");
+                }
+                written.add(copyTo.getName());
                 try {
                     if (artifact.isDirectory()) {
                         FileUtils.copyDirectory(artifact, copyTo);
@@ -3564,4 +3579,16 @@ public class AppBuilder {
 
     }
 
+
+    /**
+     * Whether {@code zip} is a browser extension package: a manifest.json and the extension's
+     * background.js at its root. A web bundle may carry a PWA manifest.json, never both.
+     */
+    private static boolean isBrowserExtensionZip(File zip) {
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip)) {
+            return z.getEntry("manifest.json") != null && z.getEntry("background.js") != null;
+        } catch (IOException ex) {
+            return false;
+        }
+    }
 }
