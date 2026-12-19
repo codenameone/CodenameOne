@@ -24,6 +24,11 @@
   {{- $placed := slice }}{{ range $c.story }}{{ range .charts }}{{ $placed = $placed | append . }}{{ end }}{{ end }}
   {{- $rest := slice }}{{ range $charts }}{{ if not (in $placed .id) }}{{ $rest = $rest | append . }}{{ end }}{{ end }}
   {{- $last := sub (len ($c.story | default slice)) 1 }}
+  {{- with $charts }}
+  <section class="cn1-compare-detail cn1-vs-section" id="at-a-glance">
+    {{ partial "vs/page-radar.html" (dict "charts" . "slug" $slug "name" $c.name) }}
+  </section>
+  {{- end }}
   {{- range $i, $sec := $c.story }}
   {{- if and (eq $i $last) $rest }}
   <section class="cn1-compare-detail cn1-vs-section" id="measurements">

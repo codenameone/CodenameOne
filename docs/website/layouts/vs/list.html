@@ -8,17 +8,6 @@
     <p>Mobile, desktop, embedded, web, Python, game and server frameworks, each compared with Codename One on its own page. Every claim links its source, and every measurement links the script that produced it.</p>
   </header>
 
-  <section class="cn1-compare-detail" id="at-a-glance">
-    <h2>Where Codename One stands, by category</h2>
-    <p>Each shape adds up the verdicts on that category's pages: for every group of rows, how often Codename One is ahead (blue) and how often the other framework is (orange), with an even row counting half to each. The farther out, the more often that side leads. Hover a corner for the counts, or open the table.</p>
-    <ul class="cn1-vs-legend" aria-hidden="true"><li><i class="cn1-vs-bar--cn1"></i>Codename One ahead</li><li><i class="cn1-vs-bar--them"></i>The other framework ahead</li></ul>
-    <div class="cn1-vs-radars">
-    {{- range $cat := slice "mobile" "native" "desktop" "embedded" "web" "jvm-native" "backend" "python" "game" "lowcode" }}
-      {{- $members := slice }}{{ range $s, $c := hugo.Data.compare.competitors }}{{ if eq $c.category $cat }}{{ $members = $members | append $c }}{{ end }}{{ end }}
-      {{- with $members }}{{ partial "vs/radar.html" (dict "members" . "label" (index $cats $cat) "id" $cat) }}{{ end }}
-    {{- end }}
-    </div>
-  </section>
 
   {{- range $cat := slice "mobile" "native" "desktop" "embedded" "web" "jvm-native" "backend" "python" "game" "lowcode" }}{{ $label := index $cats $cat }}
     {{- $members := slice }}{{ range $s, $c := hugo.Data.compare.competitors }}{{ if eq $c.category $cat }}{{ $members = $members | append (merge $c (dict "slug" $s)) }}{{ end }}{{ end }}

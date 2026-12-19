@@ -1,0 +1,53 @@
+{{- /* Every measurement on this page at a glance: one axis per chart panel where both Codename One
+       and this competitor have a number. On each axis the better of the two sits on the outer ring
+       and the other at its ratio to it (higher-is-better: theirs / best; lower: best / theirs), so
+       a shape that reaches the edge everywhere never loses. A value carrying a note (a number the
+       chart explains as distorted) is left off. Context: dict "charts" "slug" "name". */ -}}
+{{- $slug := .slug }}{{ $axes := slice }}
+{{- range .charts }}{{ $ch := . }}
+  {{- $mine := dict }}{{ $theirs := dict }}{{ $gotMine := false }}{{ $gotTheirs := false }}
+  {{- range .series }}{{ if and (eq .slug "cn1") (not $gotMine) }}{{ $mine = . }}{{ $gotMine = true }}{{ else if and (eq .slug $slug) (not $gotTheirs) }}{{ $theirs = . }}{{ $gotTheirs = true }}{{ end }}{{ end }}
+  {{- if and $gotMine $gotTheirs (not $theirs.note) (not $mine.note) }}
+    {{- range $gi, $g := $ch.groups }}
+      {{- $a := index $mine.values $gi }}{{ $b := index $theirs.values $gi }}
+      {{- $na := index ($mine.notes | default slice) $gi }}{{ $nb := index ($theirs.notes | default slice) $gi }}
+      {{- if and (ne $a nil) (ne $b nil) (not $na) (not $nb) }}{{ $a = float $a }}{{ $b = float $b }}
+        {{- if and (gt $a 0.0) (gt $b 0.0) }}
+          {{- $better := $g.better | default $ch.better }}{{ $unit := $g.unit | default $ch.unit }}{{ $dec := $g.decimals | default $ch.decimals | default 0 }}
+          {{- $sa := 1.0 }}{{ $sb := 1.0 }}
+          {{- if eq $better "lower" }}{{ if lt $a $b }}{{ $sb = div $a $b }}{{ else }}{{ $sa = div $b $a }}{{ end }}{{ else }}{{ if gt $a $b }}{{ $sb = div $b $a }}{{ else }}{{ $sa = div $a $b }}{{ end }}{{ end }}
+          {{- $axes = $axes | append (dict "label" $g.label "title" $ch.title "a" $sa "b" $sb "tip" (printf "%s, %s: Codename One %s, %s %s %s (%s is better)" $ch.title $g.label (lang.FormatNumber $dec $a) $.name (lang.FormatNumber $dec $b) $unit (cond (eq $better "lower") "lower" "higher"))) }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- if gt (len $axes) 10 }}{{ $axes = first 10 $axes }}{{ end }}
+{{- $k := len $axes }}
+{{- if ge $k 3 }}
+{{- $labels := slice }}{{ range $axes }}{{ $labels = $labels | append .label }}{{ end }}
+{{- $c := 150.0 }}{{ $r := 100.0 }}
+<figure class="cn1-vs-radar">
+  <figcaption><strong>Every measurement at a glance</strong> <span>One corner per measured comparison on this page. On each, the better result reaches the outer ring and the other is drawn at its fraction of it, so the larger shape won more often and by more. Hover a corner for the numbers.</span></figcaption>
+  <ul class="cn1-vs-legend" aria-hidden="true"><li><i class="cn1-vs-bar--cn1"></i>Codename One</li><li><i class="cn1-vs-bar--them"></i>{{ .name }}</li></ul>
+  <svg viewBox="-95 10 490 280" role="img" aria-label="Codename One and {{ .name }} on {{ $k }} measurements; the table of each chart below gives the numbers">
+    {{- range $ring := slice 0.25 0.5 0.75 1.0 }}{{ $pts := slice }}
+      {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}{{ $pts = $pts | append (printf "%.1f,%.1f" (add $c (mul (mul $r $ring) (math.Cos $t))) (add $c (mul (mul $r $ring) (math.Sin $t)))) }}{{ end }}
+    <polygon class="cn1-vs-radar__ring" points="{{ delimit $pts " " }}"/>
+    {{- end }}
+    {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}
+      {{- $lab := $a.label }}{{ $n := 0 }}{{ range $labels }}{{ if eq . $lab }}{{ $n = add $n 1 }}{{ end }}{{ end }}{{ if gt $n 1 }}{{ $lab = printf "%s: %s" $a.title $a.label }}{{ end }}
+      {{- $anchor := cond (gt (math.Cos $t) 0.3) "start" (cond (lt (math.Cos $t) -0.3) "end" "middle") }}
+    <line class="cn1-vs-radar__spoke" x1="{{ $c }}" y1="{{ $c }}" x2="{{ printf "%.1f" (add $c (mul $r (math.Cos $t))) }}" y2="{{ printf "%.1f" (add $c (mul $r (math.Sin $t))) }}"/>
+    <text class="cn1-vs-radar__label" x="{{ printf "%.1f" (add $c (mul 112.0 (math.Cos $t))) }}" y="{{ printf "%.1f" (add (add $c (mul 112.0 (math.Sin $t))) 4) }}" text-anchor="{{ $anchor }}">{{ $lab }}</text>
+    {{- end }}
+    {{- range $who := slice "b" "a" }}{{ $pts := slice }}
+      {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}{{ $v := math.Max 0.03 (index $a $who) }}{{ $pts = $pts | append (printf "%.1f,%.1f" (add $c (mul (mul $r $v) (math.Cos $t))) (add $c (mul (mul $r $v) (math.Sin $t)))) }}{{ end }}
+    <polygon class="cn1-vs-radar__shape cn1-vs-radar__shape--{{ cond (eq $who "a") "cn1" "field" }}" points="{{ delimit $pts " " }}"/>
+    {{- end }}
+    {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}
+    <circle class="cn1-vs-radar__hit" cx="{{ printf "%.1f" (add $c (mul $r (math.Cos $t))) }}" cy="{{ printf "%.1f" (add $c (mul $r (math.Sin $t))) }}" r="16"><title>{{ $a.tip }}</title></circle>
+    {{- end }}
+  </svg>
+</figure>
+{{- end }}

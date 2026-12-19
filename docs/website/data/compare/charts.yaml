@@ -255,7 +255,7 @@ charts:
     groups: [{label: APK}, {label: Installed code}]
     series:
       - {slug: cn1, values: [2.0, 4.3]}
-      - {slug: jetpack-compose, values: [1.1, 2.8]}
+      - {slug: jetpack-compose, values: [1.1, 2.8], notes: ["The Compose app really does contain Compose, Material 3, kotlinx.coroutines and the Kotlin standard library. R8 kept about 1,900 Compose classes and 237 coroutine classes, removed everything the app never calls, and compressed the result into a 1.7 MB dex. It sets minSdk 24, so it needs Android 7.0 or later; the Codename One app runs on Android 4.4 (API 19) and up. Codename One's 2.0 MB also carries a 348 KB icon font and its default theme.", null]}
       - {slug: flutter, values: [15.7, 15.6]}
       - {slug: react-native, values: [18.7, 29.5]}
   - id: android-runtime
@@ -285,7 +285,7 @@ charts:
       - slug: swiftui
         values: [0.3, 0.041]
         shown: [null, "41 KB"]
-        notes: [null, "The zipped SwiftUI app is 41 KB, which one decimal of a megabyte would show as 0.0. It is this small because SwiftUI is part of iOS: the app ships only its own code and links the system's framework, which Apple installs with the operating system."]
+        notes: ["0.3 MB is right: 100 KB of the app's own code plus the 217 KB data file. SwiftUI and the Swift runtime ship with iOS (17 or later) and are linked from /System, not carried in the app.", "The zipped SwiftUI app is 41 KB, which one decimal of a megabyte would show as 0.0. The app's own binary is 100 KB beside the 217 KB data file every app in this test carries. SwiftUI and the Swift runtime are not in it: the binary links them from /System, where iOS installs them, and it needs iOS 17 or later."]
       - {slug: flutter, values: [15.0, 6.3]}
       - {slug: react-native, values: [14.3, 4.8]}
   - id: ios-runtime
