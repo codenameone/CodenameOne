@@ -450,7 +450,7 @@ charts:
   - id: server-frameworks-load
     ev: server-frameworks-2026-12
     title: The same service under load
-    note: "Same services: requests served per second, and the slowest 1% of responses."
+    note: "Same services: requests served per second, and the slowest 1% of responses. Unlike the orders charts, no server here is held to 128 MB, so the JVM arms run far faster than they do there."
     groups:
       - {label: Throughput, unit: req/s, better: higher}
       - {label: p99 latency, unit: ms, better: lower, decimals: 2}

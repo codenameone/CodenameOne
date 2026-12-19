@@ -8,7 +8,7 @@ languages:
 website: https://learn.microsoft.com/en-us/aspnet/core/
 summary: Cross-platform .NET framework for web applications and APIs, with Native AOT publishing for minimal APIs, gRPC and
   worker services.
-blurb: .NET's server framework. Codename One beat its Native AOT build on GETs, lists and POSTs at a quarter of the CPU.
+blurb: .NET's server framework. Codename One served more GETs, lists and POSTs per second than its Native AOT build, at a quarter of the CPU.
 cells:
   backend.throughput:
     v: GET 120,014 req/s, POST 62,995, list of 100 4,319 at 8 connections; GET 20,795 at one connection
