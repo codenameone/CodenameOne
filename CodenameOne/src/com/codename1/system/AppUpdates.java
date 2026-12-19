@@ -25,9 +25,12 @@ package com.codename1.system;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
+import com.codename1.io.Preferences;
 import com.codename1.io.Util;
 import com.codename1.ui.CN;
+import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
+import com.codename1.ui.plaf.UIManager;
 import com.codename1.util.SuccessCallback;
 
 import java.io.IOException;
@@ -36,25 +39,74 @@ import java.io.InputStreamReader;
 import java.util.List;
 import java.util.Map;
 
-/// Checks whether a newer version of the app is in the store and helps the
-/// user install it.
+/// Checks whether a newer version of the app is in the store, decides how
+/// strongly the user should be pushed to install it, and helps them do so.
 ///
-/// On Android the check uses Google Play in-app updates, which the build adds
-/// when this class is referenced. `#startUpdate(boolean)` then shows Play's
-/// own flexible or immediate update flow. Everywhere else the check asks the
-/// App Store lookup service for the version published under the bundle id,
-/// and `#startUpdate(boolean)` opens the store page.
+/// Two sources are combined:
+///
+/// - **The store.** On Android the check uses Google Play in-app updates,
+///   which the build adds when this class is referenced. Everywhere else it
+///   asks the App Store lookup service for the version published under the
+///   bundle id.
+/// - **The update policy.** A minimum and a recommended version, set for the
+///   app in the Codename One cloud console (Submissions > App updates) or
+///   through the `codenameone-cloud` MCP server, and fetched by the app on
+///   every check. The latest version is filled in by the cloud when one of
+///   the app's store submissions is approved. An app that manages its own
+///   configuration can set the same values with `#setPolicy(String, String)`.
+///
+/// The result carries an update level: `#LEVEL_NONE`, `#LEVEL_AVAILABLE`,
+/// `#LEVEL_RECOMMENDED` or `#LEVEL_REQUIRED`. The last policy fetched is
+/// remembered, so a required update still holds when the device is offline.
+///
+/// The simplest use is one call from `start()`, which shows a dismissible
+/// prompt for a recommended update and a prompt that cannot be dismissed for
+/// a required one:
+///
+/// ```java
+/// public void start() {
+///     // show the first form ...
+///     AppUpdates.enforce();
+/// }
+/// ```
+///
+/// Or read the level and decide yourself:
 ///
 /// ```java
 /// AppUpdates.check(new SuccessCallback<AppUpdates.UpdateInfo>() {
 ///     public void onSucess(AppUpdates.UpdateInfo info) {
-///         if (info.isUpdateAvailable()) {
-///             AppUpdates.startUpdate(false);
+///         if (info.getLevel() >= AppUpdates.LEVEL_RECOMMENDED) {
+///             AppUpdates.openStore();
 ///         }
 ///     }
 /// });
 /// ```
+///
+/// The prompt's text comes from the theme's localization bundle under the
+/// keys `cn1.appUpdate.title`, `cn1.appUpdate.recommended`,
+/// `cn1.appUpdate.required`, `cn1.appUpdate.update` and `cn1.appUpdate.later`;
+/// a message set in the policy replaces the body text.
 public final class AppUpdates {
+
+    /// No update: the app is current, or nothing is known.
+    public static final int LEVEL_NONE = 0;
+
+    /// A newer version exists; nothing asks the user to install it.
+    public static final int LEVEL_AVAILABLE = 1;
+
+    /// The app is older than the recommended version: the user should
+    /// update, and may decline.
+    public static final int LEVEL_RECOMMENDED = 2;
+
+    /// The app is older than the minimum version: it must be updated before
+    /// it is used.
+    public static final int LEVEL_REQUIRED = 3;
+
+    static final String POLICY_PATH = "/api/v2/app-updates/policy";
+    private static final String DEFAULT_BASE_URL = "https://cloud.codenameone.com";
+    private static final String PREF = "cn1AppUpdates.";
+    private static final int DEFAULT_RECOMMEND_INTERVAL_HOURS = 24;
+
     private static final ProviderHolder PROVIDER = new ProviderHolder();
 
     private AppUpdates() {
@@ -65,8 +117,14 @@ public final class AppUpdates {
         private final boolean available;
         private final String storeVersion;
         private final String storeUrl;
+        private final int level;
+        private final String minimumVersion;
+        private final String recommendedVersion;
+        private final String message;
+        private final int recommendIntervalHours;
 
-        /// Creates a result.
+        /// Creates a result with no policy: the level is `#LEVEL_AVAILABLE`
+        /// when `available` is true and `#LEVEL_NONE` otherwise.
         ///
         /// #### Parameters
         ///
@@ -76,12 +134,41 @@ public final class AppUpdates {
         ///
         /// - `storeUrl`: the store page, or null when unknown
         public UpdateInfo(boolean available, String storeVersion, String storeUrl) {
-            this.available = available;
-            this.storeVersion = storeVersion;
-            this.storeUrl = storeUrl;
+            this(available ? LEVEL_AVAILABLE : LEVEL_NONE, storeVersion, storeUrl, null, null, null,
+                    DEFAULT_RECOMMEND_INTERVAL_HOURS);
         }
 
-        /// True when the store has a newer version.
+        /// Creates a result with an update level.
+        ///
+        /// #### Parameters
+        ///
+        /// - `level`: one of the `LEVEL_` constants
+        ///
+        /// - `storeVersion`: the newest published version, or null
+        ///
+        /// - `storeUrl`: the store page, or null
+        ///
+        /// - `minimumVersion`: the policy's minimum version, or null
+        ///
+        /// - `recommendedVersion`: the policy's recommended version, or null
+        ///
+        /// - `message`: text to show the user instead of the default, or null
+        ///
+        /// - `recommendIntervalHours`: hours before a declined recommended
+        ///   update is offered again
+        public UpdateInfo(int level, String storeVersion, String storeUrl, String minimumVersion,
+                          String recommendedVersion, String message, int recommendIntervalHours) {
+            this.level = level < LEVEL_NONE ? LEVEL_NONE : Math.min(level, LEVEL_REQUIRED);
+            this.available = this.level > LEVEL_NONE;
+            this.storeVersion = storeVersion;
+            this.storeUrl = storeUrl;
+            this.minimumVersion = minimumVersion;
+            this.recommendedVersion = recommendedVersion;
+            this.message = message;
+            this.recommendIntervalHours = recommendIntervalHours;
+        }
+
+        /// True when a newer version is available at any level.
         ///
         /// #### Returns
         ///
@@ -90,11 +177,30 @@ public final class AppUpdates {
             return available;
         }
 
-        /// The version in the store.
+        /// How strongly the user should be pushed to update.
         ///
         /// #### Returns
         ///
-        /// the version string, or null when the platform does not say
+        /// one of `#LEVEL_NONE`, `#LEVEL_AVAILABLE`, `#LEVEL_RECOMMENDED`,
+        /// `#LEVEL_REQUIRED`
+        public int getLevel() {
+            return level;
+        }
+
+        /// True when the app must be updated before it is used.
+        ///
+        /// #### Returns
+        ///
+        /// true for `#LEVEL_REQUIRED`
+        public boolean isUpdateRequired() {
+            return level == LEVEL_REQUIRED;
+        }
+
+        /// The newest published version.
+        ///
+        /// #### Returns
+        ///
+        /// the version string, or null when unknown
         public String getStoreVersion() {
             return storeVersion;
         }
@@ -106,6 +212,43 @@ public final class AppUpdates {
         /// the URL, or null
         public String getStoreUrl() {
             return storeUrl;
+        }
+
+        /// The policy's minimum version; older versions must update.
+        ///
+        /// #### Returns
+        ///
+        /// the version, or null when there is no minimum
+        public String getMinimumVersion() {
+            return minimumVersion;
+        }
+
+        /// The policy's recommended version; older versions should update.
+        ///
+        /// #### Returns
+        ///
+        /// the version, or null when there is none
+        public String getRecommendedVersion() {
+            return recommendedVersion;
+        }
+
+        /// Text the policy asks to show the user.
+        ///
+        /// #### Returns
+        ///
+        /// the message, or null for the default text
+        public String getMessage() {
+            return message;
+        }
+
+        /// Hours before a declined recommended update is offered again by
+        /// `#enforce()`.
+        ///
+        /// #### Returns
+        ///
+        /// the interval in hours
+        public int getRecommendIntervalHours() {
+            return recommendIntervalHours;
         }
     }
 
@@ -142,8 +285,27 @@ public final class AppUpdates {
         PROVIDER.provider = provider;
     }
 
-    /// Checks for a newer version. The callback is called on the EDT; on a
-    /// failure it gets an `UpdateInfo` with no update and no version.
+    /// Sets the update policy locally, for an app that keeps it in its own
+    /// configuration (its own server, `com.codename1.cloud.RemoteConfig`)
+    /// rather than in the Codename One cloud. A local policy replaces the
+    /// cloud's and stops the cloud request. Pass two nulls to go back to the
+    /// cloud policy.
+    ///
+    /// #### Parameters
+    ///
+    /// - `minimumVersion`: versions older than this must update, or null
+    ///
+    /// - `recommendedVersion`: versions older than this should update, or null
+    public static void setPolicy(String minimumVersion, String recommendedVersion) {
+        PROVIDER.localPolicy = minimumVersion == null && recommendedVersion == null
+                ? null : new Policy(minimumVersion, recommendedVersion, null, null, null,
+                DEFAULT_RECOMMEND_INTERVAL_HOURS);
+    }
+
+    /// Checks for a newer version and works out the update level. The
+    /// callback is called once, on the EDT. Nothing here fails: when the store
+    /// and the policy service are both unreachable the result uses the last
+    /// policy fetched, or has `#LEVEL_NONE`.
     ///
     /// #### Parameters
     ///
@@ -152,28 +314,103 @@ public final class AppUpdates {
         if (callback == null) {
             throw new IllegalArgumentException("callback is required");
         }
-        SuccessCallback<UpdateInfo> edt = new EdtCallback(callback);
-        Provider p = PROVIDER.provider;
-        if (p != null) {
-            p.check(edt);
+        final SuccessCallback<UpdateInfo> edt = new EdtCallback(callback);
+        final String current = Display.getInstance().getProperty("AppVersion", null);
+        Policy local = PROVIDER.localPolicy;
+        if (local != null) {
+            checkStore(new Merge(local, current, edt));
             return;
         }
-        String bundleId = Display.getInstance().getProperty("package_name", null);
-        String current = Display.getInstance().getProperty("AppVersion", null);
-        if (bundleId == null || bundleId.length() == 0) {
-            edt.onSucess(new UpdateInfo(false, null, null));
+        String buildKey = Display.getInstance().getProperty("build_key", null);
+        String packageName = Display.getInstance().getProperty("package_name", null);
+        if (isEmpty(buildKey) || isEmpty(packageName)) {
+            checkStore(new Merge(loadCachedPolicy(), current, edt));
             return;
         }
-        LookupRequest r = new LookupRequest(current, edt);
-        r.setUrl("https://itunes.apple.com/lookup");
+        PolicyRequest r = new PolicyRequest(current, edt);
+        r.setUrl(policyEndpoint());
         r.setPost(false);
-        r.addArgument("bundleId", bundleId);
+        r.addArgument("buildKey", buildKey);
+        r.addArgument("packageName", packageName);
+        r.addArgument("platform", platformId());
+        if (current != null) {
+            r.addArgument("version", current);
+        }
         r.setFailSilently(true);
         NetworkManager.getInstance().addToQueue(r);
     }
 
+    /// Checks for an update and prompts the user according to its level: a
+    /// dismissible prompt for `#LEVEL_RECOMMENDED`, shown again once the
+    /// policy's interval has passed, and for `#LEVEL_REQUIRED` a prompt with
+    /// no way out but the store, shown again whenever the user comes back
+    /// without updating. Call it from `start()` after showing the first form,
+    /// so it runs on every launch and resume.
+    public static void enforce() {
+        enforce(null);
+    }
+
+    /// Like `#enforce()`, and passes the result on after any prompt was
+    /// handled (a required update never returns from its prompt).
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the result, or null
+    public static void enforce(final SuccessCallback<UpdateInfo> callback) {
+        check(new SuccessCallback<UpdateInfo>() {
+            @Override
+            public void onSucess(UpdateInfo info) {
+                prompt(info);
+                if (callback != null) {
+                    callback.onSucess(info);
+                }
+            }
+        });
+    }
+
+    static void prompt(UpdateInfo info) {
+        if (info.getLevel() == LEVEL_REQUIRED) {
+            if (PROVIDER.prompting) {
+                return;
+            }
+            PROVIDER.prompting = true;
+            try {
+                String body = info.getMessage() != null ? info.getMessage()
+                        : text("cn1.appUpdate.required", "This version is no longer supported. Please update to continue.");
+                // Every way out of the dialog leads to the store, and the loop
+                // brings the prompt back when the user returns without updating.
+                // If no store page is known nothing better can be done than
+                // keep the gate closed: the loop has no exit on purpose.
+                while (PROVIDER.requiredGate) {
+                    Dialog.show(text("cn1.appUpdate.title", "Update"), body,
+                            text("cn1.appUpdate.update", "Update"), null);
+                    startUpdate(true);
+                }
+            } finally {
+                PROVIDER.prompting = false;
+            }
+            return;
+        }
+        if (info.getLevel() == LEVEL_RECOMMENDED) {
+            String key = PREF + "declined." + (info.getRecommendedVersion() == null ? "" : info.getRecommendedVersion());
+            long declined = Preferences.get(key, 0L);
+            long interval = info.getRecommendIntervalHours() * 3600000L;
+            if (declined > 0 && System.currentTimeMillis() - declined < interval) {
+                return;
+            }
+            String body = info.getMessage() != null ? info.getMessage()
+                    : text("cn1.appUpdate.recommended", "A new version is available. Update now?");
+            if (Dialog.show(text("cn1.appUpdate.title", "Update"), body,
+                    text("cn1.appUpdate.update", "Update"), text("cn1.appUpdate.later", "Later"))) {
+                startUpdate(false);
+            } else {
+                Preferences.set(key, System.currentTimeMillis());
+            }
+        }
+    }
+
     /// Starts the update: Play's update flow on Android, or the store page
-    /// that an earlier `#check(SuccessCallback)` found.
+    /// otherwise (see `#openStore()`).
     ///
     /// #### Parameters
     ///
@@ -185,23 +422,51 @@ public final class AppUpdates {
     /// true when a flow or store page was opened
     public static boolean startUpdate(boolean immediate) {
         Provider p = PROVIDER.provider;
-        if (p != null) {
-            return p.startUpdate(immediate);
+        if (p != null && p.startUpdate(immediate)) {
+            return true;
         }
-        String url = PROVIDER.storeUrl;
+        return openStore();
+    }
+
+    /// Opens the app's page in the store, with no update flow. The page is
+    /// the one the update policy names, else the one an earlier
+    /// `#check(SuccessCallback)` found, else on Android the Play listing of
+    /// the package.
+    ///
+    /// #### Returns
+    ///
+    /// true when a store page was opened
+    public static boolean openStore() {
+        String url = getStoreUrl();
         if (url == null) {
-            String bundleId = Display.getInstance().getProperty("package_name", null);
-            if (bundleId == null) {
-                return false;
-            }
-            if ("and".equals(CN.getPlatformName())) {
-                url = "market://details?id=" + bundleId;
-            } else {
-                return false;
-            }
+            return false;
         }
         CN.execute(url);
         return true;
+    }
+
+    /// The store page `#openStore()` opens.
+    ///
+    /// #### Returns
+    ///
+    /// the URL, or null when none is known yet
+    public static String getStoreUrl() {
+        Policy local = PROVIDER.localPolicy;
+        if (local != null && local.storeUrl != null) {
+            return local.storeUrl;
+        }
+        String url = Preferences.get(PREF + "storeUrl", (String) null);
+        if (!isEmpty(url)) {
+            return url;
+        }
+        if (PROVIDER.storeUrl != null) {
+            return PROVIDER.storeUrl;
+        }
+        String bundleId = Display.getInstance().getProperty("package_name", null);
+        if (!isEmpty(bundleId) && "and".equals(CN.getPlatformName())) {
+            return "market://details?id=" + bundleId;
+        }
+        return null;
     }
 
     /// Compares two dotted version strings numerically.
@@ -230,6 +495,25 @@ public final class AppUpdates {
         return 0;
     }
 
+    /// The level of `current` against a policy and the store. Unknown values
+    /// never raise the level: with no current version nothing is required.
+    static int resolveLevel(String current, String minimum, String recommended, String latest,
+                            boolean storeSaysNewer) {
+        if (isEmpty(current)) {
+            return storeSaysNewer ? LEVEL_AVAILABLE : LEVEL_NONE;
+        }
+        if (!isEmpty(minimum) && compareVersions(current, minimum) < 0) {
+            return LEVEL_REQUIRED;
+        }
+        if (!isEmpty(recommended) && compareVersions(current, recommended) < 0) {
+            return LEVEL_RECOMMENDED;
+        }
+        if (storeSaysNewer || (!isEmpty(latest) && compareVersions(current, latest) < 0)) {
+            return LEVEL_AVAILABLE;
+        }
+        return LEVEL_NONE;
+    }
+
     private static int leadingNumber(String s) {
         int v = 0;
         for (int i = 0; i < s.length(); i++) {
@@ -242,6 +526,33 @@ public final class AppUpdates {
         return v;
     }
 
+    private static boolean isEmpty(String s) {
+        return s == null || s.length() == 0;
+    }
+
+    private static String text(String key, String def) {
+        return UIManager.getInstance().localize(key, def);
+    }
+
+    static String platformId() {
+        String p = CN.getPlatformName();
+        if ("and".equals(p)) {
+            return "android";
+        }
+        return p == null ? "" : p;
+    }
+
+    private static String policyEndpoint() {
+        String base = Display.getInstance().getProperty("cloudServerURL", DEFAULT_BASE_URL);
+        if (isEmpty(base)) {
+            base = DEFAULT_BASE_URL;
+        }
+        if (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + POLICY_PATH;
+    }
+
     static UpdateInfo parseLookup(Map<String, Object> json, String currentVersion) {
         Object results = json.get("results");
         if (!(results instanceof List) || ((List) results).isEmpty()) {
@@ -252,18 +563,183 @@ public final class AppUpdates {
             return new UpdateInfo(false, null, null);
         }
         Map m = (Map) first;
-        Object v = m.get("version");
-        Object u = m.get("trackViewUrl");
-        String version = v instanceof String ? (String) v : null;
-        String url = u instanceof String ? (String) u : null;
+        String version = str(m.get("version"));
+        String url = str(m.get("trackViewUrl"));
         boolean newer = version != null && currentVersion != null
                 && compareVersions(version, currentVersion) > 0;
         return new UpdateInfo(newer, version, url);
     }
 
+    static Policy parsePolicy(Map<String, Object> json) {
+        Object interval = json.get("recommendIntervalHours");
+        int hours = interval instanceof Number ? ((Number) interval).intValue() : DEFAULT_RECOMMEND_INTERVAL_HOURS;
+        return new Policy(str(json.get("minimumVersion")), str(json.get("recommendedVersion")),
+                str(json.get("latestVersion")), str(json.get("storeUrl")), str(json.get("message")),
+                hours > 0 ? hours : DEFAULT_RECOMMEND_INTERVAL_HOURS);
+    }
+
+    private static String str(Object o) {
+        if (!(o instanceof String)) {
+            return null;
+        }
+        String s = (String) o;
+        return s.length() == 0 ? null : s;
+    }
+
+    static void savePolicy(Policy p) {
+        putPref("minimumVersion", p.minimumVersion);
+        putPref("recommendedVersion", p.recommendedVersion);
+        putPref("latestVersion", p.latestVersion);
+        putPref("storeUrl", p.storeUrl);
+        putPref("message", p.message);
+        Preferences.set(PREF + "recommendIntervalHours", p.recommendIntervalHours);
+    }
+
+    private static void putPref(String name, String value) {
+        if (value == null) {
+            Preferences.delete(PREF + name);
+        } else {
+            Preferences.set(PREF + name, value);
+        }
+    }
+
+    static Policy loadCachedPolicy() {
+        return new Policy(Preferences.get(PREF + "minimumVersion", (String) null),
+                Preferences.get(PREF + "recommendedVersion", (String) null),
+                Preferences.get(PREF + "latestVersion", (String) null),
+                Preferences.get(PREF + "storeUrl", (String) null),
+                Preferences.get(PREF + "message", (String) null),
+                Preferences.get(PREF + "recommendIntervalHours", DEFAULT_RECOMMEND_INTERVAL_HOURS));
+    }
+
+    private static void checkStore(SuccessCallback<UpdateInfo> callback) {
+        Provider p = PROVIDER.provider;
+        if (p != null) {
+            p.check(callback);
+            return;
+        }
+        String bundleId = Display.getInstance().getProperty("package_name", null);
+        String current = Display.getInstance().getProperty("AppVersion", null);
+        if (isEmpty(bundleId) || "and".equals(CN.getPlatformName())) {
+            // The lookup service lists App Store apps only; an Android package
+            // name there is at best somebody else's app.
+            callback.onSucess(new UpdateInfo(false, null, null));
+            return;
+        }
+        LookupRequest r = new LookupRequest(current, callback);
+        r.setUrl("https://itunes.apple.com/lookup");
+        r.setPost(false);
+        r.addArgument("bundleId", bundleId);
+        r.setFailSilently(true);
+        NetworkManager.getInstance().addToQueue(r);
+    }
+
+    /// An update policy: what the cloud answers, or what `setPolicy` set.
+    static final class Policy {
+        final String minimumVersion;
+        final String recommendedVersion;
+        final String latestVersion;
+        final String storeUrl;
+        final String message;
+        final int recommendIntervalHours;
+
+        Policy(String minimumVersion, String recommendedVersion, String latestVersion, String storeUrl,
+               String message, int recommendIntervalHours) {
+            this.minimumVersion = minimumVersion;
+            this.recommendedVersion = recommendedVersion;
+            this.latestVersion = latestVersion;
+            this.storeUrl = storeUrl;
+            this.message = message;
+            this.recommendIntervalHours = recommendIntervalHours;
+        }
+    }
+
+    /// Combines the store's answer with a policy into the final result.
+    static final class Merge implements SuccessCallback<UpdateInfo> {
+        private final Policy policy;
+        private final String current;
+        private final SuccessCallback<UpdateInfo> target;
+
+        Merge(Policy policy, String current, SuccessCallback<UpdateInfo> target) {
+            this.policy = policy;
+            this.current = current;
+            this.target = target;
+        }
+
+        @Override
+        public void onSucess(UpdateInfo store) {
+            UpdateInfo s = store == null ? new UpdateInfo(false, null, null) : store;
+            if (s.getStoreUrl() != null) {
+                PROVIDER.storeUrl = s.getStoreUrl();
+            }
+            int level = resolveLevel(current, policy.minimumVersion, policy.recommendedVersion,
+                    policy.latestVersion, s.isUpdateAvailable());
+            String version = s.getStoreVersion();
+            if (version == null || (policy.latestVersion != null && compareVersions(policy.latestVersion, version) > 0)) {
+                version = policy.latestVersion;
+            }
+            String url = policy.storeUrl != null ? policy.storeUrl : s.getStoreUrl();
+            target.onSucess(new UpdateInfo(level, version, url, policy.minimumVersion,
+                    policy.recommendedVersion, policy.message, policy.recommendIntervalHours));
+        }
+    }
+
     private static final class ProviderHolder {
         private Provider provider;
         private String storeUrl;
+        private Policy localPolicy;
+        private boolean prompting;
+        private boolean requiredGate = true;
+    }
+
+    private static final class PolicyRequest extends ConnectionRequest {
+        private final String current;
+        private final SuccessCallback<UpdateInfo> callback;
+        private Policy result;
+
+        PolicyRequest(String current, SuccessCallback<UpdateInfo> callback) {
+            this.current = current;
+            this.callback = callback;
+        }
+
+        // Identity: two checks are separate requests, and ConnectionRequest's
+        // value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+            return o == this; //NOPMD CompareObjectsWithEquals
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+            Map<String, Object> json = new JSONParser().parseJSON(new InputStreamReader(input, "UTF-8"));
+            result = parsePolicy(json);
+        }
+
+        @Override
+        protected void postResponse() {
+            Policy p = result;
+            if (p == null) {
+                p = loadCachedPolicy();
+            } else {
+                savePolicy(p);
+            }
+            checkStore(new Merge(p, current, callback));
+        }
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+            checkStore(new Merge(loadCachedPolicy(), current, callback));
+        }
+
+        @Override
+        protected void handleIOException(IOException err) {
+            checkStore(new Merge(loadCachedPolicy(), current, callback));
+        }
     }
 
     private static final class LookupRequest extends ConnectionRequest {
@@ -296,11 +772,7 @@ public final class AppUpdates {
 
         @Override
         protected void postResponse() {
-            UpdateInfo r = result == null ? new UpdateInfo(false, null, null) : result;
-            if (r.getStoreUrl() != null) {
-                PROVIDER.storeUrl = r.getStoreUrl();
-            }
-            callback.onSucess(r);
+            callback.onSucess(result == null ? new UpdateInfo(false, null, null) : result);
         }
 
         @Override

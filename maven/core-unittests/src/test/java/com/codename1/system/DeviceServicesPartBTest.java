@@ -92,6 +92,91 @@ class DeviceServicesPartBTest extends UITestBase {
     }
 
     @FormTest
+    void updateLevels() {
+        assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.resolveLevel("1.0", "1.2", "1.5", "2.0", false));
+        assertEquals(AppUpdates.LEVEL_RECOMMENDED, AppUpdates.resolveLevel("1.3", "1.2", "1.5", "2.0", false));
+        assertEquals(AppUpdates.LEVEL_AVAILABLE, AppUpdates.resolveLevel("1.5", "1.2", "1.5", "2.0", false));
+        assertEquals(AppUpdates.LEVEL_AVAILABLE, AppUpdates.resolveLevel("2.0", null, null, null, true));
+        assertEquals(AppUpdates.LEVEL_NONE, AppUpdates.resolveLevel("2.0", "1.2", "1.5", "2.0", false));
+        assertEquals(AppUpdates.LEVEL_NONE, AppUpdates.resolveLevel(null, "9.0", "9.0", "9.0", false));
+        assertEquals(AppUpdates.LEVEL_NONE, AppUpdates.resolveLevel("1.10", "1.9", null, "", false));
+    }
+
+    @FormTest
+    void policyParsingAndMerge() {
+        Map<String, Object> json = new HashMap<String, Object>();
+        json.put("minimumVersion", "1.2");
+        json.put("recommendedVersion", "1.5");
+        json.put("latestVersion", "2.0");
+        json.put("storeUrl", "https://apps.apple.com/app/id9");
+        json.put("message", "");
+        json.put("recommendIntervalHours", Double.valueOf(48));
+        AppUpdates.Policy p = AppUpdates.parsePolicy(json);
+        assertNull(p.message);
+        assertEquals(48, p.recommendIntervalHours);
+        final List<AppUpdates.UpdateInfo> got = new ArrayList<AppUpdates.UpdateInfo>();
+        new AppUpdates.Merge(p, "1.3", new SuccessCallback<AppUpdates.UpdateInfo>() {
+            public void onSucess(AppUpdates.UpdateInfo v) {
+                got.add(v);
+            }
+        }).onSucess(new AppUpdates.UpdateInfo(true, "1.9", "https://store/other"));
+        AppUpdates.UpdateInfo info = got.get(0);
+        assertEquals(AppUpdates.LEVEL_RECOMMENDED, info.getLevel());
+        assertTrue(info.isUpdateAvailable());
+        assertFalse(info.isUpdateRequired());
+        assertEquals("2.0", info.getStoreVersion());
+        assertEquals("https://apps.apple.com/app/id9", info.getStoreUrl());
+        assertEquals("1.2", info.getMinimumVersion());
+        assertEquals(48, info.getRecommendIntervalHours());
+        assertNull(AppUpdates.parsePolicy(new HashMap<String, Object>()).minimumVersion);
+    }
+
+    @FormTest
+    void cachedPolicyRoundTrips() {
+        AppUpdates.savePolicy(new AppUpdates.Policy("3.0", null, "3.1", "https://x", "Please", 6));
+        try {
+            AppUpdates.Policy p = AppUpdates.loadCachedPolicy();
+            assertEquals("3.0", p.minimumVersion);
+            assertNull(p.recommendedVersion);
+            assertEquals("3.1", p.latestVersion);
+            assertEquals("Please", p.message);
+            assertEquals(6, p.recommendIntervalHours);
+            assertEquals("https://x", AppUpdates.getStoreUrl());
+        } finally {
+            AppUpdates.savePolicy(new AppUpdates.Policy(null, null, null, null, null, 24));
+        }
+    }
+
+    @FormTest
+    void localPolicyDrivesLevel() {
+        AppUpdates.setPolicy("99.0", null);
+        AppUpdates.setProvider(new AppUpdates.Provider() {
+            public void check(SuccessCallback<AppUpdates.UpdateInfo> cb) {
+                cb.onSucess(new AppUpdates.UpdateInfo(false, null, null));
+            }
+
+            public boolean startUpdate(boolean immediate) {
+                return false;
+            }
+        });
+        try {
+            final List<AppUpdates.UpdateInfo> got = new ArrayList<AppUpdates.UpdateInfo>();
+            AppUpdates.check(new SuccessCallback<AppUpdates.UpdateInfo>() {
+                public void onSucess(AppUpdates.UpdateInfo v) {
+                    got.add(v);
+                }
+            });
+            flushSerialCalls();
+            assertEquals(1, got.size());
+            String current = com.codename1.ui.Display.getInstance().getProperty("AppVersion", null);
+            assertEquals(current == null ? AppUpdates.LEVEL_NONE : AppUpdates.LEVEL_REQUIRED, got.get(0).getLevel());
+        } finally {
+            AppUpdates.setPolicy(null, null);
+            AppUpdates.setProvider(null);
+        }
+    }
+
+    @FormTest
     void providerIsUsed() {
         final boolean[] started = new boolean[1];
         AppUpdates.setProvider(new AppUpdates.Provider() {

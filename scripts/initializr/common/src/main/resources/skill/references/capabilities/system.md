@@ -4,7 +4,7 @@ Public API in `com.codename1.system` and its subpackages.
 
 `name | also known as | where (import / goal / tool / MCP server) | what it does | see`
 
-AppUpdates | in-app update, force update, check for new version | com.codename1.system.AppUpdates | Checks whether a newer version of the app is in the store and helps the user install it. | 
+AppUpdates | in-app update, force update, check for new version, minimum version, minimum supported version, required update, recommended update, update prompt, mandatory update, kill switch, update gate, AppUpdateManager, Siren, upgrader, open app store page, store listing link | com.codename1.system.AppUpdates | Checks whether a newer version of the app is in the store, decides how strongly the user should be pushed to install it, and helps them do so. | 
 Battery | battery level, charging state, BatteryManager, UIDevice battery | com.codename1.system.Battery | Battery level, charging state and low power mode. | 
 com.codename1.system |  | com.codename1.system | Low level calls into the Codename One system, including support for making platform native API calls. | 
 CrashReport |  | com.codename1.system.CrashReport | Invoked to indicate that an exception occurred, it is up to the developer to decide whether to send the device log to the server by invoking Log.sendLog(). | 

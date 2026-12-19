@@ -358,6 +358,35 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 
 On Android the build adds the Google Play in-app update library, and `startUpdate` shows the Play update flow. Pass `true` for an immediate update that blocks the app until it's installed. On iOS the check asks the App Store lookup service for the version published under the bundle ID, and `startUpdate` opens the store page.
 
+===== Update levels
+
+Each result has an update level that says how hard to push the user:
+
+* `LEVEL_NONE`: the app is current, or nothing is known.
+* `LEVEL_AVAILABLE`: a newer version is live, and nothing asks the user to install it.
+* `LEVEL_RECOMMENDED`: the app is older than the recommended version. The user should update, and may decline.
+* `LEVEL_REQUIRED`: the app is older than the minimum version, and must be updated before it's used.
+
+The minimum and recommended versions are the app's update policy. Set them in the cloud console under *Submissions* -> *App updates*, or from an agent through the `codenameone-cloud` MCP server, which reaches the same endpoints under `/api/v2/console/app-updates`. The app fetches the policy on every check, so raising the minimum takes effect without a new build. When a store submission is approved, the cloud records its version as the latest one, which gives older installs `LEVEL_AVAILABLE`. The minimum and recommended versions only change when you change them.
+
+`enforce()` acts on the level for you. Call it from `start()` after showing the first form:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=app-updates-enforce,indent=0]
+----
+
+A recommended update gets a prompt the user can dismiss, and it comes back once the policy's interval has passed, 24 hours unless the policy says otherwise. A required update gets a prompt with only an *Update* button. It opens the store, or on Android the Play immediate update, and comes back if the user returns without updating. The last policy fetched is kept on the device, so a required update still holds offline. A message set in the policy replaces the prompt text. Otherwise, translate the default text through the localization keys `cn1.appUpdate.title`, `cn1.appUpdate.recommended`, `cn1.appUpdate.required`, `cn1.appUpdate.update` and `cn1.appUpdate.later`.
+
+To build your own interface instead, read the level and open the store page with `openStore()`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=app-updates-level,indent=0]
+----
+
+`openStore()` opens the page the policy names, else the page the store check found, else the Play listing of the package on Android. An app that keeps its configuration elsewhere can pass the versions to `setPolicy(minimum, recommended)`, which replaces the cloud policy.
+
 ==== Background transfers
 
 `BackgroundTransfer` downloads a URL to a file, or uploads a file as a form post, and reports progress and completion on the EDT:
