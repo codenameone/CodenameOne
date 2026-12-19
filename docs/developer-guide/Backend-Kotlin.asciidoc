@@ -78,7 +78,7 @@ The response is written from the class's properties, in the order the
 constructor declares them.
 
 The same rules apply to request parameters, headers and path variables. A
-parameter whose type is nullable is optional, and it is `null` when the request
+parameter whose type is nullable is optional, and it's `null` when the request
 doesn't carry it. A parameter with a default is optional, and the default is
 used when the request doesn't carry it. Any other parameter is required. In the controller above,
 `/search` answers with `q=<none> limit=10`.
