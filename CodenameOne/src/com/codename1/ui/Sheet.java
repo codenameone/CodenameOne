@@ -521,19 +521,9 @@ public class Sheet extends Container {
         detentListeners.removeListener(l);
     }
 
-    /// Width an application asked for with `#setWidth(int)` before the sheet was shown, or -1.
-    private int requestedWidth = -1;
-
     @Override
     protected Dimension calcPreferredSize() {
         Dimension d = super.calcPreferredSize();
-        if (requestedWidth > 0) {
-            int pos = getPositionInt();
-            if (pos == C || pos == E || pos == W) {
-                // Limited to the window, as setWidth documents.
-                d.setWidth(Math.min(requestedWidth, CN.getDisplayWidth()));
-            }
-        }
         if (hasDetents()) {
             d.setHeight(detentHeight(detentIndex));
         }
@@ -1905,27 +1895,16 @@ public class Sheet extends Container {
         updateTrackedBounds();
     }
 
-    /// Sets the width of the sheet. Called before `#show()`, it is the width a sheet at
-    /// `BorderLayout#CENTER`, `BorderLayout#EAST` or `BorderLayout#WEST` keeps while it
-    /// shows, limited to the width of the window. A sheet at the top or bottom always
-    /// spans the window.
-    ///
-    /// #### Parameters
-    ///
-    /// - `width`: the width in pixels
     @Override
     public void setWidth(int width) {
-        if (getParent() == null) {
-            // Not laid out by anyone yet, so this is the application asking, not a layout.
-            requestedWidth = width;
-            setShouldCalcPreferredSize(true);
-        }
         super.setWidth(width);
         updateTrackedBounds();
     }
 
     /// Re-measures the sheet, so content added after `#show()` resizes a sheet at
-    /// `BorderLayout#CENTER` as it does one at the bottom.
+    /// `BorderLayout#CENTER` as it does one at the bottom. A side or centred sheet is sized
+    /// from its preferred size; to make one wider, give its content a larger preferred
+    /// size -- `setWidth` is the layout's call and is overwritten by the next layout.
     @Override
     public void revalidate() {
         super.revalidate();

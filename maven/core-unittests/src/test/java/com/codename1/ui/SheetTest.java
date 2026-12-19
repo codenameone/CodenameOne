@@ -138,7 +138,7 @@ class SheetTest extends UITestBase {
     }
 
     @FormTest
-    void centeredSheetHonoursSetWidthAndGrowsOnRevalidate() {
+    void centeredSheetGrowsOnRevalidate() {
         implementation.setBuiltinSoundsEnabled(false);
         Form form = Display.getInstance().getCurrent();
         form.setLayout(new BorderLayout());
@@ -146,11 +146,9 @@ class SheetTest extends UITestBase {
 
         Sheet sheet = new Sheet(null, "Centered");
         sheet.setPosition(BorderLayout.CENTER);
-        sheet.setWidth(form.getWidth() / 2);
         sheet.show(0);
         form.getAnimationManager().flush();
         flushSerialCalls();
-        assertEquals(form.getWidth() / 2, sheet.getWidth(), "setWidth before show() sets a centred sheet's width");
 
         int before = sheet.getHeight();
         for (int i = 0; i < 6; i++) {
@@ -161,6 +159,5 @@ class SheetTest extends UITestBase {
         form.getAnimationManager().flush();
         flushSerialCalls();
         assertTrue(sheet.getHeight() > before, "a centred sheet re-measures on revalidate: " + before + " -> " + sheet.getHeight());
-        assertEquals(form.getWidth() / 2, sheet.getWidth());
     }
 }
