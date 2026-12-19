@@ -144,7 +144,10 @@
       return;
     }
     var onPage = L.urlMatches(step.url, location.href);
-    var report = { cn1: 'guide.observe', session: state.id, step: state.step, onPage: onPage, waitFor: false, values: {} };
+    // The revision and address this report describes: the worker drops a report from before a
+    // value changed, and judges the step's page by where the tab was when this was taken.
+    var report = { cn1: 'guide.observe', session: state.id, step: state.step, revision: state.revision || 0,
+        href: location.href, onPage: onPage, waitFor: false, values: {} };
     if (onPage) {
       report.waitFor = step.waitFor ? !!L.find(step.waitFor) : false;
       (step.values || []).forEach(function(f) {

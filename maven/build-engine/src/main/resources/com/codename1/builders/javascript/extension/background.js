@@ -144,8 +144,10 @@ function toApp(msg, preferredTabId, queuedOnly) {
     return Promise.resolve(api && typeof api.guideEvent === 'function' ? api.guideEvent(msg) : null);
   }
   if (isOutcome(msg)) {
+    // Not tied to a session write (a guide that never started, an unstaged cancel): it is
+    // committed as it is stored.
     return serialized(function() {
-      return storeOutcome(msg);
+      return storeOutcome(msg, true);
     }).then(function() {
       return deliverOutcomes(preferredTabId);
     });
@@ -204,16 +206,20 @@ function isOutcome(msg) {
 }
 
 // The outbox. Every guide outcome for the application is one entry with its own id (``oid``),
-// kept in local storage until a tab of the application receives it. An entry is written BEFORE
-// its session is deleted and is deliverable only while that session is no longer live, so
-// deleting the session is the single commit: a Send whose session write fails leaves an entry
-// nobody delivers, and the retry replaces it (one entry per session). Entries are removed by
-// oid, so a delivery in flight for an earlier version can never remove its replacement.
-// Completions count against MAX_OUTCOMES and are refused past it, which keeps their guide open;
-// cancellations are tiny, one per session, and always kept, so a cancel is never lost.
+// kept in local storage until a tab of the application receives it. An outcome that ends a
+// session is staged BEFORE the session is deleted, uncommitted, and the deletion commits it:
+// the same storage write that removes the session records ``cn1.committed[session] = oid``.
+// An entry is deliverable only when it is marked committed or that record names its oid, so
+// neither a failed Send nor a later cancel by the application can release a staged completion
+// that never committed. After the commit the entry itself is marked committed, which is what
+// survives a browser restart (session storage does not); should that one write fail and the
+// browser restart before delivery, the outcome is not delivered.
+// Entries are removed by oid, so a delivery in flight for an earlier version can never remove
+// its replacement. Completions count against MAX_OUTCOMES and are refused past it, which keeps
+// their guide open; cancellations are tiny, one per session, and always kept.
 // Not serialized itself: callers already hold the queue.
 var outcomeCounter = 0;
-function storeOutcome(msg) {
+function storeOutcome(msg, committed) {
   return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
     var kept = list.filter(function(m) {
       return m.session !== msg.session;
@@ -229,11 +235,60 @@ function storeOutcome(msg) {
       entry[k] = msg[k];
     });
     entry.oid = Date.now().toString(36) + '-' + (++outcomeCounter) + '-' + Math.random().toString(36).substring(2, 8);
+    entry.committed = !!committed;
     kept.push(entry);
     return put(ext.storage.local, 'cn1.outcomes', kept).then(function() {
       return entry.oid;
     });
   });
+}
+
+// Commit records this worker holds when storage refused to write them (a cancel whose session
+// write failed still ends). Session to oid.
+var committedNow = {};
+
+function committedRecords() {
+  return get(sessionArea, 'cn1.committed', {}).then(function(map) {
+    Object.keys(committedNow).forEach(function(k) {
+      map[k] = committedNow[k];
+    });
+    return map;
+  });
+}
+
+// Deletes the session and records its outcome as committed, in one write.
+function commitSessions(all, id, oid) {
+  return get(sessionArea, 'cn1.committed', {}).then(function(map) {
+    if (oid) {
+      map[id] = oid;
+    }
+    return sessionArea.set({ 'cn1.guides': all, 'cn1.committed': map });
+  });
+}
+
+// Marks a committed entry so it stays deliverable after a browser restart. Best effort.
+function markCommitted(oid) {
+  return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
+    var changed = false;
+    list.forEach(function(m) {
+      if (m.oid === oid && !m.committed) {
+        m.committed = true;
+        changed = true;
+      }
+    });
+    return changed ? put(ext.storage.local, 'cn1.outcomes', list) : null;
+  }).catch(function() {});
+}
+
+// Removes the uncommitted entries of a session: what a refused Send left behind, once the
+// application cancels that guide itself. Best effort; the commit rule already keeps them back.
+function dropUncommitted(id) {
+  return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
+    var kept = list.filter(function(m) {
+      return m.session !== id || m.committed;
+    });
+    return kept.length === list.length ? null : put(ext.storage.local, 'cn1.outcomes', kept);
+  }).catch(function() {});
 }
 
 function dropOutcome(oid) {
@@ -242,6 +297,10 @@ function dropOutcome(oid) {
       return m.oid !== oid;
     }));
   });
+}
+
+function isDeliverable(msg, records) {
+  return !!msg.committed || records[msg.session] === msg.oid;
 }
 
 // Tries the preferred tab, then every app tab, until one has taken everything deliverable.
@@ -259,45 +318,117 @@ function deliverOutcomes(preferredTabId) {
 }
 
 // Outcomes being sent right now, by oid: two tabs saying hello together must not both
-// receive one. Held while the send is pending, released when it fails.
+// receive one. Taken under the queue, after checking the entry is still stored, so a drain
+// working from an older read cannot send an outcome another tab already received. Released
+// when the send fails, so another tab can take it.
 var claimedOutcomes = {};
+
+function claimOutcome(oid) {
+  return serialized(function() {
+    return get(ext.storage.local, 'cn1.outcomes', []).then(function(now) {
+      var stored = now.some(function(m) {
+        return m.oid === oid;
+      });
+      if (!stored || claimedOutcomes[oid]) {
+        return false;
+      }
+      claimedOutcomes[oid] = true;
+      return true;
+    });
+  });
+}
+
+// Outcomes that could neither be sent nor stored (local storage refusing writes). Kept in this
+// worker and offered to the next tab that says hello.
+var unsentOutcomes = [];
 
 // Sends the deliverable outcomes to one tab in order, removing each only once that tab received
 // it. Stops at the first failure and leaves it, and everything after it, stored. Resolves true
 // when nothing deliverable is left waiting.
 function flushOutcomes(tabId) {
-  return Promise.all([get(ext.storage.local, 'cn1.outcomes', []), sessions()]).then(function(r) {
-    var live = r[1];
-    var p = Promise.resolve(true);
+  var p = Promise.resolve(true);
+  unsentOutcomes.slice().forEach(function(msg) {
+    p = p.then(function(ok) {
+      return ok && sendToTab(tabId, msg).then(function(sent) {
+        if (sent) {
+          unsentOutcomes.splice(unsentOutcomes.indexOf(msg), 1);
+        }
+        return sent;
+      });
+    });
+  });
+  return p.then(function(ok) {
+    if (!ok) {
+      return false;
+    }
+    return Promise.all([get(ext.storage.local, 'cn1.outcomes', []), committedRecords()]);
+  }).then(function(r) {
+    if (!r) {
+      return false;
+    }
+    var records = r[1];
+    var q = Promise.resolve(true);
     r[0].forEach(function(msg) {
-      p = p.then(function(ok) {
+      q = q.then(function(ok) {
         if (!ok) {
           return false;
         }
-        if (Object.prototype.hasOwnProperty.call(live, msg.session) || claimedOutcomes[msg.oid]) {
-          // Not committed yet (its guide is still open), or another tab is taking it.
+        if (!isDeliverable(msg, records)) {
+          // Staged for a guide still open, or for a Send that never committed.
           return true;
         }
-        claimedOutcomes[msg.oid] = true;
-        return sendToTab(tabId, msg).then(function(sent) {
-          if (!sent) {
-            delete claimedOutcomes[msg.oid];
-            return false;
+        return claimOutcome(msg.oid).then(function(mine) {
+          if (!mine) {
+            // Another tab is taking it, or already took it.
+            return true;
           }
-          return serialized(function() {
-            return dropOutcome(msg.oid);
-          }).then(function() {
-            delete claimedOutcomes[msg.oid];
-            return true;
-          }, function() {
-            // Received but not removed: kept claimed, so this worker does not send it again;
-            // the app dedupes by session should a later worker do so.
-            return true;
+          return sendToTab(tabId, msg).then(function(sent) {
+            if (!sent) {
+              delete claimedOutcomes[msg.oid];
+              return false;
+            }
+            return serialized(function() {
+              return dropOutcome(msg.oid);
+            }).then(function() {
+              delete claimedOutcomes[msg.oid];
+              return true;
+            }, function() {
+              // Received but not removed: kept claimed, so this worker does not send it again;
+              // the app dedupes by session should a later worker do so.
+              return true;
+            });
           });
         });
       });
     });
+    return q;
+  });
+}
+
+// An outcome that could not be staged (local storage refused it). Its guide has already ended,
+// so it goes straight to a tab; failing that it is stored, committed; failing that too it is
+// kept in this worker for the next hello.
+function sendUnstaged(msg, preferredTabId) {
+  return candidateTabs(preferredTabId).then(function(ids) {
+    var p = Promise.resolve(false);
+    ids.forEach(function(id) {
+      p = p.then(function(done) {
+        return done || sendToTab(id, msg);
+      });
+    });
     return p;
+  }).then(function(sent) {
+    if (sent) {
+      return true;
+    }
+    return serialized(function() {
+      return storeOutcome(msg, true);
+    }).then(function() {
+      return false;
+    }, function() {
+      unsentOutcomes.push(msg);
+      return false;
+    });
   });
 }
 
@@ -612,7 +743,11 @@ function endGuide(session, outcome, reason, staged) {
   }
   ext.runtime.sendMessage({ cn1: 'guide.end', session: session.id }).catch(function() {});
   if (outcome !== 'app' && staged) {
-    done.push(deliverOutcomes(session.appTab));
+    // Committed already: a failed delivery here leaves it stored for the next hello, and is not
+    // the Send's failure.
+    done.push(deliverOutcomes(session.appTab).catch(function() {}));
+  } else if (outcome !== 'app' && !isExtensionSession(session.id)) {
+    done.push(sendUnstaged(msg, session.appTab).catch(function() {}));
   } else if (outcome !== 'app') {
     done.push(toApp(msg, session.appTab));
   } else if (isExtensionSession(session.id)) {
@@ -743,19 +878,33 @@ function updateSession(id, change) {
         } else {
           current = s;
         }
-        return saveSessions(all).catch(function(err) {
+        var write = outcome ? commitSessions(all, id, staged) : saveSessions(all);
+        return write.then(function() {
+          if (staged) {
+            return markCommitted(staged);
+          }
+          if (outcome && outcome.outcome === 'app') {
+            // A completion a refused Send left staged must never follow the app's own cancel.
+            return dropUncommitted(id);
+          }
+          return null;
+        }, function(err) {
           if (!ended || ended.outcome === 'complete') {
-            // Not committed. The staged completion stays undeliverable while the session is
-            // live, and is removed here when storage allows; the panel shows the error.
+            // Not committed: the staged completion stays undeliverable, and is removed here,
+            // within this same queued operation, before the error reaches the panel.
             ended = null;
-            if (staged) {
-              dropOutcome(staged).catch(function() {});
-            }
-            throw err;
+            return (staged ? dropOutcome(staged).catch(function() {}) : Promise.resolve()).then(function() {
+              throw err;
+            });
           }
           // A cancel or close still ends (Java retires an app cancel at once): the session is
-          // kept out of every later read, which also makes its staged cancel deliverable.
+          // kept out of every later read and this worker holds its commit record.
           terminated[id] = true;
+          if (staged) {
+            committedNow[id] = staged;
+            return markCommitted(staged);
+          }
+          return null;
         });
       });
     });
@@ -795,7 +944,13 @@ function observe(tabId, msg, url) {
       if (msg.step !== s.step) {
         return null;
       }
-      var here = onStepPage(s, url);
+      // Taken before a value changed: the tab reports again for the current revision
+      // (guide.js), and this one must not finish the step on what it saw then.
+      if (typeof msg.revision === 'number' && msg.revision !== (s.revision || 0)) {
+        return null;
+      }
+      // The page both when the report was taken and when it arrived.
+      var here = onStepPage(s, url) && (typeof msg.href !== 'string' || onStepPage(s, msg.href));
       s.seen = { step: s.step, onPage: here && msg.onPage !== false, waitFor: here && !!msg.waitFor };
       var values = here ? msg.values || {} : {};
       Object.keys(values).forEach(function(name) {

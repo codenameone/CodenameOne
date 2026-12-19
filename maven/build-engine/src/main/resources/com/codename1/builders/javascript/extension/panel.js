@@ -162,6 +162,31 @@
         : (f.label || 'Drop the file here, or click to choose it.')));
     var status = el('div', 'small muted');
     box.appendChild(status);
+    // A failed replacement is shown from failedFiles, so a render after it (another value saved)
+    // keeps the message and the way out of it.
+    var showFailure = function() {
+      status.textContent = 'The file could not be read. Choose it again.';
+      if (value != null) {
+        var keep = el('button', 'link', 'Keep the previous file');
+        keep.type = 'button';
+        keep.addEventListener('keydown', function(e) {
+          // Enter and Space are the button's, not the drop box's file picker.
+          e.stopPropagation();
+        });
+        keep.addEventListener('click', function(e) {
+          e.stopPropagation();
+          delete failedFiles[f.name];
+          if (state) {
+            render(state);
+          }
+        });
+        status.appendChild(document.createTextNode(' '));
+        status.appendChild(keep);
+      }
+    };
+    if (failedFiles[f.name]) {
+      showFailure();
+    }
     var take = function(file) {
       if (!file) {
         return;
@@ -191,21 +216,8 @@
         finish();
         if (fileGeneration[f.name] === generation) {
           failedFiles[f.name] = true;
-          status.textContent = 'The file could not be read. Choose it again.';
           $('next').disabled = true;
-          if (value != null) {
-            var keep = el('button', 'link', 'Keep the previous file');
-            keep.type = 'button';
-            keep.addEventListener('click', function(e) {
-              e.stopPropagation();
-              delete failedFiles[f.name];
-              status.textContent = '';
-              keep.remove();
-              $('next').disabled = false;
-            });
-            status.appendChild(document.createTextNode(' '));
-            status.appendChild(keep);
-          }
+          showFailure();
         }
       };
       reader.readAsDataURL(file);
@@ -214,6 +226,9 @@
       picker.click();
     });
     box.addEventListener('keydown', function(e) {
+      if (e.target !== box) {
+        return;
+      }
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         picker.click();
@@ -389,6 +404,11 @@
         showError('A value was not saved yet, so nothing was sent. Change it to try again.');
         return null;
       }
+      // A replacement that failed while this waited: the stored file is not what the user chose.
+      if (Object.keys(failedFiles).length) {
+        showError('A file could not be read, so nothing was sent. Choose it again or keep the previous one.');
+        return null;
+      }
       return act(action, { step: step, revision: state ? state.revision : 0 }).catch(function(err) {
         showError('That did not work: ' + err.message);
       });
@@ -418,23 +438,34 @@
 
   // Only an answer that the session is gone ends the panel. An error reply or a failed send is
   // shown as recoverable: a broadcast that follows still renders the guide.
-  ext.runtime.sendMessage({ cn1: 'panel.state', session: sessionId }).then(function(s) {
-    if (s && s.id) {
-      render(s);
-    } else if (s && s.error) {
-      loadError(s.error);
-    } else {
-      finished('This guide is no longer running.');
-    }
-  }, function(err) {
-    loadError(err);
-  });
+  function load() {
+    ext.runtime.sendMessage({ cn1: 'panel.state', session: sessionId }).then(function(s) {
+      if (s && s.id) {
+        render(s);
+      } else if (s && s.error) {
+        loadError(s.error);
+      } else {
+        finished('This guide is no longer running.');
+      }
+    }, function(err) {
+      loadError(err);
+    });
+  }
+  load();
 
+  // Nothing else may ask again (at Review the guide tab stops reporting), so the user can.
   function loadError(err) {
-    if (ended || $('body').childNodes.length) {
+    if (ended || state) {
       return;
     }
-    $('body').textContent = 'The guide could not be loaded (' + (err && err.message || err)
-        + '). It will appear here when the extension answers.';
+    var body = $('body');
+    body.textContent = 'The guide could not be loaded (' + (err && err.message || err) + '). ';
+    var retry = el('button', 'link', 'Try again');
+    retry.type = 'button';
+    retry.addEventListener('click', function() {
+      body.textContent = 'Loading...';
+      load();
+    });
+    body.appendChild(retry);
   }
 })();

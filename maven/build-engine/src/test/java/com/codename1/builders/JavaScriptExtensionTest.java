@@ -209,6 +209,12 @@ class JavaScriptExtensionTest {
         assertFalse(JavaScriptExtension.urlMatches("https://badexample.com/", "https://*.example.com/*"));
         assertFalse(JavaScriptExtension.urlMatches("http://app.example.com/", "https://app.example.com/*"));
         assertFalse(JavaScriptExtension.urlMatches("https://app.example.com/other", "https://app.example.com/app/*"));
+        // Matched as the browser opens it, dot segments resolved, encoded ones too.
+        assertTrue(JavaScriptExtension.urlMatches("https://app.example.com/other/../app/", "https://app.example.com/app/*"));
+        assertFalse(JavaScriptExtension.urlMatches("https://app.example.com/app/../other", "https://app.example.com/app/*"));
+        assertFalse(JavaScriptExtension.urlMatches("https://app.example.com/app/%2e%2E/other", "https://app.example.com/app/*"));
+        assertEquals("/a/", JavaScriptExtension.removeDotSegments("/a/b/.."));
+        assertEquals("/", JavaScriptExtension.removeDotSegments("/.."));
     }
 
     @Test

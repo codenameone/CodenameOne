@@ -378,7 +378,10 @@ final class JavaScriptExtension {
                     throw new IOException(HINT + ".commands: '" + key + "' is not a shortcut browsers accept; use "
                             + "Ctrl, Alt, Command or MacCtrl, optionally Shift, and a letter, digit or named key");
                 }
-                c.put("suggested_key", Collections.singletonMap("default", key));
+                // Command and MacCtrl exist only on macOS; under "default" they would make every
+                // other platform refuse to install the extension, so they are the Mac's own key.
+                boolean macOnly = key.startsWith("Command+") || key.startsWith("MacCtrl+");
+                c.put("suggested_key", Collections.singletonMap(macOnly ? "mac" : "default", key));
             }
             c.put("description", cmd);
             out.put(cmd, c);
@@ -529,6 +532,39 @@ final class JavaScriptExtension {
         return nonZero;
     }
 
+
+    /**
+     * The path with "." and ".." segments resolved, as a browser resolves them, including their
+     * percent-encoded spellings ({@code %2e}), which {@code URI.normalize()} leaves alone.
+     */
+    static String removeDotSegments(String path) {
+        List<String> out = new ArrayList<String>();
+        String[] segs = path.split("/", -1);
+        boolean trailing = false;
+        for (int i = 1; i < segs.length; i++) {
+            String d = segs[i].replace("%2e", ".").replace("%2E", ".");
+            trailing = false;
+            if (".".equals(d)) {
+                trailing = true;
+            } else if ("..".equals(d)) {
+                if (!out.isEmpty()) {
+                    out.remove(out.size() - 1);
+                }
+                trailing = true;
+            } else {
+                out.add(segs[i]);
+            }
+        }
+        StringBuilder b = new StringBuilder();
+        for (String seg : out) {
+            b.append('/').append(seg);
+        }
+        if (trailing || b.length() == 0) {
+            b.append('/');
+        }
+        return b.toString();
+    }
+
     /**
      * Whether a browser would apply match pattern {@code pattern} to {@code url}: scheme
      * ({@code *} is http or https), host ({@code *.x} is x and its subdomains), any port, and
@@ -565,7 +601,8 @@ final class JavaScriptExtension {
         } else if (!"*".equals(ph) && !host.equalsIgnoreCase(ph)) {
             return false;
         }
-        String path = u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath();
+        // Matched as the browser will open it: "/other/../app/" is "/app/".
+        String path = removeDotSegments(u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath());
         if (u.getRawQuery() != null) {
             path += "?" + u.getRawQuery();
         }

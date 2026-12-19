@@ -68,7 +68,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/extension/
 |Sites the extension may ask the user for at run time.
 
 |`javascript.extension.commands`
-|Keyboard commands, such as `toggle:Ctrl+Shift+Y`, delivered to `onCommand`. At most four.
+|Keyboard commands, such as `toggle:Ctrl+Shift+Y`, delivered to `onCommand`. At most four may suggest a shortcut; a command named without one, such as `refresh`, gets the shortcut the user assigns in the browser's settings. `Command` and `MacCtrl` shortcuts apply on macOS only.
 |===
 
 They're also attributes of `@WebExtension`, with the store name, description and version described in the next section.

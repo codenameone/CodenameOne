@@ -153,6 +153,21 @@
     if (!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && norm(textOf(el))) {
       return textOf(el);
     }
+    if (!/^(INPUT|TEXTAREA|SELECT|IMG)$/.test(el.tagName)) {
+      // Named from content that is not text: <button><img alt="Save"></button>, or a child
+      // carrying its own aria-label (an icon font's span).
+      var alts = [];
+      var inner = el.querySelectorAll('img[alt], [aria-label]');
+      for (var k = 0; k < inner.length; k++) {
+        var t = inner[k].getAttribute('aria-label') || inner[k].getAttribute('alt');
+        if (norm(t)) {
+          alts.push(t);
+        }
+      }
+      if (alts.length) {
+        return alts.join(' ');
+      }
+    }
     var sources = ['title', 'placeholder'];
     for (var i = 0; i < sources.length; i++) {
       if (norm(el.getAttribute(sources[i]))) {
@@ -205,16 +220,63 @@
 
   // The element holding the value a label presents.
   // The first grid column a cell occupies, counting the colspans before it.
+  // The table's cells by grid position, counting colspan and the rows a rowspan reaches into,
+  // as the browser lays them out: grid[rowIndex][column] is the cell covering that slot.
+  function tableGrid(table) {
+    var grid = [];
+    for (var r = 0; r < table.rows.length; r++) {
+      grid[r] = grid[r] || [];
+      var col = 0;
+      for (var c = table.rows[r].firstElementChild; c; c = c.nextElementSibling) {
+        while (grid[r][col]) {
+          col++;
+        }
+        var cs = Math.max(1, c.colSpan || 1);
+        var rs = Math.max(1, c.rowSpan || 1);
+        for (var dr = 0; dr < rs && r + dr < table.rows.length; dr++) {
+          grid[r + dr] = grid[r + dr] || [];
+          for (var dc = 0; dc < cs; dc++) {
+            grid[r + dr][col + dc] = c;
+          }
+        }
+        col += cs;
+      }
+    }
+    return grid;
+  }
+
+  function tableOf(row) {
+    var t = row && row.closest ? row.closest('table') : null;
+    return t && t.rows && row.rowIndex >= 0 ? t : null;
+  }
+
+  // The grid column ``cell`` starts in.
   function columnOf(cell) {
+    var row = cell.parentElement;
+    var table = tableOf(row);
+    if (table) {
+      var line = tableGrid(table)[row.rowIndex] || [];
+      for (var i = 0; i < line.length; i++) {
+        if (line[i] === cell) {
+          return i;
+        }
+      }
+    }
     var col = 0;
-    for (var c = cell.parentElement.firstElementChild; c && c !== cell; c = c.nextElementSibling) {
+    for (var c = row.firstElementChild; c && c !== cell; c = c.nextElementSibling) {
       col += Math.max(1, c.colSpan || 1);
     }
     return col;
   }
 
-  // The cell of ``row`` that occupies grid column ``col``.
+  // The cell of ``row`` that occupies grid column ``col``; null when a cell from a row above
+  // spans down into that slot, since it is not this row's value.
   function cellAtColumn(row, col) {
+    var table = tableOf(row);
+    if (table) {
+      var hit = (tableGrid(table)[row.rowIndex] || [])[col];
+      return hit && hit.parentElement === row ? hit : null;
+    }
     var at = 0;
     for (var c = row.firstElementChild; c; c = c.nextElementSibling) {
       var span = Math.max(1, c.colSpan || 1);

@@ -33,6 +33,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -66,6 +67,9 @@ class ExtensionUsageTest {
                 + "  public static com.codename1.extension.BrowserTab getActiveTab() { return null; } }");
         source(src, "com/codename1/extension/BrowserTab.java", "package com.codename1.extension; public class BrowserTab {}");
         source(src, "com/codename1/extension/Page.java", "package com.codename1.extension; public class Page {}");
+        // Stubbed rather than taken from the class path, which a copy of this test may not have.
+        source(src, "com/codename1/extension/BrowserExtension.java",
+                "package com.codename1.extension; public final class BrowserExtension {}");
         for (int i = 0; i < app.length; i += 2) {
             source(src, app[i], app[i + 1]);
         }
@@ -207,6 +211,11 @@ class ExtensionUsageTest {
         BuildRequest r = new BuildRequest();
         r.putArgument("javascript.extension.commands", "a,b,c,d,e:Ctrl+E");
         assertEquals(5, JavaScriptExtension.commands(r).size());
+        // Command and MacCtrl exist only on a Mac, so they are suggested for the Mac alone.
+        r.putArgument("javascript.extension.commands", "a:MacCtrl+Y,b:Ctrl+Y");
+        Map<String, Object> mac = JavaScriptExtension.commands(r);
+        assertEquals("{mac=MacCtrl+Y}", String.valueOf(((Map<?, ?>) mac.get("a")).get("suggested_key")));
+        assertEquals("{default=Ctrl+Y}", String.valueOf(((Map<?, ?>) mac.get("b")).get("suggested_key")));
     }
 
     @Test
