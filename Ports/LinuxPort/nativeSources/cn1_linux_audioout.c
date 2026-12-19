@@ -101,7 +101,7 @@ static void* cn1AoThread(void* arg) {
         int i;
         int err = 0;
         if (!__atomic_load_n(&o->running, __ATOMIC_ACQUIRE)) {
-            usleep(10000);
+            usleep(10000); // cn1-blocking: native pthread started by pthread_create, never runs Java
             continue;
         }
         r = o->readPos;

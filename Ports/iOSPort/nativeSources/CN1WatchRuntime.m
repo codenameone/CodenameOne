@@ -332,7 +332,7 @@ static void *cn1WatchPhaseDrainThread(void *arg) {
             cn1WatchReplayPendingPhase();
             break;
         }
-        usleep(50 * 1000);
+        usleep(50 * 1000); // cn1-blocking: detached pthread of its own that never runs Java
     }
     pthread_mutex_lock(&cn1WatchPhaseLock);
     cn1WatchDrainThreadRunning = NO;

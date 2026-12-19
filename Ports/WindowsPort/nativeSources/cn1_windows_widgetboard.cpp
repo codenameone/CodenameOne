@@ -1014,7 +1014,9 @@ void cn1WidgetBoardMaybeRunComServer(void) {
 
     /* Serve until the last widget is deleted; COM calls arrive on RPC threads,
      * so a plain wait suffices (no message pump needed for a non-STA server). */
+    CN1_YIELD_THREAD;
     WaitForSingleObject(g_boardShutdownEvent, INFINITE);
+    CN1_RESUME_THREAD;
 
     if (g_boardTimer != NULL) {
         DeleteTimerQueueTimer(NULL, g_boardTimer, NULL);

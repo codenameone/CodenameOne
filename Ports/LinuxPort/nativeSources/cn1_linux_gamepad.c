@@ -398,7 +398,7 @@ static void* cn1PadThread(void* arg) {
             if (errno == EINTR) {
                 continue;
             }
-            usleep(100000);
+            usleep(100000); // cn1-blocking: native pthread started by pthread_create, never runs Java
             continue;
         }
         if (ino < 0) {

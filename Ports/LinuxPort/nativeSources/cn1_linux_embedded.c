@@ -1139,7 +1139,7 @@ static void* cn1InputThread(void* arg) {
         fds[n].events = POLLIN;
         fds[n].revents = 0;
         if (poll(fds, (nfds_t) (cn1InotifyFd >= 0 ? n + 1 : n), 200) < 0 && errno != EINTR) {
-            usleep(100000);
+            usleep(100000); // cn1-blocking: native pthread started by pthread_create, never runs Java
         }
         if (cn1TermRequested == 1) {
             cn1TermRequested = 2;
@@ -1175,7 +1175,7 @@ static void* cn1InputThread(void* arg) {
             ssize_t r = read(cn1InotifyFd, buf, sizeof(buf));
             (void) r;
             /* udev may not have applied permissions yet; give it a moment. */
-            usleep(100000);
+            usleep(100000); // cn1-blocking: native pthread started by pthread_create, never runs Java
             cn1ScanInputs();
         }
         if (queued) {

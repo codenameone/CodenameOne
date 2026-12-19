@@ -579,10 +579,10 @@ extern JAVA_VOID com_codename1_backend_Db_callFunction___long_int_int_long(CODEN
 
 static void cn1BackendJavaFunction(sqlite3_context* c, int argc, sqlite3_value** v) {
     struct ThreadLocalData* threadStateData = getThreadLocalData();
-    CN1_RESUME_THREAD;
+    CN1_RESUME_THREAD; // cn1-blocking: sqlite callback: the caller (stepImpl) is yielded around sqlite3_step; resume for the Java call, re-yield before returning to the engine
     com_codename1_backend_Db_callFunction___long_int_int_long(threadStateData, (JAVA_LONG)(intptr_t)c,
             (JAVA_INT)(intptr_t)sqlite3_user_data(c), argc, (JAVA_LONG)(intptr_t)v);
-    CN1_YIELD_THREAD;
+    CN1_YIELD_THREAD; // cn1-blocking: re-yields for stepImpl, which resumes after sqlite3_step returns
 }
 
 JAVA_INT com_codename1_backend_Db_createFunctionImpl___long_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT name, JAVA_INT argc, JAVA_INT id) {

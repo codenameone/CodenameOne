@@ -83,7 +83,9 @@ static void cn1wOnMainSync(dispatch_block_t block) {
     if ([NSThread isMainThread]) {
         block();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), block);
+        CN1_RESUME_THREAD;
     }
 }
 

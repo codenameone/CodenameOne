@@ -2270,7 +2270,9 @@ static void CN1MacRunOnMainSync(void (^block)(void)) {
     if ([NSThread isMainThread]) {
         block();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), block);
+        CN1_RESUME_THREAD;
     }
 }
 

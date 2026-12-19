@@ -776,7 +776,7 @@ static void suspendCurrent(struct ThreadLocalData* tsd) {
             do {
                 while (tsd->threadBlockedByGC) {
                     pthread_mutex_unlock(&s->mu);
-                    usleep(1000);
+                    usleep(1000); // cn1-blocking: resume-handshake spin of a thread hand-parked above (threadActive FALSE), as CN1_RESUME_THREAD does
                     pthread_mutex_lock(&s->mu);
                 }
             } while (!cn1GcTryResumeActive(tsd));
@@ -805,14 +805,14 @@ static void suspendCurrent(struct ThreadLocalData* tsd) {
             // already be queued behind this one.
             continue;
         }
-        pthread_cond_wait(&s->cv, &s->mu);
+        pthread_cond_wait(&s->cv, &s->mu); // cn1-blocking: thread hand-parked above (threadActive FALSE) before suspending
     }
     // GC may have parked us; wait for it to finish before resuming, and go
     // active through its handshake (cn1GcTryResumeActive in cn1_globals.h).
     do {
         while (tsd->threadBlockedByGC) {
             pthread_mutex_unlock(&s->mu);
-            usleep(1000);
+            usleep(1000); // cn1-blocking: resume-handshake spin of a hand-parked thread, as CN1_RESUME_THREAD does
             pthread_mutex_lock(&s->mu);
         }
     } while (!cn1GcTryResumeActive(tsd));
@@ -1493,7 +1493,7 @@ static int handleCommand(uint8_t cmd, const uint8_t* payload, uint32_t len) {
             pthread_cond_broadcast(&s->cv);
             // Block listener thread until result lands.
             while (!s->invokeReady) {
-                pthread_cond_wait(&s->cv, &s->mu);
+                pthread_cond_wait(&s->cv, &s->mu); // cn1-blocking: runs on the debugger listener pthread, which never runs Java
             }
             cn1_invoke_result r = s->invokeResult;
             s->invokeThunk = NULL;
@@ -1783,7 +1783,7 @@ static void* listenerThreadMain(void* arg) {
                 fd = cn1_debugger_connect_once(host, port);
                 if (fd >= 0) break;
                 if (!g_waitForAttach && attempt >= 19) break; // ~10s, then give up
-                usleep(500000);
+                usleep(500000); // cn1-blocking: debugger listener pthread, never runs Java
             }
             if (fd < 0) {
                 NSLog(@"cn1_debugger: could not connect to %@:%d, giving up", host, port);
@@ -1836,7 +1836,7 @@ static void* listenerThreadMain(void* arg) {
             // the app boots after a normal/cancelled debug session.
             if (g_waitForAttach && !cn1_debugger_is_attach_ready()) {
                 NSLog(@"cn1_debugger: proxy gone before attach; still waiting, will reconnect");
-                usleep(500000);
+                usleep(500000); // cn1-blocking: debugger listener pthread, never runs Java
                 continue;
             }
             cn1_debugger_fire_ready_block_if_pending();

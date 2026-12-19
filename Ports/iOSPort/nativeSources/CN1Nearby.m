@@ -1999,8 +1999,10 @@ static id cn1nbCompanion = nil;
     if (self.activeSignal == NULL || [NSThread isMainThread]) {
         return self.active;
     }
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(self.activeSignal,
             dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2ull * NSEC_PER_SEC)));
+    CN1_RESUME_THREAD;
     // Signalled back, because more than one caller may be waiting and the
     // semaphore is a latch rather than a queue.
     if (self.active) {

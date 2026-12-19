@@ -166,7 +166,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_runHeadlessLoop__(CODENAME_ONE_TH
      * offscreen buffer; the EDT exits the process once the screenshot is saved. */
     /* Parked for good: this thread never runs Java again, and the process exits from
      * the EDT. Not parking made every collection wait for it; see parkMainThread. */
-    CN1_YIELD_THREAD;
+    CN1_YIELD_THREAD; // cn1-blocking: parks the main thread for good; the process exits from the EDT, so no resume is ever reached
     for (;;) {
         struct timespec ts;
         ts.tv_sec = 1;

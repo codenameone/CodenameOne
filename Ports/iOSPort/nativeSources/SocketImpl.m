@@ -42,15 +42,16 @@
     return self;
 }
 
+// cn1-blocking: parking helper; every caller pairs _yield() with _resume() around one wait
 static void _yield() {
 #ifdef NEW_CODENAME_ONE_VM
-    CN1_YIELD_THREAD;
+    CN1_YIELD_THREAD; // cn1-blocking: half of the _yield()/_resume() pair, balanced at each call site
 #endif
 }
 
 static void _resume() {
 #ifdef NEW_CODENAME_ONE_VM
-    CN1_RESUME_THREAD;
+    CN1_RESUME_THREAD; // cn1-blocking: half of the _yield()/_resume() pair, balanced at each call site
 #endif
 }
 
@@ -88,7 +89,7 @@ static void _resume() {
             break;
         }
         _yield();
-        usleep(100000);
+        usleep(100000); // cn1-blocking: parked by the _yield() on the line above
         _resume();
     }
     if (timedOut) {
@@ -173,7 +174,7 @@ static void _resume() {
             return NO;
         }
         _yield();
-        usleep(10000);
+        usleep(10000); // cn1-blocking: parked by the _yield() on the line above
         _resume();
     }
 #endif

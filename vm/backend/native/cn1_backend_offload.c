@@ -239,7 +239,7 @@ static void* cn1OffloadWorker(void* unused) {
             wasBusy = 0;
         }
         while(cn1OffloadHead == 0) {
-            pthread_cond_wait(&cn1OffloadReady, &cn1OffloadLock);
+            pthread_cond_wait(&cn1OffloadReady, &cn1OffloadLock); // cn1-blocking: offload worker pthread, never runs Java
         }
         job = cn1OffloadHead;
         cn1OffloadHead = job->next;

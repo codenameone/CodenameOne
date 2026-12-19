@@ -114,7 +114,9 @@ static void cn1btSync(void (^block)(void)) {
     if (dispatch_get_specific(kCN1BtQueueKey)) {
         block();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(cn1btGetQueue(), block);
+        CN1_RESUME_THREAD;
     }
 }
 
@@ -2232,7 +2234,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_btL2capRead___long_byte_1ARRAY_int_int
         if (in.hasBytesAvailable) {
             break;
         }
-        usleep(10000); // 10ms poll; blocking-read contract, off the BT queue
+        CN1_YIELD_THREAD;
+            usleep(10000); // 10ms poll; blocking-read contract, off the BT queue
+            CN1_RESUME_THREAD;
     }
     JAVA_ARRAY a = (JAVA_ARRAY)buffer;
     if (offset < 0 || offset + len > a->length) {
@@ -2269,7 +2273,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_btL2capWrite___long_byte_1ARRAY_int_in
         if (out.hasSpaceAvailable) {
             break;
         }
+        CN1_YIELD_THREAD;
         usleep(10000);
+        CN1_RESUME_THREAD;
     }
     JAVA_ARRAY a = (JAVA_ARRAY)buffer;
     if (offset < 0 || offset + len > a->length) {

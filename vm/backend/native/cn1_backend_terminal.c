@@ -379,7 +379,10 @@ static JAVA_INT cn1TermReadConsole(HANDLE in, JAVA_INT timeoutMs) {
             ULONGLONG now = GetTickCount64();
             wait = now >= deadline ? 0 : (DWORD)(deadline - now);
         }
-        if (WaitForSingleObject(in, wait) == WAIT_TIMEOUT) {
+        CN1_YIELD_THREAD;
+        DWORD cn1ConsoleWait = WaitForSingleObject(in, wait);
+        CN1_RESUME_THREAD;
+        if (cn1ConsoleWait == WAIT_TIMEOUT) {
             return -2;
         }
         if (!ReadConsoleInputW(in, &rec, 1, &n) || n != 1) {

@@ -103,12 +103,17 @@ static HRESULT cn1UwpAwaitAction(IAsyncAction* op, DWORD timeoutMillis) {
     if (FAILED(hr)) {
         return hr;
     }
-    if (WaitForSingleObject(h, timeoutMillis) != WAIT_OBJECT_0) {
+    CN1_YIELD_THREAD;
+    DWORD cn1AwaitWait = WaitForSingleObject(h, timeoutMillis);
+    CN1_RESUME_THREAD;
+    if (cn1AwaitWait != WAIT_OBJECT_0) {
         ComPtr<IAsyncInfo> info;
         if (SUCCEEDED(op->QueryInterface(IID_PPV_ARGS(&info)))) {
             info->Cancel();
         }
+        CN1_YIELD_THREAD;
         WaitForSingleObject(h, 5000);
+        CN1_RESUME_THREAD;
         return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
     }
     ComPtr<IAsyncInfo> info;
@@ -302,7 +307,10 @@ static int cn1UwpFill(CN1UwpSocket* s) {
             return -1;
         }
     }
-    if (WaitForSingleObject(s->readDone, s->readTimeout > 0 ? (DWORD) s->readTimeout : INFINITE) != WAIT_OBJECT_0) {
+    CN1_YIELD_THREAD;
+    DWORD cn1ReadWait = WaitForSingleObject(s->readDone, s->readTimeout > 0 ? (DWORD) s->readTimeout : INFINITE);
+    CN1_RESUME_THREAD;
+    if (cn1ReadWait != WAIT_OBJECT_0) {
         return 0;
     }
     {

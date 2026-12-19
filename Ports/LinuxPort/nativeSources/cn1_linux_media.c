@@ -631,7 +631,7 @@ static void* cn1CameraThread(void* arg) {
     while (s->running) {
         GstSample* sample;
         if (s->paused) {
-            usleep(50000);
+            usleep(50000); // cn1-blocking: native pthread started by pthread_create, never runs Java
             continue;
         }
         sample = p_gst_app_sink_try_pull_sample(GST_APP_SINK(s->sink), 200 * GST_MSECOND);

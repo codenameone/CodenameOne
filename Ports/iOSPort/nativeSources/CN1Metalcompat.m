@@ -2252,7 +2252,9 @@ static BOOL cn1MetalWaitCommandBufferBounded(id<MTLCommandBuffer> cb, double tim
             NSLog(@"CN1Metal: command buffer wait timed out after %.1fs (status=%ld); proceeding to avoid suite hang", timeoutSeconds, (long)st);
             return NO;
         }
+        CN1_YIELD_THREAD;
         [NSThread sleepForTimeInterval:0.004];
+        CN1_RESUME_THREAD;
     }
 }
 

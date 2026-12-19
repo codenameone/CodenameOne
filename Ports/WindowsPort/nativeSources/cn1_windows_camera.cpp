@@ -343,7 +343,7 @@ static DWORD WINAPI cn1CameraWorker(LPVOID param) {
         LeaveCriticalSection(&s->lock);
     }
     while (InterlockedCompareExchange(&s->running, 1, 1)) {
-        if (InterlockedCompareExchange(&s->paused, 0, 0)) { Sleep(30); continue; }
+        if (InterlockedCompareExchange(&s->paused, 0, 0)) { Sleep(30); continue; } // cn1-blocking: native thread started by CreateThread, never runs Java
         DWORD streamIndex = 0, flags = 0;
         LONGLONG timestamp = 0;
         ComPtr<IMFSample> sample;
@@ -592,7 +592,9 @@ static bool cn1CameraStopRecording(CN1CameraSession* s) {
            so the wait below is bounded without a timeout -- and must be: releasing
            the reader while the worker still calls it would be a use after free. */
         if (s->audioSource) s->audioSource->Shutdown();
+        CN1_YIELD_THREAD;
         WaitForSingleObject(s->audioThread, INFINITE);
+        CN1_RESUME_THREAD;
         CloseHandle(s->audioThread);
         s->audioThread = NULL;
     }
