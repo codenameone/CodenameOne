@@ -1006,7 +1006,7 @@ PickerMaterialDial.selected {
 
 /* iOS 26, dark mode: the selected tab icon is a fixed blue there */
 @media (prefers-color-scheme: dark) {
-    TabIcon.selected { color: #ff5fb0; }
-    TabIcon.pressed { color: #ff5fb0; }
+    TabIcon.selected { color: var(--accent-color-dark, #ff5fb0); }
+    TabIcon.pressed { color: var(--accent-color-dark, #ff5fb0); }
 }
 /* end::native-themes-tab-bar-accent[] */

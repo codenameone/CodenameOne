@@ -854,6 +854,11 @@ public final class AccessibilityManager {
         if (config.getChecked() == AccessibilityCheckedState.UNSPECIFIED) {
             node.builder.checked = leadNode.builder.checked;
         }
+        if (node.builder.range == null) {
+            // A Slider lead's node is dropped in favour of this one, so its range has to
+            // come along or the merged SLIDER node is one nothing can read or adjust.
+            node.builder.range = leadNode.builder.range;
+        }
         if (config.getEnabled() == null) {
             node.builder.enabled = leadNode.builder.enabled;
         }

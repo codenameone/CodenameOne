@@ -223,6 +223,8 @@ place.run();
 form.addOrientationListener(evt -> place.run());
 ```
 
+The example assumes no layout animation is running when the device rotates; with one in flight, run `place` from `form.getAnimationManager().flushAnimation(place)` so the add and remove are not interleaved with queued changes.
+
 ## Testing on multiple skins
 
 The CN1 simulator has a "Skin" menu — pick "iPhone 15 Pro", "Pixel 8", "iPad", "Galaxy Tab S9". Restart the simulator to switch skin. If your screen looks broken on one but fine on another, that's an adaptability bug. Fix it before declaring "done".

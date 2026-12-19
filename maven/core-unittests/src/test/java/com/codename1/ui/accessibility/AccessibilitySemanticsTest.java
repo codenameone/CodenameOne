@@ -483,6 +483,18 @@ class AccessibilitySemanticsTest extends UITestBase {
     }
 
     @FormTest
+    void aSliderLeadKeepsItsRangeOnTheMergedNode() {
+        Form form = form();
+        Container row = place(form, new Container(), 0, 0, 300, 60);
+        place(row, new Label("Volume"), 0, 0, 100, 30);
+        Slider slider = place(row, new Slider(), 100, 0, 200, 30);
+        slider.setEditable(true);
+        row.setLeadComponent(slider);
+        AccessibilityNodeSnapshot node = find(AccessibilityInspector.snapshot(form), row);
+        assertNotNull(node.getRange(), "a merged slider node must carry the slider's range");
+    }
+
+    @FormTest
     void blockLeadDescendantStaysAChildOfTheMergedNode() {
         Form form = form();
         Container row = place(form, new Container(), 0, 0, 300, 60);

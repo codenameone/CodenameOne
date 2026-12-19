@@ -79,8 +79,8 @@ The native modern themes also expose the accent as theme constants, which drive 
 
 /* iOS 26 dark mode: the selected tab icon is a fixed blue there */
 @media (prefers-color-scheme: dark) {
-    TabIcon.selected { color: #60a5fa; }
-    TabIcon.pressed { color: #60a5fa; }
+    TabIcon.selected { color: var(--accent-color-dark, #60a5fa); }
+    TabIcon.pressed { color: var(--accent-color-dark, #60a5fa); }
 }
 ```
 

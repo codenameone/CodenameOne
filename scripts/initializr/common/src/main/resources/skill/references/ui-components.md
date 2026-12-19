@@ -50,7 +50,7 @@ A layout manager decides every child's position and size. The child only reports
 
 - `CENTER_BEHAVIOR_SCALE` (the default) stretches the CENTER component over all the space left.
 - `CENTER_BEHAVIOR_CENTER` keeps its preferred size and centres it in that space.
-- `CENTER_BEHAVIOR_CENTER_ABSOLUTE` keeps its preferred size and centres it horizontally in the whole container, whatever EAST and WEST take; vertically it is centred between NORTH and SOUTH.
+- `CENTER_BEHAVIOR_CENTER_ABSOLUTE` keeps its preferred size and centres it horizontally in the whole container when the space between EAST and WEST allows (a wide side pushes it off the true centre, and a space narrower than its preferred width shrinks it); vertically it is centred between NORTH and SOUTH.
 - `CENTER_BEHAVIOR_TOTAL_BELOW` gives it the whole container and places the sides over it.
 
 `BorderLayout.centerCenter(cmp)` and `BorderLayout.centerAbsolute(cmp)` build a container with those behaviors.
