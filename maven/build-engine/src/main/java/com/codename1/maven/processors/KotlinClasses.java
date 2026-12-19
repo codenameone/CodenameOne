@@ -1,0 +1,381 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.maven.processors;
+
+import com.codename1.maven.annotations.AnnotatedClass;
+import com.codename1.maven.annotations.AnnotationValues;
+import com.codename1.maven.annotations.MethodInfo;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+
+/// What the backend's wiring needs to know about a class compiled by kotlinc,
+/// read from the class file alone -- no Kotlin library at build time, so a Java
+/// project downloads nothing more for it:
+///
+/// - **Nullability** of a parameter: kotlinc writes `@NotNull` or `@Nullable`
+///   (`org.jetbrains.annotations`, class retention) on every reference
+///   parameter of a non-private member.
+/// - **Defaults**: a member with default arguments gets a synthetic twin --
+///   `<init>(..., int, DefaultConstructorMarker)` or a static `name$default(...,
+///   int, Object)` -- whose body tests one bit of the mask per parameter that
+///   has a default (`mask & 1 << i`). Which bits it tests is which parameters
+///   have one.
+/// - **Parameter names**: from the local variable table kotlinc writes by
+///   default, since a Kotlin parameter is addressed by its name (a body member,
+///   a request parameter) where Java code names it in an annotation.
+final class KotlinClasses {
+    static final String METADATA = "Lkotlin/Metadata;";
+    static final String NOT_NULL = "Lorg/jetbrains/annotations/NotNull;";
+    static final String NULLABLE = "Lorg/jetbrains/annotations/Nullable;";
+    static final String MARKER = "kotlin/jvm/internal/DefaultConstructorMarker";
+    static final String CONTINUATION = "kotlin/coroutines/Continuation";
+
+    /// Per class file: method key (`name + descriptor`) to what was read.
+    private static final Map<File, Map<String, Method>> CACHE = new HashMap<File, Map<String, Method>>();
+
+    private KotlinClasses() {
+    }
+
+    static final class Method {
+        /// Parameter names by position, null where the class keeps none.
+        final List<String> names = new ArrayList<String>();
+        /// For a `$default` twin: the positions whose bit its body tests.
+        final Set<Integer> defaults = new HashSet<Integer>();
+    }
+
+    static boolean isKotlin(AnnotatedClass cls) {
+        return cls != null && cls.getClassAnnotation(METADATA) != null;
+    }
+
+    /// Whether parameter `index` of `m` is declared nullable. A primitive is
+    /// never nullable; a reference parameter with neither annotation (a Java
+    /// caller's view of a platform type) counts as nullable.
+    static boolean nullable(MethodInfo m, int index) {
+        Type[] types = Type.getArgumentTypes(m.getDescriptor());
+        if (index >= types.length || types[index].getSort() != Type.OBJECT
+                && types[index].getSort() != Type.ARRAY) {
+            return false;
+        }
+        List<Map<String, AnnotationValues>> annotations = m.getParameterAnnotations();
+        Map<String, AnnotationValues> own = annotations == null || index >= annotations.size()
+                ? null : annotations.get(index);
+        return own == null || !own.containsKey(NOT_NULL);
+    }
+
+    /// The names of `m`'s parameters, or null when the class file keeps none.
+    static List<String> parameterNames(AnnotatedClass cls, MethodInfo m) {
+        Method read = read(cls).get(m.getName() + m.getDescriptor());
+        if (read == null) {
+            return null;
+        }
+        int count = Type.getArgumentTypes(m.getDescriptor()).length;
+        if (read.names.size() < count) {
+            return null;
+        }
+        for (int i = 0; i < count; i++) {
+            if (read.names.get(i) == null) {
+                return null;
+            }
+        }
+        return read.names.subList(0, count);
+    }
+
+    /// The synthetic constructor taking a mask for `primary`, or null.
+    static MethodInfo defaultsConstructor(AnnotatedClass cls, MethodInfo primary) {
+        String desc = primary.getDescriptor();
+        String want = desc.substring(0, desc.lastIndexOf(')')) + "IL" + MARKER + ";)V";
+        for (MethodInfo m : cls.getMethods()) {
+            if (m.isConstructor() && m.isSynthetic() && want.equals(m.getDescriptor())) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    /// The synthetic `name$default` of an instance or static method, or null.
+    static MethodInfo defaultsMethod(AnnotatedClass cls, MethodInfo method) {
+        String desc = method.getDescriptor();
+        String params = desc.substring(1, desc.lastIndexOf(')'));
+        String ret = desc.substring(desc.lastIndexOf(')') + 1);
+        String self = method.isStatic() ? "" : "L" + cls.getInternalName() + ";";
+        String want = "(" + self + params + "ILjava/lang/Object;)" + ret;
+        for (MethodInfo m : cls.getMethods()) {
+            if (m.isStatic() && m.isSynthetic() && (method.getName() + "$default").equals(m.getName())
+                    && want.equals(m.getDescriptor())) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    /// The positions, among `declared` parameters, that have a default in the
+    /// twin `defaults`; empty when there is none. A member of more than 31
+    /// parameters takes a second mask, which is not read: none default then.
+    static Set<Integer> defaultPositions(AnnotatedClass cls, MethodInfo defaults, int declared) {
+        if (defaults == null || declared > 31) {
+            return Collections.emptySet();
+        }
+        Method read = read(cls).get(defaults.getName() + defaults.getDescriptor());
+        if (read == null) {
+            return Collections.emptySet();
+        }
+        Set<Integer> out = new HashSet<Integer>();
+        for (Integer i : read.defaults) {
+            if (i.intValue() < declared) {
+                out.add(i);
+            }
+        }
+        return out;
+    }
+
+    /// Whether `m` is a `suspend` function: its last parameter is the
+    /// continuation kotlinc adds, and it returns Object.
+    static boolean isSuspend(MethodInfo m) {
+        Type[] args = Type.getArgumentTypes(m.getDescriptor());
+        return args.length > 0 && CONTINUATION.equals(args[args.length - 1].getInternalName())
+                && "Ljava/lang/Object;".equals(Type.getReturnType(m.getDescriptor()).getDescriptor());
+    }
+
+    /// A public class `bridge` with one static `create` that calls the defaults
+    /// constructor `defaults` of `owner`: generated Java source cannot name a
+    /// synthetic member, so the codec calls this instead.
+    static byte[] constructorBridge(String bridge, String owner, MethodInfo defaults) {
+        ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, bridge,
+                null, "java/lang/Object", null);
+        w.visitSource(bridge.substring(bridge.lastIndexOf('/') + 1) + ".java", null);
+        MethodVisitor init = w.visitMethod(Opcodes.ACC_PRIVATE, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        Type[] all = Type.getArgumentTypes(defaults.getDescriptor());
+        // Every declared parameter and the mask; the marker is always null.
+        Type[] params = new Type[all.length - 1];
+        System.arraycopy(all, 0, params, 0, params.length);
+        MethodVisitor m = w.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "create",
+                Type.getMethodDescriptor(Type.getObjectType(owner), params), null, null);
+        m.visitCode();
+        m.visitTypeInsn(Opcodes.NEW, owner);
+        m.visitInsn(Opcodes.DUP);
+        int slot = 0;
+        for (Type t : params) {
+            m.visitVarInsn(t.getOpcode(Opcodes.ILOAD), slot);
+            slot += t.getSize();
+        }
+        m.visitInsn(Opcodes.ACONST_NULL);
+        m.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, "<init>", defaults.getDescriptor(), false);
+        m.visitInsn(Opcodes.ARETURN);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
+        w.visitEnd();
+        return w.toByteArray();
+    }
+
+    /// A public class `bridge` with, for each `$default` twin of `owner`, a static
+    /// method named after the declared one that calls the twin with a null
+    /// marker: `R name(Owner self, params..., int mask)`.
+    static byte[] methodBridge(String bridge, String owner, java.util.Collection<MethodInfo> twins) {
+        ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, bridge,
+                null, "java/lang/Object", null);
+        w.visitSource(bridge.substring(bridge.lastIndexOf('/') + 1) + ".java", null);
+        for (MethodInfo twin : twins) {
+            Type[] all = Type.getArgumentTypes(twin.getDescriptor());
+            Type[] params = new Type[all.length - 1];
+            System.arraycopy(all, 0, params, 0, params.length);
+            Type ret = Type.getReturnType(twin.getDescriptor());
+            String name = twin.getName().substring(0, twin.getName().length() - "$default".length());
+            MethodVisitor m = w.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, name,
+                    Type.getMethodDescriptor(ret, params), null, null);
+            m.visitCode();
+            int slot = 0;
+            for (Type t : params) {
+                m.visitVarInsn(t.getOpcode(Opcodes.ILOAD), slot);
+                slot += t.getSize();
+            }
+            m.visitInsn(Opcodes.ACONST_NULL);
+            m.visitMethodInsn(Opcodes.INVOKESTATIC, owner, twin.getName(), twin.getDescriptor(), false);
+            m.visitInsn(ret.getOpcode(Opcodes.IRETURN));
+            m.visitMaxs(0, 0);
+            m.visitEnd();
+        }
+        w.visitEnd();
+        return w.toByteArray();
+    }
+
+    private static synchronized Map<String, Method> read(AnnotatedClass cls) {
+        File file = cls.getClassFile();
+        if (file == null || !file.isFile()) {
+            return Collections.emptyMap();
+        }
+        Map<String, Method> cached = CACHE.get(file);
+        if (cached != null) {
+            return cached;
+        }
+        final Map<String, Method> out = new HashMap<String, Method>();
+        try {
+            new ClassReader(Files.readAllBytes(file.toPath())).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String descriptor,
+                                                 String signature, String[] exceptions) {
+                    final Method method = new Method();
+                    out.put(name + descriptor, method);
+                    final Type[] args = Type.getArgumentTypes(descriptor);
+                    final int[] slots = new int[args.length];
+                    int slot = (access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+                    for (int i = 0; i < args.length; i++) {
+                        slots[i] = slot;
+                        slot += args[i].getSize();
+                        method.names.add(null);
+                    }
+                    // The mask: the int after the declared parameters, followed by the
+                    // marker (a constructor) or an Object (a method).
+                    final int mask = args.length >= 2 && args[args.length - 2].getSort() == Type.INT
+                            && ((access & Opcodes.ACC_SYNTHETIC) != 0) ? slots[args.length - 2] : -1;
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        /// 0: nothing; 1: mask loaded; 2: mask and a constant loaded.
+                        private int state;
+                        private int constant;
+
+                        @Override
+                        public void visitParameter(String pname, int paccess) {
+                            int i = indexOfFirstNull();
+                            if (i >= 0 && pname != null) {
+                                method.names.set(i, pname);
+                            }
+                        }
+
+                        private int indexOfFirstNull() {
+                            for (int i = 0; i < method.names.size(); i++) {
+                                if (method.names.get(i) == null) {
+                                    return i;
+                                }
+                            }
+                            return -1;
+                        }
+
+                        @Override
+                        public void visitLocalVariable(String lname, String ldesc, String lsig,
+                                                       Label start, Label end, int index) {
+                            for (int i = 0; i < slots.length; i++) {
+                                if (slots[i] == index && method.names.get(i) == null) {
+                                    method.names.set(i, lname);
+                                }
+                            }
+                        }
+
+                        @Override
+                        public void visitVarInsn(int opcode, int var) {
+                            state = mask >= 0 && opcode == Opcodes.ILOAD && var == mask ? 1 : 0;
+                        }
+
+                        @Override
+                        public void visitInsn(int opcode) {
+                            if (state == 1 && opcode >= Opcodes.ICONST_0 && opcode <= Opcodes.ICONST_5) {
+                                constant = opcode - Opcodes.ICONST_0;
+                                state = 2;
+                                return;
+                            }
+                            if (state == 2 && opcode == Opcodes.IAND) {
+                                bit(constant);
+                            }
+                            state = 0;
+                        }
+
+                        @Override
+                        public void visitIntInsn(int opcode, int operand) {
+                            if (state == 1 && (opcode == Opcodes.BIPUSH || opcode == Opcodes.SIPUSH)) {
+                                constant = operand;
+                                state = 2;
+                                return;
+                            }
+                            state = 0;
+                        }
+
+                        @Override
+                        public void visitLdcInsn(Object value) {
+                            if (state == 1 && value instanceof Integer) {
+                                constant = ((Integer) value).intValue();
+                                state = 2;
+                                return;
+                            }
+                            state = 0;
+                        }
+
+                        private void bit(int value) {
+                            if (value != 0 && (value & (value - 1)) == 0) {
+                                method.defaults.add(Integer.valueOf(
+                                        Integer.numberOfTrailingZeros(value)));
+                            }
+                        }
+
+                        @Override
+                        public void visitJumpInsn(int opcode, Label label) {
+                            state = 0;
+                        }
+
+                        @Override
+                        public void visitMethodInsn(int opcode, String owner, String mname,
+                                                    String mdesc, boolean itf) {
+                            state = 0;
+                        }
+
+                        @Override
+                        public void visitFieldInsn(int opcode, String owner, String fname, String fdesc) {
+                            state = 0;
+                        }
+
+                        @Override
+                        public void visitTypeInsn(int opcode, String type) {
+                            state = 0;
+                        }
+                    };
+                }
+            }, ClassReader.SKIP_FRAMES);
+        } catch (IOException | RuntimeException ex) {
+            // An unreadable class reads as "nothing known": names and defaults are
+            // then refused or ignored by the caller, never guessed.
+            out.clear();
+        }
+        CACHE.put(file, out);
+        return out;
+    }
+}

@@ -119,6 +119,11 @@ final class BackendJsonCodecs {
         String adapter;
         /// The field the property was read from, for its constraints.
         FieldInfo info;
+        /// A Kotlin constructor parameter with a default: its bit in the mask
+        /// of the defaults constructor, or -1.
+        int kotlinBit = -1;
+        /// A Kotlin constructor parameter of a non-null reference type.
+        boolean kotlinNonNull;
     }
 
     /// The `@JsonCreator` constructor or factory of a class, or a record's
@@ -128,6 +133,11 @@ final class BackendJsonCodecs {
         String method;
         /// Its parameters, in order, each read from the member it names.
         final List<Prop> params = new ArrayList<Prop>();
+        /// A Kotlin primary constructor with defaults: the generated class
+        /// (internal name) whose `create` calls its defaults constructor, or null.
+        String bridge;
+        /// That defaults constructor.
+        MethodInfo defaults;
     }
 
     /// A class that gets a codec.
@@ -510,6 +520,9 @@ final class BackendJsonCodecs {
         }
         if (!cls.isRecord()) {
             collectCreator(dto, cls);
+            if (dto.creator == null && dto.readProblem == null && KotlinClasses.isKotlin(cls)) {
+                collectKotlinCreator(dto, cls);
+            }
         }
         // A refused creator is a read problem of its own; writing is unaffected.
         if (dto.readProblem == null && cls.isAbstract()) {
@@ -603,6 +616,107 @@ final class BackendJsonCodecs {
             creator.params.add(p);
         }
         dto.creator = creator;
+    }
+
+    /// A Kotlin class is read through its primary constructor, as
+    /// jackson-module-kotlin reads it in a Spring Boot application: a member is
+    /// matched to a parameter by the parameter's name (or its `@JsonProperty`),
+    /// an absent member -- or a null one, for a reference -- takes the
+    /// parameter's default, and one with neither a default nor a nullable type
+    /// is required. The primary constructor is the one with a defaults twin,
+    /// else the only constructor that takes arguments.
+    private void collectKotlinCreator(Dto dto, AnnotatedClass cls) {
+        if (cls.isAbstract()) {
+            return;
+        }
+        MethodInfo primary = null;
+        MethodInfo defaults = null;
+        List<MethodInfo> candidates = new ArrayList<MethodInfo>();
+        for (MethodInfo m : cls.getMethods()) {
+            if (!m.isConstructor() || m.isSynthetic() || m.isPrivate()
+                    || Type.getArgumentTypes(m.getDescriptor()).length == 0) {
+                continue;
+            }
+            candidates.add(m);
+            MethodInfo twin = KotlinClasses.defaultsConstructor(cls, m);
+            if (twin != null) {
+                primary = m;
+                defaults = twin;
+            }
+        }
+        if (primary == null && candidates.size() == 1) {
+            primary = candidates.get(0);
+        }
+        if (primary == null) {
+            return;
+        }
+        String where = "the primary constructor of the Kotlin class " + dto.binary;
+        List<String> names = KotlinClasses.parameterNames(cls, primary);
+        if (names == null) {
+            dto.readProblem = where + ", whose parameter names the class file does not keep; "
+                    + "compile with debug information (kotlinc's default) or -java-parameters";
+            return;
+        }
+        Type[] types = Type.getArgumentTypes(primary.getDescriptor());
+        Set<Integer> withDefault = KotlinClasses.defaultPositions(cls, defaults, types.length);
+        List<String> generic = parameterTypes(primary.getSignature(), dto.vars);
+        List<Map<String, AnnotationValues>> annotations = primary.getParameterAnnotations();
+        Creator creator = new Creator();
+        creator.method = "<init>";
+        Set<String> seen = new HashSet<String>();
+        for (int i = 0; i < types.length; i++) {
+            AnnotationValues named = annotations == null || i >= annotations.size()
+                    || annotations.get(i) == null ? null : annotations.get(i).get(JSON_PROPERTY);
+            String json = named == null ? null : named.getString("value");
+            if (json == null || json.length() == 0) {
+                json = names.get(i);
+            }
+            Prop p = new Prop();
+            p.json = json;
+            readOptions(p, named);
+            if (generic == null) {
+                p.type = RestClientAnnotationProcessor.javaTypeFor(types[i], null);
+            } else if (i < generic.size() && generic.get(i) != null) {
+                p.type = generic.get(i);
+            } else {
+                dto.readProblem = where + ": parameter " + json + " has a type variable for its "
+                        + "type, so the build cannot know what it holds";
+                return;
+            }
+            boolean nullable = KotlinClasses.nullable(primary, i);
+            boolean hasDefault = withDefault.contains(Integer.valueOf(i));
+            boolean primitive = PRIMITIVES.contains(strip(p.type));
+            p.kotlinBit = hasDefault ? i : -1;
+            p.kotlinNonNull = !nullable && !primitive;
+            if (!hasDefault && !nullable) {
+                p.required = true;
+            }
+            if (!seen.add(json)) {
+                dto.readProblem = where + " reads \"" + json + "\" into two parameters";
+                return;
+            }
+            creator.params.add(p);
+        }
+        if (!withDefault.isEmpty()) {
+            creator.defaults = defaults;
+            creator.bridge = cls.getInternalName() + "Cn1KotlinNew";
+        }
+        dto.creator = creator;
+    }
+
+    /// The statements that build `type` from the creator's `args`: a Kotlin
+    /// constructor with defaults goes through its bridge with the mask `mask`.
+    private static String creatorCall(Dto dto, String type, List<String> args, String mask) {
+        if (dto.creator.bridge != null) {
+            List<String> all = new ArrayList<String>(args);
+            all.add(mask);
+            return source(dto.creator.bridge.replace('/', '.')) + ".create("
+                    + String.join(", ", all) + ")";
+        }
+        if ("<init>".equals(dto.creator.method)) {
+            return "new " + type + "(" + String.join(", ", args) + ")";
+        }
+        return source(dto.binary) + "." + dto.creator.method + "(" + String.join(", ", args) + ")";
     }
 
     /// `aliases` and `required` of a `@JsonProperty`, onto `p`.
@@ -1865,6 +1979,22 @@ final class BackendJsonCodecs {
 
     /// The codec classes the checks above asked for, by binary name, and the
     /// value dispatcher when one of them needs it.
+    /// Written straight into the output directory, which is on the classpath the
+    /// codec sources compile against, just before they compile.
+    private void writeKotlinBridge(Dto dto) {
+        if (dto.creator == null || dto.creator.bridge == null || !dto.read) {
+            return;
+        }
+        java.io.File file = new java.io.File(ctx.getOutputClassDir(), dto.creator.bridge + ".class");
+        try {
+            java.nio.file.Files.createDirectories(file.getParentFile().toPath());
+            java.nio.file.Files.write(file.toPath(), KotlinClasses.constructorBridge(
+                    dto.creator.bridge, dto.cls.getInternalName(), dto.creator.defaults));
+        } catch (java.io.IOException ex) {
+            ctx.error(dto.cls, "Could not write " + file + ": " + ex.getMessage());
+        }
+    }
+
     Map<String, String> sources() {
         Map<String, String> out = new LinkedHashMap<String, String>();
         Map<String, String> owners = new LinkedHashMap<String, String>();
@@ -1888,6 +2018,7 @@ final class BackendJsonCodecs {
             }
             owners.put(codec, dto.key);
             out.put(codec, codecSource(dto));
+            writeKotlinBridge(dto);
         }
         if (registryWanted) {
             valuesUsed = true;
@@ -2228,6 +2359,10 @@ final class BackendJsonCodecs {
         List<String> args = new ArrayList<String>();
         Set<String> created = new HashSet<String>();
         if (dto.creator != null) {
+            String mask = fresh("k");
+            if (dto.creator.bridge != null) {
+                sb.append("        int ").append(mask).append(" = 0;\n");
+            }
             for (Prop p : dto.creator.params) {
                 String local = fresh("c");
                 args.add(local);
@@ -2236,14 +2371,10 @@ final class BackendJsonCodecs {
                 sb.append("        ").append(source(t)).append(' ').append(local)
                   .append(" = ").append(defaultOf(t)).append(";\n");
                 readProp(sb, p, local + " = ", ";");
+                kotlinChecks(sb, p, local, mask, PRIMITIVES.contains(t) ? treeAbsent(p) : null);
             }
-            sb.append("        ").append(type).append(" v = ");
-            if ("<init>".equals(dto.creator.method)) {
-                sb.append("new ").append(type);
-            } else {
-                sb.append(source(dto.binary)).append('.').append(dto.creator.method);
-            }
-            sb.append('(').append(String.join(", ", args)).append(");\n");
+            sb.append("        ").append(type).append(" v = ")
+              .append(creatorCall(dto, type, args, mask)).append(";\n");
         } else if (!record) {
             sb.append("        ").append(type).append(" v = new ").append(type).append("();\n");
         }
@@ -2449,13 +2580,17 @@ final class BackendJsonCodecs {
             }
         }
         if (dto.creator != null) {
-            sb.append("        ").append(type).append(" v = ");
-            if ("<init>".equals(dto.creator.method)) {
-                sb.append("new ").append(type);
-            } else {
-                sb.append(source(dto.binary)).append('.').append(dto.creator.method);
+            String mask = fresh("k");
+            if (dto.creator.bridge != null) {
+                sb.append("        int ").append(mask).append(" = 0;\n");
             }
-            sb.append('(').append(String.join(", ", args)).append(");\n");
+            for (int i = 0; i < dto.creator.params.size(); i++) {
+                Prop p = dto.creator.params.get(i);
+                kotlinChecks(sb, p, locals.get(i), mask,
+                        PRIMITIVES.contains(strip(p.type)) ? seen.get(i) + " == 0" : null);
+            }
+            sb.append("        ").append(type).append(" v = ")
+              .append(creatorCall(dto, type, args, mask)).append(";\n");
         } else if (!record) {
             sb.append("        ").append(type).append(" v = new ").append(type).append("();\n");
         }
@@ -2687,6 +2822,35 @@ final class BackendJsonCodecs {
 
     /// Statements reading member `p` of `m` and storing it with `assign` and
     /// `end` around the value: its aliases, `required`, format and adapter.
+    /// After a Kotlin constructor parameter is read into `local`: an explicit
+    /// null for a non-null parameter without a default is refused (the
+    /// constructor would throw), and an absent member -- `absent`, for a
+    /// primitive -- or a null reference sets the parameter's bit in `mask`.
+    private static void kotlinChecks(StringBuilder sb, Prop p, String local, String mask,
+                                     String absent) {
+        if (p.kotlinBit >= 0) {
+            String test = absent != null ? absent : local + " == null";
+            sb.append("        if (").append(test).append(") {\n");
+            sb.append("            ").append(mask).append(" |= ").append(1 << p.kotlinBit)
+              .append(";\n");
+            sb.append("        }\n");
+        } else if (p.kotlinNonNull) {
+            sb.append("        if (").append(local).append(" == null) {\n");
+            sb.append("            throw ").append(CODEC).append(".mismatch(here, ")
+              .append(quote(p.json)).append(", -1, \"a value\", null);\n");
+            sb.append("        }\n");
+        }
+    }
+
+    /// A test that none of `p`'s names is a member of the parsed object `m`.
+    private static String treeAbsent(Prop p) {
+        StringBuilder sb = new StringBuilder("!m.containsKey(" + quote(p.json) + ")");
+        for (String alias : p.aliases) {
+            sb.append(" && !m.containsKey(").append(quote(alias)).append(')');
+        }
+        return sb.toString();
+    }
+
     private void readProp(StringBuilder sb, Prop p, String assign, String end) {
         String t = strip(p.type);
         String j = fresh("j");

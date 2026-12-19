@@ -317,6 +317,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         boolean slashed;
         /// @RequestBodyLimit of the method, else of its class; -1 for none.
         long bodyLimit = -1;
+        /// A Kotlin handler called through its `$default` twin: the generated
+        /// class (internal name) holding the static method that calls it.
+        String kotlinBridge;
         /**
          * The statements that write `result` through the generated codecs, when the
          * return type is one of the application's own classes or holds one; null
@@ -371,6 +374,51 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         String validation;
         /// The parameter's annotations, for the constraints in the OpenAPI document.
         Map<String, AnnotationValues> annotations;
+        /// A Kotlin parameter with a default: its bit in the mask of the
+        /// handler's `$default` twin, set when the request leaves it out; -1.
+        int kotlinBit = -1;
+    }
+
+    /// Kotlin handlers called through their `$default` twins: per generated
+    /// bridge class (internal name), the twins it calls.
+    private final Map<String, Map<String, MethodInfo>> kotlinBridges =
+            new LinkedHashMap<String, Map<String, MethodInfo>>();
+
+    /// The handler call through the route's bridge, with a mask that has the bit
+    /// of every defaulted parameter the request left out.
+    private static String kotlinDefaultsCall(Route route, String args) {
+        StringBuilder mask = new StringBuilder();
+        for (Param p : route.params) {
+            if (p.kotlinBit < 0) {
+                continue;
+            }
+            String present = "QUERY".equals(p.kind) ? "request.param(" + quote(p.name) + ") != null"
+                    : "request.getHeader(" + quote(p.name) + ") != null";
+            if (mask.length() > 0) {
+                mask.append(" | ");
+            }
+            mask.append("(").append(present).append(" ? 0 : ").append(1 << p.kotlinBit).append(")");
+        }
+        String bridge = route.kotlinBridge.replace('/', '.').replace('$', '.');
+        return bridge + "." + route.javaMethod + "(impl" + (args.length() > 0 ? ", " + args : "")
+                + ", " + mask + ")";
+    }
+
+    /// Writes the bridge classes into the output directory, which is on the
+    /// classpath the routers compile against.
+    private void writeKotlinBridges(ProcessorContext ctx) {
+        for (Map.Entry<String, Map<String, MethodInfo>> e : kotlinBridges.entrySet()) {
+            String bridge = e.getKey();
+            String owner = bridge.substring(0, bridge.length() - "Cn1KotlinCalls".length());
+            File file = new File(ctx.getOutputClassDir(), bridge + ".class");
+            try {
+                java.nio.file.Files.createDirectories(file.getParentFile().toPath());
+                java.nio.file.Files.write(file.toPath(),
+                        KotlinClasses.methodBridge(bridge, owner, e.getValue().values()));
+            } catch (IOException ex) {
+                ctx.error("Could not write " + file + ": " + ex.getMessage());
+            }
+        }
     }
 
     /// The @ControllerAdvice classes: binary name to the resolver source.
@@ -1087,8 +1135,19 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 m.getSignature(), paramTypes.length);
         List<Map<String, AnnotationValues>> paramAnnotations = m.getParameterAnnotations();
         Set<String> formNames = new LinkedHashSet<String>();
+        // Kotlin, as Spring reads it: a binding names its value by the parameter's
+        // name when the annotation does not, a nullable parameter or one with a
+        // default is optional, and a default fills in for an absent value.
+        boolean kotlin = KotlinClasses.isKotlin(cls);
+        List<String> kotlinNames = kotlin ? KotlinClasses.parameterNames(cls, m) : null;
+        MethodInfo kotlinDefaults = kotlin ? KotlinClasses.defaultsMethod(cls, m) : null;
+        Set<Integer> kotlinDefaulted = KotlinClasses.defaultPositions(cls, kotlinDefaults,
+                paramTypes.length);
         for (int i = 0; i < paramTypes.length; i++) {
             Param p = new Param();
+            String kotlinName = kotlinNames == null ? "" : kotlinNames.get(i);
+            boolean kotlinOptional = kotlin && (KotlinClasses.nullable(m, i)
+                    || kotlinDefaulted.contains(Integer.valueOf(i)));
             p.javaType = RestClientAnnotationProcessor.javaTypeFor(paramTypes[i], null);
             // The ERASED name drives code generation below, because every check
             // there compares against exact names like "java.util.Map". The
@@ -1156,6 +1215,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             } else if (pathVariable != null) {
                 p.kind = "PATH";
                 p.name = pathVariable.getStringOrDefault("value", "");
+                if (p.name.length() == 0) {
+                    p.name = kotlinName;
+                }
                 p.defaultValue = pathVariable.getStringOrDefault("defaultValue", "");
                 p.variableIndex = variableNames.indexOf(p.name);
                 if (p.name.length() == 0) {
@@ -1179,7 +1241,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.defaultValue = requestParam.getStringOrDefault("defaultValue", "");
                 p.explicitDefault = requestParam.get("defaultValue") != null;
                 // As Spring: naming a default makes the binding optional, "" included.
-                p.required = requestParam.getBoolOrDefault("required", true) && !p.explicitDefault;
+                p.required = requestParam.getBoolOrDefault("required", true) && !p.explicitDefault
+                        && !kotlinOptional;
+                if (p.name.length() == 0) {
+                    p.name = kotlinName;
+                }
+                if (!p.explicitDefault && kotlinDefaulted.contains(Integer.valueOf(i))) {
+                    p.kotlinBit = i;
+                }
                 if ("java.util.List".equals(p.javaType) && genericType != null
                         && !"java.util.List<java.lang.String>".equals(genericType)) {
                     ctx.error(cls, "A multi-value @RequestParam is List<String> or String[]; "
@@ -1198,7 +1267,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.defaultValue = requestHeader.getStringOrDefault("defaultValue", "");
                 p.explicitDefault = requestHeader.get("defaultValue") != null;
                 // As Spring: naming a default makes the binding optional, "" included.
-                p.required = requestHeader.getBoolOrDefault("required", true) && !p.explicitDefault;
+                p.required = requestHeader.getBoolOrDefault("required", true) && !p.explicitDefault
+                        && !kotlinOptional;
+                if (p.name.length() == 0) {
+                    p.name = kotlinName;
+                }
+                if (!p.explicitDefault && kotlinDefaulted.contains(Integer.valueOf(i))) {
+                    p.kotlinBit = i;
+                }
                 if (p.name.length() == 0) {
                     ctx.error(cls, "@RequestHeader needs the header name: "
                             + cls.getBinaryName() + "." + m.getName());
@@ -1206,11 +1282,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 }
             } else if (requestBody != null) {
                 p.kind = "BODY";
-                p.required = requestBody.getBoolOrDefault("required", true);
+                p.required = requestBody.getBoolOrDefault("required", true) && !kotlinOptional;
             } else if (requestPart != null) {
                 p.kind = "PART";
                 p.name = requestPart.getStringOrDefault("value", "");
-                p.required = requestPart.getBoolOrDefault("required", true);
+                p.required = requestPart.getBoolOrDefault("required", true) && !kotlinOptional;
+                if (p.name.length() == 0) {
+                    p.name = kotlinName;
+                }
                 if (p.name.length() == 0) {
                     ctx.error(cls, "@RequestPart needs the part name: "
                             + cls.getBinaryName() + "." + m.getName());
@@ -1257,7 +1336,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 return null;
             }
             p.genericJavaType = genericType;
-            if (optionalCannotBeAbsent(p)) {
+            // A Kotlin default says what a missing value means; the handler gets it.
+            if (p.kotlinBit < 0 && optionalCannotBeAbsent(p)) {
                 ctx.error(cls, "Parameter " + (i + 1) + " of " + cls.getBinaryName() + "."
                         + m.getName() + " is declared required=false but is a " + p.javaType
                         + ", which cannot hold \"absent\": the converter substitutes 0 or "
@@ -1351,6 +1431,18 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 return null;
             }
             route.params.add(p);
+        }
+        for (Param p : route.params) {
+            if (p.kotlinBit >= 0) {
+                route.kotlinBridge = cls.getInternalName() + "Cn1KotlinCalls";
+                Map<String, MethodInfo> calls = kotlinBridges.get(route.kotlinBridge);
+                if (calls == null) {
+                    calls = new LinkedHashMap<String, MethodInfo>();
+                    kotlinBridges.put(route.kotlinBridge, calls);
+                }
+                calls.put(kotlinDefaults.getName() + kotlinDefaults.getDescriptor(), kotlinDefaults);
+                break;
+            }
         }
 
         // The generic signature, not just the descriptor: the descriptor erases
@@ -2136,6 +2228,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             for (String element : ctx.getCompileClasspath()) {
                 cp.add(new File(element));
             }
+            writeKotlinBridges(ctx);
             JavaSourceCompiler.compile(sources, ctx.getOutputClassDir(), cp);
             MvcAssets.removeObsoleteClasses(ctx.getOutputClassDir(), sources.keySet());
             ctx.emitResource(MAIN_CLASS_RESOURCE, asciiBytes(bootstrap));
@@ -2537,7 +2630,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         }
         emitValidation(sb, route, pad);
 
-        String call = "impl." + route.javaMethod + "(" + args + ")";
+        String call = route.kotlinBridge == null
+                ? "impl." + route.javaMethod + "(" + args + ")"
+                : kotlinDefaultsCall(route, args.toString());
         if (route.view) {
             if ((MVC + "ModelAndView").equals(route.returnJavaType)) {
                 sb.append(pad).append(MVC).append("ModelAndView result = ").append(call).append(";\n");
