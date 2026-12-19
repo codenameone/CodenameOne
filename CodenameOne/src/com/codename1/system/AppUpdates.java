@@ -49,7 +49,7 @@ import java.util.Map;
 ///   asks the App Store lookup service for the version published under the
 ///   bundle id.
 /// - **The update policy.** A minimum and a recommended version, set for the
-///   app in the Codename One cloud console (Submissions > App updates) or
+///   app in the Codename One cloud console (App updates, under Build) or
 ///   through the `codenameone-cloud` MCP server, and fetched by the app on
 ///   every check. The latest version is filled in by the cloud when one of
 ///   the app's store submissions is approved. An app that manages its own
@@ -644,7 +644,7 @@ public final class AppUpdates {
         final int recommendIntervalHours;
 
         Policy(String minimumVersion, String recommendedVersion, String latestVersion, String storeUrl,
-               String message, int recommendIntervalHours) {
+                String message, int recommendIntervalHours) {
             this.minimumVersion = minimumVersion;
             this.recommendedVersion = recommendedVersion;
             this.latestVersion = latestVersion;
