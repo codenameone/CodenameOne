@@ -275,7 +275,7 @@ static void cn1vpEnsureInstallLock(void) {
 /// install as though an operation were still running.
 static void cn1vpReleaseInstalling(void) {
     cn1vpEnsureInstallLock();
-    @synchronized (cn1vpInstallLock) {
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
         cn1vpInstalling = NO;
     }
 }
@@ -287,7 +287,7 @@ static BOOL cn1vpLoaded = NO;
 /// Reads cn1vpListening under the lock that publishes it.
 static BOOL cn1vpIsListening(void) {
     cn1vpEnsureInstallLock();
-    @synchronized (cn1vpInstallLock) {
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
         return cn1vpListening;
     }
 }
@@ -295,7 +295,7 @@ static BOOL cn1vpIsListening(void) {
 /// Reads cn1vpLoaded under the lock that publishes it.
 static BOOL cn1vpIsLoaded(void) {
     cn1vpEnsureInstallLock();
-    @synchronized (cn1vpInstallLock) {
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
         return cn1vpLoaded;
     }
 }
@@ -519,7 +519,7 @@ static void cn1vpEnsureLoaded(void) {
     // -- even connected -- VPN reported as absent for the life of the
     // process.
     cn1vpEnsureInstallLock();
-    @synchronized (cn1vpInstallLock) {
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
         if (cn1vpLoaded || cn1vpLoading) {
             return;
         }
@@ -527,7 +527,7 @@ static void cn1vpEnsureLoaded(void) {
     }
     [[NEVPNManager sharedManager] loadFromPreferencesWithCompletionHandler:
             ^(NSError *error) {
-        @synchronized (cn1vpInstallLock) {
+        @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
             cn1vpLoading = NO;
             if (error != nil) {
                 // Left unloaded on purpose, so the next status query retries.
@@ -599,7 +599,7 @@ void com_codename1_impl_ios_IOSNative_vpnInstallProfile___int_java_lang_String(
     // prevent.
     cn1vpEnsureInstallLock();
     BOOL busy = NO;
-    @synchronized (cn1vpInstallLock) {
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
         busy = cn1vpInstalling;
         if (!busy) {
             cn1vpInstalling = YES;
@@ -613,7 +613,7 @@ void com_codename1_impl_ios_IOSNative_vpnInstallProfile___int_java_lang_String(
     NEVPNManager *manager = [NEVPNManager sharedManager];
     [manager loadFromPreferencesWithCompletionHandler:^(NSError *loadError) {
         if (loadError != nil) {
-            @synchronized (cn1vpInstallLock) {
+            @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
                 cn1vpInstalling = NO;
             }
             cn1vpAck(requestId, NO, CN1_VPN_ERR_UNAUTHORIZED,
@@ -691,7 +691,7 @@ void com_codename1_impl_ios_IOSNative_vpnInstallProfile___int_java_lang_String(
         if (([psk length] > 0 && ipsecSecretMissing)
                 || ([user length] > 0 && passwordMissing)) {
             cn1vpDiscardStagedSecrets();
-            @synchronized (cn1vpInstallLock) {
+            @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
                 cn1vpInstalling = NO;
             }
             cn1vpAck(requestId, NO, CN1_VPN_ERR_UNKNOWN,
@@ -710,14 +710,14 @@ void com_codename1_impl_ios_IOSNative_vpnInstallProfile___int_java_lang_String(
                 // its secrets into it while this one was still retiring --
                 // and in the failure case below, delete what the second had
                 // just staged.
-                @synchronized (cn1vpInstallLock) {
+                @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
                     cn1vpInstalling = NO;
                 }
                 cn1vpAck(requestId, YES, 0, nil);
                 return;
             }
             cn1vpDiscardStagedSecrets();
-            @synchronized (cn1vpInstallLock) {
+            @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
                 cn1vpInstalling = NO;
             }
             // A user who declines the system prompt lands here, and it is an
@@ -755,7 +755,7 @@ void com_codename1_impl_ios_IOSNative_vpnRemoveProfile___int(
     // on the device.
     cn1vpEnsureInstallLock();
     BOOL busy = NO;
-    @synchronized (cn1vpInstallLock) {
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
         busy = cn1vpInstalling;
         if (!busy) {
             cn1vpInstalling = YES;
@@ -774,7 +774,7 @@ void com_codename1_impl_ios_IOSNative_vpnRemoveProfile___int(
             // read failure into a successful removal -- discarding the
             // keychain credentials for a configuration never established as
             // removed.
-            @synchronized (cn1vpInstallLock) {
+            @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
                 cn1vpInstalling = NO;
             }
             cn1vpAck(requestId, NO, CN1_VPN_ERR_UNAUTHORIZED,
@@ -791,7 +791,7 @@ void com_codename1_impl_ios_IOSNative_vpnRemoveProfile___int(
                 // leaves the profile installed and still needing them.
                 cn1vpDiscardSecrets();
             }
-            @synchronized (cn1vpInstallLock) {
+            @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
                 cn1vpInstalling = NO;
             }
             cn1vpAck(requestId, error == nil, CN1_VPN_ERR_UNKNOWN,
@@ -897,14 +897,20 @@ void com_codename1_impl_ios_IOSNative_vpnStart___int(
     // connected. Claimed here, the second control is refused as busy
     // instead, which is an answer it can act on.
     cn1vpEnsureInstallLock();
-    @synchronized (cn1vpInstallLock) {
-        if (cn1vpInstalling) {
-            cn1vpAck(requestId, NO, CN1_VPN_ERR_UNKNOWN,
-                    @"A VPN profile operation is in progress; wait for it"
-                    " to finish");
-            return;
+    // The refusal is acknowledged AFTER the monitor is released: cn1vpAck enters Java, which can
+    // stop for the collector while a Java thread waits on this monitor unparked.
+    BOOL refused = NO;
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them, never wait
+        refused = cn1vpInstalling;
+        if (!refused) {
+            cn1vpInstalling = YES;
         }
-        cn1vpInstalling = YES;
+    }
+    if (refused) {
+        cn1vpAck(requestId, NO, CN1_VPN_ERR_UNKNOWN,
+                @"A VPN profile operation is in progress; wait for it"
+                " to finish");
+        return;
     }
     NEVPNManager *manager = [NEVPNManager sharedManager];
     [manager loadFromPreferencesWithCompletionHandler:^(NSError *loadError) {
@@ -932,7 +938,7 @@ void com_codename1_impl_ios_IOSNative_vpnStart___int(
         // Released the moment the platform has the request, on every path.
         // Left set, every later install would be refused as though an
         // operation were still running.
-        @synchronized (cn1vpInstallLock) {
+        @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
             cn1vpInstalling = NO;
         }
         if (error != nil) {
@@ -965,14 +971,20 @@ void com_codename1_impl_ios_IOSNative_vpnStop___int(
     // connected. Claimed here, the second control is refused as busy
     // instead, which is an answer it can act on.
     cn1vpEnsureInstallLock();
-    @synchronized (cn1vpInstallLock) {
-        if (cn1vpInstalling) {
-            cn1vpAck(requestId, NO, CN1_VPN_ERR_UNKNOWN,
-                    @"A VPN profile operation is in progress; wait for it"
-                    " to finish");
-            return;
+    // The refusal is acknowledged AFTER the monitor is released: cn1vpAck enters Java, which can
+    // stop for the collector while a Java thread waits on this monitor unparked.
+    BOOL refused = NO;
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them, never wait
+        refused = cn1vpInstalling;
+        if (!refused) {
+            cn1vpInstalling = YES;
         }
-        cn1vpInstalling = YES;
+    }
+    if (refused) {
+        cn1vpAck(requestId, NO, CN1_VPN_ERR_UNKNOWN,
+                @"A VPN profile operation is in progress; wait for it"
+                " to finish");
+        return;
     }
     NEVPNManager *manager = [NEVPNManager sharedManager];
     [manager loadFromPreferencesWithCompletionHandler:^(NSError *loadError) {
@@ -1010,7 +1022,7 @@ void com_codename1_impl_ios_IOSNative_vpnSetStatusListening___boolean(
 #ifdef CN1_VPN_HAS_NE
     BOOL wanted = listening != JAVA_FALSE;
     cn1vpEnsureInstallLock();
-    @synchronized (cn1vpInstallLock) {
+    @synchronized (cn1vpInstallLock) { // cn1-blocking: cn1vpInstallLock guards the cn1vp* flags; holders only read/write them (acks run after release), never wait
         // Published under the lock the two callback queues read it through.
         cn1vpListening = wanted;
     }

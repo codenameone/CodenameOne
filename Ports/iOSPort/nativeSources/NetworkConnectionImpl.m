@@ -94,9 +94,11 @@ int connections = 0;
 #endif
     [[urlSession dataTaskWithRequest:request] resume];
 #else
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
          connection = [[NSURLConnection alloc] initWithRequest:request delegate:self startImmediately:YES];
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 

@@ -260,7 +260,7 @@ static void cn1WatchReplayPendingPhase(void) {
     }
     int pending[CN1_WATCH_MAX_PENDING_PHASES];
     int count;
-    pthread_mutex_lock(&cn1WatchPhaseLock);
+    pthread_mutex_lock(&cn1WatchPhaseLock); // cn1-blocking: cn1WatchPhaseLock guards the pending phase queue; holders copy/update it (delivery after unlock), never wait
     if (cn1WatchDraining) {
         // Another thread owns the batch. Its own loop picks up anything queued meanwhile.
         pthread_mutex_unlock(&cn1WatchPhaseLock);
@@ -298,7 +298,7 @@ static void cn1WatchReplayPendingPhase(void) {
         }
         // Round again, because a transition that arrived during those deliveries queued behind
         // them rather than overtaking them -- and this drain is the one that owes it a delivery.
-        pthread_mutex_lock(&cn1WatchPhaseLock);
+        pthread_mutex_lock(&cn1WatchPhaseLock); // cn1-blocking: cn1WatchPhaseLock guards the pending phase queue; holders copy/update it (delivery after unlock), never wait
     }
 }
 
@@ -322,7 +322,7 @@ static void *cn1WatchPhaseDrainThread(void *arg) {
     // 30s at 50ms. Display.init is milliseconds away in practice; the bound exists so a VM that
     // never comes up does not leave a thread spinning for the life of the process.
     for (int i = 0; i < 600; i++) {
-        pthread_mutex_lock(&cn1WatchPhaseLock);
+        pthread_mutex_lock(&cn1WatchPhaseLock); // cn1-blocking: cn1WatchPhaseLock guards the pending phase queue; holders copy/update it (delivery after unlock), never wait
         BOOL done = cn1WatchPendingPhaseCount == 0;
         pthread_mutex_unlock(&cn1WatchPhaseLock);
         if (done) {
@@ -332,9 +332,9 @@ static void *cn1WatchPhaseDrainThread(void *arg) {
             cn1WatchReplayPendingPhase();
             break;
         }
-        usleep(50 * 1000);
+        usleep(50 * 1000); // cn1-blocking: detached pthread of its own that never runs Java
     }
-    pthread_mutex_lock(&cn1WatchPhaseLock);
+    pthread_mutex_lock(&cn1WatchPhaseLock); // cn1-blocking: cn1WatchPhaseLock guards the pending phase queue; holders copy/update it (delivery after unlock), never wait
     cn1WatchDrainThreadRunning = NO;
     pthread_mutex_unlock(&cn1WatchPhaseLock);
     return NULL;
@@ -342,7 +342,7 @@ static void *cn1WatchPhaseDrainThread(void *arg) {
 
 /// Arms the drain thread, at most one at a time.
 static void cn1WatchArmPhaseDrain(void) {
-    pthread_mutex_lock(&cn1WatchPhaseLock);
+    pthread_mutex_lock(&cn1WatchPhaseLock); // cn1-blocking: cn1WatchPhaseLock guards the pending phase queue; holders copy/update it (delivery after unlock), never wait
     BOOL alreadyRunning = cn1WatchDrainThreadRunning;
     cn1WatchDrainThreadRunning = YES;
     pthread_mutex_unlock(&cn1WatchPhaseLock);
@@ -353,7 +353,7 @@ static void cn1WatchArmPhaseDrain(void) {
     if (pthread_create(&drain, NULL, cn1WatchPhaseDrainThread, NULL) == 0) {
         pthread_detach(drain);
     } else {
-        pthread_mutex_lock(&cn1WatchPhaseLock);
+        pthread_mutex_lock(&cn1WatchPhaseLock); // cn1-blocking: cn1WatchPhaseLock guards the pending phase queue; holders copy/update it (delivery after unlock), never wait
         cn1WatchDrainThreadRunning = NO;
         pthread_mutex_unlock(&cn1WatchPhaseLock);
     }
@@ -361,7 +361,7 @@ static void cn1WatchArmPhaseDrain(void) {
 
 static void cn1WatchHandlePhase(int phase) {
     cn1WatchReplayPendingPhase();
-    pthread_mutex_lock(&cn1WatchPhaseLock);
+    pthread_mutex_lock(&cn1WatchPhaseLock); // cn1-blocking: cn1WatchPhaseLock guards the pending phase queue; holders copy/update it (delivery after unlock), never wait
     // cn1WatchDraining, not just a non-empty queue: a drain that has already copied the batch has
     // emptied the queue while the older phases are still on their way, and delivering directly
     // into that window is what let a foreground overtake the background before it.

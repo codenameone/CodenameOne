@@ -713,7 +713,7 @@ void cn1_register_class_initializer(int classId, cn1_class_init_t fn) {
     if (classId < 0 || fn == NULL) {
         return;
     }
-    pthread_mutex_lock(&g_classInitMutex);
+    pthread_mutex_lock(&g_classInitMutex); // cn1-blocking: g_classInitMutex guards the class-init table; holders realloc/read it, never wait
     if (classId >= g_classInitCap) {
         int newCap = g_classInitCap == 0 ? 1024 : g_classInitCap * 2;
         while (classId >= newCap) {
@@ -737,7 +737,7 @@ void cn1_register_class_initializer(int classId, cn1_class_init_t fn) {
 JAVA_VOID com_codename1_impl_ios_InterpIOSNative_initializeClassById___int(
         CODENAME_ONE_THREAD_STATE, JAVA_INT classId) {
     cn1_class_init_t fn = NULL;
-    pthread_mutex_lock(&g_classInitMutex);
+    pthread_mutex_lock(&g_classInitMutex); // cn1-blocking: g_classInitMutex guards the class-init table; holders realloc/read it, never wait
     if (classId >= 0 && classId < g_classInitCap) {
         fn = g_classInits[classId];
     }

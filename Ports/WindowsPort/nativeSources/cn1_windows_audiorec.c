@@ -102,7 +102,7 @@ static void cn1RecPatchHeader(CN1AudioRec* r) {
 static DWORD WINAPI cn1RecThread(LPVOID arg) {
     CN1AudioRec* r = (CN1AudioRec*) arg;
     while (r->recording) {
-        WaitForSingleObject(r->event, 100);
+        WaitForSingleObject(r->event, 100); // cn1-blocking: native thread started by CreateThread, never runs Java
         for (int i = 0; i < CN1_REC_BUFFERS; i++) {
             WAVEHDR* hdr = &r->headers[i];
             if ((hdr->dwFlags & WHDR_DONE) != 0) {

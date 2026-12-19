@@ -121,7 +121,7 @@ typedef struct {
 
 static void cn1BrowserPush(CN1Browser* b, const char* msg) {
     int next;
-    pthread_mutex_lock(&b->lock);
+    pthread_mutex_lock(&b->lock); // cn1-blocking: b->lock guards the browser event queue indices and slots; holders never wait
     next = (b->tail + 1) % CN1_BROWSER_QUEUE;
     if (next != b->head) {
         b->queue[b->tail] = g_strdup(msg);
@@ -344,14 +344,19 @@ JAVA_OBJECT com_codename1_impl_linux_LinuxNative_browserPollEvent___long_R_java_
     if (!b) {
         return JAVA_NULL;
     }
-    pthread_mutex_lock(&b->lock);
+    char* msg = NULL;
+    // The Java string is made after unlocking: an allocation can wait for a
+    // GC, and a thread waiting on b->lock would then hold that GC up.
+    pthread_mutex_lock(&b->lock); // cn1-blocking: b->lock guards the browser event queue indices and slots; holders never wait
     if (b->head != b->tail) {
-        char* msg = b->queue[b->head];
+        msg = b->queue[b->head];
         b->head = (b->head + 1) % CN1_BROWSER_QUEUE;
+    }
+    pthread_mutex_unlock(&b->lock);
+    if (msg) {
         result = newStringFromCString(threadStateData, msg);
         g_free(msg);
     }
-    pthread_mutex_unlock(&b->lock);
     return result;
 }
 

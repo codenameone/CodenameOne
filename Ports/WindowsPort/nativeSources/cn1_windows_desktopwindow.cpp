@@ -212,7 +212,7 @@ static void cn1WinRefreshMonitors(void) {
         built.count = 1;
     }
     /* Published in one step, so a reader never sees a half-enumerated table. */
-    AcquireSRWLockExclusive(&g_monitorLock);
+    AcquireSRWLockExclusive(&g_monitorLock); // cn1-blocking: g_monitorLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     g_monitors = built;
     ReleaseSRWLockExclusive(&g_monitorLock);
 }
@@ -220,7 +220,7 @@ static void cn1WinRefreshMonitors(void) {
 /* A consistent copy of the table for readers, so a refresh mid-read cannot change
  * the count out from under an index that was already validated against it. */
 static void cn1WinMonitorSnapshot(CN1MonitorTable* out) {
-    AcquireSRWLockShared(&g_monitorLock);
+    AcquireSRWLockShared(&g_monitorLock); // cn1-blocking: g_monitorLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     *out = g_monitors;
     ReleaseSRWLockShared(&g_monitorLock);
 }

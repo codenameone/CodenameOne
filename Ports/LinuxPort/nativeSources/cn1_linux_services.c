@@ -430,7 +430,7 @@ static pthread_mutex_t cn1NotifyLock = PTHREAD_MUTEX_INITIALIZER;
 static void cn1NotifyAction(NotifyNotification* n, char* action, gpointer userData) {
     (void) n;
     (void) action;
-    pthread_mutex_lock(&cn1NotifyLock);
+    pthread_mutex_lock(&cn1NotifyLock); // cn1-blocking: cn1NotifyLock guards cn1ClickedNotification; holders never wait
     strncpy(cn1ClickedNotification, (const char*) userData, sizeof(cn1ClickedNotification) - 1);
     cn1ClickedNotification[sizeof(cn1ClickedNotification) - 1] = 0;
     pthread_mutex_unlock(&cn1NotifyLock);
@@ -474,12 +474,19 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_showNotification___java_lang_Stri
 
 JAVA_OBJECT com_codename1_impl_linux_LinuxNative_notificationPollClicked___R_java_lang_String(CODENAME_ONE_THREAD_STATE) {
     JAVA_OBJECT result = JAVA_NULL;
-    pthread_mutex_lock(&cn1NotifyLock);
+    char clicked[sizeof(cn1ClickedNotification)];
+    clicked[0] = 0;
+    // Snapshot under the lock, allocate after it (an allocation can wait for GC).
+    pthread_mutex_lock(&cn1NotifyLock); // cn1-blocking: cn1NotifyLock guards cn1ClickedNotification; holders never wait
     if (cn1ClickedNotification[0] != 0) {
-        result = newStringFromCString(threadStateData, cn1ClickedNotification);
+        memcpy(clicked, cn1ClickedNotification, sizeof(clicked));
+        clicked[sizeof(clicked) - 1] = 0;
         cn1ClickedNotification[0] = 0;
     }
     pthread_mutex_unlock(&cn1NotifyLock);
+    if (clicked[0] != 0) {
+        result = newStringFromCString(threadStateData, clicked);
+    }
     return result;
 }
 
@@ -660,7 +667,11 @@ static void cn1FileDialogOnMain(void* p) {
         gtk_file_filter_add_mime_type(f, d->type == 0 ? "image/*" : "video/*");
         gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), f);
     }
-    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+    /* Normally the GTK thread (no-op); parks a Java thread that reached here inline. */
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1DlgTs1);
+    gint cn1DlgTs1R = gtk_dialog_run(GTK_DIALOG(dialog));
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1DlgTs1);
+    if (cn1DlgTs1R == GTK_RESPONSE_ACCEPT) {
         char* name = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
         if (name) {
             strncpy(d->result, name, sizeof(d->result) - 1);
@@ -808,7 +819,11 @@ static int cn1FdxConfirmReplace(GtkWidget* parent, const char* path) {
     q = gtk_message_dialog_new(GTK_WINDOW(parent), GTK_DIALOG_MODAL,
             GTK_MESSAGE_QUESTION, GTK_BUTTONS_YES_NO,
             "A file named \"%s\" already exists. Do you want to replace it?", base);
-    answer = gtk_dialog_run(GTK_DIALOG(q));
+    /* Normally the GTK thread (no-op); parks a Java thread that reached here inline. */
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1DlgTs2);
+    gint cn1DlgTs2R = gtk_dialog_run(GTK_DIALOG(q));
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1DlgTs2);
+    answer = cn1DlgTs2R;
     gtk_widget_destroy(q);
     g_free(base);
     return answer == GTK_RESPONSE_YES;
@@ -949,7 +964,14 @@ static void cn1FileDialogExOnMain(void* p) {
         gtk_widget_show_all(extra);
         gtk_file_chooser_set_extra_widget(GTK_FILE_CHOOSER(dialog), extra);
     }
-    while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+    for (;;) {
+        /* Normally the GTK thread (no-op); parks a Java thread that reached here inline. */
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1DlgTs3);
+        gint cn1DlgTs3R = gtk_dialog_run(GTK_DIALOG(dialog));
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1DlgTs3);
+        if (cn1DlgTs3R != GTK_RESPONSE_ACCEPT) {
+            break;
+        }
         GtkFileFilter* chosen = gtk_file_chooser_get_filter(GTK_FILE_CHOOSER(dialog));
         d->accepted = 1;
         d->chosenFilter = -1;

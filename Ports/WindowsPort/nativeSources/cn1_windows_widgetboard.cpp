@@ -798,7 +798,7 @@ static void cn1BoardPushWidget(const winrt::hstring& widgetId, const CN1BoardWid
 
 static void cn1BoardPushAll() {
     std::map<std::wstring, CN1BoardWidget> snapshot;
-    EnterCriticalSection(&g_boardLock);
+    EnterCriticalSection(&g_boardLock); // cn1-blocking: g_boardLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     snapshot = g_boardWidgets;
     LeaveCriticalSection(&g_boardLock);
     for (std::map<std::wstring, CN1BoardWidget>::const_iterator it = snapshot.begin();
@@ -837,7 +837,7 @@ struct CN1WidgetProvider : winrt::implements<CN1WidgetProvider, IWidgetProvider>
         CN1BoardWidget info;
         info.kindId = cn1BoardWideToUtf8(std::wstring(context.DefinitionId()));
         info.size = cn1BoardSizeName(context.Size());
-        EnterCriticalSection(&g_boardLock);
+        EnterCriticalSection(&g_boardLock); // cn1-blocking: g_boardLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         g_boardWidgets[std::wstring(context.Id())] = info;
         LeaveCriticalSection(&g_boardLock);
         cn1BoardPushWidget(context.Id(), info);
@@ -845,7 +845,7 @@ struct CN1WidgetProvider : winrt::implements<CN1WidgetProvider, IWidgetProvider>
 
     void DeleteWidget(winrt::hstring const& widgetId, winrt::hstring const&) {
         bool empty;
-        EnterCriticalSection(&g_boardLock);
+        EnterCriticalSection(&g_boardLock); // cn1-blocking: g_boardLock guards a short critical section (3 lines) that never waits, enters Java or takes another lock
         g_boardWidgets.erase(std::wstring(widgetId));
         empty = g_boardWidgets.empty();
         LeaveCriticalSection(&g_boardLock);
@@ -859,7 +859,7 @@ struct CN1WidgetProvider : winrt::implements<CN1WidgetProvider, IWidgetProvider>
          * (drained by WindowsWidgetBridge into Surfaces.dispatchAction's
          * cold-start queue) and launch the app exe. */
         std::string kindId;
-        EnterCriticalSection(&g_boardLock);
+        EnterCriticalSection(&g_boardLock); // cn1-blocking: g_boardLock guards a short critical section (6 lines) that never waits, enters Java or takes another lock
         std::map<std::wstring, CN1BoardWidget>::const_iterator it =
                 g_boardWidgets.find(std::wstring(args.WidgetContext().Id()));
         if (it != g_boardWidgets.end()) {
@@ -890,7 +890,7 @@ struct CN1WidgetProvider : winrt::implements<CN1WidgetProvider, IWidgetProvider>
         WidgetContext ctx = args.WidgetContext();
         CN1BoardWidget info;
         bool found = false;
-        EnterCriticalSection(&g_boardLock);
+        EnterCriticalSection(&g_boardLock); // cn1-blocking: g_boardLock guards a short critical section (8 lines) that never waits, enters Java or takes another lock
         std::map<std::wstring, CN1BoardWidget>::iterator it =
                 g_boardWidgets.find(std::wstring(ctx.Id()));
         if (it != g_boardWidgets.end()) {
@@ -908,7 +908,7 @@ struct CN1WidgetProvider : winrt::implements<CN1WidgetProvider, IWidgetProvider>
         /* the widget became visible: refresh immediately */
         CN1BoardWidget info;
         bool found = false;
-        EnterCriticalSection(&g_boardLock);
+        EnterCriticalSection(&g_boardLock); // cn1-blocking: g_boardLock guards a short critical section (7 lines) that never waits, enters Java or takes another lock
         std::map<std::wstring, CN1BoardWidget>::iterator it =
                 g_boardWidgets.find(std::wstring(context.Id()));
         if (it != g_boardWidgets.end()) {
@@ -998,7 +998,7 @@ void cn1WidgetBoardMaybeRunComServer(void) {
             CN1BoardWidget info;
             info.kindId = cn1BoardWideToUtf8(std::wstring(ctx.DefinitionId()));
             info.size = cn1BoardSizeName(ctx.Size());
-            EnterCriticalSection(&g_boardLock);
+            EnterCriticalSection(&g_boardLock); // cn1-blocking: g_boardLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
             g_boardWidgets[std::wstring(ctx.Id())] = info;
             LeaveCriticalSection(&g_boardLock);
         }
@@ -1013,8 +1013,11 @@ void cn1WidgetBoardMaybeRunComServer(void) {
             60000, 60000, WT_EXECUTEDEFAULT);
 
     /* Serve until the last widget is deleted; COM calls arrive on RPC threads,
-     * so a plain wait suffices (no message pump needed for a non-STA server). */
-    WaitForSingleObject(g_boardShutdownEvent, INFINITE);
+     * so a plain wait suffices (no message pump needed for a non-STA server).
+     * This TU cannot include cn1_globals.h (see the include note above), so the
+     * GC park is done by the caller, initDisplay in cn1_windows_window.cpp,
+     * around the whole call; nothing in this file touches Java state. */
+    WaitForSingleObject(g_boardShutdownEvent, INFINITE); // cn1-blocking: wrapper; callers are checked
 
     if (g_boardTimer != NULL) {
         DeleteTimerQueueTimer(NULL, g_boardTimer, NULL);

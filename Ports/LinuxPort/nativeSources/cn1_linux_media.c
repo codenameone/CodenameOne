@@ -631,7 +631,7 @@ static void* cn1CameraThread(void* arg) {
     while (s->running) {
         GstSample* sample;
         if (s->paused) {
-            usleep(50000);
+            usleep(50000); // cn1-blocking: native pthread started by pthread_create, never runs Java
             continue;
         }
         sample = p_gst_app_sink_try_pull_sample(GST_APP_SINK(s->sink), 200 * GST_MSECOND);
@@ -646,7 +646,7 @@ static void* cn1CameraThread(void* arg) {
             p_gst_structure_get_int(st, "width", &w);
             p_gst_structure_get_int(st, "height", &h);
             if (w > 0 && h > 0 && p_gst_buffer_map(buf, &map, GST_MAP_READ)) {
-                pthread_mutex_lock(&s->lock);
+                pthread_mutex_lock(&s->lock); // cn1-blocking: s->lock guards the camera frame buffer and size; holders never wait
                 if (s->w != w || s->h != h) {
                     free(s->frame);
                     s->frame = (unsigned char*) malloc((size_t) w * h * 4);
@@ -743,7 +743,7 @@ static int cn1CameraBuild(CN1CameraSession* s, const char* recBranch, const char
 static void cn1CameraTeardown(CN1CameraSession* s) {
     s->running = 0;
     if (s->threadLive) {
-        pthread_join(s->thread, 0);
+        pthread_join(s->thread, 0); // cn1-blocking: wrapper; callers are checked
         s->threadLive = 0;
     }
     if (s->pipe) {
@@ -1009,17 +1009,33 @@ JAVA_OBJECT com_codename1_impl_linux_LinuxNative_cameraSessionLatestFrame___long
     if (!s) {
         return JAVA_NULL;
     }
-    pthread_mutex_lock(&s->lock);
+    int w = 0, h = 0;
+    // The array is allocated outside s->lock (an allocation can wait for a GC
+    // that a thread blocked on the lock would hold up); the frame is copied
+    // only if its size did not change in between.
+    pthread_mutex_lock(&s->lock); // cn1-blocking: s->lock guards the camera frame buffer and size; holders never wait
     if (s->frame && s->w > 0 && s->h > 0) {
-        arr = allocArray(threadStateData, s->w * s->h, &class_array1__JAVA_INT, sizeof(JAVA_INT), 1);
-        if (arr != JAVA_NULL) {
-            memcpy(CN1_ARRAY_DATA(arr), s->frame, (size_t) s->w * s->h * 4);
-        }
-        if (outDims != JAVA_NULL && (*(JAVA_ARRAY) outDims).length >= 2) {
-            ((JAVA_INT*) CN1_ARRAY_DATA(outDims))[0] = s->w;
-            ((JAVA_INT*) CN1_ARRAY_DATA(outDims))[1] = s->h;
-        }
+        w = s->w;
+        h = s->h;
     }
     pthread_mutex_unlock(&s->lock);
+    if (w <= 0 || h <= 0) {
+        return JAVA_NULL;
+    }
+    arr = allocArray(threadStateData, w * h, &class_array1__JAVA_INT, sizeof(JAVA_INT), 1);
+    if (arr == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    pthread_mutex_lock(&s->lock); // cn1-blocking: s->lock guards the camera frame buffer and size; holders never wait
+    if (s->frame && s->w == w && s->h == h) {
+        memcpy(CN1_ARRAY_DATA(arr), s->frame, (size_t) w * h * 4);
+    } else {
+        arr = JAVA_NULL;
+    }
+    pthread_mutex_unlock(&s->lock);
+    if (arr != JAVA_NULL && outDims != JAVA_NULL && (*(JAVA_ARRAY) outDims).length >= 2) {
+        ((JAVA_INT*) CN1_ARRAY_DATA(outDims))[0] = w;
+        ((JAVA_INT*) CN1_ARRAY_DATA(outDims))[1] = h;
+    }
     return arr;
 }
