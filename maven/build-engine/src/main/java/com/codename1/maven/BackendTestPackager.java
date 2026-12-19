@@ -242,16 +242,23 @@ public abstract class BackendTestPackager extends BackendPackager {
         File testClasses = new File(work, "test-classes");
         emptyDirs(testClasses);
         mkdirs(testClasses);
-        // The tests are compiled here with javac, so Kotlin ones cannot be: refused
-        // by name rather than left out, which ran a Kotlin project's compiled tests
-        // as "no test source" and a mixed one's without its Kotlin tests at all.
-        List<String> kotlin = kotlinTestSources();
-        if (!kotlin.isEmpty()) {
-            throw new BuildFailureException("The compiled backend test run compiles Java test "
-                    + "sources, and these are Kotlin: " + kotlin + ". Run them on the JVM, or "
-                    + "write the tests to run compiled in Java.");
-        }
         List<String> sources = compilableSources();
+        // Kotlin tests are taken compiled from the module's test build, as the
+        // packager takes the application's Kotlin classes; see stageKotlinClasses.
+        // Staged before the Java compile, so a Java test may use a Kotlin helper.
+        int kotlin = 0;
+        if (!kotlinTestSources().isEmpty()) {
+            File staged = new File(work, "kotlin-test-classes");
+            emptyDirs(staged);
+            mkdirs(staged);
+            stageKotlinClasses(kotlinTestClassesDirectories(), staged);
+            kotlin = leaveOutMockito(staged);
+            copyDirectory(staged, testClasses);
+            if (kotlin == 0) {
+                throw new BuildFailureException("The module has Kotlin tests but no compiled "
+                        + "Kotlin test classes: build the tests (mvn test-compile) first");
+            }
+        }
         if (!excluded.isEmpty()) {
             String list = excluded.toString();
             if (strict) {
@@ -259,10 +266,11 @@ public abstract class BackendTestPackager extends BackendPackager {
             }
             getLog().warn("cn1: left out of the compiled test run: " + list);
         }
-        if (sources.isEmpty()) {
+        if (sources.isEmpty() && kotlin == 0) {
             throw new BuildFailureException("No test source can be compiled for a native run");
         }
         List<String> classpath = new ArrayList<String>();
+        classpath.add(testClasses.getAbsolutePath());
         classpath.add(classes.getAbsolutePath());
         classpath.addAll(compileClasspathWithoutRuntime());
         List<String> options = new ArrayList<String>(effectiveTestCompilerOptions());
@@ -367,6 +375,38 @@ public abstract class BackendTestPackager extends BackendPackager {
             throw new BuildFailureException(report.failed + " compiled test(s) failed:\n"
                     + report.failures());
         }
+    }
+
+    /// Where the module's build wrote its Kotlin test classes; the Gradle packager
+    /// adds compileTestKotlin's directory.
+    protected List<File> kotlinTestClassesDirectories() {
+        File out = testOutputDirectory();
+        return out == null ? java.util.Collections.<File>emptyList() : java.util.Collections.singletonList(out);
+    }
+
+    /// Removes staged Kotlin classes that use Mockito, as a Java test that does is
+    /// left out (a mocking library builds classes while it runs), and answers how
+    /// many classes remain.
+    private int leaveOutMockito(File staged) throws BuildExecutionException {
+        int remaining = 0;
+        for (File file : org.apache.commons.io.FileUtils.listFiles(staged, new String[] {"class"}, true)) {
+            try {
+                String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.ISO_8859_1);
+                if (text.contains("org/mockito/")) {
+                    String relative = staged.toURI().relativize(file.toURI()).getPath();
+                    excluded.put(relative.substring(0, relative.length() - 6).replace('/', '.'),
+                            "uses Mockito");
+                    if (!file.delete()) {
+                        throw new BuildExecutionException("Could not remove " + file);
+                    }
+                } else {
+                    remaining++;
+                }
+            } catch (IOException ex) {
+                throw new BuildExecutionException("Could not read " + file, ex);
+            }
+        }
+        return remaining;
     }
 
     private List<String> kotlinTestSources() {

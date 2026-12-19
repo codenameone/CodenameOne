@@ -120,11 +120,13 @@ final class BackendPackageSupport {
             t.getTestSources().from(test.getJava().getSrcDirs());
             t.getTestGeneratedSources().from(testCompile.flatMap(c -> c.getOptions().getGeneratedSourceOutputDirectory()));
             t.getTestSources().from(t.getTestGeneratedSources());
-            // The Kotlin test directory too, so the packager can refuse Kotlin
-            // tests by name instead of compiling the run without them. Only the
-            // conventional one: a Kotlin source set moved elsewhere is not looked
-            // up (documented in the testing guide).
+            // The Kotlin test directory too, so the packager knows to stage the
+            // compiled Kotlin tests. Only the conventional one: a Kotlin source
+            // set moved elsewhere is not looked up (documented in the testing guide).
             t.getTestSources().from(new File(layout.projectDir(), "src/test/kotlin"));
+            t.getKotlinTestClasses().from(new File(layout.buildDir(), "classes/kotlin/test"));
+            project.getPluginManager().withPlugin("org.jetbrains.kotlin.jvm",
+                    kotlin -> t.dependsOn("compileTestKotlin"));
             t.getTestResources().from(project.provider(() -> test.getOutput().getResourcesDir()));
             t.getTestResources().builtBy(test.getProcessResourcesTaskName());
             t.getStrict().set(project.getProviders().gradleProperty("cn1.backend.compiledTests.strict")
@@ -461,11 +463,16 @@ final class BackendPackageSupport {
         private final List<String> roots;
         private final File testResources;
         private final List<String> testClasspath;
+        private final java.util.Set<File> kotlinClasses;
+        private final java.util.Set<File> kotlinTestClasses;
 
         GradleBackendTestPackager(ProjectHost host, ProjectLayout layout, java.util.Set<File> toolchain,
                                   File processed, List<String> roots, File testResources,
-                                  List<String> testClasspath) {
+                                  List<String> testClasspath, java.util.Set<File> kotlinClasses,
+                                  java.util.Set<File> kotlinTestClasses) {
             super(host);
+            this.kotlinClasses = kotlinClasses;
+            this.kotlinTestClasses = kotlinTestClasses;
             this.layout = layout;
             this.toolchain = toolchain;
             this.processed = processed;
@@ -477,6 +484,18 @@ final class BackendPackageSupport {
         @Override
         protected List<String> testClasspathElements() {
             return testClasspath;
+        }
+
+        @Override
+        protected List<File> kotlinClassesDirectories() {
+            List<File> dirs = new ArrayList<File>(super.kotlinClassesDirectories());
+            dirs.addAll(kotlinClasses);
+            return dirs;
+        }
+
+        @Override
+        protected List<File> kotlinTestClassesDirectories() {
+            return new ArrayList<File>(kotlinTestClasses);
         }
 
         @Override
@@ -531,6 +550,11 @@ final class BackendPackageSupport {
         @Classpath
         public abstract ConfigurableFileCollection getTestClasspath();
 
+        /// compileTestKotlin's output, staged like the main Kotlin classes.
+        @InputFiles
+        @PathSensitive(PathSensitivity.RELATIVE)
+        public abstract ConfigurableFileCollection getKotlinTestClasses();
+
         @Input
         public abstract Property<Boolean> getStrict();
 
@@ -548,7 +572,8 @@ final class BackendPackageSupport {
                 testClasspath.add(f.getAbsolutePath());
             }
             com.codename1.maven.BackendTestPackager p = new GradleBackendTestPackager(host, layout, toolchain,
-                    processed, roots, testResources, testClasspath);
+                    processed, roots, testResources, testClasspath,
+                    getKotlinClasses().getFiles(), getKotlinTestClasses().getFiles());
             p.strict(getStrict().get());
             p.testGeneratedSources(new ArrayList<File>(getTestGeneratedSources().getFiles()));
             p.testCompilerOptions(withProcessors(getTestCompilerOptions().get(), getTestAnnotationProcessorPath()));
