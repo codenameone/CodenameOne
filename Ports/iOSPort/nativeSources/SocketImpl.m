@@ -45,13 +45,13 @@
 // cn1-blocking: parking helper; every caller pairs _yield() with _resume() around one wait
 static void _yield() {
 #ifdef NEW_CODENAME_ONE_VM
-    CN1_YIELD_THREAD; // cn1-blocking: half of the _yield()/_resume() pair, balanced at each call site
+    CN1_YIELD_THREAD; // cn1-parking-helper: half of the _yield()/_resume() pair, balanced at each call site
 #endif
 }
 
 static void _resume() {
 #ifdef NEW_CODENAME_ONE_VM
-    CN1_RESUME_THREAD; // cn1-blocking: half of the _yield()/_resume() pair, balanced at each call site
+    CN1_RESUME_THREAD; // cn1-parking-helper: half of the _yield()/_resume() pair, balanced at each call site
 #endif
 }
 

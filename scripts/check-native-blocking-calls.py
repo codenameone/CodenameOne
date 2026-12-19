@@ -65,8 +65,17 @@ Rules:
      or continue at the yield's own brace depth) between them, block literal
      bodies excepted;
   3. nothing inside a region uses Java state (above).
-`// cn1-blocking: <reason>` on the line excuses a finding of any rule (rule 2:
-a helper whose whole job is to yield or resume for its caller). A resume in a
+`// cn1-blocking: <reason>` on the line excuses rule 1 only. Rule 2 is excused
+only by `// cn1-parking-helper: <reason>`, for a helper whose whole job is to
+yield or resume for its caller. Rule 3 is never excusable.
+
+Wrappers: a function, C++ class (RAII guard) or #define whose body holds an
+unbracketed blocking call or lock with no reason -- or with the reason
+`// cn1-blocking: wrapper; callers are checked` -- is itself a blocking name,
+and calls to it are checked like the primitive (to a fixed point, across the
+whole scope). A yield and its resume must sit in the same #if arm; anything
+else fails, since branches are read as straight-line code. An _IF_ATTACHED(v)
+yield must be closed by the _IF_ATTACHED(v) resume of the same variable. A resume in a
 nested branch that then returns (an error path) closes the region only until
 that branch's block ends.
 
@@ -85,14 +94,12 @@ the same rule holds. In vm/ByteCodeTranslator/src only native ENTRY POINTS
 collector and the thread machinery themselves, which implement parking and
 spin on purpose (CN1_RESUME_THREAD itself expands to usleep).
 
-Known gaps of v1:
-  * Windows EnterCriticalSection / AcquireSRWLock* are not listed yet;
+Known gaps:
   * blocking I/O (read, recv, select, poll, epoll_wait) is not listed;
-  * a primitive reached through a C helper of our own is only seen at the
-    helper's definition, not at its callers;
-  * preprocessor branches are read as straight-line code, so a yield in both
-    #if and #else arms reads as nested -- write the region outside the
-    conditional;
+  * a helper whose primitive carries a non-wrapper reason is trusted at its
+    definition and its callers are not checked;
+  * wrapper names are matched by name across files, so a static helper
+    shares its name with any other of the same spelling;
   * .h headers are not scanned in the runtime tree.
 """
 
@@ -120,49 +127,86 @@ SOURCE_EXT = ('.c', '.m', '.mm', '.cpp', '.cc', '.cxx', '.h')
 
 # A parser that matches nothing must not report clean.
 MIN_FILES = 150
-MIN_BLOCKING = 120
+MIN_BLOCKING = 150
 MIN_HELPERS = 30
+MIN_LOCKS = 375
 
 BLOCKING = re.compile(
     r'\bdispatch_(?:barrier_)?sync(?:_f)?\s*\('
     r'|\bdispatch_semaphore_wait\s*\('
     r'|\bdispatch_group_wait\s*\('
+    r'|\bdispatch_block_wait\s*\('
     r'|\bpthread_cond_(?:timed)?wait\s*\('
+    r'|\bpthread_join\s*\('
+    r'|\bpthread_barrier_wait\s*\('
+    r'|\bsem_(?:timed|clock)?wait\s*\('
+    r'|\bg_cond_(?:wait|wait_until)\s*\('
+    r'|\bg_thread_join\s*\('
+    r'|\bgtk_dialog_run\s*\('
+    r'|\bgtk_main\s*\('
+    r'|\bg_main_loop_run\s*\('
+    r'|\bflock\s*\('
     r'|\bSleepConditionVariable\w*\s*\('
-    r'|\bWaitFor(?:Single|Multiple)Objects?(?:Ex)?\s*\('
+    r'|\b(?:Msg)?WaitFor(?:Single|Multiple)Objects?(?:Ex)?\s*\('
+    r'|\bSignalObjectAndWait\s*\('
+    r'|\bWaitOnAddress\s*\('
+    r'|\bWaitMessage\s*\('
+    r'|\bGetMessage[AW]?\s*\('
     r'|(?<![\w.>])(?:u|nano)?sleep\s*\('
     r'|\bSleep(?:Ex)?\s*\('
     r'|\bsleepForTimeInterval\s*:'
     r'|\bsleepUntilDate\s*:'
     r'|\bwaitUntilDone\s*:\s*(?:YES|true)\b'
+    r'|\bwaitUntilFinished\s*:\s*(?:YES|true)\b'
+    r'|\bwaitUntilFinished\s*\]'
+    r'|\bwaitUntilAllOperationsAreFinished\b'
     r'|\bsendSynchronousRequest\s*:'
     r'|\bCFRunLoopRun\w*\s*\('
     r'|\brunUntilDate\s*:'
     r'|\brunMode\s*:'
     r'|\bwaitUntilDate\s*:'
     r'|\blockWhenCondition\s*:'
+    r'|(?:\.|->)\s*wait(?:_for|_until)?\s*\('
     r'|\s\bwait\s*\]')
 
 # Locks are blocking too: a holder that waits (on the main thread, on another
 # lock, on the collector) makes every contender wait with it. Reported apart.
 LOCKS = re.compile(
     r'@synchronized\s*\('
-    r'|\bpthread_mutex_lock\s*\('
-    r'|\bpthread_rwlock_(?:rd|wr)lock\s*\('
-    r'|\bos_unfair_lock_lock\s*\('
-    r'|\s\block\s*\]')
+    r'|\bpthread_mutex_(?:timed)?lock\s*\('
+    r'|\bpthread_rwlock_(?:timed)?(?:rd|wr)lock\s*\('
+    r'|\bpthread_spin_lock\s*\('
+    r'|\bos_unfair_lock_lock\w*\s*\('
+    r'|\bOSSpinLockLock\s*\('
+    r'|\bg_(?:rec_)?mutex_lock\s*\('
+    r'|\bg_rw_lock_(?:reader|writer)_lock\s*\('
+    r'|\bEnterCriticalSection\s*\('
+    r'|\bAcquireSRWLock(?:Exclusive|Shared)\s*\('
+    r'|\bstd::(?:lock_guard|unique_lock|scoped_lock|shared_lock)\b'
+    r'|(?:\.|->)\s*lock(?:_shared)?\s*\(\s*\)'
+    r'|\s\block\s*\]'
+    r'|\slockBeforeDate\s*:')
 
 # _IF_ATTACHED(v): the same pair, skipped on a thread the VM never registered.
-YIELD = re.compile(r'\bCN1_YIELD_THREAD(?:_TS\s*\([^()]*\)|_IF_ATTACHED\s*\([^()]*\)|\b)')
-RESUME = re.compile(r'\bCN1_RESUME_THREAD(?:_TS\s*\([^()]*\)|_IF_ATTACHED\s*\([^()]*\)|\b)')
+YIELD = re.compile(r'\bCN1_YIELD_THREAD(?:_TS\s*\([^()]*\)|_IF_ATTACHED\s*\(([^()]*)\)|\b)')
+RESUME = re.compile(r'\bCN1_RESUME_THREAD(?:_TS\s*\([^()]*\)|_IF_ATTACHED\s*\(([^()]*)\)|\b)')
 EXIT = re.compile(r'(?<![\w@])(return|goto|break|continue)\b|@throw\b|\b(?:_?longjmp|siglongjmp)\s*\(')
 JAVA_STATE_FIXED = re.compile(
     r'\bthreadStateData\b|\bCN1_THREAD_STATE_\w*|\bCN1_THREAD_GET_STATE_\w*'
     r'|\b(?:com|java|javax|net|org)_[A-Za-z0-9_]+\s*\('
     r'|\b__NEW_\w+|\bvirtual_\w+\s*\(')
+# Excuses rule 1 only. Rule 3 is never excusable.
 REASON = re.compile(r'//\s*cn1-blocking:\s*\S')
+# A reason that hands the check to the callers: the function becomes a blocking name.
+WRAPPER_REASON = re.compile(r'//\s*cn1-blocking:\s*wrapper\b')
+# Excuses rule 2 only, for a helper whose whole job is to yield or resume for its caller.
+PARKING = re.compile(r'//\s*cn1-parking-helper:\s*\S')
 NATIVE_ENTRY = re.compile(r'^(?:com|java|javax|net|org)_')
 BLOCK_LITERAL = re.compile(r'\^\s*(?:[A-Za-z_][\w \t*]*)?(?:\([^(){};]*\))?\s*\{')
+PP_DIRECTIVE = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif|elifdef|elifndef|else|endif)\b')
+DEFINE = re.compile(r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)')
+NOT_WRAPPER_NAMES = frozenset(['', 'if', 'while', 'for', 'switch', 'return', 'sizeof', 'main',
+                               'extern', 'namespace', 'struct', 'class', 'union', 'enum'])
 
 
 def _load_blanker():
@@ -215,6 +259,44 @@ def derive_helpers(header_texts):
     return names
 
 
+def preprocessor_arms(raw):
+    """Per line (1-based index), the stack of #if arms the line sits in."""
+    arms = [()]
+    stack = []
+    counter = 0
+    for line in raw.split('\n'):
+        m = PP_DIRECTIVE.match(line)
+        if m:
+            d = m.group(1)
+            if d.startswith('if'):
+                counter += 1
+                stack.append((counter, 0))
+            elif d == 'endif':
+                if stack:
+                    stack.pop()
+            elif stack:
+                stack[-1] = (stack[-1][0], stack[-1][1] + 1)
+        arms.append(tuple(stack))
+    return arms
+
+
+def macros(raw):
+    """(name, body) of every #define, continuations joined, comments blanked."""
+    out = []
+    lines = blank(raw).split('\n')
+    i = 0
+    while i < len(lines):
+        m = DEFINE.match(lines[i])
+        if m:
+            body = [lines[i][m.end():]]
+            while lines[i].rstrip().endswith('\\') and i + 1 < len(lines):
+                i += 1
+                body.append(lines[i])
+            out.append((m.group(1), '\n'.join(body)))
+        i += 1
+    return out
+
+
 def matching_brace(code, i):
     depth = 0
     n = len(code)
@@ -245,19 +327,38 @@ def enclosing_end(code, pos):
     return len(code)
 
 
-def functions(code):
-    """(name, body_start, body_end) for every top-level brace body."""
+CONTAINER_HEAD = re.compile(r'(?:\bextern\s*|\bnamespace(?:\s+[\w:]+)?\s*)$')
+CLASS_HEAD = re.compile(r'\b(?:struct|class|union)\s+(?:\w+\s+)*?([A-Za-z_]\w*)\s*(?:final\s*)?(?::[^{};()]*)?$')
+
+
+def functions(code, lo=0, hi=None, cls=None):
+    """(name, body_start, body_end, class) for every function body.
+
+    extern "C" {}, namespace {} and struct/class bodies are descended into, so
+    each function inside them is a unit of its own (a C++ method also records
+    its class, which makes an RAII guard whose constructor locks a blocking
+    name)."""
     out = []
-    i = 0
-    n = len(code)
+    i = lo
+    n = len(code) if hi is None else hi
     while i < n:
         if code[i] == '{':
             end = matching_brace(code, i)
             head = code[max(0, i - 400):i]
-            m = re.search(r'([A-Za-z_][A-Za-z0-9_]*)\s*\([^{};]*\)\s*$', head)
+            tail = head.rstrip()
+            if CONTAINER_HEAD.search(tail):
+                out += functions(code, i + 1, end, cls)
+                i = end + 1
+                continue
+            mc = CLASS_HEAD.search(tail)
+            if mc and '(' not in tail[mc.start():]:
+                out += functions(code, i + 1, end, mc.group(1))
+                i = end + 1
+                continue
+            m = re.search(r'([A-Za-z_~][A-Za-z0-9_]*)\s*\([^{};]*\)\s*(?:const\s*|noexcept\s*|override\s*)*(?::[^{};]*)?$', head)
             if m is None:
-                m = re.search(r'([A-Za-z_][A-Za-z0-9_:]*)\s*$', head.rstrip())
-            out.append((m.group(1) if m else '', i, end))
+                m = re.search(r'([A-Za-z_][A-Za-z0-9_:]*)\s*$', tail)
+            out.append((m.group(1) if m else '', i, end, cls))
             i = end + 1
         else:
             i += 1
@@ -268,24 +369,47 @@ def line_of(code, pos):
     return code.count('\n', 0, pos) + 1
 
 
-def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=None):
+def _name_re(names, classes=()):
+    alts = []
+    if names:
+        alts.append(r'\b(?:' + '|'.join(sorted(map(re.escape, names))) + r')\s*\(')
+    if classes:
+        # an RAII guard declared as a local: `CritLock lk(&cs);`
+        alts.append(r'\b(?:' + '|'.join(sorted(map(re.escape, classes))) + r')\s+[A-Za-z_]\w*\s*[({]')
+    return re.compile('|'.join(alts)) if alts else None
+
+
+def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=None,
+               wrappers=frozenset(), wrapper_classes=frozenset(), found_wrappers=None):
+    """Findings for one file. found_wrappers, when given, collects the names
+    (functions, their classes, macros) that hold an unbracketed blocking call
+    or lock with no reason, or with the reason `wrapper`."""
     code = blank_preprocessor(blank(raw))
     raw_lines = raw.split('\n')
+    arms = preprocessor_arms(raw)
     findings = []
-    helper_re = None
-    if helpers:
-        helper_re = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, helpers))) + r')\s*\(')
+    helper_re = _name_re(helpers)
+    wrap_re = _name_re(wrappers, wrapper_classes)
 
-    def excused(ln):
-        return ln <= len(raw_lines) and REASON.search(raw_lines[ln - 1]) is not None
+    def marker(ln, pat):
+        return ln <= len(raw_lines) and pat.search(raw_lines[ln - 1]) is not None
 
     def add(pos, rule, msg):
         ln = line_of(code, pos)
-        if excused(ln):
+        if rule == 1 and marker(ln, REASON):
+            return
+        if rule == 2 and marker(ln, PARKING):
             return
         findings.append((path, ln, rule, msg))
 
-    for name, start, end in functions(code):
+    if found_wrappers is not None:
+        for name, body in macros(raw):
+            if name.startswith(('CN1_YIELD_THREAD', 'CN1_RESUME_THREAD')):
+                continue
+            if BLOCKING.search(body) or LOCKS.search(body) or (wrap_re is not None and wrap_re.search(body)):
+                found_wrappers.add((name, None))
+
+    for name, start, end, cls in functions(code):
         if entry_only and not NATIVE_ENTRY.match(name):
             continue
         body = code[start:end + 1]
@@ -300,15 +424,18 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
         events = []
         macro_spans = []
         for m in YIELD.finditer(body):
-            events.append((m.start(), 'yield', 'CN1_YIELD_THREAD'))
+            events.append((m.start(), 'yield', m.group(1)))
             macro_spans.append((m.start(), m.end()))
         for m in RESUME.finditer(body):
-            events.append((m.start(), 'resume', 'CN1_RESUME_THREAD'))
+            events.append((m.start(), 'resume', m.group(1)))
             macro_spans.append((m.start(), m.end()))
         for m in BLOCKING.finditer(body):
             events.append((m.start(), 'block', m.group(0).strip()))
         for m in LOCKS.finditer(body):
             events.append((m.start(), 'lock', m.group(0).strip()))
+        if wrap_re is not None:
+            for m in wrap_re.finditer(body):
+                events.append((m.start(), 'wrap', m.group(0).rstrip('({ \t')))
         for m in EXIT.finditer(body):
             events.append((m.start(), 'exit', m.group(0)))
         for m in JAVA_STATE_FIXED.finditer(body):
@@ -318,7 +445,28 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
                 events.append((m.start(), 'java', m.group(0).rstrip('( \t')))
         events.sort(key=lambda e: e[0])
 
+        def unbracketed(gpos, kind, text):
+            ln = line_of(code, gpos)
+            if kind in ('block', 'wrap') and stats is not None:
+                stats['blocking' if kind == 'block' else 'wrapped'] += 1
+            if kind == 'lock' and stats is not None:
+                stats['locks'] += 1
+            if found_wrappers is not None and (not marker(ln, REASON) or marker(ln, WRAPPER_REASON)):
+                found_wrappers.add((name, cls))
+            what = {'block': 'blocking call', 'lock': 'lock', 'wrap': 'call to blocking wrapper'}[kind]
+            add(gpos, 1, '%s `%s` outside a CN1_YIELD_THREAD/CN1_RESUME_THREAD region' % (what, text))
+
+        def check_pair(gpos, ytext, rtext, yline):
+            if (ytext or None) != (rtext or None):
+                add(gpos, 2, 'CN1_RESUME_THREAD%s does not match CN1_YIELD_THREAD%s (line %d)'
+                    % ('_IF_ATTACHED(%s)' % rtext if rtext else '', '_IF_ATTACHED(%s)' % ytext if ytext else '', yline))
+            rl = line_of(code, gpos)
+            if arms[yline] != arms[rl] if rl < len(arms) and yline < len(arms) else False:
+                add(gpos, 2, 'CN1_YIELD_THREAD (line %d) and its resume are in different preprocessor arms;'
+                    ' write the region outside the conditional' % yline)
+
         open_at = None
+        open_text = None
         open_depth = 0
         closed_until = None  # a resume in a nested branch closes the region only to its block's end
         for pos, kind, text in events:
@@ -328,44 +476,36 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
                 closed_until = None
             if closed_until is not None and kind != 'yield':
                 if kind == 'resume':
-                    add(gpos, 2, '%s with no CN1_YIELD_THREAD before it' % text)
-                elif kind == 'block':
-                    stats is not None and stats.__setitem__('blocking', stats['blocking'] + 1)
-                    add(gpos, 1, 'blocking call `%s` outside a CN1_YIELD_THREAD/CN1_RESUME_THREAD region' % text)
-                elif kind == 'lock':
-                    stats is not None and stats.__setitem__('locks', stats['locks'] + 1)
-                    add(gpos, 1, 'lock `%s` outside a CN1_YIELD_THREAD/CN1_RESUME_THREAD region' % text)
+                    add(gpos, 2, 'CN1_RESUME_THREAD with no CN1_YIELD_THREAD before it')
+                elif kind in ('block', 'lock', 'wrap'):
+                    unbracketed(gpos, kind, text)
                 continue
             if kind == 'yield':
                 closed_until = None
                 if open_at is not None:
                     add(gpos, 2, 'CN1_YIELD_THREAD while already yielded (line %d)' % line_of(code, start + open_at))
                 open_at = pos
-                open_depth = body.count('{', 0, pos) - body.count('}', 0, pos)
+                open_text = text
+                open_depth = depth
             elif kind == 'resume':
                 if open_at is None:
-                    add(gpos, 2, '%s with no CN1_YIELD_THREAD before it' % text)
-                elif depth > open_depth:
+                    add(gpos, 2, 'CN1_RESUME_THREAD with no CN1_YIELD_THREAD before it')
+                    continue
+                check_pair(gpos, open_text, text, line_of(code, start + open_at))
+                if depth > open_depth:
                     closed_until = enclosing_end(body, pos)
                     continue
                 open_at = None
-            elif kind == 'block':
-                if stats is not None:
-                    stats['blocking'] += 1
+            elif kind in ('block', 'lock', 'wrap'):
                 if open_at is None:
-                    add(gpos, 1, 'blocking call `%s` outside a CN1_YIELD_THREAD/CN1_RESUME_THREAD region' % text)
-            elif kind == 'lock':
-                if stats is not None:
-                    stats['locks'] += 1
-                if open_at is None:
-                    add(gpos, 1, 'lock `%s` outside a CN1_YIELD_THREAD/CN1_RESUME_THREAD region' % text)
+                    unbracketed(gpos, kind, text)
+                elif stats is not None:
+                    stats['blocking' if kind == 'block' else 'locks' if kind == 'lock' else 'wrapped'] += 1
             elif kind == 'exit':
                 if open_at is None or in_block(pos):
                     continue
-                if text in ('break', 'continue'):
-                    depth = body.count('{', 0, pos) - body.count('}', 0, pos)
-                    if depth > open_depth:
-                        continue
+                if text in ('break', 'continue') and depth > open_depth:
+                    continue
                 add(gpos, 2, '`%s` leaves the function while yielded (yield at line %d)' % (text, line_of(code, start + open_at)))
             elif kind == 'java':
                 if any(a <= pos < b for a, b in macro_spans):
@@ -375,6 +515,28 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
         if open_at is not None:
             add(start + open_at, 2, 'CN1_YIELD_THREAD with no CN1_RESUME_THREAD in %s' % (name or 'this function'))
     return findings
+
+
+def derive_wrappers(sources, helpers=frozenset()):
+    """Iterate to a fixed point: (function names, class names) that block for their callers.
+
+    sources: [(raw, entry_only)]."""
+    names, classes = set(), set()
+    while True:
+        found = set()
+        for raw, entry_only in sources:
+            check_text(raw, helpers=helpers, entry_only=entry_only, wrappers=names,
+                       wrapper_classes=classes, found_wrappers=found)
+        n2 = set(names)
+        c2 = set(classes)
+        for name, cls in found:
+            if name and ':' not in name and name not in NOT_WRAPPER_NAMES:
+                n2.add(name)
+            if cls:
+                c2.add(cls)
+        if n2 == names and c2 == classes:
+            return names, classes
+        names, classes = n2, c2
 
 
 def tracked(dirs):
@@ -414,8 +576,43 @@ SELF_TEST = [
      ' CN1_RESUME_THREAD; }'),
     ('rule 3: threadStateData while yielded', 3,
      'void f(CODENAME_ONE_THREAD_STATE) { CN1_YIELD_THREAD_TS(threadStateData); g(threadStateData); CN1_RESUME_THREAD_TS(threadStateData); }'),
+    ('rule 2: nested yield', 2,
+     'void f(void) { CN1_YIELD_THREAD; CN1_YIELD_THREAD; usleep(1); CN1_RESUME_THREAD; CN1_RESUME_THREAD; }'),
+    ('rule 2: _IF_ATTACHED variable mismatch', 2,
+     'void f(void) { CN1_YIELD_THREAD_IF_ATTACHED(a); usleep(1); CN1_RESUME_THREAD_IF_ATTACHED(b); }'),
+    ('rule 2: _IF_ATTACHED yield closed by a plain resume', 2,
+     'void f(void) { CN1_YIELD_THREAD_IF_ATTACHED(a); usleep(1); CN1_RESUME_THREAD; }'),
+    ('rule 1: multi-line call', 1,
+     'void f(void) {\n  dispatch_sync(\n    dispatch_get_main_queue(),\n    ^{ x(); });\n}'),
+    ('rule 1: function wrapper hiding dispatch_sync', 1,
+     'static void runSync(void (^b)(void)) {\n  dispatch_sync(q, b); // cn1-blocking: wrapper; callers are checked\n}\n'
+     'void g(void) { runSync(^{ x(); }); }'),
+    ('rule 1: unreasoned helper makes its caller a finding too', 1,
+     'static void h1(void) { pthread_join(t, 0); }\nstatic void h2(void) { h1(); }\n'
+     'void g(void) { CN1_YIELD_THREAD; h1(); CN1_RESUME_THREAD; h2(); }'),
+    ('rule 1: macro wrapper hiding dispatch_sync', 1,
+     '#define RUN_SYNC(b) \\\n    dispatch_sync(dispatch_get_main_queue(), b)\nvoid g(void) { RUN_SYNC(^{ x(); }); }'),
+    ('rule 1: RAII guard whose constructor locks', 1,
+     'struct Guard { CRITICAL_SECTION* c; Guard(CRITICAL_SECTION* x) : c(x) { EnterCriticalSection(c); // cn1-blocking: wrapper; callers are checked\n } };\n'
+     'void g(void) { Guard lk(&cs); }'),
+    ('rule 3: a reason comment does not excuse Java state', 3,
+     'void f(CODENAME_ONE_THREAD_STATE) { CN1_YIELD_THREAD;\n g(threadStateData); // cn1-blocking: trust me\n CN1_RESUME_THREAD; }'),
+    ('rule 2: a cn1-blocking reason does not excuse rule 2', 2,
+     'void f(void) { CN1_YIELD_THREAD; // cn1-blocking: trust me\n usleep(1); }'),
+    ('rule 2: yield and resume in different #if arms', 2,
+     'void f(void) {\n#ifdef A\n  CN1_YIELD_THREAD;\n#else\n  CN1_YIELD_THREAD;\n#endif\n  usleep(1);\n#ifdef A\n  CN1_RESUME_THREAD;\n#endif\n}'),
+    ('rule 2: yield outside #if, resume inside', 2,
+     'void f(void) {\n  CN1_YIELD_THREAD;\n  usleep(1);\n#ifdef A\n  CN1_RESUME_THREAD;\n#else\n  CN1_RESUME_THREAD;\n#endif\n}'),
+    ('rule 1: new primitives', 1,
+     'void f(void) { sem_wait(s); }'),
+    ('rule 1: std::lock_guard', 1,
+     'void f(void) { std::lock_guard<std::mutex> g(m); }'),
 ]
 SELF_TEST_PASS = [
+    ('a parking helper and a reasoned wrapper called inside a region',
+     'static void yieldIt(void) { CN1_YIELD_THREAD; // cn1-parking-helper: callers pair it\n}\n'
+     'static void w(void) { pthread_join(t, 0); // cn1-blocking: wrapper; callers are checked\n}\n'
+     'void g(void) { CN1_YIELD_THREAD_IF_ATTACHED(v); w(); CN1_RESUME_THREAD_IF_ATTACHED(v); }\n'),
     ('bracketed wait, block-local return, loop break, reasoned main-thread call',
      'void f(CODENAME_ONE_THREAD_STATE) {\n'
      '  if (isMain) { dispatch_sync(q, work); // cn1-blocking: only reached off a Java thread\n'
@@ -434,12 +631,14 @@ def self_test():
     helpers = {'fromNSString', 'newStringFromCString'}
     ok = True
     for label, rule, src in SELF_TEST:
-        rules = {f[2] for f in check_text(src, helpers=helpers)}
+        wn, wc = derive_wrappers([(src, False)], helpers)
+        rules = {f[2] for f in check_text(src, helpers=helpers, wrappers=wn, wrapper_classes=wc)}
         if rule not in rules:
             print('self-test FAILED: %s produced rules %s' % (label, sorted(rules)))
             ok = False
     for label, src in SELF_TEST_PASS:
-        got = check_text(src, helpers=helpers)
+        wn, wc = derive_wrappers([(src, False)], helpers)
+        got = check_text(src, helpers=helpers, wrappers=wn, wrapper_classes=wc)
         if got:
             print('self-test FAILED: %s: %s' % (label, got))
             ok = False
@@ -463,25 +662,30 @@ def main(argv):
         print('ERROR: derived only %d Java-state helpers from %s' % (len(helpers), HELPER_HEADERS))
         return 2
     explicit = [a for a in argv if not a.startswith('-')]
-    stats = {'blocking': 0, 'locks': 0}
+    stats = {'blocking': 0, 'locks': 0, 'wrapped': 0}
     findings = []
+    files = [(p, False) for p in tracked(PORT_DIRS)]
+    files += [(p, True) for p in tracked([RUNTIME_DIR]) if not p.endswith('.h')]
+    texts = {}
+    for p, entry_only in files:
+        texts[p] = read(p)
+    # Wrappers are derived from the whole scope even when files are named.
+    wnames, wclasses = derive_wrappers([(texts[p], e) for p, e in files], helpers)
     if explicit:
         files = [(p, p.startswith(RUNTIME_DIR)) for p in explicit]
-    else:
-        files = [(p, False) for p in tracked(PORT_DIRS)]
-        files += [(p, True) for p in tracked([RUNTIME_DIR]) if not p.endswith('.h')]
     for p, entry_only in files:
-        full = p if os.path.isabs(p) else os.path.join(ROOT, p)
-        with open(full, encoding='utf-8', errors='replace') as f:
-            raw = f.read()
-        findings += check_text(raw, p, helpers, entry_only, stats)
-    if not explicit and (len(files) < MIN_FILES or stats['blocking'] < MIN_BLOCKING):
-        print('ERROR: scanned %d files and %d blocking calls, below the floor (%d / %d);'
-              ' the parser or the scope is broken' % (len(files), stats['blocking'], MIN_FILES, MIN_BLOCKING))
+        raw = texts[p] if p in texts else read(p)
+        findings += check_text(raw, p, helpers, entry_only, stats, wnames, wclasses)
+    if not explicit and (len(files) < MIN_FILES or stats['blocking'] < MIN_BLOCKING
+                         or stats['locks'] < MIN_LOCKS):
+        print('ERROR: scanned %d files, %d blocking calls and %d locks, below the floor (%d / %d / %d);'
+              ' the parser or the scope is broken'
+              % (len(files), stats['blocking'], stats['locks'], MIN_FILES, MIN_BLOCKING, MIN_LOCKS))
         return 2
     for path, ln, rule, msg in findings:
         print('%s:%d: rule %d: %s' % (path, ln, rule, msg))
-    print('%d locks' % stats['locks'])
+    print('%d locks, %d wrapper calls, %d wrappers (%s)' % (stats['locks'], stats['wrapped'],
+          len(wnames) + len(wclasses), ', '.join(sorted(wnames | wclasses))))
     print('%d native files, %d blocking calls, %d Java-state helpers, %d findings'
           % (len(files), stats['blocking'], len(helpers), len(findings)))
     if findings:

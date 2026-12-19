@@ -336,7 +336,7 @@ static DWORD WINAPI cn1CameraWorker(LPVOID param) {
                 && SUCCEEDED(MFCreateMediaType(&copy))) {
             cur->CopyAllItems(copy);
         }
-        EnterCriticalSection(&s->lock);
+        EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (4 lines) that never waits, enters Java or takes another lock
         s->source = source.Get();
         s->source->AddRef();
         s->readerType = copy;
@@ -353,7 +353,7 @@ static DWORD WINAPI cn1CameraWorker(LPVOID param) {
         }
         if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0) break;
         if (!sample) continue;
-        EnterCriticalSection(&s->lock);
+        EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (4 lines) that never waits, enters Java or takes another lock
         if (s->writer) {
             cn1CameraWriteLocked(s, sample.Get(), s->videoStream, &s->lastVideoTs, s->frameDuration);
         }
@@ -375,7 +375,7 @@ static DWORD WINAPI cn1CameraWorker(LPVOID param) {
                         dst[x] = (JAVA_ARRAY_INT) (0xff000000u | (r << 16) | (g << 8) | b);
                     }
                 }
-                EnterCriticalSection(&s->lock);
+                EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (3 lines) that never waits, enters Java or takes another lock
                 if (s->latest) free(s->latest);
                 s->latest = frame; s->latestW = (int) width; s->latestH = (int) height;
                 LeaveCriticalSection(&s->lock);
@@ -429,21 +429,35 @@ JAVA_OBJECT com_codename1_impl_windows_WindowsNative_cameraSessionLatestFrame___
     CN1CameraSession* s = (CN1CameraSession*) (intptr_t) handle;
     if (!s) return JAVA_NULL;
     JAVA_OBJECT result = JAVA_NULL;
-    EnterCriticalSection(&s->lock);
+    /* Copy the frame out under the lock and allocate the Java array after
+       releasing it: allocArray can wait for the collector, and the capture
+       worker must never queue on s->lock behind that wait. */
+    JAVA_ARRAY_INT* copy = NULL;
+    int w = 0, h = 0;
+    EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (a memcpy) that never waits, enters Java or takes another lock
     if (s->latest && s->latestW > 0 && s->latestH > 0) {
-        int n = s->latestW * s->latestH;
-        result = allocArray(threadStateData, n, &class_array1__JAVA_INT, sizeof(JAVA_ARRAY_INT), 1);
-        if (result != JAVA_NULL) {
-            memcpy(CN1_ARRAY_DATA(result), s->latest, (size_t) n * sizeof(JAVA_ARRAY_INT));
-            if (outDims != JAVA_NULL) {
-                JAVA_ARRAY_INT* dims = (JAVA_ARRAY_INT*) CN1_ARRAY_DATA(outDims);
-                int dlen = (*(JAVA_ARRAY) outDims).length;
-                if (dlen > 0) dims[0] = s->latestW;
-                if (dlen > 1) dims[1] = s->latestH;
-            }
+        w = s->latestW;
+        h = s->latestH;
+        copy = (JAVA_ARRAY_INT*) malloc((size_t) w * h * sizeof(JAVA_ARRAY_INT));
+        if (copy) {
+            memcpy(copy, s->latest, (size_t) w * h * sizeof(JAVA_ARRAY_INT));
         }
     }
     LeaveCriticalSection(&s->lock);
+    if (!copy) {
+        return JAVA_NULL;
+    }
+    result = allocArray(threadStateData, w * h, &class_array1__JAVA_INT, sizeof(JAVA_ARRAY_INT), 1);
+    if (result != JAVA_NULL) {
+        memcpy(CN1_ARRAY_DATA(result), copy, (size_t) w * h * sizeof(JAVA_ARRAY_INT));
+        if (outDims != JAVA_NULL) {
+            JAVA_ARRAY_INT* dims = (JAVA_ARRAY_INT*) CN1_ARRAY_DATA(outDims);
+            int dlen = (*(JAVA_ARRAY) outDims).length;
+            if (dlen > 0) dims[0] = w;
+            if (dlen > 1) dims[1] = h;
+        }
+    }
+    free(copy);
     return result;
 }
 
@@ -453,7 +467,7 @@ JAVA_OBJECT com_codename1_impl_windows_WindowsNative_cameraSessionLatestFrame___
    driver exposes none. Caller releases. */
 static IAMCameraControl* cn1CameraControl(CN1CameraSession* s) {
     IAMCameraControl* ctl = NULL;
-    EnterCriticalSection(&s->lock);
+    EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (4 lines) that never waits, enters Java or takes another lock
     if (s->source) {
         s->source->QueryInterface(__uuidof(IAMCameraControl), (void**) &ctl);
     }
@@ -574,7 +588,7 @@ static DWORD WINAPI cn1CameraAudioWorker(LPVOID param) {
         if (!sample) continue;
         LONGLONG duration = 0;
         sample->GetSampleDuration(&duration);
-        EnterCriticalSection(&s->lock);
+        EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (4 lines) that never waits, enters Java or takes another lock
         if (s->writer && s->hasAudio) {
             cn1CameraWriteLocked(s, sample.Get(), s->audioStream, &s->lastAudioTs, duration);
         }
@@ -598,7 +612,7 @@ static bool cn1CameraStopRecording(CN1CameraSession* s) {
         CloseHandle(s->audioThread);
         s->audioThread = NULL;
     }
-    EnterCriticalSection(&s->lock);
+    EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (8 lines) that never waits, enters Java or takes another lock
     IMFSinkWriter* w = s->writer;
     s->writer = NULL;
     s->hasAudio = false;
@@ -628,7 +642,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_cameraSessionStartRecording___
         CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT pathObj, JAVA_BOOLEAN audio) {
     CN1CameraSession* s = (CN1CameraSession*) (intptr_t) handle;
     if (!s || pathObj == JAVA_NULL) return -1;
-    EnterCriticalSection(&s->lock);
+    EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (4 lines) that never waits, enters Java or takes another lock
     bool busy = s->writer != NULL || s->audioThread != NULL;
     IMFMediaType* inType = s->readerType;
     if (inType) inType->AddRef();
@@ -715,7 +729,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_cameraSessionStartRecording___
         return -3;
     }
 
-    EnterCriticalSection(&s->lock);
+    EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (13 lines) that never waits, enters Java or takes another lock
     s->videoStream = vStream;
     s->audioStream = aStream;
     s->hasAudio = withAudio;
@@ -737,7 +751,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_cameraSessionStartRecording___
                sample, so its file could not be finalized. Fail the start rather
                than record something unplayable, and let the microphone go. */
             InterlockedExchange(&s->audioRunning, 0);
-            EnterCriticalSection(&s->lock);
+            EnterCriticalSection(&s->lock); // cn1-blocking: s->lock guards a short critical section (8 lines) that never waits, enters Java or takes another lock
             IMFSinkWriter* w = s->writer;
             IMFMediaSource* src = s->audioSource;
             IMFSourceReader* rdr = s->audioReader;

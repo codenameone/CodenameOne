@@ -206,7 +206,9 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_audioOutClose___long(CODENAME_ONE
         return;
     }
     __atomic_store_n(&o->alive, 0, __ATOMIC_RELEASE);
-    pthread_join(o->thread, NULL);
+    CN1_YIELD_THREAD;
+    pthread_join(o->thread, NULL); /* the writer thread never runs Java */
+    CN1_RESUME_THREAD;
     p_pa_simple_free(o->stream);
     free(o->ring);
     free(o->chunk);

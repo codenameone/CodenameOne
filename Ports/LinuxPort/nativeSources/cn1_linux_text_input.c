@@ -50,7 +50,7 @@ static void cn1TextQueue(int kind, int value, int modifiers, const char* text) {
     input->surroundingValid = 0;
     event = g_strdup_printf("%d;%d;%d;%d;%d;%s", input->session, ++input->sequence,
             kind, value, modifiers, text ? text : "");
-    g_mutex_lock(&cn1TextEventsMutex);
+    g_mutex_lock(&cn1TextEventsMutex); // cn1-blocking: cn1TextEventsMutex guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     g_queue_push_tail(&cn1TextEvents, event);
     g_mutex_unlock(&cn1TextEventsMutex);
 }
@@ -279,7 +279,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxTextInput_updateNative___int_int_java_la
 JAVA_OBJECT com_codename1_impl_linux_LinuxTextInput_pollNative___R_java_lang_String(CODENAME_ONE_THREAD_STATE) {
     char* event;
     JAVA_OBJECT result;
-    g_mutex_lock(&cn1TextEventsMutex);
+    g_mutex_lock(&cn1TextEventsMutex); // cn1-blocking: cn1TextEventsMutex guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     event = g_queue_pop_head(&cn1TextEvents);
     g_mutex_unlock(&cn1TextEventsMutex);
     if (!event) {

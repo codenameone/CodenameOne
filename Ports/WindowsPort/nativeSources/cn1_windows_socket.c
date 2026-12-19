@@ -217,7 +217,7 @@ static int cn1TlsRead(CN1Socket* peer, char* out, int length) {
             desc.ulVersion = SECBUFFER_VERSION;
             desc.cBuffers = 4;
             desc.pBuffers = bufs;
-            EnterCriticalSection(&peer->ctxLock);
+            EnterCriticalSection(&peer->ctxLock); // cn1-blocking: peer->ctxLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
             st = DecryptMessage(&peer->ctx, &desc, 0, NULL);
             LeaveCriticalSection(&peer->ctxLock);
             if (st == SEC_E_OK) {
@@ -292,7 +292,7 @@ static int cn1TlsWrite(CN1Socket* peer, const char* data, int length) {
         desc.ulVersion = SECBUFFER_VERSION;
         desc.cBuffers = 4;
         desc.pBuffers = bufs;
-        EnterCriticalSection(&peer->ctxLock);
+        EnterCriticalSection(&peer->ctxLock); // cn1-blocking: peer->ctxLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         st = EncryptMessage(&peer->ctx, 0, &desc, 0);
         LeaveCriticalSection(&peer->ctxLock);
         if (st != SEC_E_OK) {
@@ -676,7 +676,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_socketWrite___long_byte_1ARRAY
     data = (JAVA_ARRAY_BYTE*) CN1_ARRAY_DATA(__cn1Arg2);
     if (peer->tls) {
         int n;
-        EnterCriticalSection(&peer->writeLock);
+        EnterCriticalSection(&peer->writeLock); // cn1-blocking: peer->writeLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         n = cn1TlsWrite(peer, (const char*) (data + __cn1Arg3), (int) __cn1Arg4);
         LeaveCriticalSection(&peer->writeLock);
         return (JAVA_INT) n;

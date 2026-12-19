@@ -1518,7 +1518,7 @@ static gboolean cn1A11yApplyIdle(gpointer ignored) {
     int i;
     CN1A11yBatch* batch;
     (void) ignored;
-    g_mutex_lock(&cn1A11yPendingLock);
+    g_mutex_lock(&cn1A11yPendingLock); // cn1-blocking: cn1A11yPendingLock guards a short critical section (4 lines) that never waits, enters Java or takes another lock
     batch = cn1A11yPending;
     cn1A11yPending = 0;
     cn1A11yApplyQueued = 0;
@@ -1569,7 +1569,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_accessibilityEnd___int(CODENAME_O
     cn1A11yOps = 0;
     cn1A11yOpCount = 0;
     cn1A11yOpCapacity = 0;
-    g_mutex_lock(&cn1A11yPendingLock);
+    g_mutex_lock(&cn1A11yPendingLock); // cn1-blocking: cn1A11yPendingLock guards a short critical section (5 lines) that never waits, enters Java or takes another lock
     superseded = cn1A11yPending;
     cn1A11yPending = batch;
     queue = !cn1A11yApplyQueued;

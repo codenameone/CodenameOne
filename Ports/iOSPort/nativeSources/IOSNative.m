@@ -15821,6 +15821,15 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_getUserAgentString___java_lang_Stri
     // string only after CN1_RESUME_THREAD. The WKWebView completion below runs
     // later on main, after this thread has resumed, so it may enter Java.
     __block NSString* cn1UserAgent = nil;
+#ifdef NO_UIWEBVIEW
+    // The completion is written here, outside the yielded region: it runs
+    // later on main, after this thread resumed, and enters Java there.
+    __block WKWebView* cn1UaWebView = nil;
+    void (^cn1UaDone)(id, NSError*) = ^(id __nullable userAgent, NSError * __nullable error) {
+        com_codename1_impl_ios_IOSImplementation_completeStringCallback___java_lang_String_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG callbackId, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG userAgent));
+        [cn1UaWebView release];
+    };
+#endif
     CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
@@ -15833,12 +15842,8 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_getUserAgentString___java_lang_Stri
         // Netscape
     }];
     [webView retain];
-    [webView evaluateJavaScript:@"navigator.userAgent" completionHandler:^(id __nullable userAgent, NSError * __nullable error) {
-        // cn1-blocking: asynchronous completion, delivered on main after the caller resumed
-        com_codename1_impl_ios_IOSImplementation_completeStringCallback___java_lang_String_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG callbackId, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG userAgent)); // cn1-blocking: async completion, runs after CN1_RESUME_THREAD
-        [webView release];
-        
-    }];
+    cn1UaWebView = webView;
+    [webView evaluateJavaScript:@"navigator.userAgent" completionHandler:cn1UaDone];
     
 #else
         UIWebView* webView = [[UIWebView alloc] initWithFrame:CGRectZero];

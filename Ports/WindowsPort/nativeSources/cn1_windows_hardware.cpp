@@ -118,7 +118,7 @@ static SRWLOCK cn1WinHwLock = SRWLOCK_INIT;
 
 static int cn1WinHwAlloc(int kind) {
     int h = -CN1HW_EMFILE;
-    AcquireSRWLockExclusive(&cn1WinHwLock);
+    AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (12 lines) that never waits, enters Java or takes another lock
     for (int i = 0; i < CN1HW_SLOTS; i++) {
         if (cn1WinHwSlots[i].kind == HW_FREE) {
             unsigned gen = cn1WinHwSlots[i].gen + 1;
@@ -135,7 +135,7 @@ static int cn1WinHwAlloc(int kind) {
 }
 
 static unsigned cn1WinHwSlotGen(int h) {
-    AcquireSRWLockShared(&cn1WinHwLock);
+    AcquireSRWLockShared(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     unsigned gen = cn1WinHwSlots[h].gen;
     ReleaseSRWLockShared(&cn1WinHwLock);
     return gen;
@@ -148,7 +148,7 @@ static IUnknown* cn1WinHwRef(int h, int kind) {
     if (h < 0 || h >= CN1HW_SLOTS) {
         return NULL;
     }
-    AcquireSRWLockShared(&cn1WinHwLock);
+    AcquireSRWLockShared(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (5 lines) that never waits, enters Java or takes another lock
     if (cn1WinHwSlots[h].kind == kind && cn1WinHwSlots[h].device != NULL) {
         d = cn1WinHwSlots[h].device;
         d->AddRef();
@@ -164,7 +164,7 @@ static HANDLE cn1WinHwSerialRef(int h) {
     if (h < 0 || h >= CN1HW_SLOTS) {
         return out;
     }
-    AcquireSRWLockShared(&cn1WinHwLock);
+    AcquireSRWLockShared(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (7 lines) that never waits, enters Java or takes another lock
     if (cn1WinHwSlots[h].kind == HW_SERIAL) {
         if (!DuplicateHandle(GetCurrentProcess(), cn1WinHwSlots[h].serial, GetCurrentProcess(), &out,
                 0, FALSE, DUPLICATE_SAME_ACCESS)) {
@@ -388,7 +388,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwGpioOpen___java_lang_String_
                         return S_OK;
                     }
                     LONGLONG ns = cn1WinHwNanos();
-                    AcquireSRWLockExclusive(&cn1WinHwLock);
+                    AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (18 lines) that never waits, enters Java or takes another lock
                     CN1WinHwSlot* s = &cn1WinHwSlots[slot];
                     /* remove_ValueChanged does not wait for a callback already
                      * running: a late edge of a closed pin must not land in the
@@ -409,12 +409,12 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwGpioOpen___java_lang_String_
                     ReleaseSRWLockExclusive(&cn1WinHwLock);
                     return S_OK;
                 }).Get(), &token);
-        AcquireSRWLockExclusive(&cn1WinHwLock);
+        AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (3 lines) that never waits, enters Java or takes another lock
         cn1WinHwSlots[h].edgeEvent = ev;
         cn1WinHwSlots[h].edgeToken = token;
         ReleaseSRWLockExclusive(&cn1WinHwLock);
         if (FAILED(hr)) {
-            AcquireSRWLockExclusive(&cn1WinHwLock);
+            AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (3 lines) that never waits, enters Java or takes another lock
             cn1WinHwSlots[h].kind = HW_FREE;
             cn1WinHwSlots[h].edgeEvent = NULL;
             ReleaseSRWLockExclusive(&cn1WinHwLock);
@@ -422,7 +422,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwGpioOpen___java_lang_String_
             return -CN1HW_ENOTSUP;
         }
     }
-    AcquireSRWLockExclusive(&cn1WinHwLock);
+    AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     cn1WinHwSlots[h].device = pin.Detach();
     ReleaseSRWLockExclusive(&cn1WinHwLock);
     return h;
@@ -457,7 +457,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwGpioWaitEdge___int_int_long_
     if (h < 0 || h >= CN1HW_SLOTS) {
         return -CN1HW_EBADF;
     }
-    AcquireSRWLockShared(&cn1WinHwLock);
+    AcquireSRWLockShared(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (6 lines) that never waits, enters Java or takes another lock
     if (cn1WinHwSlots[h].kind == HW_GPIO && cn1WinHwSlots[h].edgeEvent != NULL) {
         gen = cn1WinHwSlots[h].gen;
         DuplicateHandle(GetCurrentProcess(), cn1WinHwSlots[h].edgeEvent, GetCurrentProcess(), &ev, 0, FALSE,
@@ -471,7 +471,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwGpioWaitEdge___int_int_long_
     LONGLONG ns = 0;
     DWORD deadline = GetTickCount() + (DWORD) (timeoutMs < 0 ? 0 : timeoutMs);
     for (;;) {
-        AcquireSRWLockExclusive(&cn1WinHwLock);
+        AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (11 lines) that never waits, enters Java or takes another lock
         CN1WinHwSlot* s = &cn1WinHwSlots[h];
         if (s->kind != HW_GPIO || s->gen != gen) {
             /* Closed, or closed and reopened as another pin while we waited. */
@@ -565,7 +565,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwI2cOpen___int_int_R_int(CODE
     }
     int h = cn1WinHwAlloc(HW_I2C);
     if (h >= 0) {
-        AcquireSRWLockExclusive(&cn1WinHwLock);
+        AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         cn1WinHwSlots[h].device = device.Detach();
         ReleaseSRWLockExclusive(&cn1WinHwLock);
     }
@@ -651,7 +651,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwSpiOpen___int_int_int_int_in
     }
     int h = cn1WinHwAlloc(HW_SPI);
     if (h >= 0) {
-        AcquireSRWLockExclusive(&cn1WinHwLock);
+        AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         cn1WinHwSlots[h].device = device.Detach();
         ReleaseSRWLockExclusive(&cn1WinHwLock);
     }
@@ -758,7 +758,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwSerialOpen___java_lang_Strin
         CloseHandle(port);
         return h;
     }
-    AcquireSRWLockExclusive(&cn1WinHwLock);
+    AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     cn1WinHwSlots[h].serial = port;
     ReleaseSRWLockExclusive(&cn1WinHwLock);
     return h;
@@ -869,7 +869,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwPwmOpen___int_int_R_int(CODE
     }
     int h = cn1WinHwAlloc(HW_PWM);
     if (h >= 0) {
-        AcquireSRWLockExclusive(&cn1WinHwLock);
+        AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (3 lines) that never waits, enters Java or takes another lock
         cn1WinHwSlots[h].device = pin.Detach();
         cn1WinHwSlots[h].owner = controller.Detach();
         ReleaseSRWLockExclusive(&cn1WinHwLock);
@@ -946,7 +946,7 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_hwClose___int_boolean(CODENAM
     if (h < 0 || h >= CN1HW_SLOTS) {
         return;
     }
-    AcquireSRWLockExclusive(&cn1WinHwLock);
+    AcquireSRWLockExclusive(&cn1WinHwLock); // cn1-blocking: cn1WinHwLock guards a short critical section (7 lines) that never waits, enters Java or takes another lock
     CN1WinHwSlot s = cn1WinHwSlots[h];
     cn1WinHwSlots[h].kind = HW_FREE;
     cn1WinHwSlots[h].device = NULL;

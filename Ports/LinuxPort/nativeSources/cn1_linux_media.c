@@ -743,7 +743,7 @@ static int cn1CameraBuild(CN1CameraSession* s, const char* recBranch, const char
 static void cn1CameraTeardown(CN1CameraSession* s) {
     s->running = 0;
     if (s->threadLive) {
-        pthread_join(s->thread, 0);
+        pthread_join(s->thread, 0); // cn1-blocking: wrapper; callers are checked
         s->threadLive = 0;
     }
     if (s->pipe) {

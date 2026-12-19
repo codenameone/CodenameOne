@@ -3555,7 +3555,11 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
  * agrees, and do nothing on a thread that was never a Java thread.
  */
 extern struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void);
-#define CN1_YIELD_THREAD_IF_ATTACHED(v) struct ThreadLocalData* v = cn1ThreadLocalDataIfAttached(); if(v != 0) { CN1_YIELD_THREAD_TS(v); }
+/* v is non-null only when THIS use parked: a thread that is attached but
+ * not active (already yielded by an enclosing region, or attached and idle)
+ * is left alone, so a nested use can never double-yield, and the resume only
+ * undoes what its own yield did. */
+#define CN1_YIELD_THREAD_IF_ATTACHED(v) struct ThreadLocalData* v = cn1ThreadLocalDataIfAttached(); if(v != 0 && !v->threadActive) { v = 0; } if(v != 0) { CN1_YIELD_THREAD_TS(v); }
 #define CN1_RESUME_THREAD_IF_ATTACHED(v) if(v != 0) { CN1_RESUME_THREAD_TS(v); }
 
 
