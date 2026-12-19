@@ -5,7 +5,7 @@ A backend can be written in Kotlin as well as Java. The annotations, the beans,
 the data layer and the tests are the ones the other backend chapters describe,
 and a Kotlin server runs on the JVM during development and packages into the
 same native binary. The idioms Spring Boot supports for Kotlin work here too:
-data classes as request and response bodies, null safety deciding what is
+data classes as request and response bodies, null safety deciding what's
 required, constructor injection, `suspend` handlers, `Flow` results and a
 `router { }` DSL.
 
@@ -41,7 +41,7 @@ Maven guide does, so that every goal finds the sources:
 include::../../scripts/backend-kotlin-sample/pom.xml[tag=backend-kotlin-build,indent=0]
 ----
 
-The `codenameone-maven-plugin` executions stay as they are: the plugin reads
+The `codenameone-maven-plugin` executions don't change: the plugin reads
 the classes Kotlin compiled into `target/classes`.
 
 A Gradle backend applies the `org.jetbrains.kotlin.jvm` plugin in its
@@ -72,7 +72,7 @@ A data class body is read through its primary constructor, the way
 * A member with no default that the JSON leaves out answers 400.
 * A `null` for a member whose type isn't nullable answers 400. Kotlin would
   throw on it, so it never reaches the handler.
-* A nullable member with no default reads as `null` when it is absent.
+* A nullable member with no default reads as `null` when the JSON leaves it out.
 
 The response is written from the class's properties, in the order the
 constructor declares them.
@@ -80,7 +80,7 @@ constructor declares them.
 The same rules apply to request parameters, headers and path variables. A
 parameter whose type is nullable is optional, and it is `null` when the request
 doesn't carry it. A parameter with a default is optional, and the default is
-used when it is absent. Any other parameter is required. In the controller above,
+used when the request doesn't carry it. Any other parameter is required. In the controller above,
 `/search` answers with `q=<none> limit=10`.
 
 Name a parameter in its annotation, as in `@PathVariable("name")`. The annotations
@@ -145,8 +145,8 @@ include::../../scripts/backend-kotlin-sample/src/main/kotlin/com/example/kotlins
 ----
 
 The flow is collected before the response is written, so the client receives
-the whole array at once. For results that should reach the client as they are
-produced, use the server-sent events that <<backend-web>> describes.
+the whole array at once. For results that should reach the client as soon as each one
+is produced, use the server-sent events that <<backend-web>> describes.
 
 === The router DSL
 
