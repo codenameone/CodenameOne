@@ -6809,52 +6809,48 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_getBrowserURL___long(CN1_THREAD_STA
 // so the whole thing goes rather than just the body. Guarding only the body
 // would leave a signature naming a type the compiler has never heard of.
 #if !TARGET_OS_OSX
-void registerVideoCallback(CN1_THREAD_STATE_MULTI_ARG MPMoviePlayerController *moviePlayer, JAVA_INT callbackId) {
-// UIKit-only helper. AppKit's equivalent is a different API rather than a
-// renamed one, so this is inert on the native macOS port until it is ported.
-#if TARGET_OS_OSX
-#else
+// Video completion observers are split in two so the creating thread can be
+// yielded while main builds the player. cn1AddVideoObserver* runs on main
+// inside that dispatch, before anything can start playback, and touches no
+// Java: the block reads the main thread's own state when it fires. It returns
+// the observer retained (MRC) or nil. cn1BindVideoObserver runs after
+// CN1_RESUME_THREAD, hands the observer to Java and drops that retain.
+id cn1AddVideoObserver(MPMoviePlayerController *moviePlayer, JAVA_INT callbackId) {
     id observer = [[NSNotificationCenter defaultCenter] addObserverForName:MPMoviePlayerPlaybackDidFinishNotification object:moviePlayer
     queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *notification) {
-        /*
-         * I'm not sure if we need to handle the callback differently in different cases
-         * but if we do, this code is a guideline on how we would do this
-        int reason = [[[notification userInfo] valueForKey:MPMoviePlayerPlaybackDidFinishReasonUserInfoKey] intValue];
-        if (reason == MPMovieFinishReasonPlaybackEnded) {
-            //movie finished playin
-        }else if (reason == MPMovieFinishReasonUserExited) {
-            //user hit the done button
-        }else if (reason == MPMovieFinishReasonPlaybackError) {
-            //error
-        }
-         * */
         com_codename1_impl_ios_IOSImplementation_fireMediaCallback___int(CN1_THREAD_GET_STATE_PASS_ARG callbackId);
     }];
-    com_codename1_impl_ios_IOSImplementation_bindNSObserverPeerToMediaCallback___long_int(CN1_THREAD_GET_STATE_PASS_ARG (JAVA_LONG)((BRIDGE_CAST void*)observer), callbackId);
+#ifndef CN1_USE_ARC
+    [observer retain];
 #endif
+    return observer;
 }
 #endif
-#endif // !TARGET_OS_WATCH && !TARGET_OS_TV (registerVideoCallback / MPMoviePlayerController)
+#endif // !TARGET_OS_WATCH && !TARGET_OS_TV (cn1AddVideoObserver / MPMoviePlayerController)
 
-void registerVideoCallbackAV(CN1_THREAD_STATE_MULTI_ARG AVPlayer *moviePlayer, JAVA_INT callbackId) {
+
+id cn1AddVideoObserverAV(AVPlayer *moviePlayer, JAVA_INT callbackId) {
 #ifdef CN1_USE_AVKIT
     id observer = [[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:[moviePlayer currentItem]
     queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *notification) {
-        /*
-         * I'm not sure if we need to handle the callback differently in different cases
-         * but if we do, this code is a guideline on how we would do this
-        int reason = [[[notification userInfo] valueForKey:MPMoviePlayerPlaybackDidFinishReasonUserInfoKey] intValue];
-        if (reason == MPMovieFinishReasonPlaybackEnded) {
-            //movie finished playin
-        }else if (reason == MPMovieFinishReasonUserExited) {
-            //user hit the done button
-        }else if (reason == MPMovieFinishReasonPlaybackError) {
-            //error
-        }
-         * */
         com_codename1_impl_ios_IOSImplementation_fireMediaCallback___int(CN1_THREAD_GET_STATE_PASS_ARG callbackId);
     }];
+#ifndef CN1_USE_ARC
+    [observer retain];
+#endif
+    return observer;
+#else
+    return nil;
+#endif
+}
+
+void cn1BindVideoObserver(CN1_THREAD_STATE_MULTI_ARG id observer, JAVA_INT callbackId) {
+    if (observer == nil) {
+        return;
+    }
     com_codename1_impl_ios_IOSImplementation_bindNSObserverPeerToMediaCallback___long_int(CN1_THREAD_GET_STATE_PASS_ARG (JAVA_LONG)((BRIDGE_CAST void*)observer), callbackId);
+#ifndef CN1_USE_ARC
+    [observer release];
 #endif
 }
 
@@ -6960,12 +6956,10 @@ JAVA_LONG createVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCompletio
             NSString* s = sArg;
             NSURL* u = cn1URLForMediaString(s);
             moviePlayerInstance = [[MPMoviePlayerController alloc] initWithContentURL:u];
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserver(moviePlayerInstance, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
             moviePlayerInstance.useApplicationAudioSession = cn1UseAppAudio;
             // prepareToPlay will cause other av sessions to be interrupted at the time that the video
             // component is created - which is disruptive.  Better to just let it prepare to play
@@ -6980,10 +6974,7 @@ JAVA_LONG createVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCompletio
             POOL_END();
         });
     CN1_RESUME_THREAD;
-    registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-    [cn1VideoCbTarget release];
-#endif
+    cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7029,20 +7020,15 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
 #ifndef CN1_USE_ARC
         [cn1Player release];
 #endif
-        // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-        cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
-#else
-        cn1VideoCbTarget = (moviePlayerInstance.player);
-#endif
+        // Observer added here, on main and before playback can start, so a short
+        // or failing clip cannot finish unobserved; it is bound to Java after
+        // CN1_RESUME_THREAD. Adding it runs no Java.
+        cn1VideoCbTarget = cn1AddVideoObserverAV(moviePlayerInstance.player, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
         moviePlayerInstance.controlsStyle = AVPlayerViewControlsStyleInline;
         POOL_END();
     });
     CN1_RESUME_THREAD;
-    registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-    [cn1VideoCbTarget release];
-#endif
+    cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
     return (JAVA_LONG)(uintptr_t)((BRIDGE_CAST void*)moviePlayerInstance);
 #elif defined(CN1_USE_AVKIT)
      __block AVPlayerViewController* moviePlayerInstance;
@@ -7064,12 +7050,10 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
             [cn1Player release];
 #endif
             
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.player);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserverAV(moviePlayerInstance.player, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
         
             
     #ifdef AUTO_PLAY_VIDEO
@@ -7080,10 +7064,7 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
             POOL_END();
         });
     CN1_RESUME_THREAD;
-    registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-    [cn1VideoCbTarget release];
-#endif
+    cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7122,22 +7103,17 @@ JAVA_LONG createNativeVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCom
             NSString* s = sArg;
             NSURL *u = cn1URLForMediaString(s);
             moviePlayerInstance = [[MPMoviePlayerViewController alloc] initWithContentURL:u];
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.moviePlayer) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.moviePlayer);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserver(moviePlayerInstance.moviePlayer, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
     #ifndef AUTO_PLAY_VIDEO
             moviePlayerInstance.moviePlayer.shouldAutoplay = NO;
     #endif
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7164,19 +7140,14 @@ JAVA_LONG createNativeVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCom
 #ifndef CN1_USE_ARC
             [cn1Player release];
 #endif
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.player);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserverAV(moviePlayerInstance.player, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7247,12 +7218,10 @@ JAVA_LONG createVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
             NSURL *u = [NSURL fileURLWithPath:path];
 
             moviePlayerInstance = [[MPMoviePlayerController alloc] initWithContentURL:u];
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserver(moviePlayerInstance, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
             moviePlayerInstance.useApplicationAudioSession = cn1UseAppAudio;
             // prepareToPlay will cause other av sessions to be interrupted at the time that the video
             // component is created - which is disruptive.  Better to just let it prepare to play
@@ -7266,10 +7235,7 @@ JAVA_LONG createVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7304,12 +7270,10 @@ JAVA_LONG createVideoComponentAV(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
             [cn1Player release];
 #endif
 
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.player);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserverAV(moviePlayerInstance.player, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
             
             // prepareToPlay will cause other av sessions to be interrupted at the time that the video
             // component is created - which is disruptive.  Better to just let it prepare to play
@@ -7327,10 +7291,7 @@ JAVA_LONG createVideoComponentAV(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7373,20 +7334,15 @@ JAVA_LONG createNativeVideoComponentAV(JAVA_OBJECT dataObject, JAVA_INT onComple
             [player release];
 #endif
             
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.player);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserverAV(moviePlayerInstance.player, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
 
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7420,12 +7376,10 @@ JAVA_LONG createNativeVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onComple
             NSURL *u = [NSURL fileURLWithPath:path];
 
             moviePlayerInstance = [[MPMoviePlayerViewController alloc] initWithContentURL:u];
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.moviePlayer) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.moviePlayer);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserver(moviePlayerInstance.moviePlayer, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
     #ifndef AUTO_PLAY_VIDEO
             moviePlayerInstance.moviePlayer.shouldAutoplay = NO;
     #endif
@@ -7435,10 +7389,7 @@ JAVA_LONG createNativeVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onComple
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7479,12 +7430,10 @@ JAVA_LONG createVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onCompletionCa
             NSURL *u = [NSURL fileURLWithPath:path];
 
             moviePlayerInstance = [[MPMoviePlayerController alloc] initWithContentURL:u];
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserver(moviePlayerInstance, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
             moviePlayerInstance.useApplicationAudioSession = cn1UseAppAudio;
     //#ifndef CN1_USE_ARC
     //        [moviePlayerInstance retain];
@@ -7501,10 +7450,7 @@ JAVA_LONG createVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onCompletionCa
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7536,12 +7482,10 @@ JAVA_LONG createVideoComponentNSDataAV(JAVA_LONG nsData, JAVA_INT onCompletionCa
             [cn1Player release];
 #endif
             
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.player);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserverAV(moviePlayerInstance.player, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
 
             
     #ifdef AUTO_PLAY_VIDEO
@@ -7556,10 +7500,7 @@ JAVA_LONG createVideoComponentNSDataAV(JAVA_LONG nsData, JAVA_INT onCompletionCa
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else 
         return 0;
@@ -7594,12 +7535,10 @@ JAVA_LONG createNativeVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onComple
             NSURL *u = [NSURL fileURLWithPath:path];
 
             moviePlayerInstance = [[MPMoviePlayerViewController alloc] initWithContentURL:u];
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.moviePlayer) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.moviePlayer);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserver(moviePlayerInstance.moviePlayer, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
     // No need to retain the instance.  Its reference count is already 1 after the alloc call.
     //#ifndef CN1_USE_ARC
     //        [moviePlayerInstance retain];
@@ -7610,10 +7549,7 @@ JAVA_LONG createNativeVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onComple
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7645,20 +7581,15 @@ JAVA_LONG createNativeVideoComponentNSDataAV(JAVA_LONG nsData, JAVA_INT onComple
 #ifndef CN1_USE_ARC
             [cn1Player release];
 #endif
-            // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
-#else
-            cn1VideoCbTarget = (moviePlayerInstance.player);
-#endif
+            // Observer added here, on main and before playback can start, so a short
+            // or failing clip cannot finish unobserved; it is bound to Java after
+            // CN1_RESUME_THREAD. Adding it runs no Java.
+            cn1VideoCbTarget = cn1AddVideoObserverAV(moviePlayerInstance.player, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
 
             POOL_END();
         });
         CN1_RESUME_THREAD;
-        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-        [cn1VideoCbTarget release];
-#endif
+        cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -25007,20 +24938,15 @@ static JAVA_LONG cn1CreateFairPlayVideo(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT u
 #ifndef CN1_USE_ARC
         [cn1Player release];
 #endif
-        // Registered after CN1_RESUME_THREAD: it calls into Java.
-#ifndef CN1_USE_ARC
-        cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
-#else
-        cn1VideoCbTarget = (moviePlayerInstance.player);
-#endif
+        // Observer added here, on main and before playback can start, so a short
+        // or failing clip cannot finish unobserved; it is bound to Java after
+        // CN1_RESUME_THREAD. Adding it runs no Java.
+        cn1VideoCbTarget = cn1AddVideoObserverAV(moviePlayerInstance.player, onCompletionCallbackId); // mrr: returned retained, released by cn1BindVideoObserver
         moviePlayerInstance.showsPlaybackControls = YES;
         POOL_END();
     });
     CN1_RESUME_THREAD;
-    registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
-#ifndef CN1_USE_ARC
-    [cn1VideoCbTarget release];
-#endif
+    cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
     return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 }
 
