@@ -143,7 +143,7 @@ In the simulator, `sim_record_film` films an animation the same way: called righ
 
 The largest-text condition is skipped, and says so, when the application hasn't opted into larger text, because the setting would change nothing. The tool writes `report.json`, `report.html` and the screenshots into the directory, puts every setting back and leaves the clock as it found it.
 
-`mvn cn1:verify` runs the same check without an agent: it starts the simulator hidden, verifies the first form, writes `common/target/cn1-verify/report.html` and fails the build when the report has an error. Pass `-Dcn1.verify.failOnError=false` to only write the report. To check the other screens, navigate to each one in `cn1:agent` and call `sim_verify` there.
+`mvn cn1:verify` runs the same check without an agent: it starts the simulator hidden, verifies the first form, writes `common/target/cn1-verify/report.html` and fails the build when the report has an error. Pass `-Dcn1.verify.failOnError=false` to only write the report. In a Gradle project, `./gradlew cn1Verify` does the same, writes `build/cn1-verify/report.html` and takes `-Pcn1.verify.failOnError=false`; on Linux with no display, run it under `xvfb-run -a`. To check the other screens, navigate to each one in `cn1:agent` and call `sim_verify` there.
 
 === Reporting friction
 
