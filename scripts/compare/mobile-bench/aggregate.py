@@ -28,7 +28,8 @@ M = [  # label, per-app getter, unit (lower is better for every row)
     ("Scroll: frame interval p90, SurfaceFlinger (ms)", lambda a: med(a, sf("p90_ms"))),
     ("Scroll: frame interval p99, SurfaceFlinger (ms)", lambda a: med(a, sf("p99_ms"))),
     ("Scroll: frames over 1.5x the refresh period (%)", lambda a: med(a, sf("over_1.5x_pct"))),
-    ("Scroll: janky frames, gfxinfo (%) [n/a for Flutter]", lambda a: med(a, lambda r: r["scroll"]["janky_pct"] if r["scroll"]["frames"] else None)),
+    ("Scroll: frames over 1.5x the refresh period, swipes 4-20 (%)", lambda a: med(a, lambda r: (r.get("sf_warm") or {}).get("over_1.5x_pct"))),
+    ("Scroll: janky frames, gfxinfo (%) [n/a for Flutter]", lambda a: med(a, lambda r: r["scroll"]["janky_pct"] if r["scroll"].get("frames") else None)),
     ("Application code (non-blank, non-comment lines)", lambda a: (LOC[a],) * 3),
 ]
 out = {"rounds": max(r["round"] for r in runs) + 1, "metrics": {}}

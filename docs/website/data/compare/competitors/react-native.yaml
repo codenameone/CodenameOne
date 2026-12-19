@@ -120,7 +120,7 @@ story:
 
       Cold start is a tie. Android reported 296 ms for Codename One and 310 ms for React Native, and on iOS the first frame came at 731.8 ms against 762.0 ms. Both are within 5%.
 
-      React Native leads on one row. None of its scroll frames ran past one and a half refresh intervals, against 4.8% for Codename One. Its list is the platform's own view, scrolled by the OS. Codename One draws its own list, and what it gets in exchange is in the next two sections. These are emulator and simulator numbers, not phones.
+      React Native's list is the platform's own view, scrolled by the OS; Codename One draws its own list, and what it gets in exchange is in the next two sections. Scroll smoothness is being measured again, because the first run sampled only the last fling of each scroll. These are emulator and simulator numbers, not phones.
     charts: [android-runtime, ios-runtime]
   - title: No script engine in the app
     body: |-

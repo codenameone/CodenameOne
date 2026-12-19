@@ -128,7 +128,7 @@ story:
 
       Cold start, as Android reports it, was 296 ms against 307 ms. That is within 5%, so we call it a tie.
 
-      Compose scrolls more smoothly: 1.6% of its frames ran past one and a half refresh intervals against 4.8% for Codename One. Flutter and React Native are in the chart for scale, at two to four times the memory of either. These are emulator medians, not a phone.
+      Scroll smoothness is being measured again, because the first run sampled only the last fling of each scroll. Flutter and React Native are in the chart for scale, at two to four times the memory of either. These are emulator medians, not a phone.
     charts: [android-runtime]
   - title: A megabyte for every other platform
     body: |-

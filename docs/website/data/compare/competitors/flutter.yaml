@@ -94,7 +94,7 @@ story:
     charts: [android-size, ios-size]
   - title: Start and memory on Android
     body: |-
-      On an API 34 emulator the Codename One app reached its first frame from a cold start in **296 ms against 760 ms**. It idled at 27.2 MB PSS against 76.6 MB, and after 50 filter operations it held 35.2 MB against 81.4 MB. During scrolling, 4.8% of its frames ran past one and a half refresh intervals against 7.1% for Flutter.
+      On an API 34 emulator the Codename One app reached its first frame from a cold start in **296 ms against 760 ms**. It idled at 27.2 MB PSS against 76.6 MB, and after 50 filter operations it held 35.2 MB against 81.4 MB.
 
       These are medians of five interleaved rounds on an emulator, not a phone. Jetpack Compose and React Native are in the same charts for scale.
     charts: [android-runtime]

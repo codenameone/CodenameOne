@@ -260,19 +260,18 @@ charts:
       - {slug: react-native, values: [18.7, 29.5]}
   - id: android-runtime
     ev: mobile-bench-android-2026-12
-    title: Start, memory and scrolling on Android
-    note: "Same four applications: cold start as Android reports it, memory when idle and after 50 filter operations, and the share of scroll frames that took more than 1.5 refresh intervals."
+    title: Start and memory on Android
+    note: "Same four applications: cold start as Android reports it, memory when idle and after 50 filter operations. Scroll smoothness is not shown: the first run sampled only the last fling of each scroll, and it is being measured again."
     better: lower
     groups:
       - {label: Cold start, unit: ms}
       - {label: Idle memory, unit: MB, decimals: 1}
       - {label: Memory after 50 filters, unit: MB, decimals: 1}
-      - {label: Slow scroll frames, unit: "%", decimals: 1}
     series:
-      - {slug: cn1, values: [296, 27.2, 35.2, 4.8]}
-      - {slug: jetpack-compose, values: [307, 28.5, 38.4, 1.6]}
-      - {slug: flutter, values: [760, 76.6, 81.4, 7.1]}
-      - {slug: react-native, values: [310, 69.6, 136.6, 0.0]}
+      - {slug: cn1, values: [296, 27.2, 35.2]}
+      - {slug: jetpack-compose, values: [307, 28.5, 38.4]}
+      - {slug: flutter, values: [760, 76.6, 81.4]}
+      - {slug: react-native, values: [310, 69.6, 136.6]}
   - id: ios-size
     ev: ios-bench-2026-12
     title: App size on iOS

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives one emulator with adb only. Usage: bench.py <apk-dir> <rounds> > runs.jsonl
 Per round, per app (interleaved): force-stop + drop caches, `am start -W`, idle PSS,
-20 swipes + gfxinfo, 50 filter edits, PSS again."""
+20 swipes (SurfaceFlinger sampled per swipe) + gfxinfo, 50 filter edits, PSS again."""
 import json, re, subprocess, sys, time, os
 APKS, ROUNDS = sys.argv[1], int(sys.argv[2])
 # name: (package, activity, y of the filter field in px on the 1080x2400 emulator)
@@ -35,15 +35,29 @@ def sf_times(layer):
     try: period = int(rows[0]) / 1e6
     except Exception: return 0, []
     return period, [int(r.split()[1]) / 1e6 for r in rows[1:] if len(r.split()) == 3 and 0 < int(r.split()[1]) < 1 << 62]
-def sf_stats(layers):
-    """Uniform across toolkits: present-time intervals of whichever of the app's layers drew frames."""
-    best = max((sf_times(l) for l in layers), key=lambda pt: len(pt[1]), default=(0, []))
+def sf_swipe(layers, dumps):
+    """Present-time intervals of one swipe's fling, from whichever of the app's layers drew most.
+    `dumps` is a list of {layer: (period, times)} read at different moments, unioned by timestamp."""
+    best = (0, [])
+    for l in layers:
+        per = max((d[l][0] for d in dumps), default=0)
+        t = sorted(set(x for d in dumps for x in d[l][1]))
+        if len(t) > len(best[1]): best = (per, t)
     period, t = best
-    iv = sorted(b - a for a, b in zip(t, t[1:]) if 0 < b - a < 200)  # drop the pauses between swipes
+    return period, [b - a for a, b in zip(t, t[1:]) if 0 < b - a < 200]  # drop idle gaps
+def sf_stats(swipes, first=0):
+    """SurfaceFlinger keeps only the last 128 presents per layer. One dump after 20 flings (the old
+    harness) measured the tail of the last fling or two: always 126 intervals, one slow frame = 0.8
+    points. So each swipe is sampled on its own (clear, swipe, dumps at 1.0 s and 2.6 s unioned;
+    no app presents while idle, checked) and the intervals of swipes [first:] are pooled."""
+    period = max((p for p, _ in swipes), default=0)
+    iv = sorted(x for _, s in swipes[first:] for x in s)
     if len(iv) < 10: return {"intervals": len(iv)}
     pct = lambda p: iv[min(len(iv) - 1, int(p * len(iv)))]
     return {"intervals": len(iv), "period_ms": period, "p90_ms": pct(0.90), "p99_ms": pct(0.99),
-            "over_1.5x_pct": 100.0 * sum(1 for x in iv if x > 1.5 * period) / len(iv)}
+            "over_1.5x_pct": 100.0 * sum(1 for x in iv if x > 1.5 * period) / len(iv),
+            "per_swipe": [[len(s), sum(1 for x in s if x > 1.5 * period)] for _, s in swipes[first:]],
+            "saturated_swipes": sum(1 for _, s in swipes[first:] if len(s) >= 250)}
 def du(path):
     o = sh("du -sk %s 2>/dev/null | tail -1" % path).split()
     return int(o[0]) / 1024.0 if o else None
@@ -63,11 +77,17 @@ def run(name, record):
     record["idle_pss_mb"] = pss(pkg)
     sh("dumpsys gfxinfo %s reset" % pkg)
     layers = sf_layers(pkg)
-    for l in layers: sh("dumpsys SurfaceFlinger --latency-clear '%s'" % l)
+    swipes = []
     for _ in range(20):
+        for l in layers: sh("dumpsys SurfaceFlinger --latency-clear '%s'" % l)
         sh("input swipe 540 1900 540 700 250")
+        dumps = []
+        for wait in (1.0, 1.6):  # Codename One's fling outlasts the 128-frame ring: read it mid-fling and settled
+            time.sleep(wait); dumps.append({l: sf_times(l) for l in layers})
+        swipes.append(sf_swipe(layers, dumps))
     record["scroll"] = gfx(pkg)
-    record["sf"] = sf_stats(layers)
+    record["sf"] = sf_stats(swipes)
+    record["sf_warm"] = sf_stats(swipes, 3)  # swipes 4-20: excludes JIT/first-draw warmup after the cold start
     sh("input tap 540 %d" % y); time.sleep(1)
     sh("for i in $(seq 25); do input keyevent 29; input keyevent 67; done", timeout=300)
     time.sleep(2)
