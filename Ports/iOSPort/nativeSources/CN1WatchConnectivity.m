@@ -1021,32 +1021,36 @@ static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
     return q;
 }
 
-/// Snapshots the waiting queue and schedules its write to disk. Called with the monitor
-/// held; the file I/O itself runs on cn1PendingComplicationsWriteQueue, off the monitor.
+/// Schedules a write of the waiting queue to disk. Called with the monitor held. The
+/// snapshot is taken INSIDE the queued block (under the monitor, at write time), not here:
+/// a snapshot taken at the call could predate the restore merge that runs earlier on the
+/// same serial queue, and its write would then erase the restored entries from disk. Taken
+/// at write time, every write reflects the in-memory queue as it is then, restored entries
+/// included. The file I/O itself runs after the monitor is released.
 - (void)persistPendingComplicationsLocked {
-    NSData *encoded = nil;
-    @try {
-        if ([_pendingComplicationOrder count] > 0) {
-            NSDictionary *doc = [NSDictionary dictionaryWithObjectsAndKeys:
-                    [NSArray arrayWithArray:_pendingComplicationOrder], @"order",
-                    [NSDictionary dictionaryWithDictionary:_pendingComplications], @"payloads", nil];
-            encoded = [NSPropertyListSerialization dataWithPropertyList:doc
-                    format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-            if (encoded == nil) {
-                return;
+    // MRC: the block retains self (the singleton); GCD releases the block after it runs.
+    dispatch_async(cn1PendingComplicationsWriteQueue(), ^{
+        NSData *encoded = nil;
+        BOOL empty = NO;
+        @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holder snapshots and encodes in memory only, never waits
+            @try {
+                if ([_pendingComplicationOrder count] > 0) {
+                    NSDictionary *doc = [NSDictionary dictionaryWithObjectsAndKeys:
+                            [NSArray arrayWithArray:_pendingComplicationOrder], @"order",
+                            [NSDictionary dictionaryWithDictionary:_pendingComplications], @"payloads", nil];
+                    encoded = [NSPropertyListSerialization dataWithPropertyList:doc
+                            format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+                } else {
+                    empty = YES;
+                }
+            } @catch (NSException *ex) {
+                NSLog(@"[CN1Surfaces] could not park the pending complication queue: %@", ex.reason);
             }
         }
-    } @catch (NSException *ex) {
-        NSLog(@"[CN1Surfaces] could not park the pending complication queue: %@", ex.reason);
-        return;
-    }
-    // MRC: copying the block retains `encoded` (a plain captured object), and the
-    // block is released by GCD after it runs. nil means the queue is empty.
-    dispatch_async(cn1PendingComplicationsWriteQueue(), ^{
-        if (encoded == nil) {
+        if (empty) {
             [[NSFileManager defaultManager] removeItemAtPath:cn1PendingComplicationsPath()
                                                        error:NULL];
-        } else {
+        } else if (encoded != nil) {
             [encoded writeToFile:cn1PendingComplicationsPath() atomically:YES];
         }
     });
