@@ -219,7 +219,7 @@ charts:
   - id: desktop-footprint
     ev: desktop-bench-2026-12
     title: One desktop app, nine toolkits
-    note: "One window with 1,000 records, a filter field and a detail pane, built with each toolkit on Linux: size on disk, size compressed, memory when idle and memory after 50 filter operations, counting every process the app starts."
+    note: "One window with 1,000 records, a filter field and a detail pane, built with each toolkit on Linux: size on disk, size compressed, memory when idle and memory after 50 filter operations, counting every process the app starts. In this run only the Codename One app laid out and drew each of the 50 filter results; the others applied all 50 within one event-loop turn and drew only the last, which flatters their after-filter memory. A rerun with every app drawing every result is pending."
     unit: MB
     better: lower
     decimals: 1
@@ -230,7 +230,7 @@ charts:
       - {slug: tauri, values: [4.2, 1.3, 289.5, 314.0]}
       - {slug: swing, values: [58.8, 34.5, 74.1, 91.6]}
       - {slug: javafx, values: [66.2, 41.0, 185.9, 188.1]}
-      - {slug: qt, label: Qt 6, values: [56.0, 22.2, 27.1, 27.1]}
+      - {slug: qt, label: Qt 6, values: [56.0, 22.2, 27.1, 27.1], notes: [null, null, null, "The same as idle because the Qt app applied all 50 filters inside one event-loop turn, so the list was never laid out or painted in between. This is a flaw in the run, not Qt holding its memory flat, and is being measured again."]}
       - {slug: fyne, values: [21.0, 9.9, 102.3, 103.1]}
       - {slug: avalonia, values: [32.3, 12.6, 74.8, 81.2]}
       - {slug: flutter, values: [21.4, 8.6, 203.7, 208.4]}
