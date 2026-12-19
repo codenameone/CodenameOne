@@ -63,6 +63,13 @@ malloc_usable_size(void* ptr);
 extern size_t
 malloc_size(void* ptr);
 
+#include <errno.h>
+// rpmalloc cannot align to its 64 KiB span or more: the span header would push the
+// block past the boundary free() masks down to. Its page-size fast path does not
+// check that, so on a kernel with 64 KiB pages valloc would hand out a pointer into
+// the next span. Refuse such alignments up front, as POSIX allows (EINVAL).
+#define CN1_RP_MAX_ALIGNMENT ((size_t)65536)
+
 #ifdef _WIN32
 
 #include <windows.h>
@@ -81,7 +88,11 @@ initializer(void) {
 		rpmalloc_initialize();
 	}
 	rpmalloc_thread_initialize();
-	return rpmalloc_is_thread_initialized();
+	if (!rpmalloc_is_thread_initialized()) {
+		errno = ENOMEM;
+		return 0;
+	}
+	return 1;
 }
 
 static void
@@ -148,11 +159,6 @@ initializer(void) {
 	return 1;
 }
 
-// rpmalloc cannot align to its 64 KiB span or more: the span header would push the
-// block past the boundary free() masks down to. Its page-size fast path does not
-// check that, so on a kernel with 64 KiB pages valloc would hand out a pointer into
-// the next span. Refuse such alignments up front, as POSIX allows (EINVAL).
-#define CN1_RP_MAX_ALIGNMENT ((size_t)65536)
 
 #endif
 

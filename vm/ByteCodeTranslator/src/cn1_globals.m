@@ -795,10 +795,8 @@ static long long cn1LinuxMemoryCapBytes(void) {
 // cycle start (cn1RefBeginCycle), a heap grow (cn1BibopGrowSurvivalPercent) and a
 // pacing park that is about to sleep, none of them on the allocation fast path, and a
 // cached figure is exactly the stale reading that let the container be OOM-killed.
-static long long cn1CgroupWorkingSetBytes(void) {
+static long long cn1CgroupWorkingSetBytesIn(const char* dir) {
 #if defined(__linux__)
-    // In this process's own cgroup (cn1CgroupDir), the one the limit is read from.
-    const char* dir = cn1CgroupDir();
     char usagePath[600];
     char statPath[600];
     const char* statKey = cn1CgroupIsV1 ? "total_inactive_file " : "inactive_file ";
@@ -833,7 +831,49 @@ static long long cn1CgroupWorkingSetBytes(void) {
     long long rss = (long long)cn1ProcFootprintBytes();
     return ws > rss ? ws : rss;
 #else
+    (void)dir;
     return 0;
+#endif
+}
+// What the cgroup hierarchy still leaves this process, or -1 with no limit: each
+// level's limit is metered against THAT level's usage, from this process's cgroup up
+// to the mount root, and the least wins. A parent slice's MemoryMax counts sibling
+// services too, so its own usage, not this cgroup's, says how much of it is left.
+static long long cn1CgroupLeftBytes(void) {
+#if defined(__linux__)
+    if(cn1CgroupMemoryLimitBytes() <= 0) {
+        return -1;
+    }
+    long long left = -1;
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s", cn1CgroupDir());
+    const char* mount = cn1CgroupIsV1 ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup";
+    size_t mountLen = strlen(mount);
+    while(1) {
+        char path[600];
+        snprintf(path, sizeof(path), "%s/%s", dir, cn1CgroupIsV1 ? "memory.limit_in_bytes" : "memory.max");
+        long long lim = cn1CgroupReadLimit(path);
+        if(lim > 0) {
+            long long used = cn1CgroupWorkingSetBytesIn(dir);
+            if(used <= 0) {
+                used = (long long)cn1ProcFootprintBytes();
+            }
+            if(used > 0) {
+                long long l = used >= lim ? 0 : lim - used;
+                if(left < 0 || l < left) {
+                    left = l;
+                }
+            }
+        }
+        char* slash = strrchr(dir, '/');
+        if(strlen(dir) <= mountLen || slash == 0) {
+            break;
+        }
+        *slash = 0;
+    }
+    return left;
+#else
+    return -1;
 #endif
 }
 // What the tighter of the two Linux ceilings still leaves, or -1 when there is
@@ -842,19 +882,8 @@ static long long cn1CgroupWorkingSetBytes(void) {
 // per-process budget against RSS. Comparing the ceilings and metering only the lower
 // one missed a cgroup with less left than a nominally lower Realtime limit.
 static long long cn1LinuxCapLeftBytes(void) {
-    long long left = -1;
-    long long cg = cn1CgroupMemoryLimitBytes();
+    long long left = cn1CgroupLeftBytes();
     long long rss = -1;
-    if(cg > 0) {
-        long long used = cn1CgroupWorkingSetBytes();
-        if(used <= 0) {
-            rss = (long long)cn1ProcFootprintBytes();
-            used = rss;
-        }
-        if(used > 0) {
-            left = used >= cg ? 0 : cg - used;
-        }
-    }
     long long rt = cn1RtMemoryLimitBytes;
     if(rt > 0) {
         if(rss < 0) {
