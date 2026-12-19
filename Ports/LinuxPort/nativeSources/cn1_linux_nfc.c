@@ -103,9 +103,11 @@ static int cn1NfcInit(void) {
     }
     if (!__atomic_compare_exchange_n(&cn1NfcState, &expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         while ((st = __atomic_load_n(&cn1NfcState, __ATOMIC_ACQUIRE)) == 2) {
-            CN1_YIELD_THREAD;
+            /* IF_ATTACHED: nfcAvailable calls this parked, nfcWaitCard unparked, and
+             * the plain macros do not nest. */
+            CN1_YIELD_THREAD_IF_ATTACHED(cn1NfcTs);
             usleep(1000);
-            CN1_RESUME_THREAD;
+            CN1_RESUME_THREAD_IF_ATTACHED(cn1NfcTs);
         }
         return st == 1;
     }
@@ -175,9 +177,9 @@ static JAVA_LONG cn1NfcWait(JAVA_INT timeoutMs) {
         }
         if (count == 0) {
             /* No reader plugged in (or none yet): poll again after a slice. */
-            CN1_YIELD_THREAD;
+            /* No park here: nfcWaitCard, the only caller, already holds this thread parked, and the
+             * yield/resume macros do not nest (an inner resume would reactivate it). */
             usleep(CN1_NFC_SLICE_MS * 1000);
-            CN1_RESUME_THREAD;
             waited += CN1_NFC_SLICE_MS;
             continue;
         }

@@ -111,9 +111,9 @@ static HRESULT cn1PrintAwaitOp(IAsyncOperation<TOp>* op, TResultPtr result) {
     if (FAILED(hr)) {
         return hr;
     }
-    CN1_YIELD_THREAD;
+    /* No park here: printDocument already holds this thread parked, and the
+     * yield/resume macros do not nest (an inner resume would reactivate it). */
     WaitForSingleObject(done.Get(), 120000);
-    CN1_RESUME_THREAD;
     return op->GetResults(result);
 }
 
@@ -132,9 +132,9 @@ static HRESULT cn1PrintAwaitAction(IAsyncAction* action) {
     if (FAILED(hr)) {
         return hr;
     }
-    CN1_YIELD_THREAD;
+    /* No park here: printDocument already holds this thread parked, and the
+     * yield/resume macros do not nest (an inner resume would reactivate it). */
     WaitForSingleObject(done.Get(), 120000);
-    CN1_RESUME_THREAD;
     return action->GetResults();
 }
 
