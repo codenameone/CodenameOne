@@ -401,6 +401,19 @@ final class BackendWiringWriter {
               .append(BackendSources.quote(r.controllerBinary))
               .append(");\n            }\n        }\n        }\n");
         }
+        // A bean that is itself a handler -- a Kotlin `router { }` declared by a
+        // @Bean method, as a Spring application declares a RouterFunction --
+        // answers after the controllers, in the order the beans were declared.
+        for (BackendBeans.Bean b : model.beans) {
+            if (b.controller || !b.types.contains("com/codename1/backend/HttpServer$Handler")) {
+                continue;
+            }
+            String ref = "handlerBean" + b.var;
+            sb.append("        {\n        ").append(typeOf(b)).append(' ').append(ref)
+              .append(" = ").append(reference(b)).append(";\n");
+            sb.append("        if (").append(ref).append(" != null) {\n");
+            sb.append("            handlers.add(").append(ref).append(");\n        }\n        }\n");
+        }
         graphQL(sb);
         grpc(sb);
         if (Boolean.TRUE.equals(model.ctx.getAttribute("cn1.backend.mvc"))) {
