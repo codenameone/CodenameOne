@@ -63,7 +63,7 @@ static int cn1_cp_pending_path_set = 0;
 
 static void cn1_cp_log_append(const char *bytes, ssize_t n) {
     if (n <= 0) return;
-    pthread_mutex_lock(&cn1_cp_log_mutex);
+    pthread_mutex_lock(&cn1_cp_log_mutex); // cn1-blocking: cn1_cp_log_mutex guards the crash log ring buffer; holders never wait
     for (ssize_t i = 0; i < n; i++) {
         cn1_cp_log_buf[cn1_cp_log_head] = bytes[i];
         cn1_cp_log_head = (cn1_cp_log_head + 1) % CN1_CP_LOG_BUFFER_BYTES;
@@ -114,7 +114,7 @@ static void cn1_cp_log_install(void) {
 
 char * cn1_crash_protection_log_snapshot(void) {
     if (atomic_load(&cn1_cp_installed) == 0) return NULL;
-    pthread_mutex_lock(&cn1_cp_log_mutex);
+    pthread_mutex_lock(&cn1_cp_log_mutex); // cn1-blocking: cn1_cp_log_mutex guards the crash log ring buffer; holders never wait
     size_t filled = cn1_cp_log_filled;
     if (filled == 0) { pthread_mutex_unlock(&cn1_cp_log_mutex); return NULL; }
     char *out = (char *)malloc(filled + 1);

@@ -229,7 +229,7 @@ static void* cn1OffloadWorker(void* unused) {
         struct cn1OffloadJob* job;
         struct cn1OffloadSignal* sig;
         int fd;
-        pthread_mutex_lock(&cn1OffloadLock);
+        pthread_mutex_lock(&cn1OffloadLock); // cn1-blocking: cn1OffloadLock guards the offload job queue and counters; holders never wait (the worker's cond wait releases it)
         /* Released under the lock, as it was taken: a thread counts as busy
            until it is back here, so the enqueue's "no idle thread" test never
            treats a thread as idle before it can take the job. A call queued
@@ -471,7 +471,7 @@ void cn1BackendOffload(cn1OffloadFn fn, void* arg) {
        this stack, so a server stop must not free it (VirtualThread freeImpl). */
     cn1BackendVtOffloading(1);
 
-    pthread_mutex_lock(&cn1OffloadLock);
+    pthread_mutex_lock(&cn1OffloadLock); // cn1-blocking: cn1OffloadLock guards the offload job queue and counters; holders never wait (the worker's cond wait releases it)
     __atomic_add_fetch(&cn1OffloadJobs, 1, __ATOMIC_RELAXED);
     if(__atomic_load_n(&cn1OffloadBusy, __ATOMIC_RELAXED)
             + __atomic_load_n(&cn1OffloadQueued, __ATOMIC_RELAXED) >= cn1OffloadThreads) {

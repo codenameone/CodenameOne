@@ -675,7 +675,7 @@ static void cn1Present(CN1EmbRect damage) {
         return;
     }
     damage = cn1RectClip(damage, cn1LogicalW, cn1LogicalH);
-    pthread_mutex_lock(&cn1PresentLock);
+    pthread_mutex_lock(&cn1PresentLock); // cn1-blocking: cn1PresentLock serialises scanout between the EDT and the native input thread; a holder waits at most one KMS page flip (poll bounded at 100 ms), never on Java
 #ifdef CN1_EMBEDDED_GPU
     /* Offscreen GPU: only what is copied out below is read back. */
     if (!gpu)

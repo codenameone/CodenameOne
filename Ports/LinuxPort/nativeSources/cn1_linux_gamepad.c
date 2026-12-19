@@ -162,7 +162,7 @@ static int cn1PadFindPathLocked(const char* path) {
 static void cn1PadOpen(const char* path) {
     int fd, slot = -1, i;
     struct input_id id;
-    pthread_mutex_lock(&cn1PadLock);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: cn1PadLock guards the gamepad device table; holders never wait
     if (cn1PadFindPathLocked(path) >= 0) {
         pthread_mutex_unlock(&cn1PadLock);
         return;
@@ -187,7 +187,7 @@ static void cn1PadOpen(const char* path) {
         return;
     }
 
-    pthread_mutex_lock(&cn1PadLock);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: cn1PadLock guards the gamepad device table; holders never wait
     for (i = 0; i < CN1_PAD_MAX; i++) {
         if (cn1Pads[i].fd < 0) {
             slot = i;
@@ -230,7 +230,7 @@ static void cn1PadOpen(const char* path) {
 }
 
 static void cn1PadClose(int slot) {
-    pthread_mutex_lock(&cn1PadLock);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: cn1PadLock guards the gamepad device table; holders never wait
     if (cn1Pads[slot].fd >= 0) {
         close(cn1Pads[slot].fd);
     }
@@ -384,7 +384,7 @@ static void* cn1PadThread(void* arg) {
             slots[n] = -1;
             n++;
         }
-        pthread_mutex_lock(&cn1PadLock);
+        pthread_mutex_lock(&cn1PadLock); // cn1-blocking: cn1PadLock guards the gamepad device table; holders never wait
         for (i = 0; i < CN1_PAD_MAX; i++) {
             if (cn1Pads[i].fd >= 0) {
                 fds[n].fd = cn1Pads[i].fd;
@@ -449,7 +449,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_gamepadStart__(CODENAME_ONE_THREA
     pthread_t t;
     pthread_attr_t attr;
     int i;
-    pthread_mutex_lock(&cn1PadLock);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: cn1PadLock guards the gamepad device table; holders never wait
     if (cn1PadStarted) {
         pthread_mutex_unlock(&cn1PadLock);
         return;
@@ -469,7 +469,7 @@ JAVA_OBJECT com_codename1_impl_linux_LinuxNative_gamepadName___int_R_java_lang_S
     char name[CN1_PAD_NAME];
     name[0] = 0;
     if (index >= 0 && index < CN1_PAD_MAX) {
-        pthread_mutex_lock(&cn1PadLock);
+        pthread_mutex_lock(&cn1PadLock); // cn1-blocking: cn1PadLock guards the gamepad device table; holders never wait
         if (cn1Pads[index].fd >= 0) {
             snprintf(name, sizeof(name), "%s", cn1Pads[index].name);
         }
@@ -486,7 +486,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_gamepadRumble___int_int_int_int(C
     if (index < 0 || index >= CN1_PAD_MAX) {
         return;
     }
-    pthread_mutex_lock(&cn1PadLock);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: cn1PadLock guards the gamepad device table; holders never wait
     pad = &cn1Pads[index];
     if (pad->fd < 0) {
         pthread_mutex_unlock(&cn1PadLock);

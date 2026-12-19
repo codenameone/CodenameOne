@@ -222,7 +222,7 @@ typedef struct {
 static gboolean cn1MainCallTrampoline(gpointer p) {
     CN1MainCall* mc = (CN1MainCall*) p;
     mc->fn(mc->arg);
-    pthread_mutex_lock(&mc->m);
+    pthread_mutex_lock(&mc->m); // cn1-blocking: mc->m guards the main-call done flag; holders only signal
     mc->done = 1;
     pthread_cond_signal(&mc->c);
     pthread_mutex_unlock(&mc->m);
@@ -286,7 +286,7 @@ static void cn1ApplyPendingResize(void) {
     if (!cn1PendingResize) {
         return;
     }
-    pthread_mutex_lock(&cn1BufferLock);
+    pthread_mutex_lock(&cn1BufferLock); // cn1-blocking: cn1BufferLock guards the window back buffer surface; holders never wait
     /* Re-checked under the lock: GTK can record another resize between the test
      * above and here. */
     if (cn1PendingResize) {
@@ -303,7 +303,7 @@ static gboolean cn1OnDraw(GtkWidget* widget, cairo_t* cr, gpointer data) {
     (void) data;
     /* Locked so the drawing thread cannot swap the surface out from under this
      * blit. */
-    pthread_mutex_lock(&cn1BufferLock);
+    pthread_mutex_lock(&cn1BufferLock); // cn1-blocking: cn1BufferLock guards the window back buffer surface; holders never wait
     if (cn1WindowG.surface) {
         cairo_set_source_surface(cr, cn1WindowG.surface,
                 widget == cn1TitleCanvas ? -cn1TitleX : 0,
@@ -322,7 +322,7 @@ static gboolean cn1OnConfigure(GtkWidget* widget, GdkEventConfigure* e, gpointer
         cn1DisplayHeight = e->height + cn1TitleHeight;
         /* Recorded, not applied: this is the GTK thread and the event dispatch
          * thread may be part way through a frame on the current buffer. */
-        pthread_mutex_lock(&cn1BufferLock);
+        pthread_mutex_lock(&cn1BufferLock); // cn1-blocking: cn1BufferLock guards the window back buffer surface; holders never wait
         cn1PendingW = cn1DisplayWidth;
         cn1PendingH = cn1DisplayHeight;
         cn1PendingResize = 1;

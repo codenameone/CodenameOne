@@ -317,7 +317,7 @@ static SSL_CTX* cn1ClientTlsEnsureContextLocked(const char* caFile) {
  */
 static SSL_CTX* cn1ClientTlsEnsureContext(const char* caFile) {
     SSL_CTX* ctx;
-    pthread_mutex_lock(&cn1ClientTlsMutex);
+    pthread_mutex_lock(&cn1ClientTlsMutex); // cn1-blocking: cn1ClientTlsMutex guards the shared client SSL_CTX and BIO method setup; holders never wait
     ctx = cn1ClientTlsEnsureContextLocked(caFile);
     if(ctx != 0 && SSL_CTX_up_ref(ctx) != 1) {
         /* Cannot happen short of a corrupted refcount, and answering NULL fails
@@ -592,7 +592,7 @@ static BIO_METHOD* cn1TunnelMethod = 0;
 
 /* Under cn1ClientTlsMutex: the method table is built once and never freed. */
 static BIO_METHOD* cn1TunnelEnsureMethod(void) {
-    pthread_mutex_lock(&cn1ClientTlsMutex);
+    pthread_mutex_lock(&cn1ClientTlsMutex); // cn1-blocking: cn1ClientTlsMutex guards the shared client SSL_CTX and BIO method setup; holders never wait
     if(cn1TunnelMethod == 0) {
         BIO_METHOD* method = BIO_meth_new(BIO_get_new_index() | BIO_TYPE_SOURCE_SINK
                                           | BIO_TYPE_DESCRIPTOR, "cn1 tds tunnel");

@@ -430,7 +430,7 @@ static pthread_mutex_t cn1NotifyLock = PTHREAD_MUTEX_INITIALIZER;
 static void cn1NotifyAction(NotifyNotification* n, char* action, gpointer userData) {
     (void) n;
     (void) action;
-    pthread_mutex_lock(&cn1NotifyLock);
+    pthread_mutex_lock(&cn1NotifyLock); // cn1-blocking: cn1NotifyLock guards cn1ClickedNotification; holders never wait
     strncpy(cn1ClickedNotification, (const char*) userData, sizeof(cn1ClickedNotification) - 1);
     cn1ClickedNotification[sizeof(cn1ClickedNotification) - 1] = 0;
     pthread_mutex_unlock(&cn1NotifyLock);
@@ -474,12 +474,19 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_showNotification___java_lang_Stri
 
 JAVA_OBJECT com_codename1_impl_linux_LinuxNative_notificationPollClicked___R_java_lang_String(CODENAME_ONE_THREAD_STATE) {
     JAVA_OBJECT result = JAVA_NULL;
-    pthread_mutex_lock(&cn1NotifyLock);
+    char clicked[sizeof(cn1ClickedNotification)];
+    clicked[0] = 0;
+    // Snapshot under the lock, allocate after it (an allocation can wait for GC).
+    pthread_mutex_lock(&cn1NotifyLock); // cn1-blocking: cn1NotifyLock guards cn1ClickedNotification; holders never wait
     if (cn1ClickedNotification[0] != 0) {
-        result = newStringFromCString(threadStateData, cn1ClickedNotification);
+        memcpy(clicked, cn1ClickedNotification, sizeof(clicked));
+        clicked[sizeof(clicked) - 1] = 0;
         cn1ClickedNotification[0] = 0;
     }
     pthread_mutex_unlock(&cn1NotifyLock);
+    if (clicked[0] != 0) {
+        result = newStringFromCString(threadStateData, clicked);
+    }
     return result;
 }
 
