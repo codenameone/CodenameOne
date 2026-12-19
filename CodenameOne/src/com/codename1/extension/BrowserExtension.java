@@ -56,6 +56,8 @@ public final class BrowserExtension {
     private static MessageListener messageListener;
     private static final List<Map<?, ?>> RECOVERED = new ArrayList<Map<?, ?>>();
     private static final Set<String> ISSUED = new HashSet<String>();
+    // Sessions the application cancelled itself, whose completion may still be on its way.
+    private static final Set<String> APP_CANCELLED = new HashSet<String>();
     private static final Set<String> RECOVERED_IDS = new HashSet<String>();
     private static final Random RANDOM = new Random();
     private static final Map<String, GuideSession> SESSIONS = new HashMap<String, GuideSession>();
@@ -236,6 +238,7 @@ public final class BrowserExtension {
             if (SESSIONS.remove(session.getId()) == null) {
                 return;
             }
+            APP_CANCELLED.add(session.getId());
         }
         endLater(session, "app");
     }
@@ -321,12 +324,19 @@ public final class BrowserExtension {
         }
         if (session == null) {
             boolean thisRun;
+            boolean crossedCancel;
             synchronized (SESSIONS) {
                 thisRun = id != null && ISSUED.contains(id);
+                crossedCancel = id != null && APP_CANCELLED.remove(id) && "guide.complete".equals(type);
             }
-            // A late outcome of a session this run started and already ended (cancelled, say)
-            // is not an earlier run's result; only those go to the recovery listener.
-            if (id != null && !thisRun && !"guide.step".equals(type)) {
+            // A late outcome of a session this run started and already ended is not an earlier
+            // run's result, so only those go to the recovery listener -- with one exception. The
+            // extension's commit decides the outcome: a Send it committed before the app's cancel
+            // arrived is the result, though cancel() already reported cancellation here, so that
+            // completion is handed to the recovery listener rather than dropped. Only the first
+            // message after the cancel can be it: the worker answers a cancel it could act on
+            // with nothing, and one that crossed a Send with that completion.
+            if (id != null && (!thisRun || crossedCancel) && !"guide.step".equals(type)) {
                 recover(id, m);
             }
             return;
@@ -462,6 +472,7 @@ public final class BrowserExtension {
             probing = false;
             dropped = new ArrayList<GuideSession>(SESSIONS.values());
             SESSIONS.clear();
+            APP_CANCELLED.clear();
         }
         // A session the old bridge was running can no longer finish; tell its listener so.
         for (GuideSession s : dropped) {

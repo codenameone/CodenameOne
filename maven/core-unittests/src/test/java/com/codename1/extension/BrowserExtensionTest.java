@@ -199,13 +199,18 @@ class BrowserExtensionTest {
         assertTrue(b.posted.get(b.posted.size() - 1).contains("\"type\":\"guide.cancel\""));
         assertEquals("app", r.reason);
         assertEquals(GuideSession.STATE_CANCELLED, s.getState());
-        // A completion the worker sent before it saw the cancel belongs to this run, not to
-        // the recovery listener.
+        // A Send the worker committed before it saw the cancel is the outcome: cancel() already
+        // reported, so the completion reaches the recovery listener, once.
         Recorder recovery = new Recorder();
         BrowserExtension.setRecoveryListener(recovery);
         BrowserExtension.dispatchMessage("{\"type\":\"guide.complete\",\"session\":\"" + s.getId()
                 + "\",\"values\":{\"a\":\"b\"}}");
-        assertNull(recovery.values);
+        assertEquals("b", recovery.values.get("a"));
+        Recorder again = new Recorder();
+        BrowserExtension.setRecoveryListener(again);
+        BrowserExtension.dispatchMessage("{\"type\":\"guide.complete\",\"session\":\"" + s.getId()
+                + "\",\"values\":{\"a\":\"c\"}}");
+        assertNull(again.values);
         BrowserExtension.setRecoveryListener(null);
     }
 

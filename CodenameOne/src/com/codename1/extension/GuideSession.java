@@ -82,7 +82,9 @@ public final class GuideSession {
     }
 
     /// Ends the guide: the extension closes its panel, and the listener's `cancelled` is called
-    /// with the reason `app`. Does nothing once the guide has ended.
+    /// with the reason `app`. Does nothing once the guide has ended. Should the user's Send have
+    /// reached the extension first, the completion still arrives, at the listener set with
+    /// `BrowserExtension.setRecoveryListener`.
     public void cancel() {
         if (state != STATE_RUNNING) {
             return;
