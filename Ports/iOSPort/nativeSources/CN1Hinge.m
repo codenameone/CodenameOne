@@ -373,7 +373,9 @@ bool cn1HingeIsFoldableDisplay(void) {
     // addInteraction:) and short enough that a non-foldable device pays it once
     // and never again.
     for (int waited = 0; waited < 300 && !atomic_load(&cn1HingeDisplayIsFoldable); waited += 10) {
+        CN1_YIELD_THREAD;
         [NSThread sleepForTimeInterval:0.01];
+        CN1_RESUME_THREAD;
     }
     cn1HingeProbed = true;
     return atomic_load(&cn1HingeDisplayIsFoldable);

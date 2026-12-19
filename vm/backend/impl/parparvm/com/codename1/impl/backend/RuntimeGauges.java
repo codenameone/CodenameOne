@@ -73,9 +73,18 @@ public final class RuntimeGauges {
         return Double.NaN;
     }
 
+    /// Collection cycles since start.
     public static double gcCount() {
-        return Double.NaN;
+        return nGcStat(0);
     }
+
+    /// Bytes allocated since start, as charged to collection cycles: an
+    /// allocation made since the last cycle began is not counted yet.
+    public static double gcAllocatedBytes() {
+        return nGcStat(1);
+    }
+
+    private static native long nGcStat(int which);
 
     public static double gcTime() {
         return Double.NaN;

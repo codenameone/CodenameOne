@@ -67,6 +67,19 @@ public final class Violations {
         return prefix.length() == 0 ? name : prefix + "." + name;
     }
 
+    /// The path of the property `name` of element `index` of `prefix`, as in
+    /// `lines[2].sku`, or of `prefix` itself when `index` is negative. A
+    /// generated validator is handed a collection's path and an element's index
+    /// apart, and only spells the element's path here, for a check that failed.
+    ///
+    /// @param prefix the collection's path, or the object's own
+    /// @param index the element, or negative for `prefix` itself
+    /// @param name the property
+    /// @return the path
+    public static String path(String prefix, int index, String name) {
+        return path(index < 0 ? prefix : index(prefix, index), name);
+    }
+
     /// `prefix[index]`.
     ///
     /// @param prefix the collection's path

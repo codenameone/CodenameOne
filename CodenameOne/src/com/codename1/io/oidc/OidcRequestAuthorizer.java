@@ -24,6 +24,7 @@
 package com.codename1.io.oidc;
 
 import com.codename1.io.ConnectionRequest;
+import com.codename1.io.Log;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.RequestAuthorizer;
 import com.codename1.ui.CN;
@@ -408,6 +409,7 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
             return out;
         }
         final boolean[] abandoned = new boolean[1];
+        final String renewing = current.getRefreshToken();
         exchanging = exchange;
         exchangeAbandoned = abandoned;
         exchange.ready(new SuccessCallback<OidcTokens>() {
@@ -437,9 +439,23 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
                 exchanging = null;
                 exchangeAbandoned = null;
                 renewal = null;
-                if (permanentRefreshError(err)) {
+                if ((permanentRefreshError(err) || refreshTokenSpent(err))
+                        && (tokens == null || renewing == null
+                            || !renewing.equals(tokens.getRefreshToken()))) {
+                    // The session no longer holds the refresh token this exchange spent:
+                    // setTokens() replaced it while the exchange was in flight, and the
+                    // refusal must not end the session that replaced it. Compared by the
+                    // token itself, not a generation counter: load() bumps the counter when
+                    // it re-reads the SAME session, which must still end here.
+                    Log.p("OIDC: a renewal of a replaced session failed: " + err, Log.WARNING);
+                } else if (permanentRefreshError(err) || refreshTokenSpent(err)) {
+                    // A token set the client then refused still spent a rotating refresh
+                    // token on the server. Trying it again would only bring back
+                    // invalid_grant and hide this, the real reason, from the application.
                     endSession(err);
                 } else if (ahead) {
+                    Log.p("OIDC: renewing the access token ahead of expiry failed; the "
+                            + "current one is sent as it is: " + err, Log.WARNING);
                     // Nothing said the token is bad; it is sent as it is, and the next
                     // request does not try again at once.
                     aheadFailedAt = System.currentTimeMillis();
@@ -466,6 +482,20 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
                 && !OidcException.STORAGE_UNAVAILABLE.equals(error)
                 && !"server_error".equals(error)
                 && !"temporarily_unavailable".equals(error);
+    }
+
+    /// Whether the token endpoint answered with a token set that the client then refused --
+    /// a rotated set whose ID token did not verify, or a response it could not use. The server took the
+    /// refresh token by then, and a server that rotates them will refuse it from now on.
+    static boolean refreshTokenSpent(Throwable failure) {
+        if (!(failure instanceof OidcException)) {
+            return false;
+        }
+        OidcException e = (OidcException) failure;
+        // Only a failure the client marked: the endpoint issued a set and (for an ID-token
+        // check) rotated the refresh token. Matching on INVALID_ID_TOKEN alone also ended
+        // sessions for a JWKS outage on a server that never rotates.
+        return e.isTokensIssued();
     }
 
     /// Called by the client for every token set it obtains, and with null when it clears

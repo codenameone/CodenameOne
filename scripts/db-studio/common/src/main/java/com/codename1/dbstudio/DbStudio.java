@@ -473,11 +473,8 @@ public class DbStudio extends Lifecycle {
         for (Map<String, Object> src : sources) {
             final String id = Data.s(src, "id", "");
             Button b = new Button(id);
-            b.setUIID(id.equals(on) ? "StudioNavOn" : "StudioNav");
             String problem = Data.s(src, "problem", "");
-            if (problem.length() > 0 && !id.equals(on)) {
-                b.getAllStyles().setFgColor(Views.NEUTRAL);
-            }
+            b.setUIID(id.equals(on) ? "StudioNavOn" : problem.length() > 0 ? "StudioNavProblem" : "StudioNav");
             b.addActionListener(e -> connectAsync(id));
             sidebar.add(b);
         }

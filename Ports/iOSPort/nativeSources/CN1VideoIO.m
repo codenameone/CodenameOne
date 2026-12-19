@@ -315,7 +315,9 @@ static JAVA_LONG cn1WriterOpen(NSString* path, int width, int height, float fps,
 static void cn1WriterAddFrame(CN1VideoWriterState* st, JAVA_ARRAY_BYTE* rgba, int w, int h, JAVA_LONG ptsMs) {
     POOL_BEGIN();
     while (!st->videoInput.readyForMoreMediaData) {
+        CN1_YIELD_THREAD;
         [NSThread sleepForTimeInterval:0.002];
+        CN1_RESUME_THREAD;
     }
     CVPixelBufferRef pb = NULL;
     CVPixelBufferPoolRef pbPool = st->adaptor.pixelBufferPool;
@@ -354,7 +356,9 @@ static void cn1WriterAddAudio(CN1VideoWriterState* st, JAVA_ARRAY_BYTE* pcm, int
     }
     POOL_BEGIN();
     while (!st->audioInput.readyForMoreMediaData) {
+        CN1_YIELD_THREAD;
         [NSThread sleepForTimeInterval:0.002];
+        CN1_RESUME_THREAD;
     }
     AudioStreamBasicDescription asbd;
     memset(&asbd, 0, sizeof(asbd));
@@ -407,7 +411,9 @@ static JAVA_BOOLEAN cn1WriterClose(CN1VideoWriterState* st) {
     [st->writer finishWritingWithCompletionHandler:^{
         dispatch_semaphore_signal(sem);
     }];
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+    CN1_RESUME_THREAD;
     BOOL ok = st->writer.status == AVAssetWriterStatusCompleted;
 #ifndef CN1_USE_ARC
     [st->videoInput release];

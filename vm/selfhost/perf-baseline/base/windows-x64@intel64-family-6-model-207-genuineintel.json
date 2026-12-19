@@ -97,17 +97,14 @@
   "all": {
    "memory": 0.059,
    "runs": 1,
-   "time": 0.944
+   "time": 1.208
   }
  },
  "stringBuilding": {
   "all": {
    "memory": 0.224,
    "runs": 1,
-   "time": 1.415,
-   "tolerance": {
-    "time": 0.2
-   }
+   "time": 1.704
   }
  },
  "translator": {

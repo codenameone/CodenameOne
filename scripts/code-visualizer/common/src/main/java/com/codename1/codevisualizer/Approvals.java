@@ -112,7 +112,7 @@ final class Approvals {
         boolean changed = a != null && a.changedSinceApproval(key, fp);
         Button b = new Button(approved ? "Approved" : changed ? "Changed Since Approval: Approve Again" : "Approve",
                 approved ? (primary ? "VizPrimaryOn" : "VizActionOn") : primary ? "VizPrimary" : "VizAction");
-        FontImage.setMaterialIcon(b, approved ? FontImage.MATERIAL_CHECK_CIRCLE : FontImage.MATERIAL_CHECK, 3.5f);
+        b.setMaterialIcon(approved ? FontImage.MATERIAL_CHECK_CIRCLE : FontImage.MATERIAL_CHECK, 3.5f);
         b.setName("Approve " + key);
         b.setTooltip(approved ? "Click to take the approval back" : "Mark this change reviewed and good; "
                 + "it is left out while approved changes are hidden, until the branch changes it again");

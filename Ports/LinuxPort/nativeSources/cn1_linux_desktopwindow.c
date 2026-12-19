@@ -119,7 +119,7 @@ CN1Graphics* cn1LinuxDesktopGraphics(int slot) {
         return 0;
     }
     if (w->pendingResize) {
-        pthread_mutex_lock(&w->bufferLock);
+        pthread_mutex_lock(&w->bufferLock); // cn1-blocking: w->bufferLock guards the window back buffer surface (cairo paint, resize, PNG copy); holders never wait
         /* Re-checked under the lock: GTK can report another resize between the
          * test above and here. */
         if (w->pendingResize) {
@@ -212,7 +212,7 @@ static gboolean cn1DesktopOnDraw(GtkWidget* widget, cairo_t* cr, gpointer data) 
     if (w != 0) {
         /* Locked so the drawing thread cannot swap the surface out from under
          * this blit. */
-        pthread_mutex_lock(&w->bufferLock);
+        pthread_mutex_lock(&w->bufferLock); // cn1-blocking: w->bufferLock guards the window back buffer surface (cairo paint, resize, PNG copy); holders never wait
         if (w->g.surface) {
             cairo_set_source_surface(cr, w->g.surface, 0, 0);
             cairo_paint(cr);
@@ -241,7 +241,7 @@ static gboolean cn1DesktopOnConfigure(GtkWidget* widget, GdkEventConfigure* e, g
          * framework still got the SIZE_CHANGED below and laid the window out at the
          * new size, while the cairo surface stayed at the old one -- clipped or
          * blank until the next resize. */
-        pthread_mutex_lock(&w->bufferLock);
+        pthread_mutex_lock(&w->bufferLock); // cn1-blocking: w->bufferLock guards the window back buffer surface (cairo paint, resize, PNG copy); holders never wait
         w->pendingW = w->width;
         w->pendingH = w->height;
         w->pendingResize = 1;
@@ -784,7 +784,7 @@ static void cn1DesktopDestroyOnMain(void* arg) {
     /* Under the lock for the same reason the swap is: GTK's draw handler blits
      * from this surface, and this runs on the GTK thread only for the widget
      * teardown below. */
-    pthread_mutex_lock(&w->bufferLock);
+    pthread_mutex_lock(&w->bufferLock); // cn1-blocking: w->bufferLock guards the window back buffer surface (cairo paint, resize, PNG copy); holders never wait
     if (w->g.cr) {
         cairo_destroy(w->g.cr);
         w->g.cr = 0;
@@ -1363,7 +1363,7 @@ JAVA_OBJECT com_codename1_impl_linux_LinuxNative_captureDesktopWindowToPngBytes_
     if (w == 0) {
         return JAVA_NULL;
     }
-    pthread_mutex_lock(&w->bufferLock);
+    pthread_mutex_lock(&w->bufferLock); // cn1-blocking: w->bufferLock guards the window back buffer surface (cairo paint, resize, PNG copy); holders never wait
     if (w->g.surface != 0) {
         ok = cn1LinuxSurfaceToPng(w->g.surface, &data, &len);
     }

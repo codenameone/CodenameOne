@@ -132,6 +132,29 @@ case "$CN1_IAP_STOREKIT" in
 esac
 export TEST_RUNNER_CN1_IAP_STOREKIT="$CN1_IAP_STOREKIT"
 
+# Compile once, as a step of its own. A bare "xcodebuild test" builds the whole
+# translated app first (about 1,800 compile units: 11 minutes on one hosted
+# runner, 20 on the next), and that compile used to be hidden inside the
+# StoreKit 2 warm-up below, whose log and exit code are thrown away: the
+# warm-up read as "slow", and a compile error was reported only by the run
+# after it. The test runs that follow find everything up to date.
+BUILD_LOG="$ARTIFACTS_DIR/xcode-purchase-tests-build.log"
+ri_log "Building app and tests (build-for-testing, log: $BUILD_LOG)"
+BUILD_START=$(date +%s)
+set +e
+xcodebuild \
+  "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
+  -scheme "$TEST_SCHEME" \
+  -destination "$DESTINATION" \
+  build-for-testing > "$BUILD_LOG" 2>&1
+BUILD_RC=$?
+set -e
+ri_log "build-for-testing exit code: $BUILD_RC after $(( $(date +%s) - BUILD_START ))s"
+if [ "$BUILD_RC" -ne 0 ]; then
+  grep -E "error:|\*\* " "$BUILD_LOG" | tail -n 40 || true
+  exit "$BUILD_RC"
+fi
+
 # On a simulator that has never run StoreKit 2, the app's first launch
 # settles on the sandbox although the scheme names the local configuration
 # ("environment: Sandbox" in the log): every product comes back empty and no
@@ -142,6 +165,7 @@ export TEST_RUNNER_CN1_IAP_STOREKIT="$CN1_IAP_STOREKIT"
 # until the app calls it and needs none.
 if [ "$CN1_IAP_STOREKIT" = 2 ]; then
   ri_log "Warm-up run so StoreKit 2 settles on the local configuration (result ignored)"
+  WARMUP_START=$(date +%s)
   set +e
   xcodebuild \
     "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
@@ -149,8 +173,9 @@ if [ "$CN1_IAP_STOREKIT" = 2 ]; then
     -destination "$DESTINATION" \
     -only-testing:"${TEST_SCHEME}/PurchaseStoreKit2Tests" \
     test > "$ARTIFACTS_DIR/xcode-purchase-tests-warmup.log" 2>&1
-  ri_log "Warm-up exit code: $? (ignored)"
+  WARMUP_RC=$?
   set -e
+  ri_log "Warm-up exit code: $WARMUP_RC (ignored) after $(( $(date +%s) - WARMUP_START ))s"
 fi
 
 ri_log "Running xcodebuild test (scheme=$TEST_SCHEME, destination=$DESTINATION, StoreKit $CN1_IAP_STOREKIT)"

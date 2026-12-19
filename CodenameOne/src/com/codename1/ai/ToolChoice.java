@@ -25,6 +25,7 @@ package com.codename1.ai;
 /// Controls how aggressively the model will call tools. Use the
 /// constants for the three common modes; use [#named(String)] to force
 /// the model to call a specific tool.
+@com.codename1.impl.SharedWithBackend
 public final class ToolChoice {
     /// Model picks freely between calling tools and replying with text.
     public static final ToolChoice AUTO = new ToolChoice("auto", null);

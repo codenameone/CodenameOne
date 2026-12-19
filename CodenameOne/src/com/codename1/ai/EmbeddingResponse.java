@@ -28,6 +28,7 @@ import java.util.List;
 
 /// Immutable provider response containing embeddings, token accounting, and
 /// the model name reported by the service.
+@com.codename1.impl.SharedWithBackend
 public final class EmbeddingResponse {
     private final List<Embedding> data;
     private final Usage usage;

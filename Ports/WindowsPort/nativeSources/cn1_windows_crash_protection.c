@@ -83,7 +83,7 @@ static int cn1_cp_pending_path_set = 0;
 
 static void cn1_cp_log_append(const char *bytes, int n) {
     if (n <= 0) return;
-    EnterCriticalSection(&cn1_cp_log_lock);
+    EnterCriticalSection(&cn1_cp_log_lock); // cn1-blocking: cn1_cp_log_lock guards a short critical section (6 lines) that never waits, enters Java or takes another lock
     for (int i = 0; i < n; i++) {
         cn1_cp_log_buf[cn1_cp_log_head] = bytes[i];
         cn1_cp_log_head = (cn1_cp_log_head + 1) % CN1_CP_LOG_BUFFER_BYTES;
@@ -136,7 +136,7 @@ static void cn1_cp_log_install(void) {
 
 char * cn1_crash_protection_log_snapshot(void) {
     if (InterlockedCompareExchange(&cn1_cp_installed, 1, 1) == 0) return NULL;
-    EnterCriticalSection(&cn1_cp_log_lock);
+    EnterCriticalSection(&cn1_cp_log_lock); // cn1-blocking: cn1_cp_log_lock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     size_t filled = cn1_cp_log_filled;
     if (filled == 0) { LeaveCriticalSection(&cn1_cp_log_lock); return NULL; }
     char *out = (char *)malloc(filled + 1);

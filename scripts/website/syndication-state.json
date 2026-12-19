@@ -3955,6 +3955,53 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-17T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5294264,
+        "url": "https://dev.to/codenameone/twenty-new-components-you-wont-have-to-write-yourself-2233",
+        "syndicated_at": "2026-12-17T14:22:40+00:00"
+      }
+    },
+    "i-see-dead-apps": {
+      "hashnode": {
+        "url": "https://debugagent.com/i-see-dead-apps",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b24859f049e9dd5f4a039dc",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-18T01:01:11+00:00"
+      },
+      "foojay": {
+        "id": 582,
+        "url": "https://github.com/foojayio/website/pull/582",
+        "pull_request_url": "https://github.com/foojayio/website/pull/582",
+        "status": "submitted",
+        "published": false,
+        "syndicated_at": "2026-12-18T01:01:41+00:00"
+      },
+      "devto": {
+        "id": 5304271,
+        "url": "https://dev.to/codenameone/i-see-dead-apps-3h4l",
+        "syndicated_at": "2026-12-18T14:33:17+00:00"
+      }
+    },
+    "mail-chat-and-ai-in-one-api": {
+      "hashnode": {
+        "url": "https://debugagent.com/mail-chat-an-ai-assistant-and-a-whole-social-network-for-your-app",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b25d71daf339bb411039959",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-19T01:01:09+00:00"
+      },
+      "devto": {
+        "id": 5312478,
+        "url": "https://dev.to/codenameone/mail-chat-an-ai-assistant-and-a-whole-social-network-for-your-app-3c2c",
+        "syndicated_at": "2026-12-19T14:01:16+00:00"
       }
     }
   }

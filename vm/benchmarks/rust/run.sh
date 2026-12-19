@@ -24,7 +24,13 @@ python3 - "$PWD/target/release/bench" "$BENCH/target/bench-bin" "$J8/bin/java" "
 import subprocess, re, sys, json, statistics, math, platform
 rust, pvm, java, cp, rounds = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
 def run(cmd):
-    out = subprocess.run(cmd, capture_output=True, text=True).stdout
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        # A round that died would otherwise leave this arm fewer samples than the
+        # others, and the ratios would compare different round counts.
+        sys.stderr.write(p.stderr)
+        sys.exit(f"benchmark process failed ({p.returncode}): {cmd[0]}")
+    out = p.stdout
     r = {}
     for m in re.finditer(r'BENCH (\w+) rep \d+ ns=(\d+) checksum=(-?\d+)', out):
         d = r.setdefault(m.group(1), {"ns": [], "ck": set()})

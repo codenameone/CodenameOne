@@ -323,7 +323,10 @@ public class LayoutPainter {
             } else {
                 Font f = g.getFont();
                 int ww = f.stringWidth(word);
-                if (ww > box && box > 0 && f.isTTFNativeFont()) {
+                // A pixel past the box is the rounding of the two offsets, not an overflow: it
+                // falls in the space after the word. Shrinking for it drew short words ("A",
+                // "it", "mc") a visible size smaller than the run around them.
+                if (ww > box + 1 && box > 0 && f.isTTFNativeFont()) {
                     // At a few pixels a glyph's advance rounds up, so a word drawn at the
                     // scaled size comes out wider than the box it was measured into, and
                     // centred there it covered its neighbours: a thumbnail's title read

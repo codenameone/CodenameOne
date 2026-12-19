@@ -1387,8 +1387,8 @@ final class BackendJsonCodecs {
         switch (kind) {
             case PRIMITIVE:
                 if ("double".equals(type)) {
-                    sb.append(ind).append(JSON).append(".writeValue(Double.valueOf(").append(expr)
-                      .append("), out);\n");
+                    sb.append(ind).append(JSON).append(".writeDouble(").append(expr)
+                      .append(", out);\n");
                 } else if ("float".equals(type)) {
                     sb.append(ind).append(JSON).append(".writeValue(Float.valueOf(").append(expr)
                       .append("), out);\n");
@@ -1402,11 +1402,36 @@ final class BackendJsonCodecs {
                     sb.append(ind).append("out.putNumber(").append(expr).append(");\n");
                 }
                 return;
-            case BOX:
             case STRING:
-                sb.append(ind).append(JSON).append(".writeValue(").append(expr)
-                  .append(", out);\n");
+                // Typed call: Json.writeValue would rediscover the type through an
+                // instanceof chain that asks about Writable first.
+                // The cast: expr may be an element read off an erased collection.
+                sb.append(ind).append(JSON).append(".writeString((java.lang.String) (").append(expr)
+                  .append("), out);\n");
                 return;
+            case BOX: {
+                String v = fresh("x");
+                String unboxed;
+                if ("java.lang.Double".equals(type)) {
+                    unboxed = JSON + ".writeDouble(" + v + ".doubleValue(), out);";
+                } else if ("java.lang.Boolean".equals(type)) {
+                    unboxed = "out.putAscii(" + v + ".booleanValue() ? \"true\" : \"false\");";
+                } else if ("java.lang.Float".equals(type) || "java.lang.Character".equals(type)) {
+                    sb.append(ind).append(JSON).append(".writeValue(").append(expr)
+                      .append(", out);\n");
+                    return;
+                } else {
+                    unboxed = "out.putNumber(" + v + ".longValue());";
+                }
+                sb.append(ind).append(type).append(' ').append(v).append(" = (").append(type)
+                  .append(") (").append(expr).append(");\n");
+                sb.append(ind).append("if (").append(v).append(" == null) {\n");
+                sb.append(ind).append("    out.putAscii(\"null\");\n");
+                sb.append(ind).append("} else {\n");
+                sb.append(ind).append("    ").append(unboxed).append('\n');
+                sb.append(ind).append("}\n");
+                return;
+            }
             case ANY:
             case RAW_MAP:
             case RAW_LIST:
@@ -2054,10 +2079,14 @@ final class BackendJsonCodecs {
         sb.append("public final class ").append(simple).append(" {\n");
         sb.append("    private ").append(simple).append("() {\n    }\n");
         if (dto.write) {
+            nameConsts.setLength(0);
+            int constsAt = sb.length();
             writerSource(sb, dto, type);
+            sb.insert(constsAt, nameConsts);
         }
         if (dto.read && dto.readProblem == null) {
             readerSource(sb, dto, type);
+            streamSource(sb, dto, type);
         }
         sb.append("}\n");
         return sb.toString();
@@ -2121,8 +2150,17 @@ final class BackendJsonCodecs {
             boolean comma = !dynamic && !first;
             sb.append(ind);
             if (plainName(p.json)) {
-                sb.append("out.putAscii(\"").append(comma ? "," : "").append("\\\"")
-                  .append(p.json).append("\\\":\");\n");
+                // A byte[] constant per member: one arraycopy, where putAscii
+                // would copy the literal a charAt at a time on every write.
+                String key = (comma ? "," : "") + "\"" + p.json + "\":";
+                String c = "K$" + nameConsts.length();
+                nameConsts.append("    private static final byte[] ").append(c).append(" = {");
+                for (int i = 0; i < key.length(); i++) {
+                    nameConsts.append(i == 0 ? "" : ", ").append((int) key.charAt(i));
+                }
+                nameConsts.append("};\n");
+                sb.append("out.put(").append(c).append(", 0, ").append(key.length())
+                  .append(");\n");
             } else {
                 if (comma) {
                     sb.append("out.put(',');\n").append(ind);
@@ -2233,6 +2271,418 @@ final class BackendJsonCodecs {
             sb.append("        return v;\n");
         }
         sb.append("    }\n");
+    }
+
+    private static final String STREAM = "com.codename1.impl.backend.JsonStream";
+
+    /// Statements reading the next value of the stream `stream` into `target`, a
+    /// `type` that is a class with a codec; null for any other type, which is
+    /// read from the parsed tree instead.
+    String streamStatements(String type, String stream, String target, String indent) {
+        String t = strip(type);
+        if (kindOf(t) != Kind.DTO) {
+            return null;
+        }
+        Dto dto = dtos.get(dtoKey(t));
+        if (dto == null || !dto.read || dto.readProblem != null) {
+            return null;
+        }
+        return indent + target + " = " + codecBinary(dtoKey(t)) + ".parse(" + stream + ", " + CODEC
+                + ".Path.ROOT, null, -1, 0);\n";
+    }
+
+    /// `parse`: what `read` does, straight from the bytes of the document,
+    /// with no tree in between. Members arrive in document order, so each
+    /// lands in a local and the object is built after the closing brace, in
+    /// the order `read` builds it. A member named twice keeps its last value
+    /// and a primary name beats its aliases, as with the tree; a member whose
+    /// type has no streaming form is parsed into a tree for that member alone
+    /// and read by the same code `read` uses.
+    private void streamSource(StringBuilder out, Dto dto, String type) {
+        StringBuilder sb = new StringBuilder();
+        StringBuilder names = new StringBuilder();
+        sb.append("\n    public static ").append(type).append(" parse(").append(STREAM)
+          .append(" s, ").append(CODEC).append(".Path at, String name, int index, int depth)")
+          .append(" throws java.io.IOException {\n");
+        sb.append("        if (s.nullNext()) {\n");
+        sb.append("            return null;\n");
+        sb.append("        }\n");
+        sb.append("        if (depth > ").append(CODEC).append(".maxDepth() || !s.beginObject()) {\n");
+        sb.append("            throw ").append(CODEC)
+          .append(".mismatch(at, name, index, \"an object\", s.value());\n");
+        sb.append("        }\n");
+        sb.append("        ").append(CODEC).append(".Path here = ").append(CODEC)
+          .append(".enter(at, name, index);\n");
+        boolean record = dto.cls.isRecord();
+        // Every member read, in the order read() reads them, with its local,
+        // its "seen as rank" int and, for a field or setter, its "assign" flag.
+        List<Prop> props = new ArrayList<Prop>();
+        List<String> locals = new ArrayList<String>();
+        List<String> seen = new ArrayList<String>();
+        List<String> assigned = new ArrayList<String>();
+        List<String> args = new ArrayList<String>();
+        Set<String> created = new HashSet<String>();
+        if (dto.creator != null) {
+            for (Prop p : dto.creator.params) {
+                String local = fresh("c");
+                args.add(local);
+                created.add(p.json);
+                sb.append("        ").append(source(strip(p.type))).append(' ').append(local)
+                  .append(" = ").append(defaultOf(strip(p.type))).append(";\n");
+                props.add(p);
+                locals.add(local);
+                assigned.add(null);
+            }
+        }
+        for (Prop p : dto.props) {
+            String local = fresh("c");
+            if (record) {
+                args.add(local);
+                sb.append("        ").append(source(strip(p.type))).append(' ').append(local)
+                  .append(" = ").append(defaultOf(strip(p.type))).append(";\n");
+                if (!p.component) {
+                    continue;
+                }
+                props.add(p);
+                locals.add(local);
+                assigned.add(null);
+                continue;
+            }
+            if (p.field == null && p.setter == null || created.contains(p.json)) {
+                continue;
+            }
+            String flag = fresh("a");
+            sb.append("        ").append(source(strip(p.type))).append(' ').append(local)
+              .append(" = ").append(defaultOf(strip(p.type))).append(";\n");
+            sb.append("        boolean ").append(flag).append(" = false;\n");
+            props.add(p);
+            locals.add(local);
+            assigned.add(flag);
+        }
+        for (int i = 0; i < props.size(); i++) {
+            String h = fresh("h");
+            seen.add(h);
+            sb.append("        int ").append(h).append(" = 0;\n");
+        }
+        // Members are converted as they stream past, the way Jackson's streaming
+        // deserializer (and so Spring Boot) reads them, not after the whole object
+        // is known as the old tree reader did. Two consequences are deliberate:
+        // a value that fails to convert is a 400 even when a later duplicate key
+        // or a higher-ranked alias would have replaced it, and a name that is both
+        // one member's alias and another member's name binds to the first match
+        // only. Duplicate keys are undefined by RFC 8259, and an alias shadowing a
+        // sibling is a DTO that contradicts itself; buffering every member to
+        // honour either would cost every request a second pass over its body.
+        Set<String> known = new HashSet<String>();
+        sb.append("        for (boolean f = true; s.nextMember(f); f = false) {\n");
+        for (int i = 0; i < props.size(); i++) {
+            Prop p = props.get(i);
+            List<String> all = new ArrayList<String>();
+            all.add(p.json);
+            all.addAll(p.aliases);
+            for (int r = 0; r < all.size(); r++) {
+                String n = all.get(r);
+                known.add(n);
+                String constant = fresh("N");
+                names.append("    private static final byte[] ").append(constant)
+                  .append(" = {").append(utf8Bytes(n)).append("};\n");
+                String h = seen.get(i);
+                int rank = r + 1;
+                sb.append("            if (s.nameIs(").append(constant).append(", ")
+                  .append(quote(n)).append(")) {\n");
+                sb.append("                if (").append(h).append(" == 0 || ").append(h)
+                  .append(" >= ").append(rank).append(") {\n");
+                sb.append("                    ").append(h).append(" = ").append(rank).append(";\n");
+                streamProp(sb, p, quote(n), locals.get(i), assigned.get(i),
+                        "                    ");
+                sb.append("                } else {\n");
+                sb.append("                    s.skip();\n");
+                sb.append("                }\n");
+                sb.append("                continue;\n");
+                sb.append("            }\n");
+            }
+        }
+        if (dto.strict) {
+            // Names read() knows but does not read -- an ignored record
+            // component's -- are known to the strict check too.
+            Set<String> strictKnown = new HashSet<String>();
+            for (Prop p : dto.props) {
+                if (p.json != null) {
+                    strictKnown.add(p.json);
+                    strictKnown.addAll(p.aliases);
+                }
+            }
+            if (dto.creator != null) {
+                for (Prop p : dto.creator.params) {
+                    if (p.json != null) {
+                        strictKnown.add(p.json);
+                        strictKnown.addAll(p.aliases);
+                    }
+                }
+            }
+            strictKnown.removeAll(known);
+            if (!strictKnown.isEmpty()) {
+                sb.append("            String n = s.name();\n");
+                sb.append("            if (");
+                String sep = "";
+                for (String n : new java.util.TreeSet<String>(strictKnown)) {
+                    sb.append(sep).append("n.equals(").append(quote(n)).append(')');
+                    sep = " || ";
+                }
+                sb.append(") {\n");
+                sb.append("                s.skip();\n");
+                sb.append("                continue;\n");
+                sb.append("            }\n");
+            }
+            sb.append("            throw ").append(CODEC).append(".unknown(here, s.name());\n");
+        } else {
+            sb.append("            s.skip();\n");
+        }
+        sb.append("        }\n");
+        for (int i = 0; i < props.size(); i++) {
+            Prop p = props.get(i);
+            if (p.required) {
+                sb.append("        if (").append(seen.get(i)).append(" == 0) {\n");
+                sb.append("            throw ").append(CODEC).append(".missing(here, ")
+                  .append(quote(p.json)).append(");\n");
+                sb.append("        }\n");
+            }
+        }
+        if (dto.creator != null) {
+            sb.append("        ").append(type).append(" v = ");
+            if ("<init>".equals(dto.creator.method)) {
+                sb.append("new ").append(type);
+            } else {
+                sb.append(source(dto.binary)).append('.').append(dto.creator.method);
+            }
+            sb.append('(').append(String.join(", ", args)).append(");\n");
+        } else if (!record) {
+            sb.append("        ").append(type).append(" v = new ").append(type).append("();\n");
+        }
+        if (record) {
+            sb.append("        return new ").append(type).append('(')
+              .append(String.join(", ", args)).append(");\n");
+        } else {
+            for (int i = 0; i < props.size(); i++) {
+                Prop p = props.get(i);
+                if (assigned.get(i) == null) {
+                    continue;
+                }
+                sb.append("        if (").append(assigned.get(i)).append(") {\n");
+                if (p.field != null) {
+                    sb.append("            v.").append(p.field).append(" = ").append(locals.get(i))
+                      .append(";\n");
+                } else {
+                    sb.append("            v.").append(p.setter).append('(').append(locals.get(i))
+                      .append(");\n");
+                }
+                sb.append("        }\n");
+            }
+            sb.append("        return v;\n");
+        }
+        sb.append("    }\n");
+        out.append('\n').append(names).append(sb);
+    }
+
+    private static String utf8Bytes(String n) {
+        byte[] b = n.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < b.length; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(b[i]);
+        }
+        return sb.toString();
+    }
+
+    /// A primitive member read as null: whatever an earlier occurrence of the same
+    /// member (or a lower-ranked alias) stored is dropped, so the value is the
+    /// default and the member counts as unassigned, as when it never appeared.
+    private void nullPrimitive(StringBuilder sb, String t, String local, String flag, String ind) {
+        sb.append(ind).append(local).append(" = ").append(defaultOf(t)).append(";\n");
+        if (flag != null) {
+            sb.append(ind).append(flag).append(" = false;\n");
+        }
+    }
+
+    /// Reads member `p`, found under the name `key` (a Java literal), into
+    /// `local`, setting `flag` (when not null) wherever read() would assign it.
+    private void streamProp(StringBuilder sb, Prop p, String key, String local, String flag,
+                            String ind) {
+        String t = strip(p.type);
+        boolean primitive = PRIMITIVES.contains(t);
+        String mark = flag == null ? "" : ind + flag + " = true;\n";
+        if (p.adapter != null || p.asString) {
+            String j = fresh("j");
+            sb.append(ind).append("Object ").append(j).append(" = s.value();\n");
+            if (p.asString && !"java.util.Date".equals(t)) {
+                sb.append(ind).append(j).append(" = ").append(CODEC).append(".numberText(")
+                  .append(j).append(");\n");
+            }
+            if (primitive) {
+                if (p.required) {
+                    sb.append(ind).append("if (").append(j).append(" == null) {\n");
+                    sb.append(ind).append("    throw ").append(CODEC).append(".mismatch(here, ")
+                      .append(key).append(", -1, \"a value\", null);\n");
+                    sb.append(ind).append("}\n");
+                }
+                sb.append(ind).append("if (").append(j).append(" != null) {\n");
+                sb.append(ind).append("    ").append(local).append(" = ")
+                  .append(scalar(t, j, "here, " + key + ", -1")).append(";\n");
+                if (flag != null) {
+                    sb.append(ind).append("    ").append(flag).append(" = true;\n");
+                }
+                // A later null for the same member wins over an earlier value, as
+                // in the tree reader: the earlier one is discarded, not kept.
+                if (!p.required) {
+                    sb.append(ind).append("} else {\n");
+                    nullPrimitive(sb, t, local, flag, ind + "    ");
+                }
+                sb.append(ind).append("}\n");
+                return;
+            }
+            String tmp = fresh("t");
+            sb.append(ind).append(source(t)).append(' ').append(tmp).append(" = ")
+              .append(defaultOf(t)).append(";\n");
+            if (p.adapter != null) {
+                readAdapted(sb, p.adapter, j, "here, " + key + ", -1", tmp, ind);
+            } else {
+                read(sb, t, j, "here", key, "-1", "depth", tmp, ind);
+            }
+            sb.append(ind).append(local).append(" = ").append(tmp).append(";\n");
+            sb.append(mark);
+            return;
+        }
+        if (primitive) {
+            sb.append(ind).append("if (s.nullNext()) {\n");
+            if (p.required) {
+                sb.append(ind).append("    throw ").append(CODEC).append(".mismatch(here, ")
+                  .append(key).append(", -1, \"a value\", null);\n");
+            } else {
+                nullPrimitive(sb, t, local, flag, ind + "    ");
+            }
+            sb.append(ind).append("} else {\n");
+            sb.append(ind).append("    ").append(local).append(" = ")
+              .append(streamScalar(t, "here, " + key + ", -1")).append(";\n");
+            if (flag != null) {
+                sb.append(ind).append("    ").append(flag).append(" = true;\n");
+            }
+            sb.append(ind).append("}\n");
+            return;
+        }
+        String tmp = fresh("t");
+        sb.append(ind).append(source(t)).append(' ').append(tmp).append(" = ")
+          .append(defaultOf(t)).append(";\n");
+        stream(sb, t, "here", key, "-1", "depth", tmp, ind);
+        sb.append(ind).append(local).append(" = ").append(tmp).append(";\n");
+        sb.append(mark);
+    }
+
+    /// What [#scalar] reads, from the stream `s`.
+    private static String streamScalar(String prim, String where) {
+        String read = "s.readLong(" + where + ", ";
+        if ("int".equals(prim)) {
+            return "(int) " + read + "Integer.MIN_VALUE, Integer.MAX_VALUE)";
+        }
+        if ("long".equals(prim)) {
+            return read + "Long.MIN_VALUE, Long.MAX_VALUE)";
+        }
+        if ("short".equals(prim)) {
+            return "(short) " + read + "Short.MIN_VALUE, Short.MAX_VALUE)";
+        }
+        if ("byte".equals(prim)) {
+            return "(byte) " + read + "Byte.MIN_VALUE, Byte.MAX_VALUE)";
+        }
+        if ("double".equals(prim)) {
+            return "s.readDouble(" + where + ")";
+        }
+        if ("float".equals(prim)) {
+            return "s.readFloat(" + where + ")";
+        }
+        if ("boolean".equals(prim)) {
+            return "s.readBoolean(" + where + ")";
+        }
+        return "s.readChar(" + where + ")";
+    }
+
+    /// What [#read] does for the next value of the stream `s`. Strings,
+    /// numbers, classes with a codec and lists of them are read from the bytes;
+    /// any other type parses that one value into a tree and reads it as
+    /// [#read] does.
+    private void stream(StringBuilder sb, String type, String at, String name, String index,
+                        String depth, String target, String ind) {
+        Kind kind = kindOf(type);
+        String where = at + ", " + name + ", " + index;
+        switch (kind) {
+            case PRIMITIVE:
+                sb.append(ind).append("if (!s.nullNext()) {\n");
+                sb.append(ind).append("    ").append(target).append(" = ")
+                  .append(streamScalar(type, where)).append(";\n");
+                sb.append(ind).append("}\n");
+                return;
+            case BOX:
+                sb.append(ind).append(target).append(" = s.nullNext() ? null : ").append(type)
+                  .append(".valueOf(").append(streamScalar(unbox(type), where)).append(");\n");
+                return;
+            case STRING:
+                sb.append(ind).append(target).append(" = s.readString(").append(where)
+                  .append(");\n");
+                return;
+            case DTO: {
+                Dto d = dtos.get(dtoKey(type));
+                if (d != null && d.read && d.readProblem == null) {
+                    sb.append(ind).append(target).append(" = ").append(codecBinary(dtoKey(type)))
+                      .append(".parse(s, ").append(where).append(", ").append(depth)
+                      .append(" + 1);\n");
+                    return;
+                }
+                break;
+            }
+            case COLLECTION: {
+                String element = elementType(type, 0);
+                String concrete = COLLECTIONS.get(raw(type));
+                if (concrete == null) {
+                    break;
+                }
+                String path = fresh("p");
+                String out = fresh("c");
+                String loop = fresh("i");
+                String value = fresh("v");
+                String first = fresh("f");
+                String elementSource = source(element);
+                sb.append(ind).append("if (s.nullNext()) {\n");
+                sb.append(ind).append("    ").append(target).append(" = null;\n");
+                sb.append(ind).append("} else {\n");
+                sb.append(ind).append("    if (!s.beginArray()) {\n");
+                sb.append(ind).append("        throw ").append(CODEC).append(".mismatch(")
+                  .append(where).append(", \"an array\", s.value());\n");
+                sb.append(ind).append("    }\n");
+                sb.append(ind).append("    ").append(CODEC).append(".Path ").append(path)
+                  .append(" = ").append(CODEC).append(".enter(").append(where).append(");\n");
+                sb.append(ind).append("    ").append(concrete).append('<').append(elementSource)
+                  .append("> ").append(out).append(" = new ").append(concrete).append('<')
+                  .append(elementSource).append(">();\n");
+                sb.append(ind).append("    int ").append(loop).append(" = 0;\n");
+                sb.append(ind).append("    for (boolean ").append(first).append(" = true; s.nextElement(")
+                  .append(first).append("); ").append(first).append(" = false) {\n");
+                sb.append(ind).append("        ").append(elementSource).append(' ').append(value)
+                  .append(" = null;\n");
+                stream(sb, element, path, "null", loop, depth, value, ind + "        ");
+                sb.append(ind).append("        ").append(out).append(".add(").append(value)
+                  .append(");\n");
+                sb.append(ind).append("        ").append(loop).append("++;\n");
+                sb.append(ind).append("    }\n");
+                sb.append(ind).append("    ").append(target).append(" = ").append(out).append(";\n");
+                sb.append(ind).append("}\n");
+                return;
+            }
+            default:
+                break;
+        }
+        String j = fresh("j");
+        sb.append(ind).append("Object ").append(j).append(" = s.value();\n");
+        read(sb, type, j, at, name, index, depth, target, ind);
     }
 
     /// Statements reading member `p` of `m` and storing it with `assign` and
@@ -2385,6 +2835,9 @@ final class BackendJsonCodecs {
         simple.append("Cn1Json");
         return pkg.length() == 0 ? simple.toString() : pkg + "." + simple;
     }
+
+    /// The member-name byte arrays of the codec being written; see writerSource.
+    private final StringBuilder nameConsts = new StringBuilder();
 
     private String fresh(String prefix) {
         return prefix + (counter++) + "$";

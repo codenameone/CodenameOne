@@ -24,7 +24,7 @@
 #                                     -> Windows port built and run natively (clang-cl)
 #   vm-tests-windows, widgetboard-compile-check
 #                                     -> ParparVM clean-target build on Windows
-#   ablation-arms, vm-tests, backend-*, python-backend-native, release-jars
+#   ablation-arms, vm-tests, vm-benchmark, backend-*, python-backend-native, release-jars
 #                                     -> ParparVM JVM tests (Linux); the
 #                                        quality-report-previews-parparvm push is in vm-tests
 name: Linux native build + run (GTK3, x64 + arm64)
@@ -1370,14 +1370,12 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CN1_NATIVE_VERIFY: strict
-    # The full suite and serial GC benchmarks took 69 and 47 minutes in run
-    # 38355108612. Both passed, but setup plus reporting exceeded two hours.
-    # Leave reporting headroom; each GC workload retains its own timeout.
-    #
-    # The tests of the runtime library no longer run once per JDK
-    # (CompilerHelper.getBookendCompilers), which gives back some of that
-    # time; the limit stays where a slow runner still fits inside it.
-    timeout-minutes: 150
+    # The full suite took 63-84 minutes depending on the runner; the serial GC
+    # benchmarks (50-54 minutes) used to follow it here and pushed slow runners
+    # past a 150-minute limit (run 50465615713). They are now vm-benchmark, a
+    # job of their own running in parallel. This limit leaves room for setup,
+    # the backend install, SQLAlchemy and reporting on a slow runner.
+    timeout-minutes: 130
     # The two database engines the backend speaks a wire protocol to.
     #
     # BackendDatabaseTest and BackendOrmTest run one body of assertions against
@@ -1724,24 +1722,6 @@ jobs:
           CN1_SQLA_POSTGRES: postgres://cn1:cn1secret@127.0.0.1:5432/cn1?sslmode=disable
           CN1_SQLA_MYSQL: mysql://cn1:cn1secret@127.0.0.1:3306/cn1?sslmode=disable
 
-      - name: Run ParparVM Benchmark
-        working-directory: vm
-        # Each benchmark already creates its own mutator/collector threads. Run
-        # classes serially: competing benchmarks change GC sizing and timings as
-        # they start and finish, invalidating comparisons within a measured run.
-        run: bash $GITHUB_WORKSPACE/scripts/ci/retry.sh mvn -B test -pl tests -am -Dgroups=benchmark -Dparparvm.test.forkCount=1 -Djacoco.skip=true
-        env:
-          # Narrowed because this step RUNS TESTS: retry.sh retries every nonzero exit
-          # without it, so a test that failed once and passed on a later attempt would take
-          # this gate green and hide the race that produced it. The wrapper's own docs
-          # require this filter for test-running commands.
-          RETRY_ONLY_MATCHING: transient
-          JDK_8_HOME: ${{ env.JDK_8_HOME }}
-          JDK_11_HOME: ${{ env.JDK_11_HOME }}
-          JDK_17_HOME: ${{ env.JDK_17_HOME }}
-          JDK_21_HOME: ${{ env.JDK_21_HOME }}
-          JDK_25_HOME: ${{ env.JDK_25_HOME }}
-
       - name: Publish ByteCodeTranslator quality previews
         if: ${{ !cancelled() && github.server_url == 'https://github.com' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         id: publish-bytecode-quality-previews
@@ -1831,6 +1811,130 @@ jobs:
               marker: '<!-- bytecode-quality-report -->',
               reportPath: 'quality-report.md',
             });
+
+  # The serial GC benchmarks, split out of vm-tests so the two long runs go in
+  # parallel instead of adding up past one job's limit. No database services
+  # and no backend install: -Dgroups=benchmark runs none of the backend tests.
+  vm-benchmark:
+    runs-on: ubuntu-24.04
+    env:
+      CN1_NATIVE_VERIFY: strict
+    # 50-54 minutes of benchmarks plus setup; each workload keeps its own timeout.
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Install native build tools
+        run: |
+          bash scripts/ci/apt-get-update.sh
+          # clang alone is not enough to LINK a backend binary. vm/backend's
+          # build.sh links -lcurl -lssl -lcrypto -lnghttp2 (outbound TLS is
+          # libcurl's, the auth primitives are OpenSSL's, the HTTP/2 framing is
+          # nghttp2's) and needs their headers to compile the natives that call
+          # them. Without these, every test that builds a server binary --
+          # BackendDatabaseTest, BackendOrmTest, BackendRuntimeSelfTest --
+          # compiled, failed at the link, and SKIPPED, which this job reported
+          # as green for as long as it has existed.
+          sudo apt-get install -y clang libcurl4-openssl-dev libssl-dev libnghttp2-dev
+
+      # Install JDKs and export their paths
+      - name: Set up JDK 8
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '8'
+          cache: 'maven'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 8 Path
+        run: echo "JDK_8_HOME=$JAVA_HOME" >> $GITHUB_ENV
+
+      - name: Set up JDK 11
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '11'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 11 Path
+        run: echo "JDK_11_HOME=$JAVA_HOME" >> $GITHUB_ENV
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 17 Path
+        run: echo "JDK_17_HOME=$JAVA_HOME" >> $GITHUB_ENV
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 21 Path
+        run: echo "JDK_21_HOME=$JAVA_HOME" >> $GITHUB_ENV
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 25 Path
+        run: echo "JDK_25_HOME=$JAVA_HOME" >> $GITHUB_ENV
+
+      # Restore JDK 8 as the main runner (cache is on the first setup-java JDK 8 above)
+      - name: Restore JDK 8
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '8'
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+
+      - name: Run ParparVM Benchmark
+        working-directory: vm
+        # Each benchmark already creates its own mutator/collector threads. Run
+        # classes serially: competing benchmarks change GC sizing and timings as
+        # they start and finish, invalidating comparisons within a measured run.
+        #
+        # HeavyLoadBenchmarkTest reads vm/JavaAPI/dist/JavaAPI.jar, which only the
+        # JavaAPI module's package phase writes; the tests module does not depend
+        # on it, so `-pl tests -am` alone leaves a fresh runner without the jar.
+        # (Its other inputs, core 7.0.214 and the iOS bundle, are pinned test
+        # dependencies the tests module copies itself.)
+        run: |
+          retry() { bash "$GITHUB_WORKSPACE/scripts/ci/retry.sh" "$@"; }
+          retry mvn -B clean package -pl JavaAPI -am -DskipTests
+          retry mvn -B test -pl tests -am -Dgroups=benchmark -Dparparvm.test.forkCount=1 -Djacoco.skip=true
+        env:
+          # Narrowed because this step RUNS TESTS: retry.sh retries every nonzero exit
+          # without it, so a test that failed once and passed on a later attempt would take
+          # this gate green and hide the race that produced it. The wrapper's own docs
+          # require this filter for test-running commands.
+          RETRY_ONLY_MATCHING: transient
+          JDK_8_HOME: ${{ env.JDK_8_HOME }}
+          JDK_11_HOME: ${{ env.JDK_11_HOME }}
+          JDK_17_HOME: ${{ env.JDK_17_HOME }}
+          JDK_21_HOME: ${{ env.JDK_21_HOME }}
+          JDK_25_HOME: ${{ env.JDK_25_HOME }}
+
 
   # The websocket frame parser, against the Autobahn|Testsuite.
   #

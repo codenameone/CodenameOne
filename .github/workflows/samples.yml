@@ -75,9 +75,13 @@ jobs:
       app: ${{ steps.select.outputs.app }}
       rules: ${{ steps.select.outputs.rules }}
     steps:
+    # History only where it is read: the diff below is a pull request's. A
+    # nightly or a dispatch selects every sample, and fetching every branch and
+    # tag for that failed a whole night of samples on one "early EOF" from the
+    # promisor remote, before anything had run.
     - uses: actions/checkout@v6
       with:
-        fetch-depth: 0
+        fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
         filter: blob:none
         persist-credentials: false
     - name: Use Google's copy of Maven Central first
@@ -1520,7 +1524,17 @@ jobs:
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 8 Path
-      run: echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      # JAVA_HOME_8 and JAVA_HOME_17 are what every sample step of this job
+      # exports JAVA_HOME and JDK_8_HOME from, and nothing defined them: the
+      # runner has them only with an architecture suffix (JAVA_HOME_17_X64).
+      # Each step therefore ran with an empty
+      # JAVA_HOME and the java already on PATH, which was enough until a script
+      # needed the variable itself -- scripts/python-backend/build.sh stops at
+      # "JAVA17_HOME: set JAVA17_HOME", and every "against the Python server"
+      # step failed there.
+      run: |
+        echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+        echo "JAVA_HOME_8=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
@@ -1529,7 +1543,9 @@ jobs:
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 17 Path
-      run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      run: |
+        echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+        echo "JAVA_HOME_17=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Install Codename One artifacts (core / javase / css-compiler / plugin / backend)
       env:
         RETRY_ONLY_MATCHING: transient
@@ -1548,6 +1564,16 @@ jobs:
         if ! command -v xvfb-run >/dev/null 2>&1; then
           (timeout 300 apt-get update && timeout 300 apt-get install -y xvfb) || true
         fi
+    # The simulator plays media with the ffmpeg the build tools bundle, and that
+    # executable is linked against these system libraries. With any one of them
+    # absent (libpulse0 is the one a bare Ubuntu lacks) it cannot be loaded, the
+    # simulator falls back to playing every sound in an embedded Chromium page,
+    # and Chromium with no sound device has aborted the JVM (SIGILL inside
+    # libcef.so) partway through a suite of tests.
+    - name: Install the libraries the simulator's bundled ffmpeg is linked against
+      run: |
+        bash scripts/ci/apt-get-update.sh
+        sudo apt-get install -y libpulse0 libasound2t64 libxcb1 libxcb-shm0 libdrm2
     - name: 'bastion: Build a project generated from the Initializr template'
       run: scripts/bastion/check-template.sh "$RUNNER_TEMP/bastion-template"
       env:
@@ -2272,6 +2298,9 @@ jobs:
         path: |
           scripts/splat/target/e2e-shots/**
           scripts/splat/target/e2e-server.log
+          # The simulator's JVM has died in this step inside libcef.so; the
+          # JVM's own report holds the native stack, and was left on the runner.
+          scripts/splat/common/target/cn1-reports/hs_err_pid*.log
         if-no-files-found: warn
         retention-days: 14
     - name: 'wayline: Build a project generated from the Initializr template'

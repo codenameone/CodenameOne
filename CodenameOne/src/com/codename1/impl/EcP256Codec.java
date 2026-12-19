@@ -83,6 +83,32 @@ public final class EcP256Codec {
         return point;
     }
 
+    // SEQUENCE { SEQUENCE { OID ecPublicKey, OID secp384r1 }, BIT STRING (98) }
+    private static final byte[] P384_SPKI_PREFIX = {
+        0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, (byte) 0x86, 0x48, (byte) 0xce, 0x3d, 0x02, 0x01,
+        0x06, 0x05, 0x2b, (byte) 0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00
+    };
+
+    /// The uncompressed point of a P-256 or P-384 SubjectPublicKeyInfo: 65 bytes for
+    /// P-256, 97 for P-384. ECDSA verification takes either; the P-384 one is what an
+    /// `ES384` ID token is checked against.
+    public static byte[] verificationPointFromSpki(byte[] spki) {
+        if (spki != null && spki.length == P384_SPKI_PREFIX.length + 97) {
+            for (int i = 0; i < P384_SPKI_PREFIX.length; i++) {
+                if (spki[i] != P384_SPKI_PREFIX[i]) {
+                    throw new RuntimeException("not a P-256 or P-384 SubjectPublicKeyInfo");
+                }
+            }
+            byte[] point = new byte[97];
+            System.arraycopy(spki, P384_SPKI_PREFIX.length, point, 0, 97);
+            if (point[0] != 0x04) {
+                throw new RuntimeException("not an uncompressed P-384 point");
+            }
+            return point;
+        }
+        return pointFromSpki(spki);
+    }
+
     /// Builds PKCS#8 PrivateKeyInfo DER for a scalar and its public point. The
     /// point is included (the optional `publicKey` field of SEC 1's
     /// ECPrivateKey) because Security.framework and Web Crypto in some browsers

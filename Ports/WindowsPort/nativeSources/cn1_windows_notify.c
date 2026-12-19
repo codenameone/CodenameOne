@@ -96,7 +96,7 @@ void cn1WinNotifyHandleMessage(WPARAM wParam) {
     Shell_NotifyIconW(NIM_MODIFY, &nid);
 
     /* Remember which notification this balloon represents for the click route. */
-    EnterCriticalSection(&cn1Win.eventLock);
+    EnterCriticalSection(&cn1Win.eventLock); // cn1-blocking: cn1Win.eventLock guards a short critical section (6 lines) that never waits, enters Java or takes another lock
     if (g_lastNotifyId != NULL) {
         free(g_lastNotifyId);
     }
@@ -124,7 +124,7 @@ cleanup:
 void cn1WinTrayHandleMessage(WPARAM wParam, LPARAM lParam) {
     (void) wParam;
     if (LOWORD(lParam) == NIN_BALLOONUSERCLICK) {
-        EnterCriticalSection(&cn1Win.eventLock);
+        EnterCriticalSection(&cn1Win.eventLock); // cn1-blocking: cn1Win.eventLock guards a short critical section (7 lines) that never waits, enters Java or takes another lock
         if (g_lastNotifyId != NULL) {
             if (g_clickedId != NULL) {
                 free(g_clickedId);
@@ -162,7 +162,7 @@ JAVA_OBJECT com_codename1_impl_windows_WindowsNative_notificationPollClicked___R
         CODENAME_ONE_THREAD_STATE) {
     JAVA_OBJECT result = JAVA_NULL;
     char* id = NULL;
-    EnterCriticalSection(&cn1Win.eventLock);
+    EnterCriticalSection(&cn1Win.eventLock); // cn1-blocking: cn1Win.eventLock guards a short critical section (5 lines) that never waits, enters Java or takes another lock
     if (g_clickedId != NULL) {
         id = g_clickedId;
         g_clickedId = NULL;

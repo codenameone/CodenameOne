@@ -260,7 +260,7 @@ static void cn1clClaim(NSString *uuidString) {
         return;
     }
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         [cn1clUnclaimed removeObject:uuidString];
     }
 }
@@ -287,7 +287,7 @@ static void cn1clDropAudioLocked(NSString *uuidString) {
 /// app is expected to be listening within a fraction of it.
 static BOOL cn1clHoldUntilReady(CXAction *action, void (^deliver)(void)) {
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         if (cn1clJavaReady) {
             return NO;
         }
@@ -311,7 +311,7 @@ static void cn1clForgetTrackedAction(CXAction *action) {
         return;
     }
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         NSArray *keys = [cn1clActions allKeys];
         for (NSNumber *key in keys) {
             if ([cn1clActions objectForKey:key] == action) {
@@ -328,7 +328,7 @@ static void cn1clWithdrawHeldAction(CXAction *action) {
         return;
     }
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         NSMutableArray *keep = [NSMutableArray array];
         for (NSDictionary *entry in cn1clQueuedActions) {
             id held = [entry objectForKey:@"action"];
@@ -344,7 +344,7 @@ static void cn1clWithdrawHeldAction(CXAction *action) {
 static void cn1clReplayQueuedActions(void) {
     NSArray *held = nil;
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         // Readiness RE-READ here, under the same lock that guards the queue.
         // setJavaReady replays through a dispatch_async, so the app can drop
         // its last listener between the flag going true and this block
@@ -377,7 +377,7 @@ static NSString *cn1clOwnKey(NSString *uuidString, Class kind) {
 /// requested: CallKit can dispatch it before the request call returns.
 static void cn1clClaimOwn(NSString *uuidString, Class kind) {
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         [cn1clJavaStarts addObject:cn1clOwnKey(uuidString, kind)];
     }
 }
@@ -388,7 +388,7 @@ static BOOL cn1clTakeOwn(CXCallAction *action) {
     cn1clEnsureState();
     NSString *key = cn1clOwnKey([action.callUUID UUIDString],
             [action class]);
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         // COUNTED, not a set. Two setHeld() or two setMuted() calls for one
         // call produce the same key, and a plain set kept one entry -- so the
         // first callback consumed it and the second was misread as the system
@@ -405,7 +405,7 @@ static BOOL cn1clTakeOwn(CXCallAction *action) {
 /// Drops a claim whose transaction never reached the delegate.
 static void cn1clReleaseOwn(NSString *uuidString, Class kind) {
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         [cn1clJavaStarts removeObject:cn1clOwnKey(uuidString, kind)];
     }
 }
@@ -416,7 +416,7 @@ static int cn1clCurrentRoute(void);
 /// Records the call the audio session is about to belong to.
 static void cn1clOwnAudio(NSString *uuidString) {
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         // Balanced: the copy is +1 and this slot owns it, so replacing it
         // without releasing leaked one string per call for the life of the
         // process.
@@ -432,7 +432,7 @@ static void cn1clOwnAudio(NSString *uuidString) {
 /// ignores the callback rather than starting media for a guess.
 static NSString *cn1clAudioOwner(void) {
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         if (cn1clAudioCall != nil && [cn1clCalls objectForKey:cn1clAudioCall] != nil) {
             // Retained and autoreleased because it ESCAPES the lock: the
             // caller reads it after this returns, and the slot can be
@@ -454,7 +454,7 @@ static NSString *cn1clAudioOwner(void) {
 /// which requires a live call -- is the wrong question here.
 static NSString *cn1clAudioDeactivating(void) {
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         if (cn1clAudioRetiring != nil) {
             // The slot's +1 goes into the pool rather than to the caller,
             // which neither expects nor discharges ownership.
@@ -477,7 +477,7 @@ static int64_t cn1clTrackAction(CXAction *action) {
         // The user acted on it, so it is owned whatever the app does next.
         cn1clClaim([[(CXCallAction *)action callUUID] UUIDString]);
     }
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         int64_t token = cn1clNextActionToken++;
         [cn1clActions setObject:action forKey:[NSNumber numberWithLongLong:token]];
         return token;
@@ -494,7 +494,7 @@ static int64_t cn1clTrackAction(CXAction *action) {
     // calls that no longer exist.
     cn1clEnsureState();
     NSMutableArray *abandoned = [NSMutableArray array];
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         [cn1clCalls removeAllObjects];
         [cn1clActions removeAllObjects];
         [cn1clJavaStarts removeAllObjects];
@@ -672,7 +672,7 @@ static int64_t cn1clTrackAction(CXAction *action) {
         // and answered the application with success for a call the system
         // call UI was never going to show.
         NSString *startUuid = [[(CXCallAction *)action callUUID] UUIDString];
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             [cn1clSystemStarts removeObject:startUuid];
         }
     }
@@ -695,7 +695,7 @@ static int64_t cn1clTrackAction(CXAction *action) {
     // The system asked. Remembered so the reportOutgoing() this callback is
     // about to provoke ADOPTS this action instead of submitting a second one
     // for the same uuid.
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         [cn1clSystemStarts addObject:startedUuid];
     }
     // Held like the other five while the app has no listener. A start that
@@ -766,7 +766,7 @@ static int cn1clMaxPerGroup = 1;
 /// configuration.
 static int cn1clCapacity(void) {
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         // The GROUP limit, not groups times calls-per-group. Every call this
         // port reports carries supportsGrouping = NO, and CallSession's
         // groupWith answers NOT_SUPPORTED on every port, so each call is its
@@ -798,7 +798,7 @@ static CXProviderConfiguration *cn1clConfiguration(void) {
     cfg.includesCallsInRecents = cn1clPlistBool(@"CN1CallIncludesCallsInRecents", YES);
     cfg.maximumCallGroups = 1;
     cfg.maximumCallsPerCallGroup = 1;
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         cn1clMaxGroups = 1;
         cn1clMaxPerGroup = 1;
     }
@@ -868,7 +868,7 @@ static CXHandle *cn1clHandleFromWire(NSString *wire) {
 /// about it is the ended callback -- without which Java keeps a RINGING
 /// session for a uuid the system never accepted.
 static void cn1clRetireRefusedPush(NSString *uuidString, NSError *error) {
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         [cn1clCalls removeObjectForKey:uuidString];
         cn1clDropAudioLocked(uuidString);
         [cn1clUnclaimed removeObject:uuidString];
@@ -909,7 +909,7 @@ static void cn1clReportIncoming(int requestId, NSString *uuidString,
     BOOL known = NO;
     BOOL stillPending = NO;
     int reportGeneration = 0;
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         known = [cn1clCalls objectForKey:uuidString] != nil;
         stillPending = [cn1clReporting containsObject:uuidString];
         if (known) {
@@ -973,7 +973,7 @@ static void cn1clReportIncoming(int requestId, NSString *uuidString,
             completion:^(NSError *error) {
         NSArray *waiters = nil;
         BOOL stale = NO;
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             // A provider RESET while this report was in flight takes every
             // call with it, and the app may already have reported the same
             // uuid again against the new provider. This completion belongs to
@@ -1001,7 +1001,7 @@ static void cn1clReportIncoming(int requestId, NSString *uuidString,
             return;
         }
         if (error != nil) {
-            @synchronized (cn1clLock) {
+            @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
                 [cn1clCalls removeObjectForKey:uuidString];
                 cn1clDropAudioLocked(uuidString);
                 [cn1clUnclaimed removeObject:uuidString];
@@ -1062,7 +1062,7 @@ static void cn1clQueuePushed(NSString *uuid, NSString *handleWire,
             [NSNumber numberWithLongLong:
                     (int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0)], @"at",
             nil];
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         // ONE record per uuid. APNs retries a VoIP payload and a server that
         // resends is doing what it should, and the CallKit report itself is
         // already deduplicated -- but the QUEUE was not, so a drain handed
@@ -1109,7 +1109,7 @@ static BOOL cn1clPushDrainSeen = NO;
 static void cn1clDrain(int requestId) {
     cn1clEnsureState();
     NSArray *batch;
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         if (requestId >= 0) {
             // An EXPLICIT drain: the one VoipPush asks for. The internal
             // replay (-1) must not count, or the first pushed call would mark
@@ -1136,7 +1136,7 @@ static void cn1clDrain(int requestId) {
             // getting here, so it is delivered as stale rather than as
             // something the app could answer.
             BOOL live = NO;
-            @synchronized (cn1clLock) {
+            @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
                 live = [cn1clCalls objectForKey:uuid] != nil;
             }
             stale = !live;
@@ -1236,7 +1236,7 @@ static NSString *cn1clUuidFrom(NSDictionary *call, BOOL *synthesized) {
     NSArray *waiting = nil;
     NSString *delivered = nil;
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         if (!cn1clVoipWanted) {
             // Opted out while this was in flight. Storing it would restore
             // the token unregister had just cleared, and delivering it would
@@ -1288,7 +1288,7 @@ static NSString *cn1clUuidFrom(NSDictionary *call, BOOL *synthesized) {
 - (void)pushRegistry:(PKPushRegistry *)registry
         didInvalidatePushTokenForType:(PKPushType)type {
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         // Under the lock a registration reads it under. Cleared outside it,
         // this raced the read at callRegisterVoipPush with no ordering at
         // all -- two writers (this and callUnregisterVoipPush, which runs on
@@ -1356,7 +1356,7 @@ static NSString *cn1clUuidFrom(NSDictionary *call, BOOL *synthesized) {
             }
             BOOL live;
             cn1clEnsureState();
-            @synchronized (cn1clLock) {
+            @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
                 live = [cn1clCalls objectForKey:uuidString] != nil;
             }
             if (!live) {
@@ -1409,7 +1409,7 @@ static NSString *cn1clUuidFrom(NSDictionary *call, BOOL *synthesized) {
             // the cold branch reports into, rather than a second incoming
             // call arriving beside one that is still ringing.
             [cn1clEnsureProvider() reportCallWithUUID:uuid endedAtDate:nil reason:r];
-            @synchronized (cn1clLock) {
+            @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
                 [cn1clCalls removeObjectForKey:uuidString];
                 cn1clDropAudioLocked(uuidString);
             }
@@ -1515,7 +1515,7 @@ static NSString *cn1clUuidFrom(NSDictionary *call, BOOL *synthesized) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ttl * NSEC_PER_SEC),
             dispatch_get_main_queue(), ^{
         BOOL live = NO;
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             // BOTH conditions. Presence in cn1clCalls alone is true of an
             // answered, active call, and ending one of those as Unanswered is
             // exactly the bug this test used to have.
@@ -1526,7 +1526,7 @@ static NSString *cn1clUuidFrom(NSDictionary *call, BOOL *synthesized) {
             NSUUID *uuid = [[[NSUUID alloc] initWithUUIDString:uuidString] autorelease];
             [cn1clEnsureProvider() reportCallWithUUID:uuid endedAtDate:nil
                     reason:CXCallEndedReasonUnanswered];
-            @synchronized (cn1clLock) {
+            @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
                 [cn1clCalls removeObjectForKey:uuidString];
                 cn1clDropAudioLocked(uuidString);
                 [cn1clUnclaimed removeObject:uuidString];
@@ -1542,7 +1542,7 @@ static NSString *cn1clUuidFrom(NSDictionary *call, BOOL *synthesized) {
     // one is what says a push listener exists; before that the call stays
     // queued and stays the watchdog's.
     BOOL readyToDrain;
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         // BOTH flags in one snapshot, under the lock each is written through,
         // so this cannot read a half-updated pair.
         readyToDrain = cn1clJavaReady && cn1clPushDrainSeen;
@@ -1576,7 +1576,7 @@ void cn1CallInstallPushRegistry(void) {
         cn1clRegistry.delegate = cn1clPushDelegate;
         // Under the lock as everywhere else, so the registry is never
         // publishable with a desiredPushTypes the flag disagrees with.
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             cn1clRegistry.desiredPushTypes =
                     [NSSet setWithObject:PKPushTypeVoIP];
             cn1clVoipWanted = YES;
@@ -1683,7 +1683,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_callAvailability___R_int(
     // Android and the simulation both say so already.
     BOOL configured;
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         configured = cn1clConfigured;
     }
     if (!configured) {
@@ -1697,7 +1697,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_callAvailability___R_int(
             continue;
         }
         BOOL mine = NO;
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             mine = cn1clCalls != nil
                     && [cn1clCalls objectForKey:[c.UUID UUIDString]] != nil;
         }
@@ -1875,7 +1875,7 @@ void com_codename1_impl_ios_IOSNative_callConfigureProvider___int_java_lang_Stri
     // as soon as one existed was right for the one-call default and wrong
     // the moment CallConfiguration raised it: callers were told to reject a
     // call the configured provider had room to ring.
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         cn1clMaxGroups = (int) cfg.maximumCallGroups;
         cn1clMaxPerGroup = (int) cfg.maximumCallsPerCallGroup;
     }
@@ -1897,7 +1897,7 @@ void com_codename1_impl_ios_IOSNative_callConfigureProvider___int_java_lang_Stri
         }
     }
     provider.configuration = cfg;
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         cn1clConfigured = YES;
     }
     cn1clAck(requestId, YES, 0, nil);
@@ -1925,7 +1925,7 @@ static BOOL cn1clReportAllowed(int requestId) {
     }
     BOOL ready;
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         ready = cn1clConfigured;
     }
     if (!ready) {
@@ -1975,7 +1975,7 @@ void com_codename1_impl_ios_IOSNative_callReportOutgoing___int_java_lang_String_
     // be fulfilled. Adopt it instead: register the call and answer yes.
     cn1clEnsureState();
     BOOL adopting = NO;
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         adopting = [cn1clSystemStarts containsObject:uuidString];
         if (adopting) {
             [cn1clSystemStarts removeObject:uuidString];
@@ -2006,7 +2006,7 @@ void com_codename1_impl_ios_IOSNative_callReportOutgoing___int_java_lang_String_
                     [error localizedDescription]);
             return;
         }
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             [cn1clCalls setObject:uuidString forKey:uuidString];
         }
         cn1clAck(requestId, YES, 0, nil);
@@ -2099,7 +2099,7 @@ void com_codename1_impl_ios_IOSNative_callReportEnded___java_lang_String_int_lon
             endedAtDate:[NSDate dateWithTimeIntervalSince1970:
                     (double)timestampMs / 1000.0]
             reason:reason];
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         [cn1clCalls removeObjectForKey:uuidString];
         cn1clDropAudioLocked(uuidString);
     }
@@ -2113,7 +2113,7 @@ void com_codename1_impl_ios_IOSNative_callEnd___int_java_lang_String_int(
     NSString *uuidString = toNSString(threadStateData, callId);
     NSUUID *uuid = [[[NSUUID alloc] initWithUUIDString:uuidString] autorelease];
     BOOL known = NO;
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         known = cn1clCalls != nil && [cn1clCalls objectForKey:uuidString] != nil;
     }
     if (uuid == nil || !known) {
@@ -2135,7 +2135,7 @@ void com_codename1_impl_ios_IOSNative_callEnd___int_java_lang_String_int(
                     [error localizedDescription]);
             return;
         }
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             [cn1clCalls removeObjectForKey:uuidString];
             cn1clDropAudioLocked(uuidString);
             [cn1clUnclaimed removeObject:uuidString];
@@ -2334,7 +2334,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_callCompleteAction___long_boolean_
     cn1clEnsureState();
     CXAction *action = nil;
     NSNumber *key = [NSNumber numberWithLongLong:(int64_t)actionToken];
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         action = [cn1clActions objectForKey:key];
         [cn1clActions removeObjectForKey:key];
     }
@@ -2357,7 +2357,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_callCompleteAction___long_boolean_
         // never will. Left behind, an unreported start would sit in the set
         // for the life of the process.
         NSString *startUuid = [[(CXCallAction *)action callUUID] UUIDString];
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             [cn1clSystemStarts removeObject:startUuid];
         }
     }
@@ -2366,7 +2366,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_callCompleteAction___long_boolean_
         // so it is where the native bookkeeping drops it.
         if ([action isKindOfClass:[CXEndCallAction class]]) {
             NSString *uuid = [[(CXCallAction *)action callUUID] UUIDString];
-            @synchronized (cn1clLock) {
+            @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
                 [cn1clCalls removeObjectForKey:uuid];
                 cn1clDropAudioLocked(uuid);
                 [cn1clUnclaimed removeObject:uuid];
@@ -2405,7 +2405,7 @@ void com_codename1_impl_ios_IOSNative_callRegisterVoipPush___int(
     // never be answered. Which is the one failure this SPI exists to
     // prevent, arrived at by two calls that were each individually correct.
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         if (cn1clRegistry != nil) {
             cn1clRegistry.desiredPushTypes =
                     [NSSet setWithObject:PKPushTypeVoIP];
@@ -2437,7 +2437,7 @@ void com_codename1_impl_ios_IOSNative_callRegisterVoipPush___int(
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *known = nil;
         BOOL wanted;
-        @synchronized (cn1clLock) {
+        @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
             // The flag rather than desiredPushTypes: read here it would be a
             // cross-thread property read racing unregister's write, and the
             // decision it feeds has to be ordered with the store the
@@ -2480,7 +2480,7 @@ void com_codename1_impl_ios_IOSNative_callUnregisterVoipPush___int(
     // never answers is the failure this SPI exists to prevent.
     NSArray *waiting = nil;
     cn1clEnsureState();
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         // Inside the lock with the flag, and for the reason register gives:
         // the switch and its mirror are one state, so they are written under
         // one ordering or they contradict each other.
@@ -2529,7 +2529,7 @@ void com_codename1_impl_ios_IOSNative_callSetJavaReady___boolean(
     // Under the same lock the replay re-reads it through, so the two cannot
     // disagree about whether a listener is installed. Nothing is called out
     // to from inside, so this cannot deadlock against a delivery.
-    @synchronized (cn1clLock) {
+    @synchronized (cn1clLock) { // cn1-blocking: cn1clLock guards the CallKit bookkeeping collections and flags; holders only mutate them (blocks/Java run after release), never wait
         wasReady = cn1clJavaReady;
         cn1clJavaReady = ready != JAVA_FALSE;
         nowReady = cn1clJavaReady;

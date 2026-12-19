@@ -197,6 +197,54 @@ class GcHeapIntegrityIntegrationTest {
         runFinalizerLive(true, new HashMap<String, String>(), "-DCN1_GC_SAFEPOINT_WAIT_MAX_US=2000");
     }
 
+    /**
+     * The quarantine of freed legacy blocks is bounded in bytes, not only in blocks.
+     * By count alone a program whose garbage is large arrays kept gigabytes of
+     * poisoned memory the collector does not account for: a backend server answering
+     * with 25KB bodies was OOM-killed in a 512MB container within seconds, and on the
+     * way there stalled in the kernel long enough for every cycle to force-stop its
+     * threads and skip its sweep. The bound releases only blocks a verify pass has
+     * already seen, so one cycle's garbage may sit above it.
+     */
+    @Test
+    void theQuarantineOfLargeBlocksIsBoundedInBytes() throws Exception {
+        Parser.cleanup();
+
+        List<Path> tempDirs = new ArrayList<>();
+        try {
+            VerifiedBuild built = buildVerified(tempDirs, "QuarantineBoundApp");
+            Map<String, String> env = new HashMap<String, String>();
+            env.put("CN1_GC_VERIFY_LOG", "1");
+            // A cycle's own garbage is held until the pass that follows it, so the
+            // cycles are kept short: left to itself this workload collects four
+            // times, 600MB apart, and the bound is lost in what one cycle frees.
+            env.put("CN1_GC_TRIGGER_MB", "32");
+            Run r = run(built.executable, built.buildDir, env);
+            assertEquals(0, r.exit, "Run failed. Output: " + tail(r.output));
+            assertTrue(r.output.contains("RESULT="), "No summary. Output: " + tail(r.output));
+            long passes = 0;
+            long peakKb = 0;
+            for (String line : r.output.split("\\R")) {
+                if (line.contains("[GC-VERIFY] epoch=") && line.contains("quarantineKB=")) {
+                    passes++;
+                    peakKb = Math.max(peakKb, counter(line, "quarantineKB="));
+                }
+            }
+            System.out.println("[quarantine-bound] passes=" + passes + " peakKB=" + peakKb);
+            // Cycles are started by allocation volume, not by time, so the count does
+            // not depend on the runner; a handful is enough to pass the bound.
+            assertTrue(passes >= 4, "Too few verify passes for the bound to have been reached: " + passes);
+            assertTrue(peakKb > 0, "Nothing was quarantined, so the check is vacuous. Output: " + tail(r.output));
+            // 32MB of bound plus the garbage of one cycle; unbounded, this run ends
+            // holding all 2.5GB.
+            assertTrue(peakKb < 256 * 1024, "The quarantine held " + peakKb + "KB");
+        } finally {
+            for (Path dir : tempDirs) {
+                deleteRecursively(dir);
+            }
+        }
+    }
+
     private void runFinalizerLive(boolean requireForceStop, Map<String, String> env, String... defines) throws Exception {
         Parser.cleanup();
 

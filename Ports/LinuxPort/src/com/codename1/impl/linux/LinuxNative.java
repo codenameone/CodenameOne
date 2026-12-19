@@ -558,6 +558,9 @@ public final class LinuxNative {
 
     public static native int fontHeight(long font);
 
+    /// Pixels from the top of a line to the baseline drawString draws on.
+    public static native int fontAscent(long font);
+
     /**
      * Resolves a TrueType/native font name to a DirectWrite family and returns a
      * font peer. {@code native:} scheme names map to the platform UI family;

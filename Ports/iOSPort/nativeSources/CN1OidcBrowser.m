@@ -199,7 +199,9 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
 
     // 1-hour upper bound; users finish in seconds, the cap unwinds if the
     // sheet is ever held open indefinitely.
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3600 * NSEC_PER_SEC)));
+    CN1_RESUME_THREAD;
 
     // Without ARC both were retained on the main thread (above); release them
     // here, once the flow is over. dispatch_semaphore_signal/wait order the

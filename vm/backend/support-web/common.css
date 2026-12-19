@@ -1,0 +1,54 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+:root{--brand:#1d6cf2;--brand-d:#1557c7;--brand-l:#eaf1fe;--bot:#7c3aed;--bot-l:#f3edff;--fg:#1c2433;--fg2:#4b5565;--muted:#8a93a3;--line:#e6e9ef;--line2:#f0f2f5;--bg:#fff;--bg2:#f6f7f9;--bg3:#eef0f4;--note:#fff7d6;--note-line:#f2dc84;--ok:#12a150;--warn:#e8890c;--bad:#e5484d;--r:8px;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);--pop:0 10px 30px rgba(16,24,40,.16),0 2px 6px rgba(16,24,40,.08)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:disabled{cursor:default;opacity:.55}
+input,textarea{font:inherit;color:inherit}
+a{color:var(--brand)}
+svg{display:block;flex:none}
+.av{flex:none;display:inline-grid;place-items:center;border-radius:50%;color:#fff;font-weight:600;letter-spacing:.02em;text-transform:uppercase;position:relative}
+.ai-badge{display:inline-block;font-size:10px;font-weight:700;line-height:1;padding:3px 5px;border-radius:4px;background:var(--bot);color:#fff;letter-spacing:.04em;vertical-align:1px}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+.file{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.7);border:1px solid var(--line);color:var(--fg);text-decoration:none;max-width:260px}
+.file b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file small{color:var(--muted)}
+.file .fi{width:32px;height:32px;border-radius:6px;background:var(--bg3);display:grid;place-items:center;color:var(--fg2);flex:none}
+.thumb{display:block;border-radius:8px;overflow:hidden;line-height:0;max-width:240px}
+.thumb img{max-width:240px;max-height:200px;object-fit:cover}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{border:1px solid var(--brand);color:var(--brand);background:#fff;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500}
+.chip:not(:disabled):hover{background:var(--brand-l)}
+.chip.picked{background:var(--brand);color:#fff}
+.card{margin-top:6px;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;max-width:280px;color:var(--fg)}
+.card .ct{font-weight:600;padding:10px 12px 2px}
+.card .cb{padding:2px 12px 10px;color:var(--fg2);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.card a{display:block;text-align:center;border-top:1px solid var(--line);padding:8px;font-weight:600;text-decoration:none}
+.dots{display:inline-flex;gap:3px;align-items:center}
+.dots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.35;animation:dot 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,60%,100%{opacity:.25;transform:none}30%{opacity:.9;transform:translateY(-2px)}}
+.bub a.file{color:var(--fg)!important}

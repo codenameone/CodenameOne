@@ -150,8 +150,8 @@ class CloudSigningReconcileTest {
             }
 
             @Override
-            public void downloadP12(Long id, String password, String bearerToken,
-                    OnComplete<Response<String>> callback) {
+            public void downloadP12(Long id, String password, Boolean withInstaller, Long installerId,
+                    String bearerToken, OnComplete<Response<String>> callback) {
                 throw new UnsupportedOperationException();
             }
 

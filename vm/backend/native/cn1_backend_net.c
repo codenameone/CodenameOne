@@ -487,8 +487,8 @@ JAVA_INT com_codename1_backend_Tcp_writeImpl___long_byte_1ARRAY_int_int_R_int(CO
                     continue;
                 }
             }
-            CN1_RESUME_THREAD;
-            return -1;
+            written = -1; /* resumed once, below the conditional */
+            break;
         }
     }
 #else
@@ -498,8 +498,8 @@ JAVA_INT com_codename1_backend_Tcp_writeImpl___long_byte_1ARRAY_int_int_R_int(CO
         long n = (long)send(fd, (const char*)&data[offset + written],
                 (size_t)(length - written), CN1_OUT_SEND_FLAGS);
         if(n <= 0) {
-            CN1_RESUME_THREAD;
-            return -1;
+            written = -1; /* resumed once, below the conditional */
+            break;
         }
         written += (JAVA_INT)n;
     }

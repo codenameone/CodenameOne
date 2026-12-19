@@ -84,7 +84,7 @@ class OpenAiSseDecoderTest {
 
     @Test
     void mapErrorRecognizes429AsRateLimit() {
-        LlmException e = OpenAiSseDecoder.mapErrorStatic(429,
+        LlmException e = OpenAiProtocol.error(429,
                 "{\"error\":{\"message\":\"slow down\",\"type\":\"rate_limit\",\"code\":\"rate_limited\"}}");
         assertTrue((e instanceof LlmException && ((LlmException) e).getType() == LlmException.ErrorType.RATE_LIMIT));
         assertEquals(429, e.getHttpStatus());
@@ -95,7 +95,7 @@ class OpenAiSseDecoderTest {
         // 400 with an "context_length_exceeded" code/type is one of
         // the cases we want callers to handle specially -- they
         // typically respond by truncating older messages.
-        LlmException e = OpenAiSseDecoder.mapErrorStatic(400,
+        LlmException e = OpenAiProtocol.error(400,
                 "{\"error\":{\"message\":\"too long\",\"type\":\"invalid_request_error\",\"code\":\"context_length_exceeded\"}}");
         assertTrue((e instanceof LlmException && ((LlmException) e).getType() == LlmException.ErrorType.CONTEXT_LENGTH),
                 "expected LlmContextLengthException, got " + e.getClass().getSimpleName());
@@ -104,9 +104,9 @@ class OpenAiSseDecoderTest {
     @Test
     void mapErrorRoutes401To403ToAuth() {
         assertEquals(LlmException.ErrorType.AUTH,
-                OpenAiSseDecoder.mapErrorStatic(401, "{}").getType());
+                OpenAiProtocol.error(401, "{}").getType());
         assertEquals(LlmException.ErrorType.AUTH,
-                OpenAiSseDecoder.mapErrorStatic(403, "{}").getType());
+                OpenAiProtocol.error(403, "{}").getType());
     }
 
     private static final class RecordingListener implements StreamingListener {
