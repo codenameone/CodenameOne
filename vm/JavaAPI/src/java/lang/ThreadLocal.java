@@ -119,6 +119,14 @@ public class ThreadLocal<T> extends Object {
         for(int iter = 0 ; iter < table.length ; iter++) {
             Entry e = table[iter];
             if(e != null && e.keyId == wanted) {
+                // A thread that only ever reads bindings it already has would
+                // otherwise never sweep, and a dropped ThreadLocal's value stays
+                // strongly held by its entry until the thread ends. Sweep once
+                // every 64 hits: the cost of the walk stays off almost every read.
+                if(++t.threadLocalHits >= 64) {
+                    t.threadLocalHits = 0;
+                    sweepStale(table);
+                }
                 return e;
             }
         }
@@ -164,6 +172,16 @@ public class ThreadLocal<T> extends Object {
         mine = new Entry(this, null);
         table[free] = mine;
         return mine;
+    }
+
+    /// Clears the entries whose ThreadLocal has been collected.
+    private static void sweepStale(Entry[] table) {
+        for(int iter = 0 ; iter < table.length ; iter++) {
+            Entry e = table[iter];
+            if(e != null && e.get() == null) {
+                table[iter] = null;
+            }
+        }
     }
 
     public T get() {

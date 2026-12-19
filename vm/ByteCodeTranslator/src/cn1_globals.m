@@ -590,19 +590,13 @@ static long cn1ProcFootprintBytes(void) {
 // with neither, or a probe that fails, keeps the placeholder and therefore the old
 // pinned trigger. CN1_SIMULATE_FREE_MEMORY pins this reading like every other one.
 static long long cn1LinuxMemoryCapBytes(void);
-static long long cn1LinuxCapMeteredBytes(long long cap);
+static long long cn1LinuxCapLeftBytes(void);
 // In a container MemAvailable is the HOST's, so the bound is clamped to what the
 // container's cap (or Realtime.setMemoryLimit) still leaves this process.
 static long long cn1ClampToMemoryCap(long long bound) {
-    long long cap = cn1LinuxMemoryCapBytes();
-    if(cap > 0) {
-        long long left = cap - cn1LinuxCapMeteredBytes(cap);
-        if(left < 0) {
-            left = 0;
-        }
-        if(left < bound) {
-            return left;
-        }
+    long long left = cn1LinuxCapLeftBytes();
+    if(left >= 0 && left < bound) {
+        return left;
     }
     return bound;
 }
@@ -649,6 +643,88 @@ static _Atomic int cn1ProcHasMemoryLimit = 0;
 // MemAvailable, and the heap ran ahead of the collector into the kernel's limit. The
 // cap is fixed for the life of the container, so it is read once. v1 reports
 // "unlimited" as a huge page-rounded number, so anything past 2^60 is no cap.
+#if defined(__linux__)
+// This process's own memory cgroup directory, found through /proc/self/cgroup: in a
+// container with a cgroup namespace that is the mount root, but a systemd service
+// (MemoryMax=) or a non-namespaced container sits in a child cgroup, whose limit the
+// root files do not show. The relative path names a directory under the mount only
+// when the cgroup is visible from here; when it is not (a v1 container without a
+// namespace sees the HOST's path), the mount root is the right answer. Read once.
+static char cn1CgroupDirPath[512];
+static int cn1CgroupIsV1;
+static pthread_once_t cn1CgroupDirOnce = PTHREAD_ONCE_INIT;
+static int cn1PathExists(const char* p) {
+    FILE* f = fopen(p, "r");
+    if(f == 0) {
+        return 0;
+    }
+    fclose(f);
+    return 1;
+}
+static void cn1CgroupDirInit(void) {
+    int v1 = !cn1PathExists("/sys/fs/cgroup/memory.max") && !cn1PathExists("/sys/fs/cgroup/cgroup.controllers");
+    const char* mount = v1 ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup";
+    snprintf(cn1CgroupDirPath, sizeof(cn1CgroupDirPath), "%s", mount);
+    cn1CgroupIsV1 = v1;
+    FILE* f = fopen("/proc/self/cgroup", "r");
+    if(f == 0) {
+        return;
+    }
+    char line[512];
+    while(fgets(line, sizeof(line), f) != 0) {
+        // v2: "0::/path"; v1: "<n>:<controllers>:/path", the one listing "memory".
+        char* c1 = strchr(line, ':');
+        char* c2 = c1 != 0 ? strchr(c1 + 1, ':') : 0;
+        if(c2 == 0) {
+            continue;
+        }
+        *c2 = 0;
+        const char* controllers = c1 + 1;
+        int match = v1 ? (strstr(controllers, "memory") != 0) : (strncmp(line, "0", 1) == 0 && *controllers == 0);
+        if(!match) {
+            continue;
+        }
+        char* rel = c2 + 1;
+        size_t n = strlen(rel);
+        while(n > 0 && (rel[n - 1] == '\n' || rel[n - 1] == '/')) {
+            rel[--n] = 0;
+        }
+        if(n > 0 && n + strlen(mount) + 32 < sizeof(cn1CgroupDirPath)) {
+            char probe[600];
+            snprintf(probe, sizeof(probe), "%s%s/%s", mount, rel, v1 ? "memory.limit_in_bytes" : "memory.max");
+            if(cn1PathExists(probe)) {
+                snprintf(cn1CgroupDirPath, sizeof(cn1CgroupDirPath), "%s%s", mount, rel);
+            }
+        }
+        break;
+    }
+    fclose(f);
+}
+static const char* cn1CgroupDir(void) {
+    pthread_once(&cn1CgroupDirOnce, cn1CgroupDirInit);
+    return cn1CgroupDirPath;
+}
+// One limit file's value; 0 for "max", unlimited, absent or unreadable.
+static long long cn1CgroupReadLimit(const char* path) {
+    long long v = 0;
+    FILE* f = fopen(path, "r");
+    if(f == 0) {
+        return 0;
+    }
+    // fgets + strtoll for the same __isoc23_fscanf link reason as cn1ProcFootprintBytes.
+    char line[64];
+    if(fgets(line, sizeof(line), f) != 0 && strncmp(line, "max", 3) != 0) {
+        char* end = 0;
+        long long n = strtoll(line, &end, 10);
+        if(end != line && n > 0 && n < (1LL << 60)) {
+            v = n;
+        }
+    }
+    fclose(f);
+    return v;
+}
+#endif
+
 static long long cn1CgroupMemoryLimitBytes(void) {
 #if defined(__linux__)
     static _Atomic long long cached = -1;
@@ -657,22 +733,25 @@ static long long cn1CgroupMemoryLimitBytes(void) {
         return v;
     }
     v = 0;
-    const char* paths[2] = { "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes" };
-    for(int i = 0; i < 2 && v == 0; i++) {
-        FILE* f = fopen(paths[i], "r");
-        if(f == 0) {
-            continue;
+    // The tightest limit from this process's cgroup up to the mount root: a parent
+    // slice's MemoryMax binds the service under it as much as its own.
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s", cn1CgroupDir());
+    // cn1CgroupDir() has set cn1CgroupIsV1 by now.
+    const char* mount = cn1CgroupIsV1 ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup";
+    size_t mountLen = strlen(mount);
+    while(1) {
+        char path[600];
+        snprintf(path, sizeof(path), "%s/%s", dir, cn1CgroupIsV1 ? "memory.limit_in_bytes" : "memory.max");
+        long long n = cn1CgroupReadLimit(path);
+        if(n > 0 && (v == 0 || n < v)) {
+            v = n;
         }
-        // fgets + strtoll for the same __isoc23_fscanf link reason as cn1ProcFootprintBytes.
-        char line[64];
-        if(fgets(line, sizeof(line), f) != 0 && strncmp(line, "max", 3) != 0) {
-            char* end = 0;
-            long long n = strtoll(line, &end, 10);
-            if(end != line && n > 0 && n < (1LL << 60)) {
-                v = n;
-            }
+        char* slash = strrchr(dir, '/');
+        if(strlen(dir) <= mountLen || slash == 0) {
+            break;
         }
-        fclose(f);
+        *slash = 0;
     }
     atomic_store_explicit(&cached, v, memory_order_relaxed);
     return v;
@@ -682,7 +761,9 @@ static long long cn1CgroupMemoryLimitBytes(void) {
 }
 
 // Realtime.setMemoryLimit's byte limit (defined with the real-time support below).
-static long long cn1RtMemoryLimitBytes;
+// Atomic: the setter runs on an application thread while allocating threads and
+// the collector read it.
+static _Atomic long long cn1RtMemoryLimitBytes;
 
 // The hard memory cap this process is held to on Linux: the container's cap, or the
 // application's own Realtime.setMemoryLimit, whichever is lower; 0 for none. Cheap --
@@ -716,16 +797,16 @@ static long long cn1LinuxMemoryCapBytes(void) {
 // cached figure is exactly the stale reading that let the container be OOM-killed.
 static long long cn1CgroupWorkingSetBytes(void) {
 #if defined(__linux__)
-    const char* statKey = "inactive_file ";
-    const char* statPath = "/sys/fs/cgroup/memory.stat";
-    FILE* f = fopen("/sys/fs/cgroup/memory.current", "r");
+    // In this process's own cgroup (cn1CgroupDir), the one the limit is read from.
+    const char* dir = cn1CgroupDir();
+    char usagePath[600];
+    char statPath[600];
+    const char* statKey = cn1CgroupIsV1 ? "total_inactive_file " : "inactive_file ";
+    snprintf(usagePath, sizeof(usagePath), "%s/%s", dir, cn1CgroupIsV1 ? "memory.usage_in_bytes" : "memory.current");
+    snprintf(statPath, sizeof(statPath), "%s/memory.stat", dir);
+    FILE* f = fopen(usagePath, "r");
     if(f == 0) {
-        f = fopen("/sys/fs/cgroup/memory/memory.usage_in_bytes", "r");
-        if(f == 0) {
-            return 0;
-        }
-        statKey = "total_inactive_file ";
-        statPath = "/sys/fs/cgroup/memory/memory.stat";
+        return 0;
     }
     char line[128];
     long long current = 0;
@@ -755,30 +836,49 @@ static long long cn1CgroupWorkingSetBytes(void) {
     return 0;
 #endif
 }
-// The bytes metered against cn1LinuxMemoryCapBytes(): the cgroup's working set when
-// the cap is the container's (and it can be read), else this process's RSS -- the
-// Realtime.setMemoryLimit cap is a per-process budget and stays on RSS.
-static long long cn1LinuxCapMeteredBytes(long long cap) {
-    if(cap > 0 && cap == cn1CgroupMemoryLimitBytes()) {
-        long long ws = cn1CgroupWorkingSetBytes();
-        if(ws > 0) {
-            return ws;
+// What the tighter of the two Linux ceilings still leaves, or -1 when there is
+// neither. Each is metered against its own usage: the container's cap against the
+// cgroup's working set (RSS when that cannot be read), Realtime.setMemoryLimit's
+// per-process budget against RSS. Comparing the ceilings and metering only the lower
+// one missed a cgroup with less left than a nominally lower Realtime limit.
+static long long cn1LinuxCapLeftBytes(void) {
+    long long left = -1;
+    long long cg = cn1CgroupMemoryLimitBytes();
+    long long rss = -1;
+    if(cg > 0) {
+        long long used = cn1CgroupWorkingSetBytes();
+        if(used <= 0) {
+            rss = (long long)cn1ProcFootprintBytes();
+            used = rss;
+        }
+        if(used > 0) {
+            left = used >= cg ? 0 : cg - used;
         }
     }
-    return (long long)cn1ProcFootprintBytes();
+    long long rt = cn1RtMemoryLimitBytes;
+    if(rt > 0) {
+        if(rss < 0) {
+            rss = (long long)cn1ProcFootprintBytes();
+        }
+        if(rss > 0) {
+            long long l = rss >= rt ? 0 : rt - rss;
+            if(left < 0 || l < left) {
+                left = l;
+            }
+        }
+    }
+    return left;
 }
 static long cn1ProcessHeadroom(void) {
     long long simLimit = cn1SimulatedProcLimitBytes();
-    int linuxCap = 0;
-    if(simLimit <= 0) {
-        // The Linux cap is metered like the simulated one (usage against a ceiling),
-        // so it takes the same path; the simulated hook still wins when set. The usage
-        // is the cgroup's working set for a container cap (cn1LinuxCapMeteredBytes).
-        simLimit = cn1LinuxMemoryCapBytes();
-        linuxCap = 1;
+    if(simLimit <= 0 && cn1LinuxMemoryCapBytes() > 0) {
+        // The Linux ceilings are metered like the simulated one (usage against a
+        // ceiling); the simulated hook still wins when set. See cn1LinuxCapLeftBytes.
+        long long left = cn1LinuxCapLeftBytes();
+        return left < 0 ? -1 : (long)left;
     }
     if(simLimit > 0) {
-        long long used = linuxCap ? cn1LinuxCapMeteredBytes(simLimit) : (long long)cn1ProcFootprintBytes();
+        long long used = (long long)cn1ProcFootprintBytes();
         if(used <= 0) {
             return -1;      // no footprint probe on this platform; hook inert
         }
@@ -10429,11 +10529,28 @@ static inline int cn1InHeapWindow(const void* obj) {
     return (const char*)obj >= cn1HeapWindowBase && (const char*)obj < cn1HeapWindowEnd;
 }
 
+// A page-aligned region from the OS, never from malloc. The page heap never frees
+// what it gets here, so nothing has to give it back. Not posix_memalign: on Linux the
+// backend links rpmalloc as malloc, and rpmalloc refuses any alignment of its own
+// 64 KiB span size or more (EINVAL), so a fallback through malloc failed exactly
+// when it was needed -- when the reserved window could not be mapped.
+static void* cn1BibopMapAligned(size_t sz) {
+#ifdef _WIN32
+    void* mem = 0;
+    if(posix_memalign(&mem, CN1_BIBOP_PAGE_SIZE, sz) != 0) return 0;
+    return mem;
+#else
+    size_t slack = (size_t)CN1_BIBOP_PAGE_SIZE;
+    void* raw = mmap(NULL, sz + slack, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if(raw == MAP_FAILED) {
+        return 0;
+    }
+    return (void*)(((uintptr_t)raw + (CN1_BIBOP_PAGE_SIZE - 1)) & ~((uintptr_t)CN1_BIBOP_PAGE_SIZE - 1));
+#endif
+}
 static void* cn1BibopRawPage(void) {
 #ifdef CN1_BIBOP_NO_ARENA
-    void* mem = 0;
-    if(posix_memalign(&mem, CN1_BIBOP_PAGE_SIZE, CN1_BIBOP_PAGE_SIZE) != 0) return 0;
-    return mem;
+    return cn1BibopMapAligned(CN1_BIBOP_PAGE_SIZE);
 #else
     pthread_mutex_lock(&bibopArenaMutex);
     if(bibopArenaBase == 0 || bibopArenaUsed + CN1_BIBOP_PAGE_SIZE > bibopArenaCap) {
@@ -10441,7 +10558,8 @@ static void* cn1BibopRawPage(void) {
         void* mem = cn1HeapWindowCarve(sz);
         if(mem == 0) {
             // Window exhausted or unavailable. Same arena as before, just outside it.
-            if(posix_memalign(&mem, CN1_BIBOP_PAGE_SIZE, sz) != 0 || mem == 0) {
+            mem = cn1BibopMapAligned(sz);
+            if(mem == 0) {
                 pthread_mutex_unlock(&bibopArenaMutex);
                 return 0;
             }
@@ -12512,8 +12630,11 @@ static void cn1BibopRelabelStale(void) {
     cn1GcLastRelabelCycle = currentGcMarkValue;
     CN1BibopPage* p = atomic_load_explicit(&bibopAllPages, memory_order_acquire);
     while(p != 0) {
-        if(p->classIndex >= 0) {
-            int bump = atomic_load_explicit(&p->bumpIndex, memory_order_acquire);
+        // The cursor first: a page with nothing published (a pooled page a mutator may
+        // be reformatting right now) is skipped before ANY format field is read,
+        // classIndex included.
+        int bump = atomic_load_explicit(&p->bumpIndex, memory_order_acquire);
+        if(bump > 0 && p->classIndex >= 0) {
             // THE GEOMETRY IS READ ONCE, AFTER THE CURSOR, AND THE WALK STAYS ON THE PAGE.
             // This walk takes no lock, and a mutator reformats a free-pool page to another
             // size class as it takes it (cn1BibopAcquirePage). The loop used to re-read
@@ -15955,10 +16076,38 @@ JAVA_BOOLEAN cn1GcVerifyQuarantineFree(JAVA_OBJECT obj) {
 
 // A verify pass has just finished: every block quarantined before it has been held
 // through one, which is as long as the byte bound above has to keep it.
+// One sweep can quarantine more than the byte bound before a pass makes any of it
+// eligible, and nothing else releases it if no legacy object is freed afterwards, so
+// the excess is trimmed here, oldest first, in batches freed outside the lock.
 void cn1GcVerifyQuarantinePassDone(void) {
     pthread_mutex_lock(&cn1GcQMutex);
     cn1GcQVerifiedSeq = cn1GcQSeq;
-    pthread_mutex_unlock(&cn1GcQMutex);
+    while(1) {
+        JAVA_OBJECT evicted[64];
+        int evictedCount = 0;
+        while(evictedCount < 64 && cn1GcQCount > 0 && cn1GcQRing != 0
+                && cn1GcQBytes > (long long)CN1_GC_VERIFY_QUARANTINE_BYTES
+                && cn1GcQSeq - cn1GcQCount < cn1GcQVerifiedSeq) {
+            int oldest = cn1GcQRingPos - cn1GcQCount;
+            if(oldest < 0) {
+                oldest += CN1_GC_VERIFY_QUARANTINE;
+            }
+            JAVA_OBJECT gone = cn1GcQRing[oldest];
+            cn1GcQRing[oldest] = JAVA_NULL;
+            cn1GcQCount--;
+            cn1GcQBytes -= (long long)cn1GcQBlockSize(gone);
+            cn1GcQSetRemove(gone);
+            evicted[evictedCount++] = gone;
+        }
+        pthread_mutex_unlock(&cn1GcQMutex);
+        if(evictedCount == 0) {
+            return;
+        }
+        while(evictedCount > 0) {
+            free(evicted[--evictedCount]);
+        }
+        pthread_mutex_lock(&cn1GcQMutex);
+    }
 }
 
 #define CN1_GC_VS_OK        0
@@ -17280,7 +17429,7 @@ static void cn1GcSelfCheckThreadStack(struct ThreadLocalData* t, int stackSize) 
 #endif /* CN1_CONSERVATIVE_GC_ROOTS */
 
 // The memory limit of com.codename1.realtime; defined with the rest of it at the end.
-static long long cn1RtMemoryLimitBytes;
+static _Atomic long long cn1RtMemoryLimitBytes;
 static void cn1RtAccount(int size);
 JAVA_OBJECT codenameOneGcMalloc(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent) {
     // Real-time admission, ahead of everything: a steady-state real-time cycle reaches
@@ -22891,7 +23040,7 @@ static void cn1NoteNativeAllocation(size_t bytes) {
 
 volatile int cn1RtThreadCount = 0;
 volatile int cn1RtOverMemoryLimit = 0;
-static long long cn1RtMemoryLimitBytes = 0;
+static _Atomic long long cn1RtMemoryLimitBytes = 0;
 static JAVA_OBJECT cn1RtOomError = JAVA_NULL;
 #ifdef CN1_VIRTUAL_THREADS
 // Never written with anything but 0: cn1BibopAlloc is the only writer of a non-null page

@@ -2364,6 +2364,15 @@ final class BackendJsonCodecs {
             seen.add(h);
             sb.append("        int ").append(h).append(" = 0;\n");
         }
+        // Members are converted as they stream past, the way Jackson's streaming
+        // deserializer (and so Spring Boot) reads them, not after the whole object
+        // is known as the old tree reader did. Two consequences are deliberate:
+        // a value that fails to convert is a 400 even when a later duplicate key
+        // or a higher-ranked alias would have replaced it, and a name that is both
+        // one member's alias and another member's name binds to the first match
+        // only. Duplicate keys are undefined by RFC 8259, and an alias shadowing a
+        // sibling is a DTO that contradicts itself; buffering every member to
+        // honour either would cost every request a second pass over its body.
         Set<String> known = new HashSet<String>();
         sb.append("        for (boolean f = true; s.nextMember(f); f = false) {\n");
         for (int i = 0; i < props.size(); i++) {
@@ -2487,6 +2496,16 @@ final class BackendJsonCodecs {
         return sb.toString();
     }
 
+    /// A primitive member read as null: whatever an earlier occurrence of the same
+    /// member (or a lower-ranked alias) stored is dropped, so the value is the
+    /// default and the member counts as unassigned, as when it never appeared.
+    private void nullPrimitive(StringBuilder sb, String t, String local, String flag, String ind) {
+        sb.append(ind).append(local).append(" = ").append(defaultOf(t)).append(";\n");
+        if (flag != null) {
+            sb.append(ind).append(flag).append(" = false;\n");
+        }
+    }
+
     /// Reads member `p`, found under the name `key` (a Java literal), into
     /// `local`, setting `flag` (when not null) wherever read() would assign it.
     private void streamProp(StringBuilder sb, Prop p, String key, String local, String flag,
@@ -2514,6 +2533,10 @@ final class BackendJsonCodecs {
                 if (flag != null) {
                     sb.append(ind).append("    ").append(flag).append(" = true;\n");
                 }
+                // A later null for the same member wins over an earlier value, as
+                // in the tree reader: the earlier one is discarded, not kept.
+                sb.append(ind).append("} else {\n");
+                nullPrimitive(sb, t, local, flag, ind + "    ");
                 sb.append(ind).append("}\n");
                 return;
             }
@@ -2535,6 +2558,7 @@ final class BackendJsonCodecs {
                 sb.append(ind).append("    throw ").append(CODEC).append(".mismatch(here, ")
                   .append(key).append(", -1, \"a value\", null);\n");
             }
+            nullPrimitive(sb, t, local, flag, ind + "    ");
             sb.append(ind).append("} else {\n");
             sb.append(ind).append("    ").append(local).append(" = ")
               .append(streamScalar(t, "here, " + key + ", -1")).append(";\n");

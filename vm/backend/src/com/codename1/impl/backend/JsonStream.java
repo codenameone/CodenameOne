@@ -46,6 +46,8 @@ public final class JsonStream {
     private int nameStart;
     private int nameEnd;
     private boolean nameEscaped;
+    /// An escaped name, decoded once when it is read; null for a plain one.
+    private String escapedName;
     private int nesting;
     private long integer;
     private double decimal;
@@ -191,6 +193,10 @@ public final class JsonStream {
         nameStart = start;
         nameEnd = pos;
         nameEscaped = escaped;
+        // An escaped name is decoded here, once, so a malformed escape fails the
+        // document whether or not the codec knows the member -- the tree reader
+        // rejected it either way.
+        escapedName = escaped ? decodeEscapedName() : null;
         pos++;
         if (skipSpace() != ':') {
             throw error("expected ':'");
@@ -249,12 +255,17 @@ public final class JsonStream {
         if (!nameEscaped) {
             return utf8(nameStart, nameEnd);
         }
+        return escapedName;
+    }
+
+    private String decodeEscapedName() throws IOException {
+        Object parsed;
         try {
-            Object parsed = JSONParser.parseStrict(utf8(nameStart - 1, nameEnd + 1));
-            return String.valueOf(parsed);
+            parsed = JSONParser.parseStrict(utf8(nameStart - 1, nameEnd + 1));
         } catch (IOException err) {
-            return utf8(nameStart, nameEnd);
+            throw error("malformed escape in a member name");
         }
+        return String.valueOf(parsed);
     }
 
     private String latin1(int from, int to) {
@@ -333,8 +344,12 @@ public final class JsonStream {
                 // a virtual thread's stack: an unknown member a hundred arrays
                 // deep overflowed it, and that is a crash of the whole server,
                 // not an exception. So a value this reader skips or reads whole
-                // may nest no deeper than the codecs themselves follow one.
-                if (nesting + depth > JsonCodec.maxDepth()) {
+                // may nest no deeper than the codecs themselves follow one -- or
+                // than the default, MAX_DEPTH, when cn1.json.maxDepth was LOWERED:
+                // that setting limits how deep a DTO is followed, and the tree
+                // reader never applied it to a member it was skipping. 64 is well
+                // inside the stack; the overflow took about a hundred.
+                if (nesting + depth > Math.max(JsonCodec.maxDepth(), JsonCodec.MAX_DEPTH)) {
                     throw error("nested too deeply");
                 }
             } else if (b == '}' || b == ']') {

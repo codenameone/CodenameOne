@@ -951,6 +951,7 @@ public final class HttpServer {
             release();
             this.body = body;
             this.bodyBytes = null;
+            this.textBytes = null;
             this.encodedBody = null;
             this.parts = null;
             this.headers = null;
@@ -12699,6 +12700,9 @@ public final class HttpServer {
             spare = null;
         }
         if (isBinaryType(request.getHeader("Content-Type"))) {
+            // The spare can be the array the previous text body was validated in,
+            // and the pooled Request still remembers it as text; this body is not.
+            request.textBytes = null;
             byte[] copy = spare != null ? spare : new byte[length];
             System.arraycopy(data, offset, copy, 0, length);
             return new Object[] {null, copy};

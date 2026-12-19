@@ -11,6 +11,16 @@
  * to bind the allocator to the VM's thread start and exit. The notice above is kept as
  * the original carries it.
  *
+ * rpmalloc.c and rpmalloc.h are rpmalloc 1.4.5 unmodified, byte for byte, so they
+ * can be compared with (and updated from) upstream. Review findings about their
+ * internals -- first-class heaps (rpmalloc_heap_*), rpmalloc_finalize,
+ * rpmalloc_thread_collect, the GROW_OR_FAIL realloc flag, statistics -- are about
+ * API this file never calls and are left to upstream. What this file DOES rely on
+ * is enforced here, at the entry points: allocation on a thread whose heap could
+ * not be created answers ENOMEM, and alignments rpmalloc cannot honour (not a
+ * power of two, or its 64 KiB span size and up, including valloc on a 64 KiB
+ * page kernel) answer EINVAL before rpmalloc sees them.
+ *
  */
 
 #include "rpmalloc.h"
@@ -60,7 +70,7 @@ malloc_size(void* ptr);
 static size_t page_size;
 static int is_initialized;
 
-static void
+static int
 initializer(void) {
 	if (!is_initialized) {
 		is_initialized = 1;
@@ -71,6 +81,7 @@ initializer(void) {
 		rpmalloc_initialize();
 	}
 	rpmalloc_thread_initialize();
+	return rpmalloc_is_thread_initialized();
 }
 
 static void
@@ -88,6 +99,7 @@ finalizer(void) {
 
 #include <pthread.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <stdint.h>
 #include <unistd.h>
 
@@ -119,20 +131,35 @@ global_initialize(void) {
 // and anything else, whoever created it. The key's destructor hands a finished
 // thread's heap back for reuse; nothing is finalised at process exit, since atexit
 // handlers and still-running threads keep allocating then.
-static inline void
+// Answers 0 when this thread still has no heap: rpmalloc_thread_initialize returns
+// without one when the first mapping for it fails, and an allocation on a null heap
+// dereferences it. The allocating entry points then report ENOMEM instead.
+static inline int
 initializer(void) {
 	if (__builtin_expect(!rpmalloc_is_thread_initialized(), 0)) {
 		pthread_once(&init_once, global_initialize);
 		rpmalloc_thread_initialize();
+		if (!rpmalloc_is_thread_initialized()) {
+			errno = ENOMEM;
+			return 0;
+		}
 		pthread_setspecific(destructor_key, (void*)1);
 	}
+	return 1;
 }
+
+// rpmalloc cannot align to its 64 KiB span or more: the span header would push the
+// block past the boundary free() masks down to. Its page-size fast path does not
+// check that, so on a kernel with 64 KiB pages valloc would hand out a pointer into
+// the next span. Refuse such alignments up front, as POSIX allows (EINVAL).
+#define CN1_RP_MAX_ALIGNMENT ((size_t)65536)
 
 #endif
 
 void*
 calloc(size_t count, size_t size) {
-	initializer();
+	if (!initializer())
+		return 0;
 	return rpcalloc(count, size);
 }
 
@@ -158,13 +185,15 @@ cfree(void* ptr) {
 
 void*
 malloc(size_t size) {
-	initializer();
+	if (!initializer())
+		return 0;
 	return rpmalloc(size);
 }
 
 void*
 realloc(void* ptr, size_t size) {
-	initializer();
+	if (!initializer())
+		return 0;
 	return rprealloc(ptr, size);
 }
 
@@ -173,7 +202,12 @@ realloc(void* ptr, size_t size) {
 // past the block's start is freed against whatever bytes sit at that boundary.
 void*
 valloc(size_t size) {
-	initializer();
+	if (!initializer())
+		return 0;
+	if (page_size >= CN1_RP_MAX_ALIGNMENT) {
+		errno = EINVAL;
+		return 0;
+	}
 	if (!size)
 		size = page_size;
 	return rpaligned_alloc(page_size, size);
@@ -181,7 +215,8 @@ valloc(size_t size) {
 
 void*
 pvalloc(size_t size) {
-	initializer();
+	if (!initializer())
+		return 0;
 	if (size % page_size)
 		size = (1 + (size / page_size)) * page_size;
 	return valloc(size);
@@ -189,20 +224,40 @@ pvalloc(size_t size) {
 
 void*
 aligned_alloc(size_t alignment, size_t size) {
-	initializer();
+	if (!initializer())
+		return 0;
+	if (alignment >= CN1_RP_MAX_ALIGNMENT) {
+		errno = EINVAL;
+		return 0;
+	}
 	return rpaligned_alloc(alignment, size);
 }
 
 void*
 memalign(size_t alignment, size_t size) {
-	initializer();
+	if (!initializer())
+		return 0;
+	if (alignment >= CN1_RP_MAX_ALIGNMENT) {
+		errno = EINVAL;
+		return 0;
+	}
 	return rpmemalign(alignment, size);
 }
 
 int
+// POSIX: EINVAL unless the alignment is a power of two multiple of sizeof(void*),
+// checked here because rpmalloc only validates with its asserts on; and *memptr is
+// left untouched on failure.
 posix_memalign(void** memptr, size_t alignment, size_t size) {
-	initializer();
-	return rpposix_memalign(memptr, alignment, size);
+	if (alignment < sizeof(void*) || (alignment & (alignment - 1)) || alignment >= CN1_RP_MAX_ALIGNMENT)
+		return EINVAL;
+	if (!initializer())
+		return ENOMEM;
+	void* p = rpaligned_alloc(alignment, size);
+	if (!p && size)
+		return ENOMEM;
+	*memptr = p;
+	return 0;
 }
 
 size_t
