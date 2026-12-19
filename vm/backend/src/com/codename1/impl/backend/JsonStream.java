@@ -263,7 +263,9 @@ public final class JsonStream {
         try {
             parsed = JSONParser.parseStrict(utf8(nameStart - 1, nameEnd + 1));
         } catch (IOException err) {
-            throw error("malformed escape in a member name");
+            IOException e = error("malformed escape in a member name");
+            e.initCause(err);
+            throw e;
         }
         return String.valueOf(parsed);
     }
