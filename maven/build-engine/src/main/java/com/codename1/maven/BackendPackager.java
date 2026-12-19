@@ -512,7 +512,7 @@ public class BackendPackager {
     }
 
     /**
-     * The native path compiles Java source. Name a missing or non-Java entry point
+     * Name a missing entry point
      * here so it does not become an unexplained translator failure.
      */
     private void requireMainClass(File classes) throws BuildFailureException {
@@ -525,11 +525,9 @@ public class BackendPackager {
             return;
         }
         throw new BuildFailureException("The main class " + mainClass + " was not "
-                + "produced by the backend compile. This goal compiles Java sources "
-                + "against the backend class library, so a main class written in "
-                + "Kotlin or generated into the build output is not visible to it "
-                + "yet -- write the entry point in Java, or keep it on the JVM with "
-                + "cn1:backend");
+                + "produced by the backend compile. This goal compiles the module's "
+                + "Java sources and takes its compiled Kotlin classes; build the module "
+                + "(mvn package) before packaging it, so that a Kotlin entry point exists");
     }
 
     protected void compile(File jdk, File javaApi, File runtimeSources, File classes)
@@ -557,6 +555,10 @@ public class BackendPackager {
         classpath.addAll(dependencies);
         compileSources(jdk, javaApi, applicationClasses, application, classpath,
                 applicationSource, applicationTarget, applicationRelease, "compile the backend application", applicationCompilerOptions);
+        int kotlin = stageKotlinClasses(kotlinClassesDirectories(), applicationClasses);
+        if (kotlin > 0) {
+            getLog().info("cn1: staged " + kotlin + " Kotlin class(es) from the module's build");
+        }
         rejectRuntimeClassCollisions(applicationClasses, classes);
         checkApplication(applicationClasses, javaApi, classpath);
         try {
@@ -565,6 +567,73 @@ public class BackendPackager {
             throw new BuildExecutionException("Could not stage the backend application", ex);
         }
         stageResources(classes);
+    }
+
+    /// Where the module's build wrote its Kotlin classes. Maven's kotlin plugin
+    /// writes into the module's output directory; Gradle's into a directory of
+    /// its own, which the Gradle packager adds.
+    protected List<File> kotlinClassesDirectories() {
+        return java.util.Collections.singletonList(host.outputDirectory());
+    }
+
+    /// Copies every class compiled from a `.kt` source out of `roots` into
+    /// `destination`, and answers how many.
+    ///
+    /// Kotlin is not recompiled here the way Java is. The module's own Kotlin
+    /// compile is configured by the developer -- compiler plugins (all-open,
+    /// no-arg, serialization, KSP), `-Xjsr305`, opt-ins -- and a second kotlinc
+    /// run inside this goal could not reproduce that faithfully. What the Java
+    /// recompile buys, that only the backend class library's API is used, is
+    /// enforced on the bytecode by checkApplication for both languages.
+    ///
+    /// Classes are chosen by their `SourceFile` attribute, not by
+    /// `@kotlin.Metadata`: some synthetic classes do not carry the annotation,
+    /// and the router and entry point the wiring generated beside them carry a
+    /// `.java` source file and are generated again by this goal. A class the
+    /// wiring already rewrote in place is safe to take: rewriting is skipped for
+    /// a class that carries the marker, and its helpers are generated again from
+    /// the same annotations -- the same as an incremental JVM build.
+    static int stageKotlinClasses(List<File> roots, File destination) throws BuildExecutionException {
+        int count = 0;
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        for (File root : roots) {
+            if (root == null || !root.isDirectory()) {
+                continue;
+            }
+            for (File file : org.apache.commons.io.FileUtils.listFiles(root, new String[] {"class"}, true)) {
+                String relative = root.toURI().relativize(file.toURI()).getPath();
+                try {
+                    byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
+                    if (!compiledFromKotlin(bytes) || !seen.add(relative)) {
+                        continue;
+                    }
+                    File target = new File(destination, relative);
+                    if (target.isFile()) {
+                        throw new BuildFailureException("The class "
+                                + relative.substring(0, relative.length() - 6).replace('/', '.')
+                                + " is compiled from both Java and Kotlin sources");
+                    }
+                    java.nio.file.Files.createDirectories(target.getParentFile().toPath());
+                    java.nio.file.Files.write(target.toPath(), bytes);
+                    count++;
+                } catch (IOException ex) {
+                    throw new BuildExecutionException("Could not stage the Kotlin class " + file, ex);
+                }
+            }
+        }
+        return count;
+    }
+
+    static boolean compiledFromKotlin(byte[] classFile) {
+        final String[] source = {null};
+        new org.objectweb.asm.ClassReader(classFile).accept(
+                new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                    @Override
+                    public void visitSource(String file, String debug) {
+                        source[0] = file;
+                    }
+                }, org.objectweb.asm.ClassReader.SKIP_CODE | org.objectweb.asm.ClassReader.SKIP_FRAMES);
+        return source[0] != null && source[0].endsWith(".kt");
     }
 
     /// Applies to both explicit sources and source-path roots. Do not reuse a

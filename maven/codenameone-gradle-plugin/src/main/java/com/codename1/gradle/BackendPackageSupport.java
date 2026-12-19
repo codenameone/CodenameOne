@@ -162,6 +162,9 @@ final class BackendPackageSupport {
                 org.gradle.api.tasks.compile.JavaCompile.class)
                 .flatMap(c -> c.getOptions().getGeneratedSourceOutputDirectory()));
         t.getSources().from(t.getGeneratedSources());
+        t.getKotlinClasses().from(project.provider(() -> new File(AppSupport.kotlinClasses(project, layout))));
+        project.getPluginManager().withPlugin("org.jetbrains.kotlin.jvm",
+                kotlin -> t.dependsOn("compileKotlin"));
         t.getSourceEncoding().set(AppSupport.javaEncoding(project, main));
         org.gradle.api.tasks.TaskProvider<org.gradle.api.tasks.compile.JavaCompile> compile =
                 project.getTasks().named(main.getCompileJavaTaskName(), org.gradle.api.tasks.compile.JavaCompile.class);
@@ -284,6 +287,12 @@ final class BackendPackageSupport {
         @PathSensitive(PathSensitivity.RELATIVE)
         public abstract ConfigurableFileCollection getGeneratedSources();
 
+        /// compileKotlin's output, whose Kotlin classes are translated with the
+        /// Java ones (see BackendPackager.stageKotlinClasses).
+        @InputFiles
+        @PathSensitive(PathSensitivity.RELATIVE)
+        public abstract ConfigurableFileCollection getKotlinClasses();
+
         /// The entry point, when not the generated one.
         @Input
         @Optional
@@ -389,7 +398,7 @@ final class BackendPackageSupport {
         /// The packager this task runs.
         protected BackendPackager packager(ProjectHost host, ProjectLayout layout, java.util.Set<File> toolchain,
                                            File processed) {
-            return new GradleBackendPackager(host, layout, toolchain, processed);
+            return new GradleBackendPackager(host, layout, toolchain, processed, getKotlinClasses().getFiles());
         }
 
         /// Finds a toolchain artifact by name, the way both packagers resolve.
@@ -408,13 +417,22 @@ final class BackendPackageSupport {
             private final ProjectLayout layout;
             private final java.util.Set<File> toolchain;
             private final File processedResources;
+            private final java.util.Set<File> kotlinClasses;
 
             GradleBackendPackager(ProjectHost host, ProjectLayout layout, java.util.Set<File> toolchain,
-                                  File processedResources) {
+                                  File processedResources, java.util.Set<File> kotlinClasses) {
                 super(host);
                 this.layout = layout;
                 this.toolchain = toolchain;
                 this.processedResources = processedResources;
+                this.kotlinClasses = kotlinClasses;
+            }
+
+            @Override
+            protected List<File> kotlinClassesDirectories() {
+                List<File> dirs = new ArrayList<File>(super.kotlinClassesDirectories());
+                dirs.addAll(kotlinClasses);
+                return dirs;
             }
 
             @Override
