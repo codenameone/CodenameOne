@@ -106,7 +106,7 @@ story:
     charts: [flutter-gallery-android]
   - title: The same story on the desktop
     body: |-
-      One window, 1,000 records, a filter and a detail pane, built with nine toolkits on Linux. Codename One unpacks to 8.9 MB against Flutter's 21.4 MB, and compresses to 3.2 MB against 8.6 MB. Idle memory is **40.8 MB against 203.7 MB**, and after 50 filters it is 49.8 MB against 208.4 MB.
+      One window, 1,000 records, a filter and a detail pane, built with nine toolkits on Linux. Codename One unpacks to 7.9 MB against Flutter's 21.4 MB, and compresses to 2.8 MB against 8.6 MB. Idle memory is **40.4 MB against 207.4 MB**, and after 50 filters it is 54.3 MB against 224.3 MB.
 
       Flutter is not the heavy arm of that chart. Electron unpacks to 276.5 MB. The point is narrower: two toolkits with the same architecture, and one of them fits in a fifth of the memory.
     charts: [desktop-footprint]

@@ -37,7 +37,7 @@ cells:
     r: win
     src: ev:desktop-compat-linux-startup-cold
   perf.memory:
-    v: 185.9 MB PSS idle, 188.1 MB after 50 filters, same list app
+    v: 187.1 MB PSS idle, 205.5 MB after 50 filters, same list app
     r: win
     src: ev:desktop-bench-2026-12
   lang.python:
@@ -59,12 +59,12 @@ edge:
     compiling against the JavaFX API and builds natively for desktop, iOS, Android and the web.
   src: ev:doc-desktop-interop
 - claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
-    in nine stacks on Linux, Codename One idled at 40.8 MB PSS in one process; JavaFX used 185.9 MB, 4.6x
+    in nine stacks on Linux, Codename One idled at 40.4 MB PSS in one process; JavaFX used 187.1 MB, 4.6x
     more.
   src: ev:desktop-bench-2026-12
 - claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
-    in nine stacks on Linux, the Codename One build was 8.9 MB unpacked (3.2 MB gzipped); the JavaFX app
-    as a jlink image was 66.2 MB (41.0 MB gzipped), 7.4x larger.
+    in nine stacks on Linux, the Codename One build was 7.9 MB unpacked (2.8 MB gzipped); the JavaFX app
+    as a jlink image was 66.2 MB (41.0 MB gzipped), 8.4x larger.
   src: ev:desktop-bench-2026-12
 - claim: Starts sooner than the JVM. The JavaFX gallery sample reached its first frame in 116 ms native
     against 637 ms on the default JVM (Linux cold start).
@@ -76,7 +76,7 @@ edge:
     on a Codename One server and in the phone app.
   src: ev:doc-backend
 abstract: |-
-  JavaFX is Java's scene-graph toolkit, with FXML layouts and its own rendering pipelines. Codename One imports a JavaFX project and builds it as a native application with no JVM inside. The JavaFX gallery sample reached its first frame in 116 ms as a native build against 637 ms on the default JVM, and in a list application built in nine toolkits Codename One idled at 40.8 MB to JavaFX's 185.9 MB.
+  JavaFX is Java's scene-graph toolkit, with FXML layouts and its own rendering pipelines. Codename One imports a JavaFX project and builds it as a native application with no JVM inside. The JavaFX gallery sample reached its first frame in 116 ms as a native build against 637 ms on the default JVM, and in a list application built in nine toolkits Codename One idled at 40.4 MB to JavaFX's 187.1 MB.
 
   The imported code also builds for iOS, Android and the web from the same project, and the server behind it can be written in the same Java, compiled to a native binary, with the entity classes shared between the two.
 story:
@@ -95,7 +95,7 @@ story:
     body: |-
       A JavaFX application ships a Java runtime and OpenJFX with it. Zipped, the JavaFX gallery was 39.1 MB with a JVM image and **7.1 MB as a native build**; the Address book was 39.1 MB against 6.5 MB.
 
-      The nine-toolkit list application tells the same story for an app written fresh in each stack. Codename One was 8.9 MB unpacked and 3.2 MB compressed, and JavaFX as a jlink image was 66.2 MB and 41.0 MB, 7.4 times larger. Idle memory was 40.8 MB against 185.9 MB, 4.6 times less.
+      The nine-toolkit list application tells the same story for an app written fresh in each stack. Codename One was 7.9 MB unpacked and 2.8 MB compressed, and JavaFX as a jlink image was 66.2 MB and 41.0 MB, 8.4 times larger. Idle memory was 40.4 MB against 187.1 MB, 4.6 times less.
     charts: [desktop-compat-zipped, desktop-footprint]
   - title: On a board with no GPU
     body: |-

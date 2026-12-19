@@ -94,9 +94,15 @@ class Win : Window
             {
                 t.Stop();
                 string[] qs = { "a", "an", "ann", "o", "or", "", "ch", "e", "el", "k" };
-                for (int i = 0; i < 50; i++) q.Text = qs[i % 10];
-                q.Text = "";
-                Dispatcher.UIThread.Post(() => Program.mark("filtered"), DispatcherPriority.Background);
+                // One filter per frame: each result is laid out and rendered before the next.
+                int i = 0;
+                void Step(TimeSpan _)
+                {
+                    q.Text = i < 50 ? qs[i % 10] : "";
+                    if (i++ < 50) RequestAnimationFrame(Step);
+                    else RequestAnimationFrame(_ => RequestAnimationFrame(_ => Program.mark("filtered")));
+                }
+                Step(TimeSpan.Zero);
             };
             t.Start();
         }

@@ -85,10 +85,15 @@ func main() {
 		go func() {
 			time.Sleep(6 * time.Second)
 			qs := []string{"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"}
-			for i := 0; i < 50; i++ {
-				q.SetText(qs[i%10])
+			// One filter per frame (Fyne paints at 60 fps), each laid out and painted before the next.
+			for i := 0; i <= 50; i++ {
+				if i < 50 {
+					q.SetText(qs[i%10])
+				} else {
+					q.SetText("")
+				}
+				time.Sleep(17 * time.Millisecond)
 			}
-			q.SetText("")
 			time.Sleep(50 * time.Millisecond)
 			mark("filtered")
 		}()

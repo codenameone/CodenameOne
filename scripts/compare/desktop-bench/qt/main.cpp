@@ -24,6 +24,7 @@
 // Qt 6 Widgets arm of the desktop benchmark: same records, filter and detail pane as the other apps.
 #include <QtWidgets>
 #include <cstdio>
+#include <functional>
 
 static void mark(const char *n) {
     std::printf("BENCH %s_epoch_ms=%lld\n", n, (long long)QDateTime::currentMSecsSinceEpoch());
@@ -90,12 +91,16 @@ int main(int argc, char **argv) {
     Win w;
     w.show();
     if (qEnvironmentVariableIsSet("BENCH")) {
-        QTimer::singleShot(6000, [&w] {
-            const char *qs[] = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
-            for (int i = 0; i < 50; i++) w.q->setText(qs[i % 10]);
-            w.q->setText("");
-            QTimer::singleShot(0, [] { mark("filtered"); });
-        });
+        // One filter per event-loop turn, each laid out and painted (repaint() is synchronous).
+        static int i = 0;
+        static std::function<void()> step = [&w] {
+            static const char *qs[] = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
+            w.q->setText(i < 50 ? qs[i % 10] : "");
+            w.repaint();
+            if (i++ < 50) QTimer::singleShot(0, step);
+            else QTimer::singleShot(0, [] { mark("filtered"); });
+        };
+        QTimer::singleShot(6000, step);
     }
     return app.exec();
 }

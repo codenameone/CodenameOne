@@ -111,16 +111,23 @@ public class BenchApp {
         f.add(BorderLayout.CENTER, left).add(BorderLayout.EAST, detail);
         f.show();
         if (System.getenv("BENCH") != null) {
-            // 6 s after the first frame, filter 50 times, then report.
+            // 6 s after the first frame, filter 50 times, one per frame so each
+            // result is laid out and painted before the next, then report.
+            final String[] q = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
             UITimer.timer(6000, false, f, new Runnable() {
+                int i;
                 public void run() {
-                    String[] q = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
-                    for (int i = 0; i < 50; i++) {
-                        filter.setText(q[i % q.length]);
-                        Display.getInstance().getCurrent().revalidate();
+                    filter.setText(i < 50 ? q[i % q.length] : "");
+                    f.revalidate();
+                    if (i++ < 50) {
+                        UITimer.timer(16, false, f, this);
+                    } else {
+                        UITimer.timer(32, false, f, new Runnable() {
+                            public void run() {
+                                System.out.println("CN1BENCH filtered_epoch_ms=" + System.currentTimeMillis() + " rows=" + shown.size());
+                            }
+                        });
                     }
-                    filter.setText("");
-                    System.out.println("CN1BENCH filtered_epoch_ms=" + System.currentTimeMillis() + " rows=" + shown.size());
                 }
             });
         }

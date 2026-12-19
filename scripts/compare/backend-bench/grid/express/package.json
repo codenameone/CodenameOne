@@ -1,0 +1,1 @@
+{ "name": "orders-express", "version": "1.0.0", "private": true, "dependencies": { "express": "4.21.1", "express-validator": "7.2.0" } }

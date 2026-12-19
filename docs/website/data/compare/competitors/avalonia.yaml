@@ -66,17 +66,17 @@ edge:
     artifact instead of a package tree.'
   src: ev:cap-index
 abstract: |-
-  Avalonia is a .NET UI framework that draws its own controls with Skia, the same architecture as Codename One in a different language. We built one desktop app with both. The Codename One build unpacked to 8.9 MB against 32.3 MB and idled in 40.8 MB of memory against 74.8 MB.
+  Avalonia is a .NET UI framework that draws its own controls with Skia, the same architecture as Codename One in a different language. We built one desktop app with both. The Codename One build unpacked to 7.9 MB against 32.3 MB and idled in 40.4 MB of memory against 75.3 MB.
 
   Avalonia gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
   - title: Under a third of the size, about half the memory
     body: |-
-      The app is one window with 1,000 records, a filter field and a detail pane, built with nine toolkits on Linux. Codename One unpacks to **8.9 MB against Avalonia's 32.3 MB**, and compresses to 3.2 MB against 12.6 MB.
+      The app is one window with 1,000 records, a filter field and a detail pane, built with nine toolkits on Linux. Codename One unpacks to **7.9 MB against Avalonia's 32.3 MB**, and compresses to 2.8 MB against 12.6 MB.
 
-      Memory follows. At idle the Codename One app holds 40.8 MB against 74.8 MB, and after 50 filter operations 49.8 MB against 81.2 MB, counting every process each app starts. Both are single-process apps.
+      Memory follows. At idle the Codename One app holds 40.4 MB against 75.3 MB, and after 50 filter operations 54.3 MB against 82.0 MB, counting every process each app starts. Both are single-process apps.
 
-      Avalonia is in the lighter half of that chart. JavaFX idles at 185.9 MB and Electron at 259.7 MB. Start times in this run were taken under heavy host load, so we do not quote them.
+      Avalonia is in the lighter half of that chart. JavaFX idles at 187.1 MB and Electron at 260.4 MB. Start times in this run were taken under heavy host load, so we do not quote them.
     charts: [desktop-footprint]
   - title: The same idea, for Java and Kotlin
     body: |-

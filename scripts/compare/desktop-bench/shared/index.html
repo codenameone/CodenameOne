@@ -32,7 +32,10 @@ fetch('records.json').then(r=>r.json()).then(j=>{all=j;render();
   requestAnimationFrame(()=>requestAnimationFrame(()=>window.bench.mark('first_frame')));
   if(window.bench.auto){setTimeout(()=>{
     const t=['a','an','ann','o','or','','ch','e','el','k'];
-    for(let i=0;i<50;i++){q.value=t[i%t.length];render();}
-    q.value='';render();window.bench.mark('filtered');},6000);}
+    // One filter per frame: each result is laid out and painted before the next.
+    let i=0;const step=()=>{q.value=i<50?t[i%t.length]:'';render();
+      if(i++<50)requestAnimationFrame(step);
+      else requestAnimationFrame(()=>requestAnimationFrame(()=>window.bench.mark('filtered')));};
+    step();},6000);}
 });
 </script></body></html>

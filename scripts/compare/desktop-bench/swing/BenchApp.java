@@ -98,13 +98,17 @@ public class BenchApp {
         f.setSize(900, 600);
         f.setVisible(true);
         if (System.getenv("BENCH") != null) {
-            Timer t = new Timer(6000, e -> {
-                String[] qs = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
-                for (int i = 0; i < 50; i++) q.setText(qs[i % qs.length]);
-                q.setText("");
-                SwingUtilities.invokeLater(() -> mark("filtered"));
+            // One filter per event-loop turn, each laid out and painted before the next.
+            String[] qs = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
+            int[] i = {0};
+            Timer t = new Timer(16, null);
+            t.addActionListener(e -> {
+                q.setText(i[0] < 50 ? qs[i[0] % qs.length] : "");
+                root.validate();
+                root.paintImmediately(root.getBounds());
+                if (i[0]++ == 50) { t.stop(); SwingUtilities.invokeLater(() -> mark("filtered")); }
             });
-            t.setRepeats(false);
+            t.setInitialDelay(6000);
             t.start();
         }
     }

@@ -5,21 +5,21 @@ Codename One is the native Linux desktop build (ParparVM to C), not a JVM. Ratio
 
 ## Where Codename One wins
 
-- **Memory against every runtime that ships its own engine.** Idle PSS 40.8 MB against Electron 259.7 (6.4x), Tauri 289.5 (7.1x), Flutter 203.7 (5.0x), JavaFX 185.9 (4.6x), Fyne 102.3 (2.5x), Swing 74.1 (1.8x) and Avalonia 74.8 (1.8x, native AOT). After 50 filters the gaps hold (49.8 MB against 91.6 for Swing, 81.2 for Avalonia).
-- **Size against everything except Tauri.** 8.9 MB unpacked (3.2 MB gzipped) against Fyne 21.0 and Flutter 21.4 (2.4x), Avalonia 32.3 (3.6x), Qt 56.0 with its libraries bundled (6.3x), Swing 58.8 (6.6x), JavaFX 66.2 (7.4x), Electron 276.5 (31x). Swing and JavaFX are jlink'd runtimes in a jpackage app image, already stripped.
-- **One process and no idle burn.** One process like every native arm (Electron 6, Tauri 3). Idle CPU 0.7%; Tauri measured 118% and JavaFX 5%.
-- **Start, when the host was quiet.** The earlier run, before this one, measured 189 ms cold and 92 ms warm for Codename One against 973 and 302 for Electron (5.1x and 3.3x). See the caveat below for why this run's start times are not comparable.
+- **Memory against every runtime that ships its own engine.** Idle PSS 40.4 MB against Electron 260.4 (6.4x), Tauri 288.7 (7.1x), Flutter 207.4 (5.1x), JavaFX 187.1 (4.6x), Fyne 102.2 (2.5x), Avalonia 75.3 (1.9x, native AOT) and Swing 74.2 (1.8x). After 50 filters, each drawn before the next, it holds 54.3 MB against Electron 358.3, Tauri 317.5, Flutter 224.3, JavaFX 205.5, Fyne 106.6, Swing 102.1 and Avalonia 82.0.
+- **Size against everything except Tauri.** 7.9 MB unpacked (2.8 MB gzipped) against Fyne 21.0 and Flutter 21.4 (2.7x), Avalonia 32.3 (4.1x), Qt 56.0 with its libraries bundled (7.1x), Swing 58.8 (7.5x), JavaFX 66.2 (8.4x), Electron 276.5 (35x). Swing and JavaFX are jlink'd runtimes in a jpackage app image, already stripped.
+- **One process and almost no idle burn.** One process like every native arm (Electron 6, Tauri 3). Idle CPU 0.3% of a core; Tauri measured 65% (software-GL repainting) and JavaFX 2%.
+- **Start against the engine-carrying stacks.** Cold start 227 ms against Electron 1,394, Tauri 1,079, JavaFX 987, Swing 567 and Flutter 519.
 
 ## Where Codename One loses
 
-- **Qt 6 uses less memory:** 27.1 MB PSS idle against 40.8 (0.66x), and it stays flat after the filters (27.1 against 49.8, 0.54x). Qt is native C++ with no managed heap.
-- **Tauri is smaller:** 4.2 MB unpacked against 8.9 (0.47x), 1.3 MB gzipped against 3.2 (0.41x). It relies on the system WebKitGTK, which is not counted, but neither is Codename One's GTK.
-- **More application code.** 123 non-blank lines against 47 (Electron), 49 (Tauri), 72 (Qt), 76 (Flutter), 83 (JavaFX), 84 (Swing, Avalonia) and 91 (Fyne): 1.4x to 2.6x more. The Codename One app parses its own JSON and wires its own list model; the others lean on a JSON library or the web platform.
-- **Start under load.** In this run Avalonia (AOT) had the lowest cold median (798 ms against 1163) and Qt started warm in 330 ms against 254 for Codename One; Codename One still led warm start but only narrowly over Qt (1.3x). Under that load the spread within one arm is 5x or more, so treat start ordering inside the native group (Codename One, Qt, Avalonia, Fyne) as a tie.
+- **Qt 6 uses less memory:** 27.3 MB PSS idle against 40.4 (0.7x), and 27.4 after the filters against 54.3 (0.5x). smaps puts code and libraries at about 22 to 24 MB file-backed for both; the gap is Codename One's private anonymous memory (its garbage-collected object heap and thread stacks), where Qt's C++ widgets reuse memory they already allocated.
+- **Qt starts faster:** 197 ms cold against 227, and 48 ms warm against 120. Fyne (114 ms) and Avalonia (118 ms) also edge it on warm start.
+- **Tauri is smaller:** 4.1 MB unpacked against 7.9 (0.5x), 1.3 MB gzipped against 2.8 (0.5x). It relies on the system WebKitGTK, which is not counted, but neither is Codename One's GTK.
+- **More source lines.** 152 non-blank lines against 52 (Tauri) to 112 (Avalonia). The counts include each arm's benchmark driver; the Codename One app also parses its own JSON and wires its own list model, where the others lean on a JSON library or the web platform.
 
 ## What distorts these numbers
 
-- **The host was heavily loaded** (load average 50 to 130 on the 12 vCPU podman machine) by other jobs during the whole run. Start times and idle CPU swing by 5x within one arm (Codename One cold 413 to 2227 ms). Memory and size do not depend on it and repeat to within 1 MB. The first run of this table, taken on a quiet machine, gave Codename One 189 ms cold and 92 ms warm; this run's 1163 and 254 are the same binary under load.
+- **The host was shared.** Other jobs ran on the 12 vCPU podman machine during the run, so start times and idle CPU carry noise that memory and size do not; memory and size repeat to within 1 MB.
 - **Xvfb with software GL.** Flutter, Fyne, JavaFX (its Prism pipeline falls back to software) and Tauri render on the CPU. That costs them start time and idle CPU (Tauri's 118% is repainting under software rendering) and may flatter or hurt them differently on a real GPU. Codename One and Qt draw with the CPU anyway, so this setup favors them.
 - **First-frame markers are not identical.** Swing: first `paint` of the content pane. JavaFX: second pulse after show. Qt: first `paintEvent`. Fyne: first draw of a 1x1 raster in the layout. Avalonia: second animation frame after open. Flutter: second post-frame callback after the list loads. Codename One: first form paint. Each is before the pixels reach the X server.
 
@@ -29,31 +29,31 @@ Each cell is the median. The second table divides each arm by Codename One (1.0x
 
 | Metric | Codename One | Electron | Tauri | Swing | JavaFX | Qt 6 | Fyne | Avalonia | Flutter |
 |---|---|---|---|---|---|---|---|---|---|
-| Unpacked size (MB) | 8.9 | 276.5 | 4.2 | 58.8 | 66.2 | 56.0 | 21.0 | 32.3 | 21.4 |
-| Compressed .tar.gz (MB) | 3.2 | 106.3 | 1.3 | 34.5 | 41.0 | 22.2 | 9.9 | 12.6 | 8.6 |
-| Cold start to first frame (ms) | 1163.0 | 2846.0 | 2432.0 | 1974.0 | 3004.0 | 1304.0 | 1116.0 | 798.0 | 2006.0 |
-| Warm start to first frame (ms) | 254.0 | 735.0 | 1367.0 | 1221.0 | 2272.0 | 330.0 | 634.0 | 382.0 | 1078.0 |
-| Idle PSS, whole app (MB) | 40.8 | 259.7 | 289.5 | 74.1 | 185.9 | 27.1 | 102.3 | 74.8 | 203.7 |
-| Idle RSS, whole app (MB) | 44.5 | 521.1 | 451.3 | 75.2 | 210.3 | 30.3 | 125.1 | 96.7 | 227.9 |
-| PSS after 50 filters (MB) | 49.8 | 282.8 | 314.0 | 91.6 | 188.1 | 27.1 | 103.1 | 81.2 | 208.4 |
-| RSS after 50 filters (MB) | 53.5 | 545.2 | 475.9 | 92.7 | 212.6 | 30.3 | 125.9 | 103.1 | 232.7 |
-| Idle CPU (% of one core) | 0.67 | 0.33 | 117.63 | 0.33 | 5.00 | 0.00 | 1.34 | 0.33 | 0.00 |
+| Unpacked size (MB) | 7.9 | 276.5 | 4.1 | 58.8 | 66.2 | 56.0 | 21.0 | 32.3 | 21.4 |
+| Compressed .tar.gz (MB) | 2.8 | 106.3 | 1.3 | 34.5 | 41.0 | 22.2 | 9.9 | 12.6 | 8.6 |
+| Cold start to first frame (ms) | 227.0 | 1394.0 | 1079.0 | 567.0 | 987.0 | 197.0 | 277.0 | 345.0 | 519.0 |
+| Warm start to first frame (ms) | 120.0 | 337.0 | 431.0 | 282.0 | 500.0 | 48.0 | 114.0 | 118.0 | 157.0 |
+| Idle PSS, whole app (MB) | 40.4 | 260.4 | 288.7 | 74.2 | 187.1 | 27.3 | 102.2 | 75.3 | 207.4 |
+| Idle RSS, whole app (MB) | 44.1 | 521.5 | 450.6 | 75.3 | 211.6 | 30.5 | 125.0 | 97.2 | 231.6 |
+| PSS after 50 filters (MB) | 54.3 | 358.3 | 317.5 | 102.1 | 205.5 | 27.4 | 106.6 | 82.0 | 224.3 |
+| RSS after 50 filters (MB) | 58.0 | 621.9 | 479.4 | 103.2 | 230.0 | 30.7 | 129.5 | 103.9 | 248.6 |
+| Idle CPU (% of one core) | 0.33 | 0.00 | 64.94 | 0.33 | 2.00 | 0.00 | 0.67 | 0.00 | 0.00 |
 | Processes | 1.0 | 6.0 | 3.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
-| App source (non-blank lines) | 123 | 47 | 49 | 84 | 83 | 72 | 91 | 84 | 76 |
+| App source (non-blank lines) | 152 | 94 | 52 | 110 | 111 | 99 | 96 | 112 | 80 |
 
 | Ratio to Codename One | Codename One | Electron | Tauri | Swing | JavaFX | Qt 6 | Fyne | Avalonia | Flutter |
 |---|---|---|---|---|---|---|---|---|---|
-| Unpacked size (MB) | 1.0x | 30.9x | 0.5x | 6.6x | 7.4x | 6.3x | 2.4x | 3.6x | 2.4x |
-| Compressed .tar.gz (MB) | 1.0x | 33.6x | 0.4x | 10.9x | 13.0x | 7.0x | 3.1x | 4.0x | 2.7x |
-| Cold start to first frame (ms) | 1.0x | 2.4x | 2.1x | 1.7x | 2.6x | 1.1x | 1.0x | 0.7x | 1.7x |
-| Warm start to first frame (ms) | 1.0x | 2.9x | 5.4x | 4.8x | 8.9x | 1.3x | 2.5x | 1.5x | 4.2x |
-| Idle PSS, whole app (MB) | 1.0x | 6.4x | 7.1x | 1.8x | 4.6x | 0.7x | 2.5x | 1.8x | 5.0x |
-| Idle RSS, whole app (MB) | 1.0x | 11.7x | 10.1x | 1.7x | 4.7x | 0.7x | 2.8x | 2.2x | 5.1x |
-| PSS after 50 filters (MB) | 1.0x | 5.7x | 6.3x | 1.8x | 3.8x | 0.5x | 2.1x | 1.6x | 4.2x |
-| RSS after 50 filters (MB) | 1.0x | 10.2x | 8.9x | 1.7x | 4.0x | 0.6x | 2.4x | 1.9x | 4.3x |
-| Idle CPU (% of one core) | 1.0x | 0.5x | 175.6x | 0.5x | 7.5x | 0.0x | 2.0x | 0.5x | 0.0x |
+| Unpacked size (MB) | 1.0x | 35.1x | 0.5x | 7.5x | 8.4x | 7.1x | 2.7x | 4.1x | 2.7x |
+| Compressed .tar.gz (MB) | 1.0x | 38.2x | 0.5x | 12.4x | 14.8x | 8.0x | 3.6x | 4.5x | 3.1x |
+| Cold start to first frame (ms) | 1.0x | 6.1x | 4.8x | 2.5x | 4.3x | 0.9x | 1.2x | 1.5x | 2.3x |
+| Warm start to first frame (ms) | 1.0x | 2.8x | 3.6x | 2.4x | 4.2x | 0.4x | 0.9x | 1.0x | 1.3x |
+| Idle PSS, whole app (MB) | 1.0x | 6.4x | 7.1x | 1.8x | 4.6x | 0.7x | 2.5x | 1.9x | 5.1x |
+| Idle RSS, whole app (MB) | 1.0x | 11.8x | 10.2x | 1.7x | 4.8x | 0.7x | 2.8x | 2.2x | 5.2x |
+| PSS after 50 filters (MB) | 1.0x | 6.6x | 5.8x | 1.9x | 3.8x | 0.5x | 2.0x | 1.5x | 4.1x |
+| RSS after 50 filters (MB) | 1.0x | 10.7x | 8.3x | 1.8x | 4.0x | 0.5x | 2.2x | 1.8x | 4.3x |
+| Idle CPU (% of one core) | 1.0x | 0.0x | 196.8x | 1.0x | 6.1x | 0.0x | 2.0x | 0.0x | 0.0x |
 | Processes | 1.0x | 6.0x | 3.0x | 1.0x | 1.0x | 1.0x | 1.0x | 1.0x | 1.0x |
-| App source (non-blank lines) | 1.0x | 0.4x | 0.4x | 0.7x | 0.7x | 0.6x | 0.7x | 0.7x | 0.6x |
+| App source (non-blank lines) | 1.0x | 0.6x | 0.3x | 0.7x | 0.7x | 0.7x | 0.6x | 0.7x | 0.5x |
 
 Min-max per metric is in results.json. Errors: 0 runs.
 
@@ -68,12 +68,3 @@ Min-max per metric is in results.json. Errors: 0 runs.
 - Because the podman VM disk was nearly full, the arms were built one stage at a time and mounted read-only into the runtime image rather than assembled by the final stage of `Containerfile.arms`. The final stage does the same copies; it was not exercised.
 - Tauri idle CPU is measured, not tuned: WebKitGTK under Xvfb keeps repainting. No framework got extra flags beyond `--no-sandbox` for Electron as root.
 - Not measured: macOS or Windows builds, a real GPU, installers, battery, Wayland.
-
-## Start times on a quiet host
-
-The first run of this harness had three arms and an idle host. Median over 5 interleaved rounds, (min-max) in brackets; the last columns are Electron and Tauri divided by Codename One.
-
-| Metric | Codename One | Electron | Tauri | Electron / CN1 | Tauri / CN1 |
-|---|---|---|---|---|---|
-| Cold start to first frame (ms) | 189.0 (158.0-355.0) | 973.0 (718.0-1352.0) | 1124.0 (820.0-1291.0) | 5.1x | 5.9x |
-| Warm start to first frame (ms) | 92.0 (74.0-121.0) | 302.0 (244.0-342.0) | 406.0 (335.0-430.0) | 3.3x | 4.4x |

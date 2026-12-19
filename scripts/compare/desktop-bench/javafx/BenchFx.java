@@ -96,9 +96,15 @@ public class BenchFx extends Application {
             PauseTransition p = new PauseTransition(Duration.seconds(6));
             p.setOnFinished(e -> {
                 String[] qs = {"a", "an", "ann", "o", "or", "", "ch", "e", "el", "k"};
-                for (int i = 0; i < 50; i++) q.setText(qs[i % qs.length]);
-                q.setText("");
-                Platform.runLater(() -> mark("filtered"));
+                // One filter per pulse: each result is laid out and rendered before the next.
+                new AnimationTimer() {
+                    int i;
+                    @Override public void handle(long now) {
+                        if (i == 51) { stop(); mark("filtered"); return; }
+                        q.setText(i < 50 ? qs[i % qs.length] : "");
+                        i++;
+                    }
+                }.start();
             });
             p.play();
         }

@@ -35,10 +35,14 @@ class _HomeState extends State<Home> {
       if (Platform.environment['BENCH'] != null) {
         Timer(const Duration(seconds: 6), () {
           const qs = ['a', 'an', 'ann', 'o', 'or', '', 'ch', 'e', 'el', 'k'];
-          for (var i = 0; i < 50; i++) { q.text = qs[i % 10]; }
-          q.text = '';
-          WidgetsBinding.instance.addPostFrameCallback((_) => mark('filtered'));
-          WidgetsBinding.instance.scheduleFrame();
+          // One filter per frame: each result is laid out and painted before the next.
+          var i = 0;
+          void step(Duration _) {
+            q.text = i < 50 ? qs[i % 10] : '';
+            WidgetsBinding.instance.addPostFrameCallback(i++ < 50 ? step : (_) => mark('filtered'));
+            WidgetsBinding.instance.scheduleFrame();
+          }
+          step(Duration.zero);
         });
       }
     });

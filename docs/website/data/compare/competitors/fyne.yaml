@@ -74,17 +74,17 @@ cells:
     r: win
     src: ev:desktop-bench-2026-12
   perf.memory:
-    v: 102.3 MB PSS idle, 103.1 MB after 50 filters, same list app
+    v: 102.2 MB PSS idle, 106.6 MB after 50 filters, same list app
     r: win
     src: ev:desktop-bench-2026-12
 edge:
 - claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
-    in nine stacks on Linux, Codename One idled at 40.8 MB PSS in one process; Fyne used 102.3 MB, 2.5x
+    in nine stacks on Linux, Codename One idled at 40.4 MB PSS in one process; Fyne used 102.2 MB, 2.5x
     more.
   src: ev:desktop-bench-2026-12
 - claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
-    in nine stacks on Linux, the Codename One build was 8.9 MB unpacked (3.2 MB gzipped); Fyne's was 21.0
-    MB (9.9 MB gzipped), 2.4x larger.
+    in nine stacks on Linux, the Codename One build was 7.9 MB unpacked (2.8 MB gzipped); Fyne's was 21.0
+    MB (9.9 MB gzipped), 2.7x larger.
   src: ev:desktop-bench-2026-12
 - claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
     web, watches and TV, and the server can be written in the same language.
@@ -96,17 +96,17 @@ edge:
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
 abstract: |-
-  Fyne is a Go toolkit that draws its own widgets in a Material Design style, for desktop, mobile and WebAssembly. It is the closest in architecture to Codename One of the desktop toolkits we measured. In the same list application on Linux, Codename One idled at 40.8 MB to Fyne's 102.3 MB, and its build was 8.9 MB to Fyne's 21.0 MB.
+  Fyne is a Go toolkit that draws its own widgets in a Material Design style, for desktop, mobile and WebAssembly. It is the closest in architecture to Codename One of the desktop toolkits we measured. In the same list application on Linux, Codename One idled at 40.4 MB to Fyne's 102.2 MB, and its build was 7.9 MB to Fyne's 21.0 MB.
 
   Fyne is a GUI toolkit. Codename One is a toolkit, a build pipeline for every target, and a server in the same language compiled to a native binary, with the model shared across all of it.
 story:
   - title: Under half the memory, under half the size
     body: |-
-      The benchmark is one window with 1,000 records, a filter field and a detail pane, built in nine toolkits. Codename One idled at **40.8 MB against Fyne's 102.3 MB**, 2.5 times less. After 50 filter operations the figures were 49.8 MB and 103.1 MB.
+      The benchmark is one window with 1,000 records, a filter field and a detail pane, built in nine toolkits. Codename One idled at **40.4 MB against Fyne's 102.2 MB**, 2.5 times less. After 50 filter operations the figures were 54.3 MB and 106.6 MB.
 
-      The Codename One build was 8.9 MB unpacked and 3.2 MB compressed. Fyne's, built with Go's `-s -w` flags to strip it, was 21.0 MB and 9.9 MB, 2.4 times larger.
+      The Codename One build was 7.9 MB unpacked and 2.8 MB compressed. Fyne's, built with Go's `-s -w` flags to strip it, was 21.0 MB and 9.9 MB, 2.7 times larger.
 
-      Both are single native processes with no browser and no virtual machine, so this is a comparison between two toolkits of the same kind. Qt 6 is the only arm of the nine that idled lower than Codename One, at 27.1 MB.
+      Both are single native processes with no browser and no virtual machine, so this is a comparison between two toolkits of the same kind. Qt 6 is the only arm of the nine that idled lower than Codename One, at 27.3 MB.
     charts: [desktop-footprint]
   - title: The same idea, in Java
     body: |-
