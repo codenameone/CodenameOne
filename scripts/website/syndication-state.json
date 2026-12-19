@@ -3997,6 +3997,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-19T01:01:09+00:00"
+      },
+      "devto": {
+        "id": 5312478,
+        "url": "https://dev.to/codenameone/mail-chat-an-ai-assistant-and-a-whole-social-network-for-your-app-3c2c",
+        "syndicated_at": "2026-12-19T14:01:16+00:00"
       }
     }
   }
