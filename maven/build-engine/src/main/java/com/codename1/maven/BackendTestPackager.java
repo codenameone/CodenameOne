@@ -287,6 +287,13 @@ public abstract class BackendTestPackager extends BackendPackager {
             copyResources(processed, testClasses);
         }
         List<String> roots = new ArrayList<String>(host.compileSourceRoots());
+        // The application's Kotlin sources are not a compile root of either build
+        // tool's Java compile, and the test wiring reads the main classes' sources
+        // through these roots: without them a Kotlin application had no beans.
+        File kotlinMain = new File(host.baseDir(), "src/main/kotlin");
+        if (kotlinMain.isDirectory() && !roots.contains(kotlinMain.getAbsolutePath())) {
+            roots.add(kotlinMain.getAbsolutePath());
+        }
         roots.addAll(testSourceRoots());
         List<String> cp = new ArrayList<String>(classpath);
         cp.add(javaApi.getAbsolutePath());
