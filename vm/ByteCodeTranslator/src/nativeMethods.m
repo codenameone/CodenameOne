@@ -5187,9 +5187,10 @@ static void cn1HsGrow(CODENAME_ONE_THREAD_STATE, struct obj__java_util_HashSet* 
         occupied++;
     }
     s->java_util_HashSet_cn1Cap = cap;
-    // Release store: the generated marker reads this owner with an atomic acquire
-    // load, and C11 needs the publication to be atomic too.
-    __atomic_store_n(&s->java_util_HashSet_cn1KeysBlock, keys, __ATOMIC_RELEASE);
+    // Already an atomic publication: the field is volatile in Java, which the
+    // translator declares _Atomic, so this assignment is a seq_cst atomic store that
+    // pairs with the marker's acquire load.
+    s->java_util_HashSet_cn1KeysBlock = keys;
     s->java_util_HashSet_cn1Occupied = occupied;
     cn1RefBlockRetire(oldKeys);
 }
@@ -5206,7 +5207,7 @@ JAVA_BOOLEAN java_util_HashSet_cn1AddNative___java_lang_Object_R_boolean(
             CN1_THROW_OOM();
             return JAVA_FALSE;
         }
-        __atomic_store_n(&s->java_util_HashSet_cn1KeysBlock, keys, __ATOMIC_RELEASE);
+        s->java_util_HashSet_cn1KeysBlock = keys;
         s->java_util_HashSet_cn1Size = 0;
         s->java_util_HashSet_cn1Occupied = 0;
         }
@@ -5364,7 +5365,7 @@ JAVA_INT java_util_ArrayList_addAllNative___int_java_util_Collection_R_int(
         } else cn1CollectionCopy(&source, data + index);
     }
     if(marking && !deferred) cn1SatbEnqueueRangeLocked((JAVA_ARRAY_OBJECT*)(data + index), n);
-    if(block != old) __atomic_store_n(&list->java_util_ArrayList_cn1Storage, block, __ATOMIC_RELEASE);
+    if(block != old) list->java_util_ArrayList_cn1Storage = block; // _Atomic field: an atomic store
     // No capacity store: the block it was describing already records it.
     list->java_util_ArrayList_size = required;
     list->java_util_AbstractList_modCount++;
