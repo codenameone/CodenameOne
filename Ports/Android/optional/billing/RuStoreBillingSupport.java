@@ -120,15 +120,15 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                             return;
                         }
                         Set<String> valid = validProducts(list);
-                        String justPaid = freshPurchaseId;
-                        freshPurchaseId = null;
                         // Ownership ends only on a refund record the listing returns. A
                         // purchase the listing simply omits stays owned for this process:
                         // absence is not a refund, and reconciling against it would strip
                         // a purchase completed while the query was in flight.
                         for (Purchase p : list) {
-                            deliver(p, justPaid != null && p.getPurchaseId() != null
-                                    && justPaid.equals(p.getPurchaseId().getValue()), valid);
+                            // An id is forgotten only once a listing returns it, so a
+                            // listing answered from before the payment leaves it waiting.
+                            deliver(p, p.getPurchaseId() != null
+                                    && freshPurchaseIds.remove(p.getPurchaseId().getValue()), valid);
                         }
                     }
                 }).addOnFailureListener(new OnFailureListener() {
@@ -147,7 +147,10 @@ public class RuStoreBillingSupport extends StoreBillingBase {
         for (Purchase p : list) {
             if (p instanceof ProductPurchase) {
                 ProductPurchaseStatus s = ((ProductPurchase) p).getStatus();
-                if (s == ProductPurchaseStatus.CONFIRMED || s == ProductPurchaseStatus.PAID) {
+                // CONFIRMED only: a PAID replacement is not delivered until its
+                // confirmation succeeds, so it must not keep a refunded purchase
+                // owned either. If it confirms, its delivery grants it again.
+                if (s == ProductPurchaseStatus.CONFIRMED) {
                     out.add(((ProductPurchase) p).getProductId().getValue());
                 }
             } else if (p instanceof SubscriptionPurchase
@@ -160,9 +163,10 @@ public class RuStoreBillingSupport extends StoreBillingBase {
 
     /// `valid` is what [#validProducts] found in the answer `p` came from, or
     /// null for a purchase that arrived alone.
-    /// The purchase whose own read failed after payment; the next listing
-    /// reports it as a new purchase. Callbacks arrive on the main thread.
-    private String freshPurchaseId;
+    /// The purchases whose own read failed after payment; the listing that
+    /// returns each reports it as a new purchase. Callbacks arrive on the main
+    /// thread.
+    private final Set<String> freshPurchaseIds = new HashSet<String>();
 
     private void deliver(Purchase p, boolean fresh, Set<String> valid) {
         String id = p.getPurchaseId() == null ? null : p.getPurchaseId().getValue();
@@ -240,7 +244,7 @@ public class RuStoreBillingSupport extends StoreBillingBase {
                                     public void onFailure(Throwable t) {
                                         // The listing below delivers this one purchase as fresh,
                                         // not as a restore: it was paid for just now.
-                                        freshPurchaseId = r.getPurchaseId().getValue();
+                                        freshPurchaseIds.add(r.getPurchaseId().getValue());
                                         // Paid but unread: the next resume's query delivers it. A
                                         // one-step consumable is the exception, since the store
                                         // confirms it with the payment and lists it no more; the

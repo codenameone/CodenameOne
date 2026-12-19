@@ -97,9 +97,9 @@ public class HuaweiBillingSupport extends StoreBillingBase {
         if (client == null) {
             return;
         }
-        owned(IapClient.PriceType.IN_APP_CONSUMABLE, null, new HashSet<String>());
-        owned(IapClient.PriceType.IN_APP_NONCONSUMABLE, null, new HashSet<String>());
-        owned(IapClient.PriceType.IN_APP_SUBSCRIPTION, null, new HashSet<String>());
+        owned(IapClient.PriceType.IN_APP_CONSUMABLE, null, new ArrayList<String>(), new ArrayList<String>());
+        owned(IapClient.PriceType.IN_APP_NONCONSUMABLE, null, new ArrayList<String>(), new ArrayList<String>());
+        owned(IapClient.PriceType.IN_APP_SUBSCRIPTION, null, new ArrayList<String>(), new ArrayList<String>());
     }
 
     /// `valid` gathers the products found validly owned on this query's pages
@@ -109,7 +109,11 @@ public class HuaweiBillingSupport extends StoreBillingBase {
     /// returns saying so (canceled, refunded, or a subscription no longer
     /// valid), because absence from one listing is not a cancellation event and
     /// a query answered from a stale cache would otherwise strip real purchases.
-    private void owned(final int priceType, String continuation, final Set<String> valid) {
+    /// Every page is gathered before anything is delivered, so a record on a
+    /// later page that keeps a product owned is known before an earlier page's
+    /// ended record of it is judged. A page that fails delivers what came before.
+    private void owned(final int priceType, String continuation, final List<String> allData,
+            final List<String> allSigs) {
         OwnedPurchasesReq req = new OwnedPurchasesReq();
         req.setPriceType(priceType);
         if (continuation != null) {
@@ -121,15 +125,16 @@ public class HuaweiBillingSupport extends StoreBillingBase {
                 List<String> data = result == null ? null : result.getInAppPurchaseDataList();
                 List<String> sigs = result == null ? null : result.getInAppSignature();
                 if (data != null) {
-                    valid.addAll(validProducts(data, priceType));
                     for (int i = 0; i < data.size(); i++) {
-                        deliver(data.get(i), sigs != null && i < sigs.size() ? sigs.get(i) : null, priceType, false,
-                                valid);
+                        allData.add(data.get(i));
+                        allSigs.add(sigs != null && i < sigs.size() ? sigs.get(i) : null);
                     }
                 }
                 String next = result == null ? null : result.getContinuationToken();
                 if (next != null && next.length() > 0) {
-                    owned(priceType, next, valid);
+                    owned(priceType, next, allData, allSigs);
+                } else {
+                    deliverOwned(priceType, allData, allSigs);
                 }
             }
         }).addOnFailureListener(new OnFailureListener() {
@@ -137,8 +142,16 @@ public class HuaweiBillingSupport extends StoreBillingBase {
             public void onFailure(Exception e) {
                 // No HMS Core, no signed-in Huawei ID: nothing is owned that we can see.
                 Log.w(TAG, "Huawei owned purchases query failed: " + e);
+                deliverOwned(priceType, allData, allSigs);
             }
         });
+    }
+
+    private void deliverOwned(int priceType, List<String> data, List<String> sigs) {
+        Set<String> valid = validProducts(data, priceType);
+        for (int i = 0; i < data.size(); i++) {
+            deliver(data.get(i), sigs.get(i), priceType, false, valid);
+        }
     }
 
     @Override
