@@ -12,7 +12,7 @@
     {{ partial "breadcrumbs.html" . }}
     <p class="cn1-eyebrow">{{ index hugo.Data.compare.categories $c.category }}</p>
     <h1>{{ .Title }}</h1>
-    {{- with $c.abstract }}<div class="cn1-vs-abstract">{{ . | markdownify }}</div>{{ else }}<p>{{ $c.summary }}</p>{{ end }}
+    {{- with $c.abstract }}<div class="cn1-vs-abstract">{{ $.RenderString (dict "display" "block") . }}</div>{{ else }}<p>{{ $c.summary }}</p>{{ end }}
     {{- with $c.deep_dive }}<p class="cn1-vs-deep-dive">The long-form comparison, with screenshots and the full benchmark write-up: <a href="{{ .url }}">{{ .label }}</a>.</p>{{ end }}
     <div class="cn1-action-row">
       {{ partial "cn1-cta.html" (dict "label" "Create a project" "href" "/initializr/" "event" (printf "vs-%s-project" $slug)) }}
@@ -34,7 +34,7 @@
   {{- end }}
   <section class="cn1-compare-detail cn1-vs-section" id="story-{{ add $i 1 }}">
     <h2>{{ $sec.title }}</h2>
-    <div class="cn1-vs-story">{{ $sec.body | markdownify }}</div>
+    <div class="cn1-vs-story">{{ $.RenderString (dict "display" "block") $sec.body }}</div>
     {{- range $id := $sec.charts }}{{ range $charts }}{{ if eq .id $id }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}{{ end }}{{ end }}
   </section>
   {{- end }}

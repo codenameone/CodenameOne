@@ -222,7 +222,7 @@ evidence:
     competitors: [swiftui, flutter, react-native]
     numbers:
       - "Device app, unsigned (MB): Codename One 12.0, SwiftUI 0.3, Flutter 15.0, React Native 14.3"
-      - ".ipa-equivalent zip (MB): Codename One 4.6, SwiftUI 0.0, Flutter 6.3, React Native 4.8"
+      - ".ipa-equivalent zip (MB): Codename One 4.6, SwiftUI 0.041 (41 KB), Flutter 6.3, React Native 4.8"
       - "Cold start to first frame (ms): Codename One 731.8, SwiftUI 901.6, React Native 762.0"
       - "Footprint idle (MB): Codename One 46, SwiftUI 48, React Native 74"
       - "Footprint after 50 filters (MB): Codename One 82, SwiftUI 54, React Native 111"

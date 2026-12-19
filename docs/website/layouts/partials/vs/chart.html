@@ -1,5 +1,9 @@
 {{- /* One benchmark chart: a panel per group, a bar per server, then the same numbers as a table.
-       Context: dict "chart" <entry of charts.yaml> "slug" <the page's competitor> "name" <its name>. */ -}}
+       Context: dict "chart" <entry of charts.yaml> "slug" <the page's competitor> "name" <its name>.
+       A series may carry `shown` (text that replaces a value, e.g. "41 KB" where one decimal of MB
+       reads as zero) and `notes` (an explanation per value): a value with a note gets an asterisk
+       linking to the note under the chart, so an odd-looking number is never left unexplained.
+       `note` on a series explains all of its values and puts the asterisk on its name. */ -}}
 {{- $ch := .chart }}{{ $slug := .slug }}{{ $comps := hugo.Data.compare.competitors -}}
 {{- /* A series marked own_page is drawn on its own competitor's page only. */ -}}
 {{- $visible := 0 }}{{ range $ch.series }}{{ if or (not .own_page) (eq .slug $slug) }}{{ $visible = add $visible 1 }}{{ end }}{{ end -}}
@@ -20,11 +24,12 @@
       {{- range $ch.series }}{{ $v := index .values $gi }}{{ if and (ne $v nil) (or (not .own_page) (eq .slug $slug)) }}{{ $v = float $v }}
       {{- $label := .label | default (cond (eq .slug "cn1") "Codename One" ((index $comps .slug | default dict).name | default .slug)) }}
       {{- $kind := cond (eq .slug "cn1") "cn1" (cond (eq .slug $slug) "them" "other") }}
-      {{- $shown := lang.FormatNumber $dec $v }}
+      {{- $shown := lang.FormatNumber $dec $v }}{{ with index (.shown | default slice) $gi }}{{ $shown = . }}{{ end }}
+      {{- $note := index (.notes | default slice) $gi }}
       <div class="cn1-vs-row{{ if eq $v $best }} cn1-vs-row--best{{ end }}" title="{{ $label }}: {{ $shown }} {{ $unit }}">
-        <span class="cn1-vs-row__name">{{ $label }}</span>
+        <span class="cn1-vs-row__name">{{ $label }}{{ with .note }}<a class="cn1-vs-note-ref" href="#chart-{{ $ch.id }}-n-{{ $.slug | default "x" }}-{{ $label | urlize }}" aria-label="Note">*</a>{{ end }}</span>
         <span class="cn1-vs-row__track"><i class="cn1-vs-bar--{{ $kind }}" style="width:{{ math.Max 1 (math.Round (mul (div $v $max) 100)) }}%"></i></span>
-        <span class="cn1-vs-row__value">{{ $shown }}</span>
+        <span class="cn1-vs-row__value">{{ $shown }}{{ with $note }}<a class="cn1-vs-note-ref" href="#chart-{{ $ch.id }}-n-{{ $.slug | default "x" }}-{{ $label | urlize }}-{{ $gi }}" aria-label="Note">*</a>{{ end }}</span>
       </div>
       {{- end }}{{ end }}
     </div>
@@ -36,11 +41,24 @@
       <tbody>
         {{- range $ch.series }}{{ $s := . }}{{ if or (not .own_page) (eq .slug $slug) }}
         <tr{{ if eq .slug "cn1" }} class="cn1-vs-self"{{ end }}>
-          <th scope="row">{{ .label | default (cond (eq .slug "cn1") "Codename One" ((index $comps .slug | default dict).name | default .slug)) }}</th>
-          {{- range $gi, $g := $ch.groups }}{{ $v := index $s.values $gi }}<td>{{ if ne $v nil }}{{ lang.FormatNumber ($g.decimals | default $ch.decimals | default 0) (float $v) }}{{ else }}&ndash;{{ end }}</td>{{ end }}
+          {{- $rl := .label | default (cond (eq .slug "cn1") "Codename One" ((index $comps .slug | default dict).name | default .slug)) }}
+          <th scope="row">{{ $rl }}{{ with .note }}<a class="cn1-vs-note-ref" href="#chart-{{ $ch.id }}-n-{{ $slug | default "x" }}-{{ $rl | urlize }}" aria-label="Note">*</a>{{ end }}</th>
+          {{- range $gi, $g := $ch.groups }}{{ $v := index $s.values $gi }}<td>{{ if ne $v nil }}{{ with index ($s.shown | default slice) $gi }}{{ . }}{{ else }}{{ lang.FormatNumber ($g.decimals | default $ch.decimals | default 0) (float $v) }}{{ end }}{{ with index ($s.notes | default slice) $gi }}<a class="cn1-vs-note-ref" href="#chart-{{ $ch.id }}-n-{{ $slug | default "x" }}-{{ ($s.label | default (cond (eq $s.slug "cn1") "Codename One" ((index $comps $s.slug | default dict).name | default $s.slug))) | urlize }}-{{ $gi }}" aria-label="Note">*</a>{{ end }}{{ else }}&ndash;{{ end }}</td>{{ end }}
         </tr>
         {{- end }}{{ end }}
       </tbody>
     </table>
   </div>
+  {{- $hasNotes := false }}{{ range $ch.series }}{{ if and (or .notes .note) (or (not .own_page) (eq .slug $slug)) }}{{ $hasNotes = true }}{{ end }}{{ end }}
+  {{- if $hasNotes }}
+  <ul class="cn1-vs-notes">
+    {{- range $ch.series }}{{ $s := . }}{{ if or (not .own_page) (eq .slug $slug) }}{{ $label := .label | default (cond (eq .slug "cn1") "Codename One" ((index $comps .slug | default dict).name | default .slug)) }}
+    {{- with $s.note }}
+    <li id="chart-{{ $ch.id }}-n-{{ $slug | default "x" }}-{{ $label | urlize }}"><span aria-hidden="true">*</span> <strong>{{ $label }}:</strong> {{ . | markdownify }}</li>
+    {{- end }}
+    {{- range $gi, $n := (.notes | default slice) }}{{ if $n }}
+    <li id="chart-{{ $ch.id }}-n-{{ $slug | default "x" }}-{{ $label | urlize }}-{{ $gi }}"><span aria-hidden="true">*</span> <strong>{{ $label }}, {{ (index $ch.groups $gi).label }}:</strong> {{ $n | markdownify }}</li>
+    {{- end }}{{ end }}{{ end }}{{ end }}
+  </ul>
+  {{- end }}
 </figure>

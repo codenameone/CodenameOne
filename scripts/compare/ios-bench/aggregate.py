@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Reads build/runs.jsonl and the built apps, writes results.json and RESULTS.md (CN1 wins first, then losses)."""
 import json, os, re, statistics as S, subprocess, tempfile, zipfile
+
+def mb(x):
+    # Under 0.1 MB one decimal reads as zero (SwiftUI's zip is 41 KB); say KB there.
+    return f"{x * 1000:.0f} KB" if 0 < x < 0.1 else f"{x:.1f}"
 HERE = os.path.dirname(os.path.abspath(__file__)); B = HERE + "/build"
 ARMS = ["Codename One", "SwiftUI", "Flutter", "React Native"]
 DEVAPP = {"Codename One": B + "/cn1-iphoneos/Bench.app", "SwiftUI": B + "/swift-iphoneos/SwiftBench.app",
@@ -41,11 +45,11 @@ for m, d in M.items():
     for a, v in d.items():
         if a == "Codename One" or c == 0: continue
         r = v[0] / c
-        if r > 1.05: wins.append(f"- {m}: Codename One {c:.1f} against {a} {v[0]:.1f} ({r:.2f}x)")
-        elif r < 0.95: loss.append(f"- {m}: Codename One {c:.1f} against {a} {v[0]:.1f} ({a} is {c / v[0]:.2f}x lower)")
+        if r > 1.05: wins.append(f"- {m}: Codename One {mb(c)} against {a} {mb(v[0])} ({r:.2f}x)")
+        elif r < 0.95: loss.append(f"- {m}: Codename One {mb(c)} against {a} {mb(v[0])} ({a} is {c / v[0]:.2f}x lower)")
 rows = ["| Metric | " + " | ".join(ARMS) + " | SwiftUI / CN1 | Flutter / CN1 | React Native / CN1 |", "|---|" + "---|" * 7]
 for m, d in M.items():
-    cells = [("%.1f (%.1f-%.1f)" % d[a] if a in d and d[a][1] != d[a][2] else "%.1f" % d[a][0]) if a in d else "n/a" for a in ARMS]
+    cells = [("%s (%s-%s)" % tuple(mb(x) for x in d[a]) if a in d and d[a][1] != d[a][2] else mb(d[a][0])) if a in d else "n/a" for a in ARMS]
     rat = ["%.2fx" % (d[a][0] / d["Codename One"][0]) if a in d and "Codename One" in d else "n/a" for a in ARMS[1:]]
     rows.append(f"| {m} | " + " | ".join(cells + rat) + " |")
 open(HERE + "/table.md", "w").write("Where Codename One is ahead (other / Codename One, above 1 is a win; under 5% left out):\n\n" + "\n".join(wins) +

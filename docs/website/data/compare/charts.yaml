@@ -3,6 +3,9 @@
 # context. Every value is a number already stated by the evidence entry `ev`
 # (scripts/compare/compare.py validate checks that). Series slug `cn1` is
 # Codename One; any other slug is a roster slug, and `label` overrides its name.
+# A series may add `shown` (display text per value, null keeps the number) and
+# `notes` (per value): a noted value gets an asterisk linking to its explanation
+# under the chart. Every number that looks wrong but is right carries a note.
 # A group is one panel: its own scale, and optionally its own unit, `better`
 # (higher or lower) and `decimals`.
 charts:
@@ -92,12 +95,12 @@ charts:
     series:
       - {slug: cn1, values: [156483, 192795, 76028, 72899, 7284]}
       - {slug: gin, own_page: true, values: [57543, 70280, 36916, 41464, 2262]}
-      - {slug: nodejs-express, own_page: true, values: [29, 9, 37, 0, 279]}
-      - {slug: nestjs, own_page: true, values: [15, 21, 32, 38, 183]}
+      - {slug: nodejs-express, own_page: true, values: [29, 9, 37, 0, 279], note: "Node.js idles at about 106 MB in this 128 MB container, against Codename One's 29 MB. Under load the kernel keeps evicting its code pages to stay under the cap, so throughput collapses and swings from round to round: one Express cell ran at 5,877 requests a second in one round and at 17 in another. These numbers measure that squeeze, not what Node.js does with room. Without the cap, in the [JSON service run](#chart-embedded-json-peak), Express peaked at 63,500 requests a second."}
+      - {slug: nestjs, own_page: true, values: [15, 21, 32, 38, 183], note: "Node.js idles at about 107 MB in this 128 MB container, against Codename One's 29 MB. Under load the kernel keeps evicting its code pages to stay under the cap, so throughput collapses and swings from round to round: most NestJS cells stayed under 50 requests a second. These numbers measure that squeeze, not what Node.js does with room."}
       - {slug: fastapi, own_page: true, values: [12716, 10426, 9961, 11195, 382]}
       - {slug: spring-boot, label: Spring Boot (native image), own_page: true, values: [25895, 32387, 14516, 20848, 2198]}
       - {slug: quarkus, label: Quarkus (native image), own_page: true, values: [49640, 60711, 23358, 13393, 2411]}
-      - {slug: micronaut, label: Micronaut (JVM), own_page: true, values: [12442, 14693, 1499, 919, 582]}
+      - {slug: micronaut, label: Micronaut (JVM), own_page: true, values: [12442, 14693, 1499, 919, 582], note: "The JVM idles at about 113 MB of the 128 MB container. Reads still fit, but the POST cells allocate more for each request, and with no headroom left the collector runs almost continuously, so they fall to a tenth of the read rate."}
   - id: flutter-gallery-android
     ev: flutter-gallery-blog-2026-10
     title: The same gallery app on Android
@@ -280,7 +283,10 @@ charts:
     groups: [{label: Device app}, {label: Zipped}]
     series:
       - {slug: cn1, values: [12.0, 4.6]}
-      - {slug: swiftui, values: [0.3, 0.0]}
+      - slug: swiftui
+        values: [0.3, 0.041]
+        shown: [null, "41 KB"]
+        notes: [null, "The zipped SwiftUI app is 41 KB, which one decimal of a megabyte would show as 0.0. It is this small because SwiftUI is part of iOS: the app ships only its own code and links the system's framework, which Apple installs with the operating system."]
       - {slug: flutter, values: [15.0, 6.3]}
       - {slug: react-native, values: [14.3, 4.8]}
   - id: ios-runtime

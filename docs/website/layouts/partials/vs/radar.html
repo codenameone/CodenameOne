@@ -1,0 +1,47 @@
+{{- /* Where Codename One stands against one category, as a radar.
+       Context: dict "members" <competitors of the category> "label" <category name> "id" <category id>.
+       Each axis is a dimension group of dimensions.yaml. Over every cell of that group on every page
+       of the category, Codename One's score is (ahead + half of even) / judged cells, and the field's
+       is (behind + half of even) / judged cells, so the two shapes are the verdicts already shown on
+       the pages, summed. A group with fewer than three judged cells is left off. */ -}}
+{{- $groups := hugo.Data.compare.dimensions.groups }}{{ $dimGroup := dict }}
+{{- range hugo.Data.compare.dimensions.dimensions }}{{ $dimGroup = merge $dimGroup (dict .id .group) }}{{ end }}
+{{- $axes := slice }}
+{{- range $groups }}{{ $g := . }}{{ $w := 0 }}{{ $p := 0 }}{{ $l := 0 }}
+  {{- range $.members }}{{ range $dim, $cell := .cells }}{{ if eq (index $dimGroup $dim) $g.id }}
+    {{- if eq $cell.r "win" }}{{ $w = add $w 1 }}{{ else if eq $cell.r "par" }}{{ $p = add $p 1 }}{{ else if eq $cell.r "loss" }}{{ $l = add $l 1 }}{{ end }}
+  {{- end }}{{ end }}{{ end }}
+  {{- $n := add (add $w $p) $l }}
+  {{- if ge $n 3 }}{{ $axes = $axes | append (dict "label" $g.label "cn1" (div (add (float $w) (div (float $p) 2)) $n) "field" (div (add (float $l) (div (float $p) 2)) $n) "w" $w "p" $p "l" $l) }}{{ end }}
+{{- end }}
+{{- $k := len $axes }}
+{{- if ge $k 3 }}
+{{- $c := 150.0 }}{{ $r := 100.0 }}
+<figure class="cn1-vs-radar" aria-labelledby="radar-{{ .id }}-t">
+  <figcaption id="radar-{{ .id }}-t"><a href="#{{ .id }}">{{ .label }}</a> <small>{{ len .members }} compared</small></figcaption>
+  <svg viewBox="-85 15 470 270" role="img" aria-label="{{ .label }}: Codename One against the field on {{ $k }} groups">
+    {{- range $ring := slice 0.25 0.5 0.75 1.0 }}{{ $pts := slice }}
+      {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}{{ $pts = $pts | append (printf "%.1f,%.1f" (add $c (mul (mul $r $ring) (math.Cos $t))) (add $c (mul (mul $r $ring) (math.Sin $t)))) }}{{ end }}
+    <polygon class="cn1-vs-radar__ring" points="{{ delimit $pts " " }}"/>
+    {{- end }}
+    {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}
+      {{- $x := add $c (mul $r (math.Cos $t)) }}{{ $y := add $c (mul $r (math.Sin $t)) }}
+      {{- $lx := add $c (mul 118.0 (math.Cos $t)) }}{{ $ly := add $c (mul 118.0 (math.Sin $t)) }}
+      {{- $anchor := cond (gt (math.Cos $t) 0.3) "start" (cond (lt (math.Cos $t) -0.3) "end" "middle") }}
+    <line class="cn1-vs-radar__spoke" x1="{{ $c }}" y1="{{ $c }}" x2="{{ printf "%.1f" $x }}" y2="{{ printf "%.1f" $y }}"/>
+    <text class="cn1-vs-radar__label" x="{{ printf "%.1f" $lx }}" y="{{ printf "%.1f" (add $ly 4) }}" text-anchor="{{ $anchor }}">{{ $a.label }}</text>
+    {{- end }}
+    {{- range $who := slice "field" "cn1" }}{{ $pts := slice }}
+      {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}{{ $v := math.Max 0.03 (index $a $who) }}{{ $pts = $pts | append (printf "%.1f,%.1f" (add $c (mul (mul $r $v) (math.Cos $t))) (add $c (mul (mul $r $v) (math.Sin $t)))) }}{{ end }}
+    <polygon class="cn1-vs-radar__shape cn1-vs-radar__shape--{{ $who }}" points="{{ delimit $pts " " }}"/>
+    {{- end }}
+    {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}
+    <circle class="cn1-vs-radar__hit" cx="{{ printf "%.1f" (add $c (mul $r (math.Cos $t))) }}" cy="{{ printf "%.1f" (add $c (mul $r (math.Sin $t))) }}" r="14"><title>{{ $a.label }}: Codename One ahead in {{ $a.w }}, even in {{ $a.p }}, behind in {{ $a.l }}</title></circle>
+    {{- end }}
+  </svg>
+  <details class="cn1-vs-radar__table"><summary>As a table</summary>
+    <table><thead><tr><th scope="col">Group</th><th scope="col">Ahead</th><th scope="col">Even</th><th scope="col">Behind</th></tr></thead>
+    <tbody>{{ range $axes }}<tr><th scope="row">{{ .label }}</th><td>{{ .w }}</td><td>{{ .p }}</td><td>{{ .l }}</td></tr>{{ end }}</tbody></table>
+  </details>
+</figure>
+{{- end }}

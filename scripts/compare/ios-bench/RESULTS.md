@@ -16,7 +16,7 @@ Where Codename One is ahead (other / Codename One, above 1 is a win; under 5% le
 Where it is behind:
 
 - App size, device Release, unsigned (MB): Codename One 12.0 against SwiftUI 0.3 (SwiftUI is 36.84x lower)
-- .ipa-equivalent zip (MB): Codename One 4.6 against SwiftUI 0.0 (SwiftUI is 112.19x lower)
+- .ipa-equivalent zip (MB): Codename One 4.6 against SwiftUI 41 KB (SwiftUI is 112.19x lower)
 - Physical footprint after 50 filters (MB): Codename One 82.0 against SwiftUI 54.0 (SwiftUI is 1.52x lower)
 - Application code (non-blank, non-comment, non-import lines): Codename One 78.0 against SwiftUI 50.0 (SwiftUI is 1.56x lower)
 - Application code (non-blank, non-comment, non-import lines): Codename One 78.0 against Flutter 56.0 (Flutter is 1.39x lower)
