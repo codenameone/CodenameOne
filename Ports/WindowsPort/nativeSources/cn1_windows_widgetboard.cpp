@@ -1013,10 +1013,11 @@ void cn1WidgetBoardMaybeRunComServer(void) {
             60000, 60000, WT_EXECUTEDEFAULT);
 
     /* Serve until the last widget is deleted; COM calls arrive on RPC threads,
-     * so a plain wait suffices (no message pump needed for a non-STA server). */
-    CN1_YIELD_THREAD;
-    WaitForSingleObject(g_boardShutdownEvent, INFINITE);
-    CN1_RESUME_THREAD;
+     * so a plain wait suffices (no message pump needed for a non-STA server).
+     * This TU cannot include cn1_globals.h (see the include note above), so the
+     * GC park is done by the caller, initDisplay in cn1_windows_window.cpp,
+     * around the whole call; nothing in this file touches Java state. */
+    WaitForSingleObject(g_boardShutdownEvent, INFINITE); // cn1-blocking: wrapper; callers are checked
 
     if (g_boardTimer != NULL) {
         DeleteTimerQueueTimer(NULL, g_boardTimer, NULL);

@@ -1123,8 +1123,13 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_initDisplay___java_lang_Strin
      * not the app UI. The check lives here (the first native call of every
      * launch, before any window exists) because the process entry point is the
      * translator-generated C main, which is not in nativeSources. This call
-     * never returns in server mode -- it serves widgets and exits the process. */
+     * never returns in server mode -- it serves widgets and exits the process.
+     * Parked for the GC around the whole call: in server mode it blocks for the
+     * life of the process, and the widgetboard TU cannot use the VM macros
+     * itself. It touches no Java state. */
+    CN1_YIELD_THREAD;
     cn1WidgetBoardMaybeRunComServer();
+    CN1_RESUME_THREAD;
 #endif
     if (!cn1WinInitRuntime()) {
         return; /* already initialised */
