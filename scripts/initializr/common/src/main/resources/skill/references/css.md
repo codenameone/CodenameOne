@@ -74,10 +74,11 @@ The native modern themes also expose the accent as theme constants, which drive 
 #Constants {
     --accent-color: #1d4ed8;
     --accent-color-dark: #60a5fa;   /* set both, or dark mode keeps the default blue */
+    tabSelLensTintColorInt: 1920728; /* iOS 26/27 light mode: the glass drop over the selected tab tints to this (decimal 0xRRGGBB), not to the accent */
 }
 ```
 
-At runtime, `UIManager.getInstance().addThemeProps(...)` with `"@accent-color"` and `"@accent-color-dark"` (hex without `#`) retunes the same constants.
+At runtime, `UIManager.getInstance().addThemeProps(...)` with `"@accent-color"` and `"@accent-color-dark"` (hex without `#`), plus `"@tabSelLensTintColorInt"` (decimal), retunes the same constants. Components already on screen keep the styles they resolved: call `refreshTheme()` on `Display.getInstance().getCurrent()` and then `revalidate()` it.
 
 ## Supported properties
 

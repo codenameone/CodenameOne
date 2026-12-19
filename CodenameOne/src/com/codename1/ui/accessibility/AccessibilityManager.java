@@ -782,8 +782,18 @@ public final class AccessibilityManager {
             // goes to the lead. Expose it as such -- the lead's role, state and actions,
             // labelled by its content -- instead of a row of static texts beside a
             // lead that is usually hidden and so never reaches the tree at all.
-            applyLead(lead, config, node, children);
+            applyLead((Container) component, lead, config, node, children);
+            // A descendant with blockLead acts on its own (Accordion's delete button):
+            // it is not part of the lead's control, so it stays as a child of the merged
+            // node, with its subtree, rather than being dropped with the static texts.
+            List<BuildNode> independent = new ArrayList<BuildNode>();
+            for (BuildNode child : children) {
+                if (isUnderBlockLead(child.builder.component, component)) {
+                    independent.add(child);
+                }
+            }
             children.clear();
+            children.addAll(independent);
             expose = true;
         }
         if (grouping == AccessibilityGrouping.MERGE_DESCENDANTS) {
@@ -808,9 +818,28 @@ public final class AccessibilityManager {
         }
     }
 
-    private void applyLead(Component lead, AccessibilityNode config, BuildNode node, List<BuildNode> children) {
+    /// True when `c`, or an ancestor of it below `owner`, has `blockLead` set and so
+    /// handles its own input instead of forwarding it to the owner's lead.
+    private static boolean isUnderBlockLead(Component c, Component owner) {
+        while (c != null && c != owner) { // NOPMD CompareObjectsWithEquals - identity walk up to the owner
+            if (c.isBlockLead()) {
+                return true;
+            }
+            c = c.getParent();
+        }
+        return false;
+    }
+
+    private void applyLead(Container owner, Component lead, AccessibilityNode config, BuildNode node,
+                           List<BuildNode> children) {
         BuildNode leadNode = buildComponentNode(lead, lead.getSemantics());
-        String merged = collectLabels(children);
+        List<BuildNode> merging = new ArrayList<BuildNode>();
+        for (BuildNode child : children) {
+            if (!isUnderBlockLead(child.builder.component, owner)) {
+                merging.add(child);
+            }
+        }
+        String merged = collectLabels(merging);
         if (isEmpty(merged)) {
             merged = leadNode.builder.label;
         }
@@ -822,7 +851,7 @@ public final class AccessibilityManager {
         if (config.getRole() == AccessibilityRole.NONE) {
             node.builder.role = leadNode.builder.role;
         }
-        if (config.getChecked() == null) {
+        if (config.getChecked() == AccessibilityCheckedState.UNSPECIFIED) {
             node.builder.checked = leadNode.builder.checked;
         }
         if (config.getEnabled() == null) {
@@ -831,7 +860,7 @@ public final class AccessibilityManager {
         for (AccessibilityAction action : leadNode.builder.actions) {
             if (!hasAction(node.builder.actions, action.getId())) {
                 node.builder.actions.add(new AccessibilityAction(action.getId(), action.getLabel(),
-                                                                 new LeadHandler(lead, action), action.isEnabled()));
+                                                                 new LeadHandler(owner, action), action.isEnabled()));
             }
         }
         node.builder.focusable = true;
@@ -1383,16 +1412,23 @@ public final class AccessibilityManager {
     /// Runs one of the lead component's own actions on the lead, whatever node the
     /// platform delivered it to.
     private static final class LeadHandler implements AccessibilityAction.Handler {
-        private final Component lead;
+        private final Container owner;
         private final AccessibilityAction action;
 
-        private LeadHandler(Component lead, AccessibilityAction action) {
-            this.lead = lead;
+        private LeadHandler(Container owner, AccessibilityAction action) {
+            this.owner = owner;
             this.action = action;
         }
 
         @Override
         public boolean perform(Component source, Object argument) {
+            // Re-read the lead when the action runs: the node may outlive a lead that
+            // has since been replaced or removed, and acting on that one would press a
+            // control that is no longer the container's.
+            Component lead = owner.getLeadComponent();
+            if (lead == null || lead.getTopLevelContainer() == null) {
+                return false;
+            }
             return action.perform(lead, argument);
         }
     }

@@ -806,8 +806,16 @@ public class Toolbar extends Container {
         }
         // The usual phone back command is an arrow with no text, which a screen
         // reader can only announce as "button". An accessibility text the app set wins.
-        Button back = findCommandComponent(cmd);
-        if (back != null && back.getAccessibilityText() == null && isEmptyText(back.getText())) {
+        // The title area rebuilds its buttons (adding or removing a right bar command
+        // reinstalls the back button), so ToolbarSideMenu applies this again to every
+        // button it creates; this call covers the button that exists right now.
+        labelBackButton(cmd, findCommandComponent(cmd));
+    }
+
+    /// Gives an icon-only back button the localizable "Back" accessibility text,
+    /// unless an accessibility text is already set on it.
+    private static void labelBackButton(Command cmd, Button back) {
+        if (cmd != null && back != null && back.getAccessibilityText() == null && isEmptyText(back.getText())) {
             back.setAccessibilityText(UIManager.getInstance().localize("back", "Back"));
         }
     }
@@ -4000,7 +4008,22 @@ public class Toolbar extends Container {
 
         @Override
         protected Button createBackCommandButton() {
-            return new Button(getBackCommand());
+            Button b = new Button(getBackCommand());
+            labelBackButton(getBackCommand(), b);
+            return b;
+        }
+
+        @Override
+        void titleCommandButtonCreated(Command c, Button b) {
+            // The title area rebuilds its buttons (adding or removing a right bar
+            // command reinstalls the back button), so the back fallback is applied on
+            // every creation path, not only when setBackCommand ran.
+            Command unwrapped = c == null ? null : unwrapCommand(c);
+            Form host = getHostForm();
+            if (unwrapped != null && (unwrapped == getBackCommand() // NOPMD CompareObjectsWithEquals - identity: the back command
+                    || host != null && unwrapped == host.getBackCommand())) { // NOPMD CompareObjectsWithEquals - identity
+                labelBackButton(unwrapped, b);
+            }
         }
 
         @Override

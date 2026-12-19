@@ -85,6 +85,27 @@ class ToolbarTest extends UITestBase {
     }
 
     @FormTest
+    void backLabelSurvivesATitleAreaRebuild() {
+        Form form = Display.getInstance().getCurrent();
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        Command back = toolbar.setBackCommand("", e -> { });
+        Command right = toolbar.addCommandToRightBar("", null, e -> { });
+        toolbar.removeCommand(right);
+        Button button = toolbar.findCommandComponent(back);
+        assertNotNull(button);
+        assertEquals("Back", button.getAccessibilityText());
+        button.setAccessibilityText("Return to inbox");
+        toolbar.addCommandToRightBar("", null, e -> { });
+        Button after = toolbar.findCommandComponent(back);
+        if (after == button) { // NOPMD CompareObjectsWithEquals - only the same button keeps the app's text
+            assertEquals("Return to inbox", after.getAccessibilityText(), "an accessibility text the app set must win");
+        } else {
+            assertEquals("Back", after.getAccessibilityText());
+        }
+    }
+
+    @FormTest
     void iconOnlyTitleCommandFallsBackToItsName() {
         Hashtable<String, Object> props = new Hashtable<String, Object>();
         props.put("@hideToolbarCommandTextWithIconBool", "true");

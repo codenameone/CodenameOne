@@ -738,9 +738,16 @@ after the native theme, so its values win. A variable declared anywhere
 else, such as `:root { --brand: ... }`, stays inside your stylesheet and
 doesn't reach the native theme.
 
+The iOS 26 and 27 themes draw a glass drop over the selected tab, and in
+light mode that drop tints the tab to `tabSelLensTintColorInt`, not to the
+accent. Set it to the same color, written as a decimal integer (`0xff2d95`
+is `16723349`), or the selected tab still turns blue under the drop.
+
 To change the accent while the app runs, for example after the user picks
 a color, pass the same constants to `UIManager.addThemeProps()`. The value
-is a hex color without the `#`:
+is a hex color without the `#`. Components already on screen keep the
+styles they resolved, so call `refreshTheme()` on the current form and then
+`revalidate()` it:
 
 [source,java]
 ----

@@ -397,6 +397,7 @@ public class SideMenuBar extends MenuBar {
                 Layout l = getTitleAreaContainer().getLayout();
                 if (l instanceof BorderLayout) {
                     final Button b = new Button(rightCommand);
+                    titleCommandButtonCreated(rightCommand, b);
                     b.setUIID(uiid, landscapeUiid);
                     b.putClientProperty("TitleCommand", Boolean.TRUE);
                     b.setTextPosition(txtPosition);
@@ -467,6 +468,7 @@ public class SideMenuBar extends MenuBar {
                 Layout l = getTitleAreaContainer().getLayout();
                 if (l instanceof BorderLayout) {
                     Button b = new Button(leftCommand);
+                    titleCommandButtonCreated(leftCommand, b);
                     b.setUIID(uiid, landscapeUiid);
                     b.putClientProperty("TitleCommand", Boolean.TRUE);
                     b.setTextPosition(txtPosition);
@@ -1103,6 +1105,11 @@ public class SideMenuBar extends MenuBar {
 
     void addComponentToSideMenuImpl(Container menu, Component cmp) {
         menu.addComponent(cmp);
+    }
+
+    /// Called for each title bar button this side menu creates, whenever the title
+    /// area is rebuilt; the Toolbar applies its accessibility fallbacks here.
+    void titleCommandButtonCreated(Command c, Button b) {
     }
 
     /// {@inheritDoc}
