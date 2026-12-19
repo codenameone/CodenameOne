@@ -660,7 +660,9 @@ void com_codename1_impl_ios_IOSNative_initVM__(CN1_THREAD_STATE_MULTI_ARG JAVA_O
     extern void cn1_mac_runtime_markJavaReady(void);
     cn1_mac_runtime_markJavaReady();
     while (1) {
+        CN1_YIELD_THREAD;
         [NSThread sleepForTimeInterval:3600];
+        CN1_RESUME_THREAD;
     }
 #else
 #if !TARGET_OS_WATCH
@@ -693,7 +695,9 @@ void com_codename1_impl_ios_IOSNative_initVM__(CN1_THREAD_STATE_MULTI_ARG JAVA_O
     extern void cn1_watch_runtime_markJavaReady(void);
     cn1_watch_runtime_markJavaReady();
     while (1) {
+        CN1_YIELD_THREAD;
         [NSThread sleepForTimeInterval:3600];
+        CN1_RESUME_THREAD;
     }
 #endif // !TARGET_OS_WATCH
 #endif
@@ -848,7 +852,10 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_calendarRequestAccess___int_boolea
         else if (writeOnly) [store requestWriteOnlyAccessToEventsWithCompletion:completion];
         else [store requestFullAccessToEventsWithCompletion:completion];
     } else [store requestAccessToEntityType:entityType == 1 ? EKEntityTypeReminder : EKEntityTypeEvent completion:completion];
-    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER); return granted;
+    CN1_YIELD_THREAD;
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    CN1_RESUME_THREAD;
+    return granted;
 #else
     return 0;
 #endif
@@ -912,7 +919,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_calendarDeleteEvent___java_lang_St
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_calendarTasks___java_lang_String_R_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT calendarId) {
 #if defined(CN1_USE_CALENDAR) && !TARGET_OS_WATCH && !TARGET_OS_TV
     POOL_BEGIN();
-    EKEventStore *store=cn1CalendarStore();NSArray *calendars=nil;NSString *identifier=toNSString(CN1_THREAD_STATE_PASS_ARG calendarId);if(identifier){EKCalendar *calendar=[store calendarWithIdentifier:identifier];if(calendar)calendars=@[calendar];}__block NSArray *reminders=nil;dispatch_semaphore_t semaphore=dispatch_semaphore_create(0);[store fetchRemindersMatchingPredicate:[store predicateForRemindersInCalendars:calendars] completion:^(NSArray *value){reminders=[value?:@[] retain];dispatch_semaphore_signal(semaphore);}];dispatch_semaphore_wait(semaphore,DISPATCH_TIME_FOREVER);NSMutableArray *items=[NSMutableArray array];for(EKReminder *reminder in reminders)[items addObject:cn1ReminderDictionary(reminder)];JAVA_OBJECT result=fromNSString(CN1_THREAD_STATE_PASS_ARG cn1CalendarJson(@{@"items":items}));[reminders release];POOL_END();return result;
+    EKEventStore *store=cn1CalendarStore();NSArray *calendars=nil;NSString *identifier=toNSString(CN1_THREAD_STATE_PASS_ARG calendarId);if(identifier){EKCalendar *calendar=[store calendarWithIdentifier:identifier];if(calendar)calendars=@[calendar];}__block NSArray *reminders=nil;dispatch_semaphore_t semaphore=dispatch_semaphore_create(0);[store fetchRemindersMatchingPredicate:[store predicateForRemindersInCalendars:calendars] completion:^(NSArray *value){reminders=[value?:@[] retain];dispatch_semaphore_signal(semaphore);}];CN1_YIELD_THREAD;dispatch_semaphore_wait(semaphore,DISPATCH_TIME_FOREVER);CN1_RESUME_THREAD;NSMutableArray *items=[NSMutableArray array];for(EKReminder *reminder in reminders)[items addObject:cn1ReminderDictionary(reminder)];JAVA_OBJECT result=fromNSString(CN1_THREAD_STATE_PASS_ARG cn1CalendarJson(@{@"items":items}));[reminders release];POOL_END();return result;
 #else
     return fromNSString(CN1_THREAD_STATE_PASS_ARG @"{\"items\":[]}");
 #endif
@@ -4355,10 +4362,12 @@ void com_codename1_impl_ios_IOSNative_closeConnection___long(CN1_THREAD_STATE_MU
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canExecute___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT url) {
 #if !TARGET_OS_WATCH
     __block JAVA_BOOLEAN result;
+    NSString* nsArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG url);
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
 
-        NSString* ns = toNSString(CN1_THREAD_GET_STATE_PASS_ARG url);
+        NSString* ns = nsArg;
         // Kept as an NSURL from here on. The file: branch used to assign the
         // NSURL back over the NSString variable and both platforms then handed
         // that to URLWithString:, which reads it as a string -- so asking
@@ -4383,6 +4392,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canExecute___java_lang_String(CN1_
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return result;
 #else
     // watchOS has no UIApplication openURL pipeline.
@@ -5180,6 +5190,7 @@ static CGFloat cn1MacPeerScale(NSView *peerView) {
 
 void com_codename1_impl_ios_IOSNative_calcPreferredSize___long_int_int_int_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer, JAVA_INT w, JAVA_INT h, JAVA_OBJECT response) {
 #if TARGET_OS_OSX
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         CN1View* v = (BRIDGE_CAST CN1View*)((void *)(uintptr_t)peer);
@@ -5201,8 +5212,10 @@ void com_codename1_impl_ios_IOSNative_calcPreferredSize___long_int_int_int_1ARRA
         data[1] = (JAVA_INT)(s.height * prefScale);
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #else
 #if !TARGET_OS_WATCH
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         CN1View* v = (BRIDGE_CAST CN1View*)((void *)peer);
@@ -5217,6 +5230,7 @@ void com_codename1_impl_ios_IOSNative_calcPreferredSize___long_int_int_int_1ARRA
         data[1] = (JAVA_INT)(s.height * scaleValue);
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #else
     // watchOS has no CN1View peer components.
 #endif // !TARGET_OS_WATCH
@@ -5303,6 +5317,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPeerImage___long_int_1ARRAY(CN1
 #if TARGET_OS_OSX
     JAVA_ARRAY_INT* data = (JAVA_ARRAY_INT*)CN1_ARRAY_DATA((JAVA_ARRAY)arr);
     __block GLUIImage* g = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         CN1View* v = (BRIDGE_CAST CN1View*)((void *)(uintptr_t)peer);
@@ -5332,6 +5347,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPeerImage___long_int_1ARRAY(CN1
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return (JAVA_LONG)(uintptr_t)((BRIDGE_CAST void*)g);
 #else
 #if !TARGET_OS_WATCH
@@ -5342,6 +5358,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPeerImage___long_int_1ARRAY(CN1
     JAVA_ARRAY_INT* data = (JAVA_ARRAY_INT*)CN1_ARRAY_DATA((JAVA_ARRAY)arr);
 #endif
     __block GLUIImage* g = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         CN1View* v = (BRIDGE_CAST CN1View*)((void *)peer);
@@ -5358,6 +5375,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPeerImage___long_int_1ARRAY(CN1
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return (JAVA_LONG)((BRIDGE_CAST void*)g);
 #else
     // watchOS has no CN1View peer components.
@@ -5485,12 +5503,14 @@ void com_codename1_impl_ios_IOSNative_peerDeinitialized___long(CN1_THREAD_STATE_
 
 JAVA_INT com_codename1_impl_ios_IOSNative_getAudioDuration = 0;
 JAVA_INT com_codename1_impl_ios_IOSNative_getAudioDuration___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer) {
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AudioPlayer* pl = (BRIDGE_CAST AudioPlayer*)((void *)peer);
         com_codename1_impl_ios_IOSNative_getAudioDuration = [pl getAudioDuration];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return com_codename1_impl_ios_IOSNative_getAudioDuration;
 }
 
@@ -5505,23 +5525,27 @@ void com_codename1_impl_ios_IOSNative_playAudio___long(CN1_THREAD_STATE_MULTI_AR
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAudioPlaying = 0;
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAudioPlaying___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer) {
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AudioPlayer* pl = (BRIDGE_CAST AudioPlayer*)((void *)peer);
         com_codename1_impl_ios_IOSNative_isAudioPlaying = [pl isPlaying];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return com_codename1_impl_ios_IOSNative_isAudioPlaying;
 }
 
 JAVA_INT com_codename1_impl_ios_IOSNative_getAudioTime = 0;
 JAVA_INT com_codename1_impl_ios_IOSNative_getAudioTime___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer) {
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AudioPlayer* pl = (BRIDGE_CAST AudioPlayer*)((void *)peer);
         com_codename1_impl_ios_IOSNative_getAudioTime = [pl getAudioTime];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return com_codename1_impl_ios_IOSNative_getAudioTime;
 }
 
@@ -5574,9 +5598,11 @@ void com_codename1_impl_ios_IOSNative_cleanupAudio___long(CN1_THREAD_STATE_MULTI
 JAVA_LONG com_codename1_impl_ios_IOSNative_createAudio = 0;
 JAVA_LONG com_codename1_impl_ios_IOSNative_createAudio___java_lang_String_java_lang_Runnable(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uri, JAVA_OBJECT onCompletion) {
     __block NSError* error = nil;
+    NSString* nsArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG uri);
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
-        NSString* ns = toNSString(CN1_THREAD_GET_STATE_PASS_ARG uri);
+        NSString* ns = nsArg;
         if([ns hasPrefix:@"file:/"]) {
             ns = fixFilePath(ns);
             NSURL* nu = [NSURL fileURLWithPath:ns];
@@ -5589,6 +5615,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudio___java_lang_String_java_l
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     if (error != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [error localizedDescription]));
@@ -5601,6 +5628,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudio___java_lang_String_java_l
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_createAudio___byte_1ARRAY_java_lang_Runnable(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT b, JAVA_OBJECT onCompletion) {
     __block NSError* error = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
 #ifndef NEW_CODENAME_ONE_VM
@@ -5618,6 +5646,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudio___byte_1ARRAY_java_lang_R
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     if (error != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [error localizedDescription]));
@@ -5637,7 +5666,9 @@ static void cn1_soundPoolOnMain(dispatch_block_t block) {
     if ([NSThread isMainThread]) {
         block();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), block);
+        CN1_RESUME_THREAD;
     }
 }
 
@@ -6056,10 +6087,12 @@ void com_codename1_impl_ios_IOSNative_releasePeer___long(CN1_THREAD_STATE_MULTI_
 
 void com_codename1_impl_ios_IOSNative_retainPeer___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer) {
 #ifndef CN1_USE_ARC
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         NSObject* o = (NSObject*)peer;
         [o retain];
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 #if TARGET_OS_WATCH || TARGET_OS_TV
@@ -6341,6 +6374,7 @@ void com_codename1_impl_ios_IOSNative_setBrowserInterfaceStyle___long_int(CN1_TH
 
 
 void com_codename1_impl_ios_IOSNative_setPinchToZoomEnabled___long_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer, JAVA_BOOLEAN enabled) {
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if (isWKWebView(peer)) {
@@ -6359,6 +6393,7 @@ void com_codename1_impl_ios_IOSNative_setPinchToZoomEnabled___long_boolean(CN1_T
         
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 }
 
 void com_codename1_impl_ios_IOSNative_setNativeBrowserScrollingEnabled___long_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer, JAVA_BOOLEAN enabled) {
@@ -6913,13 +6948,22 @@ JAVA_LONG createVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCompletio
 #else
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
      __block MPMoviePlayerController* moviePlayerInstance;
+    NSString* sArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+    BOOL cn1UseAppAudio = cn1UseApplicationAudioSessionForMedia(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+    __block id cn1VideoCbTarget = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
-            NSString* s = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+            NSString* s = sArg;
             NSURL* u = cn1URLForMediaString(s);
             moviePlayerInstance = [[MPMoviePlayerController alloc] initWithContentURL:u];
-            registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance, onCompletionCallbackId);
-            moviePlayerInstance.useApplicationAudioSession = cn1UseApplicationAudioSessionForMedia(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance);
+#endif
+            moviePlayerInstance.useApplicationAudioSession = cn1UseAppAudio;
             // prepareToPlay will cause other av sessions to be interrupted at the time that the video
             // component is created - which is disruptive.  Better to just let it prepare to play
             // at the time that the video is played - even if there is a delay.
@@ -6932,6 +6976,11 @@ JAVA_LONG createVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCompletio
             moviePlayerInstance.controlStyle = MPMovieControlStyleEmbedded;
             POOL_END();
         });
+    CN1_RESUME_THREAD;
+    registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+    [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -6958,9 +7007,12 @@ void addPlaybackToAudioSession() {
 JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletionCallbackId) {
 #if TARGET_OS_OSX
     __block AVPlayerView* moviePlayerInstance;
+    NSString* sArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+    __block id cn1VideoCbTarget = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
-        NSString* s = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+        NSString* s = sArg;
         NSURL* u = cn1URLForMediaString(s);
         // Parked off screen at a nominal size, like every other peer, until the
         // framework gives it real bounds.
@@ -6974,16 +7026,29 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
 #ifndef CN1_USE_ARC
         [cn1Player release];
 #endif
-        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.player, onCompletionCallbackId);
+        // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+        cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
+#else
+        cn1VideoCbTarget = (moviePlayerInstance.player);
+#endif
         moviePlayerInstance.controlsStyle = AVPlayerViewControlsStyleInline;
         POOL_END();
     });
+    CN1_RESUME_THREAD;
+    registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+    [cn1VideoCbTarget release];
+#endif
     return (JAVA_LONG)(uintptr_t)((BRIDGE_CAST void*)moviePlayerInstance);
 #elif defined(CN1_USE_AVKIT)
      __block AVPlayerViewController* moviePlayerInstance;
+    NSString* sArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+    __block id cn1VideoCbTarget = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
-            NSString* s = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+            NSString* s = sArg;
             NSURL* u = cn1URLForMediaString(s);
             moviePlayerInstance = [[AVPlayerViewController alloc] init];
             // MRC ownership: alloc is +1 to us and the player property retains it
@@ -6996,7 +7061,12 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
             [cn1Player release];
 #endif
             
-            registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.player, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.player);
+#endif
         
             
     #ifdef AUTO_PLAY_VIDEO
@@ -7006,6 +7076,11 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
             moviePlayerInstance.showsPlaybackControls = YES;
             POOL_END();
         });
+    CN1_RESUME_THREAD;
+    registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+    [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7036,17 +7111,30 @@ JAVA_LONG createNativeVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCom
 #else
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
     __block MPMoviePlayerViewController* moviePlayerInstance;
+        NSString* sArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN()
-            NSString *s = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+            NSString* s = sArg;
             NSURL *u = cn1URLForMediaString(s);
             moviePlayerInstance = [[MPMoviePlayerViewController alloc] initWithContentURL:u];
-            registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.moviePlayer, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.moviePlayer) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.moviePlayer);
+#endif
     #ifndef AUTO_PLAY_VIDEO
             moviePlayerInstance.moviePlayer.shouldAutoplay = NO;
     #endif
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7056,9 +7144,12 @@ JAVA_LONG createNativeVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCom
 JAVA_LONG createNativeVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletionCallbackId) {
 #ifdef CN1_USE_AVKIT
     __block AVPlayerViewController* moviePlayerInstance;
+        NSString* sArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN()
-            NSString *s = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+            NSString* s = sArg;
             NSURL *u = cn1URLForMediaString(s);
             moviePlayerInstance = [[AVPlayerViewController alloc] init];
             // MRC ownership: alloc is +1 to us and the player property retains it
@@ -7070,9 +7161,19 @@ JAVA_LONG createNativeVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCom
 #ifndef CN1_USE_ARC
             [cn1Player release];
 #endif
-            registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.player, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.player);
+#endif
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7122,6 +7223,9 @@ JAVA_LONG createVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
 #else
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
     __block MPMoviePlayerController* moviePlayerInstance;
+        BOOL cn1UseAppAudio = cn1UseApplicationAudioSessionForMedia(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
     #ifndef NEW_CODENAME_ONE_VM
@@ -7140,8 +7244,13 @@ JAVA_LONG createVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
             NSURL *u = [NSURL fileURLWithPath:path];
 
             moviePlayerInstance = [[MPMoviePlayerController alloc] initWithContentURL:u];
-            registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance, onCompletionCallbackId);
-            moviePlayerInstance.useApplicationAudioSession = cn1UseApplicationAudioSessionForMedia(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance);
+#endif
+            moviePlayerInstance.useApplicationAudioSession = cn1UseAppAudio;
             // prepareToPlay will cause other av sessions to be interrupted at the time that the video
             // component is created - which is disruptive.  Better to just let it prepare to play
             // at the time that the video is played - even if there is a delay.
@@ -7153,6 +7262,11 @@ JAVA_LONG createVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
     #endif
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7162,6 +7276,8 @@ JAVA_LONG createVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
 JAVA_LONG createVideoComponentAV(JAVA_OBJECT dataObject, JAVA_INT onCompletionCallbackId) {
 #ifdef CN1_USE_AVKIT
     __block AVPlayerViewController* moviePlayerInstance;
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
 
@@ -7185,7 +7301,12 @@ JAVA_LONG createVideoComponentAV(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
             [cn1Player release];
 #endif
 
-            registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.player, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.player);
+#endif
             
             // prepareToPlay will cause other av sessions to be interrupted at the time that the video
             // component is created - which is disruptive.  Better to just let it prepare to play
@@ -7202,6 +7323,11 @@ JAVA_LONG createVideoComponentAV(JAVA_OBJECT dataObject, JAVA_INT onCompletionCa
     #endif
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7221,6 +7347,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createVideoComponent___byte_1ARRAY_in
 JAVA_LONG createNativeVideoComponentAV(JAVA_OBJECT dataObject, JAVA_INT onCompletionCallbackId) {
 #ifdef CN1_USE_AVKIT
     __block AVPlayerViewController* moviePlayerInstance;
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
 
@@ -7242,10 +7370,20 @@ JAVA_LONG createNativeVideoComponentAV(JAVA_OBJECT dataObject, JAVA_INT onComple
             [player release];
 #endif
             
-            registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.player, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.player);
+#endif
 
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7259,6 +7397,8 @@ JAVA_LONG createNativeVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onComple
 #else
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
     __block MPMoviePlayerViewController* moviePlayerInstance;
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
     #ifndef NEW_CODENAME_ONE_VM
@@ -7277,7 +7417,12 @@ JAVA_LONG createNativeVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onComple
             NSURL *u = [NSURL fileURLWithPath:path];
 
             moviePlayerInstance = [[MPMoviePlayerViewController alloc] initWithContentURL:u];
-            registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.moviePlayer, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.moviePlayer) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.moviePlayer);
+#endif
     #ifndef AUTO_PLAY_VIDEO
             moviePlayerInstance.moviePlayer.shouldAutoplay = NO;
     #endif
@@ -7286,6 +7431,11 @@ JAVA_LONG createNativeVideoComponentMP(JAVA_OBJECT dataObject, JAVA_INT onComple
     //#endif
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7313,6 +7463,9 @@ JAVA_LONG createVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onCompletionCa
 #else
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
     __block MPMoviePlayerController* moviePlayerInstance;
+        BOOL cn1UseAppAudio = cn1UseApplicationAudioSessionForMedia(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
             NSData* d = (BRIDGE_CAST NSData*)((void*)nsData);
@@ -7323,8 +7476,13 @@ JAVA_LONG createVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onCompletionCa
             NSURL *u = [NSURL fileURLWithPath:path];
 
             moviePlayerInstance = [[MPMoviePlayerController alloc] initWithContentURL:u];
-            registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance, onCompletionCallbackId);
-            moviePlayerInstance.useApplicationAudioSession = cn1UseApplicationAudioSessionForMedia(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance);
+#endif
+            moviePlayerInstance.useApplicationAudioSession = cn1UseAppAudio;
     //#ifndef CN1_USE_ARC
     //        [moviePlayerInstance retain];
     //#endif
@@ -7339,6 +7497,11 @@ JAVA_LONG createVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onCompletionCa
     #endif
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7349,6 +7512,8 @@ JAVA_LONG createVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onCompletionCa
 JAVA_LONG createVideoComponentNSDataAV(JAVA_LONG nsData, JAVA_INT onCompletionCallbackId) {
 #ifdef CN1_USE_AVKIT
     __block AVPlayerViewController* moviePlayerInstance;
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
             NSData* d = (BRIDGE_CAST NSData*)((void*)nsData);
@@ -7368,7 +7533,12 @@ JAVA_LONG createVideoComponentNSDataAV(JAVA_LONG nsData, JAVA_INT onCompletionCa
             [cn1Player release];
 #endif
             
-            registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.player, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.player);
+#endif
 
             
     #ifdef AUTO_PLAY_VIDEO
@@ -7382,6 +7552,11 @@ JAVA_LONG createVideoComponentNSDataAV(JAVA_LONG nsData, JAVA_INT onCompletionCa
     #endif
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else 
         return 0;
@@ -7404,6 +7579,8 @@ JAVA_LONG createNativeVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onComple
 #else
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
     __block MPMoviePlayerViewController* moviePlayerInstance;
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
             NSData* d = (BRIDGE_CAST NSData*)((void*)nsData);
@@ -7414,7 +7591,12 @@ JAVA_LONG createNativeVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onComple
             NSURL *u = [NSURL fileURLWithPath:path];
 
             moviePlayerInstance = [[MPMoviePlayerViewController alloc] initWithContentURL:u];
-            registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.moviePlayer, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.moviePlayer) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.moviePlayer);
+#endif
     // No need to retain the instance.  Its reference count is already 1 after the alloc call.
     //#ifndef CN1_USE_ARC
     //        [moviePlayerInstance retain];
@@ -7424,6 +7606,11 @@ JAVA_LONG createNativeVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onComple
     #endif
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallback(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7434,6 +7621,8 @@ JAVA_LONG createNativeVideoComponentNSDataMP(JAVA_LONG nsData, JAVA_INT onComple
 JAVA_LONG createNativeVideoComponentNSDataAV(JAVA_LONG nsData, JAVA_INT onCompletionCallbackId) {
 #ifdef CN1_USE_AVKIT
     __block AVPlayerViewController* moviePlayerInstance;
+        __block id cn1VideoCbTarget = nil;
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
             NSData* d = (BRIDGE_CAST NSData*)((void*)nsData);
@@ -7453,10 +7642,20 @@ JAVA_LONG createNativeVideoComponentNSDataAV(JAVA_LONG nsData, JAVA_INT onComple
 #ifndef CN1_USE_ARC
             [cn1Player release];
 #endif
-            registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.player, onCompletionCallbackId);
+            // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+            cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
+#else
+            cn1VideoCbTarget = (moviePlayerInstance.player);
+#endif
 
             POOL_END();
         });
+        CN1_RESUME_THREAD;
+        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+        [cn1VideoCbTarget release];
+#endif
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
         return 0;
@@ -7499,7 +7698,9 @@ static void cn1RunOnMainSync(void (^block)(void)) {
     if ([NSThread isMainThread]) {
         block();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), block);
+        CN1_RESUME_THREAD;
     }
 }
 #endif
@@ -7859,23 +8060,27 @@ void startVideoComponentMP(JAVA_LONG peer) {
 // renamed one, so this is inert on the native macOS port until it is ported.
 #if TARGET_OS_OSX
 #else
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         
         [getMPPlayer(peer) play];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
 void startVideoComponentAV(JAVA_LONG peer) {
 #ifdef CN1_USE_AVKIT
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         addPlaybackToAudioSession();
         [getAVPlayer(peer) play];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 #endif // !TARGET_OS_WATCH && !TARGET_OS_TV (MPMoviePlayerController / AVKit video helpers)
@@ -7895,22 +8100,26 @@ void stopVideoComponentMP(JAVA_LONG peer) {
 #if TARGET_OS_OSX
 #else
     
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
        
         [getMPPlayer(peer) stop];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 void stopVideoComponentAV(JAVA_LONG peer) {
 #ifdef CN1_USE_AVKIT
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         [getAVPlayer(peer) seekToTime:CMTimeMake(0, 1)];
         [getAVPlayer(peer) pause];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -7927,6 +8136,7 @@ void pauseVideoComponentMP(JAVA_LONG peer) {
 // renamed one, so this is inert on the native macOS port until it is ported.
 #if TARGET_OS_OSX
 #else
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         NSObject* obj = (BRIDGE_CAST NSObject*)peer;
@@ -7943,16 +8153,19 @@ void pauseVideoComponentMP(JAVA_LONG peer) {
         [m pause];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 void pauseVideoComponentAV(JAVA_LONG peer) {
 #ifdef CN1_USE_AVKIT
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         
         [getAVPlayer(peer) pause];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -7969,6 +8182,7 @@ void com_codename1_impl_ios_IOSNative_prepareVideoComponent___long(CN1_THREAD_ST
     // is nothing to ask for. Same as the AVKit branch on iOS.
     (void)peer;
 #else
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if (useAVKit()) {
@@ -7978,6 +8192,7 @@ void com_codename1_impl_ios_IOSNative_prepareVideoComponent___long(CN1_THREAD_ST
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -8050,6 +8265,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getMediaDuration___long(CN1_THREAD_STA
     // window and overwrite the global, so one media object reported another's
     // duration. Per invocation, the value cannot be shared.
     __block JAVA_INT durationMillis = 0;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AVPlayer* m = getAVPlayer(peer);
@@ -8057,8 +8273,10 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getMediaDuration___long(CN1_THREAD_STA
             : CMTimeGetSeconds(m.currentItem.asset.duration) * 1000;
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return durationMillis;
 #else
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if (useAVKit()) {
@@ -8072,6 +8290,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getMediaDuration___long(CN1_THREAD_STA
         
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return responseGetMediaDuration;
 #endif
 }
@@ -8258,18 +8477,21 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isVideoPlaying___long(CN1_THREAD_S
     }
     // Per invocation, for the reason getMediaDuration gives above.
     __block JAVA_BOOLEAN playing = 0;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AVPlayer* m = getAVPlayer(peer);
         playing = m != nil && m.rate != 0 && m.error == nil;
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return playing;
 #else
     if (peer == 0) {
         return JAVA_FALSE;
     }
     responseIsVideoPlaying = 0;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if (useAVKit()) {
@@ -8294,6 +8516,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isVideoPlaying___long(CN1_THREAD_S
         
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return responseIsVideoPlaying;
 #endif
 }
@@ -8313,6 +8536,7 @@ static NSScreen *cn1MacScreenFor(NSView *v) {
 
 void com_codename1_impl_ios_IOSNative_setVideoFullScreen___long_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer, JAVA_BOOLEAN fullscreen) {
 #if TARGET_OS_OSX
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AVPlayerView* v = getAVPlayerController(peer);
@@ -8328,7 +8552,9 @@ void com_codename1_impl_ios_IOSNative_setVideoFullScreen___long_boolean(CN1_THRE
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #else
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if (useAVKit()) {
@@ -8352,6 +8578,7 @@ void com_codename1_impl_ios_IOSNative_setVideoFullScreen___long_boolean(CN1_THRE
         
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -8360,15 +8587,18 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isVideoFullScreen___long(CN1_THREA
 #if TARGET_OS_OSX
     // Per invocation, for the reason getMediaDuration gives above.
     __block JAVA_BOOLEAN fullScreen = 0;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AVPlayerView* v = getAVPlayerController(peer);
         fullScreen = v != nil && v.isInFullScreenMode;
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return fullScreen;
 #else
     responseIsVideoFullScreen = 0;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if (useAVKit()) {
@@ -8391,6 +8621,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isVideoFullScreen___long(CN1_THREA
         
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     return responseIsVideoFullScreen;
 #endif
 }
@@ -9076,7 +9307,12 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_nativeThemeSettings___R_java_lang_S
         snapshot = [values copy];
     };
     if ([NSThread isMainThread]) readSettings();
-    else dispatch_sync(dispatch_get_main_queue(), readSettings);
+    else {
+        // readSettings touches no Java object.
+        CN1_YIELD_THREAD;
+        dispatch_sync(dispatch_get_main_queue(), readSettings);
+        CN1_RESUME_THREAD;
+    }
     JAVA_OBJECT result = fromNSString(CN1_THREAD_STATE_PASS_ARG snapshot);
     [snapshot release];
     POOL_END();
@@ -9279,6 +9515,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isGPSEnabled___R_boolean(CN1_THREA
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_createCLLocation__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #ifdef INCLUDE_LOCATION_USAGE
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         com_codename1_impl_ios_IOSNative_createCLLocation = [[CLLocationManager alloc] init];
         if ([com_codename1_impl_ios_IOSNative_createCLLocation respondsToSelector:@selector     (CN1_REQUEST_LOCATION_AUTH)]) {
@@ -9288,6 +9525,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createCLLocation__(CN1_THREAD_STATE_M
             [com_codename1_impl_ios_IOSNative_createCLLocation CN1_REQUEST_LOCATION_AUTH];
         }
     });
+    CN1_RESUME_THREAD;
     CLLocationManager* c = com_codename1_impl_ios_IOSNative_createCLLocation;
     com_codename1_impl_ios_IOSNative_createCLLocation = nil;
     return (JAVA_LONG)((BRIDGE_CAST void*)c);
@@ -9298,6 +9536,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createCLLocation__(CN1_THREAD_STATE_M
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_getCurrentLocationObject___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer) {
 #ifdef INCLUDE_LOCATION_USAGE
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         CLLocationManager* l = (BRIDGE_CAST CLLocationManager*)((void *)peer);
@@ -9310,6 +9549,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_getCurrentLocationObject___long(CN1_T
 #endif
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     CLLocationManager* c = com_codename1_impl_ios_IOSNative_createCLLocation;
     com_codename1_impl_ios_IOSNative_createCLLocation = nil;
     return (JAVA_LONG)((BRIDGE_CAST void*)c);
@@ -9400,6 +9640,8 @@ void com_codename1_impl_ios_IOSNative_captureCamera___boolean_int_int(CN1_THREAD
 // all unavailable on watchOS and tvOS; camera capture is a no-op there (tvOS
 // has no camera).
 #if defined(INCLUDE_CAMERA_USAGE) && !TARGET_OS_WATCH && !TARGET_OS_TV
+    __block BOOL cn1CameraUnavailable = NO;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         UIImagePickerControllerSourceType sourceType = UIImagePickerControllerSourceTypeCamera; // default
@@ -9448,10 +9690,14 @@ void com_codename1_impl_ios_IOSNative_captureCamera___boolean_int_int(CN1_THREAD
             }
             
         } else {
-            com_codename1_impl_ios_IOSImplementation_capturePictureResult___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG nil);
+            cn1CameraUnavailable = YES; // reported after CN1_RESUME_THREAD
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
+    if (cn1CameraUnavailable) {
+        com_codename1_impl_ios_IOSImplementation_capturePictureResult___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG nil);
+    }
 #endif
 }
 
@@ -12347,7 +12593,9 @@ void com_codename1_impl_ios_IOSNative_screenshot__(CN1_THREAD_STATE_MULTI_ARG JA
     if ([NSThread isMainThread]) {
         captureWatchFrame();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), captureWatchFrame);
+        CN1_RESUME_THREAD;
     }
     JAVA_OBJECT wbyteArr = JAVA_NULL;
     if (wpng != nil && [wpng length] > 0) {
@@ -13020,6 +13268,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createImageFile___long_boolean_int_in
         }
     }
 #endif
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         GLUIImage* glll = (BRIDGE_CAST GLUIImage*)((void *)imagePeer);
@@ -13088,6 +13337,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createImageFile___long_boolean_int_in
 #endif
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #ifndef CN1_USE_ARC
     [(BRIDGE_CAST GLUIImage*)((void *)imagePeer) release];
 #endif
@@ -13142,7 +13392,9 @@ static BOOL cn1WaitForRecordPermission(void) {
         granted = answer;
         dispatch_semaphore_signal(sem);
     }];
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+    CN1_RESUME_THREAD;
 #if !OS_OBJECT_USE_OBJC
     dispatch_release(sem);
 #endif
@@ -13169,14 +13421,17 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
         // the session ceremony around it is iOS-only, and referencing it here at
         // all makes the file uncompilable for the macOS SDK.
         __block CN1AudioUnit* recorder = nil;
+        NSString* cn1PathArg = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
-            recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path)
+            recorder = [[CN1AudioUnit alloc] initWithPath:cn1PathArg
                                                  channels:audioChannels
                                                sampleRate:sampleRate
                                              sampleBuffer:(JAVA_ARRAY)sampleBuffer];
             POOL_END();
         });
+        CN1_RESUME_THREAD;
         return (JAVA_LONG)((BRIDGE_CAST void*)recorder);
 #elif defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV && !TARGET_OS_WATCH
         __block CN1AudioUnit* recorder = nil;
@@ -13186,6 +13441,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             return (JAVA_LONG)0;
         }
         __block NSString *exStr = nil;
+        NSString* cn1PathArg = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
             
@@ -13208,9 +13465,10 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             }
             
             // Permission was settled before this block (cn1WaitForRecordPermission).
-            recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path) channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
+            recorder = [[CN1AudioUnit alloc] initWithPath:cn1PathArg channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
             POOL_END();
         });
+        CN1_RESUME_THREAD;
         if (exStr != nil) {
             JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
             java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
@@ -13239,6 +13497,7 @@ void com_codename1_impl_ios_IOSNative_startAudioUnit___long(CN1_THREAD_STATE_MUL
     [audioUnit start];
 #else
 #if !TARGET_OS_WATCH
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AVAudioSession *audioSession = [AVAudioSession sharedInstance];
@@ -13246,6 +13505,7 @@ void com_codename1_impl_ios_IOSNative_startAudioUnit___long(CN1_THREAD_STATE_MUL
         [audioSession setCategory :AVAudioSessionCategoryPlayAndRecord error:&err];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     CN1AudioUnit* audioUnit = (BRIDGE_CAST CN1AudioUnit*)((void *)peer);
     [audioUnit start];
 #endif // !TARGET_OS_WATCH
@@ -13275,9 +13535,12 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
     // is the same AVFoundation object once that ceremony is removed.
     __block AVAudioRecorder* recorder = nil;
     __block NSString *exStr = nil;
+    NSString* filePathArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
+    __block BOOL cn1RecorderCreated = NO;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
-        NSString *filePath = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
+        NSString* filePath = filePathArg;
         NSFileManager *fm = [[NSFileManager alloc] init];
         NSString *ns = fixFilePath(filePath);
         if ([fm fileExistsAtPath:ns]) {
@@ -13301,10 +13564,13 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
             POOL_END();
             return;
         }
-        com_codename1_impl_ios_IOSImplementation_finishedCreatingAudioRecorder___java_io_IOException(
-            CN1_THREAD_GET_STATE_PASS_ARG JAVA_NULL);
+        cn1RecorderCreated = YES; // reported after CN1_RESUME_THREAD
         POOL_END();
     });
+    CN1_RESUME_THREAD;
+    if (cn1RecorderCreated) {
+        com_codename1_impl_ios_IOSImplementation_finishedCreatingAudioRecorder___java_io_IOException( CN1_THREAD_GET_STATE_PASS_ARG JAVA_NULL);
+    }
     if (exStr != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex,
@@ -13324,6 +13590,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
     __block AVAudioRecorder* recorder = nil;
      
     __block NSString *exStr = nil;
+    NSString* filePathArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         AVAudioSession *audioSession = [AVAudioSession sharedInstance];
@@ -13344,7 +13612,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
             return;
         }
         // Permission was settled before this block (cn1WaitForRecordPermission).
-        NSString * filePath = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
+        NSString* filePath = filePathArg;
 
         // cleanup older file if it exists in this location
         NSFileManager* fm = [[NSFileManager alloc] init];
@@ -13383,6 +13651,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         // after this block returns.
         POOL_END();
     });
+    CN1_RESUME_THREAD;
     if (exStr != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
@@ -13405,6 +13674,7 @@ void com_codename1_impl_ios_IOSNative_startAudioRecord___long(CN1_THREAD_STATE_M
                                                               JAVA_LONG  peer) {
 #ifdef INCLUDE_MICROPHONE_USAGE
     AVAudioRecorder* recorder = (BRIDGE_CAST AVAudioRecorder*)((void *)peer);
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if(![recorder prepareToRecord]) {
@@ -13422,6 +13692,7 @@ void com_codename1_impl_ios_IOSNative_startAudioRecord___long(CN1_THREAD_STATE_M
         // goes rather than a second release arriving.
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -13429,11 +13700,13 @@ void com_codename1_impl_ios_IOSNative_pauseAudioRecord___long(CN1_THREAD_STATE_M
                                                               JAVA_LONG  peer) {
 #ifdef INCLUDE_MICROPHONE_USAGE
     AVAudioRecorder* recorder = (BRIDGE_CAST AVAudioRecorder*)((void *)peer);
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         [recorder pause];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -13441,6 +13714,7 @@ void com_codename1_impl_ios_IOSNative_cleanupAudioRecord___long(CN1_THREAD_STATE
                                                                 JAVA_LONG  peer) {
 #ifdef INCLUDE_MICROPHONE_USAGE
     AVAudioRecorder* recorder = (BRIDGE_CAST AVAudioRecorder*)((void *)peer);
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         [recorder stop];
@@ -13449,6 +13723,7 @@ void com_codename1_impl_ios_IOSNative_cleanupAudioRecord___long(CN1_THREAD_STATE
 #endif
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -16553,6 +16828,7 @@ void com_codename1_impl_ios_IOSNative_hideTextEditing__(CN1_THREAD_STATE_MULTI_A
     if(editingComponent.hidden) {
         return;
     }
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if(editingComponent != nil) {
@@ -16565,12 +16841,14 @@ void com_codename1_impl_ios_IOSNative_hideTextEditing__(CN1_THREAD_STATE_MULTI_A
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 }
 
 void com_codename1_impl_ios_IOSNative_setNativeEditingComponentVisible___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN b) {
     if(editingComponent == nil) {
         return;
     }
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if(editingComponent != nil) {
@@ -16578,6 +16856,7 @@ void com_codename1_impl_ios_IOSNative_setNativeEditingComponentVisible___boolean
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 }
 
 void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT text) {
@@ -16591,10 +16870,12 @@ void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(
     if (editingComponent == nil) {
         return;
     }
+    NSString* nsTextArg = toNSString(CN1_THREAD_GET_STATE_PASS_ARG text);
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         if(editingComponent != nil) {
-            NSString* nsText = toNSString(CN1_THREAD_GET_STATE_PASS_ARG text);
+            NSString* nsText = nsTextArg;
             NSString* currText = ((UITextView*)editingComponent).text;
             if (![nsText isEqualToString:currText]) {
                 if ([editingComponent respondsToSelector:@selector(selectedRange)] &&
@@ -16620,6 +16901,7 @@ void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(
         }
         POOL_END();
     });
+    CN1_RESUME_THREAD;
 
 #endif
 }
@@ -18564,7 +18846,9 @@ static void cn1CancelScheduledLocalNotificationById(NSString *nsId) {
             }
             dispatch_semaphore_signal(sem);
         }];
+        CN1_YIELD_THREAD;
         dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)));
+        CN1_RESUME_THREAD;
         if ([matches count] > 0) {
             [center removePendingNotificationRequestsWithIdentifiers:matches];
 #if !TARGET_OS_TV
@@ -18705,9 +18989,11 @@ JAVA_VOID com_codename1_impl_ios_IOSNative_cancelLocalNotification___java_lang_S
         return;
     }
     NSString *nsId = toNSString(CN1_THREAD_STATE_PASS_ARG notificationId);
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         cn1CancelScheduledLocalNotificationById(nsId);
     });
+    CN1_RESUME_THREAD;
 }
 
 // ---------------------------------------------------------------------------
@@ -21956,9 +22242,11 @@ void com_codename1_impl_ios_IOSNative_documentsRemoveDomain__(CN1_THREAD_STATE_M
         // whether the completion has run or not.
         NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:CN1_DOCUMENTS_DOMAIN_TIMEOUT];
         [finished lock];
+        CN1_YIELD_THREAD;
         while (!removed && [finished waitUntilDate:deadline]) {
             // waitUntilDate returns on a signal OR a spurious wake; the flag is the condition.
         }
+        CN1_RESUME_THREAD;
         BOOL timedOut = !removed;
         [finished unlock];
         [finished release];
@@ -24688,6 +24976,8 @@ static JAVA_LONG cn1CreateFairPlayVideo(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT u
     NSString* sContent = contentId == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG contentId);
     NSString* sHeaders = licenseHeaders == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG licenseHeaders);
     __block AVPlayerViewController* moviePlayerInstance = nil;
+    __block id cn1VideoCbTarget = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         // Headers arrive as name\nvalue\n pairs, which keeps the native signature
@@ -24721,10 +25011,20 @@ static JAVA_LONG cn1CreateFairPlayVideo(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT u
 #ifndef CN1_USE_ARC
         [cn1Player release];
 #endif
-        registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG moviePlayerInstance.player, onCompletionCallbackId);
+        // Registered after CN1_RESUME_THREAD: it calls into Java.
+#ifndef CN1_USE_ARC
+        cn1VideoCbTarget = [(moviePlayerInstance.player) retain];
+#else
+        cn1VideoCbTarget = (moviePlayerInstance.player);
+#endif
         moviePlayerInstance.showsPlaybackControls = YES;
         POOL_END();
     });
+    CN1_RESUME_THREAD;
+    registerVideoCallbackAV(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
+#ifndef CN1_USE_ARC
+    [cn1VideoCbTarget release];
+#endif
     return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 }
 
@@ -24922,7 +25222,9 @@ JAVA_INT com_codename1_impl_ios_IOSFeatureNative_permissionStatus___int_R_int(CN
                 }
                 dispatch_semaphore_signal(sem);
             }];
+            CN1_YIELD_THREAD;
             dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)));
+            CN1_RESUME_THREAD;
             return result;
 #else
             return CN1_PERM_UNKNOWN;

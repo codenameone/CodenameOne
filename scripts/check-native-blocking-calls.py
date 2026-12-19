@@ -168,7 +168,22 @@ def _load_blanker():
     spec = importlib.util.spec_from_file_location('cn1_cpp_linkage', path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.blank_comments_and_literals
+    inner = mod.blank_comments_and_literals
+
+    def keep_newlines(text):
+        # The linkage blanker turns a backslash-newline continuation inside a
+        # string literal into spaces, which shifts every later line number
+        # (IOSNative.m's WKWebView bootstrap script moved findings 6 lines).
+        # Lengths are preserved, so put the raw newlines back.
+        out = inner(text)
+        if out.count('\n') == text.count('\n'):
+            return out
+        chars = list(out)
+        for i, ch in enumerate(text):
+            if ch == '\n':
+                chars[i] = '\n'
+        return ''.join(chars)
+    return keep_newlines
 
 
 blank = _load_blanker()

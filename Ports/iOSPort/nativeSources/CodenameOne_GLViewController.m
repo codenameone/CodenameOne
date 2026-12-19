@@ -110,7 +110,9 @@ void cn1RunSyncOnMainQueue(void (^block)(void)) {
     if ([NSThread isMainThread] || dispatch_get_specific(&cn1MainQueueSpecificKey) != NULL) {
         block();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), block);
+        CN1_RESUME_THREAD;
     }
 }
 
@@ -839,7 +841,9 @@ void* Java_com_codename1_impl_ios_IOSImplementation_createImageImpl
     if ([NSThread isMainThread]) {
         decodeImageData();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), decodeImageData);
+        CN1_RESUME_THREAD;
     }
 #else
     img = CN1AppleImageWithDataCompat(nd); // mrr: no block in this branch; the watch-only block above is not compiled
