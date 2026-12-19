@@ -78,6 +78,8 @@ final class ExtensionUsage {
 
     /** The binary name of the application class, or null for a companion-only extension. */
     String applicationClass;
+    /** How generated source names {@link #applicationClass}: {@code Main.Addon} for a member class. */
+    String applicationSourceName;
 
     /** Every concrete ExtensionApplication found (dotted names); several only when not validated. */
 
@@ -109,6 +111,8 @@ final class ExtensionUsage {
         final Set<String> classRefs = new HashSet<String>();
         /** Whether the class lies in the framework's own package tree, {@code com/codename1/}. */
         boolean framework;
+        /** The enclosing class when this one is a member class (InnerClasses), else null. */
+        String outer;
     }
 
     /**
@@ -184,6 +188,7 @@ final class ExtensionUsage {
         if (!found.isEmpty()) {
             String name = found.get(0);
             u.applicationClass = name.replace('/', '.');
+            u.applicationSourceName = sourceName(name, all);
             for (ClassInfo c = all.get(name); c != null && !APPLICATION.equals(c.name); c = all.get(c.superName)) {
                 for (String[] p : PAGES) {
                     if (c.methods.contains(p[0] + "()Lcom/codename1/ui/Form;")) {
@@ -350,7 +355,45 @@ final class ExtensionUsage {
         }
         skipMembers(in, null);
         skipMembers(in, c.methods, utf8);
+        // InnerClasses tells a member class (Main$Addon, source Main.Addon) from a top-level
+        // class whose name merely contains a dollar.
+        int classAttrs = in.readUnsignedShort();
+        for (int a = 0; a < classAttrs; a++) {
+            String attr = utf8[in.readUnsignedShort()];
+            int len = in.readInt();
+            if ("InnerClasses".equals(attr)) {
+                int n = in.readUnsignedShort();
+                for (int k = 0; k < n; k++) {
+                    int inner = in.readUnsignedShort();
+                    int outerIdx = in.readUnsignedShort();
+                    in.readUnsignedShort();
+                    in.readUnsignedShort();
+                    if (inner != 0 && outerIdx != 0 && c.name.equals(utf8[classIndex[inner]])) {
+                        c.outer = utf8[classIndex[outerIdx]];
+                    }
+                }
+            } else {
+                in.readFully(new byte[len]);
+            }
+        }
         return c;
+    }
+
+    /** The name source code uses for {@code internal}: member classes joined with dots. */
+    static String sourceName(String internal, Map<String, ClassInfo> all) {
+        String simple = "";
+        String current = internal;
+        Set<String> seen = new HashSet<String>();
+        while (seen.add(current)) {
+            ClassInfo c = all.get(current);
+            String outer = c == null ? null : c.outer;
+            if (outer == null || !current.startsWith(outer + "$")) {
+                return (current + simple).replace('/', '.');
+            }
+            simple = "." + current.substring(outer.length() + 1) + simple;
+            current = outer;
+        }
+        return internal.replace('/', '.');
     }
 
     private static void skipMembers(DataInputStream in, Set<String> names) throws IOException {

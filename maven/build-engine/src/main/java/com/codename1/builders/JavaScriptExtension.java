@@ -378,10 +378,17 @@ final class JavaScriptExtension {
                     throw new IOException(HINT + ".commands: '" + key + "' is not a shortcut browsers accept; use "
                             + "Ctrl, Alt, Command or MacCtrl, optionally Shift, and a letter, digit or named key");
                 }
-                // Command and MacCtrl exist only on macOS; under "default" they would make every
-                // other platform refuse to install the extension, so they are the Mac's own key.
-                boolean macOnly = key.startsWith("Command+") || key.startsWith("MacCtrl+");
-                c.put("suggested_key", Collections.singletonMap(macOnly ? "mac" : "default", key));
+                // Command and MacCtrl exist only on macOS: under "default" other platforms refuse
+                // to install, and a "mac" entry alone leaves them with no shortcut, which Chrome
+                // also refuses. So the Mac gets the key as written and the default is Ctrl.
+                Map<String, Object> keys = new LinkedHashMap<String, Object>();
+                if (key.startsWith("Command+") || key.startsWith("MacCtrl+")) {
+                    keys.put("default", "Ctrl" + key.substring(key.indexOf('+')));
+                    keys.put("mac", key);
+                } else {
+                    keys.put("default", key);
+                }
+                c.put("suggested_key", keys);
             }
             c.put("description", cmd);
             out.put(cmd, c);

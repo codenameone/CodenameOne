@@ -240,7 +240,7 @@ public class JavaScriptBuilder extends Executor {
             String translatorAppName = sanitizeIdentifier(request.getMainClass()) + "JavaScriptMain";
             translatingExtension = extensionOnly;
             File launcherJava = writeLauncher(buildDir, translatorAppName, request.getPackageName(), request.getMainClass(), stageClasses, nativeInterfaces, request,
-                    extensionOnly ? extensionUsage.applicationClass : null);
+                    extensionOnly ? extensionUsage.applicationSourceName : null);
             compileLauncher(launcherJava, generatedImpls, stageClasses, portClassesStaged);
             String extensionAppName = null;
             if (extensionUsage.applicationClass != null && !extensionOnly) {
@@ -248,7 +248,8 @@ public class JavaScriptBuilder extends Executor {
                 // application's; the translator keeps only what each one's main reaches.
                 extensionAppName = sanitizeIdentifier(request.getMainClass()) + "ExtensionMain";
                 File extLauncher = writeLauncher(buildDir, extensionAppName, request.getPackageName(), request.getMainClass(), stageClasses, nativeInterfaces, request,
-                        extensionUsage.applicationClass);
+                        // Source form: a member class is Main.Addon there, not Main$Addon.
+                        extensionUsage.applicationSourceName);
                 compileLauncher(extLauncher, generatedImpls, stageClasses, portClassesStaged);
             }
 
@@ -708,9 +709,7 @@ public class JavaScriptBuilder extends Executor {
             if (extensionClass != null) {
                 // An ExtensionApplication: the background never boots the display, and each
                 // page boots it with a lifecycle that shows the page's form.
-                pw.println("        com.codename1.impl.html5.ExtensionLauncher.launch(new "
-                        // A nested class is found by its binary name (Main$Addon); source names it Main.Addon.
-                        + extensionClass.replace('$', '.') + "(), new Runnable() {");
+                pw.println("        com.codename1.impl.html5.ExtensionLauncher.launch(new " + extensionClass + "(), new Runnable() {");
             } else {
                 pw.println("        ParparVMBootstrap.bootstrap(new " + mainClass + "(), new Runnable() {");
             }

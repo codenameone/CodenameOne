@@ -165,7 +165,8 @@
     // A failed replacement is shown from failedFiles, so a render after it (another value saved)
     // keeps the message and the way out of it.
     var showFailure = function() {
-      status.textContent = 'The file could not be read. Choose it again.';
+      status.textContent = typeof failedFiles[f.name] === 'string' ? failedFiles[f.name]
+          : 'The file could not be read. Choose it again.';
       if (value != null) {
         var keep = el('button', 'link', 'Keep the previous file');
         keep.type = 'button';
@@ -191,12 +192,19 @@
       if (!file) {
         return;
       }
+      var generation = (fileGeneration[f.name] || 0) + 1;
+      // A newer choice, even a refused one, supersedes a read still in flight.
+      fileGeneration[f.name] = generation;
       if (file.size > MAX_FILE) {
-        status.textContent = 'That file is larger than 1 MB.';
+        // Refused like a failed read: a Send waiting on a text write must not go out with the
+        // previous file while the user is looking at this message.
+        failedFiles[f.name] = 'That file is larger than 1 MB.';
+        $('next').disabled = true;
+        if (state) {
+          render(state);
+        }
         return;
       }
-      var generation = (fileGeneration[f.name] || 0) + 1;
-      fileGeneration[f.name] = generation;
       var reader = new FileReader();
       readsInFlight++;
       $('next').disabled = true;
@@ -215,9 +223,13 @@
       reader.onerror = function() {
         finish();
         if (fileGeneration[f.name] === generation) {
-          failedFiles[f.name] = true;
+          failedFiles[f.name] = 'The file could not be read. Choose it again.';
           $('next').disabled = true;
-          showFailure();
+          // Through a render, not this control: the panel may have been redrawn while the file
+          // was read, and this one is no longer on screen.
+          if (state) {
+            render(state);
+          }
         }
       };
       reader.readAsDataURL(file);

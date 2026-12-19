@@ -266,18 +266,33 @@ function commitSessions(all, id, oid) {
   });
 }
 
-// Marks a committed entry so it stays deliverable after a browser restart. Best effort.
+// Marks a committed entry so it stays deliverable after a browser restart, retrying a few
+// times with a growing pause: the session is already deleted, so this is the only durable
+// record left. Should every try fail, the record in session storage still covers this browser
+// session; only a restart before delivery then loses the outcome.
 function markCommitted(oid) {
-  return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
-    var changed = false;
-    list.forEach(function(m) {
-      if (m.oid === oid && !m.committed) {
-        m.committed = true;
-        changed = true;
+  var attempt = function(n) {
+    return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
+      var changed = false;
+      list.forEach(function(m) {
+        if (m.oid === oid && !m.committed) {
+          m.committed = true;
+          changed = true;
+        }
+      });
+      return changed ? put(ext.storage.local, 'cn1.outcomes', list) : null;
+    }).catch(function() {
+      if (n >= 3) {
+        return null;
       }
+      return new Promise(function(resolve) {
+        setTimeout(resolve, 200 * Math.pow(4, n));
+      }).then(function() {
+        return attempt(n + 1);
+      });
     });
-    return changed ? put(ext.storage.local, 'cn1.outcomes', list) : null;
-  }).catch(function() {});
+  };
+  return attempt(0);
 }
 
 // Removes the uncommitted entries of a session: what a refused Send left behind, once the
@@ -339,7 +354,8 @@ function claimOutcome(oid) {
 }
 
 // Outcomes that could neither be sent nor stored (local storage refusing writes). Kept in this
-// worker and offered to the next tab that says hello.
+// worker and offered to the next tab that says hello. Claimed like stored ones (``claimed``),
+// so two tabs saying hello together send each once, and removed by identity.
 var unsentOutcomes = [];
 
 // Sends the deliverable outcomes to one tab in order, removing each only once that tab received
@@ -349,9 +365,18 @@ function flushOutcomes(tabId) {
   var p = Promise.resolve(true);
   unsentOutcomes.slice().forEach(function(msg) {
     p = p.then(function(ok) {
-      return ok && sendToTab(tabId, msg).then(function(sent) {
-        if (sent) {
-          unsentOutcomes.splice(unsentOutcomes.indexOf(msg), 1);
+      if (!ok) {
+        return false;
+      }
+      if (unsentOutcomes.indexOf(msg) < 0 || msg.claimed) {
+        return true;
+      }
+      msg.claimed = true;
+      return sendToTab(tabId, msg).then(function(sent) {
+        delete msg.claimed;
+        var at = unsentOutcomes.indexOf(msg);
+        if (sent && at >= 0) {
+          unsentOutcomes.splice(at, 1);
         }
         return sent;
       });
@@ -423,11 +448,13 @@ function sendUnstaged(msg, preferredTabId) {
     }
     return serialized(function() {
       return storeOutcome(msg, true);
-    }).then(function() {
-      return false;
-    }, function() {
+    }).then(null, function() {
       unsentOutcomes.push(msg);
-      return false;
+    }).then(function() {
+      // A tab that said hello while this was being kept found nothing; offer it again.
+      return deliverOutcomes(preferredTabId).catch(function() {
+        return false;
+      });
     });
   });
 }
@@ -439,6 +466,10 @@ function flushPending(tabId, queuedOnly) {
         return pending;
       });
     });
+  }).then(null, function() {
+    // The queue could not be taken (storage refusing writes): it stays stored for the next
+    // hello, and the outcomes below, some held only in memory, still go out.
+    return [];
   }).then(function(pending) {
     var p = Promise.resolve();
     pending.forEach(function(msg) {
@@ -1055,7 +1086,8 @@ function fromApp(msg, sender) {
   var tabId = sender.tab ? sender.tab.id : null;
   switch (msg.type) {
     case 'hello':
-      return flushPending(tabId).then(function() {
+      // The tab is ready whatever delivery managed; what did not go out waits for later.
+      return flushPending(tabId).catch(function() {}).then(function() {
         return { type: 'ready', version: VERSION };
       });
     case 'badge':

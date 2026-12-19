@@ -174,6 +174,21 @@ class ExtensionUsageTest {
     }
 
     @Test
+    void theLauncherNamesAMemberClassInSourceForm(@TempDir File dir) throws Exception {
+        File nested = compile(new File(dir, "n"),
+                "com/example/Main.java", "package com.example;\n"
+                + "public class Main { public static class Addon extends com.codename1.extension.ExtensionApplication { } }");
+        ExtensionUsage u = ExtensionUsage.scan(nested);
+        assertEquals("com.example.Main$Addon", u.applicationClass);
+        assertEquals("com.example.Main.Addon", u.applicationSourceName);
+        // A top-level class whose name holds a dollar keeps it.
+        File dollar = compile(new File(dir, "d"),
+                "com/example/Notes$Addon.java", "package com.example;\n"
+                + "public class Notes$Addon extends com.codename1.extension.ExtensionApplication { }");
+        assertEquals("com.example.Notes$Addon", ExtensionUsage.scan(dollar).applicationSourceName);
+    }
+
+    @Test
     void frameworkCallsAndTextDoNotCount(@TempDir File dir) throws Exception {
         File classes = compile(dir,
                 "com/codename1/extension/Helper.java", "package com.codename1.extension;\n"
@@ -211,10 +226,10 @@ class ExtensionUsageTest {
         BuildRequest r = new BuildRequest();
         r.putArgument("javascript.extension.commands", "a,b,c,d,e:Ctrl+E");
         assertEquals(5, JavaScriptExtension.commands(r).size());
-        // Command and MacCtrl exist only on a Mac, so they are suggested for the Mac alone.
+        // Command and MacCtrl exist only on a Mac: the Mac gets them, everyone else Ctrl.
         r.putArgument("javascript.extension.commands", "a:MacCtrl+Y,b:Ctrl+Y");
         Map<String, Object> mac = JavaScriptExtension.commands(r);
-        assertEquals("{mac=MacCtrl+Y}", String.valueOf(((Map<?, ?>) mac.get("a")).get("suggested_key")));
+        assertEquals("{default=Ctrl+Y, mac=MacCtrl+Y}", String.valueOf(((Map<?, ?>) mac.get("a")).get("suggested_key")));
         assertEquals("{default=Ctrl+Y}", String.valueOf(((Map<?, ?>) mac.get("b")).get("suggested_key")));
     }
 

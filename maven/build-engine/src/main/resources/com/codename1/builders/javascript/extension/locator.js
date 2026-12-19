@@ -70,6 +70,35 @@
     return style.visibility !== 'hidden' && style.display !== 'none';
   }
 
+  // A name computed from content, in document order: text, an image's alt and a child's own
+  // aria-label (<button><img alt="Save"> draft</button> is "Save draft"). Hidden descendants
+  // add nothing.
+  function contentName(el) {
+    var out = [];
+    var walk = function(node) {
+      for (var c = node.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 3) {
+          out.push(c.nodeValue);
+        } else if (c.nodeType === 1) {
+          if (c.hidden || c.getAttribute('aria-hidden') === 'true' || !visible(c)
+              && c.ownerDocument.defaultView.getComputedStyle(c).display !== 'contents') {
+            continue;
+          }
+          var own = c.getAttribute('aria-label');
+          if (norm(own)) {
+            out.push(' ' + own + ' ');
+          } else if (c.tagName === 'IMG') {
+            out.push(' ' + (c.getAttribute('alt') || '') + ' ');
+          } else if (!/^(SCRIPT|STYLE|TEMPLATE)$/.test(c.tagName)) {
+            walk(c);
+          }
+        }
+      }
+    };
+    walk(el);
+    return out.join('').replace(/\s+/g, ' ').trim();
+  }
+
   function textOf(el) {
     return el.innerText != null ? el.innerText : el.textContent;
   }
@@ -150,22 +179,10 @@
     if (el.tagName === 'IMG' && norm(el.getAttribute('alt'))) {
       return el.getAttribute('alt');
     }
-    if (!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && norm(textOf(el))) {
-      return textOf(el);
-    }
     if (!/^(INPUT|TEXTAREA|SELECT|IMG)$/.test(el.tagName)) {
-      // Named from content that is not text: <button><img alt="Save"></button>, or a child
-      // carrying its own aria-label (an icon font's span).
-      var alts = [];
-      var inner = el.querySelectorAll('img[alt], [aria-label]');
-      for (var k = 0; k < inner.length; k++) {
-        var t = inner[k].getAttribute('aria-label') || inner[k].getAttribute('alt');
-        if (norm(t)) {
-          alts.push(t);
-        }
-      }
-      if (alts.length) {
-        return alts.join(' ');
+      var content = contentName(el);
+      if (norm(content)) {
+        return content;
       }
     }
     var sources = ['title', 'placeholder'];
@@ -221,19 +238,32 @@
   // The element holding the value a label presents.
   // The first grid column a cell occupies, counting the colspans before it.
   // The table's cells by grid position, counting colspan and the rows a rowspan reaches into,
-  // as the browser lays them out: grid[rowIndex][column] is the cell covering that slot.
+  // as the browser lays them out: grid[rowIndex][column] is the cell covering that slot. A span
+  // stops at the end of its row group (thead, tbody, tfoot), and rowspan="0" runs to that end.
+  // Only cells count, so a <template> or <script> in a row moves nothing.
   function tableGrid(table) {
+    if (grids && grids.has(table)) {
+      return grids.get(table);
+    }
     var grid = [];
-    for (var r = 0; r < table.rows.length; r++) {
+    var rows = table.rows;
+    for (var r = 0; r < rows.length; r++) {
       grid[r] = grid[r] || [];
+      var group = rows[r].parentElement;
+      var groupEnd = r;
+      while (groupEnd + 1 < rows.length && rows[groupEnd + 1].parentElement === group) {
+        groupEnd++;
+      }
       var col = 0;
-      for (var c = table.rows[r].firstElementChild; c; c = c.nextElementSibling) {
+      var cells = rows[r].cells;
+      for (var i = 0; i < cells.length; i++) {
+        var c = cells[i];
         while (grid[r][col]) {
           col++;
         }
         var cs = Math.max(1, c.colSpan || 1);
-        var rs = Math.max(1, c.rowSpan || 1);
-        for (var dr = 0; dr < rs && r + dr < table.rows.length; dr++) {
+        var rs = c.rowSpan === 0 ? groupEnd - r + 1 : Math.max(1, c.rowSpan || 1);
+        for (var dr = 0; dr < rs && r + dr <= groupEnd; dr++) {
           grid[r + dr] = grid[r + dr] || [];
           for (var dc = 0; dc < cs; dc++) {
             grid[r + dr][col + dc] = c;
@@ -242,8 +272,15 @@
         col += cs;
       }
     }
+    if (grids) {
+      grids.set(table, grid);
+    }
     return grid;
   }
+
+  // Grids built during one lookup, so a long table is laid out once rather than per match;
+  // dropped afterwards so the next lookup sees the page as it is then.
+  var grids = null;
 
   function tableOf(row) {
     var t = row && row.closest ? row.closest('table') : null;
@@ -392,14 +429,19 @@
         return byRole(scope, loc).filter(visible);
       case 'label':
         var out = [];
-        byText(scope, loc).filter(visible).forEach(function(lab) {
-          var v = valueOfLabel(lab);
-          // The label being visible says nothing about the field it names, and a label inside
-          // within(...) may point at a field outside it, which is not in scope.
-          if (v && scope.contains(v) && shown(v) && out.indexOf(v) < 0) {
-            out.push(v);
-          }
-        });
+        grids = typeof Map === 'function' ? new Map() : null;
+        try {
+          byText(scope, loc).filter(visible).forEach(function(lab) {
+            var v = valueOfLabel(lab);
+            // The label being visible says nothing about the field it names, and a label inside
+            // within(...) may point at a field outside it, which is not in scope.
+            if (v && scope.contains(v) && shown(v) && out.indexOf(v) < 0) {
+              out.push(v);
+            }
+          });
+        } finally {
+          grids = null;
+        }
         return out;
       case 'testid':
         return Array.prototype.slice.call(scope.querySelectorAll('[data-testid="' + cssEscape(loc.value) + '"]'))
