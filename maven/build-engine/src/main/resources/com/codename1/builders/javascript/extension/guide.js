@@ -183,9 +183,13 @@
       return;
     }
     var changedStep = !state || state.step !== next.step || state.id !== next.id;
+    // A changed value (a new revision) asks for a fresh report even when the page looks the
+    // same: background.js waits for this tab's current address before a step bound to a page
+    // may finish, and a report identical to the last one would never be sent.
+    var changedValues = !state || state.revision !== next.revision;
     state = next;
     mount();
-    if (changedStep) {
+    if (changedStep || changedValues) {
       lastReport = null;
     }
     evaluate();
