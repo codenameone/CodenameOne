@@ -353,11 +353,16 @@ static DWORD WINAPI cn1CameraWorker(LPVOID param) {
         }
         if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0) break;
         if (!sample) continue;
+        /* A CreateThread worker is never attached, so this parks nothing today; it
+           keeps the acquisition parked should a Java thread ever run this loop,
+           since the holder may block in WriteSample (cn1CameraWriteLocked). */
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1LkV);
         EnterCriticalSection(&s->lock); // cn1-blocking: capture worker started by CreateThread, never runs Java; the holder may block in WriteSample, so Java threads park before taking s->lock
         if (s->writer) {
             cn1CameraWriteLocked(s, sample.Get(), s->videoStream, &s->lastVideoTs, s->frameDuration);
         }
         LeaveCriticalSection(&s->lock);
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1LkV);
         ComPtr<IMFMediaBuffer> buffer;
         if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) || !buffer) continue;
         BYTE* data = NULL;
@@ -596,11 +601,16 @@ static DWORD WINAPI cn1CameraAudioWorker(LPVOID param) {
         if (!sample) continue;
         LONGLONG duration = 0;
         sample->GetSampleDuration(&duration);
+        /* A CreateThread worker is never attached, so this parks nothing today; it
+           keeps the acquisition parked should a Java thread ever run this loop,
+           since the holder may block in WriteSample (cn1CameraWriteLocked). */
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1LkA);
         EnterCriticalSection(&s->lock); // cn1-blocking: capture worker started by CreateThread, never runs Java; the holder may block in WriteSample, so Java threads park before taking s->lock
         if (s->writer && s->hasAudio) {
             cn1CameraWriteLocked(s, sample.Get(), s->audioStream, &s->lastAudioTs, duration);
         }
         LeaveCriticalSection(&s->lock);
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1LkA);
     }
     CoUninitialize();
     return 0;
