@@ -131,6 +131,20 @@ jobs:
         shell: bash
         run: scripts/check-ios-mrc-block-writes.py
 
+      # ParparVM's collector waits for every active Java thread to reach a
+      # safepoint; a native that blocks (dispatch_sync, a semaphore, a lock)
+      # without CN1_YIELD_THREAD/CN1_RESUME_THREAD stalls every collection,
+      # 10-220 s per cycle on iOS CI. Absolute: no baseline.
+      - name: Self-test the native blocking-call gate
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-native-blocking-calls.py --self-test
+
+      - name: Blocking natives park the thread for the collector
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-native-blocking-calls.py
+
       # The release workflow's Instant TestFlight job runs only on a tag, so
       # nothing else exercises it before a release: test its build picking,
       # settings stamping and secret handling here, offline, on every PR.
