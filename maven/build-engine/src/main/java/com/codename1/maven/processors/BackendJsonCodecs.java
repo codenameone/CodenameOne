@@ -2535,8 +2535,10 @@ final class BackendJsonCodecs {
                 }
                 // A later null for the same member wins over an earlier value, as
                 // in the tree reader: the earlier one is discarded, not kept.
-                sb.append(ind).append("} else {\n");
-                nullPrimitive(sb, t, local, flag, ind + "    ");
+                if (!p.required) {
+                    sb.append(ind).append("} else {\n");
+                    nullPrimitive(sb, t, local, flag, ind + "    ");
+                }
                 sb.append(ind).append("}\n");
                 return;
             }
@@ -2557,8 +2559,9 @@ final class BackendJsonCodecs {
             if (p.required) {
                 sb.append(ind).append("    throw ").append(CODEC).append(".mismatch(here, ")
                   .append(key).append(", -1, \"a value\", null);\n");
+            } else {
+                nullPrimitive(sb, t, local, flag, ind + "    ");
             }
-            nullPrimitive(sb, t, local, flag, ind + "    ");
             sb.append(ind).append("} else {\n");
             sb.append(ind).append("    ").append(local).append(" = ")
               .append(streamScalar(t, "here, " + key + ", -1")).append(";\n");

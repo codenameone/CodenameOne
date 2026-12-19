@@ -189,6 +189,28 @@ class JsonStreamTest {
         assertThrows(IOException.class, () -> walk("{\"a" + (char) 1 + "b\":1}"));
         assertThrows(IOException.class, () -> walk("{\"unterminated"));
         assertThrows(IOException.class, () -> walk("{\"abcdefghijklmnop"));
+        // A malformed escape fails the document even in a member nobody reads.
+        assertThrows(IOException.class, () -> walk("{\"bad\\x\":1}"));
+        assertThrows(IOException.class, () -> walk("{\"bad\\u12\":1}"));
+    }
+
+    @Test
+    @DisplayName("a lowered cn1.json.maxDepth does not lower the depth a skipped value may have")
+    void loweredDepthKeepsSkipDefault() throws IOException {
+        int before = JsonCodec.maxDepth();
+        JsonCodec.setMaxDepth(4);
+        try {
+            StringBuilder v = new StringBuilder("{\"x\":");
+            for (int i = 0; i < 20; i++) {
+                v.append('[');
+            }
+            for (int i = 0; i < 20; i++) {
+                v.append(']');
+            }
+            walk(v.append('}').toString());
+        } finally {
+            JsonCodec.setMaxDepth(before);
+        }
     }
 
     @Test
