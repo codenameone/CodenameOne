@@ -381,6 +381,19 @@ def lock_target(code, m):
             depth += {'(': 1, ')': -1}.get(code[i], 0)
             i += 1
         arg = code[m.end():i - 1]
+        # Only the first argument names the lock: `pthread_mutex_timedlock(&m,
+        # &deadline)` and the timed rwlock calls carry a timeout after it, and
+        # keying on the whole list would never match the `unlock(&m)`.
+        d, cut = 0, len(arg)
+        for j, c in enumerate(arg):
+            if c in '([{':
+                d += 1
+            elif c in ')]}':
+                d -= 1
+            elif c == ',' and d == 0:
+                cut = j
+                break
+        arg = arg[:cut]
     else:
         # Objective-C `[obj lock]` / `[obj unlock]`: the receiver
         b = code.rfind('[', 0, m.start() + 1)
@@ -761,6 +774,62 @@ def derive_java_macros(texts, helpers=frozenset()):
         found = new
 
 
+# A call whose block or lambda argument runs later, on another thread.
+ASYNC_CALL = re.compile(r'(?:\bdispatch_after\w*|\w*[Aa]sync\w*|\bperformSelectorInBackground\w*'
+                        r'|\bdetachNewThread\w*|\bCreateThread|\b_beginthread\w*|\bpthread_create'
+                        r'|\bstd::thread|\bthread)\s*\($')
+
+
+def blank_deferred_bodies(body):
+    """`body` with the bodies of lambdas and blocks that do not run during the
+    call blanked: one stored in a variable that is never called in this body, or
+    one handed to an asynchronous API. An immediately invoked lambda, a stored
+    one that is called, and a block passed to a synchronous call (dispatch_sync,
+    a sort comparator) still run here, so they stay."""
+    spans = []
+    for pat in (BLOCK_LITERAL, LAMBDA):
+        for m in pat.finditer(body):
+            if m.start() == 0:
+                continue
+            b = m.end() - 1
+            e = matching_brace(body, b)
+            if e is None or e <= b:
+                continue
+            if body[e + 1:e + 40].lstrip().startswith('('):
+                continue  # invoked right here
+            head = body[:m.start()].rstrip()
+            v = re.search(r'([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*=$', head)
+            if v:
+                if re.search(r'\b%s\s*\(' % re.escape(v.group(1)), body[e + 1:]):
+                    continue  # stored, then called in this body
+                spans.append((b, e))
+                continue
+            # an argument: deferred when the innermost open call is asynchronous
+            depth, k = 0, m.start() - 1
+            while k >= 0:
+                c = body[k]
+                if c in ')]':
+                    depth += 1
+                elif c in '([':
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif c in ';{}' and depth == 0:
+                    k = -1
+                    break
+                k -= 1
+            if k >= 0 and body[k] == '(' and ASYNC_CALL.search(body[max(0, k - 60):k + 1]):
+                spans.append((b, e))
+    if not spans:
+        return body
+    out = list(body)
+    for b, e in spans:
+        for i in range(b + 1, e):
+            if out[i] != '\n':
+                out[i] = ' '
+    return ''.join(out)
+
+
 def derive_io_helpers(texts):
     """Function names whose body (transitively) does blocking I/O, so rule 4
     follows `lock; helper(); unlock` to the send the helper makes."""
@@ -769,7 +838,7 @@ def derive_io_helpers(texts):
         code = blank_preprocessor(blank(raw))
         for name, s, e, _ in functions(code):
             if name and ':' not in name and name not in NOT_WRAPPER_NAMES and c_function_head(code, s, name):
-                bodies.append((name, code[s:e + 1]))
+                bodies.append((name, blank_deferred_bodies(code[s:e + 1])))
     found = set()
     while True:
         rx = _name_re(found)
@@ -918,10 +987,30 @@ SELF_TEST = [
      'void f(void) { CN1_YIELD_THREAD; pthread_mutex_lock(&m);\n'
      ' if (err) { CN1_RESUME_THREAD; send(s, p, n, 0); pthread_mutex_unlock(&m); return; }\n'
      ' pthread_mutex_unlock(&m); CN1_RESUME_THREAD; }'),
+    ('rule 4: an invoked lambda in a helper does I/O under the lock', 4,
+     'static void prepare(void) { auto task = [&]() { send(s, p, n, 0); }; task(); }\n'
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' prepare(); pthread_mutex_unlock(&m); }'),
+    ('rule 4: an immediately invoked lambda in a helper does I/O under the lock', 4,
+     'static void prepare(void) { [&]() { send(s, p, n, 0); }(); }\n'
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' prepare(); pthread_mutex_unlock(&m); }'),
+    ('rule 4: a block passed to dispatch_sync in a helper does I/O under the lock', 4,
+     'static void prepare(void) { dispatch_sync(q, ^{ send(s, p, n, 0); }); }\n'
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' prepare(); pthread_mutex_unlock(&m); }'),
     ('rule 1: std::lock_guard', 1,
      'void f(void) { std::lock_guard<std::mutex> g(m); }'),
 ]
 SELF_TEST_PASS = [
+    ('timedlock keyed on its lock argument, not the timeout',
+     'void f(void) { pthread_mutex_timedlock(&m, &dl); // cn1-blocking: holders never wait\n'
+     ' n++; pthread_mutex_unlock(&m); send(s, b, n, 0); }\n'),
+    ('a helper that only stores a lambda doing I/O, called under a lock',
+     'static void prepare(void) { auto task = [&]() { send(s, p, n, 0); }; keep(task); }\n'
+     'static void later(void) { dispatch_async(q, ^{ send(s, p, n, 0); }); }\n'
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' prepare(); later(); pthread_mutex_unlock(&m); }\n'),
     ('IF_ATTACHED parking function nested, I/O under a parked lock, branch resume that re-parks',
      'static void waitIt(void) { CN1_YIELD_THREAD_IF_ATTACHED(a); usleep(1); CN1_RESUME_THREAD_IF_ATTACHED(a); }\n'
      'void f(void) { CN1_YIELD_THREAD_IF_ATTACHED(v); waitIt(); pthread_mutex_lock(&m); send(s, b, n, 0);\n'

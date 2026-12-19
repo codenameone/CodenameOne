@@ -931,6 +931,11 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     /// kinds, and one of those completing would clear an unrelated newer transfer that is still
     /// in flight -- after which the next publish displaces it before the watch ever sees it.
     WCSessionUserInfoTransfer *_complicationInFlightTransfer;
+    /// YES once the restore of the queue parked on disk has merged (or found nothing). No
+    /// payload is sent before then: activation can complete ahead of the restore block, and a
+    /// kind sent and retired in that window would come back from disk as an OLDER entry and be
+    /// sent again, spending a transfer on stale content. The restore kicks the queue when done.
+    BOOL _complicationsRestored;
     /// Transfers whose completion arrived before the sending thread could record them.
     ///
     /// transferCurrentComplicationUserInfo: can complete on the delegate queue before it has even
@@ -1067,12 +1072,17 @@ static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
     dispatch_async(cn1PendingComplicationsWriteQueue(), ^{
         NSData *encoded = [NSData dataWithContentsOfFile:cn1PendingComplicationsPath()];
         if (encoded != nil) {
-            [self restorePendingComplicationsFromData:encoded];
+            [self mergeRestoredComplicationsFromData:encoded];
         }
+        @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
+            _complicationsRestored = YES;
+        }
+        // Whatever activation or an enqueue tried to send meanwhile was held; send it now.
+        [self sendNextComplicationUserInfo];
     });
 }
 
-- (void)restorePendingComplicationsFromData:(NSData *)encoded {
+- (void)mergeRestoredComplicationsFromData:(NSData *)encoded {
     id doc = [NSPropertyListSerialization propertyListWithData:encoded options:0 format:NULL
                                                          error:nil];
     if (![doc isKindOfClass:[NSDictionary class]]) {
@@ -1091,15 +1101,17 @@ static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
                 continue;
             }
             // A kind published since the restore is NEWER than what was parked, so the parked
-            // one is dropped rather than overwriting it.
-            if ([_pendingComplications objectForKey:kind] != nil) {
+            // one is dropped rather than overwriting it. Sends are held until this merge ends,
+            // so nothing of the kind can have been sent and retired already; the in-flight
+            // check only keeps that true should the hold ever be relaxed.
+            if ([_pendingComplications objectForKey:kind] != nil
+                    || [kind isEqual:_complicationInFlight]) {
                 continue;
             }
             [_pendingComplicationOrder addObject:kind];
             [_pendingComplications setObject:payload forKey:kind];
         }
     }
-    [self sendNextComplicationUserInfo];
 }
 #endif
 
@@ -1190,7 +1202,8 @@ static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
     NSDictionary *info = nil;
     NSString *kind = nil;
     @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
-        if (_complicationInFlight != nil || [_pendingComplicationOrder count] == 0) {
+        if (!_complicationsRestored || _complicationInFlight != nil
+                || [_pendingComplicationOrder count] == 0) {
             return;
         }
         kind = [_pendingComplicationOrder objectAtIndex:0];
