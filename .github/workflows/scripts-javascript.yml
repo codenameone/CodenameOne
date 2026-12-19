@@ -226,6 +226,14 @@ jobs:
       - name: Setup workspace
         run: ./scripts/setup-workspace.sh -q -DskipTests
 
+      # The companion extension (the web application's side) and an extension written in Java
+      # (an ExtensionApplication: background service worker, popup, Page, guides), each loaded
+      # unpacked in Chromium.
+      - name: Browser extensions in Chromium
+        run: |
+          node scripts/test-javascript-browser-extension.mjs
+          bash scripts/browser-extension-app/test.sh "${{ runner.temp }}/browser-extension-app"
+
       - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
 

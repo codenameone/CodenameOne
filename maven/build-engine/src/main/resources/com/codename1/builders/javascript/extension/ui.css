@@ -1,0 +1,89 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License
+ * version 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #16161a;
+  --muted: #6b6b70;
+  --line: #e3e3e8;
+  --soft: #f4f5f8;
+  --accent: #2367f1;
+  --accent-fg: #ffffff;
+  --ok: #1a7f37;
+  --warn: #9a6700;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --fg: #f2f2f5;
+    --muted: #a1a1a8;
+    --line: #38383d;
+    --soft: #2a2a2e;
+    --accent: #5b8fff;
+    --accent-fg: #0b0b0d;
+    --ok: #4ac26b;
+    --warn: #d4a72c;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button { font: inherit; border-radius: 8px; padding: 7px 14px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--soft); color: var(--fg); }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=text] { font: inherit; width: 100%; padding: 6px 8px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+/* Guide panel */
+.panel { display: flex; flex-direction: column; height: 100vh; }
+.panel header { padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
+.panel header .title { font-weight: 600; }
+.progress { height: 3px; background: var(--line); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--accent); transition: width .2s ease; }
+.panel main { flex: 1; overflow: auto; padding: 12px 14px; }
+.panel main h2 { font-size: 15px; margin: 0 0 6px; }
+.panel main p { margin: 0 0 10px; white-space: pre-wrap; }
+.field { margin: 10px 0; }
+.field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.value { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px;
+  background: var(--soft); font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; }
+.check { color: var(--ok); }
+.wait { color: var(--warn); }
+.drop { border: 2px dashed var(--line); border-radius: 8px; padding: 14px; text-align: center; cursor: pointer; }
+.drop.over { border-color: var(--accent); }
+.notice { padding: 8px 10px; border-radius: 6px; background: var(--soft); margin-bottom: 10px; }
+.panel footer { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.panel footer .grow { flex: 1; }
+
+/* Popup */
+.popup { width: 360px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.card { border-radius: 14px; overflow: hidden; background: var(--soft); }
+.card > .surface { padding: 12px; }
+.guide-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--soft); }
+.guide-row .grow { flex: 1; min-width: 0; }
+.empty { text-align: center; padding: 18px 8px; }

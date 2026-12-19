@@ -1,0 +1,154 @@
+== Browser extensions
+
+The JavaScript port builds browser extensions for Chrome, Edge, and Firefox, from the same Java code and the same package for all three. An extension comes in one of two forms, and an application can have both:
+
+* *An extension written in Java.* A class that extends `com.codename1.extension.ExtensionApplication` is the extension. Its code runs in the extension's background, where it reacts to browser events, and in its popup, options page and side panel, which show a `Form`. It uses the browser's extension APIs through `com.codename1.extension.Extension`, and reads and points out parts of web pages through `com.codename1.extension.Page`.
+* *A companion to a web application.* A web application built with the JavaScript port gets an extension that shows its widgets and live activities in the toolbar popup, and that runs *guides*: step-by-step walkthroughs on another website the user has to visit to finish a task. The web application controls it at run time through `com.codename1.extension.BrowserExtension`, so changing a guide or a widget never requires publishing a new version of the extension.
+
+=== An extension written in Java
+
+Extend `ExtensionApplication` and override the callbacks the extension needs. The class below adds a context menu item that saves the current page, reminds the user once a day, and lists the saved pages in its popup:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=application,indent=0]
+----
+
+The build finds the class by itself; an application has at most one. It writes the popup, options page or side panel for each of `createPopup`, `createOptions` and `createSidePanel` that the class overrides, and asks the browser for the permissions that the `Extension` methods it calls need. Beyond those it always asks for `storage`, which the extension's runtime uses itself. `getTabs()` is the one to think twice about: reading every tab's address needs the `tabs` permission, which browsers present to the user as access to the browsing history, while `getActiveTab()` needs only access to the tab the user invoked the extension on. When the main class is itself the `ExtensionApplication`, the project is the extension alone: the build translates it once, for the extension, and the web bundle it still writes beside the zip isn't an application to deploy.
+
+==== The background is short-lived
+
+The background runs while there is something to handle and is stopped when it's idle, in Chrome after about 30 seconds. Every event starts it again if needed, so the callbacks keep working, but fields don't survive between them. Keep state in `Extension.storage()`, which stays on the device, or in `Extension.syncStorage()`, which follows the user's browser profile. `Database` isn't available in the background: the SQLite engine needs a dedicated worker, and Chrome's background is a service worker that can't load it. The pages can use it. The pages run only while they're open.
+
+Callbacks run one at a time, and a call such as `Extension.getActiveTab()` waits for the browser's answer without blocking the browser. A callback that throws an exception is reported to the console and doesn't stop later events.
+
+==== Talking between the pages and the background
+
+`Extension.send` sends a message from a page to the background, or from the background to the open pages, and waits for the reply. The receiver gets an `ExtensionMessage` in `onMessage` and answers with `reply`:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=messaging,indent=0]
+----
+
+`send` gives up after 10 seconds and returns null. A handler that only notifies the other side uses `Extension.post`, which doesn't wait: two handlers that each send and wait for the other would otherwise hold both sides until that deadline.
+
+A web application paired with the extension through `appUrls` reaches the background with `BrowserExtension.send`, and the background answers with `Extension.sendToApp`. Its messages arrive with the source `ExtensionMessage.SOURCE_APP`.
+
+==== Working with web pages
+
+A `Page` is the document in one tab. It reads text and values, waits for an element to appear, outlines an element with a note beside it, reports clicks on elements it watches, and shows a small panel of text, fields and buttons on the page. The panel is an extension page in its own frame, so the site's scripts can't read what the user types in it. Events from pages arrive in `onPageEvent`:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=page,indent=0]
+----
+
+`Page` finds elements with the same `Locator` that guides use, described under "Guides" later in this chapter. It never clicks, types or submits anything for the user. The extension can reach a tab the user invoked it on (the toolbar button, a context menu item or a keyboard command) and the sites listed in the `hosts` build hint. Sites listed in `optionalHosts` are asked for at run time with `Extension.requestHostPermission`.
+
+==== Running guides
+
+An `ExtensionApplication` runs guides with `Extension.startGuide`. Progress and the outcome come back as `onGuideStep`, `onGuideComplete` and `onGuideCancelled`, which name the session that `startGuide` returned:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/ReadingList.java[tag=guide,indent=0]
+----
+
+==== Build hints
+
+[cols="1,3",options="header"]
+|===
+|Hint |Meaning
+
+|`javascript.extension.hosts`
+|The sites the extension may read and run guides on, as match patterns.
+
+|`javascript.extension.optionalHosts`
+|Sites the extension may ask the user for at run time.
+
+|`javascript.extension.commands`
+|Keyboard commands, such as `toggle:Ctrl+Shift+Y`, delivered to `onCommand`. At most four may suggest a shortcut; a command named without one, such as `refresh`, gets the shortcut the user assigns in the browser's settings. A `Command` or `MacCtrl` shortcut applies on macOS, and other platforms get the same key with `Ctrl`.
+|===
+
+They're also attributes of `@WebExtension`, with the store name, description and version described in the next section.
+
+=== Building the extension
+
+A JavaScript build writes the extension, `<MainClass>-extension.zip`, next to the web bundle whenever the application has an `ExtensionApplication` or uses `BrowserExtension`. The zip is ready to upload to the Chrome Web Store, Microsoft Edge Add-ons, and addons.mozilla.org, and the same package works in all three browsers.
+
+A companion extension needs to know where the application lives, and which sites guides may visit. Declare both on the main class:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/MyWebApp.java[tag=annotation,indent=0]
+----
+
+Both take browser match patterns, `scheme://host/path`, without a port. The build rejects a pattern that would match every site: store reviewers reject extensions that ask for that kind of access, and a guide doesn't need it. `@WebExtension` also sets the store name and description, the version, the address the popup's *Open* button loads, and the Firefox add-on ID. Each has a default, listed in the build hints reference.
+
+When the application uses `BrowserExtension`, has no `ExtensionApplication`, and doesn't set `appUrls`, the build fails and says what to add. Setting `appUrls` builds the extension too, for an application that only publishes widgets and never calls `BrowserExtension`. To build without the extension, set the `javascript.extension` build hint to `false`.
+
+=== Detecting the extension and setting the badge
+
+`BrowserExtension.isInstalled()` reports whether the user has the extension. Offer extension-only features only when it's present:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/BrowserExtensionSnippets.java[tag=detect,indent=0]
+----
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/BrowserExtensionSnippets.java[tag=badge,indent=0]
+----
+
+On every other platform, `isInstalled()` answers `false` and the other calls do nothing, except `startGuide`: it still returns a session and calls its listener's `cancelled` with the reason `unavailable`.
+
+=== Widgets and live activities in the popup
+
+With the extension installed, the JavaScript port reports widgets and live activities as supported. The code you wrote for the iOS and Android home screen (see <<external-surfaces>>) then publishes to the popup as well, with no changes. The popup renders the current timeline entry of each widget kind, and every live activity that's running or ended within the last four hours. A tap on an element with an action opens the application, or brings it to the front, and delivers the action through `Surfaces.setActionListener`.
+
+=== Guides
+
+A guide is a list of steps. Each step can:
+
+* explain what to do, in a panel the extension shows on the site;
+* outline the element to click;
+* wait until the page shows a result;
+* read values off the page, ask the user to type values, or ask for a file the user downloaded.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/BrowserExtensionSnippets.java[tag=guide,indent=0]
+----
+
+`startGuide` opens the guide, and the listener hears how it went. A `Locator` describes what the user sees, so a guide keeps working when the site changes its markup:
+
+[cols="1,3",options="header"]
+|===
+|Locator |Finds
+
+|`Locator.text("...")`
+|The innermost element showing that text.
+
+|`Locator.role("button", "Save")`
+|An element with that ARIA role, explicit or implied by its tag, and that accessible name.
+
+|`Locator.label("Key ID")`
+|The value a label presents: the field a `<label>` belongs to, the `<dd>` after a `<dt>`, the cell beside or below a header, or the next element with content.
+
+|`Locator.testId("...")`, `Locator.css("...")`
+|An element by `data-testid` or a CSS selector, for sites that offer nothing more stable.
+|===
+
+Comparisons ignore case and extra white space. `partial()` matches part of the text, `nth(i)` picks one of several matches, and `within(...)` limits the search to inside another element.
+
+The extension opens the start address in a new tab. A step with nothing to collect and nothing to wait for ends when the user clicks *Next*. Any other step ends by itself as soon as the page shows what it waits for and every value is filled in. After the last step the user sees every value, can correct any of them, and sends them. Only then does the application receive them, and the extension switches back to the application's tab.
+
+Guides follow three rules, so that users and store reviewers can trust them:
+
+* *The user does the clicking.* A guide shows the user what to do and reads the page. It never clicks, types or submits anything on the site.
+* *Nothing reaches the application without the user.* Values go to the application only after the user reviews them and clicks *Send*. Files are read only when the user drops or picks them in the panel, and the limit is 1 MB.
+* *The site can't see the guide.* The panel is an extension page in its own frame, so the site's scripts can't read the values or press *Send*.
+
+If the extension isn't installed, `startGuide` calls `cancelled` at once with the reason `unavailable`. If the user closes the guide's tab, the reason is `closed`. A guide whose start address isn't covered by `guideHosts` is cancelled with an explanation. When the application's tab is closed before the guide ends, the result waits in the extension and is delivered the next time the application opens, to the listener set with `BrowserExtension.setRecoveryListener`.
