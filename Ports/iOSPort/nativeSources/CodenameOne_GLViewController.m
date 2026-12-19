@@ -105,6 +105,8 @@ static void cn1EnsureMainQueueSpecificKey(void) {
     });
 }
 
+/* The block runs while the calling Java thread is parked: callers convert every Java
+   value (toNSString, array data) before calling, never inside the block. */
 void cn1RunSyncOnMainQueue(void (^block)(void)) {
     cn1EnsureMainQueueSpecificKey();
     if ([NSThread isMainThread] || dispatch_get_specific(&cn1MainQueueSpecificKey) != NULL) {

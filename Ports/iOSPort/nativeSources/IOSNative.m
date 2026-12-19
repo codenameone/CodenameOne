@@ -6281,22 +6281,29 @@ BOOL isWKWebView(JAVA_LONG peer) {
 }
 
 void com_codename1_impl_ios_IOSNative_setBrowserPage___long_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer, JAVA_OBJECT html, JAVA_OBJECT baseUrl) {
+    // Convert on the calling thread: cn1RunSyncOnMainQueue parks this thread for the
+    // main-queue wait, and reading a Java string while parked races the collector.
+    // The pool outlives the synchronous call, so the block may use both strings.
+    POOL_BEGIN();
+    NSString* htmlStr = toNSString(CN1_THREAD_GET_STATE_PASS_ARG html);
+    NSString* baseStr = toNSString(CN1_THREAD_GET_STATE_PASS_ARG baseUrl);
     cn1RunSyncOnMainQueue(^{
         POOL_BEGIN();
         if (isWKWebView(peer)) {
 #ifdef supportsWKWebKit
             WKWebView* w = (BRIDGE_CAST WKWebView*)((void *)peer);
-            [w loadHTMLString:toNSString(CN1_THREAD_GET_STATE_PASS_ARG html) baseURL:[NSURL URLWithString:toNSString(CN1_THREAD_STATE_PASS_ARG baseUrl)]];
+            [w loadHTMLString:htmlStr baseURL:[NSURL URLWithString:baseStr]];
 #endif
             
         } else {
 #ifndef NO_UIWEBVIEW
             UIWebView* w = (BRIDGE_CAST UIWebView*)((void *)peer);
-            [w loadHTMLString:toNSString(CN1_THREAD_GET_STATE_PASS_ARG html) baseURL:[NSURL URLWithString:toNSString(CN1_THREAD_STATE_PASS_ARG baseUrl)]];
+            [w loadHTMLString:htmlStr baseURL:[NSURL URLWithString:baseStr]];
 #endif
         }
         POOL_END();
     });
+    POOL_END();
 }
 
 void com_codename1_impl_ios_IOSNative_setBrowserUserAgent___long_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG peer, JAVA_OBJECT ua) {
