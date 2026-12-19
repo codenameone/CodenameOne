@@ -110,9 +110,9 @@ void cn1RunSyncOnMainQueue(void (^block)(void)) {
     if ([NSThread isMainThread] || dispatch_get_specific(&cn1MainQueueSpecificKey) != NULL) {
         block();
     } else {
-        CN1_YIELD_THREAD;
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1Att);
         dispatch_sync(dispatch_get_main_queue(), block);
-        CN1_RESUME_THREAD;
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1Att);
     }
 }
 
@@ -970,6 +970,31 @@ BOOL isVKBAlwaysOpen() {
 // so the whole declaration is dropped rather than just its body. Guarding
 // only the body would leave a signature naming an unknown type.
 #if !TARGET_OS_OSX
+// The done-button colour as the EDT reads it, so the main-queue block that
+// builds the toolbar need not enter Java (it runs while the EDT is parked).
+// Autoreleased into the caller's pool, which outlives the dispatch_sync.
+static NSString* cn1_doneButtonTint(CN1_THREAD_STATE_SINGLE_ARG) {
+#if TARGET_OS_OSX
+    return nil;
+#else
+    enteringNativeAllocations();
+    JAVA_OBJECT d = com_codename1_ui_Display_getInstance__(threadStateData);
+    JAVA_OBJECT pkey = fromNSString(threadStateData, @"ios.doneButtonColor");
+    JAVA_OBJECT pvalue = com_codename1_ui_Display_getProperty___java_lang_String_java_lang_String_R_java_lang_String(threadStateData, d, pkey, JAVA_NULL);
+    NSString* r = pvalue != JAVA_NULL ? toNSString(threadStateData, pvalue) : nil;
+    finishedNativeAllocations();
+    return r;
+#endif
+}
+
+static void cn1_applyDoneButtonTint(UIBarButtonItem* btn, NSString* tint) {
+#if !TARGET_OS_OSX
+    if (tint != nil) {
+        btn.tintColor = UIColorFromRGB([tint intValue], 255);
+    }
+#endif
+}
+
 void cn1_setStyleDoneButton(CN1_THREAD_STATE_MULTI_ARG UIBarButtonItem* btn) {
 // UIKit-only helper. AppKit's equivalent is a different API rather than a
 // renamed one, so this is inert on the native macOS port until it is ported.
@@ -1269,6 +1294,18 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
     cn1NextAutofillHint = nil;
     cn1NextCompanionHint = nil;
     cn1NextCompanionText = nil;
+    // Java state is read here, before CN1_YIELD_THREAD: while the EDT waits for
+    // the main queue the collector may run, so the block below must not enter Java.
+    JAVA_BOOLEAN cn1EditIsLastEdit = com_codename1_impl_ios_TextEditUtil_isLastEditComponent___R_boolean(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+    NSString *cn1EditDoneTitle = nil, *cn1EditNextTitle = nil, *cn1EditDoneTint = nil;
+    {
+        JAVA_OBJECT cn1Uim = com_codename1_ui_plaf_UIManager_getInstance___R_com_codename1_ui_plaf_UIManager(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+        cn1EditDoneTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG cn1Uim, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"done"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"Done")));
+        cn1EditNextTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG cn1Uim, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"next"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"Next")));
+        cn1EditDoneTint = cn1_doneButtonTint(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+    }
+    __block BOOL cn1EditRepaint = NO;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         if(editingComponent != nil) {
             [editingComponent resignFirstResponder];
@@ -1281,7 +1318,7 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
             cn1RemoveAutofillCompanion();
 #endif
             if(isVKBAlwaysOpen()) {
-                repaintUI();
+                cn1EditRepaint = YES; // repainted after CN1_RESUME_THREAD
             }
         }
         float scale = scaleValue;
@@ -1433,11 +1470,7 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
             utf.delegate = [[CodenameOne_GLViewController instance] renderingView];
             [utf setBackgroundColor:[UIColor clearColor]];
             
-#ifndef NEW_CODENAME_ONE_VM
-            JAVA_BOOLEAN isLastEdit = com_codename1_impl_ios_TextEditUtil_isLastEditComponent__();
-#else
-            JAVA_BOOLEAN isLastEdit = com_codename1_impl_ios_TextEditUtil_isLastEditComponent___R_boolean(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
-#endif
+            JAVA_BOOLEAN isLastEdit = cn1EditIsLastEdit;
             if (isLastEdit) {
                 utf.returnKeyType = UIReturnKeyDone;
             } else {
@@ -1476,45 +1509,23 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
                                                    UIBarButtonSystemItemFlexibleSpace target: nil action:nil];
                     
                     NSString* buttonTitle;
-                    
-#ifndef NEW_CODENAME_ONE_VM
-                    JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance__();
-#else
-                    JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance___R_com_codename1_ui_plaf_UIManager(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
-#endif
-                    JAVA_OBJECT str;
                     UIBarButtonItem *doneButton;
                     NSArray *itemsArray = nil;
                     if (isLastEdit) {
-#ifndef NEW_CODENAME_ONE_VM
-                        str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"done"), fromNSString(@"Done"));
-#else
-                        str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"done"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"Done"));
-#endif
-                        buttonTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+                        buttonTitle = cn1EditDoneTitle;
                         doneButton = [[UIBarButtonItem alloc]initWithTitle:buttonTitle style:UIBarButtonItemStyleDone target:utf.delegate action:@selector(keyboardDoneClicked)];
-                        cn1_setStyleDoneButton(CN1_THREAD_GET_STATE_PASS_ARG doneButton);
+                        cn1_applyDoneButtonTint(doneButton, cn1EditDoneTint);
                     } else {
-#ifndef NEW_CODENAME_ONE_VM
-                        str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"next"), fromNSString(@"Next"));
-#else
-                        str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"next"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"Next"));
-#endif
-                        buttonTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+                        buttonTitle = cn1EditNextTitle;
                         doneButton = [[UIBarButtonItem alloc]initWithTitle:buttonTitle style:UIBarButtonItemStyleDone target:utf.delegate action:@selector(keyboardNextClicked)];
-                        cn1_setStyleDoneButton(CN1_THREAD_GET_STATE_PASS_ARG doneButton);
+                        cn1_applyDoneButtonTint(doneButton, cn1EditDoneTint);
                         if(isVKBAlwaysOpen() && (utf.keyboardType == UIKeyboardTypeDecimalPad
                                              || utf.keyboardType == UIKeyboardTypePhonePad
                                              || utf.keyboardType == UIKeyboardTypeNumberPad)) {
                             // we need both done and next
-#ifndef NEW_CODENAME_ONE_VM
-                            str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"done"), fromNSString(@"Done"));
-#else
-                            str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"done"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"Done"));
-#endif
-                            buttonTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+                            buttonTitle = cn1EditDoneTitle;
                             UIBarButtonItem *anotherButton = [[UIBarButtonItem alloc]initWithTitle:buttonTitle style:UIBarButtonItemStyleDone target:utf.delegate action:@selector(keyboardDoneClicked)];
-                            cn1_setStyleDoneButton(CN1_THREAD_GET_STATE_PASS_ARG anotherButton);
+                            cn1_applyDoneButtonTint(anotherButton, cn1EditDoneTint);
                             itemsArray = [NSArray arrayWithObjects: flexButton, anotherButton, doneButton, nil];
 #ifndef CN1_USE_ARC
                             [anotherButton release];
@@ -1682,33 +1693,16 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
                 
                 NSString* buttonTitle;
                 
-#ifndef NEW_CODENAME_ONE_VM
-                JAVA_BOOLEAN isLastEdit = com_codename1_impl_ios_TextEditUtil_isLastEditComponent__();
-                JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance__();
-#else
-                JAVA_BOOLEAN isLastEdit = com_codename1_impl_ios_TextEditUtil_isLastEditComponent___R_boolean(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
-                JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance___R_com_codename1_ui_plaf_UIManager(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
-#endif
-                JAVA_OBJECT str;
+                JAVA_BOOLEAN isLastEdit = cn1EditIsLastEdit;
                 UIBarButtonItem *doneButton;
                 if (isLastEdit) {
-#ifndef NEW_CODENAME_ONE_VM
-                    str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"done"), fromNSString(@"Done"));
-#else
-                    str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"done"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"Done"));
-#endif
-                    buttonTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+                    buttonTitle = cn1EditDoneTitle;
                     doneButton = [[UIBarButtonItem alloc]initWithTitle:buttonTitle style:UIBarButtonItemStyleDone target:utv.delegate action:@selector(keyboardDoneClicked)];
-                    cn1_setStyleDoneButton(CN1_THREAD_GET_STATE_PASS_ARG doneButton);
+                    cn1_applyDoneButtonTint(doneButton, cn1EditDoneTint);
                 } else {
-#ifndef NEW_CODENAME_ONE_VM
-                    str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"next"), fromNSString(@"Next"));
-#else
-                    str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"next"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"Next"));
-#endif
-                    buttonTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+                    buttonTitle = cn1EditNextTitle;
                     doneButton = [[UIBarButtonItem alloc]initWithTitle:buttonTitle style:UIBarButtonItemStyleDone target:utv.delegate action:@selector(keyboardNextClicked)];
-                    cn1_setStyleDoneButton(CN1_THREAD_GET_STATE_PASS_ARG doneButton);
+                    cn1_applyDoneButtonTint(doneButton, cn1EditDoneTint);
                 }
                 NSArray *itemsArray = [NSArray arrayWithObjects: flexButton, doneButton, nil];
                 
@@ -1758,6 +1752,10 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
         [editingComponent setNeedsDisplay];
         
     });
+    CN1_RESUME_THREAD;
+    if (cn1EditRepaint) {
+        repaintUI();
+    }
 #ifndef CN1_USE_ARC
     [cn1EditHint release];
     [cn1EditCompanionHint release];

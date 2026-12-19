@@ -114,9 +114,9 @@ static void cn1btSync(void (^block)(void)) {
     if (dispatch_get_specific(kCN1BtQueueKey)) {
         block();
     } else {
-        CN1_YIELD_THREAD;
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1Att);
         dispatch_sync(cn1btGetQueue(), block);
-        CN1_RESUME_THREAD;
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1Att);
     }
 }
 

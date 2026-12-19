@@ -56,9 +56,9 @@ static void cn1arRunOnMain(void (^block)(void)) {
     if ([NSThread isMainThread]) {
         block();
     } else {
-        CN1_YIELD_THREAD;
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1Att);
         dispatch_sync(dispatch_get_main_queue(), block);
-        CN1_RESUME_THREAD;
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1Att);
     }
 }
 

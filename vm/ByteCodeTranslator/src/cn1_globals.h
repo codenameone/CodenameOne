@@ -3545,6 +3545,19 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
    holding this thread; see there for why a plain store of threadActive is not enough. */
 #define CN1_RESUME_THREAD_TS(ts) do { struct ThreadLocalData* __cn1rts = (ts); CN1_STALL_T0(__cn1rt0); do { while (__cn1rts->threadBlockedByGC){ if(!cn1VirtualThreadYieldIfVirtual()) { usleep((JAVA_INT)1000); } } } while(__cn1rts->gcPthreadValid && !cn1GcTryResumeActive(__cn1rts)); CN1_GC_PARK_RELEASE(__cn1rts); CN1_STALL_ADD(__cn1rt0, CN1_STALL_NATIVE_RESUME, __cn1rts); } while(0)
 #define CN1_RESUME_THREAD CN1_RESUME_THREAD_TS(getThreadLocalData())
+/*
+ * Park only a thread the VM already knows. getThreadLocalData() creates and
+ * registers a VM thread for a pthread it has never seen, so a plain
+ * CN1_YIELD_THREAD in a helper reachable from a GCD queue, a completion
+ * handler or a delegate would enrol that thread; after CN1_RESUME_THREAD it
+ * stays "active" and never reaches a safepoint again, and the next collection
+ * waits on it forever. These take a local name for the state so the pair
+ * agrees, and do nothing on a thread that was never a Java thread.
+ */
+extern struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void);
+#define CN1_YIELD_THREAD_IF_ATTACHED(v) struct ThreadLocalData* v = cn1ThreadLocalDataIfAttached(); if(v != 0) { CN1_YIELD_THREAD_TS(v); }
+#define CN1_RESUME_THREAD_IF_ATTACHED(v) if(v != 0) { CN1_RESUME_THREAD_TS(v); }
+
 
 extern struct ThreadLocalData* getThreadLocalData();
 

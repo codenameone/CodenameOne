@@ -3386,6 +3386,20 @@ struct ThreadLocalData* getThreadLocalData() {
     return i;
 }
 
+// getThreadLocalData() without the side effect: answers 0 for a pthread the
+// VM has never registered instead of registering it (see cn1_globals.h).
+struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void) {
+    struct cn1VirtualThread* __vt = cn1VirtualThreadCurrent();
+    if(__vt != 0) {
+        struct ThreadLocalData* __s = (struct ThreadLocalData*)cn1VirtualThreadState(__vt);
+        if(__s != 0) {
+            return __s;
+        }
+    }
+    pthread_once(&cn1ThreadIdKeyOnce, cn1ThreadIdKeyCreate);
+    return (struct ThreadLocalData*)pthread_getspecific(threadIdKey);
+}
+
 JAVA_LONG currentThreadId() {
     struct ThreadLocalData* i = getThreadLocalData();
     return i->threadId;

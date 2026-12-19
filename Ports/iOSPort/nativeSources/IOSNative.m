@@ -5666,9 +5666,9 @@ static void cn1_soundPoolOnMain(dispatch_block_t block) {
     if ([NSThread isMainThread]) {
         block();
     } else {
-        CN1_YIELD_THREAD;
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1Att);
         dispatch_sync(dispatch_get_main_queue(), block);
-        CN1_RESUME_THREAD;
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1Att);
     }
 }
 
@@ -7698,9 +7698,9 @@ static void cn1RunOnMainSync(void (^block)(void)) {
     if ([NSThread isMainThread]) {
         block();
     } else {
-        CN1_YIELD_THREAD;
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1Att);
         dispatch_sync(dispatch_get_main_queue(), block);
-        CN1_RESUME_THREAD;
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1Att);
     }
 }
 #endif
@@ -12260,7 +12260,7 @@ static BOOL cn1_renderViewIntoContext(CN1View *renderView, CN1View *rootView, CG
                     while (!snapshotComplete && timeout > 0) {
                         NSTimeInterval step = 0.01;
                         NSDate *stepDate = [NSDate dateWithTimeIntervalSinceNow:step];
-                        [[NSRunLoop currentRunLoop] runMode:NSRunLoopCommonModes beforeDate:stepDate];
+                        [[NSRunLoop currentRunLoop] runMode:NSRunLoopCommonModes beforeDate:stepDate]; // cn1-blocking: runs on the main thread (UIKit capture); its run-loop sources (touch, notifications) enter Java on THIS thread, so it must stay active, and the waiting EDT is the one parked
                         timeout -= step;
                     }
                 }
@@ -15816,7 +15816,12 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_getUserAgentString___java_lang_Stri
     // watchOS/tvOS have neither UIWebView nor WKWebView to query a user agent from.
     return JAVA_NULL;
 #else
-    __block JAVA_OBJECT c = nil;
+    JAVA_OBJECT c = JAVA_NULL;
+    // Owned (copy) so it outlives the block's POOL_END; turned into a Java
+    // string only after CN1_RESUME_THREAD. The WKWebView completion below runs
+    // later on main, after this thread has resumed, so it may enter Java.
+    __block NSString* cn1UserAgent = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
 #ifdef NO_UIWEBVIEW
@@ -15829,11 +15834,8 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_getUserAgentString___java_lang_Stri
     }];
     [webView retain];
     [webView evaluateJavaScript:@"navigator.userAgent" completionHandler:^(id __nullable userAgent, NSError * __nullable error) {
-        com_codename1_impl_ios_IOSImplementation_completeStringCallback___java_lang_String_java_lang_String(
-            CN1_THREAD_GET_STATE_PASS_ARG 
-            callbackId,
-            fromNSString(CN1_THREAD_GET_STATE_PASS_ARG userAgent)
-        );
+        // cn1-blocking: asynchronous completion, delivered on main after the caller resumed
+        com_codename1_impl_ios_IOSImplementation_completeStringCallback___java_lang_String_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG callbackId, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG userAgent)); // cn1-blocking: async completion, runs after CN1_RESUME_THREAD
         [webView release];
         
     }];
@@ -15841,13 +15843,20 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_getUserAgentString___java_lang_Stri
 #else
         UIWebView* webView = [[UIWebView alloc] initWithFrame:CGRectZero];
         NSString* userAgentString = [webView stringByEvaluatingJavaScriptFromString:@"navigator.userAgent"];
-        c = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG userAgentString);
+        cn1UserAgent = [userAgentString copy];
 #ifndef CN1_USE_ARC
         [webView release];
 #endif
 #endif
         POOL_END();
     });
+    CN1_RESUME_THREAD;
+    if (cn1UserAgent != nil) {
+        c = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG cn1UserAgent);
+#ifndef CN1_USE_ARC
+        [cn1UserAgent release];
+#endif
+    }
 
     return c;
 #endif // TARGET_OS_WATCH || TARGET_OS_TV
@@ -15874,7 +15883,18 @@ extern CN1View *currentActionSheet;
 JAVA_LONG defaultDatePickerDate;
 
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
-void showPopupPickerView(CN1_THREAD_STATE_MULTI_ARG CN1View *pickerView) {
+// UIManager.localize on the calling (Java) thread, as an NSString owned by its
+// autorelease pool -- the pickers hand these to a main-queue block that runs
+// while this thread is parked and so may not enter Java itself.
+static NSString* cn1PickerLocalize(CN1_THREAD_STATE_MULTI_ARG NSString* key) {
+    JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance___R_com_codename1_ui_plaf_UIManager(CN1_THREAD_STATE_PASS_SINGLE_ARG);
+    JAVA_OBJECT str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_STATE_PASS_ARG key), fromNSString(CN1_THREAD_STATE_PASS_ARG key));
+    return toNSString(CN1_THREAD_STATE_PASS_ARG str);
+}
+
+// Runs on the main queue while the EDT is parked, so the titles come in
+// already localized (cn1PickerLocalize) rather than read from Java here.
+void showPopupPickerView(CN1View *pickerView, NSString* cancelTitle, NSString* okTitle) {
 // UIKit-only helper. AppKit's equivalent is a different API rather than a
 // renamed one, so this is inert on the native macOS port until it is ported.
 #if TARGET_OS_OSX
@@ -15888,18 +15908,7 @@ void showPopupPickerView(CN1_THREAD_STATE_MULTI_ARG CN1View *pickerView) {
     pickerToolbar.tintColor = [UIColor whiteColor];
     [pickerToolbar setAutoresizingMask:UIViewAutoresizingFlexibleWidth];
     [pickerToolbar sizeToFit];
-#ifndef NEW_CODENAME_ONE_VM
-    JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance__();
-#else
-    JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance___R_com_codename1_ui_plaf_UIManager(CN1_THREAD_STATE_PASS_SINGLE_ARG);
-#endif
-    JAVA_OBJECT str;
-#ifndef NEW_CODENAME_ONE_VM
-    str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"Cancel"), fromNSString(@"Cancel"));
-#else
-    str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_STATE_PASS_ARG @"Cancel"), fromNSString(CN1_THREAD_STATE_PASS_ARG @"Cancel"));
-#endif
-    UIBarButtonItem *cancelBtn = [[UIBarButtonItem alloc] initWithTitle:toNSString(CN1_THREAD_STATE_PASS_ARG str) style:UIBarButtonItemStyleBordered target:[CodenameOne_GLViewController instance] action:@selector(datePickerCancel)];
+    UIBarButtonItem *cancelBtn = [[UIBarButtonItem alloc] initWithTitle:cancelTitle style:UIBarButtonItemStyleBordered target:[CodenameOne_GLViewController instance] action:@selector(datePickerCancel)];
     
     [cancelBtn setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:
                                        [UIColor colorWithRed:253.0/255.0 green:68.0/255.0 blue:142.0/255.0 alpha:1.0],
@@ -15919,14 +15928,8 @@ void showPopupPickerView(CN1_THREAD_STATE_MULTI_ARG CN1View *pickerView) {
                                          [UIColor colorWithRed:253.0/255.0 green:68.0/255.0 blue:142.0/255.0 alpha:1.0],
                                          NSForegroundColorAttributeName,
                                          nil] forState:UIControlStateNormal];
-    JAVA_OBJECT str2;
-#ifndef NEW_CODENAME_ONE_VM
-    str2 = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"OK"), fromNSString(@"OK"));
-#else
-    str2 = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_STATE_PASS_ARG @"OK"), fromNSString(CN1_THREAD_STATE_PASS_ARG @"OK"));
-#endif
     
-    UIBarButtonItem *doneBtn = [[UIBarButtonItem alloc] initWithTitle:toNSString(CN1_THREAD_STATE_PASS_ARG str2) style:UIBarButtonItemStyleDone target:[CodenameOne_GLViewController instance] action:@selector(datePickerDismiss)];
+    UIBarButtonItem *doneBtn = [[UIBarButtonItem alloc] initWithTitle:okTitle style:UIBarButtonItemStyleDone target:[CodenameOne_GLViewController instance] action:@selector(datePickerDismiss)];
     
     [doneBtn setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:
                                      [UIColor colorWithRed:253.0/255.0 green:68.0/255.0 blue:142.0/255.0 alpha:1.0],
@@ -15986,6 +15989,9 @@ void com_codename1_impl_ios_IOSNative_openStringPicker___java_lang_String_1ARRAY
     currentDatePickerDuration = -1;
     defaultDatePickerDate = 0;
     stringPickerSelection = selection;
+    NSString* cn1PickerOkTitle = cn1PickerLocalize(CN1_THREAD_STATE_PASS_ARG @"OK");
+    NSString* cn1PickerCancelTitle = cn1PickerLocalize(CN1_THREAD_STATE_PASS_ARG @"Cancel");
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         UIPickerView* pickerView;
@@ -16017,21 +16023,9 @@ void com_codename1_impl_ios_IOSNative_openStringPicker___java_lang_String_1ARRAY
             //add a space filler to the left:
             UIBarButtonItem *flexButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:
                                            UIBarButtonSystemItemFlexibleSpace target: nil action:nil];
-            
-#ifndef NEW_CODENAME_ONE_VM
-            JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance__();
-#else
-            JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance___R_com_codename1_ui_plaf_UIManager(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
-#endif
-            JAVA_OBJECT str;
             UIBarButtonItem *doneButton;
             NSArray *itemsArray = nil;
-#ifndef NEW_CODENAME_ONE_VM
-            str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"OK"), fromNSString(@"OK"));
-#else
-            str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"OK"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"OK"));
-#endif
-            NSString* buttonTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+            NSString* buttonTitle = cn1PickerOkTitle;
             doneButton = [[UIBarButtonItem alloc]initWithTitle:buttonTitle style:UIBarButtonItemStyleDone target:[CodenameOne_GLViewController instance] action:@selector(pickerComponentDismiss)];
             
             itemsArray = [NSArray arrayWithObjects: doneButton, nil];
@@ -16059,7 +16053,7 @@ void com_codename1_impl_ios_IOSNative_openStringPicker___java_lang_String_1ARRAY
             
         } else {
             if(isIOS7()) {
-                showPopupPickerView(CN1_THREAD_GET_STATE_PASS_ARG pickerView);
+                showPopupPickerView(pickerView, cn1PickerCancelTitle, cn1PickerOkTitle);
                 return;
             }
             
@@ -16099,6 +16093,7 @@ void com_codename1_impl_ios_IOSNative_openStringPicker___java_lang_String_1ARRAY
         POOL_END();
         repaintUI();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -16134,6 +16129,9 @@ void com_codename1_impl_ios_IOSNative_openDatePicker___int_long_int_int_int_int_
     }
     
     
+    NSString* cn1PickerOkTitle = cn1PickerLocalize(CN1_THREAD_STATE_PASS_ARG @"OK");
+    NSString* cn1PickerCancelTitle = cn1PickerLocalize(CN1_THREAD_STATE_PASS_ARG @"Cancel");
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         NSDate* date = [NSDate dateWithTimeIntervalSince1970:(time / 1000)];
@@ -16215,21 +16213,9 @@ void com_codename1_impl_ios_IOSNative_openDatePicker___int_long_int_int_int_int_
             //add a space filler to the left:
             UIBarButtonItem *flexButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:
                                            UIBarButtonSystemItemFlexibleSpace target: nil action:nil];
-            
-#ifndef NEW_CODENAME_ONE_VM
-            JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance__();
-#else
-            JAVA_OBJECT obj = com_codename1_ui_plaf_UIManager_getInstance___R_com_codename1_ui_plaf_UIManager(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
-#endif
-            JAVA_OBJECT str;
             UIBarButtonItem *doneButton;
             NSArray *itemsArray = nil;
-#ifndef NEW_CODENAME_ONE_VM
-            str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String(obj, fromNSString(@"OK"), fromNSString(@"OK"));
-#else
-            str = com_codename1_ui_plaf_UIManager_localize___java_lang_String_java_lang_String_R_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG obj, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"OK"), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"OK"));
-#endif
-            NSString* buttonTitle = toNSString(CN1_THREAD_GET_STATE_PASS_ARG str);
+            NSString* buttonTitle = cn1PickerOkTitle;
             doneButton = [[UIBarButtonItem alloc]initWithTitle:buttonTitle style:UIBarButtonItemStyleDone target:[CodenameOne_GLViewController instance] action:@selector(pickerComponentDismiss)];
             
             itemsArray = [NSArray arrayWithObjects: doneButton, nil];
@@ -16251,7 +16237,7 @@ void com_codename1_impl_ios_IOSNative_openDatePicker___int_long_int_int_int_int_
             [uip presentPopoverFromRect:CGRectMake(x / scaleValue, y / scaleValue, w / scaleValue, h / scaleValue) inView:[CodenameOne_GLViewController instance].view permittedArrowDirections:UIPopoverArrowDirectionAny animated:YES];
         } else {
             if(isIOS7()) {
-                showPopupPickerView(CN1_THREAD_GET_STATE_PASS_ARG datePickerView);
+                showPopupPickerView(datePickerView, cn1PickerCancelTitle, cn1PickerOkTitle);
                 return;
             }
             
@@ -16288,6 +16274,7 @@ void com_codename1_impl_ios_IOSNative_openDatePicker___int_long_int_int_int_int_
         POOL_END();
         repaintUI();
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -18846,9 +18833,9 @@ static void cn1CancelScheduledLocalNotificationById(NSString *nsId) {
             }
             dispatch_semaphore_signal(sem);
         }];
-        CN1_YIELD_THREAD;
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1Att); // also reached from a notification completion handler
         dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)));
-        CN1_RESUME_THREAD;
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1Att);
         if ([matches count] > 0) {
             [center removePendingNotificationRequestsWithIdentifiers:matches];
 #if !TARGET_OS_TV

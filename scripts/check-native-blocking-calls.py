@@ -38,6 +38,7 @@ CN1_RESUME_THREAD_TS): a blocking native brackets the wait with
     CN1_YIELD_THREAD;        // or CN1_YIELD_THREAD_TS(threadStateData)
     ... blocking call ...
     CN1_RESUME_THREAD;       // or CN1_RESUME_THREAD_TS(threadStateData)
+    (CN1_YIELD_THREAD_IF_ATTACHED(v)/CN1_RESUME_THREAD_IF_ATTACHED(v) count too.)
 
 While yielded the collector may run and move nothing but may FREE anything not
 rooted, and it treats the thread's Java stack as frozen. So inside the region
@@ -151,8 +152,9 @@ LOCKS = re.compile(
     r'|\bos_unfair_lock_lock\s*\('
     r'|\s\block\s*\]')
 
-YIELD = re.compile(r'\bCN1_YIELD_THREAD(?:_TS\s*\([^()]*\)|\b)')
-RESUME = re.compile(r'\bCN1_RESUME_THREAD(?:_TS\s*\([^()]*\)|\b)')
+# _IF_ATTACHED(v): the same pair, skipped on a thread the VM never registered.
+YIELD = re.compile(r'\bCN1_YIELD_THREAD(?:_TS\s*\([^()]*\)|_IF_ATTACHED\s*\([^()]*\)|\b)')
+RESUME = re.compile(r'\bCN1_RESUME_THREAD(?:_TS\s*\([^()]*\)|_IF_ATTACHED\s*\([^()]*\)|\b)')
 EXIT = re.compile(r'(?<![\w@])(return|goto|break|continue)\b|@throw\b|\b(?:_?longjmp|siglongjmp)\s*\(')
 JAVA_STATE_FIXED = re.compile(
     r'\bthreadStateData\b|\bCN1_THREAD_STATE_\w*|\bCN1_THREAD_GET_STATE_\w*'
