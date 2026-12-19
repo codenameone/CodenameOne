@@ -699,7 +699,9 @@ final class BackendJsonCodecs {
         }
         if (!withDefault.isEmpty()) {
             creator.defaults = defaults;
-            creator.bridge = cls.getInternalName() + "Cn1KotlinNew";
+            // A top-level class with no '$' in its name: a nested Kotlin class's
+            // bridge would otherwise be named as a member class javac cannot find.
+            creator.bridge = cls.getInternalName().replace('$', '_') + "Cn1KotlinNew";
         }
         dto.creator = creator;
     }
@@ -2371,7 +2373,7 @@ final class BackendJsonCodecs {
                 sb.append("        ").append(source(t)).append(' ').append(local)
                   .append(" = ").append(defaultOf(t)).append(";\n");
                 readProp(sb, p, local + " = ", ";");
-                kotlinChecks(sb, p, local, mask, PRIMITIVES.contains(t) ? treeAbsent(p) : null);
+                kotlinChecks(sb, p, local, mask, treeAbsent(p));
             }
             sb.append("        ").append(type).append(" v = ")
               .append(creatorCall(dto, type, args, mask)).append(";\n");
@@ -2586,8 +2588,7 @@ final class BackendJsonCodecs {
             }
             for (int i = 0; i < dto.creator.params.size(); i++) {
                 Prop p = dto.creator.params.get(i);
-                kotlinChecks(sb, p, locals.get(i), mask,
-                        PRIMITIVES.contains(strip(p.type)) ? seen.get(i) + " == 0" : null);
+                kotlinChecks(sb, p, locals.get(i), mask, seen.get(i) + " == 0");
             }
             sb.append("        ").append(type).append(" v = ")
               .append(creatorCall(dto, type, args, mask)).append(";\n");
@@ -2828,12 +2829,21 @@ final class BackendJsonCodecs {
     /// primitive -- or a null reference sets the parameter's bit in `mask`.
     private static void kotlinChecks(StringBuilder sb, Prop p, String local, String mask,
                                      String absent) {
+        // The default stands in for an ABSENT member only. An explicit null is
+        // passed through as jackson-module-kotlin does, and refused below when
+        // the parameter's type is not nullable.
         if (p.kotlinBit >= 0) {
-            String test = absent != null ? absent : local + " == null";
-            sb.append("        if (").append(test).append(") {\n");
+            sb.append("        if (").append(absent).append(") {\n");
             sb.append("            ").append(mask).append(" |= ").append(1 << p.kotlinBit)
               .append(";\n");
-            sb.append("        }\n");
+            sb.append("        }");
+            if (p.kotlinNonNull && !PRIMITIVES.contains(strip(p.type))) {
+                sb.append(" else if (").append(local).append(" == null) {\n");
+                sb.append("            throw ").append(CODEC).append(".mismatch(here, ")
+                  .append(quote(p.json)).append(", -1, \"a value\", null);\n");
+                sb.append("        }");
+            }
+            sb.append("\n");
         } else if (p.kotlinNonNull) {
             sb.append("        if (").append(local).append(" == null) {\n");
             sb.append("            throw ").append(CODEC).append(".mismatch(here, ")

@@ -50,3 +50,18 @@ class Orders(private val prices: Prices) {
     fun search(@RequestParam("q") q: String?, @RequestParam("limit") limit: Int = 10): String =
         "q=${q ?: "<none>"} limit=$limit"
 }
+
+/** A nested data class with defaults: its creator bridge is a top-level class. */
+class Labels {
+    data class Tag(val name: String = "plain", val note: String? = "none")
+}
+
+@RestController
+class Tags {
+    @PostMapping("/tags")
+    fun tag(@RequestBody tag: Labels.Tag): Labels.Tag = tag
+
+    /** A default on a body is not applied: the body stays required. */
+    @PostMapping("/tags-default")
+    fun tagDefault(@RequestBody tag: Labels.Tag = Labels.Tag()): Labels.Tag = tag
+}

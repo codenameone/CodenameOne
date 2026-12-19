@@ -390,6 +390,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     /// Kotlin handlers called through their `$default` twins: per generated
     /// bridge class (internal name), the twins it calls.
+    private final Map<String, String> kotlinBridgeOwners = new HashMap<String, String>();
     private final Map<String, Map<String, MethodInfo>> kotlinBridges =
             new LinkedHashMap<String, Map<String, MethodInfo>>();
 
@@ -408,7 +409,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             }
             mask.append("(").append(present).append(" ? 0 : ").append(1 << p.kotlinBit).append(")");
         }
-        String bridge = route.kotlinBridge.replace('/', '.').replace('$', '.');
+        String bridge = route.kotlinBridge.replace('/', '.');
         return bridge + "." + route.javaMethod + "(impl" + (args.length() > 0 ? ", " + args : "")
                 + ", " + mask + ")";
     }
@@ -418,7 +419,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     private void writeKotlinBridges(ProcessorContext ctx) {
         for (Map.Entry<String, Map<String, MethodInfo>> e : kotlinBridges.entrySet()) {
             String bridge = e.getKey();
-            String owner = bridge.substring(0, bridge.length() - "Cn1KotlinCalls".length());
+            String owner = kotlinBridgeOwners.get(bridge);
             File file = new File(ctx.getOutputClassDir(), bridge + ".class");
             try {
                 java.nio.file.Files.createDirectories(file.getParentFile().toPath());
@@ -1159,6 +1160,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             String kotlinName = kotlinNames == null ? "" : kotlinNames.get(i);
             boolean kotlinOptional = kotlin && (KotlinClasses.nullable(m, i)
                     || kotlinDefaulted.contains(Integer.valueOf(i)));
+            // A default is applied only to query parameters and headers (the
+            // bridge's mask tests their presence); a defaulted body or part is
+            // still required, or null would reach Kotlin's own null check.
+            boolean kotlinNullable = kotlin && KotlinClasses.nullable(m, i);
             p.javaType = RestClientAnnotationProcessor.javaTypeFor(paramTypes[i], null);
             // The ERASED name drives code generation below, because every check
             // there compares against exact names like "java.util.Map". The
@@ -1293,11 +1298,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 }
             } else if (requestBody != null) {
                 p.kind = "BODY";
-                p.required = requestBody.getBoolOrDefault("required", true) && !kotlinOptional;
+                p.required = requestBody.getBoolOrDefault("required", true) && !kotlinNullable;
             } else if (requestPart != null) {
                 p.kind = "PART";
                 p.name = requestPart.getStringOrDefault("value", "");
-                p.required = requestPart.getBoolOrDefault("required", true) && !kotlinOptional;
+                p.required = requestPart.getBoolOrDefault("required", true) && !kotlinNullable;
                 if (p.name.length() == 0) {
                     p.name = kotlinName;
                 }
@@ -1445,7 +1450,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         }
         for (Param p : route.params) {
             if (p.kotlinBit >= 0) {
-                route.kotlinBridge = cls.getInternalName() + "Cn1KotlinCalls";
+                // No '$' in the bridge's name, so a nested controller's bridge is
+                // a top-level class the generated router can name.
+                route.kotlinBridge = cls.getInternalName().replace('$', '_') + "Cn1KotlinCalls";
+                kotlinBridgeOwners.put(route.kotlinBridge, cls.getInternalName());
                 Map<String, MethodInfo> calls = kotlinBridges.get(route.kotlinBridge);
                 if (calls == null) {
                     calls = new LinkedHashMap<String, MethodInfo>();

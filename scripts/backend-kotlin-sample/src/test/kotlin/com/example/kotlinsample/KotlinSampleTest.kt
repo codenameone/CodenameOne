@@ -125,5 +125,22 @@ class DslTest {
     fun routerBean() {
         assertEquals("dsl abc 9", mvc.perform(get("/dsl/abc").param("x", "9")).andReturn().response.contentAsString)
         assertEquals(404, mvc.perform(get("/dsl/abc/more")).andReturn().response.status)
+        assertEquals("dsl a b -", mvc.perform(get("/dsl/a%20b")).andReturn().response.contentAsString)
+    }
+
+    private fun tag(path: String, body: String) = mvc.perform(post(path)
+        .header("Content-Type", "application/json").content(body)).andReturn().response
+
+    @Test
+    fun nestedDataClassDefaultsAndExplicitNull() {
+        assertEquals("{\"name\":\"plain\",\"note\":\"none\"}", tag("/tags", "{}").contentAsString)
+        // An explicit null is not the default: it is passed on, or refused.
+        assertEquals("{\"name\":\"plain\",\"note\":null}", tag("/tags", "{\"note\":null}").contentAsString)
+        assertEquals(400, tag("/tags", "{\"name\":null}").status)
+    }
+
+    @Test
+    fun defaultedBodyIsStillRequired() {
+        assertEquals(400, tag("/tags-default", "").status)
     }
 }

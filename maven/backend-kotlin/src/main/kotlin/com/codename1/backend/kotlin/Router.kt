@@ -91,7 +91,7 @@ class RouterDsl internal constructor() {
                     if (variables == null) {
                         variables = HashMap()
                     }
-                    variables[want.substring(1, want.length - 1)] = path[i]
+                    variables[want.substring(1, want.length - 1)] = percentDecode(path[i])
                 } else if (want != path[i]) {
                     matched = false
                     break
@@ -121,6 +121,38 @@ class RouterDsl internal constructor() {
             start = end + 1
         }
         return out
+    }
+
+    /// A path variable as the handler should see it: percent escapes decoded as
+    /// UTF-8, as Spring's router decodes them. '+' stays '+' in a path; a
+    /// malformed escape is kept as written.
+    private fun percentDecode(segment: String): String {
+        if (segment.indexOf('%') < 0) {
+            return segment
+        }
+        val out = java.io.ByteArrayOutputStream(segment.length)
+        var i = 0
+        while (i < segment.length) {
+            val c = segment[i]
+            val hi = if (c == '%' && i + 2 < segment.length) hex(segment[i + 1]) else -1
+            val lo = if (hi >= 0) hex(segment[i + 2]) else -1
+            if (lo >= 0) {
+                out.write(hi * 16 + lo)
+                i += 3
+            } else {
+                val bytes = c.toString().toByteArray(java.nio.charset.StandardCharsets.UTF_8)
+                out.write(bytes, 0, bytes.size)
+                i++
+            }
+        }
+        return String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8)
+    }
+
+    private fun hex(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        in 'A'..'F' -> c - 'A' + 10
+        else -> -1
     }
 }
 
