@@ -142,6 +142,14 @@ class DeviceServicesPartBTest extends UITestBase {
             assertEquals("Please", p.message);
             assertEquals(6, p.recommendIntervalHours);
             assertEquals("https://x", AppUpdates.getStoreUrl());
+
+            // The cloud answers an empty policy once the plan no longer serves one; saving it must
+            // drop the cached minimum, or a downgraded app would stay locked behind it forever.
+            AppUpdates.savePolicy(AppUpdates.parsePolicy(new HashMap<String, Object>()));
+            p = AppUpdates.loadCachedPolicy();
+            assertNull(p.minimumVersion);
+            assertNull(p.latestVersion);
+            assertNull(p.message);
         } finally {
             AppUpdates.savePolicy(new AppUpdates.Policy(null, null, null, null, null, 24));
         }

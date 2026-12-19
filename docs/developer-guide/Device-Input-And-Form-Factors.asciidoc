@@ -369,6 +369,8 @@ Each result has an update level that says how hard to push the user:
 
 The minimum and recommended versions are the app's update policy. Set them in the cloud console under *Build* -> *App updates*, or from an agent through the `codenameone-cloud` MCP server, which reaches the same endpoints under `/api/v2/console/app-updates`. The app fetches the policy on every check, so raising the minimum takes effect without a new build. When a store submission is approved, the cloud records its version as the latest one, which gives older installs `LEVEL_AVAILABLE`. The minimum and recommended versions only change when you change them.
 
+Update policies are served on the Basic plan and higher, because every launch of every install asks for one. On a lower plan, including after a downgrade, the cloud answers an empty policy: the app still learns about newer store versions, but nobody is required or asked to update. Saved policies are kept and apply again after an upgrade. A policy set in the app with `setPolicy` works on any plan.
+
 `enforce()` acts on the level for you. Call it from `start()` after showing the first form:
 
 [source,java]

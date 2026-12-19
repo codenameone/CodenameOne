@@ -52,8 +52,11 @@ import java.util.Map;
 ///   app in the Codename One cloud console (App updates, under Build) or
 ///   through the `codenameone-cloud` MCP server, and fetched by the app on
 ///   every check. The latest version is filled in by the cloud when one of
-///   the app's store submissions is approved. An app that manages its own
-///   configuration can set the same values with `#setPolicy(String, String)`.
+///   the app's store submissions is approved. The cloud serves policies on
+///   the Basic plan and higher; on a lower plan, including after a downgrade,
+///   it answers an empty policy and the app falls back to the store version
+///   alone. An app that manages its own configuration can set the same values
+///   with `#setPolicy(String, String)`, which needs no plan.
 ///
 /// The result carries an update level: `#LEVEL_NONE`, `#LEVEL_AVAILABLE`,
 /// `#LEVEL_RECOMMENDED` or `#LEVEL_REQUIRED`. The last policy fetched is
