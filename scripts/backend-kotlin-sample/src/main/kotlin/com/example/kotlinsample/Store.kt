@@ -32,17 +32,21 @@ import com.codename1.backend.annotations.GetMapping
 import com.codename1.backend.annotations.RestController
 import com.codename1.backend.orm.EntityManager
 
+// tag::backend-kotlin-entity[]
 @Entity(table = "memos")
 class Memo(@Id var id: Long, @Column(nullable = false) var title: String)
+// end::backend-kotlin-entity[]
 
 interface Missing
 
+// tag::backend-kotlin-properties[]
 @ConfigurationProperties("shop")
 @Component
 class ShopSettings {
     var name: String = "unnamed"
     var limit: Int = 5
 }
+// end::backend-kotlin-properties[]
 
 @RestController
 class Memos(private val entities: EntityManager, private val missing: Missing?, private val shop: ShopSettings) {

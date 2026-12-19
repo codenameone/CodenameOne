@@ -31,6 +31,7 @@ import com.codename1.backend.test.MockMvcRequestBuilders.post
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
+// tag::backend-kotlin-test[]
 @BackendTest
 class OrdersTest {
     @Autowired
@@ -69,6 +70,7 @@ class OrdersTest {
             .andReturn().response.contentAsString)
     }
 }
+// end::backend-kotlin-test[]
 
 @BackendTest
 class AsyncTest {

@@ -9,7 +9,7 @@ BuildLog | build failed, explain build error, build log | tools/BuildLog.java | 
 cn1:agent | AI agent simulator, MCP simulator, headless agent run | cn1:agent | Runs the simulator for an AI agent: the loopback MCP server is listening from the first frame (no menu to click), the window never takes the focus, and on a Linux machine with no display an Xvfb server is started for it. | references/mcp-agent-control.md
 cn1:android-on-device-debugging |  | cn1:android-on-device-debugging | Drives an Android on-device debug session over adb. | 
 cn1:attach-test-artifact |  | cn1:attach-test-artifact | Attaches the test artifact of the project to the build. | 
-cn1:backend | run backend, start server, Spring Boot run, server side | cn1:backend | Runs the project's backend server locally. | references/backend.md
+cn1:backend | run backend, start server, Spring Boot run, server side, Kotlin backend, Spring Kotlin, Ktor, suspend handler, coroutines controller, Flow response, router DSL, coRouter, data class request body | cn1:backend | Runs the project's backend server locally. | references/backend.md
 cn1:backend-package |  | cn1:backend-package | Packages the backend server for deployment. | references/backend.md
 cn1:backend-test |  | cn1:backend-test | Runs the backend tests. | references/backend.md
 cn1:backend-webapp |  | cn1:backend-webapp | Builds the backend's web application. | references/backend.md

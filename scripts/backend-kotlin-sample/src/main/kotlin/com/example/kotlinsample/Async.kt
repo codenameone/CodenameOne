@@ -38,8 +38,10 @@ class Async {
         return Greeting("item$id", id)
     }
 
+    // tag::backend-kotlin-suspend[]
     @GetMapping("/async")
     suspend fun one(@RequestParam("id") id: Int = 7): Greeting = lookup(id)
+    // end::backend-kotlin-suspend[]
 
     @GetMapping("/slow")
     suspend fun slow(): String {
@@ -53,8 +55,10 @@ class Async {
         throw IllegalArgumentException("bad")
     }
 
+    // tag::backend-kotlin-flow[]
     @GetMapping("/stream")
     fun many(): Flow<Greeting> = flow {
         for (i in 1..3) emit(Greeting("g$i", i))
     }
+    // end::backend-kotlin-flow[]
 }

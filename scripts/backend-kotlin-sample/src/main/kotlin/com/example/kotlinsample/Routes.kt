@@ -31,6 +31,7 @@ import com.codename1.backend.kotlin.router
 import com.codename1.backend.kotlin.dao
 import com.codename1.backend.orm.EntityManager
 
+// tag::backend-kotlin-router[]
 @Configuration
 class Routes {
     @Bean
@@ -39,3 +40,4 @@ class Routes {
         GET("/dsl-memos") { json(entities.dao<Memo>().query().list()) }
     }
 }
+// end::backend-kotlin-router[]

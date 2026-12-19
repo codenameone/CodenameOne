@@ -25,6 +25,7 @@
             <artifactId>codenameone-backend</artifactId>
             <version>${cn1.version}</version>
         </dependency>
+        <!-- tag::backend-kotlin-dependencies[] -->
         <dependency>
             <groupId>com.codenameone</groupId>
             <artifactId>codenameone-backend-kotlin</artifactId>
@@ -40,6 +41,7 @@
             <artifactId>kotlinx-coroutines-core-jvm</artifactId>
             <version>1.8.1</version>
         </dependency>
+        <!-- end::backend-kotlin-dependencies[] -->
         <dependency>
             <groupId>com.codenameone</groupId>
             <artifactId>codenameone-backend-test</artifactId>
@@ -66,6 +68,7 @@
         </dependency>
     </dependencies>
     <build>
+        <!-- tag::backend-kotlin-build[] -->
         <sourceDirectory>src/main/kotlin</sourceDirectory>
         <testSourceDirectory>src/test/kotlin</testSourceDirectory>
         <plugins>
@@ -88,10 +91,10 @@
                         <goals>
                             <goal>test-compile</goal>
                         </goals>
-
                     </execution>
                 </executions>
             </plugin>
+            <!-- end::backend-kotlin-build[] -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>

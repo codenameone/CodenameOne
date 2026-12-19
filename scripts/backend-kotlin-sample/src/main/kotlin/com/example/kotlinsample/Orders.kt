@@ -30,6 +30,7 @@ import com.codename1.backend.annotations.RequestParam
 import com.codename1.backend.annotations.RestController
 import com.codename1.backend.annotations.Component
 
+// tag::backend-kotlin-controller[]
 data class OrderRequest(val item: String, val quantity: Int = 1, val note: String? = null)
 data class OrderReply(val item: String, val quantity: Int, val note: String?, val total: Long)
 
@@ -37,6 +38,7 @@ data class OrderReply(val item: String, val quantity: Int, val note: String?, va
 class Prices {
     fun unit(item: String): Long = item.length * 100L
 }
+// end::backend-kotlin-controller[]
 
 @RestController
 class Orders(private val prices: Prices) {
