@@ -363,7 +363,7 @@ static void _resume() {
 static NSMutableDictionary* _cn1LoopbackListeners = nil;
 
 +(int)loopbackListenerForPort:(int)port errorOut:(NSString**)errorOut {
-    @synchronized([SocketImpl class]) {
+    @synchronized([SocketImpl class]) { // cn1-blocking: SocketImpl class monitor guards the loopback listener map; holders create/close a listening socket (no accept/connect), never wait
         if(_cn1LoopbackListeners == nil) {
             _cn1LoopbackListeners = [[NSMutableDictionary alloc] init];
         }
@@ -405,7 +405,7 @@ static NSMutableDictionary* _cn1LoopbackListeners = nil;
 /// returns instead of waiting for a client that the caller no longer wants, and a later
 /// listener on the same port binds a fresh descriptor.
 +(void)closeLoopbackListenerForPort:(int)port {
-    @synchronized([SocketImpl class]) {
+    @synchronized([SocketImpl class]) { // cn1-blocking: SocketImpl class monitor guards the loopback listener map; holders create/close a listening socket (no accept/connect), never wait
         if(_cn1LoopbackListeners == nil) {
             return;
         }

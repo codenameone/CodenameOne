@@ -87,7 +87,7 @@ static CGRect watchFlushRect;
 }
 
 - (void)upcomingAdd:(ExecutableOp *)op {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: watch view monitor guards the op queues; holders move ops between arrays, never wait
         [upcomingTarget addObject:op];
     }
 }
@@ -97,7 +97,7 @@ static CGRect watchFlushRect;
 }
 
 - (BOOL)isPaintFinished {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: watch view monitor guards the op queues; holders move ops between arrays, never wait
         return [upcomingTarget count] == 0;
     }
 }
@@ -120,7 +120,7 @@ static CGRect watchFlushRect;
 // flushBuffer hands the accumulated op queue to the renderer and requests a
 // paint; the actual rasterization happens in drawFrame (driven by CN1WatchHost).
 - (void)flushBuffer:(CN1Image *)buff x:(int)x y:(int)y width:(int)width height:(int)height {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: watch view monitor guards the op queues; holders move ops between arrays, never wait
         if ([upcomingTarget count] > 0) {
             // Issue #5273: APPEND the accumulated ops to the not-yet-drawn set
             // rather than swapping and discarding the previous set. When
@@ -154,7 +154,7 @@ static CGRect watchFlushRect;
     }
     NSArray *ops;
     CGRect flushRect;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: watch view monitor guards the op queues; holders move ops between arrays, never wait
         ops = [currentTarget copy];
         // Snapshot the flush region with the op queue it belongs to.
         flushRect = watchFlushRect;

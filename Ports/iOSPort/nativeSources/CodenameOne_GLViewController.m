@@ -4842,7 +4842,7 @@ int keyboardHeight;
 // renamed one, so this is inert on the native macOS port until it is ported.
 #if TARGET_OS_OSX
 #else
-    @synchronized([CodenameOne_GLViewController instance]) {
+    @synchronized([CodenameOne_GLViewController instance]) { // cn1-blocking: GL controller monitor guards the paint op queues; holders move/swap ops, never wait
         [currentTarget removeAllObjects];
     }
     keyboardIsShown = NO;
@@ -5160,12 +5160,12 @@ int cn1StatusBarStyle = 0;
         displayWidth = (int)self.view.bounds.size.width * scaleValue;
         displayHeight = (int)self.view.bounds.size.height * scaleValue;
     }
-    @synchronized([CodenameOne_GLViewController instance]) {
+    @synchronized([CodenameOne_GLViewController instance]) { // cn1-blocking: GL controller monitor guards the paint op queues; holders move/swap ops, never wait
         [currentTarget removeAllObjects];
         lockDrawing = YES;
     }
     com_codename1_impl_ios_IOSImplementation_paintNow__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
-    @synchronized([CodenameOne_GLViewController instance]) {
+    @synchronized([CodenameOne_GLViewController instance]) { // cn1-blocking: GL controller monitor guards the paint op queues; holders move/swap ops, never wait
         [currentTarget addObjectsFromArray:upcomingTarget];
         [upcomingTarget removeAllObjects];
     }
@@ -5484,7 +5484,7 @@ int cn1StatusBarStyle = 0;
             
             //CN1Log(@"self.view.bounds.size.height %i displayHeight %i", (int)self.view.bounds.size.height, displayHeight);
             NSMutableArray* cp = nil;
-            @synchronized([CodenameOne_GLViewController instance]) {
+            @synchronized([CodenameOne_GLViewController instance]) { // cn1-blocking: GL controller monitor guards the paint op queues; holders move/swap ops, never wait
                 cp = [currentTarget copy];
                 [currentTarget removeAllObjects];
             }
@@ -5639,7 +5639,7 @@ int cn1StatusBarStyle = 0;
     painted = NO;
 	//[self performSelectorOnMainThread:@selector(setNeedsDisplay) withObject:0 waitUntilDone:NO];
     void (^flushBlock)(void) = ^{
-        @synchronized([CodenameOne_GLViewController instance]) {
+        @synchronized([CodenameOne_GLViewController instance]) { // cn1-blocking: GL controller monitor guards the paint op queues; holders move/swap ops, never wait
             if([currentTarget count] > 0) {
                 [currentTarget addObjectsFromArray:upcomingTarget];
                 [upcomingTarget removeAllObjects];
@@ -5669,7 +5669,7 @@ int cn1StatusBarStyle = 0;
     CGRect rect = CGRectMake(x, y, width, height);
     painted = NO;
     void (^flushBlock)(void) = ^{
-        @synchronized([CodenameOne_GLViewController instance]) {
+        @synchronized([CodenameOne_GLViewController instance]) { // cn1-blocking: GL controller monitor guards the paint op queues; holders move/swap ops, never wait
             if([currentTarget count] > 0) {
                 [currentTarget addObjectsFromArray:upcomingTarget];
                 [upcomingTarget removeAllObjects];
@@ -5736,7 +5736,7 @@ int cn1StatusBarStyle = 0;
 }
 
 -(void)upcomingAdd:(ExecutableOp*)op {
-    @synchronized([CodenameOne_GLViewController instance]) {
+    @synchronized([CodenameOne_GLViewController instance]) { // cn1-blocking: GL controller monitor guards the paint op queues; holders move/swap ops, never wait
         [upcomingTarget addObject:op];
     }
 }
@@ -5746,7 +5746,7 @@ int cn1StatusBarStyle = 0;
 // renamed one, so this is inert on the native macOS port until it is ported.
 #if TARGET_OS_OSX
 #else
-    @synchronized([CodenameOne_GLViewController instance]) {
+    @synchronized([CodenameOne_GLViewController instance]) { // cn1-blocking: GL controller monitor guards the paint op queues; holders move/swap ops, never wait
         int count = upcomingTarget.count;
         if(count > 0 && [[upcomingTarget lastObject] isKindOfClass:[ClipRect class]]) {
             [upcomingTarget replaceObjectAtIndex:count-1 withObject:op];

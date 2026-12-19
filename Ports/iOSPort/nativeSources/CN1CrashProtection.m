@@ -51,7 +51,7 @@ static void cn1_cp_log_append(const char *bytes, ssize_t n) {
     if (n <= 0) {
         return;
     }
-    pthread_mutex_lock(&cn1_cp_log_mutex);
+    pthread_mutex_lock(&cn1_cp_log_mutex); // cn1-blocking: cn1_cp_log_mutex guards the crash log ring buffer; holders copy bytes only, never wait
     for (ssize_t i = 0; i < n; i++) {
         cn1_cp_log_buf[cn1_cp_log_head] = bytes[i];
         cn1_cp_log_head = (cn1_cp_log_head + 1) % CN1_CP_LOG_BUFFER_BYTES;
@@ -115,7 +115,7 @@ NSString * cn1_crash_protection_log_snapshot(void) {
     /* Copy the ring buffer linearly so the snapshot reads oldest-first. */
     char *tmp = (char *)malloc(CN1_CP_LOG_BUFFER_BYTES + 1);
     if (!tmp) return nil;
-    pthread_mutex_lock(&cn1_cp_log_mutex);
+    pthread_mutex_lock(&cn1_cp_log_mutex); // cn1-blocking: cn1_cp_log_mutex guards the crash log ring buffer; holders copy bytes only, never wait
     size_t filled = cn1_cp_log_filled;
     if (filled == 0) {
         pthread_mutex_unlock(&cn1_cp_log_mutex);

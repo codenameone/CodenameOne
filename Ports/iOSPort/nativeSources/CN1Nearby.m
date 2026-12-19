@@ -360,7 +360,7 @@ static void cn1nbSessionsInit(void) {
                 getThreadLocalData(), handle, code,
                 cn1nbJString([error localizedDescription]));
         cn1nbSessionsLockInit();
-        @synchronized (cn1nbSessionsLock) {
+        @synchronized (cn1nbSessionsLock) { // cn1-blocking: cn1nbSessionsLock guards the session handle map; holders insert/lookup/remove, never wait
             [cn1nbSessions removeObjectForKey:
                     [NSNumber numberWithInt:handle]];
         }
@@ -396,7 +396,7 @@ static void cn1nbSessionsInit(void) {
 static CN1NearbyRangingSession *cn1nbSessionFor(int handle)
         API_AVAILABLE(ios(14.0)) {
     cn1nbSessionsInit();
-    @synchronized (cn1nbSessionsLock) {
+    @synchronized (cn1nbSessionsLock) { // cn1-blocking: cn1nbSessionsLock guards the session handle map; holders insert/lookup/remove, never wait
         return [[[cn1nbSessions objectForKey:[NSNumber numberWithInt:handle]]
                 retain] autorelease];
     }
@@ -743,7 +743,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
     if (endpointId == nil) {
         return nil;
     }
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
     MCSession *existing = [self.sessionsById objectForKey:endpointId];
     if (existing != nil) {
         return existing;
@@ -765,7 +765,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
     // was created in has long since drained -- so removing the entry first
     // released it, and the two messages below then went to freed memory.
     MCSession *session;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         session = [[[self.sessionsById objectForKey:endpointId] retain]
                 autorelease];
         if (session == nil) {
@@ -846,7 +846,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// - `payloadId`: the payload every recipient of this send shares
 - (void)rememberProgress:(NSProgress *)progress forPayload:(JAVA_INT)payloadId {
     NSNumber *key = [NSNumber numberWithInt:(int)payloadId];
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         NSMutableArray *all = [self.progressByPayload objectForKey:key];
         if (all == nil) {
             all = [NSMutableArray array];
@@ -860,7 +860,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// recipient is done with it.
 - (void)forgetProgress:(NSArray *)holder forPayload:(JAVA_INT)payloadId {
     NSNumber *key = [NSNumber numberWithInt:(int)payloadId];
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         NSMutableArray *all = [self.progressByPayload objectForKey:key];
         if (all == nil) {
             return;
@@ -875,7 +875,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// Takes and forgets every transfer registered for a payload, for cancel.
 - (NSArray *)takeProgressesForPayload:(JAVA_INT)payloadId {
     NSNumber *key = [NSNumber numberWithInt:(int)payloadId];
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         NSArray *all = [[[self.progressByPayload objectForKey:key] copy]
                 autorelease];
         [self.progressByPayload removeObjectForKey:key];
@@ -886,7 +886,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// Drops every unanswered invitation.
 - (void)forgetInvitations {
     NSArray *pending;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         pending = [[[self.invitations allValues] copy] autorelease];
         [self.invitations removeAllObjects];
     }
@@ -907,7 +907,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 
 /// Records an invitation handler against the peer that sent it.
 - (void)rememberInvitation:(id)handler forPeer:(NSString *)pid {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         [self.invitations setObject:handler forKey:pid];
     }
 }
@@ -918,7 +918,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
     if (pid == nil) {
         return nil;
     }
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         id handler = [[[self.invitations objectForKey:pid] retain] autorelease];
         [self.invitations removeObjectForKey:pid];
         return handler;
@@ -927,7 +927,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 
 /// Records that a peer reached Connected, answering whether it is new.
 - (void)markEverConnected:(NSString *)pid {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         [self.everConnected addObject:pid];
     }
 }
@@ -935,7 +935,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// How many peers are connected or have an invitation outstanding.
 - (NSUInteger)heldPeerCount {
     NSUInteger pending;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         pending = [self.inviting count];
     }
     return [self connectedPeerCount] + pending;
@@ -1004,7 +1004,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// the token identifying THIS send, which its timeout settles by
 - (JAVA_LONG)awaitAck:(JAVA_INT)payloadId fromPeer:(NSString *)pid
                length:(JAVA_LONG)length {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         NSMutableDictionary *ids = [self.awaitingAck objectForKey:pid];
         if (ids == nil) {
             ids = [NSMutableDictionary dictionary];
@@ -1050,7 +1050,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// when it is zero.
 - (BOOL)takeAck:(JAVA_INT)payloadId fromPeer:(NSString *)pid
            token:(JAVA_LONG)token length:(JAVA_LONG *)outLength {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         NSMutableDictionary *ids = [self.awaitingAck objectForKey:pid];
         NSNumber *key = [NSNumber numberWithInt:(int)payloadId];
         NSMutableArray *outstanding = [ids objectForKey:key];
@@ -1103,7 +1103,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 ///
 /// pairs of the peer id and the length each send was recorded with
 - (NSArray<NSArray *> *)takeAcksForPayload:(JAVA_INT)payloadId {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         NSNumber *key = [NSNumber numberWithInt:(int)payloadId];
         NSMutableArray<NSArray *> *out = [NSMutableArray array];
         for (NSString *pid in [self.awaitingAck allKeys]) {
@@ -1127,7 +1127,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 
 /// Takes every payload still waiting on a peer, for a disconnect.
 - (NSArray<NSArray<NSNumber *> *> *)takeAllAcksFromPeer:(NSString *)pid {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         NSMutableDictionary *ids = [self.awaitingAck objectForKey:pid];
         NSMutableArray *out = [NSMutableArray array];
         // One entry per outstanding SEND, so two sends of one payload get two
@@ -1154,7 +1154,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 
 /// Records an invitation this device is about to send.
 - (void)markInviting:(NSString *)pid {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         [self.inviting addObject:pid];
     }
 }
@@ -1166,7 +1166,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 
 /// Forgets an invitation, answering whether one was outstanding.
 - (BOOL)takeInviting:(NSString *)pid {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         if (![self.inviting containsObject:pid]) {
             return NO;
         }
@@ -1177,7 +1177,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 
 /// True when this peer has reached Connected and has not been forgotten.
 - (BOOL)isEverConnected:(NSString *)pid {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         return [self.everConnected containsObject:pid];
     }
 }
@@ -1200,12 +1200,12 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
     if ([self isEverConnected:pid]) {
         // Still connected, so the mappings have to stay -- but the loss is
         // remembered, because nothing else would ever come back for it.
-        @synchronized (self) {
+        @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
             [self.lostWhileConnected addObject:pid];
         }
         return;
     }
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         [self.peersById removeObjectForKey:pid];
         [self.serviceIdByPeer removeObjectForKey:pid];
         [self.connectionServiceByPeer removeObjectForKey:pid];
@@ -1215,7 +1215,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 
 /// Forgets every peer, for a full stop.
 - (void)forgetAllPeers {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         [self.peersById removeAllObjects];
         [self.serviceIdByPeer removeAllObjects];
         [self.connectionServiceByPeer removeAllObjects];
@@ -1228,7 +1228,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 
 /// True when this peer had reached Connected, forgetting it either way.
 - (BOOL)takeEverConnected:(NSString *)pid {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         if (![self.everConnected containsObject:pid]) {
             return NO;
         }
@@ -1241,7 +1241,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 - (NSUInteger)connectedPeerCount {
     NSUInteger n = 0;
     NSArray *sessions;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         sessions = [[[self.sessionsById allValues] copy] autorelease];
     }
     for (MCSession *session in sessions) {
@@ -1253,7 +1253,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// Drops every session.
 - (void)closeAllSessions {
     NSArray *keys;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         keys = [[[self.sessionsById allKeys] copy] autorelease];
     }
     for (NSString *key in keys) {
@@ -1269,7 +1269,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 - (NSString *)encodePeer:(MCPeerID *)peer service:(NSString *)serviceId {
     NSString *pid = cn1nbIdForPeer(peer);
     NSString *service;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         if (serviceId != nil) {
             [self.serviceIdByPeer setObject:serviceId forKey:pid];
         }
@@ -1293,7 +1293,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 /// the fallback for a peer nothing recorded.
 - (void)noteOutboundConnectionServiceForPeer:(NSString *)pid {
     NSString *discovered;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         discovered = [self.serviceIdByPeer objectForKey:pid];
     }
     [self noteConnectionService:discovered != nil ? discovered
@@ -1306,7 +1306,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
     if (serviceId == nil || pid == nil) {
         return;
     }
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         [self.connectionServiceByPeer setObject:serviceId forKey:pid];
     }
 }
@@ -1314,7 +1314,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
 - (NSString *)encodePeer:(MCPeerID *)peer {
     NSString *pid = cn1nbIdForPeer(peer);
     NSString *service;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         [self.peersById setObject:peer forKey:pid];
     // The service this peer was actually seen on, not whichever of the two
     // was configured most recently. A peer reached through a session -- a
@@ -1342,7 +1342,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
     if (pid == nil) {
         return nil;
     }
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         return [self.peersById objectForKey:pid];
     }
 }
@@ -1393,7 +1393,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
         // timed-out invitation lands here without ever having been connected.
         // Only a peer that actually reached Connected can disconnect.
         BOOL lostWhileUp;
-        @synchronized (self) {
+        @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
             lostWhileUp = [self.lostWhileConnected containsObject:pid];
         }
         if ([self takeEverConnected:pid]) {
@@ -1546,7 +1546,7 @@ static NSString *cn1nbIdForPeer(MCPeerID *peer) {
         // path, so its contents changed under it. The payload id is not
         // enough on its own either: two peers can each send their own id 1.
         int received;
-        @synchronized (self) {
+        @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
             received = ++self->_receiveSequence;
         }
         NSString *target = [docs stringByAppendingPathComponent:
@@ -2089,7 +2089,7 @@ static NSString *cn1nbAccessoryId(ASAccessory *accessory)
         return;
     }
     void (^queued)(BOOL) = [[handler copy] autorelease];
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         if (self.activationWaiters == nil) {
             self.activationWaiters = [NSMutableArray array];
         }
@@ -2107,7 +2107,7 @@ static NSString *cn1nbAccessoryId(ASAccessory *accessory)
             // own two seconds. Ordinarily this finds nothing: activation got
             // there first and took every waiter with it.
             BOOL mine = NO;
-            @synchronized (self) {
+            @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
                 NSUInteger at = [self.activationWaiters
                         indexOfObjectIdenticalTo:queued];
                 if (at != NSNotFound) {
@@ -2125,7 +2125,7 @@ static NSString *cn1nbAccessoryId(ASAccessory *accessory)
 /// Hands every queued block the activation outcome, exactly once each.
 - (void)drainWaiters:(BOOL)activeNow {
     NSArray *waiting;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: Nearby instance monitor guards the peer/session/ack collections; holders mutate them (Java delivery after release), never wait
         waiting = [[self.activationWaiters copy] autorelease];
         [self.activationWaiters removeAllObjects];
     }
@@ -2375,7 +2375,7 @@ void com_codename1_impl_ios_IOSNative_nearbyPrepareSession___int_int_boolean(
                         [err localizedDescription]);
                 return;
             }
-            @synchronized (cn1nbSessionsLock) {
+            @synchronized (cn1nbSessionsLock) { // cn1-blocking: cn1nbSessionsLock guards the session handle map; holders insert/lookup/remove, never wait
                 [cn1nbSessions setObject:entry
                         forKey:[NSNumber numberWithInt:sessionHandle]];
             }
@@ -2509,7 +2509,7 @@ void com_codename1_impl_ios_IOSNative_nearbyStopSession___int(
                 // Cleared before invalidate so the delegate callback that
                 // invalidation triggers finds nothing left to report -- the
                 // app asked for this and does not need to be told.
-                @synchronized (cn1nbSessionsLock) {
+                @synchronized (cn1nbSessionsLock) { // cn1-blocking: cn1nbSessionsLock guards the session handle map; holders insert/lookup/remove, never wait
                     [cn1nbSessions removeObjectForKey:
                             [NSNumber numberWithInt:sessionHandle]];
                 }

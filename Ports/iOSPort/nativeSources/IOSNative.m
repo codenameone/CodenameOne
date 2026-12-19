@@ -15391,7 +15391,7 @@ void com_codename1_impl_ios_IOSNative_registerBundledFont___java_lang_String(CN1
         dispatch_once(&doneOnce, ^{
             done = [[NSMutableSet alloc] init];
         });
-        @synchronized (done) {
+        @synchronized (done) { // cn1-blocking: done guards the registered font set; holder registers a bundled font (CoreText, no wait), never waits
             if (![done containsObject:f]) {
                 [done addObject:f];
                 NSString *path = [[[NSBundle mainBundle] resourcePath]
@@ -17200,7 +17200,7 @@ static pthread_mutex_t rendererSetupLock = PTHREAD_MUTEX_INITIALIZER;
 // Serialise instead, and raise the flag only once setup has completed, so a
 // racing caller blocks until the globals are whole.
 static void cn1EnsureRendererSetup(JAVA_INT lgPositionsX, JAVA_INT lgPositionsY) {
-    pthread_mutex_lock(&rendererSetupLock);
+    pthread_mutex_lock(&rendererSetupLock); // cn1-blocking: rendererSetupLock guards one-time Renderer_setup (pure C tables); holders never wait
     if (!rendererIsSetup) {
         Renderer_setup(lgPositionsX, lgPositionsY);
         rendererIsSetup = YES;
@@ -21494,7 +21494,7 @@ void cn1_watch_surface_url(const char *url) {
     NSString *str = [NSString stringWithUTF8String:url];
     if (str != nil) {
         BOOL deliverNow = NO;
-        @synchronized ([CN1WatchSurfaceURLLock class]) {
+        @synchronized ([CN1WatchSurfaceURLLock class]) { // cn1-blocking: CN1WatchSurfaceURLLock guards the pending surface URL; holders swap it, never wait
             if (cn1WatchSurfaceURLDrained) {
                 deliverNow = YES;
             } else {
@@ -21516,7 +21516,7 @@ void cn1_watch_surface_url(const char *url) {
 /// guard of its own.
 void cn1_watch_surface_drainPending(void) {
     NSString *pending = nil;
-    @synchronized ([CN1WatchSurfaceURLLock class]) {
+    @synchronized ([CN1WatchSurfaceURLLock class]) { // cn1-blocking: CN1WatchSurfaceURLLock guards the pending surface URL; holders swap it, never wait
         // The flag and the slot together, so a tap arriving alongside this either lands in the
         // slot before it is emptied or delivers itself afterwards -- never neither.
         cn1WatchSurfaceURLDrained = YES;
@@ -21670,7 +21670,7 @@ static long long cn1NextSurfaceMirrorSequence(void) {
     dispatch_once(&once, ^{
         lock = [[NSObject alloc] init];
     });
-    @synchronized (lock) {
+    @synchronized (lock) { // cn1-blocking: local monitor guards the surface sequence counter; holders read/write NSUserDefaults, never wait
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
         if (last == 0) {
             // Resumed from the highest we have ever ISSUED, not from the clock.
@@ -21716,7 +21716,7 @@ static void cn1SurfacesLogOnce(NSString *key, NSString *message) {
     static NSMutableSet *said = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ said = [[NSMutableSet alloc] init]; });
-    @synchronized (said) {
+    @synchronized (said) { // cn1-blocking: said guards the announced-key set; holders add/test, never wait
         if ([said containsObject:key]) {
             return;
         }
@@ -22133,7 +22133,7 @@ static void cn1DocumentsQueueDomainOp(void (^op)(void (^done)(void))) {
         dispatch_suspend(queue);
         __block BOOL resumed = NO;
         op(^{
-            @synchronized (queue) {
+            @synchronized (queue) { // cn1-blocking: queue monitor guards the resumed flag; holder sets it, never waits
                 if (resumed) {
                     return;
                 }
@@ -22217,7 +22217,7 @@ void com_codename1_impl_ios_IOSNative_documentsRemoveDomain__(CN1_THREAD_STATE_M
                           error);
                 }
                 [domain release];
-                [finished lock];
+                [finished lock]; // cn1-blocking: finished (NSCondition) guards removed; this completion runs on a FileProvider queue that never ran Java, and the waiter holds it only inside waitUntilDate, which releases it
                 removed = YES;
                 [finished signal];
                 [finished unlock];
@@ -22228,8 +22228,9 @@ void com_codename1_impl_ios_IOSNative_documentsRemoveDomain__(CN1_THREAD_STATE_M
         // heap, which retains what it captured -- so releasing this one after the wait is safe
         // whether the completion has run or not.
         NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:CN1_DOCUMENTS_DOMAIN_TIMEOUT];
-        [finished lock];
+        // Parked before the acquire: the completion takes this condition's lock too.
         CN1_YIELD_THREAD;
+        [finished lock];
         while (!removed && [finished waitUntilDate:deadline]) {
             // waitUntilDate returns on a signal OR a spurious wake; the flag is the condition.
         }
@@ -22513,7 +22514,7 @@ static void cn1IntentsRetainActivity(NSUserActivity *activity) {
     dispatch_once(&once, ^{
         cn1IntentActivities = [[NSMutableArray alloc] init];
     });
-    @synchronized (cn1IntentActivities) {
+    @synchronized (cn1IntentActivities) { // cn1-blocking: cn1IntentActivities guards the donated activity list; holders append/trim, never wait
         // Bounded: a long-running app that donates on every user action would otherwise grow
         // this without limit, and only the recent ones are of any use to the system.
         if ([cn1IntentActivities count] > 32) {
@@ -22567,7 +22568,7 @@ static void cn1IntentsPruneStagedImages(NSString *root) {
 static NSString *cn1IntentsWriteStagedImages(NSString *token) {
     cn1IntentsEnsureStaging();
     NSDictionary *snapshot;
-    @synchronized (cn1IntentImagesLock) {
+    @synchronized (cn1IntentImagesLock) { // cn1-blocking: cn1IntentImagesLock guards the intent image map; holders insert/read/clear, never wait
         if ([cn1IntentImages count] == 0) {
             return nil;
         }
@@ -22735,7 +22736,7 @@ void com_codename1_impl_ios_IOSNative_intentsStageImage___java_lang_String_byte_
     NSString *key = toNSString(CN1_THREAD_STATE_PASS_ARG name);
     JAVA_ARRAY byteArray = (JAVA_ARRAY)dataArr;
     NSData *data = [NSData dataWithBytes:(JAVA_BYTE *)CN1_ARRAY_DATA(byteArray) length:length];
-    @synchronized (cn1IntentImagesLock) {
+    @synchronized (cn1IntentImagesLock) { // cn1-blocking: cn1IntentImagesLock guards the intent image map; holders insert/read/clear, never wait
         [cn1IntentImages setObject:data forKey:key];
     }
     POOL_END();
@@ -22772,7 +22773,7 @@ void com_codename1_impl_ios_IOSNative_intentsIndex___java_lang_String(CN1_THREAD
             }
             NSString *imageName = [e objectForKey:@"image"];
             if (imageName != nil) {
-                @synchronized (cn1IntentImagesLock) {
+                @synchronized (cn1IntentImagesLock) { // cn1-blocking: cn1IntentImagesLock guards the intent image map; holders insert/read/clear, never wait
                     NSData *png = [cn1IntentImages objectForKey:imageName];
                     if (png != nil) {
                         attrs.thumbnailData = png;
@@ -22799,7 +22800,7 @@ void com_codename1_impl_ios_IOSNative_intentsIndex___java_lang_String(CN1_THREAD
                     }];
         }
     }
-    @synchronized (cn1IntentImagesLock) {
+    @synchronized (cn1IntentImagesLock) { // cn1-blocking: cn1IntentImagesLock guards the intent image map; holders insert/read/clear, never wait
         [cn1IntentImages removeAllObjects];
     }
     POOL_END();
@@ -22875,7 +22876,7 @@ void com_codename1_impl_ios_IOSNative_intentsCompleteInvocation___java_lang_Stri
     // Staged for this result and now consumed. Without this an app returning fresh imagery on
     // every invocation retains every blob for the life of the process.
     cn1IntentsEnsureStaging();
-    @synchronized (cn1IntentImagesLock) {
+    @synchronized (cn1IntentImagesLock) { // cn1-blocking: cn1IntentImagesLock guards the intent image map; holders insert/read/clear, never wait
         [cn1IntentImages removeAllObjects];
     }
 }
@@ -23047,7 +23048,7 @@ static NSUbiquitousKeyValueStore *cn1ContinuityStore(void) {
     //
     // The probe is deliberately not asked to decide more than that. It is a DISK sync, so its
     // answer says nothing about whether the local store can hold a value.
-    pthread_mutex_lock(&cn1ContinuityStoreLock);
+    pthread_mutex_lock(&cn1ContinuityStoreLock); // cn1-blocking: cn1ContinuityStoreLock guards the KVS store/observer setup; holders register (block runs later, not under lock), never wait
     @try {
         NSUbiquitousKeyValueStore *s = [NSUbiquitousKeyValueStore defaultStore];
         // The observer goes on independently of the probe, and this is the half that used to be

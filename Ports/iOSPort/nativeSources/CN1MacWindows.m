@@ -557,7 +557,7 @@ static void CN1MacWindowReportLayout(int windowId, int width, int height) {
     /* Same critical section as the writer in CN1MacWindowSetBounds: the decision to
      * drop this layout and the clearing of the request have to see one consistent
      * set of the handshake fields. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     for (iter = 0; iter < CN1_MAC_MAX_WINDOWS; iter++) {
         CN1MacWindow* w = &g_macWindows[iter];
         if (!w->inUse || w->windowId != windowId) {
@@ -714,7 +714,7 @@ static BOOL CN1MacWindowSettlerStillOwns(int slot, int generation, UIWindowScene
     if (slot < 0 || slot >= CN1_MAC_MAX_WINDOWS) {
         return NO;
     }
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     owns = g_macWindows[slot].inUse
             && g_macWindows[slot].generation == generation
             && g_macWindows[slot].scene == scene;
@@ -889,7 +889,7 @@ static BOOL isPendingSlotLocked(int slot) {
 static void CN1MacWindowActivationFailed(int slot, int generation, int requestSeq) {
     int windowId;
     CN1MacWindow* w;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w = slotAt(slot);
     if (w != NULL && w->generation == generation && w->requestSeq != requestSeq) {
         /* A later request has replaced the one that failed. It owns the slot now, and
@@ -985,7 +985,7 @@ int CN1MacWindowCreate(int windowId, NSString* title, int x, int y, int width, i
     const int generation = g_macWindows[slot].generation;
     const int requestSeq = g_macWindows[slot].requestSeq;
     dispatch_async(dispatch_get_main_queue(), ^{
-        pthread_mutex_lock(&g_slotLock);
+        pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
         if (!g_macWindows[slot].inUse || g_macWindows[slot].generation != generation) {
             /* The window was disposed before this ran; the slot may already belong to
              * another one, and requesting a scene for it would leave an orphan. */
@@ -1032,7 +1032,7 @@ int CN1MacWindowCreate(int windowId, NSString* title, int x, int y, int width, i
 BOOL CN1MacWindowAdoptScene(UIWindowScene* scene, NSSet<NSUserActivity*>* activities) {
     BOOL claimed;
     int requested;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     // The slot this scene was actually requested for, when the system handed our token
     // back. NO_TOKEN means it did not, and the request queue decides instead -- which
     // is what this always did.
@@ -1067,7 +1067,7 @@ BOOL CN1MacWindowAdoptScene(UIWindowScene* scene, NSSet<NSUserActivity*>* activi
  */
 int CN1MacWindowIdForScene(UIWindowScene* scene) {
     int windowId;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     {
         int slot = slotForSceneLocked(scene);
         windowId = slot < 0 ? -1 : g_macWindows[slot].windowId;
@@ -1095,7 +1095,7 @@ void CN1MacWindowSceneDisconnected(UIWindowScene* scene) {
      * window id that no longer meant anything. */
     UIWindowScene* dead = nil;
     int windowId = -1;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     {
         int slot = slotForSceneLocked(scene);
         if (slot >= 0) {
@@ -1132,7 +1132,7 @@ void CN1MacWindowSceneConnectedFor(UIWindowScene* scene, int requested) {
     int contentReadyWindowId = -1;
     int slot;
     CN1MacWindow* w;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     if (requested >= 0) {
         slot = requested;
         /* Its queue entry is spent either way; leaving it would hand the next scene
@@ -1286,7 +1286,7 @@ void CN1MacWindowDestroy(int slot) {
      * have to be indivisible against a scene delivery arriving on the main queue,
      * which pops that same queue and adopts into that same slot. Splitting them
      * let a delivery adopt a scene into a slot that was half cleared. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     dropPendingSlotLocked(slot);
     UIWindowScene* scene = w->scene;
     UIWindow* window = w->window;
@@ -1340,7 +1340,7 @@ BOOL CN1MacWindowReopen(int slot) {
     }
     /* Under the lock for the same reason as the other pending state: adoption
      * reads this field while holding it. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w->pendingVisible = 1;
     /* Marked in flight here for the same reason creation does it. */
     w->scenePending = 1;
@@ -1349,7 +1349,7 @@ BOOL CN1MacWindowReopen(int slot) {
     const int generation = w->generation;
     const int requestSeq = w->requestSeq;
     dispatch_async(dispatch_get_main_queue(), ^{
-        pthread_mutex_lock(&g_slotLock);
+        pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
         if (!g_macWindows[slot].inUse || g_macWindows[slot].generation != generation) {
             pthread_mutex_unlock(&g_slotLock);
             return;
@@ -1394,7 +1394,7 @@ void CN1MacWindowSetInputEnabled(int slot, BOOL enabled) {
      * could enable the hierarchy from the value this call is in the middle of
      * replacing while this call sees a nil window and returns, leaving the peers
      * interactive underneath the modal. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w->inputEnabled = enabled ? 1 : 0;
     window = [w->window retain];
     pthread_mutex_unlock(&g_slotLock);
@@ -1443,7 +1443,7 @@ void CN1MacWindowWatchScreens(void) {
 int CN1MacWindowRequestSeq(int slot) {
     int seq = 0;
     CN1MacWindow* w;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w = slotAt(slot);
     if (w != NULL) {
         seq = w->requestSeq;
@@ -1462,7 +1462,7 @@ void CN1MacWindowShow(int slot, BOOL visible) {
      * under the slot lock for the same reason as the input state: adoption reads
      * pendingVisible while holding it. */
     BOOL needsScene;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w->pendingVisible = visible ? 1 : 0;
     window = [w->window retain];
     /* An earlier activation was refused, so this window has no scene and none is on
@@ -1504,7 +1504,7 @@ void CN1MacWindowSetTitle(int slot, NSString* title) {
      * title change could release the very string adoption was about to assign --
      * this file builds without ARC, so that is a use after free rather than a
      * missed update. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     old = w->pendingTitle;
     w->pendingTitle = retained;
     scene = w->scene;
@@ -1539,7 +1539,7 @@ void CN1MacWindowSetBounds(int slot, int x, int y, int width, int height) {
      * dimensions the native window does not have. */
     UIWindowScene* scene;
     UIWindow* window;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w->pendingWidth = width;
     w->pendingHeight = height;
     /* The origin too, and the fact that one was given. Scene activation is
@@ -1583,7 +1583,7 @@ void CN1MacWindowGetBounds(int slot, int* out) {
      * runs on the event dispatch thread while CN1MacWindowSceneConnected can be
      * replacing and releasing this very window under the lock, and UIKit geometry
      * must not be read off the main thread anyway. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     window = [w->window retain];
     /* Copied under the same lock rather than read afterwards. These are the fallback
      * answer when no scene has connected yet, and CN1MacWindowReportLayout updates
@@ -1647,7 +1647,7 @@ static int CN1MacWindowLayoutExtent(int slot, int wantWidth) {
     if (w == NULL) {
         return 0;
     }
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     controller = [w->controller retain];
     window = [w->window retain];
     pending = wantWidth ? w->pendingWidth : w->pendingHeight;
@@ -1685,7 +1685,7 @@ void CN1MacWindowFocus(int slot) {
     /* Under the lock and retained, like every other snapshot handed to a block in
      * this file: scene re-adoption replaces and releases the window, and the block
      * would otherwise message a deallocated object. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     window = [w->window retain];
     pthread_mutex_unlock(&g_slotLock);
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1725,7 +1725,7 @@ BOOL CN1MacWindowAttachPeer(int slot, CN1View* peer, int x, int y, int width, in
         CN1MacWindow* w;
         CN1View* host;
         CGFloat scale;
-        pthread_mutex_lock(&g_slotLock);
+        pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
         w = slotAt(slot);
         host = w == NULL ? nil : [w->content retain];
         scale = (w != NULL && w->window != nil && w->window.screen != nil)
@@ -1772,7 +1772,7 @@ void CN1MacWindowPresent(int slot, void* argb, int width, int height) {
     CN1MacWindowView* view;
     /* Retained for the block below for the same reason as the window and the scene:
      * adoption releases the previous content view when it builds a new one. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     view = [w->content retain];
     pthread_mutex_unlock(&g_slotLock);
     if (view == nil) {
@@ -1943,7 +1943,7 @@ int CN1MacMonitorForWindow(int slot) {
     /* Snapshotted and retained under the lock and inspected on the main queue, like
      * the geometry reads: adoption replaces and releases this window, and UIScreen
      * association is UIKit state that does not belong to the event dispatch thread. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     window = [w->window retain];
     pthread_mutex_unlock(&g_slotLock);
     if (window == nil) {
@@ -1975,7 +1975,7 @@ void CN1MacWindowSetResizable(int slot, BOOL resizable) {
     if (w == NULL) {
         return;
     }
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w->resizable = resizable ? 1 : 0;
     /* Retained for the block, as elsewhere in this file. */
     UIWindowScene* scene = [w->scene retain];
@@ -2048,7 +2048,7 @@ void CN1MacWindowSetDecorated(int slot, BOOL decorated) {
     if (w == NULL) {
         return;
     }
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w->decorated = decorated ? 1 : 0;
     /* Retained for the block, as elsewhere in this file. */
     UIWindowScene* scene = [w->scene retain];
@@ -2069,7 +2069,7 @@ void CN1MacWindowSetMinimumSize(int slot, int width, int height) {
     if (w == NULL) {
         return;
     }
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w->minWidth = width > 0 ? width : 0;
     w->minHeight = height > 0 ? height : 0;
     /* Retained for the block, as elsewhere in this file. */
@@ -2108,7 +2108,7 @@ void CN1MacWindowSetMinimumSize(int slot, int width, int height) {
 static int g_editingSlot = -1;
 
 void CN1MacWindowSetEditingSlot(int slot) {
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     g_editingSlot = slot;
     pthread_mutex_unlock(&g_slotLock);
 }
@@ -2123,7 +2123,7 @@ void CN1MacWindowSetEditingSlot(int slot) {
 double CN1MacWindowEditingScale(void) {
     __block double scale = 0;
     int slot;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     slot = g_editingSlot;
     pthread_mutex_unlock(&g_slotLock);
     if (slot < 0) {
@@ -2132,7 +2132,7 @@ double CN1MacWindowEditingScale(void) {
     CN1MacRunOnMainSync(^{
         CN1MacWindow* w;
         UIWindow* window;
-        pthread_mutex_lock(&g_slotLock);
+        pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
         w = slotAt(slot);
         window = w == NULL ? nil : [w->window retain];
         pthread_mutex_unlock(&g_slotLock);
@@ -2162,7 +2162,7 @@ double CN1MacWindowEditingScale(void) {
 static int g_focusedWindowId = -1;
 
 void CN1MacWindowNoteFocus(int windowId, BOOL gained) {
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     if (gained) {
         g_focusedWindowId = windowId;
     } else if (g_focusedWindowId == windowId) {
@@ -2174,7 +2174,7 @@ void CN1MacWindowNoteFocus(int windowId, BOOL gained) {
 UIViewController* CN1MacWindowPresentingController(void) {
     __block UIViewController* found = nil;
     int focused;
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     focused = g_focusedWindowId;
     pthread_mutex_unlock(&g_slotLock);
     /* The main scene is where the user is, and it already presents correctly through
@@ -2227,7 +2227,7 @@ CN1View* CN1MacWindowContentViewForWindowId(int windowId) {
     CN1View* content = nil;
     /* Under the lock like every other slot read: this runs on the event dispatch
      * thread while adoption can be replacing the content view. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     for (i = 0; i < CN1_MAC_MAX_WINDOWS; i++) {
         CN1MacWindow* w = slotAt(i);
         if (w != NULL && w->windowId == windowId) {
@@ -2244,7 +2244,7 @@ CN1View* CN1MacWindowEditingHostView(void) {
     CN1View* content;
     /* Under the lock like every other slot read: this runs on the event dispatch
      * thread while adoption can be replacing the content view. */
-    pthread_mutex_lock(&g_slotLock);
+    pthread_mutex_lock(&g_slotLock); // cn1-blocking: g_slotLock guards the Mac window slot table; holders read/write slot fields and retain, never wait
     w = g_editingSlot < 0 ? NULL : slotAt(g_editingSlot);
     content = w == NULL ? nil : [[w->content retain] autorelease];
     pthread_mutex_unlock(&g_slotLock);

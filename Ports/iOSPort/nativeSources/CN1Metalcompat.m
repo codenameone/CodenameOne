@@ -175,7 +175,7 @@ void cn1TextureCensusNote(const char *site, id<MTLTexture> t) {
                 ([t width] * [t height] * 4.0) / (1024.0 * 1024.0));
         fflush(stderr);
     }
-    pthread_mutex_lock(&cn1TexCensusMutex);
+    pthread_mutex_lock(&cn1TexCensusMutex); // cn1-blocking: cn1TexCensusMutex guards the texture census counters; holders update or print them, never wait
     int i = 0;
     for( ; i < cn1TexSiteUsed ; i++) {
         if(cn1TexSiteNames[i] == site) {   // string literals: pointer identity is enough
@@ -194,7 +194,7 @@ void cn1TextureCensusNote(const char *site, id<MTLTexture> t) {
 
 void cn1TextureCensusDump(const char *label) {
     id<MTLDevice> d = CN1MetalDevice();
-    pthread_mutex_lock(&cn1TexCensusMutex);
+    pthread_mutex_lock(&cn1TexCensusMutex); // cn1-blocking: cn1TexCensusMutex guards the texture census counters; holders update or print them, never wait
     // currentAllocatedSize is LIVE; the per-site figures are CUMULATIVE. A site
     // whose cumulative total dwarfs the live total is churn, not residency --
     // which is itself the answer for the scratch/mutable-image paths.
@@ -2492,14 +2492,14 @@ static void cn1EnsureMutableImageRegistry(void) {
 void CN1MetalRegisterMutableImage(GLUIImage *image) {
     if (image == nil) return;
     cn1EnsureMutableImageRegistry();
-    @synchronized (gMutableImageRegistryToken) {
+    @synchronized (gMutableImageRegistryToken) { // cn1-blocking: gMutableImageRegistryToken guards the mutable image registry; holders add/remove/snapshot, never wait
         [gMutableImageRegistry addObject:image];
     }
 }
 
 void CN1MetalUnregisterMutableImage(GLUIImage *image) {
     if (image == nil || gMutableImageRegistry == nil) return;
-    @synchronized (gMutableImageRegistryToken) {
+    @synchronized (gMutableImageRegistryToken) { // cn1-blocking: gMutableImageRegistryToken guards the mutable image registry; holders add/remove/snapshot, never wait
         [gMutableImageRegistry removeObject:image];
     }
 }
@@ -2531,7 +2531,7 @@ void CN1MetalBumpTextureValidateGeneration(void) {
 void CN1MetalBackupMutableImagesForSuspend(void) {
     if (gMutableImageRegistry == nil) return;
     NSArray *snapshot;
-    @synchronized (gMutableImageRegistryToken) {
+    @synchronized (gMutableImageRegistryToken) { // cn1-blocking: gMutableImageRegistryToken guards the mutable image registry; holders add/remove/snapshot, never wait
         // allObjects returns a strong-referencing array, so the images stay
         // alive for the duration of the loop even though the table is weak.
         // Iterating the snapshot (not the table) also makes the mutations
