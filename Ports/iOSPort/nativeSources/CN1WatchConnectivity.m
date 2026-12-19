@@ -22,6 +22,10 @@
  */
 
 #import "CN1WatchConnectivity.h"
+#if !TARGET_OS_WATCH
+// CN1_YIELD_THREAD_IF_ATTACHED around restorePendingComplications' wait (phone only).
+#include "cn1_globals.h"
+#endif
 
 #if defined(CN1_USE_WATCHCONNECTIVITY) && !TARGET_OS_TV && !TARGET_OS_MACCATALYST
 
@@ -1003,30 +1007,64 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
 }
 
 #if !TARGET_OS_WATCH
-/// Writes the waiting queue to disk. Called with the monitor held.
+/// Serial queue for the pending-complication file. The write used to run inside the
+/// instance monitor, so a Java thread queued on that monitor (the lock reasons claim
+/// holders never wait) sat behind a file write. Snapshots are taken under the monitor
+/// and handed to this queue in that same order, so the last write on disk is still
+/// the newest state.
+static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
+    static dispatch_queue_t q;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        q = dispatch_queue_create("com.codename1.watch.complications.persist", DISPATCH_QUEUE_SERIAL);
+    });
+    return q;
+}
+
+/// Snapshots the waiting queue and schedules its write to disk. Called with the monitor
+/// held; the file I/O itself runs on cn1PendingComplicationsWriteQueue, off the monitor.
 - (void)persistPendingComplicationsLocked {
+    NSData *encoded = nil;
     @try {
-        if ([_pendingComplicationOrder count] == 0) {
-            [[NSFileManager defaultManager] removeItemAtPath:cn1PendingComplicationsPath()
-                                                       error:NULL];
-            return;
-        }
-        NSDictionary *doc = [NSDictionary dictionaryWithObjectsAndKeys:
-                [NSArray arrayWithArray:_pendingComplicationOrder], @"order",
-                [NSDictionary dictionaryWithDictionary:_pendingComplications], @"payloads", nil];
-        NSData *encoded = [NSPropertyListSerialization dataWithPropertyList:doc
-                format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-        if (encoded != nil) {
-            [encoded writeToFile:cn1PendingComplicationsPath() atomically:YES];
+        if ([_pendingComplicationOrder count] > 0) {
+            NSDictionary *doc = [NSDictionary dictionaryWithObjectsAndKeys:
+                    [NSArray arrayWithArray:_pendingComplicationOrder], @"order",
+                    [NSDictionary dictionaryWithDictionary:_pendingComplications], @"payloads", nil];
+            encoded = [NSPropertyListSerialization dataWithPropertyList:doc
+                    format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+            if (encoded == nil) {
+                return;
+            }
         }
     } @catch (NSException *ex) {
         NSLog(@"[CN1Surfaces] could not park the pending complication queue: %@", ex.reason);
+        return;
     }
+    // MRC: copying the block retains `encoded` (a plain captured object), and the
+    // block is released by GCD after it runs. nil means the queue is empty.
+    dispatch_async(cn1PendingComplicationsWriteQueue(), ^{
+        if (encoded == nil) {
+            [[NSFileManager defaultManager] removeItemAtPath:cn1PendingComplicationsPath()
+                                                       error:NULL];
+        } else {
+            [encoded writeToFile:cn1PendingComplicationsPath() atomically:YES];
+        }
+    });
 }
 
 /// Reads back whatever the last process left waiting, and starts sending again.
 - (void)restorePendingComplications {
-    NSData *encoded = [NSData dataWithContentsOfFile:cn1PendingComplicationsPath()];
+    // Read on the write queue so a write scheduled before activation lands first.
+    // MRC: the block stores an owned (alloc'd) value and it is released here.
+    // Parked for the wait: activation can run on a Java thread (first use of the shared
+    // instance) and the queue may be finishing a file write. Nothing Java in the block.
+    __block NSData *owned = nil;
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1RestoreTs);
+    dispatch_sync(cn1PendingComplicationsWriteQueue(), ^{
+        owned = [[NSData alloc] initWithContentsOfFile:cn1PendingComplicationsPath()];
+    });
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1RestoreTs);
+    NSData *encoded = [owned autorelease];
     if (encoded == nil) {
         return;
     }
