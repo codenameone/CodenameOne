@@ -3697,6 +3697,24 @@ final class BackendBeans {
                         && security == null && cache == null && !filtered) {
                     continue;
                 }
+                if (KotlinClasses.isKotlin(cls) && KotlinClasses.isSuspend(m)
+                        && (tx != null || async != null || timed != null || counted != null
+                        || cache != null || postAuth != null || postFilter != null)) {
+                    // A suspend function returns to its caller -- and to the aspect
+                    // wrapped around it -- at its first suspension, with a marker
+                    // in place of its result. A transaction would commit there,
+                    // with the rest of the function still to run outside it; a
+                    // result check or filter would judge the marker, not what the
+                    // caller receives; a cache would keep the marker and a timer
+                    // stop early. Refused rather than wrong. @PreAuthorize and
+                    // @PreFilter, which act before the call, still apply.
+                    ctx.error(cls, where + " is a suspend function, and @Transactional, @Async, "
+                            + "@Timed, @Counted, the caching annotations, @PostAuthorize and "
+                            + "@PostFilter would act at its first suspension rather than on its "
+                            + "result. Move that work into a function that does not suspend, "
+                            + "and call it from the suspend one.");
+                    continue;
+                }
                 if (m.isAbstract() || (m.getAccess() & Opcodes.ACC_NATIVE) != 0) {
                     ctx.error(cls, where + " is " + (m.isAbstract() ? "abstract" : "native")
                             + ", so there is no body to wrap. Annotate the implementation.");

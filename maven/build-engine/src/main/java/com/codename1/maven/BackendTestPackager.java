@@ -463,7 +463,11 @@ public abstract class BackendTestPackager extends BackendPackager {
         };
         new org.objectweb.asm.ClassReader(classFile).accept(
                 new org.objectweb.asm.commons.ClassRemapper(
-                        new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) { }, collector), 0);
+                        // A writer as the delegate, never an empty visitor: an
+                        // empty one answers null for each member, and the remapper
+                        // then skips the method bodies and field annotations --
+                        // where a test's Mockito calls are.
+                        new org.objectweb.asm.ClassWriter(0), collector), 0);
         return out;
     }
 

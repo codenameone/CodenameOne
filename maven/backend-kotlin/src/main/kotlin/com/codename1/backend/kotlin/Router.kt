@@ -113,7 +113,9 @@ class RouterDsl internal constructor() {
     /// rule written for one is never bypassed through the other.
     private fun split(path: String): List<String> {
         val out = ArrayList<String>()
-        if (path.length <= 1) {
+        // Only "/" (or nothing) is the root: the "*" of `OPTIONS *` stays one
+        // segment of its own, so it never selects a root route.
+        if (path.isEmpty() || path == "/") {
             return out
         }
         var start = if (path[0] == '/') 1 else 0
@@ -183,10 +185,18 @@ class RouterDsl internal constructor() {
 ///     }
 /// }
 /// ```
-fun router(routes: RouterDsl.() -> Unit): HttpServer.Handler {
+fun router(routes: RouterDsl.() -> Unit): RouterFunction {
     val dsl = RouterDsl()
     dsl.routes()
-    return HttpServer.Handler { request -> dsl.handle(request) }
+    return RouterFunction(dsl)
+}
+
+/// The routes `router { }` declared. A bean of this type is mounted by the
+/// server after the controllers; a bean that is any other `HttpServer.Handler`
+/// is not -- the application may use it internally or behind its own wrapper,
+/// and declaring it must not publish it.
+class RouterFunction internal constructor(private val dsl: RouterDsl) : HttpServer.Handler {
+    override fun handle(request: HttpServer.Request): HttpServer.Response? = dsl.handle(request)
 }
 
 /// A 200 answer with `text` as its plain-text body.

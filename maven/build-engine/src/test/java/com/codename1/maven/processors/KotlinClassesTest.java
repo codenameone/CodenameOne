@@ -177,6 +177,96 @@ public class KotlinClassesTest {
                 KotlinClasses.defaultsConstructor(again, ctor2), 3));
     }
 
+    @Test
+    public void readsAClassFromADependencyJar() throws Exception {
+        byte[] bytes = order(new int[] {2, 4});
+        File jar = new File(tmp.getRoot(), "dto.jar");
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(
+                Files.newOutputStream(jar.toPath()))) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("demo/Other.class"));
+            zip.write(new byte[] {1, 2, 3});
+            zip.closeEntry();
+            zip.putNextEntry(new java.util.zip.ZipEntry(OWNER + ".class"));
+            zip.write(bytes);
+            zip.closeEntry();
+        }
+        AnnotatedClass cls = ClassScanner.readClass(new java.io.ByteArrayInputStream(bytes), jar);
+        assertEquals(Arrays.asList("item", "quantity", "note"),
+                KotlinClasses.parameterNames(cls, method(cls, "<init>", CTOR)));
+    }
+
+    @Test
+    public void aWovenStubTakesItsNamesFromTheMovedBody() throws Exception {
+        File dir = tmp.newFolder("woven");
+        String owner = "demo/Api";
+        ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, owner, null, "java/lang/Object", null);
+        w.visitAnnotation(KotlinClasses.METADATA, true).visitEnd();
+        // The stub: annotations stay, the local variable table moved away.
+        MethodVisitor stub = w.visitMethod(Opcodes.ACC_PUBLIC, "search", SEARCH, null, null);
+        stub.visitCode();
+        stub.visitInsn(Opcodes.ACONST_NULL);
+        stub.visitInsn(Opcodes.ARETURN);
+        stub.visitMaxs(0, 0);
+        stub.visitEnd();
+        MethodVisitor body = w.visitMethod(0, BackendWeaver.bodyName(owner, "search"), SEARCH, null, null);
+        body.visitCode();
+        Label start = new Label();
+        Label end = new Label();
+        body.visitLabel(start);
+        body.visitInsn(Opcodes.ACONST_NULL);
+        body.visitInsn(Opcodes.ARETURN);
+        body.visitLabel(end);
+        body.visitLocalVariable("this", "L" + owner + ";", null, start, end, 0);
+        body.visitLocalVariable("q", "Ljava/lang/String;", null, start, end, 1);
+        body.visitLocalVariable("limit", "I", null, start, end, 2);
+        body.visitMaxs(0, 0);
+        body.visitEnd();
+        w.visitEnd();
+        write(dir, owner, w.toByteArray());
+        AnnotatedClass cls = ClassScanner.scan(dir).get(owner);
+        assertEquals(Arrays.asList("q", "limit"),
+                KotlinClasses.parameterNames(cls, method(cls, "search", SEARCH)));
+    }
+
+    @Test
+    public void anEntityWhoseKotlinParentHasNoConstructorGivesItOne() throws Exception {
+        File dir = tmp.newFolder("entities");
+        write(dir, "demo/Base", plainKotlinClass("demo/Base", "java/lang/Object"));
+        write(dir, "demo/Child", plainKotlinClass("demo/Child", "demo/Base"));
+        Map<String, AnnotatedClass> index = ClassScanner.scan(dir);
+        ProcessorContext ctx = new ProcessorContext(dir, tmp.newFolder("stubs2"), index,
+                new SystemStreamLog());
+        assertTrue(KotlinClasses.addNoArgConstructor(ctx, index.get("demo/Child"), true));
+        // The parent, processed afterwards as an entity of its own, is not refused.
+        assertTrue(KotlinClasses.addNoArgConstructor(ctx, index.get("demo/Base"), true));
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toURI().toURL()}, null)) {
+            assertNotNull(loader.loadClass("demo.Child").getConstructor().newInstance());
+            assertNotNull(loader.loadClass("demo.Base").getConstructor().newInstance());
+        }
+    }
+
+    /// An open Kotlin class whose only constructor takes a String.
+    private static byte[] plainKotlinClass(String name, String superName) {
+        ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, superName, null);
+        w.visitAnnotation(KotlinClasses.METADATA, true).visitEnd();
+        MethodVisitor m = w.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/String;)V", null, null);
+        m.visitCode();
+        m.visitVarInsn(Opcodes.ALOAD, 0);
+        if ("java/lang/Object".equals(superName)) {
+            m.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+        } else {
+            m.visitVarInsn(Opcodes.ALOAD, 1);
+            m.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "(Ljava/lang/String;)V", false);
+        }
+        m.visitInsn(Opcodes.RETURN);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
+        w.visitEnd();
+        return w.toByteArray();
+    }
+
     // ------------------------------------------------------------- fixtures
 
     private AnnotatedClass scan(File dir) throws Exception {

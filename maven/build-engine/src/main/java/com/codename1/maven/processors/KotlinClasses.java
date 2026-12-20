@@ -103,11 +103,22 @@ final class KotlinClasses {
 
     /// The names of `m`'s parameters, or null when the class file keeps none.
     static List<String> parameterNames(AnnotatedClass cls, MethodInfo m) {
-        Method read = read(cls).get(m.getName() + m.getDescriptor());
+        List<String> own = parameterNames(cls, m.getName(), m.getDescriptor());
+        if (own == null && !BackendWeaver.isBody(m.getName())) {
+            // A method the weaver split keeps its local variable table on the
+            // moved body, which has the same descriptor; the stub has none.
+            own = parameterNames(cls, BackendWeaver.bodyName(cls.getInternalName(), m.getName()),
+                    m.getDescriptor());
+        }
+        return own;
+    }
+
+    private static List<String> parameterNames(AnnotatedClass cls, String name, String descriptor) {
+        Method read = read(cls).get(name + descriptor);
         if (read == null) {
             return null;
         }
-        int count = Type.getArgumentTypes(m.getDescriptor()).length;
+        int count = Type.getArgumentTypes(descriptor).length;
         if (read.names.size() < count) {
             return null;
         }
@@ -280,7 +291,22 @@ final class KotlinClasses {
     /// left as the author wrote it rather than duplicated), or its superclass
     /// has no no-argument constructor this class may call. With `write` false
     /// (the read-only analysis of a db model) it only answers whether it could.
+    private static final String GIVEN_NO_ARG = "cn1.kotlin.givenNoArg";
+
     static boolean addNoArgConstructor(ProcessorContext ctx, AnnotatedClass cls, boolean write) {
+        // The class index keeps each class as it was read, so a constructor this
+        // build already gave a class (a parent, given one for its child) is
+        // remembered here rather than found by scanning it.
+        @SuppressWarnings("unchecked")
+        java.util.Set<String> given = (java.util.Set<String>) ctx.getAttribute(GIVEN_NO_ARG);
+        if (given == null) {
+            given = new java.util.HashSet<String>();
+            ctx.setAttribute(GIVEN_NO_ARG, given);
+        }
+        String self = cls.getInternalName() + (write ? "" : "?");
+        if (given.contains(self)) {
+            return true;
+        }
         for (MethodInfo own : cls.getMethods()) {
             if (own.isConstructor() && "()V".equals(own.getDescriptor())) {
                 return false;
@@ -299,6 +325,12 @@ final class KotlinClasses {
                             || !m.isPrivate() && packageOf(superName).equals(packageOf(cls.getInternalName())));
                 }
             }
+            // A Kotlin parent with no `()V` of its own gets one first, so two
+            // concrete entities in one hierarchy both work.
+            if (!ok && parent != null && isKotlin(parent) && !parent.isInterface()
+                    && addNoArgConstructor(ctx, parent, write)) {
+                ok = true; // the constructor given is public
+            }
             if (!ok) {
                 return false;
             }
@@ -308,6 +340,7 @@ final class KotlinClasses {
             return false;
         }
         if (!write) {
+            given.add(self);
             return true;
         }
         try {
@@ -327,6 +360,7 @@ final class KotlinClasses {
                 }
             }, 0);
             java.nio.file.Files.write(file.toPath(), w.toByteArray());
+            given.add(self);
             return true;
         } catch (java.io.IOException ex) {
             return false;
@@ -447,14 +481,39 @@ final class KotlinClasses {
         if (file == null || !file.isFile()) {
             return Collections.emptyMap();
         }
-        String key = file.getAbsolutePath() + '\n' + file.lastModified() + '\n' + file.length();
+        // A class read from a dependency jar keeps the jar as its file: the
+        // class's own entry is read from it, and keyed by the class too, since
+        // one jar holds many classes.
+        boolean archive = !file.getName().endsWith(".class");
+        String key = file.getAbsolutePath() + '\n' + file.lastModified() + '\n' + file.length()
+                + (archive ? '\n' + cls.getInternalName() : "");
         Map<String, Method> cached = CACHE.get(key);
         if (cached != null) {
             return cached;
         }
         final Map<String, Method> out = new HashMap<String, Method>();
         try {
-            new ClassReader(Files.readAllBytes(file.toPath())).accept(new ClassVisitor(Opcodes.ASM9) {
+            byte[] bytes;
+            if (archive) {
+                java.util.zip.ZipFile zip = new java.util.zip.ZipFile(file);
+                try {
+                    java.util.zip.ZipEntry entry = zip.getEntry(cls.getInternalName() + ".class");
+                    if (entry == null) {
+                        return Collections.emptyMap();
+                    }
+                    java.io.InputStream in = zip.getInputStream(entry);
+                    try {
+                        bytes = org.apache.commons.io.IOUtils.toByteArray(in);
+                    } finally {
+                        in.close();
+                    }
+                } finally {
+                    zip.close();
+                }
+            } else {
+                bytes = Files.readAllBytes(file.toPath());
+            }
+            new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
                 @Override
                 public MethodVisitor visitMethod(int access, String name, String descriptor,
                                                  String signature, String[] exceptions) {

@@ -1906,7 +1906,25 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 }
             }
         }
-        return cls;
+        // A class from the compile classpath is parsed again on each walk, so
+        // its MethodInfo is a different object: match by signature instead,
+        // preferring the class that holds the defaults twin (where Kotlin keeps
+        // the defaults an override cannot restate), else the first declaring.
+        AnnotatedClass first = null;
+        for (AnnotatedClass c : order) {
+            for (MethodInfo own : c.getMethods()) {
+                if (own.isStatic() == m.isStatic() && own.getName().equals(m.getName())
+                        && own.getDescriptor().equals(m.getDescriptor())) {
+                    if (KotlinClasses.defaultsMethod(c, own) != null) {
+                        return c;
+                    }
+                    if (first == null) {
+                        first = c;
+                    }
+                }
+            }
+        }
+        return first == null ? cls : first;
     }
 
     static void hierarchy(ProcessorContext ctx, AnnotatedClass cls, Set<String> seen,
