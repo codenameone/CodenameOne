@@ -163,6 +163,18 @@ jobs:
           $J $T/ListingCopy.java "$META" || { echo "ListingCopy failed on a clean listing"; exit 1; }
           printf 'BEST habit app - FREE and #1 for everyone today' > "$META/google/en-US/name.txt"
           if $J $T/ListingCopy.java "$META"; then echo "ListingCopy missed an over-long title"; exit 1; fi
+          # AsoAdvisor: plurals the subtitle indexes cost nothing, another country's terms stay out,
+          # and a field with nothing to add is left as the developer wrote it.
+          mkdir -p "$META/apple/en-US"
+          printf 'HabitTracker' > "$META/apple/en-US/name.txt"
+          printf 'Streak goals' > "$META/apple/en-US/subtitle.txt"
+          printf 'Mood, Journal' > "$META/apple/en-US/keywords.txt"
+          printf '{"app":"x","opportunities":[{"term":"streaks","store":"apple","country":"us"}],"movedDown":[{"term":"bento","store":"apple","country":"jp"}]}' > aso-none.json
+          $J $T/AsoAdvisor.java "$META" --insights aso-none.json --write
+          grep -qx 'Mood, Journal' "$META/apple/en-US/keywords.txt" || { echo "AsoAdvisor rewrote a field with nothing to add"; exit 1; }
+          printf '{"app":"x","opportunities":[{"term":"daily planner","store":"apple","country":"us"}],"movedDown":[]}' > aso-add.json
+          $J $T/AsoAdvisor.java "$META" --insights aso-add.json --write
+          grep -qx 'mood,journal,daily,planner' "$META/apple/en-US/keywords.txt" || { echo "AsoAdvisor did not add the missing words"; cat "$META/apple/en-US/keywords.txt"; exit 1; }
       - name: UiLint passes the generated project and catches the mistakes it exists for
         shell: bash
         run: |

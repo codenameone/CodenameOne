@@ -112,7 +112,7 @@ class StoreAsoTest {
         assertTrue(requests.get(0).startsWith("POST /appsec/7.0/aso/com.example.habit/keywords Bearer jwt1 "));
         JSONObject body = new JSONObject(requests.get(0).substring(requests.get(0).indexOf('{')));
         assertEquals("apple", body.getString("store"));
-        assertEquals("US", body.getString("country"));
+        assertEquals("us", body.getString("country"));
         assertEquals(Arrays.asList("habit tracker", "streaks"), body.getJSONArray("terms").toList());
         assertTrue(requests.get(1).contains("\"storeId\":\"900\""));
     }

@@ -95,7 +95,7 @@ public final class StoreAso {
         }
         String base = base(baseUrl) + "/appsec/7.0/aso/" + enc(pkg);
         String s = store(store);
-        String c = country == null || country.trim().isEmpty() ? "us" : country.trim();
+        String c = country == null || country.trim().isEmpty() ? "us" : asciiLower(country.trim());
         if (!terms.isEmpty()) {
             JSONObject body = new JSONObject().put("store", s).put("country", c).put("terms", new JSONArray(terms));
             JSONObject r = object(call("POST", base + "/keywords", token, body.toString()));
@@ -193,7 +193,7 @@ public final class StoreAso {
             if (o != null) {
                 int change = o.optInt("change");
                 out.add("  " + o.optString("term") + " (" + o.optString("store") + "/" + o.optString("country") + "): "
-                        + rank(o.opt("rank")) + " (" + (change > 0 ? "up " + change : "down " + (-change)) + ")");
+                        + rank(o.opt("rank")) + " (" + (change > 0 ? "up " + change : change < 0 ? "down " + (-change) : "unchanged") + ")");
             }
         }
     }
@@ -248,12 +248,22 @@ public final class StoreAso {
         }
     }
 
+    /// Store country codes are ASCII; folded by hand so a Turkish locale cannot change them.
+    static String asciiLower(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            b.append(ch >= 'A' && ch <= 'Z' ? (char) (ch + 32) : ch);
+        }
+        return b.toString();
+    }
+
     /// The cloud's own message, with the next step for the statuses a developer can fix.
     static String explain(int code, String text) {
         String msg = text == null || text.trim().isEmpty() ? "HTTP " + code : text.trim() + " (HTTP " + code + ")";
         switch (code) {
             case 401:
-                return msg + ". Sign in again: delete the cached sign-in or pass -Dtoken=...";
+                return msg + ". The sign-in was refused: sign in again with the Codename One build client, or pass a token from the console with -Dtoken=...";
             case 402:
                 return msg + ". Basic tracks 10 keywords per app; Pro adds competitors and store reviews "
                         + "(50 keywords, 5 competitors), Enterprise 200 and 20. Untrack some in the console or "

@@ -63,6 +63,7 @@ public class AsoAdvisor {
         String insightsArg = null;
         String dirArg = null;
         boolean write = false;
+        String countryArg = null;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             switch (a) {
@@ -73,6 +74,13 @@ public class AsoAdvisor {
                         System.exit(2);
                     }
                     insightsArg = args[++i];
+                }
+                case "--country" -> {
+                    if (i + 1 >= args.length) {
+                        usage();
+                        System.exit(2);
+                    }
+                    countryArg = lower(args[++i]).strip();
                 }
                 case "-h", "--help" -> {
                     usage();
@@ -111,14 +119,14 @@ public class AsoAdvisor {
         for (String store : List.of("apple", "google")) {
             Path s = root.resolve(store);
             if (Files.isDirectory(s)) {
-                advise(store, s, insights, write);
+                advise(store, s, insights, write, countryArg);
             }
         }
         context(insights);
     }
 
     static void usage() {
-        System.err.println("usage: java AsoAdvisor.java [cn1-metadata dir] [--insights file] [--write]");
+        System.err.println("usage: java AsoAdvisor.java [cn1-metadata dir] [--insights file] [--country code] [--write]");
     }
 
     static Path firstExisting(String... candidates) {
@@ -132,12 +140,13 @@ public class AsoAdvisor {
 
     /// The terms worth working into the listing for one store: opportunities first, then terms
     /// that fell, in the order the cloud ranked them.
-    static List<String> targetTerms(Map<?, ?> insights, String store) {
+    static List<String> targetTerms(Map<?, ?> insights, String store, String country) {
         Set<String> out = new LinkedHashSet<>();
         for (String key : List.of("opportunities", "movedDown")) {
             if (insights.get(key) instanceof List<?> rows) {
                 for (Object r : rows) {
-                    if (r instanceof Map<?, ?> m && store.equals(str(m.get("store")))) {
+                    if (r instanceof Map<?, ?> m && store.equals(str(m.get("store")))
+                            && country.equals(lower(str(m.get("country"))))) {
                         String t = lower(str(m.get("term"))).strip();
                         if (!t.isEmpty()) {
                             out.add(t);
@@ -149,9 +158,17 @@ public class AsoAdvisor {
         return new ArrayList<>(out);
     }
 
-    static void advise(String store, Path dir, Map<?, ?> insights, boolean write) throws Exception {
+    static void advise(String store, Path dir, Map<?, ?> insights, boolean write, String countryArg)
+            throws Exception {
         String locale = primaryLocale(dir);
         if (locale == null) {
+            return;
+        }
+        String country = countryArg != null ? countryArg : countryOf(locale, insights, store);
+        if (country == null) {
+            System.out.println();
+            System.out.println("== " + store + "/" + locale + ": the locale names no country and several are "
+                    + "tracked (" + String.join(", ", countries(insights, store)) + "); pass --country <code>");
             return;
         }
         Path loc = dir.resolve(locale);
@@ -159,9 +176,15 @@ public class AsoAdvisor {
         String subtitle = read(loc.resolve("subtitle.txt"));
         String keywords = read(loc.resolve("keywords.txt"));
         String description = read(loc.resolve("description.txt"));
-        List<String> terms = targetTerms(insights, store);
+        List<String> terms = targetTerms(insights, store, country);
         System.out.println();
-        System.out.println("== " + store + "/" + locale + " (primary)");
+        System.out.println("== " + store + "/" + locale + " (primary), terms tracked in " + country);
+        Set<String> others = countries(insights, store);
+        others.remove(country);
+        if (!others.isEmpty()) {
+            System.out.println("  skipped terms tracked in " + String.join(", ", others)
+                    + ": they belong to that country's locale (--country <code> to use them here)");
+        }
         if (terms.isEmpty()) {
             System.out.println("  no opportunities or falling terms for this store; nothing to change");
             return;
@@ -176,19 +199,27 @@ public class AsoAdvisor {
         for (String t : terms) {
             List<String> missing = new ArrayList<>();
             for (String w : words(t)) {
-                if (!searched.contains(w)) {
+                if (!covers(searched, w)) {
                     missing.add(w);
                 }
             }
-            boolean inTitle = titleWords.containsAll(words(t));
+            boolean inTitle = true;
+            for (String w : words(t)) {
+                inTitle &= covers(titleWords, w);
+            }
             System.out.println("  \"" + t + "\": " + (missing.isEmpty()
                     ? (inTitle ? "already in the name or subtitle" : "indexed, but not in the name or subtitle, "
                             + "which weigh the most")
                     : "not indexed (" + String.join(", ", missing) + ")"));
         }
         if (store.equals("apple")) {
+            if (bytes(keywords) > APPLE_KEYWORD_BYTES) {
+                System.out.println("  warning: the keyword field is " + bytes(keywords) + " bytes, over Apple's "
+                        + APPLE_KEYWORD_BYTES + "; shorten it before adding anything");
+            }
             String proposed = proposeAppleKeywords(keywords, titleWords, terms);
-            if (proposed.equals(keywords)) {
+            if (proposed.equals(proposeAppleKeywords(keywords, Set.of(), List.of()))
+                    && !removesTitleWords(keywords, titleWords)) {
                 System.out.println("  keyword field: no change");
             } else {
                 System.out.println("  keyword field now:      " + keywords);
@@ -213,21 +244,23 @@ public class AsoAdvisor {
         List<String> out = new ArrayList<>();
         Set<String> have = new LinkedHashSet<>();
         for (String k : current.split(",")) {
-            String t = lower(k).strip();
-            if (t.isEmpty() || have.contains(t)) {
-                continue;
+            List<String> kept = new ArrayList<>();
+            for (String w : lower(k).strip().split("\\s+")) {
+                if (!w.isEmpty() && !covers(titleWords, w)) {
+                    kept.add(w);
+                }
             }
-            Set<String> ws = words(t);
-            if (!ws.isEmpty() && titleWords.containsAll(ws)) {
+            String t = String.join(" ", kept);
+            if (t.isEmpty() || have.contains(t)) {
                 continue;
             }
             out.add(t);
             have.add(t);
-            have.addAll(ws);
+            have.addAll(words(t));
         }
         for (String term : terms) {
             for (String w : words(term)) {
-                if (titleWords.contains(w) || have.contains(w)) {
+                if (covers(titleWords, w) || covers(have, w)) {
                     continue;
                 }
                 List<String> trial = new ArrayList<>(out);
@@ -239,6 +272,75 @@ public class AsoAdvisor {
             }
         }
         return String.join(",", out);
+    }
+
+    /// True when some word of the field's entries is already indexed by the name or subtitle.
+    static boolean removesTitleWords(String current, Set<String> titleWords) {
+        for (String w : words(current.replace(',', ' '))) {
+            if (covers(titleWords, w)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Whether `w` is in `set`, counting a plural and its singular as one word: Apple matches
+    /// plurals itself, so `streaks` costs nothing extra when `streak` is indexed.
+    static boolean covers(Set<String> set, String w) {
+        if (set.contains(w)) {
+            return true;
+        }
+        String stem = singular(w);
+        for (String s : set) {
+            if (singular(s).equals(stem)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// A rough English singular (trailing "es" after s, x, z, ch, sh; otherwise a trailing "s").
+    /// Only words of four letters or more, so "bus" and "gas" stay as they are.
+    static String singular(String w) {
+        if (w.length() < 4 || !w.endsWith("s") || w.endsWith("ss")) {
+            return w;
+        }
+        if (w.endsWith("ies") && w.length() > 4) {
+            return w.substring(0, w.length() - 3) + "y";
+        }
+        if (w.endsWith("ches") || w.endsWith("shes") || w.endsWith("xes") || w.endsWith("zes")
+                || w.endsWith("sses")) {
+            return w.substring(0, w.length() - 2);
+        }
+        return w.substring(0, w.length() - 1);
+    }
+
+    /// The store country a metadata locale is searched in: its region ("en-US" is us), the one
+    /// country tracked when the locale names none, or null when that is ambiguous.
+    static String countryOf(String locale, Map<?, ?> insights, String store) {
+        int dash = locale.lastIndexOf('-');
+        if (dash > 0 && locale.length() - dash == 3) {
+            return lower(locale.substring(dash + 1));
+        }
+        Set<String> tracked = countries(insights, store);
+        return tracked.size() == 1 ? tracked.iterator().next() : tracked.isEmpty() ? "us" : null;
+    }
+
+    static Set<String> countries(Map<?, ?> insights, String store) {
+        Set<String> out = new java.util.TreeSet<>();
+        for (String key : List.of("opportunities", "movedDown")) {
+            if (insights.get(key) instanceof List<?> rows) {
+                for (Object r : rows) {
+                    if (r instanceof Map<?, ?> m && store.equals(str(m.get("store")))) {
+                        String c = lower(str(m.get("country")));
+                        if (!c.isEmpty()) {
+                            out.add(c);
+                        }
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     static void context(Map<?, ?> insights) {
@@ -279,11 +381,12 @@ public class AsoAdvisor {
         return Files.isRegularFile(p) ? Files.readString(p, StandardCharsets.UTF_8).strip() : "";
     }
 
-    /// Lower-cased words of two letters or more, split on anything that is not a letter or digit.
+    /// Lower-cased words, split on anything that is not a letter or digit. One-letter Latin words
+    /// are dropped; a single CJK character is a whole word and is kept.
     static Set<String> words(String s) {
         Set<String> out = new LinkedHashSet<>();
         for (String w : lower(s).split("[^\\p{L}\\p{N}]+")) {
-            if (w.length() > 1) {
+            if (w.length() > 1 || (w.length() == 1 && w.charAt(0) > 127)) {
                 out.add(w);
             }
         }
