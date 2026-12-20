@@ -124,7 +124,17 @@ class ProjectCssStylesPreviewTest {
                             com.codename1.ui.plaf.UIManager.getInstance().isThemeStyleDefined("BuilderInspector"))),
                     "the project theme replaced the builder's own theme");
         } finally {
+            // Nothing else in this JVM installs a native theme (only the desktop stub does), so
+            // null is the prior state. A failure above can leave the native theme in the global
+            // UIManager; put the builder's theme back so later tests do not inherit it.
             com.codename1.impl.javase.JavaSEPort.setNativeTheme((com.codename1.ui.util.Resources) null);
+            Display.getInstance().callSeriallyAndWait(() -> {
+                com.codename1.ui.util.Resources global = com.codename1.ui.util.Resources.getGlobalResources();
+                if (global != null && global.getThemeResourceNames().length > 0) {
+                    com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(
+                            global.getTheme(global.getThemeResourceNames()[0]));
+                }
+            });
         }
     }
 
