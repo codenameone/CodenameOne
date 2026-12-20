@@ -874,12 +874,30 @@ public class StoreAudit {
         if (Files.isRegularFile(file)) {
             try (java.io.InputStream in = Files.newInputStream(file)) {
                 p.load(in);
-            } catch (IOException e) {
-                p.clear();
+            } catch (IOException | IllegalArgumentException e) {
+                // IllegalArgumentException: a malformed backslash-u escape. Report it
+                // here; cn1:metadata-push would fail on the same file.
+                add(Sev.HIGH, "AGE-RATING-DECLARATIONS", root.relativize(file).toString(),
+                        "The age rating file cannot be read: " + e.getMessage(),
+                        "Fix the file so each line is key=true or key=false.");
+                return;
             }
         }
+        // Keep in sync with StoreMetadata.APPLE_AGE_RATING_KEYS: push rejects any other key.
+        List<String> known = List.of("sharedLocation", "datingAndRelationships");
+        List<String> unknown = new ArrayList<>();
+        for (String key : p.stringPropertyNames()) {
+            if (!known.contains(key)) {
+                unknown.add(key);
+            }
+        }
+        if (!unknown.isEmpty()) {
+            add(Sev.HIGH, "AGE-RATING-DECLARATIONS", root.relativize(file).toString(),
+                    "Unknown keys " + unknown + " in the age rating file; cn1:metadata-push rejects them.",
+                    "Use only " + known + ".");
+        }
         List<String> missing = new ArrayList<>();
-        for (String key : List.of("sharedLocation", "datingAndRelationships")) {
+        for (String key : known) {
             String v = p.getProperty(key, "").trim();
             if (!"true".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
                 missing.add(key);
