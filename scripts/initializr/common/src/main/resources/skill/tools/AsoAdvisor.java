@@ -218,8 +218,7 @@ public class AsoAdvisor {
                         + APPLE_KEYWORD_BYTES + "; shorten it before adding anything");
             }
             String proposed = proposeAppleKeywords(keywords, titleWords, terms);
-            if (proposed.equals(proposeAppleKeywords(keywords, Set.of(), List.of()))
-                    && !removesTitleWords(keywords, titleWords)) {
+            if (proposed.equals(proposeAppleKeywords(keywords, Set.of(), List.of()))) {
                 System.out.println("  keyword field: no change");
             } else {
                 System.out.println("  keyword field now:      " + keywords);
@@ -274,25 +273,19 @@ public class AsoAdvisor {
         return String.join(",", out);
     }
 
-    /// True when some word of the field's entries is already indexed by the name or subtitle.
-    static boolean removesTitleWords(String current, Set<String> titleWords) {
-        for (String w : words(current.replace(',', ' '))) {
-            if (covers(titleWords, w)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /// Whether `w` is in `set`, counting a plural and its singular as one word: Apple matches
     /// plurals itself, so `streaks` costs nothing extra when `streak` is indexed.
     static boolean covers(Set<String> set, String w) {
         if (set.contains(w)) {
             return true;
         }
-        String stem = singular(w);
+        // One side is the other's plural; two reduced stems are never compared, so "news" and
+        // "new" stay apart only through singular()'s exceptions, and "axes" never meets "ax".
+        if (set.contains(singular(w))) {
+            return true;
+        }
         for (String s : set) {
-            if (singular(s).equals(stem)) {
+            if (singular(s).equals(w)) {
                 return true;
             }
         }
@@ -301,8 +294,12 @@ public class AsoAdvisor {
 
     /// A rough English singular (trailing "es" after s, x, z, ch, sh; otherwise a trailing "s").
     /// Only words of four letters or more, so "bus" and "gas" stay as they are.
+    static final Set<String> NOT_PLURAL = Set.of("series", "species", "plus", "this", "lens", "chaos", "canvas",
+            "atlas", "pros", "ios", "macos");
+
     static String singular(String w) {
-        if (w.length() < 4 || !w.endsWith("s") || w.endsWith("ss")) {
+        if (w.length() < 4 || !w.endsWith("s") || w.endsWith("ss") || w.endsWith("us") || w.endsWith("is")
+                || w.endsWith("ws") || NOT_PLURAL.contains(w)) {
             return w;
         }
         if (w.endsWith("ies") && w.length() > 4) {
