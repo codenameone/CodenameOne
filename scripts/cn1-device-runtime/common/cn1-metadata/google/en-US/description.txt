@@ -2,8 +2,8 @@ Write, run and change Java and Python user interfaces right on your phone or tab
 
 Codename One Instant is a Java and Python editor and runtime for learning
 and prototyping Codename One applications. Type Java or Python in the editor,
-tap Run, and the app compiles it on the device in a fraction of a second and
-shows the result. The Java | Python switch above the editor shows the same
+tap Run, and the app compiles it on the device and shows the result within
+seconds. The Java | Python switch above the editor shows the same
 app in either language, one tap apart. Tap the "Slow interpreted mode" label to stop it and you are back in the editor to change it.
 
 - A code editor with syntax highlighting, error markers and code completion

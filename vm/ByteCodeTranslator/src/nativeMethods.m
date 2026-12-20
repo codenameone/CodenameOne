@@ -4560,8 +4560,9 @@ JAVA_VOID java_lang_Thread_start__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT th) {
     // many locals have frames of 10-20KB each. The Python transpiler that
     // Codename One Instant runs on the device exhausted it 35 frames deep, and the
     // guard-page fault reached Java as a RuntimeException with no message. The
-    // size is a reservation; pages are committed only as they are touched, and
-    // cn1ComputeNativeStackLimit reads the real size back for the overflow check.
+    // size (4MB on Apple, see cn1_globals.h) is a reservation; pages are
+    // committed only as they are touched, and cn1ComputeNativeStackLimit reads
+    // the real size back for the overflow check.
     pthread_attr_setstacksize(&attr, CN1_THREAD_STACK_BYTES);
 #endif
     int rc = pthread_create(&pt, &attr, threadRunner, (void *)th);

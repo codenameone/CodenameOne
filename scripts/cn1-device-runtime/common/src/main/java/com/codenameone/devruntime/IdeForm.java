@@ -92,6 +92,8 @@ public class IdeForm extends Form {
     private boolean busy;
     private final IdeCompletion completion = new IdeCompletion();
     private final IdeRepl repl = new IdeRepl();
+    /// Whether the build or run under way is a console cell's.
+    private boolean replRun;
 
     public IdeForm(IdeProject project) {
         super(APP_TITLE, new BorderLayout());
@@ -693,6 +695,7 @@ public class IdeForm extends Form {
         if (busy) {
             return;
         }
+        replRun = false;
         busy = true;
         clearConsole();
         setStatus("Compiling...", BUSY);
@@ -728,6 +731,12 @@ public class IdeForm extends Form {
                     if (error != null) {
                         setStatus("Stopped with an error", ERROR);
                         log(error, ERROR, null);
+                        if (replRun && !repl.cells().isEmpty()) {
+                            // Earlier cells run again first; one that cannot
+                            // (a file it read is gone) fails every later cell.
+                            log("Earlier cells ran again first. If one of them failed, Forget cells starts over.",
+                                    PLAIN, null);
+                        }
                         setConsoleOpen(true);
                         if (Display.getInstance().getCurrent() != IdeForm.this) {
                             show();
@@ -782,6 +791,7 @@ public class IdeForm extends Form {
         if (busy) {
             return;
         }
+        replRun = true;
         for (String line : com.codename1.util.StringUtil.tokenize(cell.trim(), '\n')) {
             log(">>> " + line, PLAIN, null);
         }
@@ -848,6 +858,13 @@ public class IdeForm extends Form {
         for (final Diagnostic d : r.getDiagnostics()) {
             if (d.error) {
                 errors++;
+            }
+            if (replRun && d.file != null && d.file.endsWith(IdeRepl.PATH)) {
+                // A console cell: the file is generated and never shown, so
+                // the message names the cell's own line and links nowhere.
+                int l = repl.cellLine(d.line);
+                log((l > 0 ? "line " + l + "  " : "earlier cell  ") + d.message, d.error ? ERROR : BUSY, null);
+                continue;
             }
             String where = d.file == null ? "" : fileName(d.file) + ":" + d.line + "  ";
             log(where + d.message, d.error ? ERROR : BUSY,

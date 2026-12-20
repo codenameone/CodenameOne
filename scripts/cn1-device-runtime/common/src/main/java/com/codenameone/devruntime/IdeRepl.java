@@ -47,6 +47,8 @@ final class IdeRepl {
     static final String PATH = MODULE + ".py";
 
     private final List<String> accepted = new ArrayList<String>();
+    /// The line of the last [#program(String)] where its new cell starts.
+    private int cellStart = 1;
 
     /// The cells kept so far, oldest first.
     List<String> cells() {
@@ -81,8 +83,27 @@ final class IdeRepl {
             }
         }
         b.append("_cn1_sys.stdout = _cn1_shown\n");
+        cellStart = lineCount(b) + 1;
         b.append(echoed(cell));
         return b.toString();
+    }
+
+    /// The line of the new cell that line `programLine` of the last program
+    /// is, or 0 when it is in the replayed cells before it. Past the split of
+    /// an echoed last expression it is two lines high; close enough to find.
+    int cellLine(int programLine) {
+        int l = programLine - cellStart + 1;
+        return l < 1 ? 0 : l;
+    }
+
+    private static int lineCount(CharSequence s) {
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) == '\n') {
+                n++;
+            }
+        }
+        return n;
     }
 
     /// `cell` with its last statement, when that is an expression, assigned
