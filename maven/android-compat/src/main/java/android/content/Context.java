@@ -300,6 +300,10 @@ public abstract class Context {
         if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
             throw new IllegalArgumentException("File " + name + " contains a path separator");
         }
+        // "." and ".." name the files directory itself or its parent.
+        if (".".equals(name) || "..".equals(name)) {
+            throw new IllegalArgumentException("File " + name + " contains a path separator");
+        }
     }
 
     /// Where a named database lives: the platform's database path when it

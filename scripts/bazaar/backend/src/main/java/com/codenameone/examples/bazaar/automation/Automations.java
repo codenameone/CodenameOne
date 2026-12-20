@@ -549,6 +549,8 @@ public class Automations {
         if (qty <= 0) {
             qty = Math.max(1, point * 2 - available);
         }
+        // A purchase line holds an int; clamp so the total and the line agree.
+        qty = Math.min(qty, Integer.MAX_VALUE);
         // Written here rather than through Stock, which admits only staff: the
         // automation acts for the store, not for a signed-in member of it.
         PurchaseOrder po = new PurchaseOrder();
