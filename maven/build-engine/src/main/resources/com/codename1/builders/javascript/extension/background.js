@@ -270,7 +270,8 @@ function commitSessions(all, id, oid) {
 // Removes every entry of a session the application cancelled itself: what a refused Send left
 // behind, should removing it then have failed too. The session still existed, so none of them
 // was ever delivered or deliverable. Should storage refuse this too, this worker keeps the
-// session in ``voided`` and delivers none of its entries.
+// session in ``voided`` and delivers none of its entries, and they are written back uncommitted
+// (demote) so a restart, which forgets ``voided``, cannot release them either.
 var voided = {};
 function dropSessionOutcomes(id) {
   voided[id] = true;
@@ -279,6 +280,27 @@ function dropSessionOutcomes(id) {
       return m.session !== id;
     });
     return kept.length === list.length ? null : put(ext.storage.local, 'cn1.outcomes', kept);
+  }).catch(function() {
+    return demote(function(m) {
+      return m.session === id;
+    });
+  });
+}
+
+// The fallback when removing a refused completion fails: the same entries written back with
+// committed=false. No commit record names them, so they are never deliverable, after a restart
+// too. Should this write fail as well, the entry stays and a restart could deliver it; storage
+// that refuses three writes in a row is not something the outbox can outlast.
+function demote(match) {
+  return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
+    var changed = false;
+    list.forEach(function(m) {
+      if (match(m) && m.committed) {
+        m.committed = false;
+        changed = true;
+      }
+    });
+    return changed ? put(ext.storage.local, 'cn1.outcomes', list) : null;
   }).catch(function() {});
 }
 
@@ -903,7 +925,11 @@ function updateSession(id, change) {
             // Not committed: the staged completion stays undeliverable, and is removed here,
             // within this same queued operation, before the error reaches the panel.
             ended = null;
-            return (staged ? dropOutcome(staged).catch(function() {}) : Promise.resolve()).then(function() {
+            return (staged ? dropOutcome(staged).catch(function() {
+              return demote(function(m) {
+                return m.oid === staged;
+              });
+            }) : Promise.resolve()).then(function() {
               throw err;
             });
           }

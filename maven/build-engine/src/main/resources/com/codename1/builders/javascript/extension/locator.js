@@ -80,9 +80,14 @@
         if (c.nodeType === 3) {
           out.push(c.nodeValue);
         } else if (c.nodeType === 1) {
-          // A line break separates words even though it has no box of its own.
+          // A line break separates words even though it has no box of its own, so visible() is not
+          // asked about it -- but a hidden one separates nothing.
           if (c.tagName === 'BR') {
-            out.push(' ');
+            var brStyle = c.ownerDocument.defaultView.getComputedStyle(c);
+            if (!c.hidden && c.getAttribute('aria-hidden') !== 'true' && brStyle.display !== 'none'
+                && brStyle.visibility !== 'hidden') {
+              out.push(' ');
+            }
             continue;
           }
           if (c.hidden || c.getAttribute('aria-hidden') === 'true' || !visible(c)

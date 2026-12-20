@@ -418,14 +418,16 @@ final class ExtensionUsage {
         }
     }
 
+    // Read through a small buffer, not skip(): FileInputStream.skip may report bytes past the end
+    // of the file, and readFully is what notices a truncated class. The buffer is fixed, so a
+    // declared length of 4 GB allocates nothing either.
     private static void skipBytes(DataInputStream in, long len) throws IOException {
-        long skipped = 0;
-        while (skipped < len) {
-            long s = in.skip(len - skipped);
-            if (s <= 0) {
-                throw new IOException("Truncated class file");
-            }
-            skipped += s;
+        byte[] buf = new byte[4096];
+        long left = len;
+        while (left > 0) {
+            int n = (int) Math.min(buf.length, left);
+            in.readFully(buf, 0, n);
+            left -= n;
         }
     }
 }
