@@ -96,6 +96,7 @@ class DeviceServicesPartBTest extends UITestBase {
         // Date-style components saturate instead of overflowing, as on the server.
         assertTrue(AppUpdates.compareVersions("1.20241219123", "1.2") > 0);
         assertEquals(0, AppUpdates.compareVersions("1.20241219123", "1.30241219123"));
+        assertTrue(AppUpdates.compareVersions("1.999999990", "1.999999991") < 0);
 
         assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.resolveLevel("1.0", "1.2", "1.5", "2.0", false));
         assertEquals(AppUpdates.LEVEL_RECOMMENDED, AppUpdates.resolveLevel("1.3", "1.2", "1.5", "2.0", false));

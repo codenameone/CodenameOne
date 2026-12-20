@@ -448,6 +448,8 @@ public final class AppUpdates {
             }
         });
         final long deadline = System.currentTimeMillis() + RECHECK_TIMEOUT_MS;
+        // Events are dropped while waiting: the required dialog has closed, and the form under
+        // it must not take input before the answer decides whether the gate opens again.
         Display.getInstance().invokeAndBlock(new Runnable() {
             @Override
             public void run() {
@@ -455,7 +457,7 @@ public final class AppUpdates {
                     Util.sleep(100);
                 }
             }
-        });
+        }, true);
         int l = level.get();
         return l < 0 || l == LEVEL_REQUIRED;
     }
@@ -589,13 +591,14 @@ public final class AppUpdates {
             if (c < '0' || c > '9') {
                 break;
             }
-            if (v >= MAX_COMPONENT / 10) {
+            int d = c - '0';
+            if (v > (MAX_COMPONENT - d) / 10) {
                 // A date-style component (20241219123) would overflow an int and could go
                 // negative. Saturate instead; the server compares with the same cap, so both
                 // sides rank versions alike.
                 return MAX_COMPONENT;
             }
-            v = v * 10 + (c - '0');
+            v = v * 10 + d;
         }
         return v;
     }
@@ -718,6 +721,16 @@ public final class AppUpdates {
         r.setPost(false);
         r.addArgument("bundleId", bundleId);
         r.setFailSilently(true);
+        // A silent request reaches no handler when the connection is refused, so a timer
+        // answers "unknown" and the cached policy still decides the level offline.
+        r.setTimeout(POLICY_TIMEOUT_MS);
+        final LookupRequest req = r;
+        CN.setTimeout(POLICY_TIMEOUT_MS + 2000, new Runnable() {
+            @Override
+            public void run() {
+                req.deliver(null);
+            }
+        });
         NetworkManager.getInstance().addToQueue(r);
     }
 
@@ -761,7 +774,12 @@ public final class AppUpdates {
             }
             int level = resolveLevel(current, policy.minimumVersion, policy.recommendedVersion,
                     policy.latestVersion, s.isUpdateAvailable());
-            level = capToStore(level, policy.minimumVersion, s.getStoreVersion());
+            if (!"and".equals(CN.getPlatformName())) {
+                // Play answers a version code, not the version name a policy is written in, so
+                // the two cannot be compared; Play's immediate flow only offers what this user
+                // can actually install.
+                level = capToStore(level, policy.minimumVersion, s.getStoreVersion());
+            }
             String version = s.getStoreVersion();
             if (version == null || (policy.latestVersion != null && compareVersions(policy.latestVersion, version) > 0)) {
                 version = policy.latestVersion;
@@ -848,6 +866,7 @@ public final class AppUpdates {
         private final String current;
         private final SuccessCallback<UpdateInfo> callback;
         private UpdateInfo result;
+        private final AtomicBoolean answered = new AtomicBoolean();
 
         LookupRequest(String current, SuccessCallback<UpdateInfo> callback) {
             this.current = current;
@@ -874,17 +893,24 @@ public final class AppUpdates {
 
         @Override
         protected void postResponse() {
-            callback.onSucess(result == null ? new UpdateInfo(false, null, null) : result);
+            deliver(result);
+        }
+
+        /// Answers once, whichever of the response, an error or the timer comes first.
+        void deliver(UpdateInfo info) {
+            if (answered.compareAndSet(false, true)) {
+                callback.onSucess(info == null ? new UpdateInfo(false, null, null) : info);
+            }
         }
 
         @Override
         protected void handleErrorResponseCode(int code, String message) {
-            callback.onSucess(new UpdateInfo(false, null, null));
+            deliver(null);
         }
 
         @Override
         protected void handleIOException(IOException err) {
-            callback.onSucess(new UpdateInfo(false, null, null));
+            deliver(null);
         }
     }
 
