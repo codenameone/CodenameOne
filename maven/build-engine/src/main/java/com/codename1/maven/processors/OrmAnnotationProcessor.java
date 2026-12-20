@@ -433,7 +433,15 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
         }
         // A record has no no-arg constructor and needs none: it is built through
         // its canonical constructor, from every component at once.
-        if (!cls.isRecord() && !cls.isAbstract() && !hasPublicNoArgConstructor(cls)) {
+        // A Kotlin entity is given one, as the kotlin-noarg compiler plugin
+        // gives a JPA entity one in a Spring Boot build: written into the class
+        // file before the dao that calls it compiles. It runs no initializer,
+        // as that plugin's does not; the session fills every mapped field.
+        if (!cls.isRecord() && !cls.isAbstract() && !hasPublicNoArgConstructor(cls)
+                && KotlinClasses.isKotlin(cls) && KotlinClasses.addNoArgConstructor(ctx, cls, !analysisOnly)) {
+            ctx.getLog().info("cn1: gave the Kotlin entity " + cls.getBinaryName()
+                    + " a no-argument constructor");
+        } else if (!cls.isRecord() && !cls.isAbstract() && !hasPublicNoArgConstructor(cls)) {
             ctx.error(cls, "@Entity class " + cls.getBinaryName()
                     + " must declare a public no-arg constructor");
             return;

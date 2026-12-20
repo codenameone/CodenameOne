@@ -227,7 +227,8 @@ the binary on the distribution it will run on before relying on it.
   available. There is no starter ecosystem, and validation and error mapping are
   written by hand or generated from the REST contract.
 * Native packaging compiles Java sources and checks them against the backend's
-  class library. Kotlin sources aren't wired into this packaging path yet.
+  class library. Kotlin classes are taken from the module's own build, so
+  package after `mvn package`, and are checked against the same class library.
   Application sources use Maven's compiler `release` or `source`/`target`, or
   Gradle's `compileJava.options.release` or `sourceCompatibility`/`targetCompatibility`.
   For example, set `maven.compiler.release` to `17` or `25`, or set

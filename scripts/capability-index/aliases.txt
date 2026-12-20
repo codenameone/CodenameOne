@@ -385,7 +385,7 @@ cn1:buildJavascript | web build, PWA, JavaScript build, browser build | referenc
 cn1:buildExecutableJar | desktop jar, runnable jar, fat jar | references/build-and-run.md | Packages the application as an executable desktop jar.
 cn1:compliance-check | API compliance, check unsupported JDK API, verify classes | references/java-api-subset.md | Checks the compiled classes against the Java API subset every Codename One target supports.
 cn1:push | push to device runtime, hot run on device, instant | references/build-and-run.md | Pushes the project source to a running Codename One Instant device runtime.
-cn1:backend | run backend, start server, Spring Boot run, server side | references/backend.md | Runs the project's backend server locally.
+cn1:backend | run backend, start server, Spring Boot run, server side, Kotlin backend, Spring Kotlin, Ktor, suspend handler, coroutines controller, Flow response, router DSL, coRouter, data class request body | references/backend.md | Runs the project's backend server locally.
 cn1:installcn1libs | install cn1lib, add library, add plugin, dependency | references/cn1libs.md | Installs the cn1lib dependencies of the project.
 cn1:agent | AI agent simulator, MCP simulator, headless agent run | references/mcp-agent-control.md
 cn1:attach-test-artifact | | | Attaches the test artifact of the project to the build.
