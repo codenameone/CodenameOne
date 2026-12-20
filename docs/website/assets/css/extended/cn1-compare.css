@@ -309,8 +309,8 @@
 .cn1-vs-list dd { margin: .25em 0 0; color: var(--cn1-muted); line-height: 1.6; max-width: 820px; }
 
 /* Comparison pages as articles: abstract, prose sections, benchmark charts. */
-.cn1-vs-page { --cn1-vs-cn1: #2457e6; --cn1-vs-them: #d9650a; --cn1-vs-other: #78829a; }
-body.dark .cn1-vs-page { --cn1-vs-cn1: #5b8af5; --cn1-vs-them: #d9742a; --cn1-vs-other: #5d6b8c; }
+.cn1-vs-page, .cn1-vs-inline { --cn1-vs-cn1: #2457e6; --cn1-vs-them: #d9650a; --cn1-vs-other: #78829a; }
+body.dark .cn1-vs-page, body.dark .cn1-vs-inline { --cn1-vs-cn1: #5b8af5; --cn1-vs-them: #d9742a; --cn1-vs-other: #5d6b8c; }
 .cn1-vs-abstract { max-width: 46rem; font-size: 1.2rem; line-height: 1.65; color: var(--cn1-text); }
 .cn1-vs-abstract p { margin: 0 0 1em; }
 .cn1-vs-story { max-width: 46rem; }

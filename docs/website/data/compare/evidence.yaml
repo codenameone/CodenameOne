@@ -443,6 +443,18 @@ evidence:
       - "Startup wall time: Codename One 6.1 ms, CPython 18.1 ms, PyPy 16.5 ms, GraalPy 31.9 ms"
       - "Startup peak footprint: Codename One 4.5 MB, CPython 6.6 MB, PyPy 21.9 MB, GraalPy 30.0 MB"
       - "AWFY geometric mean of run time relative to CPython: Codename One 0.09, PyPy 0.13 (lower is faster)"
+  - id: rust-cost-2026-12
+    kind: benchmark
+    title: "CommonWorkloads, Rust against Codename One: elapsed time, CPU time on every thread and peak resident memory of the whole run, median of 5 interleaved rounds, macOS arm64"
+    path: vm/benchmarks/rust/cost.json
+    harness: vm/benchmarks/rust/cost.sh
+    competitors: [rust]
+    numbers:
+      - "Elapsed (s): Codename One 21.58, Rust 24.97"
+      - "CPU time, all threads (s): Codename One 13.82, Rust 16.98"
+      - "Peak resident memory (MB): Codename One 298.38, Rust 55.36"
+      - "The host was shared with other jobs during the run; elapsed time carries that noise, CPU time and memory much less"
+
   - id: rust-commonworkloads-2026-12
     kind: benchmark
     title: "CommonWorkloads in idiomatic safe Rust against Codename One (ParparVM) and HotSpot, 11 workloads with identical checksums, 5 interleaved rounds"

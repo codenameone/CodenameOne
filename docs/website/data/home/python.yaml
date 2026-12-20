@@ -235,6 +235,26 @@ sections:
     <p>The Are We Fast Yet suite, unmodified, in a Linux arm64 container: about 30% below PyPy's time too, warm-up included.</p>
     <p class="cn1-home-caveat">A desktop benchmark, not a phone one. Some allocation-heavy kernels favor PyPy.</p>
     <a href="/python/developer-guide/python-interop/#_the_awfy_suite" data-cn1-conversion="python-home-performance-awfy">Inspect every program</a>
+- kind: links
+  id: python-compare
+  intro:
+    eyebrow: Codename One against the alternatives
+    title: Every comparison, with the numbers behind it.
+    text:
+    - "We built the same apps and services in the stacks people choose instead, measured them the same way, and kept the cases we lose. Each page says where the other choice is the better one."
+  items:
+  - title: "Codename One vs. 116 frameworks"
+    href: /vs/
+    event: python-home-compare-index
+    text: "Kivy, BeeWare, Flet, FastAPI, Django, Nuitka and more, each on its own page with charts."
+  - title: "How we win, and what it costs"
+    href: /how-we-win/
+    event: python-home-compare-tradeoffs
+    text: "The design choices behind the numbers: a closed world, a garbage collector, lightweight widgets, and what each one gives up."
+  - title: "Codename One vs. FastAPI"
+    href: /vs/codename-one-vs-fastapi/
+    event: python-home-compare-fastapi
+    text: "The same JSON service in both, measured for start, memory and throughput."
 - kind: ownership
 - kind: how
   intro:

@@ -27,6 +27,7 @@
   {{- with $charts }}
   <section class="cn1-compare-detail cn1-vs-section" id="at-a-glance">
     {{ partial "vs/page-radar.html" (dict "charts" . "slug" $slug "name" $c.name) }}
+    <p class="cn1-vs-deep-dive">Why the numbers come out this way, and where they cost us: <a href="/how-we-win/">How Codename One wins, and what it costs</a>.</p>
   </section>
   {{- end }}
   {{- range $i, $sec := $c.story }}
