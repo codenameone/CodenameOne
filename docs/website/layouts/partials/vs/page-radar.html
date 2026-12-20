@@ -26,38 +26,9 @@
 {{- $k := len $axes }}
 {{- if ge $k 3 }}
 {{- $labels := slice }}{{ range $axes }}{{ $labels = $labels | append .label }}{{ end }}
-{{- $c := 150.0 }}{{ $r := 100.0 }}
 <figure class="cn1-vs-radar">
   <figcaption><strong>Every measurement at a glance</strong> <span>One corner per measured comparison on this page. On each, the better result reaches the outer ring and the other is drawn at its fraction of it, so the larger shape won more often and by more. Hover a corner for the numbers.</span></figcaption>
   <ul class="cn1-vs-legend" aria-hidden="true"><li><i class="cn1-vs-bar--cn1"></i>Codename One</li><li><i class="cn1-vs-bar--them"></i>{{ .name }}</li></ul>
-  <svg viewBox="-80 -12 460 320" role="img" aria-label="Codename One and {{ .name }} on {{ $k }} measurements; the table of each chart below gives the numbers">
-    {{- range $ring := slice 0.25 0.5 0.75 1.0 }}{{ $pts := slice }}
-      {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}{{ $pts = $pts | append (printf "%.1f,%.1f" (add $c (mul (mul $r $ring) (math.Cos $t))) (add $c (mul (mul $r $ring) (math.Sin $t)))) }}{{ end }}
-    <polygon class="cn1-vs-radar__ring" points="{{ delimit $pts " " }}"/>
-    {{- end }}
-    {{- $titles := slice }}{{ range $axes }}{{ $titles = $titles | append .title }}{{ end }}
-    {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}
-      {{- /* Corners from several charts are named by the chart's short name ("Desktop idle memory",
-             "Android APK"), so a reader can tell which app and platform each one measures. */ -}}
-      {{- $lab := $a.label }}{{ if gt (len ($titles | uniq)) 1 }}{{ $lab = printf "%s %s" $a.title (cond (eq $a.label (upper $a.label)) $a.label (printf "%s%s" (lower (substr $a.label 0 1)) (substr $a.label 1))) }}{{ end }}
-      {{- $anchor := cond (gt (math.Cos $t) 0.3) "start" (cond (lt (math.Cos $t) -0.3) "end" "middle") }}
-    <line class="cn1-vs-radar__spoke" x1="{{ $c }}" y1="{{ $c }}" x2="{{ printf "%.1f" (add $c (mul $r (math.Cos $t))) }}" y2="{{ printf "%.1f" (add $c (mul $r (math.Sin $t))) }}"/>
-      {{- /* Wrap a long corner name onto lines of at most 16 characters, so it stays inside the
-             drawing at any width; a name above the centre grows upwards, one below grows down. */ -}}
-      {{- $lines := slice }}{{ $cur := "" }}
-      {{- range split $lab " " }}{{ if and $cur (gt (add (len $cur) (len .) 1) 16) }}{{ $lines = $lines | append $cur }}{{ $cur = . }}{{ else }}{{ $cur = cond (eq $cur "") . (printf "%s %s" $cur .) }}{{ end }}{{ end }}
-      {{- $lines = $lines | append $cur }}
-      {{- $lx := add $c (mul 112.0 (math.Cos $t)) }}{{ $ly := add (add $c (mul 112.0 (math.Sin $t))) 4 }}
-      {{- if lt (math.Sin $t) -0.3 }}{{ $ly = sub $ly (mul 13.0 (sub (len $lines) 1)) }}{{ else if lt (math.Sin $t) 0.3 }}{{ $ly = sub $ly (mul 6.5 (sub (len $lines) 1)) }}{{ end }}
-    <text class="cn1-vs-radar__label" x="{{ printf "%.1f" $lx }}" y="{{ printf "%.1f" $ly }}" text-anchor="{{ $anchor }}">{{ range $li, $ln := $lines }}<tspan x="{{ printf "%.1f" $lx }}"{{ if $li }} dy="13"{{ end }}>{{ $ln }}</tspan>{{ end }}</text>
-    {{- end }}
-    {{- range $who := slice "b" "a" }}{{ $pts := slice }}
-      {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}{{ $v := math.Max 0.03 (index $a $who) }}{{ $pts = $pts | append (printf "%.1f,%.1f" (add $c (mul (mul $r $v) (math.Cos $t))) (add $c (mul (mul $r $v) (math.Sin $t)))) }}{{ end }}
-    <polygon class="cn1-vs-radar__shape cn1-vs-radar__shape--{{ cond (eq $who "a") "cn1" "field" }}" points="{{ delimit $pts " " }}"/>
-    {{- end }}
-    {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}
-    <circle class="cn1-vs-radar__hit" cx="{{ printf "%.1f" (add $c (mul $r (math.Cos $t))) }}" cy="{{ printf "%.1f" (add $c (mul $r (math.Sin $t))) }}" r="16"><title>{{ $a.tip }}</title></circle>
-    {{- end }}
-  </svg>
+  {{ partial "vs/radar-svg.html" (dict "axes" $axes "aria" (printf "Codename One and %s on %d measurements; the table of each chart below gives the numbers" .name $k)) }}
 </figure>
 {{- end }}

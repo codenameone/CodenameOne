@@ -1,0 +1,36 @@
+{{- /* Coverage radars for a page with no benchmark series: nothing here is measured. Each corner is
+       a grid row whose value is sourced in the competitor's file (cells) and in dimensions.yaml
+       (Codename One's cn1 value). A value is scored from its own text: "No..." is 0; a qualified
+       yes (partial, preview, beta, community, through/via another layer, plugin) is 0.5; any other
+       stated support is 1. A row the competitor's file does not state is left off rather than
+       guessed. Context: dict "c" (competitor data) "name" "view" (row ids the page shows, or nil). */ -}}
+{{- $c := .c }}{{ $view := .view }}{{ $name := .name }}
+{{- $dims := dict }}{{ range hugo.Data.compare.dimensions.dimensions }}{{ $dims = merge $dims (dict .id .) }}{{ end }}
+{{- $sets := slice
+  (dict "title" "Where it runs" "rows" (slice "reach.ios" "reach.android" "reach.web" "reach.windows" "reach.macos" "reach.linux" "reach.watch" "reach.tv" "reach.embedded" "reach.server")
+        "short" (dict "reach.ios" "iOS" "reach.android" "Android" "reach.web" "Web" "reach.windows" "Windows" "reach.macos" "macOS" "reach.linux" "Linux" "reach.watch" "Watch" "reach.tv" "TV" "reach.embedded" "Embedded Linux" "reach.server" "Server, same language"))
+  (dict "title" "What comes with it" "rows" (slice "build.ios_without_mac" "build.cloud" "dev.simulator" "dev.reload" "test.screenshot" "lang.python" "ui.native_embed" "migrate.import" "backend.shared_code" "dev.ai")
+        "short" (dict "build.ios_without_mac" "iOS build without a Mac" "build.cloud" "Hosted builds" "dev.simulator" "Simulator of every target" "dev.reload" "Live reload" "test.screenshot" "Screenshot tests" "lang.python" "Python apps" "ui.native_embed" "Embeds native views" "migrate.import" "Imports existing apps" "backend.shared_code" "Full stack, one language" "dev.ai" "AI tooling")) -}}
+{{- $qual := slice "partial" "preview" "beta" "community" "through" "via " "plugin" "experimental" "limited" "third-party" "third party" -}}
+{{- $drawn := 0 }}
+{{- range $set := $sets }}
+  {{- $axes := slice }}
+  {{- range $id := $set.rows }}
+    {{- $cell := index ($c.cells | default dict) $id }}{{ $d := index $dims $id }}
+    {{- if and $cell $d $d.cn1 (or (not $view) (in $view $id)) }}
+      {{- $scores := slice }}
+      {{- range $v := slice $d.cn1.v $cell.v }}{{ $t := lower (string $v) }}{{ $s := 1.0 }}
+        {{- if or (hasPrefix $t "no") (hasPrefix $t "not ") }}{{ $s = 0.0 }}{{ else }}{{ range $qual }}{{ if in $t . }}{{ $s = 0.5 }}{{ end }}{{ end }}{{ end }}
+        {{- $scores = $scores | append $s }}
+      {{- end }}
+      {{- $axes = $axes | append (dict "label" (index $set.short $id) "title" $set.title "a" (index $scores 0) "b" (index $scores 1) "tip" (printf "%s. Codename One: %s. %s: %s (source: %s)" $d.label $d.cn1.v $name $cell.v $cell.src)) }}
+    {{- end }}
+  {{- end }}
+  {{- if ge (len $axes) 3 }}{{ $drawn = add $drawn 1 }}
+<figure class="cn1-vs-radar cn1-vs-radar--coverage">
+  <figcaption><strong>{{ $set.title }}: coverage, not a measurement</strong> <span>Each corner is a documented fact, read from the vendor's documentation and from Codename One's. The outer ring is stated support, the middle ring qualified support (preview, community-maintained, or through another layer), the centre none. Rows a source does not state are left off. Hover a corner for the wording and the source.</span></figcaption>
+  <ul class="cn1-vs-legend" aria-hidden="true"><li><i class="cn1-vs-bar--cn1"></i>Codename One</li><li><i class="cn1-vs-bar--them"></i>{{ $name }}</li></ul>
+  {{ partial "vs/radar-svg.html" (dict "axes" $axes "aria" (printf "Coverage of Codename One and %s on %d documented rows of %s; hover a corner for its value and source" $name (len $axes) (lower $set.title))) }}
+</figure>
+  {{- end }}
+{{- end }}

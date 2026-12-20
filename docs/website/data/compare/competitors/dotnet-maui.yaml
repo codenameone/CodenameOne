@@ -28,10 +28,25 @@ cells:
     src: https://learn.microsoft.com/dotnet/maui/supported-platforms
     at: 2026-12-16
   reach.macos:
-    v: 'Yes: through Mac Catalyst, macOS 14 or higher for .NET 11 apps'
-    r: par
+    v: 'Through Mac Catalyst, which runs the iPad version of the app on the Mac; macOS 14 or higher for .NET 11 apps'
+    r: win
     src: https://learn.microsoft.com/dotnet/maui/supported-platforms
     at: 2026-12-16
+  reach.web:
+    v: 'No: the supported platforms are Android, iOS, Mac Catalyst and Windows'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-20
+  reach.linux:
+    v: 'No: Linux is not among the supported platforms'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-20
+  lang.python:
+    v: 'No: apps are written in C# and XAML'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/what-is-maui
+    at: 2026-12-20
   lang.primary:
     v: C# with XAML
     r: par
@@ -70,6 +85,12 @@ cells:
     src: https://learn.microsoft.com/dotnet/maui/supported-platforms
     at: 2026-12-16
 edge:
+- claim: 'macOS comes through Mac Catalyst, and Catalyst runs the iPad version of the app on the Mac: Apple
+    describes it as making a Mac app from an iPad app. That is a weaker option than a native Mac build. The app
+    carries the iPad UIKit stack and its overhead on the Mac, looks and behaves like an iPad app unless it is
+    reworked, and reaches AppKit and some macOS APIs only indirectly or not at all, because of what Catalyst is.
+    Codename One builds a native macOS application from the same Java, Kotlin or Python code.'
+  src: https://developer.apple.com/mac-catalyst/
 - claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
     codebase per platform.
   src: ev:doc-intro

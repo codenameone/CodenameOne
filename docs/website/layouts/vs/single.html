@@ -29,6 +29,8 @@
     {{ partial "vs/page-radar.html" (dict "charts" . "slug" $slug "name" $c.name) }}
     <p class="cn1-vs-deep-dive">Why the numbers come out this way, and where they cost us: <a href="/how-we-win/">How Codename One wins, and what it costs</a>. What the frameworks above leave to other vendors: <a href="/where-we-win/">What only Codename One ships</a>.</p>
   </section>
+  {{- else }}
+  <section class="cn1-compare-detail cn1-vs-section" id="at-a-glance">{{ partial "vs/coverage-radar.html" (dict "c" $c "name" $c.name) }}</section>
   {{- end }}
   {{- range $i, $sec := $c.story }}
   {{- if and (eq $i $last) $rest }}
