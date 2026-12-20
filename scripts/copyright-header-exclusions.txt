@@ -654,3 +654,4 @@ vm/ByteCodeTranslator/src/com/codename1/tools/translator/classfile/tree/InnerCla
 vm/ByteCodeTranslator/src/rpmalloc.c | rpmalloc (Mattias Jansson), public domain / MIT, keeps its upstream header
 vm/ByteCodeTranslator/src/rpmalloc.h | rpmalloc (Mattias Jansson), public domain / MIT, keeps its upstream header
 vm/ByteCodeTranslator/src/malloc.c | rpmalloc (Mattias Jansson), public domain / MIT, keeps its upstream header
+Ports/Android/CompatLibs/src/android/support/v4/content/FileProvider.java | Android support library (The Android Open Source Project), Apache 2.0, keeps its upstream header
