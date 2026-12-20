@@ -22,11 +22,8 @@ cells:
     at: 2026-12-16
 strengths: []
 edge:
-- claim: Fits a small container. In one run of the orders benchmark in a 128 MB container, Spring Boot on the JVM never came
-    up in 6 rounds, Quarkus on the JVM ran out of memory in 12 cells, and Micronaut on the JVM idled at 113.2 MB and served
-    a 2.4 KB order 12,442 times a second at 8 connections; Codename One started in 21 ms, idled at 28.8 MB and served it
-    156,483 times a second.
-  src: ev:orders-samerun-2026-12
+- claim: Ahead of Ktor in a small container. In one interleaved 128 MB run at 8 connections, Codename One served 165,731 GETs and 59,745 validated POSTs a second; Ktor on the JVM idled at 112.3 MB and served 2,051 and 553, with 6 cells out of memory.
+  src: ev:orders-samerun-jvm-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -44,15 +41,18 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Ktor is Kotlin's coroutine-based server framework. Codename One compiles Java or Kotlin servers to a 12.5 MB native binary with the ORM, security and messaging built in, a first response 21 ms after launch, and no third-party runtime packages. They differ in what each includes and how it deploys.
+  Ktor is Kotlin's coroutine-based server framework. Codename One compiles Java or Kotlin servers to a 12.5 MB native binary with the ORM, security and messaging built in, a first response 21 ms after launch, and no third-party runtime packages. They differ in what each includes and how it deploys. In one interleaved run of our orders benchmark in a 128 MB container, Ktor on the JVM idled at 112.3 MB and Codename One served 74 times its reads at eight connections.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Ktor gives you a Kotlin server; Codename One gives you a Java or Kotlin server and the apps that call it.
 story:
-  - title: A native binary with no JVM beside it
+  - title: Ktor in 128 MB
     body: |-
-      Ktor is absent from our orders benchmark, which leaves this page without a head-to-head number. The run does say something about the JVM in a small container. The three JVM servers we measured, Spring Boot, Quarkus and Micronaut, used about 112 to 113 MB at idle out of a 128 MB container, all in one run with Codename One. Spring Boot never came up in six rounds, Quarkus ran out of memory in 12 cells, and Micronaut returned a 2.4 KB order 12,442 times a second at eight connections. Codename One used **28.8 MB** at idle in that container and answered 156,483 requests a second for a 2.4 KB order, on two cores and eight connections.
+      We ran the same orders service on Ktor 2 (Netty engine, Jackson content negotiation, on the JVM) in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others. The host was busy, so each ratio is taken inside a round and the median is reported.
 
-      A Codename One deployment is a single 12.5 MB static binary, runtime included. No JDK goes into the image. The first request was answered 21 ms after the process launched, and responses are fast from the first one, without warm-up.
+      Ktor idled at 112.3 MB of the 128 MB, which leaves the JVM's collector almost no room, and 6 cells ran out of memory. At eight connections it served 2,051 GETs of a 2.4 KB order, 553 validated POSTs and 379 lists of 100 orders a second. Codename One served **165,731**, 59,745 and 9,227, started in 22 ms against Ktor's 578 ms, and idled at 31.0 MB. This measures Ktor squeezed into a small container; with more memory the JVM has room to do far better.
+
+      What you deploy is a 12.5 MB static binary that contains its runtime, against a 17.0 MB jar plus a JDK.
+    charts: [orders-samerun-jvm]
   - title: Kotlin or Java, with the framework included
     body: |-
       Ktor is a Kotlin framework for asynchronous services, built around plugins: you install what the service needs. Codename One servers are written in Java or Kotlin and start from the other end, with the ORM, security and the rest already there and already tested together.

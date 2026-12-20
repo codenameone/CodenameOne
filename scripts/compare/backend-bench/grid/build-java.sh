@@ -11,6 +11,13 @@ for a in "$@"; do
     quarkus-native) $M package -Dnative && cp target/*-runner /S/apps/$a/app && printf '#!/bin/sh\nexec /arms/quarkus-native/app -Xmx96m\n' > /S/apps/$a/run ;;
     micronaut-jvm) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/micronaut-jvm/app.jar\n' > /S/apps/$a/run ;;
     micronaut-native) $M package -Dpackaging=native-image && cp target/orders-micronaut /S/apps/$a/app && printf '#!/bin/sh\nexec /arms/micronaut-native/app -Xmx96m\n' > /S/apps/$a/run ;;
+    helidon-jvm) $M package && cp -r target/app.jar target/libs /S/apps/$a/ && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/helidon-jvm/app.jar\n' > /S/apps/$a/run ;;
+    helidon-native) $M package -Pnative-image && cp target/app /S/apps/$a/app && printf '#!/bin/sh\nexec /arms/helidon-native/app -Xmx96m\n' > /S/apps/$a/run ;;
+    javalin-jvm) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/javalin-jvm/app.jar\n' > /S/apps/$a/run ;;
+    vertx-jvm) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/vertx-jvm/app.jar\n' > /S/apps/$a/run ;;
+    ktor-jvm) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/ktor-jvm/app.jar\n' > /S/apps/$a/run ;;
+    jakarta-jvm) $M package liberty:create liberty:install-feature liberty:deploy liberty:package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/jakarta-jvm/app.jar\n' > /S/apps/$a/run ;;
+    dropwizard-jvm) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/dropwizard-jvm/app.jar\n' > /S/apps/$a/run ;;
   esac
   chmod +x /S/apps/$a/run; echo "BUILT $a rc=$?"
 done

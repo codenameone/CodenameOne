@@ -5,7 +5,10 @@ H = os.path.dirname(os.path.abspath(__file__)); R = json.load(open(H + "/orders-
 M = R["medians"]; ARMS = R["arms"]
 LABEL = {"actix": "Actix Web 4 (Rust)", "go-std": "Go net/http + encoding/json", "gin": "Gin (Go)", "express": "Express 4 (Node 18)", "nest": "NestJS 10 (Node 18)",
          "fastapi": "FastAPI + uvicorn (Py 3.11)", "dotnet": "ASP.NET Core 8 minimal API, Native AOT", "spring-jvm": "Spring Boot 3.3 (JVM 21)", "spring-native": "Spring Boot 3.3 (GraalVM native)",
-         "quarkus-jvm": "Quarkus 3.15 (JVM 21)", "quarkus-native": "Quarkus 3.15 (GraalVM native)", "micronaut-jvm": "Micronaut 4.6 (JVM 21)"}
+         "quarkus-jvm": "Quarkus 3.15 (JVM 21)", "quarkus-native": "Quarkus 3.15 (GraalVM native)", "micronaut-jvm": "Micronaut 4.6 (JVM 21)",
+         "micronaut-native": "Micronaut 4.6 (GraalVM native)", "helidon-jvm": "Helidon 4.1 SE (JVM 21)", "helidon-native": "Helidon 4.1 SE (GraalVM native)",
+         "javalin-jvm": "Javalin 6.3 (JVM 21)", "vertx-jvm": "Vert.x 4.5 Web (JVM 21)", "ktor-jvm": "Ktor 2.3 Netty (JVM 21)", "dropwizard-jvm": "Dropwizard 4.0 (JVM 21)",
+         "jakarta-jvm": "Jakarta EE 10 on Open Liberty 24 (JVM 21)"}
 def f(x, d=0): return "-" if x is None else ("{:,.%df}" % d).format(x)
 CELLS = [("POST_orders_c1", "POST c1"), ("POST_orders_c8", "POST c8"), ("POST_orders_c64", "POST c64"), ("GET_orders_500_c1", "GET c1"), ("GET_orders_500_c8", "GET c8"), ("GET_orders_500_c64", "GET c64"),
          ("GET_orders_list_c1", "list c1"), ("GET_orders_list_c8", "list c8"), ("GET_orders_list_c64", "list c64")]

@@ -23,11 +23,8 @@ cells:
     at: 2026-12-16
 strengths: []
 edge:
-- claim: Fits a small container. In one run of the orders benchmark in a 128 MB container, Spring Boot on the JVM never came
-    up in 6 rounds, Quarkus on the JVM ran out of memory in 12 cells, and Micronaut on the JVM idled at 113.2 MB and served
-    a 2.4 KB order 12,442 times a second at 8 connections; Codename One started in 21 ms, idled at 28.8 MB and served it
-    156,483 times a second.
-  src: ev:orders-samerun-2026-12
+- claim: Runs where an application server could not. In one interleaved 128 MB run, the orders service as a Jakarta EE 10 application on Open Liberty never answered a request in six rounds; Codename One started in 22 ms, idled at 31.0 MB and served 165,731 GETs a second at 8 connections.
+  src: ev:orders-samerun-jvm-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -45,15 +42,17 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Jakarta EE is the Eclipse Foundation's set of specifications for server-side Java, implemented by compatible application servers. Codename One offers a familiar annotation API and compiles the whole service to a 12.5 MB native binary: no application server, no JVM in the container, a first response 21 ms after launch. The two part ways on architecture and deployment.
+  Jakarta EE is the Eclipse Foundation's set of specifications for server-side Java, implemented by compatible application servers. Codename One offers a familiar annotation API and compiles the whole service to a 12.5 MB native binary: no application server, no JVM in the container, a first response 21 ms after launch. The two part ways on architecture and deployment. In one interleaved run of our orders benchmark in a 128 MB container, the same service as a Jakarta EE application on Open Liberty never came up; started without the cap it used 279.7 MB.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Jakarta EE gives you a specification for the server; Codename One gives you a server and the apps that call it, in the same Java.
 story:
-  - title: No application server
+  - title: An application server in 128 MB
     body: |-
-      No Jakarta EE application server took part in our orders benchmark, so you will not find a head-to-head number here. What we did measure is the JVM's behaviour when the container is small: three JVM servers (Spring Boot, Quarkus and Micronaut) sat at about 112 to 113 MB idle inside a 128 MB container, all in one run with Codename One. Spring Boot never came up in six rounds, Quarkus ran out of memory in 12 cells, and Micronaut returned a 2.4 KB order 12,442 times a second at eight connections. Codename One idled at **28.8 MB** in the same container and served a 2.4 KB order 156,483 times a second at eight connections on two cores.
+      We wrote the orders service as a plain Jakarta EE 10 application, with Jakarta REST, JSON-B, Bean Validation and CDI, and ran it on Open Liberty, packaged as a runnable jar with only those features enabled. Open Liberty was our pick because it is the server most often recommended for small Jakarta EE containers. It ran in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others.
 
-      The deployable is a 12.5 MB static binary with the runtime inside it, and it answered its first request 21 ms after launch. There is no JDK in the image and no warm-up before the first fast response. There is also no application server to install, configure and patch. The binary is the server.
+      It never answered a request inside 128 MB, in any of the six rounds. Started once without the cap, it answered after 3 s with a resident memory of 279.7 MB. In the same container Codename One started in 22 ms, idled at **31.0 MB** and served 165,731 GETs of a 2.4 KB order a second at eight connections.
+
+      So this is a statement about Open Liberty in a small container, not about Jakarta EE on a host sized for it. What you deploy with Codename One is a 12.5 MB static binary that contains its runtime; Open Liberty's runnable jar was 41.0 MB, plus a JDK.
   - title: Annotations you can read on day one
     body: |-
       Jakarta EE is a set of specifications, implemented by compatible application servers. You write to the annotations and deploy to a server or runtime that provides them. Codename One keeps the part Java developers like, an annotation-driven API, and removes the part underneath: the framework is compiled into your program.

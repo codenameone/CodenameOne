@@ -21,11 +21,8 @@ cells:
     at: 2026-12-16
 strengths: []
 edge:
-- claim: Fits a small container. In one run of the orders benchmark in a 128 MB container, Spring Boot on the JVM never came
-    up in 6 rounds, Quarkus on the JVM ran out of memory in 12 cells, and Micronaut on the JVM idled at 113.2 MB and served
-    a 2.4 KB order 12,442 times a second at 8 connections; Codename One started in 21 ms, idled at 28.8 MB and served it
-    156,483 times a second.
-  src: ev:orders-samerun-2026-12
+- claim: Runs where Dropwizard could not. In one interleaved 128 MB run Dropwizard on the JVM idled at 113.3 MB, 20 cells ran out of memory and the 64-connection cells were never served; at 8 connections it served 28 GETs and 32 validated POSTs a second. Codename One served 165,731 and 59,745.
+  src: ev:orders-samerun-jvm-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -43,15 +40,18 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Dropwizard bundles configuration, metrics and logging with an embedded server for production-ready REST services on the JVM. Codename One ships the same kind of service as a single 12.5 MB native binary with no third-party runtime packages and a first response 21 ms after launch. What separates them is what each bundles and how it deploys.
+  Dropwizard bundles configuration, metrics and logging with an embedded server for production-ready REST services on the JVM. Codename One ships the same kind of service as a single 12.5 MB native binary with no third-party runtime packages and a first response 21 ms after launch. What separates them is what each bundles and how it deploys. In one interleaved run of our orders benchmark in a 128 MB container, Dropwizard on the JVM idled at 113.3 MB and barely served; Codename One idled at 31.0 MB.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Dropwizard gives you a REST service; Codename One gives you the service and the apps that call it, in the same Java.
 story:
-  - title: A native binary with no JVM beside it
+  - title: Dropwizard in 128 MB
     body: |-
-      Dropwizard was not in our orders benchmark, so there is no head-to-head number on this page. What the benchmark does show is how the JVM behaves in a small container: the three JVM servers we measured (Spring Boot, Quarkus and Micronaut) idled at about 112 to 113 MB in a 128 MB container, all in one run with Codename One. Spring Boot never came up in six rounds, Quarkus ran out of memory in 12 cells, and Micronaut returned a 2.4 KB order 12,442 times a second at eight connections. Codename One, in the same container, idled at **28.8 MB** and returned a 2.4 KB order 156,483 times a second at eight connections on two cores.
+      We ran the same orders service on Dropwizard 4 (Jetty, Jersey and Jackson, on the JVM, request log off) in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others.
 
-      The deployable is a 12.5 MB static binary with the runtime inside it, and it answered its first request 21 ms after launch. There is no JDK in the image and no warm-up before the first fast response.
+      Dropwizard started in 1,109 ms and idled at 113.3 MB of the 128 MB. Under load it ran out of memory in 20 cells, never served the 64-connection cells, and at eight connections served 28 GETs of a 2.4 KB order and 32 validated POSTs a second. Codename One started in 22 ms, idled at 31.0 MB and served **165,731** and 59,745. These numbers measure Dropwizard squeezed into a container too small for it, not what it does with room.
+
+      What you deploy is a 12.5 MB static binary that contains its runtime, against a 19.1 MB jar plus a JDK.
+    charts: [orders-samerun-jvm]
   - title: One framework where Dropwizard bundles several
     body: |-
       Dropwizard's idea was a good one: pick proven libraries for HTTP, REST, configuration, metrics and logging, and ship them as one opinionated bundle. Codename One follows the same instinct and goes a step further. The pieces are not third-party libraries chosen for you; they are one framework, compiled with your code into one executable.

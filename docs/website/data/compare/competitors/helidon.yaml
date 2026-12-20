@@ -11,11 +11,8 @@ blurb: Oracle's Java microservice framework. Codename One ships a native binary 
 cells: {}
 strengths: []
 edge:
-- claim: Fits a small container. In one run of the orders benchmark in a 128 MB container, Spring Boot on the JVM never came
-    up in 6 rounds, Quarkus on the JVM ran out of memory in 12 cells, and Micronaut on the JVM idled at 113.2 MB and served
-    a 2.4 KB order 12,442 times a second at 8 connections; Codename One started in 21 ms, idled at 28.8 MB and served it
-    156,483 times a second.
-  src: ev:orders-samerun-2026-12
+- claim: Ahead of both Helidon builds in a small container, though not by much on writes. In one interleaved 128 MB run at 8 connections, Codename One served 165,731 GETs and 59,745 validated POSTs a second; Helidon SE on the JVM served 71,465 and 49,448, and as a GraalVM native image 57,339 and 33,520. By the median of six rounds Codename One led Helidon on the JVM by 1.4 times on POSTs and 2.2 times on GETs, and Helidon won individual rounds on both.
+  src: ev:orders-samerun-jvm-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -33,15 +30,18 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Helidon is Oracle's Java framework for microservices. Codename One is a Java backend with a Spring-style API that compiles to a 12.5 MB native binary: no JVM in the container, a first response 21 ms after launch, and no third-party runtime packages. The difference lies in how each is built and deployed.
+  Helidon is Oracle's Java framework for microservices. Codename One is a Java backend with a Spring-style API that compiles to a 12.5 MB native binary: no JVM in the container, a first response 21 ms after launch, and no third-party runtime packages. The difference lies in how each is built and deployed. In one interleaved run of our orders benchmark in a 128 MB container, Codename One served 2.2 times Helidon SE's reads on the JVM and 2.7 times its native image's at eight connections.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Helidon gives you microservices; Codename One gives you the service and the apps that call it, in the same Java.
 story:
-  - title: A native binary with no JVM beside it
+  - title: Helidon SE, JVM and native, in 128 MB
     body: |-
-      Our orders benchmark did not include Helidon, and this page therefore carries no head-to-head number. The benchmark does describe the JVM in a small container. Spring Boot, Quarkus and Micronaut, the three JVM servers we measured, idled at about 112 to 113 MB of a 128 MB container, all in one run with Codename One. Spring Boot never came up in six rounds, Quarkus ran out of memory in 12 cells, and Micronaut returned a 2.4 KB order 12,442 times a second at eight connections. In that same container Codename One idled at **28.8 MB** and, on two cores with eight connections, returned a 2.4 KB order 156,483 times a second.
+      We ran the same orders service as a Helidon 4 SE application, on the JVM and as a GraalVM native image, in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others. The host was busy, so each ratio is taken inside a round and the median is reported.
 
-      What you deploy is a static binary of 12.5 MB that contains its runtime, and its first request was answered 21 ms after launch. The image holds no JDK, and the first fast response needs no warm-up.
+      Helidon is the closest Java competitor in that run. On the JVM it idled at 85.9 MB, started in 366 ms and served 71,465 GETs of a 2.4 KB order and 49,448 validated POSTs a second at eight connections. Its native image started in 44 ms, idled at 57.5 MB and served 57,339 and 33,520. Codename One started in 22 ms, idled at 31.0 MB and served **165,731** and **59,745**. By median that is 1.4 to 3.3 times ahead on single orders, but the margin on POSTs is small, and in individual rounds Helidon on the JVM beat Codename One on GETs and on POSTs at eight connections.
+
+      Listing 100 orders was Helidon's weak cell here: 268 lists a second on the JVM and 279 native at eight connections, against Codename One's 9,227. We used Helidon's Jackson media support as documented and did not tune it, so read that cell as what the default setup gave in 128 MB.
+    charts: [orders-samerun-jvm]
   - title: Java as you already write it
     body: |-
       Helidon offers two programming models, MP and SE, and reaches native code through GraalVM native image builds. Codename One has one model and one build. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.

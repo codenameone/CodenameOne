@@ -11,11 +11,8 @@ blurb: Reactive JVM toolkit. Codename One serves plain blocking Java on virtual 
 cells: {}
 strengths: []
 edge:
-- claim: Fits a small container. In one run of the orders benchmark in a 128 MB container, Spring Boot on the JVM never came
-    up in 6 rounds, Quarkus on the JVM ran out of memory in 12 cells, and Micronaut on the JVM idled at 113.2 MB and served
-    a 2.4 KB order 12,442 times a second at 8 connections; Codename One started in 21 ms, idled at 28.8 MB and served it
-    156,483 times a second.
-  src: ev:orders-samerun-2026-12
+- claim: Close to Vert.x, and behind it on one cell. In one interleaved 128 MB run Codename One served 165,731 GETs a second at 8 connections to Vert.x's 112,365, and 9,227 lists of 100 to its 4,150. On validated POSTs the two were level at 8 connections, and at 64 connections Vert.x was ahead, 74,152 a second to Codename One's 67,878.
+  src: ev:orders-samerun-jvm-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
     on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
@@ -33,15 +30,18 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Vert.x is a reactive toolkit for the JVM, with handlers run on event-loop threads. Codename One takes the other road to the same goal: plain blocking Java on virtual threads, compiled to a 12.5 MB native binary that answers 21 ms after launch. The choice comes down to programming model and deployment.
+  Vert.x is a reactive toolkit for the JVM, with handlers run on event-loop threads. Codename One takes the other road to the same goal: plain blocking Java on virtual threads, compiled to a 12.5 MB native binary that answers 21 ms after launch. The choice comes down to programming model and deployment. In one interleaved run of our orders benchmark in a 128 MB container, Vert.x was the fastest JVM server we measured: Codename One read single orders 1.6 times faster, but Vert.x matched it on validated writes and beat it at 64 connections.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Vert.x gives you a toolkit for the server; Codename One gives you a server and the apps that call it, in the same Java.
 story:
-  - title: A native binary with no JVM beside it
+  - title: Vert.x in 128 MB
     body: |-
-      Vert.x was not in our orders benchmark, so there is no head-to-head number on this page. What the benchmark does show is how the JVM behaves in a small container: the three JVM servers we measured (Spring Boot, Quarkus and Micronaut) idled at about 112 to 113 MB in a 128 MB container, all in one run with Codename One. Spring Boot never came up in six rounds, Quarkus ran out of memory in 12 cells, and Micronaut returned a 2.4 KB order 12,442 times a second at eight connections. Codename One, in the same container, idled at **28.8 MB** and returned a 2.4 KB order 156,483 times a second at eight connections on two cores.
+      We ran the same orders service on Vert.x 4 Web (one verticle per core, Jackson databind, on the JVM) in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others. The host was busy, so each ratio is taken inside a round and the median is reported.
 
-      The runtime is inside the deployable, a static binary of 12.5 MB, so the image carries no JDK. From launch to the first answered request took 21 ms, and there is no warm-up phase before a response is fast.
+      Vert.x was the strongest JVM arm in the run. It idled at 101.9 MB, started in 417 ms and at eight connections served 112,365 GETs of a 2.4 KB order, 66,934 validated POSTs and 4,150 lists of 100 orders a second. Codename One served **165,731**, 59,745 and 9,227, started in 22 ms and idled at 31.0 MB. On POSTs the median ratio was 1.0 at eight connections, and at 64 connections **Vert.x won**, 74,152 a second to 67,878. Codename One stayed ahead on reads (1.6 times) and on lists (about 2 times), and its p99 for a list of 100 at eight connections was 2.02 ms to Vert.x's 6.49 ms.
+
+      We did not build Vert.x as a native image for this run, so this compares Vert.x on the JVM.
+    charts: [orders-samerun-jvm]
   - title: Blocking code that scales
     body: |-
       Vert.x runs handlers on event-loop threads, so a handler there must not block, and blocking work is moved to worker threads or virtual-thread verticles.
