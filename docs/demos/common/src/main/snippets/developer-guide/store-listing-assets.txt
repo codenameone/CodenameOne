@@ -32,3 +32,12 @@ ASO advice for com.example.habits from target/cn1-aso/insights.json
 $ cat common/cn1-metadata/apple/en-US/keywords.txt
 goal,daily,planner,tracker
 // end::store-listing-assets-advisor-output[]
+
+// tag::store-listing-assets-funnel-output[]
+[INFO] Store funnel (apple):
+[INFO]   Impressions 136,065 -> Product page views 9,660 (7.1%) -> Downloads 1,932 (20%, below target) -> First opens 1,700 (88%, provisional) -> Day 1 retained 680 (40%)
+[INFO]   Biggest leak: Product page views -> Downloads 20% (target 35%): Lead with the screenshot that shows the outcome.
+$ java .agent-skills/codename-one/tools/AsoAdvisor.java
+Funnel (apple): biggest leak is page_view -> download (20% vs target 35%)
+  people open the page and leave: change the first screenshots and their captions (store/storyboard.json, tools/StoreScreenshots.java; references/store-launch.md), the subtitle and the first lines of description.txt, one at a time
+// end::store-listing-assets-funnel-output[]
