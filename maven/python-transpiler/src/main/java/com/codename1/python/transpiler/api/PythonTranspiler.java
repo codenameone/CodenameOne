@@ -87,6 +87,12 @@ public final class PythonTranspiler {
     /// by name through the generated `callMain`, when the module defines them.
     static final String[] LIFECYCLE = {"start", "stop", "destroy"};
 
+    /// Transpiles with no Java classes to resolve: a program that imports
+    /// one (`from java.lang import StringBuilder`) is refused. This class is
+    /// compiled for devices, where the JDK lookup does not exist; a desktop
+    /// caller that wants it passes `JvmClassSource.of(...)` to the
+    /// three-argument form.
+    ///
     /// @param sources relative `.py` path to source text
     /// @param mainModule the module run as `__main__`, or null for a library
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule) {

@@ -58,8 +58,9 @@ public final class AboutForm extends Form {
                 + "4. Change the text in the source, tap Run again.\n"
                 + "Compile errors show in the console below the editor; tap one to jump to its line.");
         section("Python",
-                "Tap Python in the Java | Python switch above the editor: the same app, written in "
-                + "Python, opens, and Java takes you back. print output shows in the console below the "
+                "Tap Python in the Java | Python switch above the editor to open your last Python "
+                + "project, or the Python starter, which builds the same screen as the Java one; "
+                + "Java takes you back. print output shows in the console below the "
                 + "editor. The console icon (top right, Python projects only) runs code a cell at a "
                 + "time and keeps what earlier cells defined; Forget cells starts over.");
         section("Code completion",

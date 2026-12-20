@@ -54,7 +54,7 @@ The *Java | Python* switch above the editor opens the project you last used in t
 
 A project made of `.py` files is a Python project: `main.py` is its entry module, and the other files are modules it can import, packages included.
 
-The terminal icon in a Python project's toolbar opens the console, which runs one cell at a time. A cell can use the names earlier cells defined, and when its last line is an expression, the console prints its value. Earlier cells run again, with their output hidden, before each new one, so a cell that shows a form or writes a file does so again. *Forget cells* starts over.
+The terminal icon in a Python project's toolbar opens the console, which runs one cell at a time. A cell can use the names earlier cells defined, and when its last line is an expression, the console prints its value, unless that value is `None`. Earlier cells run again, with their output hidden, before each new one, so a cell that shows a form or writes a file does so again. *Forget cells* starts over.
 
 A project with `src/main/python` is pushed like any other: `mvn cn1:push` sends its Python sources, and *View and edit source* shows them.
 

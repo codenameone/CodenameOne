@@ -129,11 +129,16 @@ if { [ -f "$SOURCE" ] && [[ "$SOURCE" == *.py ]]; } \
     if [ -f "$SOURCE" ]; then
         cp "$SOURCE" "$WORK/py/"
     else
-        cp -R "$SOURCE"/. "$WORK/py/"
+        # A project root: its Python root is src/main/python, and modules are
+        # named from there (main.py imports helper, not src.main.python.helper).
+        if [ -d "$SOURCE/src/main/python" ]; then
+            cp -R "$SOURCE/src/main/python"/. "$WORK/py/"
+        else
+            cp -R "$SOURCE"/. "$WORK/py/"
+        fi
     fi
     PY_ROOT="$WORK/py"
-    # The entry is the shallowest main.py (a project tree keeps its
-    # src/main/python/ prefix), else the only .py file; the module name is
+    # The entry is the shallowest main.py, else the only .py file; the module name is
     # its path under PY_ROOT, dotted, as IdePython.mainModule names it.
     PY_MAIN="$(cd "$PY_ROOT" && find . -name main.py | awk -F/ '{print NF "\t" $0}' \
         | sort -n | sed -n 1p | cut -f2-)"
@@ -155,9 +160,15 @@ package com.codename1.generated.python;
 
 public final class InstantMain {
     public static void main(String[] args) {
-        if (PythonModules.runMain() == 0) {
-            PythonModules.callMain("start");
+        // runMain has printed the traceback; failing here makes the run
+        // report it, and keeps a console cell that raised from being kept.
+        // start() goes through callMain, which reports on stderr only: a
+        // program that got that far has already shown it ran.
+        int status = PythonModules.runMain();
+        if (status != 0) {
+            throw new RuntimeException("Python program exited with status " + status);
         }
+        PythonModules.callMain("start");
     }
 }
 JAVA

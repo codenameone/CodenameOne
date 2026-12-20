@@ -3861,7 +3861,11 @@ final class Attr {
                     return true;
                 }
                 Type declared = sam.params.get(i);
-                if (mentionsTypeVar(declared)) {
+                // Only erasures are compared, so a parameterized type
+                // (Box<String> against Box<Integer>) is left to the full
+                // check too: comparing its erasure would pick one overload
+                // where the call is really ambiguous.
+                if (mentionsTypeVar(declared) || isParameterized(declared)) {
                     continue;
                 }
                 Type lt = attribType(p.vartype, env);
@@ -3900,6 +3904,16 @@ final class Attr {
             }
         }
         return true;
+    }
+
+    private static boolean isParameterized(Type t) {
+        if (t == null) {
+            return false;
+        }
+        if (t.tag == Type.Tag.ARRAY) {
+            return isParameterized(((Type.ArrayType) t).elem);
+        }
+        return t.tag == Type.Tag.CLASS && !((Type.ClassType) t).args.isEmpty();
     }
 
     private static boolean mentionsTypeVar(Type t) {

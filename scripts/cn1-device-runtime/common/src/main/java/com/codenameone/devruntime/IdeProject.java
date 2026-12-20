@@ -60,6 +60,13 @@ public final class IdeProject {
         return p;
     }
 
+    /// An unsaved copy of `project` as it is now, entry module included.
+    static IdeProject snapshot(IdeProject project) {
+        IdeProject p = new IdeProject(project.name, new Hashtable<String, String>(project.files));
+        p.entryModule = project.entryModule;
+        return p;
+    }
+
     String getEntryModule() {
         return entryModule;
     }

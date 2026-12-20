@@ -141,6 +141,8 @@ public final class PyModule extends PyObject {
     public static void resetAll() {
         LOADERS.clear();
         LOADED.clear();
+        SYS_MODULES.clear();
+        StdModules.forgetSys();
     }
 
     /// Registers `loader` as the implementation of module `name`.

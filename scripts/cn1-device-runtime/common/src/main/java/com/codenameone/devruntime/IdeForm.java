@@ -599,7 +599,9 @@ public class IdeForm extends Form {
     /// Every segment a Python identifier: what `import` can name.
     static boolean isPythonPath(String p) {
         String body = p.substring(0, p.length() - ".py".length());
-        if (body.length() == 0) {
+        // tokenize drops empty segments, so pkg//a.py and pkg/.py are
+        // refused here: their module names would hold an empty part.
+        if (body.length() == 0 || body.startsWith("/") || body.endsWith("/") || body.indexOf("//") >= 0) {
             return false;
         }
         for (String seg : com.codename1.util.StringUtil.tokenize(body, '/')) {
@@ -701,7 +703,10 @@ public class IdeForm extends Form {
         setStatus("Compiling...", BUSY);
         revalidate();
         saveThen(() -> {
-            final IdeProject p = project;
+            // A copy, taken here on the event thread: the editor can save
+            // while the build runs, and what is transpiled, compiled and
+            // packaged as the program's source must be one version.
+            final IdeProject p = IdeProject.snapshot(project);
             // Off the event thread: compiling takes a moment, and the screen
             // should keep drawing while it does.
             new Thread(() -> {

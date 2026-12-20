@@ -82,6 +82,9 @@ final class IdeRepl {
                 b.append('\n');
             }
         }
+        // A replayed cell that raises skips this line; the runtime drops
+        // that sys module when the next program starts (PyModule.resetAll),
+        // so the mute never outlives the failed run.
         b.append("_cn1_sys.stdout = _cn1_shown\n");
         cellStart = lineCount(b) + 1;
         b.append(echoed(cell));
@@ -116,7 +119,7 @@ final class IdeRepl {
         }
         Node last = m.body.get(m.body.size() - 1);
         int start = offsetOf(cell, last.line, last.col);
-        String expr = cell.substring(start);
+        String expr = withoutTrailingSemicolon(cell.substring(start));
         // Parentheses let the expression span lines as written; the newline
         // before the closing one keeps a trailing comment from eating it.
         // At a line start the expression stays on its own line number, so
@@ -126,6 +129,23 @@ final class IdeRepl {
         return head + (lineStart ? "" : "\n") + "_cn1_value = (" + expr + "\n)\n"
                 + "if _cn1_value is not None:\n"
                 + "    print(repr(_cn1_value))\n";
+    }
+
+    /// `expr` without the `;` the parser allows after a last statement
+    /// (`1;`), which inside the parentheses would not parse. A comment after
+    /// it is kept. The node has no end position, so this reads the last
+    /// line: the rightmost `;` followed only by blanks or a comment.
+    static String withoutTrailingSemicolon(String expr) {
+        int lineStart = expr.lastIndexOf('\n', expr.length() - 2) + 1;
+        for (int i = expr.length() - 1; i >= lineStart; i--) {
+            if (expr.charAt(i) == ';') {
+                String rest = expr.substring(i + 1).trim();
+                if (rest.length() == 0 || rest.charAt(0) == '#') {
+                    return expr.substring(0, i) + " " + expr.substring(i + 1);
+                }
+            }
+        }
+        return expr;
     }
 
     /// The offset of 1-based `line` and `col` (the parser's positions) in `text`.

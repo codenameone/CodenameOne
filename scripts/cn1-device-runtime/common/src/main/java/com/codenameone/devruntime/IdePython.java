@@ -109,7 +109,12 @@ final class IdePython {
     }
 
     private static String moduleOf(String path) {
-        return path.substring(0, path.length() - 3).replace('/', '.');
+        String m = path.substring(0, path.length() - 3);
+        // A package's __init__.py is the package itself to the transpiler.
+        if (m.endsWith("/__init__")) {
+            m = m.substring(0, m.length() - "/__init__".length());
+        }
+        return m.replace('/', '.');
     }
 
     /// Transpiles the project. Answers path to Java source (the launcher
@@ -154,9 +159,15 @@ final class IdePython {
                 + "\n"
                 + "public final class InstantMain {\n"
                 + "    public static void main(String[] args) {\n"
-                + "        if (PythonModules.runMain() == 0) {\n"
-                + "            PythonModules.callMain(\"start\");\n"
+                // runMain has printed the traceback; failing here makes the
+                // run report it, and keeps a console cell that raised from
+                // being kept. start() goes through callMain, which reports on
+                // stderr only: a program that got that far already ran.
+                + "        int status = PythonModules.runMain();\n"
+                + "        if (status != 0) {\n"
+                + "            throw new RuntimeException(\"Python program exited with status \" + status);\n"
                 + "        }\n"
+                + "        PythonModules.callMain(\"start\");\n"
                 + "    }\n"
                 + "}\n";
     }
