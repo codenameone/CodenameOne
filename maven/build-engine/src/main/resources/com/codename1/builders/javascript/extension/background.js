@@ -377,14 +377,41 @@ var unsentOutcomes = [];
 // Sends the deliverable outcomes to one tab in order, removing each only once that tab received
 // it. Stops at the first failure and leaves it, and everything after it, stored. Resolves true
 // when nothing deliverable is left waiting.
+// An outcome records the tab that started its guide (``tab``). While that tab is open it is the
+// only recipient: another document of the application saying hello, or the drain after another
+// guide's outcome, must not take a result its own document is still there to receive. Once the
+// tab is gone any tab of the application may take it, which is how a result survives a closed
+// or crashed app tab. A skipped outcome leaves the drain unfinished, so deliverOutcomes goes on
+// to the next candidate tab, the owner among them.
+function routedElsewhere(msg, tabId, openIds) {
+  return msg.tab != null && msg.tab !== tabId && openIds.indexOf(msg.tab) >= 0;
+}
+
+function openAppTabIds() {
+  return appTabs().then(function(tabs) {
+    return tabs.map(function(t) {
+      return t.id;
+    });
+  });
+}
+
 function flushOutcomes(tabId) {
-  var p = Promise.resolve(true);
+  var left = false;
+  var openIds = [];
+  var p = openAppTabIds().then(function(ids) {
+    openIds = ids;
+    return true;
+  });
   unsentOutcomes.slice().forEach(function(msg) {
     p = p.then(function(ok) {
       if (!ok) {
         return false;
       }
       if (unsentOutcomes.indexOf(msg) < 0 || msg.claimed) {
+        return true;
+      }
+      if (routedElsewhere(msg, tabId, openIds)) {
+        left = true;
         return true;
       }
       msg.claimed = true;
@@ -419,6 +446,10 @@ function flushOutcomes(tabId) {
           // Staged for a guide still open, or for a Send that never committed.
           return true;
         }
+        if (routedElsewhere(msg, tabId, openIds)) {
+          left = true;
+          return true;
+        }
         return claimOutcome(msg.oid).then(function(mine) {
           if (!mine) {
             // Another tab is taking it, or already took it.
@@ -443,7 +474,9 @@ function flushOutcomes(tabId) {
         });
       });
     });
-    return q;
+    return q.then(function(ok) {
+      return ok && !left;
+    });
   });
 }
 
@@ -451,7 +484,11 @@ function flushOutcomes(tabId) {
 // so it goes straight to a tab; failing that it is stored, committed; failing that too it is
 // kept in this worker for the next hello.
 function sendUnstaged(msg, preferredTabId) {
-  return candidateTabs(preferredTabId).then(function(ids) {
+  return Promise.all([candidateTabs(preferredTabId), openAppTabIds()]).then(function(r) {
+    // The tab that started the guide, while open, is the only recipient (routedElsewhere).
+    var ids = r[0].filter(function(id) {
+      return !routedElsewhere(msg, id, r[1]);
+    });
     var p = Promise.resolve(false);
     ids.forEach(function(id) {
       p = p.then(function(done) {
@@ -671,8 +708,38 @@ function mayFinishStep(s) {
 // reloaded guide tab cannot reattach and the next successful write removes them for good.
 var terminated = {};
 
+// The same, written to local storage as well, so the stop outlives this worker: a replacement
+// worker would otherwise find the draft still in the session area and let a reload reattach a
+// guide the application already let go of. A tombstone is pruned once its session is gone from
+// the session area, which a browser restart also does. Best effort: should this write fail too,
+// only ``terminated`` holds the stop.
+function retire(id) {
+  terminated[id] = true;
+  return get(ext.storage.local, 'cn1.retired', {}).then(function(map) {
+    map[id] = Date.now();
+    return put(ext.storage.local, 'cn1.retired', map);
+  }).catch(function() {});
+}
+
 function sessions() {
-  return get(sessionArea, 'cn1.guides', {}).then(function(all) {
+  var retired = get(ext.storage.local, 'cn1.retired', {}).catch(function() {
+    return {};
+  });
+  return Promise.all([get(sessionArea, 'cn1.guides', {}), retired]).then(function(r) {
+    var all = r[0];
+    var tombs = r[1] || {};
+    var stale = false;
+    Object.keys(tombs).forEach(function(id) {
+      if (Object.prototype.hasOwnProperty.call(all, id)) {
+        delete all[id];
+      } else {
+        delete tombs[id];
+        stale = true;
+      }
+    });
+    if (stale) {
+      put(ext.storage.local, 'cn1.retired', tombs).catch(function() {});
+    }
     Object.keys(terminated).forEach(function(id) {
       delete all[id];
     });
@@ -783,8 +850,8 @@ function autoAdvance(session) {
 // there rather than queued again.
 function endGuide(session, outcome, reason, staged) {
   var msg = outcome === 'complete'
-      ? { type: 'guide.complete', session: session.id, values: session.values }
-      : { type: 'guide.cancelled', session: session.id, reason: reason };
+      ? { type: 'guide.complete', session: session.id, values: session.values, tab: session.appTab }
+      : { type: 'guide.cancelled', session: session.id, reason: reason, tab: session.appTab };
   var done = [];
   if (session.guideTab != null) {
     done.push(ext.tabs.sendMessage(session.guideTab, { cn1: 'guide.end', session: session.id }).catch(function() {}));
@@ -811,6 +878,8 @@ function endGuide(session, outcome, reason, staged) {
 
 // Sessions the application cancelled while their tab was still opening. The cancel finds no
 // session to end, so the start must notice it instead of activating the guide afterwards.
+// Keyed by session, the tab that asked (null for the extension's own pages): only the tab that
+// starts the guide may cancel it, as for a running session (``guide.cancel``).
 var cancelledWhileOpening = {};
 
 function startGuide(msg, appTab) {
@@ -824,7 +893,9 @@ function startGuide(msg, appTab) {
       // it, so a slow or absent app tab never holds the queue every other change waits on.
       return serialized(function() {
         return sessions().then(function(all) {
-          if (cancelledWhileOpening[msg.session]) {
+          var asker = Object.prototype.hasOwnProperty.call(cancelledWhileOpening, msg.session)
+              ? cancelledWhileOpening[msg.session] : undefined;
+          if (asker !== undefined && (asker === null || asker === appTab)) {
             delete cancelledWhileOpening[msg.session];
             ext.tabs.remove(tab.id).catch(function() {});
             return { silent: true };
@@ -852,8 +923,9 @@ function startGuide(msg, appTab) {
               return saveSessions(all).then(function() {
                 return closed;
               }, function() {
-                terminated[msg.session] = true;
-                return closed;
+                return retire(msg.session).then(function() {
+                  return closed;
+                });
               });
             }
             // The page may have loaded and asked before the session existed.
@@ -909,8 +981,8 @@ function updateSession(id, change) {
       var staged = null;
       var record = outcome && outcome.outcome !== 'app' && !isExtensionSession(id);
       var stage = !record ? Promise.resolve() : storeOutcome(outcome.outcome === 'complete'
-          ? { type: 'guide.complete', session: id, values: s.values }
-          : { type: 'guide.cancelled', session: id, reason: outcome.reason }, true).then(function(oid) {
+          ? { type: 'guide.complete', session: id, values: s.values, tab: s.appTab }
+          : { type: 'guide.cancelled', session: id, reason: outcome.reason, tab: s.appTab }, true).then(function(oid) {
             staged = oid;
           }, function(err) {
             // A completion that cannot be recorded is refused: the guide stays open and Send can
@@ -948,11 +1020,10 @@ function updateSession(id, change) {
           }
           // A cancel or close still ends (Java retires an app cancel at once): the session is
           // kept out of every later read and this worker holds its commit record.
-          terminated[id] = true;
           if (staged) {
             committedNow[id] = staged;
           }
-          return null;
+          return retire(id);
         });
       });
     });
@@ -1130,13 +1201,20 @@ function fromApp(msg, sender) {
       if (isExtensionSession(msg.session) && sender.tab) {
         return Promise.resolve(null);
       }
+      // Receiving the application's messages is no authority over another document's guide:
+      // a tab may cancel only a session it started. The extension's own pages (no tab) may
+      // cancel any.
+      var asker = sender.tab ? tabId : null;
       if (typeof msg.session === 'string') {
-        cancelledWhileOpening[msg.session] = true;
+        cancelledWhileOpening[msg.session] = asker;
         setTimeout(function() {
           delete cancelledWhileOpening[msg.session];
         }, 60000);
       }
-      return updateSession(msg.session, function() {
+      return updateSession(msg.session, function(s) {
+        if (asker !== null && s.appTab !== asker) {
+          return null;
+        }
         return { outcome: 'app', reason: 'app' };
       });
     case 'app.message':
