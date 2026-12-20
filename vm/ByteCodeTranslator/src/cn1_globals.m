@@ -668,6 +668,34 @@ static int cn1PathExists(const char* p) {
 }
 // Finds the memory hierarchy's mount: cgroup2, else a v1 cgroup mount whose super
 // options name "memory". Fills mount point and mount root; 0 when there is none.
+// Copies the idx-th (0-based) blank-separated field of s into out, truncated
+// to cap-1 bytes like scanf's %Ns. Returns 0 when s has fewer fields. Used
+// instead of sscanf for the same __isoc23 link reason as cn1ProcFootprintBytes:
+// glibc 2.38 headers redirect sscanf to __isoc23_sscanf, which the target libc
+// lacks (ld.lld: undefined symbol: __isoc23_sscanf).
+static int cn1Field(const char* s, int idx, char* out, size_t cap) {
+    for(;;) {
+        while(*s == ' ' || *s == '\t' || *s == '\n') {
+            s++;
+        }
+        if(*s == 0) {
+            return 0;
+        }
+        const char* start = s;
+        while(*s != 0 && *s != ' ' && *s != '\t' && *s != '\n') {
+            s++;
+        }
+        if(idx-- == 0) {
+            size_t n = (size_t)(s - start);
+            if(n >= cap) {
+                n = cap - 1;
+            }
+            memcpy(out, start, n);
+            out[n] = 0;
+            return 1;
+        }
+    }
+}
 static int cn1CgroupFindMount(char* point, size_t pointLen, char* root, size_t rootLen, int* v1) {
     FILE* f = fopen("/proc/self/mountinfo", "r");
     if(f == 0) {
@@ -686,8 +714,11 @@ static int cn1CgroupFindMount(char* point, size_t pointLen, char* root, size_t r
         char fstype[32];
         char superopts[512];
         superopts[0] = 0;
-        if(sscanf(sep + 3, "%31s %*s %511s", fstype, superopts) < 1) {
+        if(!cn1Field(sep + 3, 0, fstype, sizeof(fstype))) {
             continue;
+        }
+        if(!cn1Field(sep + 3, 2, superopts, sizeof(superopts))) {
+            superopts[0] = 0;
         }
         int isV2 = strcmp(fstype, "cgroup2") == 0;
         int isV1Mem = strcmp(fstype, "cgroup") == 0 && strstr(superopts, "memory") != 0;
@@ -696,7 +727,7 @@ static int cn1CgroupFindMount(char* point, size_t pointLen, char* root, size_t r
         }
         char r[512];
         char m[512];
-        if(sscanf(line, "%*s %*s %*s %511s %511s", r, m) != 2) {
+        if(!cn1Field(line, 3, r, sizeof(r)) || !cn1Field(line, 4, m, sizeof(m))) {
             continue;
         }
         // A v1 memory mount wins over cgroup2 on a hybrid host, whose v2 tree carries

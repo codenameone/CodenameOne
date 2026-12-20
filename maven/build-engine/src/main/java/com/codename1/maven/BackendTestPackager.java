@@ -242,16 +242,25 @@ public abstract class BackendTestPackager extends BackendPackager {
         File testClasses = new File(work, "test-classes");
         emptyDirs(testClasses);
         mkdirs(testClasses);
-        // The tests are compiled here with javac, so Kotlin ones cannot be: refused
-        // by name rather than left out, which ran a Kotlin project's compiled tests
-        // as "no test source" and a mixed one's without its Kotlin tests at all.
-        List<String> kotlin = kotlinTestSources();
-        if (!kotlin.isEmpty()) {
-            throw new BuildFailureException("The compiled backend test run compiles Java test "
-                    + "sources, and these are Kotlin: " + kotlin + ". Run them on the JVM, or "
-                    + "write the tests to run compiled in Java.");
-        }
         List<String> sources = compilableSources();
+        // Kotlin tests are taken compiled from the module's test build, as the
+        // packager takes the application's Kotlin classes; see stageKotlinClasses.
+        // Staged before the Java compile, so a Java test may use a Kotlin helper.
+        int kotlin = 0;
+        if (!kotlinTestSources().isEmpty()) {
+            File staged = new File(work, "kotlin-test-classes");
+            emptyDirs(staged);
+            mkdirs(staged);
+            // Missing compiler output is judged before the Mockito filter: a
+            // module whose Kotlin tests all use Mockito has its classes, and they
+            // are left out like such Java tests, not reported as unbuilt.
+            if (stageKotlinClasses(kotlinTestClassesDirectories(), staged) == 0) {
+                throw new BuildFailureException("The module has Kotlin tests but no compiled "
+                        + "Kotlin test classes: build the tests (mvn test-compile) first");
+            }
+            kotlin = leaveOutMockito(staged);
+            copyDirectory(staged, testClasses);
+        }
         if (!excluded.isEmpty()) {
             String list = excluded.toString();
             if (strict) {
@@ -259,10 +268,11 @@ public abstract class BackendTestPackager extends BackendPackager {
             }
             getLog().warn("cn1: left out of the compiled test run: " + list);
         }
-        if (sources.isEmpty()) {
+        if (sources.isEmpty() && kotlin == 0) {
             throw new BuildFailureException("No test source can be compiled for a native run");
         }
         List<String> classpath = new ArrayList<String>();
+        classpath.add(testClasses.getAbsolutePath());
         classpath.add(classes.getAbsolutePath());
         classpath.addAll(compileClasspathWithoutRuntime());
         List<String> options = new ArrayList<String>(effectiveTestCompilerOptions());
@@ -279,6 +289,13 @@ public abstract class BackendTestPackager extends BackendPackager {
             copyResources(processed, testClasses);
         }
         List<String> roots = new ArrayList<String>(host.compileSourceRoots());
+        // The application's Kotlin sources are not a compile root of either build
+        // tool's Java compile, and the test wiring reads the main classes' sources
+        // through these roots: without them a Kotlin application had no beans.
+        File kotlinMain = new File(host.baseDir(), "src/main/kotlin");
+        if (kotlinMain.isDirectory() && !roots.contains(kotlinMain.getAbsolutePath())) {
+            roots.add(kotlinMain.getAbsolutePath());
+        }
         roots.addAll(testSourceRoots());
         List<String> cp = new ArrayList<String>(classpath);
         cp.add(javaApi.getAbsolutePath());
@@ -367,6 +384,101 @@ public abstract class BackendTestPackager extends BackendPackager {
             throw new BuildFailureException(report.failed + " compiled test(s) failed:\n"
                     + report.failures());
         }
+    }
+
+    /// Where the module's build wrote its Kotlin test classes; the Gradle packager
+    /// adds compileTestKotlin's directory.
+    protected List<File> kotlinTestClassesDirectories() {
+        File out = testOutputDirectory();
+        return out == null ? java.util.Collections.<File>emptyList() : java.util.Collections.singletonList(out);
+    }
+
+    /// Removes staged Kotlin classes that use Mockito, as a Java test that does is
+    /// left out (a mocking library builds classes while it runs), together with
+    /// every staged class that depends on a removed one (a test extending a
+    /// Mockito base), and answers how many classes remain.
+    ///
+    /// Uses are the class's symbolic type references, read with ASM -- never its
+    /// string constants, so a test that merely mentions "org/mockito/..." in a
+    /// literal is kept. A JAVA test that uses a removed Kotlin helper is not
+    /// followed here; it fails the Java test compile naming the missing class.
+    private int leaveOutMockito(File staged) throws BuildExecutionException {
+        java.util.Map<String, java.util.Set<String>> refs = new java.util.LinkedHashMap<String, java.util.Set<String>>();
+        java.util.Map<String, File> files = new java.util.HashMap<String, File>();
+        for (File file : org.apache.commons.io.FileUtils.listFiles(staged, new String[] {"class"}, true)) {
+            String relative = staged.toURI().relativize(file.toURI()).getPath();
+            String name = relative.substring(0, relative.length() - 6);
+            try {
+                refs.put(name, typeReferences(Files.readAllBytes(file.toPath())));
+            } catch (IOException ex) {
+                throw new BuildExecutionException("Could not read " + file, ex);
+            }
+            files.put(name, file);
+        }
+        java.util.Set<String> removed = new java.util.HashSet<String>();
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (java.util.Map.Entry<String, java.util.Set<String>> e : refs.entrySet()) {
+                if (removed.contains(e.getKey())) {
+                    continue;
+                }
+                String reason = null;
+                for (String ref : e.getValue()) {
+                    if (ref.startsWith("org/mockito/")) {
+                        reason = "uses Mockito";
+                        break;
+                    }
+                    if (removed.contains(ref)) {
+                        reason = "depends on " + ref.replace('/', '.') + ", which uses Mockito";
+                        break;
+                    }
+                }
+                if (reason != null) {
+                    removed.add(e.getKey());
+                    // Removed either way, but reported only for a test the run
+                    // selected (-Dtest): an unselected one would otherwise fail
+                    // a strict run that never asked for it.
+                    String binary = e.getKey().replace('/', '.');
+                    int nested = binary.indexOf('$');
+                    // A nested class may be selected by itself (an include
+                    // pattern matching only it) or through its enclosing test.
+                    if (selectsTestClass(binary)
+                            || nested >= 0 && selectsTestClass(binary.substring(0, nested))) {
+                        excluded.put(binary, reason);
+                    }
+                    changed = true;
+                }
+            }
+        }
+        for (String name : removed) {
+            File file = files.get(name);
+            if (!file.delete()) {
+                throw new BuildExecutionException("Could not remove " + file);
+            }
+        }
+        return refs.size() - removed.size();
+    }
+
+    /// Every class a class file names as a type: its supertypes, fields,
+    /// descriptors, signatures, annotations and type instructions.
+    private static java.util.Set<String> typeReferences(byte[] classFile) {
+        final java.util.Set<String> out = new java.util.HashSet<String>();
+        org.objectweb.asm.commons.Remapper collector = new org.objectweb.asm.commons.Remapper() {
+            @Override
+            public String map(String internalName) {
+                out.add(internalName);
+                return internalName;
+            }
+        };
+        new org.objectweb.asm.ClassReader(classFile).accept(
+                new org.objectweb.asm.commons.ClassRemapper(
+                        // A writer as the delegate, never an empty visitor: an
+                        // empty one answers null for each member, and the remapper
+                        // then skips the method bodies and field annotations --
+                        // where a test's Mockito calls are.
+                        new org.objectweb.asm.ClassWriter(0), collector), 0);
+        return out;
     }
 
     private List<String> kotlinTestSources() {

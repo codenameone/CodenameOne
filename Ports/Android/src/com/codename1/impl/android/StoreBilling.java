@@ -108,6 +108,18 @@ public final class StoreBilling {
         return selected == null ? PLAY : selected;
     }
 
+    /// The store this copy was distributed through, whatever billing it built in: the
+    /// stamped channel, else the installer, else null (sideload, Play's own installs
+    /// answer "play"). App updates and analytics read it; billing keeps its own fallback.
+    static String installStore(Context ctx) {
+        try {
+            String store = storeOfChannel(AndroidImplementation.distributionChannel(ctx));
+            return store != null ? store : storeOfInstaller(installerOf(ctx));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /// Picks the store; see the class description for the order.
     static String select(Context ctx, String[] builtIn) {
         if (selected != null) {
@@ -181,7 +193,7 @@ public final class StoreBilling {
     /// module's platform jar predates; it is not removed and still answers the
     /// installing package, so no reflection is needed.
     @SuppressWarnings("deprecation")
-    private static String installerOf(Context ctx) {
+    static String installerOf(Context ctx) {
         try {
             return ctx.getPackageManager().getInstallerPackageName(ctx.getPackageName());
         } catch (RuntimeException e) {

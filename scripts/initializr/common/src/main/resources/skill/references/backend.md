@@ -447,6 +447,32 @@ lifecycle annotations, `@Disabled`, `@DisplayName`, `@Tag`, `Assertions`
 (including `assertThrows` with a lambda) and `Assumptions`. Results:
 `backend/target/surefire-reports/TEST-*.xml` and `TEST-*-compiled.xml`.
 
+## Kotlin
+
+A backend can be Kotlin (`src/main/kotlin`, `src/test/kotlin`), on the JVM and
+in the native binary, with no compiler plugin (no all-open, no no-arg, no
+kotlin-reflect). Add `org.jetbrains.kotlin:kotlin-stdlib`,
+`com.codenameone:codenameone-backend-kotlin` and, for coroutines,
+`org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm`. In Maven set
+`<sourceDirectory>src/main/kotlin</sourceDirectory>` and
+`<testSourceDirectory>src/test/kotlin</testSourceDirectory>`; in Gradle apply
+`org.jetbrains.kotlin.jvm`, and keep every annotated class in ONE language.
+
+- Data class bodies: an absent member takes its default, and an absent
+  nullable one is `null`; an absent non-null member with no default, or `null`
+  for a non-null type, answers 400.
+- `T?` or defaulted `@RequestParam`/`@RequestHeader` is optional. Always name
+  the parameter: `@PathVariable("id") id: Long`.
+- Nullable constructor parameter = optional bean. `@Autowired lateinit var`
+  works. `@ConfigurationProperties` binds `var` properties only.
+- Entities need no no-arg constructor. `entities.dao<Note>()`,
+  `repo.findByIdOrNull(id)`.
+- `suspend fun` handlers work; a `Flow<T>` result is collected into a JSON
+  array (not streamed; use `Sse` for streaming).
+- `@Bean fun api() = router { GET("/x/{id}") { ok(it.pathVariable("id")!!) } }`
+  answers after the controllers (`ok`, `json`, `status`; `null` passes on).
+- No `runApplication` (the main is generated) and no `beans { }` DSL.
+
 ## Build errors you will see, and what they mean
 
 | Message fragment | Fix |

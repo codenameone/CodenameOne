@@ -1656,13 +1656,6 @@ jobs:
           scripts/dash/target/e2e-server.log
         if-no-files-found: warn
         retention-days: 14
-    - name: 'dash: Run the Python edition against the server'
-      run: |
-        export JDK_8_HOME="${JAVA_HOME_8}"
-        export JAVA_HOME="${JAVA_HOME_17}"
-        export PATH="${JAVA_HOME_17}/bin:$PATH"
-        scripts/dash/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
     - name: 'dash: Install the Python runtime and transpiler'
       run: |
         export JAVA_HOME="${JAVA_HOME_17}"
@@ -1670,6 +1663,18 @@ jobs:
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
+    - name: 'dash: Run the Python edition against the server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/dash/run-python-e2e.sh --prebuilt
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
     - name: 'dash: Run the Python edition against the Python server'
       run: |
@@ -1737,6 +1742,11 @@ jobs:
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
     - name: 'fieldline: Run the Python edition against the server'
       run: |
@@ -1769,6 +1779,11 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
     - name: 'bastion: Run the Python edition against the server'
@@ -1812,6 +1827,11 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
     - name: 'lingo: Run the Python edition against the server'
@@ -1877,6 +1897,11 @@ jobs:
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
     - name: 'papercut: Run the Python edition against the server'
       run: |
@@ -1941,6 +1966,11 @@ jobs:
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
     - name: 'tells: Run the Python edition against the server'
       run: |
@@ -1999,6 +2029,11 @@ jobs:
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
     - name: 'ledge: Run the Python edition against the server'
       run: |
@@ -2056,6 +2091,11 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
     - name: 'parley: Run the Python edition against the server'
@@ -2187,6 +2227,11 @@ jobs:
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') }}
     - name: 'skirmish: Run the Python edition against the server'
       run: |
@@ -2246,6 +2291,11 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
     - name: 'slate: Run the Python edition against the server'
@@ -2371,6 +2421,11 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         cd maven
         bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+        # --python-server compiles the Python server with ParparVM
+        # (scripts/python-backend/build.sh), which reads JavaAPI and the
+        # translator from the Maven repository.
+        bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
     - name: 'plaza: Run the Python edition against the server'

@@ -243,7 +243,7 @@ com.codename1.system.NativeInterface | native code, JNI, platform channel, Metho
 com.codename1.system.NativeLookup | load native implementation, native interface lookup | references/native-interfaces.md
 com.codename1.system.Battery | battery level, charging state, BatteryManager, UIDevice battery
 com.codename1.system.ScreenBrightness | screen brightness, keep screen on, wake lock
-com.codename1.system.AppUpdates | in-app update, force update, check for new version
+com.codename1.system.AppUpdates | in-app update, force update, check for new version, minimum version, minimum supported version, required update, recommended update, update prompt, mandatory update, kill switch, update gate, AppUpdateManager, Siren, upgrader, open app store page, store listing link, per-store update policy, multi-store update, installer package, install source, AppGallery update, Amazon Appstore update
 com.codename1.sensors.MotionSensorManager | accelerometer, gyroscope, magnetometer, compass, SensorManager, CoreMotion, device motion, shake detection
 com.codename1.security.Biometrics | fingerprint, Face ID, Touch ID, BiometricPrompt, LocalAuthentication, local_auth, biometric login
 com.codename1.security.Hash | SHA-256, MD5, hash, digest, MessageDigest, CryptoKit hash
@@ -385,7 +385,7 @@ cn1:buildJavascript | web build, PWA, JavaScript build, browser build | referenc
 cn1:buildExecutableJar | desktop jar, runnable jar, fat jar | references/build-and-run.md | Packages the application as an executable desktop jar.
 cn1:compliance-check | API compliance, check unsupported JDK API, verify classes | references/java-api-subset.md | Checks the compiled classes against the Java API subset every Codename One target supports.
 cn1:push | push to device runtime, hot run on device, instant, python on device, python ide, pyodide, pythonista, python repl on phone, run python on iphone | references/build-and-run.md | Pushes the project source to a running Codename One Instant device runtime.
-cn1:backend | run backend, start server, Spring Boot run, server side | references/backend.md | Runs the project's backend server locally.
+cn1:backend | run backend, start server, Spring Boot run, server side, Kotlin backend, Spring Kotlin, Ktor, suspend handler, coroutines controller, Flow response, router DSL, coRouter, data class request body | references/backend.md | Runs the project's backend server locally.
 cn1:installcn1libs | install cn1lib, add library, add plugin, dependency | references/cn1libs.md | Installs the cn1lib dependencies of the project.
 cn1:agent | AI agent simulator, MCP simulator, headless agent run | references/mcp-agent-control.md
 cn1:attach-test-artifact | | | Attaches the test artifact of the project to the build.
