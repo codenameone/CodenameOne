@@ -79,7 +79,13 @@ class RouterDsl internal constructor() {
         // The canonical path (unreserved escapes resolved), so equivalent
         // spellings of a literal segment pick the same route; other escapes and
         // raw bytes are decoded per variable below.
-        val path = split(request.pathFrom(0))
+        val target = request.pathFrom(0)
+        // Only an origin path is routed: the "*" of `OPTIONS *` is no path, so
+        // it matches neither "/" nor a "/{id}" variable.
+        if (!target.startsWith("/")) {
+            return null
+        }
+        val path = split(target)
         for (r in routes) {
             if (!r.method.equals(request.getMethod(), ignoreCase = true) || r.segments.size != path.size) {
                 continue
@@ -113,8 +119,6 @@ class RouterDsl internal constructor() {
     /// rule written for one is never bypassed through the other.
     private fun split(path: String): List<String> {
         val out = ArrayList<String>()
-        // Only "/" (or nothing) is the root: the "*" of `OPTIONS *` stays one
-        // segment of its own, so it never selects a root route.
         if (path.isEmpty() || path == "/") {
             return out
         }

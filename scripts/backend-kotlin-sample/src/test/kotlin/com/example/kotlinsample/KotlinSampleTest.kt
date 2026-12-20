@@ -115,6 +115,7 @@ class StoreTest {
     @Test
     fun optionalBeanAndSettings() {
         assertEquals("kshop/5/missing=true", mvc.perform(get("/settings")).andReturn().response.contentAsString)
+        assertEquals("kshop/extra=true", mvc.perform(get("/configured")).andReturn().response.contentAsString)
     }
 }
 

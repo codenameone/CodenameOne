@@ -144,11 +144,12 @@ An exception the coroutine throws reaches the error handling a Java handler's
 exception reaches.
 
 A `suspend` function can't carry `@Transactional`, `@Async`, `@Timed`,
-`@Counted`, the caching annotations, `@PostAuthorize` or `@PostFilter`, and
-the build stops on one. A suspend function returns at its first suspension,
-so a transaction would commit there and a result check would see no result.
-Put that work in a function that doesn't suspend and call it from the suspend
-one. `@PreAuthorize` and `@PreFilter` act before the call and work as usual.
+`@Counted`, the caching annotations or method security such as
+`@PreAuthorize`, and the build stops on one. A suspend function returns at its
+first suspension and is called again to resume, so a transaction would commit
+early and a security check would run again without the request. Put that work
+in a function that doesn't suspend and call it from the suspend one, and guard
+a suspend route with the security configuration's request rules.
 
 A handler that returns a `Flow` answers with a JSON array of what the flow
 emitted:
@@ -178,9 +179,11 @@ include::../../scripts/backend-kotlin-sample/src/main/kotlin/com/example/kotlins
 `pathVariable`. The request also offers `param`, `header` and `body`. A handler
 answers with `ok(text)`, `json(value)` or `status(code, text)`, or with `null`
 to pass the request on as if no route matched. The `@Bean` method's parameters
-are injected, so a route can use any bean. Only what `router { }` returns is mounted
-this way: a bean that's some other `HttpServer.Handler` stays yours to use or
-mount.
+are injected, so a route can use any bean. Only a bean whose declared type is
+`RouterFunction`, the type `router { }` returns, is mounted this way. Let Kotlin
+infer the method's type or declare `RouterFunction`, since a method declared to
+return `HttpServer.Handler` isn't mounted. Any other handler bean stays yours to
+use or mount.
 
 === Testing
 

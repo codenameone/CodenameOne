@@ -26,6 +26,7 @@ package com.example.kotlinsample
 import com.codename1.annotations.Column
 import com.codename1.annotations.Entity
 import com.codename1.annotations.Id
+import com.codename1.backend.annotations.Autowired
 import com.codename1.backend.annotations.Component
 import com.codename1.backend.annotations.ConfigurationProperties
 import com.codename1.backend.annotations.GetMapping
@@ -61,4 +62,15 @@ class Memos(private val entities: EntityManager, private val missing: Missing?, 
 
     @GetMapping("/settings")
     fun settings(): String = "${shop.name}/${shop.limit}/missing=${missing == null}"
+
+    /** Called although Missing has no bean: a nullable argument takes null. */
+    private var configured = "never"
+
+    @Autowired
+    fun configure(settings: ShopSettings, extra: Missing?) {
+        configured = "${settings.name}/extra=${extra == null}"
+    }
+
+    @GetMapping("/configured")
+    fun configured(): String = configured
 }

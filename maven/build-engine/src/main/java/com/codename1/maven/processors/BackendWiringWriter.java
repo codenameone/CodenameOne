@@ -621,8 +621,10 @@ final class BackendWiringWriter {
             boolean skip = false;
             boolean deferred = false;
             for (BackendBeans.Point p : c.points) {
-                skip |= skippable(p);
-                deferred |= maybeAbsent(p);
+                // A Kotlin `T?` argument takes null rather than holding the
+                // call back: the method's other, required arguments still arrive.
+                skip |= skippable(p) && !p.acceptsNull;
+                deferred |= maybeAbsent(p) && !p.acceptsNull;
             }
             if (skip) {
                 continue;
@@ -637,7 +639,7 @@ final class BackendWiringWriter {
                     BackendBeans.Point p = c.points.get(i);
                     sb.append(inner).append("    ").append(sourceType(p)).append(" a").append(i)
                       .append(" = ").append(point(p)).append(";\n");
-                    if (maybeAbsent(p)) {
+                    if (maybeAbsent(p) && !p.acceptsNull) {
                         test.append(test.length() == 0 ? "" : " && ").append('a').append(i)
                             .append(" != null");
                     }

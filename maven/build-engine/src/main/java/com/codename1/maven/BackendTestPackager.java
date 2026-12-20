@@ -436,7 +436,14 @@ public abstract class BackendTestPackager extends BackendPackager {
                 }
                 if (reason != null) {
                     removed.add(e.getKey());
-                    excluded.put(e.getKey().replace('/', '.'), reason);
+                    // Removed either way, but reported only for a test the run
+                    // selected (-Dtest): an unselected one would otherwise fail
+                    // a strict run that never asked for it.
+                    String binary = e.getKey().replace('/', '.');
+                    int nested = binary.indexOf('$');
+                    if (selectsTestClass(nested < 0 ? binary : binary.substring(0, nested))) {
+                        excluded.put(binary, reason);
+                    }
                     changed = true;
                 }
             }

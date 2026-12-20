@@ -232,6 +232,10 @@ final class BackendBeans {
         final String genericType;
         String qualifier;
         boolean required = true;
+        /// A Kotlin parameter of a nullable type: optional, but it takes null
+        /// when nothing resolves, so the method it belongs to is still called.
+        /// `@Autowired(required = false)` is the one that skips the call.
+        boolean acceptsNull;
         /// The @Value expression, or null.
         String value;
         /// The bean or beans it receives, once resolved.
@@ -1522,6 +1526,9 @@ final class BackendBeans {
     private static void kotlinOptional(Point p, AnnotatedClass cls, MethodInfo m, int i) {
         if (KotlinClasses.isKotlin(cls) && p.type.getSort() == Type.OBJECT
                 && KotlinClasses.nullable(m, i)) {
+            // Under @Autowired(required = false) on the method the point was
+            // already optional, and that method keeps being skipped.
+            p.acceptsNull = p.required;
             p.required = false;
         }
     }
@@ -1537,6 +1544,8 @@ final class BackendBeans {
         AnnotationValues a = annotations.get(AUTOWIRED);
         if (a != null) {
             p.required = a.getBoolOrDefault("required", true);
+            // An explicit @Autowired on the parameter decides alone, as in Spring.
+            p.acceptsNull = false;
         }
         AnnotationValues v = annotations.get(VALUE);
         if (v != null) {
@@ -3699,20 +3708,25 @@ final class BackendBeans {
                 }
                 if (KotlinClasses.isKotlin(cls) && KotlinClasses.isSuspend(m)
                         && (tx != null || async != null || timed != null || counted != null
-                        || cache != null || postAuth != null || postFilter != null)) {
+                        || cache != null || filtered || security != null)) {
                     // A suspend function returns to its caller -- and to the aspect
                     // wrapped around it -- at its first suspension, with a marker
                     // in place of its result. A transaction would commit there,
                     // with the rest of the function still to run outside it; a
                     // result check or filter would judge the marker, not what the
                     // caller receives; a cache would keep the marker and a timer
-                    // stop early. Refused rather than wrong. @PreAuthorize and
-                    // @PreFilter, which act before the call, still apply.
+                    // stop early. Refused rather than wrong. Method security
+                    // (@PreAuthorize, @Secured, @RolesAllowed, @PreFilter) is
+                    // refused too: Kotlin resumes a suspended function by calling
+                    // it again, and the check would run again on a thread that
+                    // has no request, denying the caller it admitted.
                     ctx.error(cls, where + " is a suspend function, and @Transactional, @Async, "
-                            + "@Timed, @Counted, the caching annotations, @PostAuthorize and "
-                            + "@PostFilter would act at its first suspension rather than on its "
-                            + "result. Move that work into a function that does not suspend, "
-                            + "and call it from the suspend one.");
+                            + "@Timed, @Counted, the caching annotations and method security "
+                            + "would run at its first suspension, or again when it resumes, "
+                            + "rather than once around its result. Move that work into a "
+                            + "function that does not suspend and call it from the suspend "
+                            + "one, or guard the route with the security configuration's "
+                            + "request rules.");
                     continue;
                 }
                 if (m.isAbstract() || (m.getAccess() & Opcodes.ACC_NATIVE) != 0) {
