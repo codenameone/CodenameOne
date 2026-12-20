@@ -5,7 +5,7 @@ The JavaScript port builds browser extensions from Java code, as one Manifest V3
 * *Chromium-based browsers.* The rule is that a browser built on Chromium that installs Manifest V3 extensions from the Chrome Web Store runs the package. That includes Google Chrome, Microsoft Edge, Brave, Opera and Vivaldi. A feature behind an API that a browser leaves out, such as the side panel in a browser that has no `chrome.sidePanel`, is missing there; the rest of the extension still works.
 * *Firefox*, version 128 or later, from the same package.
 
-Safari isn't supported. Its extensions ship inside a macOS or iOS app built with Xcode, and the build doesn't produce that app.
+Safari takes the same extension in another form: inside a macOS or iOS app. The native macOS and iOS builds embed it in the app they build, as described in <<safari-extensions>>.
 
 An extension comes in one of two forms, and an application can have both:
 
@@ -94,6 +94,20 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/extension/
 Both take browser match patterns, `scheme://host/path`, without a port. The build rejects a pattern that would match every site: store reviewers reject extensions that ask for that kind of access, and a guide doesn't need it. `@WebExtension` also sets the store name and description, the version, the address the popup's *Open* button loads, and the Firefox add-on ID. Each has a default, listed in the build hints reference.
 
 When the application uses `BrowserExtension`, has no `ExtensionApplication`, and doesn't set `appUrls`, the build fails and says what to add. Setting `appUrls` builds the extension too, for an application that only publishes widgets and never calls `BrowserExtension`. To build without the extension, set the `javascript.extension` build hint to `false`.
+
+[[safari-extensions]]
+=== Safari on macOS and iOS
+
+Safari doesn't install extensions from a zip. A Safari extension is an app extension inside a macOS or iOS app, and it reaches users with that app, through the App Store or as a signed download. The native macOS build and the iOS build therefore add the application's extension to the app they build, with no setting needed: when the application has an `ExtensionApplication` or uses `BrowserExtension`, the app carries the same extension the JavaScript build zips for the other browsers.
+
+* The extension's bundle identifier is the app's with `.SafariExtension` added, for example `com.example.notes.SafariExtension`. App Store Connect and your provisioning profiles see it as a second identifier.
+* On iOS the extension needs iOS 15 or later. The app keeps its own deployment target; on an older version it runs without the extension. A Mac Catalyst build leaves the extension out, because the native macOS build is the one that carries it to a Mac.
+* A macOS app signed by hand with a provisioning profile needs a profile for the extension too, named with the `macos.safariExtensionProvisioningProfile` build hint. The build stops and says so when it's missing.
+* A project whose main class is the `ExtensionApplication` has no app to carry the extension, so its macOS and iOS builds fail with a message. Build those from an application.
+
+The user turns the extension on in Safari's settings, under *Extensions*, after opening the app once; on iOS it's in the Settings app, under Safari. Safari doesn't add the extension's button to the toolbar by itself, and it draws the badge in its own color, ignoring the one `setBadge` passes.
+
+To try an unsigned build on your own Mac, open Safari's settings, turn on *Show features for web developers* under *Advanced*, and choose *Develop > Allow Unsigned Extensions*. Safari turns that setting off each time it quits.
 
 === Detecting the extension and setting the badge
 
