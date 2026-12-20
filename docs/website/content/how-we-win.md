@@ -5,7 +5,7 @@ description: "The design choices behind the numbers on our comparison pages: a c
 keywords: ["Codename One performance", "closed world optimization", "garbage collector vs Rust", "lightweight widgets", "cross-platform tradeoffs"]
 ---
 
-Our [comparison pages](/vs/) put Codename One beside 116 frameworks, 37 of them with measurements of our own. On many of those it comes out smaller, starts faster and holds less memory, and on some it loses. Neither result is luck. Each follows from three choices we made years ago and kept making: we compile a closed world, we manage memory with a garbage collector, and we draw our own widgets.
+Our [comparison pages](/vs/) compare Codename One with 116 frameworks, and for 37 of them we built the same app or service in both and benchmarked them side by side. In many of those benchmarks it comes out smaller, starts faster and holds less memory, and on some it loses. Neither result is luck. Each follows from three choices we made years ago and kept making: we compile a closed world, we manage memory with a garbage collector, and we draw our own widgets.
 
 Every choice has a price. This page names the choices, shows the measurements where they pay off and the ones where they cost us, and links to the harnesses so you can run them yourself.
 
