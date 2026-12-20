@@ -289,8 +289,8 @@ Once connected, each stage shows its count, its conversion from the stage
 above and the drop-off between them. A stage below the target you set is red.
 Google Play doesn't report impressions, so that stage is a dashed placeholder
 saying so. The stores complete each day over several days; recent days are
-marked provisional. Apple counts only users who share analytics with
-developers, so the store stages are an undercount of the same size every day:
+marked provisional. Apple counts impressions and product page views only for users who share
+analytics with developers, so those two stages are an undercount:
 
 image::img/aso-funnel-chart.png["The store funnel: impressions, product page views and downloads in the store, then first opens, day 1 and day 7 returns and a purchase goal in the app",scaledwidth=90%]
 
@@ -324,8 +324,8 @@ app referrers; Google Play search, explore and third-party referrals), by
 campaign, by country, by product page (the default page against each custom
 one) and by device. Where the install can be followed into the app, the app
 stages are split the same way: by country on both stores, and by campaign on
-Android, where the app reads the Play Install Referrer once at first launch
-and sends the campaign with its analytics:
+Android, where the app reads the Play Install Referrer on the first launch
+where analytics consent allows it, and sends the campaign with its analytics:
 
 image::img/aso-funnel-breakdowns.png["Breakdowns by source: page view and download rates for App Store search, browse, web and app referrers",scaledwidth=90%]
 
