@@ -71,7 +71,7 @@ The build cloud searches the App Store and Google Play once a day for the keywor
 
 - **Basic:** 10 keywords and 30 days of history, no competitors or reviews
 - **Pro:** 50 keywords, 5 competitors with their listing changes, the store reviews inbox with replies, and 180 days of history
-- **Enterprise:** 200 keywords, 20 competitors, reviews, and two years of history
+- **Enterprise:** 200 keywords, 20 competitors, reviews, and 13 months of history
 
 See the [Developer Guide](/developer-guide/store-listing-assets/#search-rank-tracking) for the details.
 
