@@ -371,6 +371,40 @@ The minimum and recommended versions are the app's update policy. Set them in th
 
 Update policies are served on the Basic plan and higher, because every launch of every install asks for one. On a lower plan, including after a downgrade, the cloud answers an empty policy: the app still learns about newer store versions, but nobody is required or asked to update. Saved policies are kept and apply again after an upgrade. A policy set in the app with `setPolicy` works on any plan.
 
+[[app-updates-several-stores]]
+===== Apps in several stores
+
+An Android app sent to several stores is one APK, and each store reviews and releases it on its own schedule. A version that's live on Google Play may still be in review on Huawei AppGallery, and a user who installed from AppGallery can't get it yet. So the cloud keeps one update policy per store, and each install reads the policy of the store that installed it. No store-specific build is needed: the device reports its installer, and a store variant built with `android.storeVariants` reports the channel the build stamped into it. An install from a store that has no policy is never asked to update. A sideloaded install, which no store claims, reads the Google Play policy, and Play's in-app update check keeps it from being locked out. An iOS policy is always the App Store's.
+
+Whether the cloud records the latest live version, which is what gives older installs `LEVEL_AVAILABLE`, and which page `openStore()` opens when the policy names none depends on what each store makes available:
+
+[cols="2,3,3",options="header"]
+|===
+| Store | Latest version | Store page without a policy page
+
+| App Store
+| Recorded when App Review approves the submission. When the store still sells an older version, for example during a phased or manual release, the device turns a required update into a recommended one until the new version is out.
+| The page the App Store lookup service reports.
+
+| Google Play
+| Recorded when the production release is submitted, because Play's publishing API reports no review state. The device checks Play's in-app update service before acting: while Play offers nothing to install, a required update becomes a recommended one and an available one is not shown.
+| The Play listing of the package.
+
+| RuStore
+| Recorded when RuStore reports the version as active, which is after moderation and not during a partial rollout.
+| The RuStore catalog page, which opens the RuStore app when it's installed.
+
+| Amazon Appstore
+| Not recorded: Amazon's API reports no live status.
+| The Amazon Appstore page of the package.
+
+| Huawei AppGallery, Samsung Galaxy Store, ONE store and the other Android stores
+| Not recorded: these stores report no live status that the cloud can read.
+| None. Set the store page in the policy. Without one, a required update is shown as a recommended one, because the *Update* button would have nowhere to go.
+|===
+
+A store whose latest version isn't recorded has no available level. Set its minimum or recommended version in the console after the release is live in that store. The *Store* segment in analytics, described in <<analytics-install-store,Install store>>, shows which versions each store's users run.
+
 `enforce()` acts on the level for you. Call it from `start()` after showing the first form:
 
 [source,java]
@@ -387,7 +421,7 @@ To build your own interface instead, read the level and open the store page with
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=app-updates-level,indent=0]
 ----
 
-`openStore()` opens the page the policy names, else the page the store check found, else the Play listing of the package on Android. An app that keeps its configuration elsewhere can pass the versions to `setPolicy(minimum, recommended)`, which replaces the cloud policy.
+`openStore()` opens the page the policy names, else the page the store check found, else on Android the page in the store that installed the app, as the table above lists, and it answers `false` when it knows no page. An app that keeps its configuration elsewhere can pass the versions to `setPolicy(minimum, recommended)`, which replaces the cloud policy.
 
 ==== Background transfers
 

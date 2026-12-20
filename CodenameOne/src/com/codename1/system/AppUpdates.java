@@ -342,6 +342,10 @@ public final class AppUpdates {
         if (installer != null) {
             r.addArgument("installer", installer);
         }
+        String store = Display.getInstance().getProperty("AppStore", null);
+        if (store != null) {
+            r.addArgument("store", store);
+        }
         if (current != null) {
             r.addArgument("version", current);
         }
@@ -486,16 +490,19 @@ public final class AppUpdates {
     /// true when a flow or store page was opened
     public static boolean startUpdate(boolean immediate) {
         Provider p = PROVIDER.provider;
-        if (p != null && p.startUpdate(immediate)) {
+        // The provider is Google Play's update flow; an install from another store updates there.
+        if (p != null && isPlayInstall() && p.startUpdate(immediate)) {
             return true;
         }
         return openStore();
     }
 
     /// Opens the app's page in the store, with no update flow. The page is
-    /// the one the update policy names, else the one an earlier
-    /// `#check(SuccessCallback)` found, else on Android the Play listing of
-    /// the package.
+    /// the one the update policy names (the cloud keeps one per store), else the
+    /// one an earlier `#check(SuccessCallback)` found, else on Android the page in
+    /// the store that installed the app, when that store documents one: Google
+    /// Play, Amazon and RuStore. Installs from Huawei, Samsung or ONE store need
+    /// the policy's store page.
     ///
     /// #### Returns
     ///
@@ -528,7 +535,37 @@ public final class AppUpdates {
         }
         String bundleId = Display.getInstance().getProperty("package_name", null);
         if (!isEmpty(bundleId) && "and".equals(CN.getPlatformName())) {
-            return "market://details?id=" + bundleId;
+            return androidStoreUrl(CN.getProperty("AppStore", null), bundleId);
+        }
+        return null;
+    }
+
+    /// The page of `packageName` in the Android store that installed it (the `AppStore`
+    /// property's names), from each store's documented package-name link: Play's listing,
+    /// Amazon's `amzn://` deep link, RuStore's catalog page, which opens the RuStore app when it
+    /// is installed. Huawei, Samsung and ONE store document no package-name detail link (ONE
+    /// store's pages use its own product ids), so for them the policy's store page is the only
+    /// one; null, rather than sending their users to Play.
+    /// Whether, on Android, Google Play serves this install's updates: Play's own installs, and
+    /// installs no store claims (a sideload or a development install), which read Play's policy.
+    /// True off Android, where the platform's one store and update provider apply.
+    static boolean isPlayInstall() {
+        if (!"and".equals(CN.getPlatformName())) {
+            return true;
+        }
+        String store = CN.getProperty("AppStore", null);
+        return store == null || "play".equals(store);
+    }
+
+    static String androidStoreUrl(String store, String packageName) {
+        if (store == null || "play".equals(store)) {
+            return "market://details?id=" + packageName;
+        }
+        if ("amazon".equals(store)) {
+            return "amzn://apps/android?p=" + packageName;
+        }
+        if ("rustore".equals(store)) {
+            return "https://www.rustore.ru/catalog/app/" + packageName;
         }
         return null;
     }
@@ -588,6 +625,22 @@ public final class AppUpdates {
             return LEVEL_RECOMMENDED;
         }
         return level;
+    }
+
+    /// Android's counterpart of [#capToStore]. Google Play's publishing API reports a release
+    /// as rolled out while it is still in review, so the cloud cannot know when Play sells a
+    /// version; Play's in-app update answer can. It carries a version code whenever Play
+    /// answered (and none on a failure, or on an install from another store, which Play does not
+    /// serve), so an answer saying no update is available means there is nothing to install:
+    /// a gate becomes a prompt and an announcement nothing.
+    static int capToPlay(int level, UpdateInfo play) {
+        if (play == null || play.isUpdateAvailable() || isEmpty(play.getStoreVersion())) {
+            return level;
+        }
+        if (level == LEVEL_REQUIRED) {
+            return LEVEL_RECOMMENDED;
+        }
+        return level == LEVEL_AVAILABLE ? LEVEL_NONE : level;
     }
 
     private static int leadingNumber(String s) {
@@ -827,12 +880,26 @@ public final class AppUpdates {
                         && compareVersions(current, s.getStoreVersion()) >= 0) {
                     level = LEVEL_NONE;
                 }
+            } else {
+                // Play Core answers "not available" for an install another store made too; that
+                // says nothing about the store that install updates from.
+                if (isPlayInstall()) {
+                    level = capToPlay(level, s);
+                }
             }
             String version = s.getStoreVersion();
             if (version == null || (policy.latestVersion != null && compareVersions(policy.latestVersion, version) > 0)) {
                 version = policy.latestVersion;
             }
             String url = policy.storeUrl != null ? policy.storeUrl : s.getStoreUrl();
+            if (level == LEVEL_REQUIRED && url == null && "and".equals(CN.getPlatformName())
+                    && !isPlayInstall() && androidStoreUrl(CN.getProperty("AppStore", null),
+                            Display.getInstance().getProperty("package_name", "")) == null) {
+                // An install from a store with no known page (Huawei, Samsung, ONE store) and a
+                // policy that names none: an Update button that opens nothing would lock the app
+                // for good, so the user is asked instead.
+                level = LEVEL_RECOMMENDED;
+            }
             target.onSucess(new UpdateInfo(level, version, url, policy.minimumVersion,
                     policy.recommendedVersion, policy.message, policy.recommendIntervalHours));
         }

@@ -110,6 +110,17 @@ class DeviceServicesPartBTest extends UITestBase {
         assertEquals(AppUpdates.LEVEL_RECOMMENDED, AppUpdates.capToStore(AppUpdates.LEVEL_REQUIRED, "2.0", "1.9"));
         assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.capToStore(AppUpdates.LEVEL_REQUIRED, "2.0", "2.0"));
         assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.capToStore(AppUpdates.LEVEL_REQUIRED, "2.0", null));
+        assertEquals("market://details?id=a.b", AppUpdates.androidStoreUrl(null, "a.b"));
+        assertEquals("amzn://apps/android?p=a.b", AppUpdates.androidStoreUrl("amazon", "a.b"));
+        assertEquals("https://www.rustore.ru/catalog/app/a.b", AppUpdates.androidStoreUrl("rustore", "a.b"));
+        assertNull(AppUpdates.androidStoreUrl("huawei", "a.b"));
+        AppUpdates.UpdateInfo playNone = new AppUpdates.UpdateInfo(false, "0", null);
+        AppUpdates.UpdateInfo playHas = new AppUpdates.UpdateInfo(true, "42", null);
+        AppUpdates.UpdateInfo playFailed = new AppUpdates.UpdateInfo(false, null, null);
+        assertEquals(AppUpdates.LEVEL_RECOMMENDED, AppUpdates.capToPlay(AppUpdates.LEVEL_REQUIRED, playNone));
+        assertEquals(AppUpdates.LEVEL_NONE, AppUpdates.capToPlay(AppUpdates.LEVEL_AVAILABLE, playNone));
+        assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.capToPlay(AppUpdates.LEVEL_REQUIRED, playHas));
+        assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.capToPlay(AppUpdates.LEVEL_REQUIRED, playFailed));
     }
 
     @FormTest

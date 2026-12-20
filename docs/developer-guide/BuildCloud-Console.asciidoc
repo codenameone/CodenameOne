@@ -48,7 +48,7 @@ image::img/console-push.png["The Push Messages page with a message being written
 
 === Reading analytics
 
-The *Analytics* pages report what your app sends through `CodenameOneAnalyticsProvider` (see <<analytics>>). Choose the app at the top. *Overview* gives the headline numbers, *Trends* compares the current period with the previous one, *Forms* and *Events* rank what users open and do, and *Segments* breaks the audience down by platform, country, or version.
+The *Analytics* pages report what your app sends through `CodenameOneAnalyticsProvider` (see <<analytics>>). Choose the app at the top. *Overview* gives the headline numbers, *Trends* compares the current period with the previous one, *Forms* and *Events* rank what users open and do, and *Segments* breaks the audience down by platform, country, version, or the store an install came from (see <<analytics-install-store>>).
 
 image::img/console-analytics-trends.png["The Analytics Trends page comparing active users in the current and the previous period",scaledwidth=90%]
 

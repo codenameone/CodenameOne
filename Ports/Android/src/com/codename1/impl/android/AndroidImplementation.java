@@ -4446,6 +4446,12 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             String installer = StoreBilling.installerOf(getContext());
             return installer == null ? defaultValue : installer;
         }
+        if ("AppStore".equals(key)) {
+            // The store this copy came from (play, amazon, huawei, samsung, onestore, rustore),
+            // from the stamped channel or the installer; null when neither names one.
+            String store = StoreBilling.installStore(getContext());
+            return store == null ? defaultValue : store;
+        }
         if ("DistributionChannel".equalsIgnoreCase(key) || "cn1.channel".equalsIgnoreCase(key)) {
             // The app store this build was distributed through, stamped into the APK
             // Signing Block by the Codename One build server's channel packages
