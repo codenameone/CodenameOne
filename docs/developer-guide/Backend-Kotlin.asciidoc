@@ -149,7 +149,9 @@ A `suspend` function can't carry `@Transactional`, `@Async`, `@Timed`,
 first suspension and is called again to resume, so a transaction would commit
 early and a security check would run again without the request. Put that work
 in a function that doesn't suspend and call it from the suspend one, and guard
-a suspend route with the security configuration's request rules.
+a suspend route with the security configuration's request rules. A coroutine
+that resumes on another thread doesn't carry the signed-in user with it, so
+call a secured function before the first suspension, not after it.
 
 A handler that returns a `Flow` answers with a JSON array of what the flow
 emitted:

@@ -407,7 +407,7 @@ final class BackendWiringWriter {
         // HttpServer.Handler bean stays the application's to mount, since it may
         // be used internally or only behind a wrapper of its own.
         for (BackendBeans.Bean b : model.beans) {
-            if (b.controller || !b.types.contains("com/codename1/backend/kotlin/RouterFunction")) {
+            if (b.controller || !b.types.contains(BackendBeans.ROUTER_FUNCTION)) {
                 continue;
             }
             String ref = "handlerBean" + b.var;
@@ -817,7 +817,8 @@ final class BackendWiringWriter {
             return sb.append("})").toString();
         }
         if (p.candidates.isEmpty()) {
-            return "null";
+            // Typed, so an overload of the same name cannot make the call ambiguous.
+            return "((" + sourceType(p) + ") null)";
         }
         if (p.choice || (p.candidates.size() == 1 && p.candidates.get(0).isConditional())) {
             StringBuilder sb = new StringBuilder("(").append(type)

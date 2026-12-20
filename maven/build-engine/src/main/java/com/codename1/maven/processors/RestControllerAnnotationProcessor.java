@@ -2156,7 +2156,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // would start its listeners.
         if (controllers.isEmpty() && webSockets.isEmpty() && !beans.hasJobs()
                 && !beans.hasListeners() && !beans.hasTools() && !beans.hasManaged()
-                && !beans.hasGraphQL() && !beans.hasGrpc() && !settings.management
+                && !beans.hasGraphQL() && !beans.hasGrpc() && !beans.hasRouterFunctions()
+                && !settings.management
                 && !settings.corsProxy && !staticFiles) {
             // NOTHING LEFT, so a marker from an earlier build has to go. Maven
             // keeps target/classes across a build without clean, and returning

@@ -441,7 +441,10 @@ public abstract class BackendTestPackager extends BackendPackager {
                     // a strict run that never asked for it.
                     String binary = e.getKey().replace('/', '.');
                     int nested = binary.indexOf('$');
-                    if (selectsTestClass(nested < 0 ? binary : binary.substring(0, nested))) {
+                    // A nested class may be selected by itself (an include
+                    // pattern matching only it) or through its enclosing test.
+                    if (selectsTestClass(binary)
+                            || nested >= 0 && selectsTestClass(binary.substring(0, nested))) {
                         excluded.put(binary, reason);
                     }
                     changed = true;
