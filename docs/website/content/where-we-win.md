@@ -14,7 +14,7 @@ Codename One ships 136 UI component classes in its core, from text fields and ta
 - **AI:** clients for cloud and on-device language models with tool calls, and on-device vision for barcodes, text, faces and poses.
 - **Documents:** PDF creation, viewing and signing, a spreadsheet engine that reads and writes XLSX and ODS, rich text and word processing, charts and maps.
 
-All of it is one API you call from Java, Kotlin or Python, and it runs on every platform the framework targets. In Flutter, React Native, .NET MAUI or Kotlin Multiplatform, most of these rows mean picking a package, checking that it is maintained, and wiring up its native setup on each platform. Some frameworks do ship parts of this list: Qt has 3D, spatial audio, Bluetooth, NFC, PDF and charts in its own modules, .NET MAUI has sensors and secure storage, and Electron gets 3D, audio and WebAuthn from Chromium. The table below says so cell by cell, with a source for each.
+All of it is one API you call from Java, Kotlin or Python, and it works on every platform whose OS and hardware offer the feature. In Flutter, React Native, .NET MAUI or Kotlin Multiplatform, most of these rows mean picking a package, checking that it is maintained, and wiring up its native setup on each platform. Some frameworks do ship parts of this list: Qt has 3D, spatial audio, Bluetooth, NFC, PDF and charts in its own modules, .NET MAUI has sensors and secure storage, and Electron gets 3D, audio and WebAuthn from Chromium. The table below says so cell by cell, with a source for each.
 
 {{< capability-matrix >}}
 
