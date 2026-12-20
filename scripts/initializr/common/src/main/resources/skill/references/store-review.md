@@ -199,7 +199,12 @@ gambling, mature themes. Apple announced a new questionnaire in 2025 (13+,
 16+ and 18+ ratings and new questions), required from early 2026; an app
 rated under the old one must answer the new one before its next update. Google removes apps with no
 content rating. The answers go to the user to submit; mismatches are
-rejected. Do not put the app in the Kids category unless the user asks, which
+rejected. Apple also requires every app to declare two content descriptors
+by 2027-01-12, Shared Location (users share their location with each other)
+and Dating and Relationships (rated 18+). Put the answers the user approves in
+`cn1-metadata/apple/age_rating.properties` (`sharedLocation`,
+`datingAndRelationships`, `true` or `false`) so `cn1:metadata-push` sends
+them. Never fill in a value the code does not show. Do not put the app in the Kids category unless the user asks, which
 also forbids third-party analytics and ads.
 
 US states with App Store Accountability Acts (Utah, Texas and others) make
@@ -404,8 +409,9 @@ The short form, for a quick pass:
 - [ ] No unused background modes or entitlements (H), no sensitive Android
       permissions without a declaration (Google Play).
 - [ ] Generative AI: consent, moderation and reporting (C).
-- [ ] Age rating on the 2026 questionnaire, content rating on Play,
-      social-media question (E, F).
+- [ ] Age rating on the 2026 questionnaire, Shared Location and Dating and
+      Relationships declared, content rating on Play, social-media question
+      (E, F).
 - [ ] `StoreAudit.java` exits 0.
 - [ ] The user approved the listing text, screenshots, privacy labels, Data
       safety answers and age rating.

@@ -171,6 +171,7 @@ public class StoreAudit {
         checkSecurity();
         checkAndroid();
         checkIos();
+        checkAgeRatingDeclarations();
         checkMetadataWords();
         checkDynamicCode();
         checkInertHints();
@@ -857,6 +858,41 @@ public class StoreAudit {
         }
         if (!grep("(?i)\"[^\"]*\\b(place a bet|wager|casino|poker|slot machine|sweepstakes?)\\b[^\"]*\"").isEmpty()) {
             features.add("gambling");
+        }
+    }
+
+    /// Apple's Shared Location and Dating and Relationships declarations, which
+    /// every app must answer by 2027-01-12. The answers are facts about the app
+    /// the user gives; this only checks they were given, never what they are.
+    static void checkAgeRatingDeclarations() {
+        // cn1-metadata sits in the Codename One project: common/ in a Maven project.
+        Path file = root.resolve("common/cn1-metadata/apple/age_rating.properties");
+        if (!Files.isRegularFile(file)) {
+            file = root.resolve("cn1-metadata/apple/age_rating.properties");
+        }
+        java.util.Properties p = new java.util.Properties();
+        if (Files.isRegularFile(file)) {
+            try (java.io.InputStream in = Files.newInputStream(file)) {
+                p.load(in);
+            } catch (IOException e) {
+                p.clear();
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (String key : List.of("sharedLocation", "datingAndRelationships")) {
+            String v = p.getProperty(key, "").trim();
+            if (!"true".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
+                missing.add(key);
+            }
+        }
+        if (!missing.isEmpty()) {
+            String hint = features.contains("location")
+                    ? " The app uses location: sharedLocation is true if users see each other's location." : "";
+            add(Sev.HIGH, "AGE-RATING-DECLARATIONS", root.relativize(file).toString(),
+                    "Apple's age rating declarations " + missing + " are not answered; every app must declare"
+                            + " Shared Location and Dating and Relationships (from 2027-01-12)." + hint,
+                    "Ask the user, then set each to true or false there (cn1:metadata-push sends them), or answer"
+                            + " them in App Store Connect and accept this finding saying so.");
         }
     }
 
