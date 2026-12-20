@@ -125,8 +125,10 @@ charts:
       - {slug: helidon, label: Helidon SE (JVM), own_page: true, values: [71465, 67772, 49448, 40592, 268]}
       - {slug: helidon, label: Helidon SE (native image), own_page: true, values: [57339, 70171, 33520, 42876, 279]}
       - {slug: javalin, label: Javalin (JVM), own_page: true, values: [35710, 2529, 29202, 0, 385], note: "Javalin idled at 98.1 MB of the 128 MB container. At 64 connections it ran out of memory: POST was not served and reads fell to 2,529 a second."}
-      - {slug: ktor, label: Ktor (JVM), own_page: true, values: [2051, 186, 553, 0, 379], note: "Ktor on the JVM idled at 112.3 MB of the 128 MB container, and 6 cells ran out of memory; the heap held 28 MB, the JVM's own native memory the rest."}
-      - {slug: dropwizard, label: Dropwizard (JVM), own_page: true, values: [28, 0, 32, 0, 5], note: "Dropwizard idled at 113.3 MB of the 128 MB container; 20 cells ran out of memory and the 64-connection cells were never served; the heap held 25 MB, the JVM's own native memory the rest."}
+      - {slug: ktor, label: Ktor (JVM), own_page: true, values: [1353, 280, 697, 32, 646], note: "Ktor and Dropwizard bars come from a second interleaved run of 5 rounds with Codename One, in the same container (Codename One served 165,762 reads and 62,605 POSTs a second at 8 connections there). Plain Ktor idled at 112.7 MB of the 128 MB container and 8 of 50 cells failed for memory."}
+      - {slug: ktor, label: Ktor (C1 JIT only), own_page: true, values: [15889, 5827, 7152, 8504, 1130], note: "The same Ktor jar and heap with -XX:TieredStopAtLevel=1, which stops the JIT at its first tier and cuts the compiler's memory. It idled at 96.5 MB and no cell failed in 5 rounds."}
+      - {slug: dropwizard, label: Dropwizard (JVM), own_page: true, values: [506, 0, 71, 0, 85], note: "Plain Dropwizard idled at 111.7 MB of the 128 MB container; 15 of 50 cells failed for memory and the 64-connection cells were never served."}
+      - {slug: dropwizard, label: Dropwizard (C1 JIT only), own_page: true, values: [17487, 2792, 9225, 0, 935], note: "The same Dropwizard jar and heap with -XX:TieredStopAtLevel=1. It idled at 106.3 MB; 8 of 50 cells still failed for memory, at least one in every round, and POST at 64 connections was served in only 1 of 5 rounds."}
   - id: flutter-gallery-android
     short: "Gallery"
     ev: flutter-gallery-blog-2026-10

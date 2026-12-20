@@ -22,7 +22,7 @@ cells:
     at: 2026-12-16
 strengths: []
 edge:
-- claim: Ahead of Ktor in a small container. In one interleaved 128 MB run at 8 connections, Codename One served 165,731 GETs and 59,745 validated POSTs a second; Ktor on the JVM idled at 112.3 MB and served 2,051 and 553, with 6 cells out of memory.
+- claim: Ahead of Ktor in a small container. In an interleaved 128 MB run at 8 connections, Codename One served 165,762 GETs and 62,605 validated POSTs a second. Ktor on the JVM served 1,353 and 697 and ran out of memory in every round; with its JIT stopped at the first tier it fit, never failed, and served 15,889 and 7,152.
   src: ev:orders-samerun-jvm-2026-12
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
     writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
@@ -41,7 +41,7 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
-  Ktor is Kotlin's coroutine-based server framework. Codename One compiles Java or Kotlin servers to a 12.5 MB native binary with the ORM, security and messaging built in, a first response 21 ms after launch, and no third-party runtime packages. They differ in what each includes and how it deploys. In one interleaved run of our orders benchmark in a 128 MB container, Ktor on the JVM idled at 112.3 MB and Codename One served 74 times its reads at eight connections.
+  Ktor is Kotlin's coroutine-based server framework. Codename One compiles Java or Kotlin servers to a 12.5 MB native binary with the ORM, security and messaging built in, a first response 21 ms after launch, and no third-party runtime packages. They differ in what each includes and how it deploys. In one interleaved run of our orders benchmark in a 128 MB container, Ktor on the JVM idled at 112.7 MB and ran out of memory; with its JIT limited to the first tier it fit, and Codename One served 10 times its reads at eight connections.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Ktor gives you a Kotlin server; Codename One gives you a Java or Kotlin server and the apps that call it.
 story:
@@ -49,7 +49,9 @@ story:
     body: |-
       We ran the same orders service on Ktor 2 (Netty engine, Jackson content negotiation, on the JVM) in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others. The host was busy, so each ratio is taken inside a round and the median is reported.
 
-      Ktor idled at 112.3 MB of the 128 MB and 6 cells ran out of memory. The heap was not the problem: the JVM's native memory tracker, read after warm-up, put the committed heap at 28 MB and the rest of the process at about 105 MB more (metaspace 21 MB, JIT code 19 MB, JIT compiler arenas 27 MB, shared class archive 14 MB). A smaller heap did not help, nor did stopping the JIT at its first tier, which still left the process at the container's limit and was killed there in some runs. Ktor's documentation recommends no setting that shrinks this, so we report the run as measured. At eight connections it served 2,051 GETs of a 2.4 KB order, 553 validated POSTs and 379 lists of 100 orders a second. Codename One served **165,731**, 59,745 and 9,227, started in 22 ms against Ktor's 578 ms, and idled at 31.0 MB. This measures a JVM application that does not fit in 128 MB, not Ktor's request handling.
+      Every JVM server in this benchmark gets the same 128 MB container and the same 96 MB cap on its heap, the memory that holds the program's objects. A JVM needs memory beyond the heap: class metadata for every loaded class, the machine code its JIT compiler produces, the compiler's own working memory while it compiles, and a shared archive of preloaded classes. We read the JVM's own memory tracker after warm-up, with the cap lifted so the process survived: Ktor used 128.0 MB in total, of which the heap was 31.2 MB, class metadata 23.0 MB, compiled code 28.5 MB, compiler working memory 4.2 MB and the class archive 13.7 MB. That is the whole container. At the limit the kernel kills the process, or it spends its time reclaiming memory instead of serving.
+
+      So we ran Ktor twice in a second interleaved run of five rounds with Codename One. Plain, it idled at 112.7 MB, and in every round at least one cell failed for memory, 8 of 50 in all; at eight connections it served 1,353 GETs of a 2.4 KB order, 697 validated POSTs and 646 lists of 100 orders a second. With `-XX:TieredStopAtLevel=1` the JIT stops at its first, quick tier (C1) and never runs the optimizing compiler, which cut compiled code to 9.5 MB and compiler memory to 0.5 MB, 100.3 MB in total. The code it runs is less optimized, but it fit: it idled at 96.5 MB, **no cell failed in five rounds**, and it served 15,889, 7,152 and 1,130. Codename One served **165,762**, 62,605 and 9,542 in the same run, 10.4, 7.0 and 7.5 times the C1 figures by the median of per-round ratios, started in 25 ms against Ktor's 582 ms, and idled at 30.8 MB. Neither setting is what Ktor's documentation recommends; it recommends none for this.
 
       What you deploy is a 12.5 MB static binary that contains its runtime, against a 17.0 MB jar plus a JDK.
     charts: [orders-samerun-jvm]

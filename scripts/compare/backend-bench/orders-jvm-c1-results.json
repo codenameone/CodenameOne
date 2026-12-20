@@ -1,0 +1,353 @@
+{
+ "what": "Orders service, 5 arms in one interleaved run of 5 rounds; arm64 Linux container, 3 CPUs, 128 MB, server on 2 pinned cores, load generator on 2 others. The host was busy with other work throughout, so absolute rates are below a quiet host's; every ratio is taken inside one round, then the median over rounds.",
+ "rounds": 5,
+ "host_load_avg_1m": [
+  20.7,
+  37.6,
+  9.3,
+  18.4,
+  10.2
+ ],
+ "arms": {
+  "ktor-jvm": {
+   "startup_ms": 752,
+   "idle_rss_mb": 112.7,
+   "oom_cells": 8,
+   "POST_orders_c1": {
+    "rps_median": 24,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 923.43,
+    "cn1_over_arm_min": 146.1,
+    "p99_ms_median": 180.73
+   },
+   "POST_orders_c8": {
+    "rps_median": 697,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 128.96,
+    "cn1_over_arm_min": 51.94,
+    "p99_ms_median": 92.14
+   },
+   "POST_orders_c64": {
+    "rps_median": 32,
+    "rounds_served": 3,
+    "cn1_over_arm_median": 1146.99,
+    "cn1_over_arm_min": 164.23,
+    "p99_ms_median": 1857.25
+   },
+   "GET_orders_500_c1": {
+    "rps_median": 677,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 40.39,
+    "cn1_over_arm_min": 20.53,
+    "p99_ms_median": 32.88
+   },
+   "GET_orders_500_c8": {
+    "rps_median": 1353,
+    "rounds_served": 3,
+    "cn1_over_arm_median": 89.74,
+    "cn1_over_arm_min": 58.54,
+    "p99_ms_median": 64.06
+   },
+   "GET_orders_500_c64": {
+    "rps_median": 280,
+    "rounds_served": 4,
+    "cn1_over_arm_median": 779.58,
+    "cn1_over_arm_min": 66.57,
+    "p99_ms_median": 669.87
+   },
+   "GET_orders_list_c1": {
+    "rps_median": 189,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 20.07,
+    "cn1_over_arm_min": 13.4,
+    "p99_ms_median": 20.54
+   },
+   "GET_orders_list_c8": {
+    "rps_median": 646,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 13.79,
+    "cn1_over_arm_min": 9.76,
+    "p99_ms_median": 33.25
+   },
+   "GET_orders_list_c64": {
+    "rps_median": 0,
+    "rounds_served": 1,
+    "cn1_over_arm_median": 374.84,
+    "cn1_over_arm_min": 374.84,
+    "p99_ms_median": 4976.68
+   }
+  },
+  "ktor-jvm-c1": {
+   "startup_ms": 582,
+   "idle_rss_mb": 96.5,
+   "oom_cells": 0,
+   "POST_orders_c1": {
+    "rps_median": 1551,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 8.48,
+    "cn1_over_arm_min": 5.37,
+    "p99_ms_median": 5.46
+   },
+   "POST_orders_c8": {
+    "rps_median": 7152,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 6.96,
+    "cn1_over_arm_min": 6.05,
+    "p99_ms_median": 5.75
+   },
+   "POST_orders_c64": {
+    "rps_median": 8504,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 6.64,
+    "cn1_over_arm_min": 5.3,
+    "p99_ms_median": 20.97
+   },
+   "GET_orders_500_c1": {
+    "rps_median": 4414,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 4.23,
+    "cn1_over_arm_min": 3.23,
+    "p99_ms_median": 0.78
+   },
+   "GET_orders_500_c8": {
+    "rps_median": 15889,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 10.43,
+    "cn1_over_arm_min": 9.37,
+    "p99_ms_median": 1.49
+   },
+   "GET_orders_500_c64": {
+    "rps_median": 5827,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 35.33,
+    "cn1_over_arm_min": 23.84,
+    "p99_ms_median": 233.02
+   },
+   "GET_orders_list_c1": {
+    "rps_median": 409,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 9.39,
+    "cn1_over_arm_min": 5.86,
+    "p99_ms_median": 4.81
+   },
+   "GET_orders_list_c8": {
+    "rps_median": 1130,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 7.52,
+    "cn1_over_arm_min": 6.68,
+    "p99_ms_median": 13.37
+   },
+   "GET_orders_list_c64": {
+    "rps_median": 619,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 14.17,
+    "cn1_over_arm_min": 12.99,
+    "p99_ms_median": 882.06
+   }
+  },
+  "dropwizard-jvm": {
+   "startup_ms": 1505,
+   "idle_rss_mb": 111.7,
+   "oom_cells": 15,
+   "POST_orders_c1": {
+    "rps_median": 0,
+    "rounds_served": 1,
+    "cn1_over_arm_median": 7849.29,
+    "cn1_over_arm_min": 7849.29,
+    "p99_ms_median": 498.09
+   },
+   "POST_orders_c8": {
+    "rps_median": 71,
+    "rounds_served": 3,
+    "cn1_over_arm_median": 305.82,
+    "cn1_over_arm_min": 77.18,
+    "p99_ms_median": 165.83
+   },
+   "POST_orders_c64": {
+    "rps_median": 0,
+    "rounds_served": 0,
+    "cn1_over_arm_median": null,
+    "cn1_over_arm_min": null,
+    "p99_ms_median": null
+   },
+   "GET_orders_500_c1": {
+    "rps_median": 32,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 642.02,
+    "cn1_over_arm_min": 131.09,
+    "p99_ms_median": 84.83
+   },
+   "GET_orders_500_c8": {
+    "rps_median": 506,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 434.14,
+    "cn1_over_arm_min": 194.8,
+    "p99_ms_median": 155.11
+   },
+   "GET_orders_500_c64": {
+    "rps_median": 0,
+    "rounds_served": 0,
+    "cn1_over_arm_median": null,
+    "cn1_over_arm_min": null,
+    "p99_ms_median": null
+   },
+   "GET_orders_list_c1": {
+    "rps_median": 34,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 110.39,
+    "cn1_over_arm_min": 71.19,
+    "p99_ms_median": 102.65
+   },
+   "GET_orders_list_c8": {
+    "rps_median": 85,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 114.33,
+    "cn1_over_arm_min": 22.49,
+    "p99_ms_median": 320.42
+   },
+   "GET_orders_list_c64": {
+    "rps_median": 0,
+    "rounds_served": 0,
+    "cn1_over_arm_median": null,
+    "cn1_over_arm_min": null,
+    "p99_ms_median": null
+   }
+  },
+  "dropwizard-jvm-c1": {
+   "startup_ms": 1034,
+   "idle_rss_mb": 106.3,
+   "oom_cells": 8,
+   "POST_orders_c1": {
+    "rps_median": 3348,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 3.41,
+    "cn1_over_arm_min": 2.84,
+    "p99_ms_median": 2.3
+   },
+   "POST_orders_c8": {
+    "rps_median": 9225,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 6.33,
+    "cn1_over_arm_min": 4.98,
+    "p99_ms_median": 7.22
+   },
+   "POST_orders_c64": {
+    "rps_median": 0,
+    "rounds_served": 1,
+    "cn1_over_arm_median": 189.42,
+    "cn1_over_arm_min": 189.42,
+    "p99_ms_median": 2198.17
+   },
+   "GET_orders_500_c1": {
+    "rps_median": 5060,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 3.9,
+    "cn1_over_arm_min": 3.77,
+    "p99_ms_median": 1.03
+   },
+   "GET_orders_500_c8": {
+    "rps_median": 17487,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 8.93,
+    "cn1_over_arm_min": 6.92,
+    "p99_ms_median": 5.04
+   },
+   "GET_orders_500_c64": {
+    "rps_median": 2792,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 71.05,
+    "cn1_over_arm_min": 27.08,
+    "p99_ms_median": 342.16
+   },
+   "GET_orders_list_c1": {
+    "rps_median": 498,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 7.77,
+    "cn1_over_arm_min": 6.22,
+    "p99_ms_median": 4.11
+   },
+   "GET_orders_list_c8": {
+    "rps_median": 935,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 9.55,
+    "cn1_over_arm_min": 8.74,
+    "p99_ms_median": 28.79
+   },
+   "GET_orders_list_c64": {
+    "rps_median": 0,
+    "rounds_served": 0,
+    "cn1_over_arm_median": null,
+    "cn1_over_arm_min": null,
+    "p99_ms_median": null
+   }
+  },
+  "cn1": {
+   "startup_ms": 25,
+   "idle_rss_mb": 30.8,
+   "oom_cells": 0,
+   "POST_orders_c1": {
+    "rps_median": 10524,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 0.68
+   },
+   "POST_orders_c8": {
+    "rps_median": 62605,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 1.73
+   },
+   "POST_orders_c64": {
+    "rps_median": 63170,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 6.99
+   },
+   "GET_orders_500_c1": {
+    "rps_median": 19711,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 0.17
+   },
+   "GET_orders_500_c8": {
+    "rps_median": 165762,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 0.14
+   },
+   "GET_orders_500_c64": {
+    "rps_median": 205852,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 1.44
+   },
+   "GET_orders_list_c1": {
+    "rps_median": 3801,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 0.94
+   },
+   "GET_orders_list_c8": {
+    "rps_median": 9542,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 1.72
+   },
+   "GET_orders_list_c64": {
+    "rps_median": 8803,
+    "rounds_served": 5,
+    "cn1_over_arm_median": 1.0,
+    "cn1_over_arm_min": 1.0,
+    "p99_ms_median": 15.17
+   }
+  }
+ }
+}
