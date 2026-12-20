@@ -18,6 +18,6 @@ CTL=$(mktemp -d "$HERE/build/ctl.XXXX")
 trap 'kill $DROPPER 2>/dev/null' EXIT
 "$ENGINE" run --rm --privileged --platform linux/arm64 -e BENCH_DUR="$DUR" \
     -v "$HERE/bench.py:/w/bench.py:ro" -v "$HERE/cn1/BenchGame.java:/src/cn1.java:ro" -v "$HERE/libgdx/src/BenchGame.java:/src/gdx.java:ro" \
-    -v "$HERE/godot/main.gd:/src/main.gd:ro" -v "$HERE/bevy/src/main.rs:/src/main.rs:ro" -v "$CTL:/ctl" \
+    -v "$HERE/godot/main.gd:/src/main.gd:ro" -v "$HERE/godot-cs/Main.cs:/src/Main.cs:ro" -v "$HERE/bevy/src/main.rs:/src/main.rs:ro" -v "$CTL:/ctl" \
     cn1-game-bench python3 /w/bench.py "$ROUNDS" > "$HERE/runs.jsonl"
 python3 "$HERE/aggregate.py" "$HERE/runs.jsonl" "$HERE/results.json" "$HERE/RESULTS.md"

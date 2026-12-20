@@ -447,3 +447,22 @@ The last column is 2,519 request bytes over (POST CPU minus GET CPU), an estimat
 - **Harness hardening, no number changed:** `oha`'s `requestsPerSec` counts 4xx/5xx and refused connections (a dead server scores 136k
   req/s of `ECONNREFUSED`). `grid_inner.py` and `orders_inner.py` now report 200s only as `rps` and keep the raw figure as `rps_all`.
   None of the 216 four-arm cells published above had a non-200 or an error, so the tables stand and nothing was re-run.
+
+## orders: Ktor and Dropwizard with the JIT stopped at C1
+
+Both JVM arms ran out of memory in the 128 MB container. A second interleaved run of 5 rounds put Codename One, plain Ktor and Dropwizard,
+and the same jars with `-XX:TieredStopAtLevel=1` (same `-Xmx96m`; launchers `ktor-jvm-c1` and `dropwizard-jvm-c1` in `grid/build-java.sh`)
+through `orders_grid.py`. The host's 1-minute load average per round was 20.7, 37.6, 9.3, 18.4 and 10.2. Raw rounds:
+`orders-jvm-c1-rounds.json`; summary: `orders-jvm-c1-results.json` (`python3 -I samerun_summary.py orders-jvm-c1-rounds.json`).
+
+| Arm | Idle RSS (MB) | Cells failed for memory (of 50) | Rounds with a failure (of 5) | GET one c8 | POST c8 | list 100 c8 |
+|---|---|---|---|---|---|---|
+| Codename One | 30.8 | 0 | 0 | 165,762 | 62,605 | 9,542 |
+| Ktor | 112.7 | 8 | 5 | 1,353 | 697 | 646 |
+| Ktor, C1 only | 96.5 | 0 | 0 | 15,889 | 7,152 | 1,130 |
+| Dropwizard | 111.7 | 15 | 5 | 506 | 71 | 85 |
+| Dropwizard, C1 only | 106.3 | 8 | 5 | 17,487 | 9,225 | 935 |
+
+Native memory tracking after warm-up, read once with the cap lifted (committed MB): Ktor 128.0 (heap 31.2, metaspace 23.0, JIT code 28.5,
+compiler arenas 4.2, class archive 13.7), with C1 100.3; Dropwizard 131.6 (heap 26.9, metaspace 28.1, JIT code 32.2, compiler arenas 11.3,
+class archive 13.7), with C1 93.8.

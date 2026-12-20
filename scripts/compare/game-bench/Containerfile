@@ -28,3 +28,13 @@ ENV PATH=/root/.cargo/bin:$PATH
 COPY bevy /w/bevy
 RUN cd /w/bevy && cargo build --release 2>&1 | tail -3; mkdir -p /w/bevy-bin && cp target/release/bench-game /w/bevy-bin/ ; rm -rf /w/bevy/target /root/.cargo/registry; test -x /w/bevy-bin/bench-game || echo BEVY-FAILED
 RUN apt-get update && apt-get install -y --no-install-recommends libxkbcommon-x11-0 && rm -rf /var/lib/apt/lists/*
+# Godot C# arm: the .NET build of the same Godot 4.3 and the .NET 8 SDK it targets. The project is
+# compiled with `dotnet build` (Debug configuration, which the editor binary loads, built with Optimize=true).
+RUN curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 8.0 --install-dir /opt/dotnet || echo DOTNET-FAILED
+ENV DOTNET_ROOT=/opt/dotnet DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+RUN mkdir -p /w/godot-mono && cd /w/godot-mono && curl -sSfL -o g.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_mono_linux_arm64.zip \
+    && unzip -q g.zip && rm g.zip && mv Godot_v4.3-stable_mono_linux_arm64/* . && rmdir Godot_v4.3-stable_mono_linux_arm64 \
+    && mv Godot_v4.3-stable_mono_linux.arm64 godot && chmod +x godot || echo GODOT-MONO-FAILED
+COPY godot-cs /w/godot-cs
+RUN cd /w/godot-cs && PATH=/opt/dotnet:$PATH dotnet build bench.csproj -c Debug 2>&1 | tail -3 \
+    && /w/godot-mono/godot --headless --import 2>&1 | tail -2; ls /w/godot-cs/.godot/mono/temp/bin/Debug/bench.dll || echo GODOT-CS-FAILED

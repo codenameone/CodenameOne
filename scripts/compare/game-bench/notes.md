@@ -9,10 +9,12 @@
 - **Codename One does not use `GameView` here.** On the native Linux build `GameView` (GPU `RenderView`) ran its first frame and never a second in this
   container (the Linux peer renders offscreen and PNG-reads-back each frame, driven by a UITimer); not investigated. The arm is a `Component` painted with
   `Graphics.fillRect` on `Form.registerAnimated`, the port's ordinary 2D path, so it has no Sprite scene and no GPU batching. A `GameView` result needs that fixed first.
-- The first run of each round was meant to be cold (page cache dropped by `run.sh` through `podman machine ssh`); that ssh hung during these runs, so
-  nothing was dropped and the "first run" column is warm-ish. Memory is sampled 20 s after the first frame, whole process tree, PSS and RSS from smaps_rollup.
+- The first run of each round is the cold one: the page cache is dropped from the host through `podman machine ssh` (the container's own write is refused).
+  In this run bench.py waited for the first drop only, because the acknowledgement file was never cleared; later drops were requested but not awaited (fixed in bench.py since).
+  Memory is sampled 20 s after the first frame, whole process tree, PSS and RSS from smaps_rollup.
 - libGDX GC attribution: a frame over 16.7 ms counts as GC-attributed when the JVM collection count changed since the previous frame (`gc_over`, 0 everywhere).
   ParparVM exposes no collection counter, so there is no equivalent for Codename One.
 - Collision pair counts differ between arms because floats and bounces round slightly differently; not a correctness comparison.
-- Not measured: Godot C# and MonoGame (no .NET SDK in the container or host, skipped by the brief's "if cheap"), Unity (excluded), real GPU, Windows/macOS builds,
+- Godot C# runs from the .NET editor binary, as GDScript runs from the plain one, so the editor loads the Debug build of the C# assembly; `bench.csproj` compiles that build with `Optimize=true`. Its `gc_count` is `GC.CollectionCount(0)`, gen0 collections.
+- Not measured: MonoGame (skipped by the brief's "if cheap"), Unity (excluded), real GPU, Windows/macOS builds,
   JVM flags other than the defaults, installers. The Codename One toolchain was copied from a sibling checkout's build output (a different commit).

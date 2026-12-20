@@ -14,6 +14,8 @@ APPS = {
     'libgdx': (['java', '-jar', '/w/libgdx/target/game-1.jar'], '/w/libgdx/target/game-1.jar', '/src/gdx.java'),
     'godot-gdscript': (['/w/godot-bin/godot', '--display-driver', 'x11', '--rendering-driver', 'opengl3', '--path', '/w/godot'],
                        '/w/godot-bin/godot', '/src/main.gd'),
+    'godot-csharp': (['/w/godot-mono/godot', '--display-driver', 'x11', '--rendering-driver', 'opengl3', '--path', '/w/godot-cs'],
+                     '/w/godot-mono', '/src/Main.cs'),
     'bevy': (['/w/bevy-bin/bench-game'], '/w/bevy-bin/bench-game', '/src/main.rs'),
 }
 
@@ -50,6 +52,8 @@ def drop_caches():
     except OSError:
         pass
     if not os.path.isdir('/ctl'): return
+    # Clear the previous acknowledgement first, or every drop after the first returns at once.
+    if os.path.exists('/ctl/ack'): os.remove('/ctl/ack')
     open('/ctl/req', 'w').close()
     t = time.time()
     while not os.path.exists('/ctl/ack') and time.time() - t < 4: time.sleep(0.05)
@@ -99,10 +103,13 @@ def main():
     rounds = int(sys.argv[1])
     xv = subprocess.Popen(['Xvfb', ':99', '-screen', '0', '1280x800x24', '+extension', 'GLX'], stderr=subprocess.DEVNULL)
     os.environ['DISPLAY'] = ':99'; time.sleep(2)
-    apps = {k: v for k, v in APPS.items() if os.path.exists(v[1])}
+    sel = os.environ.get('BENCH_ARMS')
+    apps = {k: v for k, v in APPS.items() if os.path.exists(v[1]) and (not sel or k in sel.split(','))}
     info = {n: {'unpacked_bytes': size(p), 'loc': loc(src)} for n, (_, p, src) in apps.items()}
     print(json.dumps({'sizes': info, 'skipped': [k for k in APPS if k not in apps]}), flush=True)
     for r in range(rounds):
+        # The host is never quiet: record its load average with every round.
+        print(json.dumps({'round_load': r + 1, 'loadavg': open('/proc/loadavg').read().split()[:3]}), flush=True)
         for n in apps:
             for N in N_LIST:
                 x = run(n, N, N == N_LIST[0]); x['round'] = r + 1

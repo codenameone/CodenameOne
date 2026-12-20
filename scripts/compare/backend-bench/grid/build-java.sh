@@ -18,6 +18,9 @@ for a in "$@"; do
     ktor-jvm) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/ktor-jvm/app.jar\n' > /S/apps/$a/run ;;
     jakarta-jvm) $M package liberty:create liberty:install-feature liberty:deploy liberty:package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/jakarta-jvm/app.jar\n' > /S/apps/$a/run ;;
     dropwizard-jvm) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/dropwizard-jvm/app.jar\n' > /S/apps/$a/run ;;
+    # The same jars with the JIT stopped at its first tier (C1), which cuts the compiler's memory (orders-jvm-c1-*.json).
+    ktor-jvm-c1) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -XX:TieredStopAtLevel=1 -jar /arms/ktor-jvm-c1/app.jar\n' > /S/apps/$a/run ;;
+    dropwizard-jvm-c1) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -XX:TieredStopAtLevel=1 -jar /arms/dropwizard-jvm-c1/app.jar\n' > /S/apps/$a/run ;;
   esac
   chmod +x /S/apps/$a/run; echo "BUILT $a rc=$?"
 done

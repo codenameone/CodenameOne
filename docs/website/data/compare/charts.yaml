@@ -113,7 +113,7 @@ charts:
     short: "Java servers"
     ev: orders-samerun-jvm-2026-12
     title: Java servers, JVM and native, one run
-    note: "Requests per second, medians of six interleaved rounds with every server in every round. Two server cores in a 128 MB container, load generator on two other cores. The host was busy, so read the bars against each other."
+    note: "Requests per second, medians of six interleaved rounds with every server in every round, except the four Ktor and Dropwizard bars, which come from a second interleaved run of five rounds with Codename One (see their notes). Two server cores in a 128 MB container, load generator on two other cores. The host was busy, so read the bars against each other."
     unit: req/s
     better: higher
     groups: [{label: Read one order at 8 connections}, {label: Read one order at 64 connections}, {label: POST an order at 8 connections}, {label: POST an order at 64 connections}, {label: List 100 orders at 8 connections}]
@@ -502,30 +502,32 @@ charts:
     short: "Game step"
     ev: game-bench-2026-12
     title: Simulation step in a 2D game loop
-    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them: the slowest single step and the median simulation step. Median steps are stated for Codename One and libGDX only."
+    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them: the slowest single step and the median simulation step, medians of 4 interleaved rounds. Codename One's slowest step at 20k ranged from 9 to 111 ms between rounds."
     unit: ms
     better: lower
     decimals: 2
     groups: [{label: "Slowest step, 5k"}, {label: "Slowest step, 20k"}, {label: "Median step, 5k"}, {label: "Median step, 20k"}]
     series:
-      - {slug: cn1, values: [2.95, 4.36, 0.90, 2.56]}
-      - {slug: libgdx, values: [10.9, 14.4, 0.17, 1.56]}
-      - {slug: godot, label: Godot (GDScript), values: [15.0, 54.2, null, null]}
-      - {slug: bevy, own_page: true, values: [0.25, 2.88, null, null]}
+      - {slug: cn1, values: [8.94, 26.32, 0.625, 2.495]}
+      - {slug: libgdx, values: [13.99, 16.26, 0.19, 1.63]}
+      - {slug: godot, label: Godot (GDScript), values: [19.67, 62.47, 9.075, 45.53]}
+      - {slug: godot, label: Godot (C#), values: [2.42, 7.52, 0.19, 1.575]}
+      - {slug: bevy, own_page: true, values: [1.73, 6.07, 0.175, 1.10]}
   - id: game-start-size
     short: "Game"
     ev: game-bench-2026-12
     title: Game start and size
-    note: "Same benchmark: cold start, and the unpacked size of what ships. libGDX's size does not count the JDK it needs, and Godot's is left out because only the editor binary was measured."
+    note: "Same benchmark: cold start, and the unpacked size of what ships. libGDX's size does not count the JDK it needs, and Godot's is left out because only the editor binaries were measured."
     better: lower
     groups:
       - {label: Cold start, unit: ms}
       - {label: Unpacked size, unit: MB, decimals: 1}
     series:
-      - {slug: cn1, values: [111, 8.6]}
-      - {slug: libgdx, values: [301, 13.1]}
-      - {slug: godot, values: [305, null]}
-      - {slug: bevy, values: [86, 40.1]}
+      - {slug: cn1, values: [276, 8.6]}
+      - {slug: libgdx, values: [730, 13.1]}
+      - {slug: godot, label: Godot (GDScript), values: [759, null]}
+      - {slug: godot, label: Godot (C#), values: [971, null]}
+      - {slug: bevy, values: [205, 40.0]}
   - id: python-startup
     short: "Python"
     ev: python-awfy-2026

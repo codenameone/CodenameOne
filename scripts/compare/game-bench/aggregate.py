@@ -5,13 +5,14 @@ rows, meta = [], {}
 for l in open(sys.argv[1]):
     d = json.loads(l)
     if 'sizes' in d: meta = d
+    elif 'round_load' in d: meta.setdefault('loads', []).append(d)
     else: rows.append(d)
-fws = [f for f in ('codenameone', 'libgdx', 'godot-gdscript', 'bevy') if any(r['framework'] == f and 'error' not in r for r in rows)]
+fws = [f for f in ('codenameone', 'libgdx', 'godot-gdscript', 'godot-csharp', 'bevy') if any(r['framework'] == f and 'error' not in r for r in rows)]
 def med(f, n, k, only_cold=None):
     v = [r[k] for r in rows if r['framework'] == f and r['n'] == n and k in r and (only_cold is None or r['cold'] == only_cold)]
     return (statistics.median(v), min(v), max(v), len(v)) if v else None
 out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('skipped', []), 'median': {},
-       'errors': [r for r in rows if 'error' in r]}
+       'errors': [r for r in rows if 'error' in r], 'loads': meta.get('loads', [])}
 KEYS = ['f_p50', 'f_p99', 'f_max', 'f_over', 's_p50', 's_p99', 's_max', 's_over', 'frames', 'pss_kb', 'rss_kb', 'gc_count', 'gc_ms', 'gc_over', 'start_ms']
 for f in fws:
     for n in (1000, 5000, 20000):
@@ -44,7 +45,7 @@ for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval
                     ('PSS mid-run (MB)', 'pss_kb', 1, 1 / 1024.0), ('RSS mid-run (MB)', 'rss_kb', 1, 1 / 1024.0)]:
     md.append(table(t, k, d, sc))
 md.append('### Start, size, code\n\n| | ' + ' | '.join(fws) + ' |\n|---|' + '---|' * len(fws))
-md.append('| First run of round, N=1000, page cache NOT dropped (ms) | ' + ' | '.join(str(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
+md.append('| First run of round, N=1000, page cache drop requested (ms) | ' + ' | '.join(str(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
 md.append('| Warm start to first frame (ms, N=5000 runs) | ' + ' | '.join(str(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
 md.append('| Distributable (MB, unpacked) | ' + ' | '.join('%.1f' % (out['sizes'][f]['unpacked_bytes'] / 1048576.0) for f in fws) + ' |')
 md.append('| App code (non-blank lines) | ' + ' | '.join(str(out['sizes'][f]['loc']) for f in fws) + ' |')

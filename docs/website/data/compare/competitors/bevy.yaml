@@ -62,32 +62,32 @@ cells:
     src: https://bevy.org/learn/quick-start/getting-started/setup/
     at: 2026-12-16
   perf.memory:
-    v: 128 to 203 MB PSS mid-run against Codename One's 61 to 72 MB (2D game benchmark, native Linux build, arm64, software
+    v: 128 to 203 MB PSS mid-run against Codename One's 46 to 71 MB (2D game benchmark, native Linux build, arm64, software
       GL)
     r: win
     src: ev:game-bench-2026-12
   perf.app_size:
-    v: 40.1 MB unpacked against Codename One's 8.6 MB (2D game benchmark, native Linux build, arm64, software GL)
+    v: 40.0 MB unpacked against Codename One's 8.6 MB (2D game benchmark, native Linux build, arm64, software GL)
     r: win
     src: ev:game-bench-2026-12
   perf.startup:
-    v: 86 ms cold start against Codename One's 111 ms (2D game benchmark, native Linux build, arm64, software GL)
+    v: 205 ms cold start against Codename One's 276 ms (2D game benchmark, native Linux build, arm64, software GL)
     r: loss
     src: ev:game-bench-2026-12
   perf.frame_tail:
-    v: 0.25 ms at 5,000 entities and 2.88 ms at 20,000, against Codename One's 2.95 and 4.36 ms (2D game benchmark, native
-      Linux build, arm64, software GL)
+    v: 0.76, 1.73 and 6.07 ms at 1,000, 5,000 and 20,000 entities, against Codename One's 6.82, 8.94 and 26.32 ms (2D game
+      benchmark, native Linux build, arm64, software GL; Codename One's 20,000 figure ranged 9 to 111 ms between rounds)
     r: loss
     src: ev:game-bench-2026-12
 strengths: []
 edge:
-- claim: Memory. Codename One stayed at 61 to 72 MB PSS with 1,000 to 20,000 moving entities; Bevy 0.14 used 128 to 203
+- claim: Memory. Codename One stayed at 46 to 71 MB PSS with 1,000 to 20,000 moving entities; Bevy 0.14 used 128 to 203
     MB.
   src: ev:game-bench-2026-12
-- claim: Size. 8.6 MB unpacked against Bevy's 40.1 MB.
+- claim: Size. 8.6 MB unpacked against Bevy's 40.0 MB.
   src: ev:game-bench-2026-12
-- claim: 'Where Bevy is faster: its median step was 5.7 times quicker at 1k entities and 2.5 times at 20k, its slowest step
-    was lower (2.88 ms against 4.36 ms at 20k), and it started in 86 ms against 111 ms. Rust allocated nothing per step;
+- claim: 'Where Bevy is faster: its median step was 4.6 times quicker at 1k entities and 2.3 times at 20k, its slowest step
+    was lower at every size (6.07 ms against 26.32 ms at 20k), and it started in 205 ms against 276 ms. Rust allocated nothing per step;
     the benchmark makes Codename One allocate.'
   src: ev:game-bench-2026-12
 - claim: Java with a garbage collector instead of Rust ownership and lifetimes, and still a native executable with no VM
@@ -97,25 +97,25 @@ edge:
     as phones, desktop and the web.
   src: ev:doc-wearables
 abstract: |-
-  Bevy is a game engine written in Rust, built as a set of crates around an entity component system. We ran the same 2D benchmark on both. Codename One used about half of Bevy's memory, 61 to 72 MB against 128 to 203 MB, and a fifth of its disk, 8.6 MB against 40.1 MB.
+  Bevy is a game engine written in Rust, built as a set of crates around an entity component system. We ran the same 2D benchmark on both. Codename One used about half of Bevy's memory, 46 to 71 MB against 128 to 203 MB, and a fifth of its disk, 8.6 MB against 40.0 MB.
 
   The engine is half of the argument. Codename One is an application framework with a game layer: the same Java, Kotlin or Python project builds the game's menus, its store screens and its server, for phones, the web, desktops, watches, TV and embedded Linux.
 story:
   - title: Half the memory, a fifth of the size
     body: |-
-      With 1,000 to 20,000 moving entities, Codename One stayed at **61 to 72 MB** PSS. Bevy 0.14 used 128 to 203 MB. Unpacked, the Codename One game is 8.6 MB and the Bevy one is 40.1 MB.
+      With 1,000 to 20,000 moving entities, Codename One stayed at **46 to 71 MB** PSS. Bevy 0.14 used 128 to 203 MB. Unpacked, the Codename One game is 8.6 MB and the Bevy one is 40.0 MB.
 
       Those are the two numbers a player meets before the first frame: how much there is to install, and how much of the device the game takes.
 
-      The benchmark is one 2D workload: rectangles bouncing in a 1280x800 world with grid collision, 1,000 to 20,000 of them, on arm64 Linux with software GL, medians of five interleaved rounds. Codename One ran as a native Linux build with ordinary 2D drawing.
+      The benchmark is one 2D workload: rectangles bouncing in a 1280x800 world with grid collision, 1,000 to 20,000 of them, on arm64 Linux with software GL, medians of four interleaved rounds. Codename One ran as a native Linux build with ordinary 2D drawing.
     charts: [game-start-size]
   - title: Where Bevy is faster
     body: |-
-      Bevy's simulation step is the quicker one. Its median was 5.7 times quicker at 1,000 entities and 2.5 times at 20,000. Its slowest step in a minute was lower as well: 0.25 ms at 5,000 entities and 2.88 ms at 20,000, against Codename One's 2.95 and 4.36 ms. It started cold in 86 ms against 111 ms.
+      Bevy's simulation step is the quicker one. Its median was 4.6 times quicker at 1,000 entities (0.05 ms against 0.23 ms) and 2.3 times at 20,000 (1.10 ms against 2.495 ms). Its slowest step in a minute was lower as well, at every size: 0.76, 1.73 and 6.07 ms at 1,000, 5,000 and 20,000 entities, against Codename One's 6.82, 8.94 and 26.32 ms. Codename One's 20,000 figure ranged from 9 to 111 ms between rounds, so it is noisy. Bevy also started cold in 205 ms against 276 ms.
 
       The reason is allocation. The Rust version allocated nothing per step, and the benchmark makes Codename One allocate. An entity component system in a language with no garbage collector is built for exactly this workload.
 
-      Keep the scale in view. A 60 Hz frame is 16.7 ms, and Codename One's slowest step at 20,000 entities was **4.36 ms**. Both engines finish their step with most of the frame to spare.
+      Keep the scale in view. A 60 Hz frame is 16.7 ms, and Codename One's median step at 20,000 entities was **2.495 ms**. Both engines finish a typical step with most of the frame to spare, though Codename One's slowest step in a minute can approach or pass a frame.
     charts: [game-step]
   - title: Java instead of ownership and lifetimes
     body: |-
