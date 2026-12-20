@@ -28,7 +28,8 @@ CORE_JAR="$ROOT/maven/core/target/codenameone-core-8.0-SNAPSHOT.jar"
 # The Python runtime ships in the app too: a translated Python program's
 # classes extend its types, so they are shimmed like core's (common/pom.xml
 # passes the same two jars).
-PYRT_JAR="$ROOT/maven/python-runtime/target/codenameone-python-runtime-8.0-SNAPSHOT.jar"
+PYRT_JAR="$(ls "$ROOT"/maven/python-runtime/target/codenameone-python-runtime-*.jar 2>/dev/null \
+    | grep -vE 'sources|javadoc' | head -1 || true)"
 # The device's java.* API, as the application tool chain sees it. Not the JDK
 # (thousands of types the device lacks) and not vm/JavaAPI (which has types the
 # app classpath does not expose, ReentrantLock among them).

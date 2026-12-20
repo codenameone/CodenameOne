@@ -132,16 +132,21 @@ if { [ -f "$SOURCE" ] && [[ "$SOURCE" == *.py ]]; } \
         cp -R "$SOURCE"/. "$WORK/py/"
     fi
     PY_ROOT="$WORK/py"
-    if [ -f "$PY_ROOT/main.py" ]; then
-        PY_MAIN=main
-    else
-        PY_MAIN="$(find "$PY_ROOT" -name '*.py' | head -2)"
-        if [ "$(echo "$PY_MAIN" | wc -l)" -ne 1 ]; then
+    # The entry is the shallowest main.py (a project tree keeps its
+    # src/main/python/ prefix), else the only .py file; the module name is
+    # its path under PY_ROOT, dotted, as IdePython.mainModule names it.
+    PY_MAIN="$(cd "$PY_ROOT" && find . -name main.py | awk -F/ '{print NF "\t" $0}' \
+        | sort -n | sed -n 1p | cut -f2-)"
+    if [ -z "$PY_MAIN" ]; then
+        PY_MAIN="$(cd "$PY_ROOT" && find . -name '*.py' | sed -n 1,2p)"
+        if [ "$(echo "$PY_MAIN" | wc -l)" -ne 1 ] || [ -z "$PY_MAIN" ]; then
             echo "several .py files and no main.py: name the entry module main.py" >&2
             exit 1
         fi
-        PY_MAIN="$(basename "$PY_MAIN" .py)"
     fi
+    PY_MAIN="${PY_MAIN#./}"
+    PY_MAIN="${PY_MAIN%.py}"
+    PY_MAIN="${PY_MAIN//\//.}"
     "$JDK/bin/java" -cp "$PY_TRANSPILER" com.codename1.python.transpiler.api.Main \
         -cp "$CORE_JAR:$PY_RUNTIME" "$PY_ROOT" "$WORK/gen" "$PY_MAIN"
     # The device's launcher, as the editor writes it (IdePython.launcher).

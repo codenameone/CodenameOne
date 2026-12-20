@@ -78,17 +78,34 @@ final class IdePython {
         return py;
     }
 
-    /// The module run as `__main__`: `main.py` wherever it is, else the only
-    /// `.py` file; null when that is ambiguous.
+    /// The module run as `__main__`: the shallowest `main.py` (a received
+    /// tree may keep its `src/main/python/` prefix), else the only `.py`
+    /// file; null when that is ambiguous. So `main.py` beside a
+    /// `pkg/main.py` is the entry, as it is to `cn1-push.sh`.
     static String mainModule(List<String> pyPaths) {
+        String best = null;
         String only = null;
         for (String p : pyPaths) {
-            if (p.equals("main.py") || p.endsWith("/main.py")) {
-                return moduleOf(p);
+            if ((p.equals("main.py") || p.endsWith("/main.py"))
+                    && (best == null || depth(p) < depth(best))) {
+                best = p;
             }
             only = only == null ? p : "";
         }
+        if (best != null) {
+            return moduleOf(best);
+        }
         return only == null || only.length() == 0 ? null : moduleOf(only);
+    }
+
+    private static int depth(String path) {
+        int n = 0;
+        for (int i = 0; i < path.length(); i++) {
+            if (path.charAt(i) == '/') {
+                n++;
+            }
+        }
+        return n;
     }
 
     private static String moduleOf(String path) {

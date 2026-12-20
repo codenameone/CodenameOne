@@ -119,7 +119,11 @@ final class IdeRepl {
         String expr = cell.substring(start);
         // Parentheses let the expression span lines as written; the newline
         // before the closing one keeps a trailing comment from eating it.
-        return cell.substring(0, start) + "\n_cn1_value = (\n" + expr + "\n)\n"
+        // At a line start the expression stays on its own line number, so
+        // cellLine still maps an error in it; after a `;` it moves down one.
+        String head = cell.substring(0, start);
+        boolean lineStart = head.length() == 0 || head.endsWith("\n");
+        return head + (lineStart ? "" : "\n") + "_cn1_value = (" + expr + "\n)\n"
                 + "if _cn1_value is not None:\n"
                 + "    print(repr(_cn1_value))\n";
     }
