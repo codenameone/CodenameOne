@@ -125,8 +125,8 @@ charts:
       - {slug: helidon, label: Helidon SE (JVM), own_page: true, values: [71465, 67772, 49448, 40592, 268]}
       - {slug: helidon, label: Helidon SE (native image), own_page: true, values: [57339, 70171, 33520, 42876, 279]}
       - {slug: javalin, label: Javalin (JVM), own_page: true, values: [35710, 2529, 29202, 0, 385], note: "Javalin idled at 98.1 MB of the 128 MB container. At 64 connections it ran out of memory: POST was not served and reads fell to 2,529 a second."}
-      - {slug: ktor, label: Ktor (JVM), own_page: true, values: [2051, 186, 553, 0, 379], note: "Ktor on the JVM idled at 112.3 MB of the 128 MB container, so the collector had almost no room and 6 cells ran out of memory."}
-      - {slug: dropwizard, label: Dropwizard (JVM), own_page: true, values: [28, 0, 32, 0, 5], note: "Dropwizard idled at 113.3 MB of the 128 MB container; 20 cells ran out of memory and the 64-connection cells were never served."}
+      - {slug: ktor, label: Ktor (JVM), own_page: true, values: [2051, 186, 553, 0, 379], note: "Ktor on the JVM idled at 112.3 MB of the 128 MB container, and 6 cells ran out of memory; the heap held 28 MB, the JVM's own native memory the rest."}
+      - {slug: dropwizard, label: Dropwizard (JVM), own_page: true, values: [28, 0, 32, 0, 5], note: "Dropwizard idled at 113.3 MB of the 128 MB container; 20 cells ran out of memory and the 64-connection cells were never served; the heap held 25 MB, the JVM's own native memory the rest."}
   - id: flutter-gallery-android
     short: "Gallery"
     ev: flutter-gallery-blog-2026-10

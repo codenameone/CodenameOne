@@ -48,7 +48,7 @@ story:
     body: |-
       We ran the same orders service on Dropwizard 4 (Jetty, Jersey and Jackson, on the JVM, request log off) in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others.
 
-      Dropwizard started in 1,109 ms and idled at 113.3 MB of the 128 MB. Under load it ran out of memory in 20 cells, never served the 64-connection cells, and at eight connections served 28 GETs of a 2.4 KB order and 32 validated POSTs a second. Codename One started in 22 ms, idled at 31.0 MB and served **165,731** and 59,745. These numbers measure Dropwizard squeezed into a container too small for it, not what it does with room.
+      Dropwizard started in 1,109 ms and idled at 113.3 MB of the 128 MB. The heap was not the problem: the JVM's native memory tracker, read after warm-up, put the committed heap at 25 MB and the rest of the process at about 100 MB more (metaspace 27 MB, JIT code 22 MB, JIT compiler arenas 17 MB, shared class archive 14 MB). A smaller heap, a smaller code cache and stopping the JIT at its first tier each left the process at the container's limit, and the kernel killed it in most runs. Dropwizard's documentation recommends no setting that shrinks this. Under load it ran out of memory in 20 cells, never served the 64-connection cells, and at eight connections served 28 GETs of a 2.4 KB order and 32 validated POSTs a second. Codename One started in 22 ms, idled at 31.0 MB and served **165,731** and 59,745. These numbers measure a JVM application that does not fit in 128 MB, not Dropwizard's request handling.
 
       What you deploy is a 12.5 MB static binary that contains its runtime, against a 19.1 MB jar plus a JDK.
     charts: [orders-samerun-jvm]
