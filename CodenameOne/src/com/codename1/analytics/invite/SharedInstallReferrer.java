@@ -37,7 +37,8 @@ import java.util.Map;
 /// The Android source answers a given exchange once, and a second concurrent
 /// read supersedes the first: two consumers asking the source directly would
 /// make one of them lose its answer. So both ask here. The first answer is
-/// kept in [Preferences] and every later request -- this launch or the next
+/// kept in [Preferences] (its utm and invite pairs only, never the raw
+/// string, which can carry ad-click ids) and every later request -- this launch or the next
 /// -- is answered from that copy without binding the store service again.
 /// Requests made while a read is in flight still reach the source (which
 /// supersedes the older exchange), and whichever answer arrives goes to every
@@ -54,6 +55,19 @@ final class SharedInstallReferrer {
     static final String PREF_RAW = "cn1$installReferrer$raw";
     static final String PREF_CLICK = "cn1$installReferrer$click";
     static final String PREF_BEGIN = "cn1$installReferrer$begin";
+    // Set once Invites has read a referrer that carries no invite, so the
+    // copy can go once the install-source dimensions are written too.
+    static final String PREF_INVITES_DONE = "cn1$installReferrer$invitesDone";
+
+    // The query keys worth keeping. The raw referrer can carry ad-click ids
+    // (gclid and friends) that neither consumer needs, so only these pairs
+    // are written to Preferences.
+    private static final String[] KEPT_KEYS = {"utm_source", "utm_medium", "utm_campaign", "cn1_invite"};
+
+    // Bumped by clear(). A read issued before a clear that answers after it
+    // belongs to the forgotten install: it must not re-cache what the clear
+    // removed. Every method runs on the EDT, so a plain int is enough.
+    private static int generation;
 
     // The requests waiting for the read in flight; every answer drains it.
     private static final List<InstallReferrerCallback> WAITING = new ArrayList<InstallReferrerCallback>();
@@ -91,6 +105,7 @@ final class SharedInstallReferrer {
         // every later retry in this process waiting on it. Whichever exchange
         // answers, every waiter gets that one answer.
         WAITING.add(callback);
+        final int issued = generation;
         try {
             source.requestReferrer(new InstallReferrerCallback() {
                 @Override
@@ -99,9 +114,16 @@ final class SharedInstallReferrer {
                     onEdt(new Runnable() {
                         @Override
                         public void run() {
-                            if (rawReferrer != null && rawReferrer.length() > 0) {
+                            if (issued != generation) {
+                                // Cleared while in flight: the waiters were
+                                // the forgotten install's, drop them all.
+                                WAITING.clear();
+                                return;
+                            }
+                            String kept = reduce(rawReferrer);
+                            if (kept != null) {
                                 Map<String, Object> m = new HashMap<String, Object>();
-                                m.put(PREF_RAW, rawReferrer);
+                                m.put(PREF_RAW, kept);
                                 m.put(PREF_CLICK, Long.valueOf(clickSeconds));
                                 m.put(PREF_BEGIN, Long.valueOf(beginSeconds));
                                 Preferences.set(m);
@@ -122,6 +144,10 @@ final class SharedInstallReferrer {
                     onEdt(new Runnable() {
                         @Override
                         public void run() {
+                            if (issued != generation) {
+                                WAITING.clear();
+                                return;
+                            }
                             for (InstallReferrerCallback c : drain()) {
                                 try {
                                     c.onUnavailable(reason);
@@ -147,9 +173,54 @@ final class SharedInstallReferrer {
     /// Drops the cached referrer. Called when the source's one-shot flag is
     /// burnt or the install is forgotten.
     static void clear() {
+        generation++;
+        WAITING.clear();
+        Preferences.delete(PREF_INVITES_DONE);
         Preferences.delete(PREF_RAW);
         Preferences.delete(PREF_CLICK);
         Preferences.delete(PREF_BEGIN);
+    }
+
+    /// Drops the copy once both consumers are done with it: the install-source
+    /// dimensions are written and Invites has read a referrer with no invite
+    /// (or Invites is not in use). An invite code is Invites' to release, on ack.
+    static void releaseIfDone() {
+        if (Preferences.get(InstallSourceDimensions.PREF_RECORDED, false)
+                && (!Invites.hasReferrerSource() || Preferences.get(PREF_INVITES_DONE, false))) {
+            clear();
+        }
+    }
+
+    /// The `&`-joined pairs of `raw` whose key is one of [#KEPT_KEYS], as
+    /// they appear, or null when none is there.
+    static String reduce(String raw) {
+        if (raw == null || raw.length() == 0) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder();
+        int start = 0;
+        int len = raw.length();
+        while (start < len) {
+            int amp = raw.indexOf('&', start);
+            if (amp < 0) {
+                amp = len;
+            }
+            int eq = raw.indexOf('=', start);
+            if (eq > start && eq < amp) {
+                String key = raw.substring(start, eq);
+                for (String k : KEPT_KEYS) {
+                    if (k.equalsIgnoreCase(key)) {
+                        if (b.length() > 0) {
+                            b.append('&');
+                        }
+                        b.append(raw.substring(start, amp));
+                        break;
+                    }
+                }
+            }
+            start = amp + 1;
+        }
+        return b.length() == 0 ? null : b.toString();
     }
 
     static String cached() {

@@ -181,6 +181,20 @@ class StoreAsoTest {
     }
 
     @Test
+    void aSkippedFirstStageLeavesNoLeadingArrowAndNoStoresStillSaysSomething() {
+        List<String> out = new ArrayList<String>();
+        StoreAso.funnel(out, new JSONObject("{\"stores\":[{\"store\":\"google\",\"state\":\"CONNECTED\","
+                + "\"stages\":[7,{\"stage\":\"download\",\"count\":400}]}]}"));
+        assertEquals("  Downloads 400", out.get(1), out.toString());
+        out.clear();
+        StoreAso.funnel(out, new JSONObject("{\"days\":30,\"state\":\"NOT_CONNECTED\"}"));
+        assertEquals(Arrays.asList("Store funnel: NOT_CONNECTED"), out);
+        out.clear();
+        StoreAso.funnel(out, new JSONObject("{\"days\":30}"));
+        assertEquals(Arrays.asList("Store funnel: no store data yet"), out);
+    }
+
+    @Test
     void aLockedFunnelPointsAtThePlan() {
         List<String> out = new ArrayList<String>();
         StoreAso.funnel(out, new JSONObject("{\"locked\":true,\"requires\":\"enterprise\",\"reason\":\"x\"}"));

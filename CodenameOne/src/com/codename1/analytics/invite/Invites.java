@@ -2824,6 +2824,10 @@ public final class Invites {
                             // carries THIS install's real referrer, and the
                             // install-source dimensions are recorded once
                             // regardless of whether an invite rides on it.
+                            // A reset is NOT a supersession: its clear()
+                            // bumps SharedInstallReferrer's generation, and a
+                            // read issued before it never reaches this
+                            // callback, so no pre-reset referrer is recorded.
                             InstallSourceDimensions.record(rawReferrer, beginSeconds);
                             if (issued != lookupEpoch) {
                                 return;
@@ -2832,6 +2836,10 @@ public final class Invites {
                             if (code == null) {
                                 // The referrer was read and carries no invite.
                                 // That is an answer, not an outage.
+                                // Invites needs the copy no longer; it goes
+                                // once the dimensions are written too.
+                                Preferences.set(SharedInstallReferrer.PREF_INVITES_DONE, true);
+                                SharedInstallReferrer.releaseIfDone();
                                 fallBackToMatch(false);
                                 return;
                             }

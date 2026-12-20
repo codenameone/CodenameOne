@@ -35,8 +35,8 @@ import com.codename1.io.Preferences;
 /// is asked once: the answer is shared with Invites through the same cached
 /// read, so an app that uses both still hands Invites the exact referrer.
 /// Dimensions are written once, when the Codename One provider is registered
-/// and analytics consent allows it; a launch where neither holds yet leaves
-/// the cached referrer for a later launch.
+/// and analytics consent allows it; a launch where either is missing does not
+/// ask the store at all, and a later launch asks again.
 public final class InstallSource {
     private InstallSource() {
     }
@@ -46,7 +46,13 @@ public final class InstallSource {
     /// and the shared copy (which can carry campaign ids) is dropped. With
     /// Invites, both are Invites' to release, once its own record is durable.
     static void forgetOnceRecorded(InstallReferrerSource source) {
-        if (!Preferences.get(InstallSourceDimensions.PREF_RECORDED, false) || Invites.hasReferrerSource()) {
+        if (!Preferences.get(InstallSourceDimensions.PREF_RECORDED, false)) {
+            return;
+        }
+        if (Invites.hasReferrerSource()) {
+            // Invites holds the store's flag; the copy goes once Invites has
+            // read a referrer with no invite (an invite code is released on ack).
+            SharedInstallReferrer.releaseIfDone();
             return;
         }
         try {
@@ -68,6 +74,12 @@ public final class InstallSource {
         try {
             if (source == null || Preferences.get(InstallSourceDimensions.PREF_RECORDED, false)
                     || !SharedInstallReferrer.isSupported(source)) {
+                return;
+            }
+            // Nothing is read or cached before it could be recorded: without
+            // the Codename One provider or analytics consent this launch does
+            // nothing, and a later launch asks again.
+            if (!InstallSourceDimensions.canRecord()) {
                 return;
             }
             final InstallReferrerSource src = source;

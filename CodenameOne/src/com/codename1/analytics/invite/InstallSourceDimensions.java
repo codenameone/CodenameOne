@@ -77,7 +77,7 @@ final class InstallSourceDimensions {
     /// analytics consent is satisfied. Never throws.
     static void record(String rawReferrer, long installBeginSeconds) {
         try {
-            if (Preferences.get(PREF_RECORDED, false) || !providerActive() || !allowed()) {
+            if (Preferences.get(PREF_RECORDED, false) || !canRecord()) {
                 return;
             }
             String source = param(rawReferrer, "utm_source");
@@ -95,6 +95,12 @@ final class InstallSourceDimensions {
         } catch (Throwable t) {
             Log.e(t);
         }
+    }
+
+    /// True when the Codename One provider is registered and analytics
+    /// consent allows recording.
+    static boolean canRecord() {
+        return providerActive() && allowed();
     }
 
     private static boolean providerActive() {

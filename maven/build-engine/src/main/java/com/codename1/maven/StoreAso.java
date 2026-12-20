@@ -216,6 +216,9 @@ public final class StoreAso {
         }
         JSONArray stores = fo.optJSONArray("stores");
         if (stores == null) {
+            // An answer with no per-store breakdown still says what it knows.
+            String state = fo.optString("state", "");
+            out.add("Store funnel: " + (state.isEmpty() ? "no store data yet" : state));
             return;
         }
         for (int i = 0; i < stores.length(); i++) {
@@ -241,7 +244,9 @@ public final class StoreAso {
                     if (s == null) {
                         continue;
                     }
-                    if (j > 0) {
+                    // Keyed on what is already written, not on j: a skipped
+                    // first stage must not leave a leading arrow.
+                    if (chain.length() > 2) {
                         chain.append(" -> ");
                     }
                     chain.append(stageName(s.optString("stage"))).append(' ');

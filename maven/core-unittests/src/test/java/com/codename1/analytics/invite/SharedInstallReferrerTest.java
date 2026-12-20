@@ -23,6 +23,7 @@
 package com.codename1.analytics.invite;
 
 import com.codename1.analytics.Analytics;
+import com.codename1.analytics.ConsentMode;
 import com.codename1.analytics.CodenameOneAnalyticsProvider;
 import com.codename1.io.Preferences;
 import com.codename1.junit.FormTest;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /// The single install-referrer reader that Invites and the analytics install
 /// source share: the store is asked once, and both get the same answer.
@@ -104,7 +106,7 @@ class SharedInstallReferrerTest extends UITestBase {
         Answer c = new Answer();
         SharedInstallReferrer.request(s, c);
         assertEquals(2, s.reads, "a later request is answered from the cache");
-        assertEquals("utm_source=ads&code=x", c.raw);
+        assertEquals("utm_source=ads", c.raw, "only the kept pairs are cached");
         assertEquals(5L, c.click);
         s.burnt = true;
         assertTrue(SharedInstallReferrer.isSupported(s), "the cache answers after the source's flag is burnt");
@@ -180,5 +182,47 @@ class SharedInstallReferrerTest extends UITestBase {
         // A reset forgets the shared copy along with the attribution.
         Invites.reset();
         assertNull(SharedInstallReferrer.cached());
+    }
+
+    @FormTest
+    void anAnswerArrivingAfterClearIsNotCachedOrDelivered() {
+        SharedInstallReferrer.clear();
+        Source s = new Source();
+        Answer a = new Answer();
+        SharedInstallReferrer.request(s, a);
+        SharedInstallReferrer.clear();
+        s.answer("utm_source=before_reset", 0L);
+        assertNull(SharedInstallReferrer.cached(), "a late answer does not restore the copy");
+        assertNull(Preferences.get(SharedInstallReferrer.PREF_RAW, (String) null));
+        assertEquals(0L, Preferences.get(SharedInstallReferrer.PREF_CLICK, 0L));
+        assertNull(a.raw, "a forgotten install's waiter is not answered");
+    }
+
+    @FormTest
+    void withoutConsentRecordFromDoesNotAskTheStore() {
+        InviteTestSupport.freshInstall();
+        Invites.registerInstallReferrerSource(null);
+        SharedInstallReferrer.clear();
+        Analytics.addProvider(new CodenameOneAnalyticsProvider());
+        Analytics.setConsentMode(ConsentMode.OPT_IN);
+        Analytics.setConsent(null);
+        Source s = new Source();
+        InstallSource.recordFrom(s);
+        assertEquals(0, s.reads, "the store is not asked without consent");
+        assertNull(SharedInstallReferrer.cached());
+    }
+
+    @FormTest
+    void theRawReferrerIsNeverWrittenToPreferences() {
+        SharedInstallReferrer.clear();
+        Source s = new Source();
+        Answer a = new Answer();
+        SharedInstallReferrer.request(s, a);
+        String raw = "gclid=SECRET&utm_source=ads&utm_medium=cpc&utm_campaign=x&cn1_invite=abc&other=1";
+        s.answer(raw, 0L);
+        assertEquals(raw, a.raw, "the live answer is the whole referrer");
+        String stored = Preferences.get(SharedInstallReferrer.PREF_RAW, (String) null);
+        assertEquals("utm_source=ads&utm_medium=cpc&utm_campaign=x&cn1_invite=abc", stored);
+        assertFalse(stored.contains("gclid"));
     }
 }
