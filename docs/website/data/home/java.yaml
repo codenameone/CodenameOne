@@ -338,10 +338,10 @@ sections:
     href: /how-we-win/
     event: home-compare-tradeoffs
     text: "The design choices behind the numbers: a closed world, a garbage collector, lightweight widgets, and what each one gives up."
-  - title: "Codename One vs. Flutter"
-    href: /vs/codename-one-vs-flutter/
-    event: home-compare-flutter
-    text: "The same list app and Flutter&#39;s own Gallery, on Android, iOS and the desktop."
+  - title: "What only Codename One ships"
+    href: /where-we-win/
+    event: home-compare-unique
+    text: "App attestation, certificate pinning, a secrets vault, crashes filed as GitHub issues, analytics and invites: built in, not bolted on."
 - kind: stories
   id: crypto
   intro:
