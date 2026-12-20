@@ -1,6 +1,13 @@
 == Browser extensions
 
-The JavaScript port builds browser extensions for Chrome, Edge, and Firefox, from the same Java code and the same package for all three. An extension comes in one of two forms, and an application can have both:
+The JavaScript port builds browser extensions from Java code, as one Manifest V3 package that installs in two families of browsers:
+
+* *Chromium-based browsers.* The rule is that a browser built on Chromium that installs Manifest V3 extensions from the Chrome Web Store runs the package. That includes Google Chrome, Microsoft Edge, Brave, Opera and Vivaldi. A feature behind an API that a browser leaves out, such as the side panel in a browser that has no `chrome.sidePanel`, is missing there; the rest of the extension still works.
+* *Firefox*, version 128 or later, from the same package.
+
+Safari isn't supported. Its extensions ship inside a macOS or iOS app built with Xcode, and the build doesn't produce that app.
+
+An extension comes in one of two forms, and an application can have both:
 
 * *An extension written in Java.* A class that extends `com.codename1.extension.ExtensionApplication` is the extension. Its code runs in the extension's background, where it reacts to browser events, and in its popup, options page and side panel, which show a `Form`. It uses the browser's extension APIs through `com.codename1.extension.Extension`, and reads and points out parts of web pages through `com.codename1.extension.Page`.
 * *A companion to a web application.* A web application built with the JavaScript port gets an extension that shows its widgets and live activities in the toolbar popup, and that runs *guides*: step-by-step walkthroughs on another website the user has to visit to finish a task. The web application controls it at run time through `com.codename1.extension.BrowserExtension`, so changing a guide or a widget never requires publishing a new version of the extension.
