@@ -4014,6 +4014,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-20T01:01:08+00:00"
+      },
+      "devto": {
+        "id": 5319784,
+        "url": "https://dev.to/codenameone/your-settings-screen-from-one-annotated-class-27ig",
+        "syndicated_at": "2026-12-20T14:15:14+00:00"
       }
     }
   }
