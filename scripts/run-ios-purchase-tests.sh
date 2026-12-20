@@ -148,7 +148,22 @@ run_bounded() {
   while kill -0 "$pid" 2>/dev/null; do
     if [ $(( $(date +%s) - start )) -ge "$limit" ]; then
       ri_log "$label exceeded ${limit}s; capturing diagnostics and killing it"
-      "$REPO_ROOT/scripts/ios/purchase-tests/capture-hang-diagnostics.sh" "$ARTIFACTS_DIR" "$label" || true
+      # Capture under its own deadline: a wedged CoreSimulatorService blocks
+      # simctl (scripts/ci/boot-ios-simulator.sh), and the run must still be
+      # killed and answer 124.
+      SIM_UDID="$(printf '%s' "$DESTINATION" | sed -n 's/.*id=\([0-9A-Fa-f-]*\).*/\1/p')" \
+        "$REPO_ROOT/scripts/ios/purchase-tests/capture-hang-diagnostics.sh" "$ARTIFACTS_DIR" "$label" &
+      local diag=$! waited=0
+      while kill -0 "$diag" 2>/dev/null && [ "$waited" -lt 180 ]; do
+        sleep 5
+        waited=$((waited + 5))
+      done
+      if kill -0 "$diag" 2>/dev/null; then
+        ri_log "diagnostic capture exceeded 180s; abandoning it"
+        pkill -KILL -P "$diag" 2>/dev/null || true
+        kill -KILL "$diag" 2>/dev/null || true
+      fi
+      wait "$diag" 2>/dev/null || true
       pkill -TERM -P "$pid" 2>/dev/null || true
       kill -TERM "$pid" 2>/dev/null || true
       sleep 10
@@ -193,6 +208,9 @@ fi
 # is thrown away first; its outcome and log are discarded on purpose, and the
 # run after it is the one that counts. StoreKit 1 does not touch the store
 # until the app calls it and needs none.
+# xcodebuild refuses a -resultBundlePath that already exists, so a second
+# local run into the same ARTIFACTS_DIR would fail before its tests start.
+rm -rf "$ARTIFACTS_DIR/warmup.xcresult" "$ARTIFACTS_DIR/test.xcresult"
 if [ "$CN1_IAP_STOREKIT" = 2 ]; then
   ri_log "Warm-up run so StoreKit 2 settles on the local configuration (result ignored)"
   WARMUP_START=$(date +%s)

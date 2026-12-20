@@ -10,6 +10,8 @@
 set -u
 OUT="${1:?output dir}"
 LABEL="${2:-hang}"
+# The simulator the run used; "booted" may pick another booted device.
+DEVICE="${SIM_UDID:-booted}"
 DIR="$OUT/diagnostics-$LABEL-$(date +%H%M%S)"
 mkdir -p "$DIR"
 d_log() { echo "[capture-hang-diagnostics] $1"; }
@@ -31,12 +33,12 @@ done
 
 # The unified log of the booted simulator: the app, StoreKit's daemons and
 # the test runner. Bounded by time so the artifact stays small.
-xcrun simctl spawn booted log show --last 30m --style compact \
+xcrun simctl spawn "$DEVICE" log show --last 30m --style compact \
   --predicate 'subsystem BEGINSWITH "com.apple.storekit" OR process CONTAINS[c] "storekit" OR process CONTAINS[c] "itunesstored" OR process CONTAINS[c] "xctest" OR process CONTAINS[c] "Runner" OR senderImagePath CONTAINS[c] ".app/"' \
   > "$DIR/simulator-log.txt" 2>&1 || true
 # And the whole log for the last few minutes, in case the predicate misses
 # the process that hung.
-xcrun simctl spawn booted log show --last 5m --style compact \
+xcrun simctl spawn "$DEVICE" log show --last 5m --style compact \
   > "$DIR/simulator-log-all-5m.txt" 2>&1 || true
 
 # Crash and hang reports from the simulator and the host.
