@@ -111,7 +111,7 @@ class DeviceServicesPartBTest extends UITestBase {
         assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.capToStore(AppUpdates.LEVEL_REQUIRED, "2.0", "2.0"));
         assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.capToStore(AppUpdates.LEVEL_REQUIRED, "2.0", null));
         assertEquals("market://details?id=a.b", AppUpdates.androidStoreUrl(null, "a.b"));
-        assertEquals("amzn://apps/android?p=a.b", AppUpdates.androidStoreUrl("amazon", "a.b"));
+        assertEquals("https://www.amazon.com/gp/mas/dl/android?p=a.b", AppUpdates.androidStoreUrl("amazon", "a.b"));
         assertEquals("https://www.rustore.ru/catalog/app/a.b", AppUpdates.androidStoreUrl("rustore", "a.b"));
         assertNull(AppUpdates.androidStoreUrl("huawei", "a.b"));
         AppUpdates.UpdateInfo playNone = new AppUpdates.UpdateInfo(false, "0", null);
@@ -150,6 +150,7 @@ class DeviceServicesPartBTest extends UITestBase {
         assertEquals("1.2", info.getMinimumVersion());
         assertEquals(48, info.getRecommendIntervalHours());
         assertNull(AppUpdates.parsePolicy(new HashMap<String, Object>()).minimumVersion);
+        AppUpdates.forgetStoreUrl();
     }
 
     @FormTest
@@ -184,6 +185,7 @@ class DeviceServicesPartBTest extends UITestBase {
 
     @FormTest
     void localPolicyDrivesLevel() {
+        AppUpdates.forgetStoreUrl();
         AppUpdates.setPolicy("99.0", null);
         AppUpdates.setProvider(new AppUpdates.Provider() {
             public void check(SuccessCallback<AppUpdates.UpdateInfo> cb) {
@@ -204,8 +206,23 @@ class DeviceServicesPartBTest extends UITestBase {
             flushSerialCalls();
             assertEquals(1, got.size());
             String current = com.codename1.ui.Display.getInstance().getProperty("AppVersion", null);
+            // No page anywhere (no policy page, no lookup page, not Android): a required gate with
+            // nothing to open would lock the app, so it only prompts.
+            assertEquals(current == null ? AppUpdates.LEVEL_NONE : AppUpdates.LEVEL_RECOMMENDED, got.get(0).getLevel());
+
+            // A page a lookup found earlier (kept across launches) gives the gate its destination.
+            com.codename1.io.Preferences.set("cn1AppUpdates.storeUrl", "https://apps.apple.com/app/id9");
+            got.clear();
+            AppUpdates.check(new SuccessCallback<AppUpdates.UpdateInfo>() {
+                public void onSucess(AppUpdates.UpdateInfo v) {
+                    got.add(v);
+                }
+            });
+            flushSerialCalls();
             assertEquals(current == null ? AppUpdates.LEVEL_NONE : AppUpdates.LEVEL_REQUIRED, got.get(0).getLevel());
+            assertEquals("https://apps.apple.com/app/id9", AppUpdates.getStoreUrl());
         } finally {
+            AppUpdates.forgetStoreUrl();
             AppUpdates.setPolicy(null, null);
             AppUpdates.setProvider(null);
         }

@@ -480,10 +480,14 @@ public final class AppUpdates {
         return level.get();
     }
 
-    private static final long RECHECK_TIMEOUT_MS = 15000;
-
     /// How long a policy request may take before the cached policy answers.
     private static final int POLICY_TIMEOUT_MS = 8000;
+
+    /// Covers both stages end to end: the policy stage is answered (from the cache at worst) by
+    /// its timer, then the store stage gets its own timer of the same length. A shorter wait
+    /// expired while a lowered policy was still waiting on a silent store lookup, and the late
+    /// answer reached nobody, so the gate stayed closed on every retry.
+    private static final long RECHECK_TIMEOUT_MS = 2L * (POLICY_TIMEOUT_MS + 2000) + 2000;
 
     /// Starts the update: Play's update flow on Android, or the store page
     /// otherwise (see `#openStore()`).
@@ -541,11 +545,23 @@ public final class AppUpdates {
         if (PROVIDER.storeUrl != null) {
             return PROVIDER.storeUrl;
         }
+        // A page a store lookup found on an earlier run: the required gate must still have
+        // somewhere to send the user when this launch is offline.
+        url = Preferences.get(PREF + "storeUrl", (String) null);
+        if (!isEmpty(url)) {
+            return url;
+        }
         String bundleId = Display.getInstance().getProperty("package_name", null);
         if (!isEmpty(bundleId) && "and".equals(CN.getPlatformName())) {
             return androidStoreUrl(CN.getProperty("AppStore", null), bundleId);
         }
         return null;
+    }
+
+    /// Drops the store page learned from lookups (memory and preferences); for tests.
+    static void forgetStoreUrl() {
+        PROVIDER.storeUrl = null;
+        Preferences.delete(PREF + "storeUrl");
     }
 
     /// Whether, on Android, Google Play serves this install's updates: Play's own installs, and
@@ -559,11 +575,16 @@ public final class AppUpdates {
         return store == null || "play".equals(store);
     }
 
-    /// An Android install from a store with no known page (Huawei, Samsung, ONE store) whose
-    /// policy names none either: an Update button that opens nothing would lock the app for
-    /// good, so a required update is asked instead.
+    /// No destination for the Update button: no page from the policy, no page a store lookup
+    /// found (now or on an earlier run) and, on Android, no documented page for the installing
+    /// store (Huawei, Samsung, ONE store) and no Play update flow. Holds on every platform: an
+    /// iOS app with a local minimum and a failed lookup has no page either. An Update button that
+    /// opens nothing would lock the app for good, so a required update is asked instead.
     static boolean hasNowhereToUpdate(String url) {
-        if (!isEmpty(url) || !"and".equals(CN.getPlatformName()) || isPlayInstall()) {
+        if (!isEmpty(url)) {
+            return false;
+        }
+        if ("and".equals(CN.getPlatformName()) && isPlayInstall() && PROVIDER.provider != null) {
             return false;
         }
         return isEmpty(getStoreUrl());
@@ -571,7 +592,8 @@ public final class AppUpdates {
 
     /// The page of `packageName` in the Android store that installed it (the `AppStore`
     /// property's names), from each store's documented package-name link: Play's listing,
-    /// Amazon's `amzn://` deep link, RuStore's catalog page, which opens the RuStore app when it
+    /// Amazon's web link, which the Amazon Appstore app claims when installed and a browser opens
+    /// otherwise (a bare `amzn://` link opens nothing without the app), RuStore's catalog page, which opens the RuStore app when it
     /// is installed. Huawei, Samsung and ONE store document no package-name detail link (ONE
     /// store's pages use its own product ids), so for them the policy's store page is the only
     /// one; null, rather than sending their users to Play.
@@ -580,7 +602,7 @@ public final class AppUpdates {
             return "market://details?id=" + packageName;
         }
         if ("amazon".equals(store)) {
-            return "amzn://apps/android?p=" + packageName;
+            return "https://www.amazon.com/gp/mas/dl/android?p=" + packageName;
         }
         if ("rustore".equals(store)) {
             return "https://www.rustore.ru/catalog/app/" + packageName;
@@ -884,6 +906,7 @@ public final class AppUpdates {
             UpdateInfo s = store == null ? new UpdateInfo(false, null, null) : store;
             if (s.getStoreUrl() != null) {
                 PROVIDER.storeUrl = s.getStoreUrl();
+                Preferences.set(PREF + "storeUrl", s.getStoreUrl());
             }
             int level = resolveLevel(current, policy.minimumVersion, policy.recommendedVersion,
                     policy.latestVersion, s.isUpdateAvailable());
