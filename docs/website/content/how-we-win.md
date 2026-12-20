@@ -21,7 +21,7 @@ The same rule makes the apps small. A Codename One list app is a 2.0 MB APK on A
 
 {{< vs-chart id="desktop-footprint" vs="electron" >}}
 
-A closed world also means one party answers for the whole stack. The VM, the garbage collector, the widgets, the HTTP server and the ORM are all ours, in one repository, built and tested together. A bug at the boundary between two of them is our bug, and we fix it in one place. The same holds for the supply chain: a Codename One server resolves no third-party package at build time, where a hello-world Actix server resolves 138 of them, each with its own maintainers and release history. The third-party code we do carry, such as the JBox2D physics engine, is vendored into our repository and reviewed there.
+A closed world also means one party answers for the whole stack. The VM, the garbage collector, the widgets, the HTTP server and the ORM are all ours, in one repository, built and tested together. A bug at the boundary between two of them is our bug, and we fix it in one place. The same holds for the supply chain: a Codename One server has no third-party runtime dependencies, where a hello-world Actix server resolves 138 of them, each with its own maintainers and release history. The third-party code we do carry, such as the JBox2D physics engine, is vendored into our repository and reviewed there.
 
 {{< vs-chart id="supply-chain" vs="actix-web" >}}
 

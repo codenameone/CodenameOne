@@ -5,7 +5,7 @@ description: "Features a Codename One app gets from the framework and its cloud 
 keywords: ["Codename One security", "app attestation", "certificate pinning", "mobile secrets vault", "crash reporting GitHub issues", "invite attribution", "cross-platform features"]
 ---
 
-Our [benchmarks](/vs/) compare speed, size and memory. This page covers something else: what a team gets before writing any code of its own. Flutter, React Native, .NET MAUI and Kotlin Multiplatform are UI frameworks. To ship a real product on them you add a crash reporter, an analytics vendor, a purchase backend, an attestation service and a secrets manager. Each one comes with its own SDK, account, bill and data processor. In Codename One these come from the framework and the Codename One cloud, under one account and one API. They work on every platform the framework targets.
+Our [benchmarks](/vs/) compare speed, size and memory. This page covers something else: what a team gets before writing any code of its own. Flutter, React Native, .NET MAUI and Kotlin Multiplatform are UI frameworks. To ship a real product on them you add and wire up a crash reporter, an analytics vendor, a purchase backend, an attestation service and a secrets manager, often from different vendors. Each one comes with its own SDK, account, bill and data processor. In Codename One these come from the framework and the Codename One cloud, under one account and one API. They work on every platform the framework targets.
 
 Where another vendor sells a comparable service, we say so. Choosing one stack doesn't stop you from using another vendor; it means you don't have to. ([How Codename One Wins, and What It Costs](/how-we-win/) explains the design choices behind the numbers.)
 
@@ -23,14 +23,14 @@ Security is where integration matters most. Every SDK added to an app is more co
 - **A keyboard keyloggers can't read.** `SecureKeyboard` is drawn by the app itself, for PINs and passwords that a third-party keyboard should never see.
 - **Prompt-injection defences** for server code that calls a language model.
 - **Crash reports without personal data.** Crash Protection scrubs personal information from a report before it leaves the device.
-- **A small supply chain.** The framework resolves no third-party packages at build time, and nothing loads code after the build. The attack surface is the code you compiled.
+- **A small supply chain.** The core framework has no third-party runtime dependencies, and nothing loads code after the build. Optional platform features, such as Google Play services or CameraX on Android, add pinned vendor libraries to the native build, and only when the app uses them.
 
-The cloud account protects itself the same way: two-factor sign-in with TOTP or passkeys, rate-limited logins, API keys scoped to one job (CI, push), and a guard against server-side request forgery on push callbacks. Apple certificates, provisioning profiles and push keys are created and kept through the App Store Connect API, so signing material doesn't sit on one developer's laptop.
+The cloud account protects itself the same way: two-factor sign-in with TOTP or passkeys, rate-limited logins, API keys scoped to one job (CI, push), and a guard against server-side request forgery on URLs the cloud fetches for you. Apple certificates, provisioning profiles and push keys are created and kept through the App Store Connect API, so signing material doesn't sit on one developer's laptop.
 
 ## Knowing what happens in the field
 
-- **Crashes filed as GitHub issues.** Native and Java crashes are symbolicated (ProGuard mappings, LLVM symbols), grouped by fingerprint, debounced and filed straight into your repository's issues, then kept in sync as you close them. Your crash list is where your team already works. *Paid plans. Comparable: Crashlytics, Sentry or Bugsnag, which keep crashes in their own dashboards.*
-- **Analytics with consent built in.** One API sends events, goals and flows to the Codename One dashboard or to any provider you plug in. Consent is per category, so a user can allow crash reports and decline behavioural analytics, and every provider honours that. *Basic plan and up. Comparable: Firebase Analytics, Mixpanel, Amplitude.*
+- **Crashes filed as GitHub issues.** Native and Java crashes are symbolicated (ProGuard mappings, LLVM symbols), grouped by fingerprint, debounced and filed straight into your repository's issues, then kept in sync as you close them. Your crash list is where your team already works. *Pro plan and up. Comparable: Crashlytics, Sentry or Bugsnag, which keep crashes in their own dashboards.*
+- **Analytics with consent built in.** One API sends events, goals and flows to the Codename One dashboard or to any provider you plug in. Consent is per category, so a user can allow crash reports and decline behavioural analytics, and every provider honours that. *Screen views and active users from the Basic plan; custom events and funnels from Pro. Comparable: Firebase Analytics, Mixpanel, Amplitude.*
 - **Invite a friend.** Invite links with app-link and universal-link handling, attribution of who invited whom and who installed because of it, and what that invited group went on to do. On iOS the invite code survives the hop from an App Clip to the full app. *Comparable: Branch, AppsFlyer.*
 - **Remote configuration** through one API, backed by Firebase or a JSON file you host, and **app review prompts** that ask at the right moment.
 
@@ -42,7 +42,7 @@ The cloud account protects itself the same way: two-factor sign-in with TOTP or 
 ## Shipping
 
 - **iOS without a Mac.** Cloud builds produce signed iOS and macOS apps from Windows or Linux, and the cloud manages the certificates, profiles and devices.
-- **Store submission.** Builds and store metadata go to the App Store, Google Play and Huawei AppGallery, with metadata checked first and review status tracked. TestFlight upload is on the Pro plan. *Comparable: fastlane, which you host and maintain.*
+- **Store submission.** Builds and store metadata go to the App Store, Google Play and Huawei AppGallery, with metadata checked first and review status tracked. Submission starts on the Basic plan, production releases need Pro, and automatic submission needs Enterprise. *Comparable: fastlane, which you host and maintain.*
 - **Push notifications** with campaigns, per-organization policy and delivery analytics.
 - **Teams.** Organizations with members, invitations and one shared subscription.
 - **An MCP server for AI agents.** Coding agents can start builds, read logs and call the cloud API as the signed-in developer. Anything the sign-in doesn't cover waits for a human to approve it in the browser.
@@ -59,6 +59,6 @@ These are part of the core framework, styled by the same theme and running on ev
 
 ## What this doesn't mean
 
-Several of these features run on the Codename One cloud, and some are paid. Attestation, pinning, provenance and hardening are on the Enterprise plan. If you'd rather use another vendor for crashes, analytics or purchases, the analytics and payment APIs take providers, and nothing stops you from adding an SDK. The cloud doesn't offer single sign-on with SAML, audit logs or dependency vulnerability scanning; with no third-party packages resolved at build time, there is far less for a scanner to find.
+Several of these features run on the Codename One cloud, and some are paid. Attestation, pinning, provenance and hardening are on the Enterprise plan. If you'd rather use another vendor for crashes, analytics or purchases, the analytics and payment APIs take providers, and nothing stops you from adding an SDK. The cloud doesn't offer single sign-on with SAML, audit logs or dependency vulnerability scanning; with no third-party runtime dependencies in the core, there is far less for a scanner to find.
 
 Start with the [comparison index](/vs/), or read [how Codename One wins, and what it costs](/how-we-win/).
