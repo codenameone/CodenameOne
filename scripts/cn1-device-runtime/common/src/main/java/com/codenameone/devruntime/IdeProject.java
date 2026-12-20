@@ -41,9 +41,27 @@ public final class IdeProject {
     private final String name;
     private final Hashtable<String, String> files;
 
+    /// The Python module to run instead of `main.py`, or null: the console's.
+    private String entryModule;
+
     private IdeProject(String name, Hashtable<String, String> files) {
         this.name = name;
         this.files = files;
+    }
+
+    /// An unsaved copy of `project` with `path` added (or replaced) and run
+    /// as the program's entry module: how the Python console runs a cell
+    /// with the project's modules importable beside it.
+    static IdeProject withEntry(IdeProject project, String path, String text, String module) {
+        Hashtable<String, String> copy = new Hashtable<String, String>(project.files);
+        copy.put(path, text);
+        IdeProject p = new IdeProject(project.name, copy);
+        p.entryModule = module;
+        return p;
+    }
+
+    String getEntryModule() {
+        return entryModule;
     }
 
     public String getName() {
@@ -176,5 +194,35 @@ public final class IdeProject {
                 + "        hi.show();\n"
                 + "    }\n"
                 + "}\n";
+    }
+
+    /// The first file of a new Python project: console output, then a form
+    /// built from Python through the Java interop.
+    static String pythonStarter() {
+        return "from java.com.codename1.ui import Form, Button, Label\n"
+                + "from java.com.codename1.ui.layouts import BoxLayout\n"
+                + "\n"
+                + "print(\"Hello from Python\", [n * n for n in range(5)])\n"
+                + "\n"
+                + "taps = 0\n"
+                + "\n"
+                + "\n"
+                + "def main():\n"
+                + "    form = Form(\"Hi World\", BoxLayout.y())\n"
+                + "    count = Label(\"Tapped 0 times\")\n"
+                + "    tap = Button(\"Tap me\")\n"
+                + "\n"
+                + "    def on_tap(event):\n"
+                + "        global taps\n"
+                + "        taps += 1\n"
+                + "        count.setText(f\"Tapped {taps} times\")\n"
+                + "        form.revalidate()\n"
+                + "\n"
+                + "    tap.addActionListener(on_tap)\n"
+                + "    form.add(Label(\"Hello from the device\")).add(tap).add(count)\n"
+                + "    form.show()\n"
+                + "\n"
+                + "\n"
+                + "main()\n";
     }
 }

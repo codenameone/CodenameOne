@@ -47,9 +47,9 @@ public final class AboutForm extends Form {
         add(new Label("Codename One " + DeviceRuntimeVersion.get()));
 
         section("What it is",
-                "A Java editor and runtime for learning and prototyping Codename One user interfaces. "
-                + "You write Java source here, the app compiles it on the device and runs it in an "
-                + "interpreter. Nothing is downloaded: every program that runs is source you can "
+                "A Java and Python editor and runtime for learning and prototyping Codename One user "
+                + "interfaces. You write Java or Python source here, the app compiles it on the device "
+                + "and runs it in an interpreter. Nothing is downloaded: every program that runs is source you can "
                 + "read and edit in the editor.");
         section("Try it",
                 "1. The Hello project opens on first launch.\n"
@@ -57,6 +57,11 @@ public final class AboutForm extends Form {
                 + "3. Tap the \"Slow interpreted mode\" label and stop the program to return to the editor.\n"
                 + "4. Change the text in the source, tap Run again.\n"
                 + "Compile errors show in the console below the editor; tap one to jump to its line.");
+        section("Python",
+                "Tap Python in the Java | Python switch above the editor: the same app, written in "
+                + "Python, opens, and Java takes you back. print output shows in the console below the "
+                + "editor. The console icon (top right, Python projects only) runs code a cell at a "
+                + "time and keeps what earlier cells defined; Forget cells starts over.");
         section("Code completion",
                 "Type a dot after a variable or class name to see its methods. Suggestions also "
                 + "appear for class names and keywords as you type.");

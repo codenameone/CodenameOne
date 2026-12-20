@@ -75,8 +75,8 @@ public final class PythonTranspiler {
     /// `numpy`, `flask`) -- so a requirement on it needs nothing downloaded.
     public static boolean provides(String name) {
         for (String root : new String[] {STDLIB, SITE}) {
-            if (PythonTranspiler.class.getResource(root + name + ".py") != null
-                    || PythonTranspiler.class.getResource(root + name + "/__init__.py") != null) {
+            if (TranspilerResources.exists(root + name + ".py")
+                    || TranspilerResources.exists(root + name + "/__init__.py")) {
                 return true;
             }
         }
@@ -90,7 +90,7 @@ public final class PythonTranspiler {
     /// @param sources relative `.py` path to source text
     /// @param mainModule the module run as `__main__`, or null for a library
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule) {
-        return transpile(sources, mainModule, java.util.Collections.<java.io.File>emptyList());
+        return transpile(sources, mainModule, ClassSource.NONE);
     }
 
     /// @param sources relative `.py` path to source text
@@ -101,20 +101,20 @@ public final class PythonTranspiler {
     ///        `java.*` resolves there alone, so an API the device lacks is a
     ///        build error; otherwise `java.*` comes from the running JDK
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
-            List<java.io.File> classPath) {
+            ClassSource classPath) {
         return transpile(sources, mainModule, classPath, java.util.Collections.<String, String>emptyMap());
     }
 
     /// @param sources relative `.py` path to source text
     /// @param mainModule the module run as `__main__`, or null for a library
-    /// @param classPath as for [#transpile(Map, String, List)]
+    /// @param classPath as for [#transpile(Map, String, ClassSource)]
     /// @param nativeModules modules written in Java in place of a C
     ///        extension, by dotted module name: the fully qualified class
     ///        whose static `install()` registers it (a
     ///        `com.codename1.python.runtime.NativeModule`). The registry
     ///        installs each before any module runs
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
-            List<java.io.File> classPath, Map<String, String> nativeModules) {
+            ClassSource classPath, Map<String, String> nativeModules) {
         return transpile(sources, mainModule, classPath, nativeModules, DEFAULT_VIRTUAL_THREAD_STACK);
     }
 
@@ -160,14 +160,14 @@ public final class PythonTranspiler {
 
     /// @param sources relative `.py` path to source text
     /// @param mainModule the module run as `__main__`, or null for a library
-    /// @param classPath as for [#transpile(Map, String, List)]
-    /// @param nativeModules as for [#transpile(Map, String, List, Map)]
+    /// @param classPath as for [#transpile(Map, String, ClassSource)]
+    /// @param nativeModules as for [#transpile(Map, String, ClassSource, Map)]
     /// @param virtualThreadStack the bytes of C stack the generated server
     ///        asks each request's virtual thread to have (the build hint
     ///        `python.virtualThreadStack`); the backend only ever raises its
     ///        size, so `CN1_HTTP_VT_STACK` can still ask for more at start-up
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
-            List<java.io.File> classPath, Map<String, String> nativeModules, int virtualThreadStack) {
+            ClassSource classPath, Map<String, String> nativeModules, int virtualThreadStack) {
         return transpile(sources, mainModule, classPath, nativeModules, virtualThreadStack,
                 java.util.Collections.<String>emptySet(), null);
     }
@@ -185,13 +185,13 @@ public final class PythonTranspiler {
     ///        object of no known class, which costs the typed fields of
     ///        every class such an object may be; may be null
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
-            List<java.io.File> classPath, Map<String, String> nativeModules, int virtualThreadStack,
+            ClassSource classPath, Map<String, String> nativeModules, int virtualThreadStack,
             Set<String> libraries, List<String> deferred) {
         return transpile(sources, mainModule, classPath, nativeModules, virtualThreadStack, libraries, deferred,
                 null);
     }
 
-    /// As [#transpile(Map, String, List, Map, int, Set, List)], with
+    /// As [#transpile(Map, String, ClassSource, Map, int, Set, List)], with
     /// `javaNames`: the identifiers the project's own Java may look up by
     /// name -- the string literals of its sources, its tests among them,
     /// which are compiled only after the Python is transpiled and so are not
@@ -199,7 +199,7 @@ public final class PythonTranspiler {
     /// build as one the runtime looks up is, so that `Py.getattr(view,
     /// "setBeforeTick")` in a test finds it. May be null.
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
-            List<java.io.File> classPath, Map<String, String> nativeModules, int virtualThreadStack,
+            ClassSource classPath, Map<String, String> nativeModules, int virtualThreadStack,
             Set<String> libraries, List<String> deferred, Set<String> javaNames) {
         if (virtualThreadStack <= 0) {
             throw new IllegalArgumentException("virtual thread stack must be positive: " + virtualThreadStack);
@@ -621,22 +621,29 @@ public final class PythonTranspiler {
         return out;
     }
 
+    // Outside runtimeNames' try-with-resources, whose catch-all would sit over
+    // the cast erasure puts in this loop (cast semantics gate).
+    private static void addNativeModuleNames(com.codename1.python.transpiler.codegen.ClassPathReader cp,
+            java.util.Collection<String> classes, Set<String> names) throws IOException {
+        for (String cls : classes) {
+            Set<String> more = cp.names(cls.replace('.', '/'));
+            if (more != null) {
+                names.addAll(more);
+            }
+        }
+    }
+
     /// What Java may look up by name, which keeps a function or a method
     /// in the build: the identifiers among the strings of the runtime's
     /// own classes and of the modules written in Java. Null when the
     /// runtime is not on the class path.
-    private static Set<String> runtimeNames(List<java.io.File> classPath, Map<String, String> nativeModules) {
+    private static Set<String> runtimeNames(ClassSource classPath, Map<String, String> nativeModules) {
         try (com.codename1.python.transpiler.codegen.ClassPathReader cp =
                 new com.codename1.python.transpiler.codegen.ClassPathReader(classPath)) {
             Set<String> names = cp.find("com/codename1/python/runtime/Py") == null ? null
                     : cp.names("com/codename1/python/");
             if (names != null) {
-                for (String cls : nativeModules.values()) {
-                    Set<String> more = cp.names(cls.replace('.', '/'));
-                    if (more != null) {
-                        names.addAll(more);
-                    }
-                }
+                addNativeModuleNames(cp, nativeModules.values(), names);
             }
             return names;
         } catch (IOException e) {
@@ -1133,7 +1140,7 @@ public final class PythonTranspiler {
     }
 
     private static String read(String resource) {
-        InputStream found = PythonTranspiler.class.getResourceAsStream(resource); // NOPMD CloseResource - closed by the try below
+        InputStream found = TranspilerResources.open(resource); // NOPMD CloseResource - closed by the try below
         if (found == null) {
             return null;
         }
@@ -1414,7 +1421,7 @@ public final class PythonTranspiler {
 
     /// A generated class kept as a resource beside this one, in [#PACKAGE].
     private static String template(String name) {
-        try (InputStream in = PythonTranspiler.class.getResourceAsStream(name)) {
+        try (InputStream in = TranspilerResources.open("/com/codename1/python/transpiler/api/" + name)) {
             if (in == null) {
                 throw new IllegalStateException(name + " is missing from the transpiler");
             }

@@ -2,9 +2,9 @@
 #
 # Pushes a Java program to a running Codename One device runtime.
 #
-#   scripts/cn1-push.sh <MainClass.java|source-dir> [port] [--main <Class>]
+#   scripts/cn1-push.sh <MainClass.java|program.py|source-dir> [port] [--main <Class>]
 #
-# Takes a single file or a whole source tree. A real application is a tree of
+# Takes a single file or a whole source tree, Java or Python. A real application is a tree of
 # packages whose entry point is a Lifecycle subclass rather than a main, and
 # running one of those is the point of this runtime, so both shapes work.
 #
@@ -23,7 +23,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SOURCE="${1:?usage: cn1-push.sh <MainClass.java|source-dir> [port] [--main <Class>]}"
+SOURCE="${1:?usage: cn1-push.sh <MainClass.java|program.py|source-dir> [port] [--main <Class>]}"
 shift
 PORT=18234
 MAIN_OVERRIDE=""
@@ -110,7 +110,56 @@ fi
 
 echo "compiling $SOURCE"
 mkdir -p "$WORK/classes"
-if [ -d "$SOURCE" ]; then
+# A Python program -- a .py file, or a tree of them with no .java -- is
+# transpiled here first, exactly as the device's editor would: the generated
+# Java covers the classes, and the .py files travel too, as what the person
+# reads and edits. The entry module is main.py, else the only .py file.
+PY_ROOT=""
+if { [ -f "$SOURCE" ] && [[ "$SOURCE" == *.py ]]; } \
+        || { [ -d "$SOURCE" ] && [ -z "$(find "$SOURCE" -name '*.java' | head -1)" ] \
+             && [ -n "$(find "$SOURCE" -name '*.py' | head -1)" ]; }; then
+    PY_RUNTIME="$(pick_latest_artifact "$LOCAL_REPO/com/codenameone/codenameone-python-runtime" codenameone-python-runtime)"
+    PY_TRANSPILER="$(pick_latest_artifact "$LOCAL_REPO/com/codenameone/codenameone-python-transpiler" codenameone-python-transpiler)"
+    if [ -z "$PY_RUNTIME" ] || [ -z "$PY_TRANSPILER" ]; then
+        echo "codenameone-python-runtime and -transpiler not found in $LOCAL_REPO; build them first:" >&2
+        echo "  mvn -pl python-runtime,python-transpiler install -f maven/pom.xml" >&2
+        exit 1
+    fi
+    mkdir -p "$WORK/py"
+    if [ -f "$SOURCE" ]; then
+        cp "$SOURCE" "$WORK/py/"
+    else
+        cp -R "$SOURCE"/. "$WORK/py/"
+    fi
+    PY_ROOT="$WORK/py"
+    if [ -f "$PY_ROOT/main.py" ]; then
+        PY_MAIN=main
+    else
+        PY_MAIN="$(find "$PY_ROOT" -name '*.py' | head -2)"
+        if [ "$(echo "$PY_MAIN" | wc -l)" -ne 1 ]; then
+            echo "several .py files and no main.py: name the entry module main.py" >&2
+            exit 1
+        fi
+        PY_MAIN="$(basename "$PY_MAIN" .py)"
+    fi
+    "$JDK/bin/java" -cp "$PY_TRANSPILER" com.codename1.python.transpiler.api.Main \
+        -cp "$CORE_JAR:$PY_RUNTIME" "$PY_ROOT" "$WORK/gen" "$PY_MAIN"
+    # The device's launcher, as the editor writes it (IdePython.launcher).
+    cat > "$WORK/gen/com/codename1/generated/python/InstantMain.java" <<'JAVA'
+package com.codename1.generated.python;
+
+public final class InstantMain {
+    public static void main(String[] args) {
+        if (PythonModules.runMain() == 0) {
+            PythonModules.callMain("start");
+        }
+    }
+}
+JAVA
+    SOURCE_ROOT="$WORK/gen"
+    find "$WORK/gen" -name '*.java' > "$WORK/sources.txt"
+    CORE_JAR="$CORE_JAR:$PY_RUNTIME"
+elif [ -d "$SOURCE" ]; then
     SOURCE_ROOT="$SOURCE"
     find "$SOURCE" -name '*.java' > "$WORK/sources.txt"
     if [ ! -s "$WORK/sources.txt" ]; then
@@ -140,6 +189,7 @@ public final class Pack {
         String mainClass = a[1];
         File sourceRoot = new File(a[2]);
         File out = new File(a[3]);
+        File pythonRoot = a.length > 4 && a[4].length() > 0 ? new File(a[4]) : null;
 
         InterpBundleWriter w = new InterpBundleWriter();
         List<File> classes = new ArrayList<File>();
@@ -187,6 +237,9 @@ public final class Pack {
             String text = new String(Files.readAllBytes(sourceRoot.toPath()), "UTF-8");
             w.addSource(InterpBundleWriter.sourceKey(
                     InterpBundleWriter.packageOf(text), sourceRoot.getName()), text);
+        }
+        if (pythonRoot != null) {
+            InterpBundleFiles.addPythonTree(w, pythonRoot);
         }
         if (mainClass.length() == 0) {
             mainClass = findEntryPoint(classesDir, classes);
@@ -303,7 +356,7 @@ public final class Pack {
 JAVA
 "$JDK/bin/javac" -nowarn -cp "$PARPAR_JAR:$ASM_JARS" -d "$WORK" "$WORK/Pack.java"
 "$JDK/bin/java" -cp "$WORK:$PARPAR_JAR:$ASM_JARS" Pack \
-    "$WORK/classes" "$MAIN_OVERRIDE" "$SOURCE_ROOT" "$WORK/program.cn1ip"
+    "$WORK/classes" "$MAIN_OVERRIDE" "$SOURCE_ROOT" "$WORK/program.cn1ip" "$PY_ROOT"
 
 echo "awaiting the device on 127.0.0.1:$PORT"
 # Delegate the push to the shipping DevicePush entry point rather than a

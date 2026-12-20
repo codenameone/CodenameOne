@@ -159,6 +159,32 @@ public final class InterpBundleFiles {
     }
 
     /**
+     * Adds every {@code .py} file under {@code root} as a source keyed
+     * {@code python/<path from root>}, the key the device's editor uses. A
+     * Python program's classes are covered by the Java the transpiler made
+     * of it (a source root of its own); these are what the person reads and
+     * edits, and what the device turns back into an editable project.
+     */
+    public static void addPythonTree(InterpBundleWriter w, File root) throws IOException {
+        addPythonTree(w, root, "");
+    }
+
+    private static void addPythonTree(InterpBundleWriter w, File dir, String rel) throws IOException {
+        File[] kids = dir.listFiles();
+        if (kids == null) {
+            return;
+        }
+        for (File f : kids) {
+            if (f.isDirectory()) {
+                addPythonTree(w, f, rel + f.getName() + "/");
+            } else if (f.getName().endsWith(".py")) {
+                w.addSource("python/" + rel + f.getName(),
+                        new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+            }
+        }
+    }
+
+    /**
      * Adds a cn1lib's Java half -- a jar, or a directory of classes -- as
      * library classes, which the runtime runs without source. Its other files
      * are added as resources, except a {@code theme.res}, which is the

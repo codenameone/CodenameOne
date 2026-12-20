@@ -4549,12 +4549,19 @@ JAVA_VOID java_lang_Thread_start__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT th) {
 	// fixes the "error 35" problem that occurred after a 
 	// finite number of threads. [ddyer 5/2017]
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-#if defined(__linux__) && !defined(__ANDROID__)
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
     // musl's default thread stack is only 128KB (glibc defaults to 8MB). ParparVM's
     // recursive C interpreter painting a deep component tree (e.g. a Replace/Fade
     // transition) easily overflows 128KB, corrupting the thread stack and crashing
     // at a varying site. Pin a JVM-sized 16MB stack so CN1 threads behave the same
     // as on every other port regardless of the linked libc.
+    //
+    // Apple too: a secondary pthread there gets 512KB, and translated methods with
+    // many locals have frames of 10-20KB each. The Python transpiler that
+    // Codename One Instant runs on the device exhausted it 35 frames deep, and the
+    // guard-page fault reached Java as a RuntimeException with no message. The
+    // size is a reservation; pages are committed only as they are touched, and
+    // cn1ComputeNativeStackLimit reads the real size back for the overflow check.
     pthread_attr_setstacksize(&attr, CN1_THREAD_STACK_BYTES);
 #endif
     int rc = pthread_create(&pt, &attr, threadRunner, (void *)th);

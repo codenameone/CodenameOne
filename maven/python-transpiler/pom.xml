@@ -37,6 +37,79 @@
                     <target>1.8</target>
                 </configuration>
             </plugin>
+            <!-- The \N{...} name table, from the building JDK's Character.getName.
+                 The parser reads it as a resource because it also runs on a device
+                 (Codename One Instant), whose class library has no Character.getName. -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.0.0</version>
+                <executions>
+                    <execution>
+                        <id>unicode-name-table</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>java</goal>
+                        </goals>
+                        <configuration>
+                            <mainClass>com.codename1.python.transpiler.jvm.UnicodeNameTable</mainClass>
+                            <arguments>
+                                <argument>${project.build.outputDirectory}/com/codename1/python/transpiler/parser/UnicodeNames.txt</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- The device jar (classifier "device"), what Codename One Instant runs
+                 to transpile on the phone. It leaves out the JVM-only package
+                 (`jvm`: files, zips, the JDK) and the command line, and moves
+                 java.math.BigInteger and java.util.regex onto the framework's own
+                 classes, which the device has; the app build's bytecode compliance
+                 pass moves the String regex members (split, matches...) as it does
+                 for every application. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>device-jar</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <shadedArtifactAttached>true</shadedArtifactAttached>
+                            <shadedClassifierName>device</shadedClassifierName>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <artifactSet>
+                                <includes>
+                                    <include>${project.groupId}:${project.artifactId}</include>
+                                </includes>
+                            </artifactSet>
+                            <filters>
+                                <filter>
+                                    <artifact>${project.groupId}:${project.artifactId}</artifact>
+                                    <excludes>
+                                        <exclude>com/codename1/python/transpiler/jvm/**</exclude>
+                                        <exclude>com/codename1/python/transpiler/api/Main.class</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <relocations>
+                                <relocation>
+                                    <pattern>java.math.BigInteger</pattern>
+                                    <shadedPattern>com.codename1.util.BigInteger</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>java.util.regex</pattern>
+                                    <shadedPattern>com.codename1.util.regex</shadedPattern>
+                                </relocation>
+                            </relocations>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>com.github.spotbugs</groupId>
                 <artifactId>spotbugs-maven-plugin</artifactId>

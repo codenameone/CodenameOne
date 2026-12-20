@@ -3787,6 +3787,9 @@ final class Attr {
         if (l.params.size() != sam.params.size()) {
             return false;
         }
+        if (l.explicitParams && !explicitParamsMatch(l, sam, env)) {
+            return false;
+        }
         boolean voidSam = sam.returnType.tag == Type.Tag.VOID;
         if (l.body instanceof Tree.Block) {
             boolean valueReturn = hasValueReturn(l.body);
@@ -3829,7 +3832,11 @@ final class Attr {
         if (site == null) {
             return true;
         }
-        for (MethodSymbol m : collectMethods(site, r.name)) {
+        List<MethodSymbol> candidates = collectMethods(site, r.name);
+        if (candidates.size() == 1 && !exactRefParamsMatch(candidates.get(0), sam, typeQualified)) {
+            return false;
+        }
+        for (MethodSymbol m : candidates) {
             int p = m.params.size();
             boolean arityOk = p == n || m.isVarargs() && n >= p - 1;
             boolean unboundOk = typeQualified && !m.isStatic() && (p == n - 1 || m.isVarargs() && n - 1 >= p - 1);
@@ -3838,6 +3845,101 @@ final class Attr {
             }
         }
         return false;
+    }
+
+    /// An explicitly typed lambda is pertinent to applicability (JLS
+    /// 15.12.2.2): its parameter types must be the function type's, so
+    /// `(Object a) -> ...` is not a candidate for `run(Object[] a)`. Only a
+    /// parameter the interface declares without a type variable is compared;
+    /// one that mentions a type variable needs inference and is left to it.
+    private boolean explicitParamsMatch(Tree.Lambda l, MethodSymbol sam, Env env) {
+        compiler.quiet++;
+        try {
+            for (int i = 0; i < l.params.size(); i++) {
+                Tree.VarDef p = l.params.get(i);
+                if (p.vartype == null) {
+                    return true;
+                }
+                Type declared = sam.params.get(i);
+                if (mentionsTypeVar(declared)) {
+                    continue;
+                }
+                Type lt = attribType(p.vartype, env);
+                if (lt == null || lt.isErroneous()) {
+                    return true;
+                }
+                if (!sameErasure(lt, declared)) {
+                    return false;
+                }
+            }
+            return true;
+        } finally {
+            compiler.quiet--;
+        }
+    }
+
+    /// An exact method reference (the name has one method, JLS 15.13.1) is
+    /// pertinent to applicability too: `Owner::load0` with `load0(int)` is not
+    /// a candidate for `exec(PyModule)`. Checked only for the plain shapes --
+    /// a static method, or a bound receiver, taking exactly the function
+    /// type's parameters, none generic -- and every other shape is left as a
+    /// candidate, which is what the arity check alone answered before.
+    private boolean exactRefParamsMatch(MethodSymbol m, MethodSymbol sam, boolean typeQualified) {
+        if (m.isVarargs() || !m.typeParams.isEmpty() || m.params.size() != sam.params.size()
+                || typeQualified && !m.isStatic()) {
+            return true;
+        }
+        for (int i = 0; i < m.params.size(); i++) {
+            Type from = sam.params.get(i);
+            Type to = m.params.get(i);
+            if (mentionsTypeVar(from) || mentionsTypeVar(to)) {
+                continue;
+            }
+            if (!types.isAssignable(from, to, true, null)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean mentionsTypeVar(Type t) {
+        if (t == null) {
+            return true;
+        }
+        switch (t.tag) {
+            case TYPEVAR:
+            case WILDCARD:
+            case INFERENCE:
+            case INTERSECTION:
+            case ERROR:
+                return true;
+            case ARRAY:
+                return mentionsTypeVar(((Type.ArrayType) t).elem);
+            case CLASS:
+                for (Type arg : ((Type.ClassType) t).args) {
+                    if (mentionsTypeVar(arg)) {
+                        return true;
+                    }
+                }
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private boolean sameErasure(Type a, Type b) {
+        Type x = types.erased(a);
+        Type y = types.erased(b);
+        if (x.tag != y.tag) {
+            return false;
+        }
+        if (x.tag == Type.Tag.ARRAY) {
+            return sameErasure(((Type.ArrayType) x).elem, ((Type.ArrayType) y).elem);
+        }
+        if (x.tag == Type.Tag.CLASS) {
+            return ((Type.ClassType) x).sym == ((Type.ClassType) y).sym;
+        }
+        return true;
     }
 
     private Object quietQualifier(Tree q, Env env) {

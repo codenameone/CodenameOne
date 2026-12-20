@@ -1,0 +1,118 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.devruntime;
+
+import com.codename1.python.transpiler.ast.Node;
+import com.codename1.python.transpiler.parser.Parser;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The Python console: one cell at a time, with the names earlier cells
+/// defined still there.
+///
+/// A program here is translated to classes and run by the interpreter; the
+/// interpreter cannot add classes to a program that is running, and a
+/// translated module keeps its globals in fields of its own class. So a cell
+/// is run by **replaying**: every cell accepted so far runs again first, with
+/// what it prints discarded, and then the new one, whose last expression, if
+/// it ends with one, is echoed as the interactive interpreter echoes it. A
+/// cell that fails is not kept. What a replayed cell does besides printing
+/// (a form it shows, a file it writes) happens again; the console says so.
+final class IdeRepl {
+    /// The module the console runs; the project's own modules stay
+    /// importable beside it.
+    static final String MODULE = "cn1_repl";
+    static final String PATH = MODULE + ".py";
+
+    private final List<String> accepted = new ArrayList<String>();
+
+    /// The cells kept so far, oldest first.
+    List<String> cells() {
+        return new ArrayList<String>(accepted);
+    }
+
+    void accept(String cell) {
+        accepted.add(cell);
+    }
+
+    void clear() {
+        accepted.clear();
+    }
+
+    /// The module that runs `cell` after the accepted ones. Throws the
+    /// parser's `PythonSyntaxError` when `cell` does not parse, so the
+    /// mistake is reported in the cell's own lines.
+    String program(String cell) {
+        StringBuilder b = new StringBuilder();
+        b.append("import sys as _cn1_sys\n")
+                .append("class _Cn1Mute:\n")
+                .append("    def write(self, s):\n")
+                .append("        return len(s)\n")
+                .append("    def flush(self):\n")
+                .append("        pass\n")
+                .append("_cn1_shown = _cn1_sys.stdout\n")
+                .append("_cn1_sys.stdout = _Cn1Mute()\n");
+        for (String c : accepted) {
+            b.append(c);
+            if (!c.endsWith("\n")) {
+                b.append('\n');
+            }
+        }
+        b.append("_cn1_sys.stdout = _cn1_shown\n");
+        b.append(echoed(cell));
+        return b.toString();
+    }
+
+    /// `cell` with its last statement, when that is an expression, assigned
+    /// and printed as `repr` unless it is None. The statement runs to the end
+    /// of the cell, so it starts at its line and column and takes the rest.
+    static String echoed(String cell) {
+        Node.Module m = Parser.parse(cell, PATH);
+        if (m.body.isEmpty() || !(m.body.get(m.body.size() - 1) instanceof Node.ExprStmt)) {
+            return cell.endsWith("\n") ? cell : cell + "\n";
+        }
+        Node last = m.body.get(m.body.size() - 1);
+        int start = offsetOf(cell, last.line, last.col);
+        String expr = cell.substring(start);
+        // Parentheses let the expression span lines as written; the newline
+        // before the closing one keeps a trailing comment from eating it.
+        return cell.substring(0, start) + "\n_cn1_value = (\n" + expr + "\n)\n"
+                + "if _cn1_value is not None:\n"
+                + "    print(repr(_cn1_value))\n";
+    }
+
+    /// The offset of 1-based `line` and `col` (the parser's positions) in `text`.
+    private static int offsetOf(String text, int line, int col) {
+        int off = 0;
+        for (int l = 1; l < line; l++) {
+            int nl = text.indexOf('\n', off);
+            if (nl < 0) {
+                return text.length();
+            }
+            off = nl + 1;
+        }
+        return Math.min(text.length(), off + Math.max(0, col - 1));
+    }
+}

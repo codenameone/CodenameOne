@@ -80,6 +80,10 @@ final class ToolSupport {
                 t.dependsOn(main.getClassesTaskName());
                 t.getClassDirs().from(main.getOutput().getClassesDirs());
                 t.getSourceDirs().from(project.provider(() -> main.getAllJava().getSrcDirs()));
+                // A Python application's .py files, shown and edited on the
+                // device; the generated Java beside them is in the source set.
+                t.getSourceDirs().from(project.provider(() -> AppSupport.pythonDirectory(
+                        project.findProperty(AppSupport.PYTHON_SOURCE_DIR_PROPERTY), project.getProjectDir())));
                 t.getMainClass().set(project.getProviders().gradleProperty("cn1.push.main"));
                 t.getLibraries().set(project.provider(() -> pushLibraries(project, false)));
                 t.getLibrarySources().set(project.provider(() -> pushLibraries(project, true)));

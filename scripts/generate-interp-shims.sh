@@ -25,15 +25,22 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="$ROOT/scripts/cn1-device-runtime"
 CORE_JAR="$ROOT/maven/core/target/codenameone-core-8.0-SNAPSHOT.jar"
+# The Python runtime ships in the app too: a translated Python program's
+# classes extend its types, so they are shimmed like core's (common/pom.xml
+# passes the same two jars).
+PYRT_JAR="$ROOT/maven/python-runtime/target/codenameone-python-runtime-8.0-SNAPSHOT.jar"
 # The device's java.* API, as the application tool chain sees it. Not the JDK
 # (thousands of types the device lacks) and not vm/JavaAPI (which has types the
 # app classpath does not expose, ReentrantLock among them).
-JAVA_RUNTIME="$(ls "$ROOT"/.m2-local/com/codenameone/java-runtime/*/java-runtime-*.jar 2>/dev/null \
-    | grep -vE 'sources|javadoc' | head -1)"
-if [ -z "$JAVA_RUNTIME" ]; then
-    JAVA_RUNTIME="$(ls "$HOME"/.m2/repository/com/codenameone/java-runtime/*/java-runtime-*.jar 2>/dev/null \
-        | grep -vE 'sources|javadoc' | head -1)"
-fi
+# The checkout's own repository first (maven/.m2-repo, where every build here
+# installs), then the older locations. `|| true`: under pipefail a location
+# that does not exist would otherwise end the script without a word.
+JAVA_RUNTIME=""
+for repo in "$ROOT/maven/.m2-repo" "$ROOT/.m2-local" "$HOME/.m2/repository"; do
+    JAVA_RUNTIME="$(ls "$repo"/com/codenameone/java-runtime/*/java-runtime-*.jar 2>/dev/null \
+        | grep -vE 'sources|javadoc' | head -1 || true)"
+    [ -n "$JAVA_RUNTIME" ] && break
+done
 if [ -z "$JAVA_RUNTIME" ]; then
     echo "codenameone-java-runtime not found; build it first" >&2
     exit 1
@@ -44,6 +51,12 @@ if [ ! -f "$CORE_JAR" ]; then
     echo "build it first:  mvn -f maven/pom.xml -pl core install -DskipTests" >&2
     exit 1
 fi
+if [ ! -f "$PYRT_JAR" ]; then
+    echo "python runtime jar not built: $PYRT_JAR" >&2
+    echo "build it first (JDK 17):  mvn -f maven/pom.xml -pl python-runtime install -DskipTests" >&2
+    exit 1
+fi
+API_JARS="$CORE_JAR:$PYRT_JAR"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -60,8 +73,12 @@ fi
 
 # ASM reads the device runtime's method tables; reflection over the running JDK
 # reports methods the phone does not have.
-ASM="$(find "$ROOT/.m2-local/org/ow2/asm" "$HOME/.m2/repository/org/ow2/asm" \
-    -name 'asm-9.8.jar' 2>/dev/null | head -1)"
+ASM=""
+for repo in "$ROOT/maven/.m2-repo" "$ROOT/.m2-local" "$HOME/.m2/repository"; do
+    [ -d "$repo/org/ow2/asm" ] || continue
+    ASM="$(find "$repo/org/ow2/asm" -name 'asm-9.8.jar' 2>/dev/null | head -1 || true)"
+    [ -n "$ASM" ] && break
+done
 if [ -z "$ASM" ]; then
     echo "asm not found in the local repositories" >&2
     exit 1
@@ -76,7 +93,7 @@ SEED="$APP/tools/unshimmable-by-contract.txt"
 SEED_ARG=()
 [ -f "$SEED" ] && SEED_ARG=(--exclude "$SEED")
 java -cp "$WORK:$CORE_JAR:$ASM" com.codenameone.devruntime.tools.GenerateInterpShims \
-    "$OUT" "$CORE_JAR" --java-runtime "$JAVA_RUNTIME" "${SEED_ARG[@]}"
+    "$OUT" "$API_JARS" --java-runtime "$JAVA_RUNTIME" "${SEED_ARG[@]}"
 
 # Every generated shim must compile: a shim that does not is a bug in the
 # generator, not a property of the framework. That is not a theoretical
@@ -89,7 +106,7 @@ java -cp "$WORK:$CORE_JAR:$ASM" com.codenameone.devruntime.tools.GenerateInterpS
 # Anything else reaching javac is a defect and fails the build here.
 CLASSES="$WORK/classes"
 mkdir -p "$CLASSES"
-if ! javac -nowarn -proc:none -d "$CLASSES" -cp "$CORE_JAR" "$GEN"/*.java 2> "$WORK/errors.txt"; then
+if ! javac -nowarn -proc:none -d "$CLASSES" -cp "$API_JARS" "$GEN"/*.java 2> "$WORK/errors.txt"; then
     echo "generated shims do not compile -- this is a generator bug, not a limitation" >&2
     grep -E "error:" "$WORK/errors.txt" | head -20 >&2
     echo >&2
@@ -128,7 +145,7 @@ done
 SECOND="$WORK/second"
 mkdir -p "$SECOND"
 java -cp "$WORK:$CORE_JAR:$ASM" com.codenameone.devruntime.tools.GenerateInterpShims \
-    "$SECOND" "$CORE_JAR" --java-runtime "$JAVA_RUNTIME" "${SEED_ARG[@]}" > /dev/null
+    "$SECOND" "$API_JARS" --java-runtime "$JAVA_RUNTIME" "${SEED_ARG[@]}" > /dev/null
 if ! diff -rq "$SECOND/com/codenameone/devruntime/gen" "$GEN" > "$WORK/unstable.txt"; then
     echo "generation is not reproducible -- the same inputs produced different shims:" >&2
     head -5 "$WORK/unstable.txt" >&2

@@ -33,7 +33,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /// Command line: `Main [-cp <class path>] [-vtstack <size>] <source root> <output root> [main module]`.
@@ -103,7 +102,7 @@ public final class Main {
         Map<String, String> out;
         List<String> deferred = new ArrayList<String>();
         try {
-            out = PythonTranspiler.transpile(sources, args.length == 3 && !args[2].isEmpty() ? args[2] : null, classPath,
+            out = PythonTranspiler.transpile(sources, args.length == 3 && !args[2].isEmpty() ? args[2] : null, com.codename1.python.transpiler.jvm.JvmClassSource.of(classPath),
                     java.util.Collections.<String, String>emptyMap(), stack, libraries, deferred);
         } catch (PythonSyntaxError e) {
             System.err.println(e.getMessage());
@@ -124,20 +123,28 @@ public final class Main {
     }
 
     private static void readSources(Path root, Map<String, String> sources) throws IOException {
-        List<Path> files;
-        try (Stream<Path> s = Files.walk(root)) {
-            // The build directives sit at the root, beside the modules.
-            // Template files too: jinja2's loaders read them, and the build
-            // lexes them (Jinja2Lowering).
-            files = s.filter(p -> p.toString().endsWith(".py")
-                    || p.equals(root.resolve("cn1-python.properties"))
-                    || com.codename1.python.transpiler.codegen.Jinja2Lowering.isTemplateFile(
-                            root.relativize(p).toString().replace(File.separatorChar, '/')))
-                    .collect(Collectors.toCollection(ArrayList::new));
-        }
+        List<Path> files = walk(root);
         for (Path p : files) {
             sources.put(root.relativize(p).toString().replace(File.separatorChar, '/'),
                     new String(Files.readAllBytes(p), StandardCharsets.UTF_8));
         }
+    }
+
+    // The stream's result is returned rather than assigned inside the try:
+    // a collect's cast would otherwise sit under the try-with-resources
+    // catch-all (cast semantics gate).
+    private static List<Path> walk(Path root) throws IOException {
+        List<Path> out = new ArrayList<Path>();
+        try (Stream<Path> s = Files.walk(root)) {
+            // The build directives sit at the root, beside the modules.
+            // Template files too: jinja2's loaders read them, and the build
+            // lexes them (Jinja2Lowering).
+            s.filter(p -> p.toString().endsWith(".py")
+                    || p.equals(root.resolve("cn1-python.properties"))
+                    || com.codename1.python.transpiler.codegen.Jinja2Lowering.isTemplateFile(
+                            root.relativize(p).toString().replace(File.separatorChar, '/')))
+                    .forEach(out::add);
+        }
+        return out;
     }
 }
