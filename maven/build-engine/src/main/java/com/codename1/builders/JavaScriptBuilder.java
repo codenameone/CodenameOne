@@ -225,6 +225,7 @@ public class JavaScriptBuilder extends Executor {
             // The main class itself extends ExtensionApplication: the project is an extension
             // and nothing else, so the one translation is the extension's.
             boolean extensionOnly = fullMainClass.equals(extensionUsage.applicationClass);
+            extensionOnlyProject = extensionOnly;
 
             File portSources = locateJavaScriptPortSources(request);
             File portClassesStaged = stageJavaScriptPort(request, portSources, stageClasses, portClasses);
@@ -255,6 +256,11 @@ public class JavaScriptBuilder extends Executor {
 
             File parparvmCompilerJar = extractParparVMCompiler();
 
+            if (extensionArtifactOnly) {
+                return writeExtensionOnly(request, buildDir, stageClasses, parparvmCompilerJar,
+                        extensionUsage, extensionApiReferenced, extensionOnly, translatorAppName,
+                        extensionAppName);
+            }
             if (!runByteCodeTranslator(parparvmCompilerJar, stageClasses, translatorOut, translatorAppName,
                     request.getPackageName(), request.getMainClass(), request.getVersion(), request)) {
                 return false;
@@ -319,6 +325,7 @@ public class JavaScriptBuilder extends Executor {
                 // every build artifact out of the build directory before it is deleted.
                 File extensionZip;
                 try {
+                    extensionArtifactDir = new File(buildDir, request.getMainClass() + "-extension");
                     extensionZip = JavaScriptExtension.write(buildDir, request.getMainClass(), request,
                             extensionUsage, extensionBundle);
                 } catch (IOException ex) {
@@ -353,6 +360,12 @@ public class JavaScriptBuilder extends Executor {
     private void stageSourceJar(File sourceZip, File stageClasses) throws IOException {
         if (sourceZip == null || !sourceZip.isFile()) {
             throw new IOException("Application source jar is missing: " + sourceZip);
+        }
+        // Another target's build (buildBrowserExtension) is handed the application's classes
+        // alone, with Codename One's core as a jar of its own; a JavaScript build's source jar
+        // carries both. Core goes first so the application's classes win where they overlap.
+        if (extensionArtifactOnly && getCodenameOneJar() != null && getCodenameOneJar().isFile()) {
+            unzip(getCodenameOneJar(), stageClasses, stageClasses, stageClasses);
         }
         unzip(sourceZip, stageClasses, stageClasses, stageClasses);
     }
@@ -1061,8 +1074,81 @@ public class JavaScriptBuilder extends Executor {
         }
     }
 
+    /**
+     * Set by {@link #buildBrowserExtension}: the build produces the browser extension and
+     * nothing else. The web application is not translated or packaged; only the extension's own
+     * translation runs (or none, for a companion-only extension).
+     */
+    private boolean extensionArtifactOnly;
+
+    /** Whether the last build's main class itself extends ExtensionApplication. */
+    private boolean extensionOnlyProject;
+
+    /** Whether the project is an extension and nothing else (its main class is the extension). */
+    public boolean isExtensionOnlyProject() {
+        return extensionOnlyProject;
+    }
+
+    /** The unpacked extension directory the last build wrote, or null when it wrote none. */
+    private File extensionArtifactDir;
+
+    /**
+     * Produces just the browser extension of the application in {@code sourceZip}, for a build
+     * of another target that embeds it: the macOS and iOS builders put it inside a Safari web
+     * extension. Runs the same detection, translation and packaging as a JavaScript build, so
+     * the extension is the one that build ships. Answers the unpacked extension directory, or
+     * null when the application has no extension (or {@code javascript.extension=false}).
+     */
+    public File buildBrowserExtension(File sourceZip, BuildRequest request, File buildDir) throws BuildException {
+        extensionArtifactOnly = true;
+        extensionArtifactDir = null;
+        setBuildDirectory(buildDir);
+        if (!build(sourceZip, request)) {
+            throw new BuildException("The browser extension could not be built");
+        }
+        return extensionArtifactDir;
+    }
+
     /** Set while the translation being run is a browser extension's, which loads it in chunks. */
     private boolean translatingExtension;
+
+    /**
+     * The extension-only half of {@link #build}: what {@link #buildBrowserExtension} needs, with
+     * no web application translated beside it.
+     */
+    private boolean writeExtensionOnly(BuildRequest request, File buildDir, File stageClasses,
+                                       File compilerJar, ExtensionUsage usage, boolean apiReferenced,
+                                       boolean extensionOnly, String translatorAppName,
+                                       String extensionAppName) throws Exception {
+        if (usage.applicationClass == null && !JavaScriptExtension.isWanted(request, apiReferenced)) {
+            return true;
+        }
+        File bundle = null;
+        if (usage.applicationClass != null) {
+            String appName = extensionOnly ? translatorAppName : extensionAppName;
+            File out = new File(buildDir, "translator-extension-output");
+            MacOSNativeBuilder.deleteRecursively(out);
+            out.mkdirs();
+            translatingExtension = true;
+            if (!runByteCodeTranslator(compilerJar, stageClasses, out, appName,
+                    request.getPackageName(), request.getMainClass(), request.getVersion(), request)) {
+                return false;
+            }
+            bundle = locateDistDir(out, appName);
+            if (bundle == null) {
+                error("Translator did not produce the extension's bundle under " + out, null);
+                return false;
+            }
+            mergeTranslatorRootResources(out, bundle);
+        }
+        try {
+            JavaScriptExtension.write(buildDir, request.getMainClass(), request, usage, bundle);
+        } catch (IOException ex) {
+            throw new BuildException("Browser extension: " + ex.getMessage(), ex);
+        }
+        extensionArtifactDir = new File(buildDir, request.getMainClass() + "-extension");
+        return true;
+    }
 
     private boolean runByteCodeTranslator(File compilerJar, File stageClasses, File translatorOut,
                                           String translatorAppName, String packageName, String mainClass,

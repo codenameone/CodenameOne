@@ -29,6 +29,8 @@ import com.codename1.build.shared.PlatformFeatureCatalog;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -834,6 +836,9 @@ public class MacOSNativeBuilder extends Executor {
         applySettingToProject(distDir, appName, "ENABLE_HARDENED_RUNTIME",
                 hints.isHardenedRuntime() ? "YES" : "NO");
         applySigningToProject(distDir, appName, hints);
+        // After every project-wide rewrite above: those reach each configuration in the
+        // project, and the extension's identifier, entitlements and profile are its own.
+        embedSafariExtension(sourceZip, request, hints, tmpFile, distDir, appName);
 
         resultDir = new File(tmpFile, "result");
         // Emptied, not just created. The build directory survives a local build
@@ -1325,6 +1330,84 @@ public class MacOSNativeBuilder extends Executor {
      * changes one line in the project, which is visible and editable; an absent
      * setting is neither.</p>
      */
+    /// Set once the application's browser extension is embedded as a Safari web extension.
+    /// From then on the application's bundle identifier, entitlements and provisioning
+    /// profile are written into its own target rather than passed to xcodebuild, which would
+    /// apply them to the extension's target too (buildChannel).
+    private boolean safariExtensionEmbedded;
+
+    /// Builds the application's browser extension with the JavaScript builder, exactly as a
+    /// JavaScript build would ship it, and embeds it in the app as a Safari web extension
+    /// (SafariWebExtension). Nothing happens for an application with no extension, or with
+    /// javascript.extension=false. The JavaScript port and translator come from the ParparVM
+    /// bundle this build already resolved, so detecting an extension downloads nothing more.
+    private void embedSafariExtension(File sourceZip, BuildRequest request, MacOSBuildHints hints,
+                                      File tmpFile, File distDir, String appName) throws BuildException {
+        JavaScriptBuilder js = new JavaScriptBuilder();
+        js.setLogger(getLogger());
+        js.setCodenameOneJar(getCodenameOneJar());
+        // A customer build attaches the ports instead of putting them on the class path; the
+        // JavaScript builder reads its port and translator through them.
+        for (File jar : getPortJars()) {
+            js.addPortJar(jar);
+        }
+        File extensionDir = js.buildBrowserExtension(sourceZip, request, new File(tmpFile, "browser-extension"));
+        if (extensionDir == null) {
+            return;
+        }
+        if (js.isExtensionOnlyProject()) {
+            throw new BuildException("Safari extension: the main class extends ExtensionApplication, so the "
+                    + "project is an extension with no macOS application to carry it. Build it for "
+                    + "macOS from an application whose main class is the app, or set "
+                    + "javascript.extension=false for this build.");
+        }
+        String bundleId = hints.getBundleId() == null ? "" : hints.getBundleId().trim();
+        if (bundleId.length() == 0) {
+            throw new BuildException("Safari extension: the application has no bundle identifier to derive "
+                    + "the extension's from");
+        }
+        String profile = request.getArg(SafariWebExtension.HINT_PROFILE, "").trim();
+        if (!hints.usesAutomaticSigning() && profile.length() == 0) {
+            for (String channel : hints.getChannels()) {
+                String hostProfile = hints.getProvisioningProfileFor(channel);
+                if (hostProfile != null && hostProfile.trim().length() > 0) {
+                    throw new BuildException("Safari extension: the application is signed manually with a "
+                            + "provisioning profile, and the extension needs one of its own, for "
+                            + bundleId + SafariWebExtension.BUNDLE_SUFFIX + ". Name it with the "
+                            + SafariWebExtension.HINT_PROFILE + " build hint.");
+                }
+            }
+        }
+        File pbxproj = new File(new File(distDir, appName + ".xcodeproj"), "project.pbxproj");
+        try {
+            java.util.List<String> resources = SafariWebExtension.writeSources(distDir, appName, extensionDir);
+            String body = readFileToString(pbxproj);
+            body = SafariWebExtension.addTarget(body, appName, resources,
+                    bundleId + SafariWebExtension.BUNDLE_SUFFIX, hints.getMinDeploymentTarget(), profile);
+            body = SafariWebExtension.setTargetSetting(body, appName, "PRODUCT_BUNDLE_IDENTIFIER", bundleId);
+            Files.write(pbxproj.toPath(), body.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException | IllegalArgumentException ex) {
+            throw new BuildException("Safari extension: could not add it to the Xcode project (" + ex.getMessage()
+                    + ")", ex);
+        }
+        safariExtensionEmbedded = true;
+        log("Embedded the browser extension as a Safari web extension (" + bundleId
+                + SafariWebExtension.BUNDLE_SUFFIX + ")");
+    }
+
+    /// The application target's own value for one setting, for a build with an embedded
+    /// extension (see safariExtensionEmbedded).
+    private void setAppTargetSetting(File distDir, String appName, String key, String value)
+            throws BuildException {
+        File pbxproj = new File(new File(distDir, appName + ".xcodeproj"), "project.pbxproj");
+        try {
+            String body = SafariWebExtension.setTargetSetting(readFileToString(pbxproj), appName, key, value);
+            Files.write(pbxproj.toPath(), body.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException | IllegalArgumentException ex) {
+            throw new BuildException("Could not set " + key + " for the application target", ex);
+        }
+    }
+
     private void attachEntitlementsToProject(File distDir, String appName, MacOSBuildHints hints) {
         java.util.List<String> channels = hints.getChannels();
         if (channels.isEmpty()) {
@@ -2579,7 +2662,9 @@ public class MacOSNativeBuilder extends Executor {
         // turns into a bundle nothing can install; the id itself is always
         // derived from the package when no hint sets it, so this cannot
         // silently fall back to the translator value in a normal build.
-        if (hints.getBundleId() != null && hints.getBundleId().trim().length() > 0) {
+        // With an embedded Safari extension the identifier is already in the application
+        // target (embedSafariExtension): on the command line it would reach the extension too.
+        if (!safariExtensionEmbedded && hints.getBundleId() != null && hints.getBundleId().trim().length() > 0) {
             cmd.add("PRODUCT_BUNDLE_IDENTIFIER=" + hints.getBundleId().trim());
         }
         // The template hard-codes ENABLE_HARDENED_RUNTIME = YES in both
@@ -2617,7 +2702,11 @@ public class MacOSNativeBuilder extends Executor {
                 // one.
                 String profile = hints.getProvisioningProfileFor(channel);
                 if (profile != null && profile.length() > 0) {
-                    cmd.add("PROVISIONING_PROFILE_SPECIFIER=" + profile);
+                    if (safariExtensionEmbedded) {
+                        setAppTargetSetting(distDir, appName, "PROVISIONING_PROFILE_SPECIFIER", profile);
+                    } else {
+                        cmd.add("PROVISIONING_PROFILE_SPECIFIER=" + profile);
+                    }
                 }
             }
             // The generated entitlements have to be named here. Neither the
@@ -2627,7 +2716,12 @@ public class MacOSNativeBuilder extends Executor {
             // and the scanned capabilities -- camera, Bluetooth, location,
             // network server -- are absent, which shows up as a submission
             // rejection or a permission denial rather than as a build failure.
-            cmd.add("CODE_SIGN_ENTITLEMENTS=" + entitlements.getAbsolutePath());
+            if (safariExtensionEmbedded) {
+                // The extension has entitlements of its own (SafariWebExtension).
+                setAppTargetSetting(distDir, appName, "CODE_SIGN_ENTITLEMENTS", entitlements.getAbsolutePath());
+            } else {
+                cmd.add("CODE_SIGN_ENTITLEMENTS=" + entitlements.getAbsolutePath());
+            }
             if (hints.getTeamId() != null && hints.getTeamId().length() > 0) {
                 cmd.add("DEVELOPMENT_TEAM=" + hints.getTeamId());
             }

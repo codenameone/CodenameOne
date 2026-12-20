@@ -312,6 +312,11 @@ public abstract class Executor {
         this.logger = log;
     }
 
+    /// The log this build reports to, for a nested builder that should report to it too.
+    public Log getLogger() {
+        return logger;
+    }
+
     public static interface ClassScanner {
 
         public void usesClass(String cls);

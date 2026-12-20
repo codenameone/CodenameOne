@@ -231,6 +231,14 @@ public @interface Mac {
     @Hint(name = "macos.provisioningProfile.developerID")
     String provisioningProfileDeveloperID() default "";
 
+    /// macOS builds. Provisioning profile name for the Safari web extension the
+    /// build embeds when the project has a browser extension -- required when
+    /// `macNative.signing.style=manual` names a profile for the app, since the
+    /// extension is signed as a target of its own (bundle id: the app's plus
+    /// `.SafariExtension`).
+    @Hint(name = "macos.safariExtensionProvisioningProfile")
+    String safariExtensionProvisioningProfile() default "";
+
     /// macOS builds. `manual` (default) signs with the certificate identity hints
     /// below, verbatim. `automatic` lets Xcode resolve the certificate from the
     /// team and provisioning profile instead. Manual is the default because a
