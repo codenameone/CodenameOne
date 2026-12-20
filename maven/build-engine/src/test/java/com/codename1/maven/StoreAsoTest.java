@@ -67,7 +67,7 @@ class StoreAsoTest {
             record(ex);
             reply(ex, 200, "{\"app\":\"com.example.habit\",\"days\":30,\"keywordCount\":1,"
                     + "\"movedDown\":[{\"term\":\"mood journal\",\"store\":\"apple\",\"country\":\"us\",\"rank\":40,"
-                    + "\"change\":-12}],\"demandRising\":[{\"term\":\"routine planner\",\"store\":\"google\","
+                    + "\"change\":-12}],\"demandRising\":[{\"term\":\"routine planner\",\"store\":\"apple\","
                     + "\"country\":\"us\",\"popularity\":56,\"demandChange\":15}],"
                     + "\"reviews\":{\"count\":2,\"unanswered\":1}}");
         });
@@ -137,7 +137,7 @@ class StoreAsoTest {
         List<String> lines = StoreAso.summary(in);
         assertTrue(lines.contains("  mood journal (apple/us): #40 (down 12)"), lines.toString());
         assertTrue(lines.contains("Reviews: 2 new, 1 unanswered"), lines.toString());
-        assertTrue(lines.contains("  routine planner (google/us): 56 (+15)"), lines.toString());
+        assertTrue(lines.contains("  routine planner (apple/us): 56 (+15)"), lines.toString());
     }
 
     @Test

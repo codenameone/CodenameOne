@@ -219,7 +219,8 @@ include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.
 
 It also writes the full answer to `target/cn1-aso/insights.json`. This excerpt
 shows one keyword with the last two days of its history. Popularity is an
-estimate from 0 to 100 based on how many apps answer the term, because the
+estimate from 0 to 100 based on how many apps answer the term on the App Store
+(Google Play has none), because the
 stores don't publish search volume; `demandChange` is how far it moved over the
 period:
 
@@ -255,7 +256,8 @@ image::img/aso-console-rank.png["The Store search page: opportunities above a Se
 
 The Search demand chart shows each term's estimated popularity over the same
 days, so you can tell a rank that fell from a term people stopped searching
-for. Each chart has a Data tab with the numbers behind it:
+for. Google Play has no estimate, because its search page lists about the same
+number of apps for any term. Each chart has a Data tab with the numbers behind it:
 
 image::img/aso-console-demand.png["The Search demand chart: estimated popularity from 0 to 100 per keyword over 30 days",scaledwidth=90%]
 

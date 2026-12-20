@@ -285,11 +285,11 @@ public class AsoAdvisor {
         }
         // One side is the other's plural; two reduced stems are never compared, so "news" and
         // "new" stay apart only through singular()'s exceptions, and "axes" never meets "ax".
-        if (set.contains(singular(w))) {
+        if (set.contains(singular(w)) || set.contains(iesPlain(w))) {
             return true;
         }
         for (String s : set) {
-            if (singular(s).equals(w)) {
+            if (singular(s).equals(w) || iesPlain(s).equals(w)) {
                 return true;
             }
         }
@@ -300,6 +300,12 @@ public class AsoAdvisor {
     /// Only words of four letters or more, so "bus" and "gas" stay as they are.
     static final Set<String> NOT_PLURAL = Set.of("series", "species", "plus", "this", "lens", "chaos", "canvas",
             "atlas", "pros", "ios", "macos");
+
+    /// "movies" is "movie" plus "s", not "movy": for an "-ies" word, the plain "-s" strip is the
+    /// other candidate singular() cannot pick between. Any other word is returned unchanged.
+    static String iesPlain(String w) {
+        return w.length() > 4 && w.endsWith("ies") ? w.substring(0, w.length() - 1) : w;
+    }
 
     static String singular(String w) {
         if (w.length() < 4 || !w.endsWith("s") || w.endsWith("ss") || w.endsWith("us") || w.endsWith("is")

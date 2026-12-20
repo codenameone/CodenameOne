@@ -2,8 +2,8 @@
 
 // tag::store-listing-assets-track-output[]
 $ mvn cn1:aso-track -Dterms="habit tracker,streaks" -Dstore=apple -Dcountry=us
-[INFO] Tracking "habit tracker" (apple/us): #2, difficulty 42/100
-[INFO] Tracking "streaks" (apple/us): #2, difficulty 42/100
+[INFO] Tracking "habit tracker" (apple/us): #28, difficulty 39/100
+[INFO] Tracking "streaks" (apple/us): #4, difficulty 47/100
 // end::store-listing-assets-track-output[]
 
 // tag::store-listing-assets-report-output[]

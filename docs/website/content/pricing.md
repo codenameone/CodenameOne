@@ -67,9 +67,9 @@ A beta program gives your app a hosted signup page with no account, cookies or t
 See the [Developer Guide](/developer-guide/app-store-submission/#beta-testers) for the details.
 
 ### What does search rank tracking include?
-The build cloud searches the App Store and Google Play once a day for the keywords you track and records where your app ranks, how the demand for each term moves, and how hard the top results are to beat. You see it as charts in the build console, as a report from `mvn cn1:aso-report`, or through an agent. It needs a paid plan and the app enrolled in analytics; the plan sets the limits per app:
+The build cloud searches the App Store and Google Play once a day for the keywords you track and records where your app ranks, how the estimated demand for each term moves, and how hard the top results are to beat. You see it as charts in the build console, as a report from `mvn cn1:aso-report`, or through an agent. It needs a paid plan and the app enrolled in analytics; the plan sets the limits per app:
 
-- **Basic:** 10 keywords and 30 days of history
+- **Basic:** 10 keywords and 30 days of history, no competitors or reviews
 - **Pro:** 50 keywords, 5 competitors with their listing changes, the store reviews inbox with replies, and 180 days of history
 - **Enterprise:** 200 keywords, 20 competitors, reviews, and two years of history
 
