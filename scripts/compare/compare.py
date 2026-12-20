@@ -142,6 +142,45 @@ def approach_applies(rule, slug, c):
     return bool(lic and re.search(lic, str(c.get("license", ""))))
 
 
+def check_capabilities(errors):
+    """data/compare/capabilities.yaml: every cell has a known level and a
+    source; every Codename One cell names a path in the tree; the widget
+    list matches its count."""
+    path = os.path.join(DATA, "capabilities.yaml")
+    if not os.path.exists(path):
+        return
+    cap = load(path)
+    levels = set(cap["levels"])
+    cols = cap["columns"]
+    roster = {slug for slug, _ in competitors()}
+    for col in cols:
+        if col not in roster:
+            errors.append("capabilities.yaml: column %s is not in the roster" % col)
+    for g in cap["groups"]:
+        for row in g["rows"]:
+            where = "capabilities.yaml: %s" % row["id"]
+            if row["cn1"]["v"] not in levels:
+                errors.append(where + ": unknown Codename One level")
+            if not os.path.exists(os.path.join(ROOT, row["cn1"]["path"])):
+                errors.append(where + ": %s does not exist" % row["cn1"]["path"])
+            for col in cols:
+                cell = row["cells"].get(col)
+                if not cell or len(cell) != 2:
+                    errors.append("%s: %s needs [level, source]" % (where, col))
+                elif cell[0] not in levels:
+                    errors.append("%s: %s has unknown level %s" % (where, col, cell[0]))
+                elif not str(cell[1]).startswith("https://"):
+                    errors.append("%s: %s source is not an https URL" % (where, col))
+    w = cap["widgets"]
+    if len(w["cn1"]["list"]) != w["cn1"]["count"] or len(set(w["cn1"]["list"])) != w["cn1"]["count"]:
+        errors.append("capabilities.yaml: widget list has %d names, count says %d"
+                      % (len(w["cn1"]["list"]), w["cn1"]["count"]))
+    for col in cols:
+        o = w["others"].get(col) or {}
+        if not str(o.get("src", "")).startswith("https://"):
+            errors.append("capabilities.yaml: widgets.%s needs a source" % col)
+
+
 def validate():
     errors = []
     dims = load(os.path.join(DATA, "dimensions.yaml"))
@@ -152,6 +191,7 @@ def validate():
             errors.append("dimensions.yaml: %s has unknown group" % d["id"])
         dim_ids.add(d["id"])
     check_counts(dims["dimensions"], errors)
+    check_capabilities(errors)
     files = tracked_files()
     ev_path = os.path.join(DATA, "evidence.yaml")
     evidence = {}

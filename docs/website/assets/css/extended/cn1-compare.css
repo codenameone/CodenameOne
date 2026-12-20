@@ -361,3 +361,14 @@ body.dark .cn1-vs-page, body.dark .cn1-vs-inline { --cn1-vs-cn1: #5b8af5; --cn1-
 .cn1-vs-radar__shape--cn1 { fill: var(--cn1-vs-cn1); fill-opacity: 0.18; stroke: var(--cn1-vs-cn1); }
 .cn1-vs-radar__shape--field { fill: var(--cn1-vs-them); fill-opacity: 0.14; stroke: var(--cn1-vs-them); }
 .cn1-vs-radar__hit { fill: transparent; }
+
+/* Capability matrix (layouts/partials/vs/features.html) */
+.cn1-vs-features-table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.cn1-vs-features-table th, .cn1-vs-features-table td { padding: 8px 12px; border-bottom: 1px solid var(--cn1-border); text-align: left; white-space: nowrap; }
+.cn1-vs-features-table tbody th[scope="row"] { white-space: normal; min-width: 200px; font-weight: 500; }
+.cn1-vs-features-group th { background: var(--cn1-border); font-weight: 700; }
+.cn1-vs-lv a { color: inherit; text-decoration: none; }
+.cn1-vs-lv--built-in { font-weight: 700; }
+.cn1-vs-lv--none { color: var(--cn1-muted); }
+.cn1-vs-features-legend { color: var(--cn1-muted); font-size: 14px; }
+.cn1-vs-features h3 { margin-top: 32px; }

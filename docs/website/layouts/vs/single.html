@@ -20,6 +20,7 @@
     </div>
   </header>
 
+  {{- partial "vs/features.html" (dict "slug" $slug) }}
   {{- $charts := slice }}{{ range (hugo.Data.compare.charts.charts | default slice) }}{{ $hit := false }}{{ range .series }}{{ if eq .slug $slug }}{{ $hit = true }}{{ end }}{{ end }}{{ if $hit }}{{ $charts = $charts | append . }}{{ end }}{{ end -}}
   {{- $placed := slice }}{{ range $c.story }}{{ range .charts }}{{ $placed = $placed | append . }}{{ end }}{{ end }}
   {{- $rest := slice }}{{ range $charts }}{{ if not (in $placed .id) }}{{ $rest = $rest | append . }}{{ end }}{{ end }}

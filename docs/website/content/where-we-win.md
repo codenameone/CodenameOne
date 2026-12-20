@@ -1,13 +1,24 @@
 ---
 title: "What Only Codename One Ships"
 url: /where-we-win/
-description: "Features a Codename One app gets from the framework and its cloud with no extra vendor: app attestation, over-the-air certificate pinning, a secrets vault, crash reports filed as GitHub issues, analytics with invite attribution, purchase validation, store submission, kanban boards and more."
+description: "Features a Codename One app gets from the framework and its cloud with no extra vendor: 136 UI components, 3D, spatial sound, video editing, Bluetooth, NFC, card terminals, LLM clients, PDF, app attestation, over-the-air certificate pinning, a secrets vault, crash reports filed as GitHub issues, analytics with invite attribution, purchase validation, store submission, kanban boards and more."
 keywords: ["Codename One security", "app attestation", "certificate pinning", "mobile secrets vault", "crash reporting GitHub issues", "invite attribution", "cross-platform features"]
 ---
 
-Our [benchmarks](/vs/) compare speed, size and memory. This page covers something else: what a team gets before writing any code of its own. Flutter, React Native, .NET MAUI and Kotlin Multiplatform are UI frameworks. To ship a real product on them you add and wire up a crash reporter, an analytics vendor, a purchase backend, an attestation service and a secrets manager, often from different vendors. Each one comes with its own SDK, account, bill and data processor. In Codename One these come from the framework and the Codename One cloud, under one account and one API. They work on every platform the framework targets.
+Our [benchmarks](/vs/) compare speed, size and memory. This page covers something else: what an app gets from the framework before the team adds a single package.
 
-Where another vendor sells a comparable service, we say so. Choosing one stack doesn't stop you from using another vendor; it means you don't have to. ([How Codename One Wins, and What It Costs](/how-we-win/) explains the design choices behind the numbers.)
+Codename One ships 136 UI component classes in its core, from text fields and tabs to a data grid, a Gantt chart, a scheduler, a kanban board, a node graph editor and a chat view. Next to them sit APIs that other cross-platform frameworks leave to plugins, vendor SDKs or per-platform code:
+
+- **Media:** 3D scenes loaded from glTF with lights and materials, spatial and surround sound (HRTF panning and 5.1 mixing), video recording, and video editing with frame access and export.
+- **Hardware:** motion sensors, Bluetooth LE, NFC, card payment terminals and point-of-sale printers and scanners, ultra-wideband ranging, health data, CarPlay and Android Auto, and smart-home accessories.
+- **AI:** clients for cloud and on-device language models with tool calls, and on-device vision for barcodes, text, faces and poses.
+- **Documents:** PDF creation, viewing and signing, a spreadsheet engine that reads and writes XLSX and ODS, rich text and word processing, charts and maps.
+
+All of it is one API you call from Java, Kotlin or Python, and it runs on every platform the framework targets. In Flutter, React Native, .NET MAUI or Kotlin Multiplatform, most of these rows mean picking a package, checking that it is maintained, and wiring up its native setup on each platform. Some frameworks do ship parts of this list: Qt has 3D, spatial audio, Bluetooth, NFC, PDF and charts in its own modules, .NET MAUI has sensors and secure storage, and Electron gets 3D, audio and WebAuthn from Chromium. The table below says so cell by cell, with a source for each.
+
+{{< capability-matrix >}}
+
+The rest of this page covers the services a shipped product needs: crash reporting, analytics, purchases, attestation and secrets. On the UI frameworks you add these from different vendors, each with its own SDK, account, bill and data processor. In Codename One they come from the framework and the Codename One cloud, under one account. Where another vendor sells a comparable service, we say so. Choosing one stack doesn't stop you from using another vendor; it means you don't have to. ([How Codename One Wins, and What It Costs](/how-we-win/) explains the design choices behind the numbers.)
 
 ## Security out of the box
 
