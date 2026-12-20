@@ -234,7 +234,7 @@ of the target terms that the listing doesn't index yet. The targets are the
 opportunities, the terms that fell, and the terms whose demand is rising. With
 `--write` it refits the Apple keyword field. It skips words the name or subtitle
 already index, and counts a plural as its singular. Here the subtitle
-doesn't index "tracker", so the advisor adds it to the keyword field:
+doesn't index the word tracker, so the advisor adds it to the keyword field:
 
 [source,text]
 ----
@@ -249,7 +249,7 @@ agent reaches the same data through the `codenameone-cloud` MCP server.
 
 The build console's Analytics > Store search page shows the same data. The
 Search rank chart draws one line per keyword, with rank 1 at the top. A gap is a
-day the store couldn't be read, and the grey row at the bottom marks days the
+day the store couldn't be read, and the gray row at the bottom marks days the
 app wasn't in the results at all:
 
 image::img/aso-console-rank.png["The Store search page: opportunities above a Search rank chart with one line per keyword, rank 1 at the top",scaledwidth=90%]
