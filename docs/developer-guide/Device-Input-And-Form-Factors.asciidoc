@@ -374,7 +374,7 @@ Update policies are served on the Basic plan and higher, because every launch of
 [[app-updates-several-stores]]
 ===== Apps in several stores
 
-An Android app sent to several stores is one APK, and each store reviews and releases it on its own schedule. A version that's live on Google Play may still be in review on Huawei AppGallery, and a user who installed from AppGallery can't get it yet. So the cloud keeps one update policy per store, and each install reads the policy of the store that installed it. No store-specific build is needed: the device reports its installer, and a store variant built with `android.storeVariants` reports the channel the build stamped into it. An install from a store that has no policy is never asked to update. A sideloaded install, which no store claims, reads the Google Play policy, and Play's in-app update check keeps it from being locked out. An iOS policy is always the App Store's.
+An Android app sent to several stores is one APK, and each store reviews and releases it on its own schedule. A version that's live on Google Play may still be in review on Huawei AppGallery, and a user who installed from AppGallery can't get it yet. The cloud therefore keeps one update policy per store, and each installation reads the policy of the store that installed it. No store-specific build is needed: the device reports its installer, and a store variant built with `android.storeVariants` reports the channel the build stamped into it. An installation from a store that has no policy is never asked to update. A sideloaded installation, which no store claims, reads the Google Play policy, and Play's in-app update check keeps it from being locked out. An iOS policy is always the App Store's.
 
 Whether the cloud records the latest live version, which is what gives older installs `LEVEL_AVAILABLE`, and which page `openStore()` opens when the policy names none depends on what each store makes available:
 
@@ -387,7 +387,7 @@ Whether the cloud records the latest live version, which is what gives older ins
 | The page the App Store lookup service reports.
 
 | Google Play
-| Recorded when the production release is submitted, because Play's publishing API reports no review state. The device checks Play's in-app update service before acting: while Play offers nothing to install, a required update becomes a recommended one and an available one is not shown.
+| Recorded when the production release is submitted, because Play's publishing API reports no review state. The device checks Play's in-app update service before acting: while Play offers nothing to install, a required update becomes a recommended one and an available one is hidden.
 | The Play listing of the package.
 
 | RuStore
