@@ -62,6 +62,12 @@ story:
   - title: Start and memory
     body: |-
       In the same run Codename One answered its first request **22 ms** after launch and idled at 31.0 MB. Micronaut's native image took 79 ms and idled at 78.8 MB; on the JVM it took 852 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. Micronaut's native executable was 66 MB, and its JVM build is a 10.6 MB jar plus a JDK.
+  - title: A small JSON service without a memory cap
+    body: |-
+      A second benchmark takes the cap away: a two-route JSON service written for each framework, on two pinned server cores with no memory limit, five interleaved rounds with Micronaut on the JVM and as a GraalVM native image (Mandrel), Spring Boot, Quarkus and ASP.NET Core. The host was busy with other work throughout, so the absolute rates are low and the comparison is within the run.
+
+      Micronaut's native image started in 474 ms, idled at 53.6 MB and peaked at 62.9 MB under load; its JVM build took 3,711 ms, 113.2 MB and 227.7 MB. Codename One started in 34 ms, idled at 6.2 MB and peaked at 17.5 MB. Under load Codename One served **112,587** requests a second with a p99 of 1.11 ms, Micronaut on the JVM 55,450 (4.46 ms) and its native image 28,454 (8.99 ms). Taken round by round, Codename One served 1.4 times the JVM build's rate and 2.8 times the native image's. Without the 128 MB cap Micronaut's JVM build is the faster of its two builds and the closest any JVM server here came to Codename One.
+    charts: [server-frameworks-footprint, server-frameworks-load]
   - title: Compile-time everything
     body: |-
       Micronaut developers already prefer generated code to reflection. The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.

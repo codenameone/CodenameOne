@@ -468,36 +468,38 @@ charts:
     short: "Service"
     ev: server-frameworks-2026-12
     title: Start and memory of a small service
-    note: "One small HTTP service written for each framework: time to start, memory when idle and peak memory under load."
+    note: "One small HTTP service written for each framework: time to start, memory when idle and peak memory under load. Medians of 5 interleaved rounds on a heavily loaded host, so start times are longer than a quiet host gives."
     better: lower
     groups:
       - {label: Start, unit: ms}
       - {label: Idle memory, unit: MB, decimals: 1}
       - {label: Peak memory, unit: MB, decimals: 1}
     series:
-      - {slug: cn1, values: [14, 6.2, 18.1]}
-      - {slug: spring-boot, label: Spring Boot (JVM), values: [1471, 172.9, 537.6]}
-      - {slug: spring-boot, label: Spring Boot (native image), values: [200, 78.5, 75.4]}
-      - {slug: quarkus, label: Quarkus (JVM), values: [636, 118.0, 401.0]}
-      - {slug: quarkus, label: Quarkus (native image), values: [146, 38.1, 45.3]}
-      - {slug: micronaut, values: [862, 114.0, 482.7]}
-      - {slug: aspnet-core, label: ASP.NET Core (JIT), values: [1713, 68.8, 73.5]}
+      - {slug: cn1, values: [34, 6.2, 17.5]}
+      - {slug: spring-boot, label: Spring Boot (JVM), values: [4884, 161.7, 271.8]}
+      - {slug: spring-boot, label: Spring Boot (native image), values: [874, 89.3, 87.6]}
+      - {slug: quarkus, label: Quarkus (JVM), values: [2903, 99.9, 220.9]}
+      - {slug: quarkus, label: Quarkus (native image), values: [288, 38.0, 47.9]}
+      - {slug: micronaut, label: Micronaut (JVM), values: [3711, 113.2, 227.7]}
+      - {slug: micronaut, label: Micronaut (native image), values: [474, 53.6, 62.9]}
+      - {slug: aspnet-core, label: ASP.NET Core (JIT), values: [5054, 73.7, 81.3]}
   - id: server-frameworks-load
     short: "Under load"
     ev: server-frameworks-2026-12
     title: The same service under load
-    note: "Same services: requests served per second, and the slowest 1% of responses. Unlike the orders charts, no server here is held to 128 MB, so the JVM arms run far faster than they do there."
+    note: "Same services: requests served per second, and the slowest 1% of responses, on a heavily loaded host; read the bars against each other. Unlike the orders charts, no server here is held to 128 MB, so the JVM arms run far faster than they do there."
     groups:
       - {label: Throughput, unit: req/s, better: higher}
       - {label: p99 latency, unit: ms, better: lower, decimals: 2}
     series:
-      - {slug: cn1, values: [245463, 0.30]}
-      - {slug: spring-boot, label: Spring Boot (JVM), values: [46306, 2.91]}
-      - {slug: spring-boot, label: Spring Boot (native image), values: [36903, 3.86]}
-      - {slug: quarkus, label: Quarkus (JVM), values: [107834, 1.59]}
-      - {slug: quarkus, label: Quarkus (native image), values: [83057, 2.48]}
-      - {slug: micronaut, values: [186690, 0.46]}
-      - {slug: aspnet-core, label: ASP.NET Core (JIT), values: [144992, 0.57]}
+      - {slug: cn1, values: [112587, 1.11]}
+      - {slug: spring-boot, label: Spring Boot (JVM), values: [27136, 7.06]}
+      - {slug: spring-boot, label: Spring Boot (native image), values: [13496, 14.48]}
+      - {slug: quarkus, label: Quarkus (JVM), values: [35307, 8.19]}
+      - {slug: quarkus, label: Quarkus (native image), values: [16429, 16.36]}
+      - {slug: micronaut, label: Micronaut (JVM), values: [55450, 4.46]}
+      - {slug: micronaut, label: Micronaut (native image), values: [28454, 8.99]}
+      - {slug: aspnet-core, label: ASP.NET Core (JIT), values: [36674, 7.73]}
   - id: game-step
     short: "Game step"
     ev: game-bench-2026-12

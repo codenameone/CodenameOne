@@ -441,19 +441,21 @@ evidence:
   - id: server-frameworks-2026-12
     kind: benchmark
     title: JSON service, one interleaved series - Codename One against Spring Boot, Quarkus, Micronaut and ASP.NET Core, JVM and native
-    path: scripts/embedded/bench/headless/results.txt
+    path: scripts/embedded/bench/headless/results-frameworks.txt
     harness: scripts/embedded/bench/headless
-    date: 2026-12-16
+    date: 2026-12-20
     competitors: [spring-boot, quarkus, micronaut, aspnet-core, graalvm-native-image]
-    note: "Medians of 3 warm runs from scripts/embedded/bench/headless/summary.py; podman VM on Apple silicon, Debian arm64."
+    note: "Medians of 5 interleaved rounds (summary.py results-frameworks.txt --all: every run kept, because the calibration filter kept one run in five on this host). Rootful podman VM on Apple silicon, Debian arm64, server pinned to two cores. The Mac was heavily loaded throughout (uptime 1-minute load 8.8 to 110 over the run; inside the VM 3.1 to 11.2 at round starts), so absolute rates are below a quiet host's; read the bars against each other."
     numbers:
-      - "Codename One: start 14 ms, idle 6.2 MB, 245,463 req/s, p99 0.30 ms, peak 18.1 MB"
-      - "Spring Boot 3.5.6 (JVM): start 1,471 ms, idle 172.9 MB, 46,306 req/s, p99 2.91 ms, peak 537.6 MB"
-      - "Spring Boot 3.5.6 native (Mandrel): start 200 ms, idle 78.5 MB, 36,903 req/s, p99 3.86 ms, peak 75.4 MB"
-      - "Quarkus 4.0.2 (JVM): start 636 ms, idle 118.0 MB, 107,834 req/s, p99 1.59 ms, peak 401.0 MB"
-      - "Quarkus 4.0.2 native (Mandrel): start 146 ms, idle 38.1 MB, 83,057 req/s, p99 2.48 ms, peak 45.3 MB"
-      - "Micronaut 5.2.10 (JDK 25): start 862 ms, idle 114.0 MB, 186,690 req/s, p99 0.46 ms, peak 482.7 MB"
-      - "ASP.NET Core (.NET 10): start 1,713 ms, idle 68.8 MB, 144,992 req/s, p99 0.57 ms, peak 73.5 MB"
+      - "Codename One: start 34 ms, idle 6.2 MB, 112,587 req/s, p99 1.11 ms, peak 17.5 MB"
+      - "Spring Boot 3.5.6 (JVM): start 4,884 ms, idle 161.7 MB, 27,136 req/s, p99 7.06 ms, peak 271.8 MB"
+      - "Spring Boot 3.5.6 native (Mandrel): start 874 ms, idle 89.3 MB, 13,496 req/s, p99 14.48 ms, peak 87.6 MB"
+      - "Quarkus 4.0.2 (JVM): start 2,903 ms, idle 99.9 MB, 35,307 req/s, p99 8.19 ms, peak 220.9 MB"
+      - "Quarkus 4.0.2 native (Mandrel): start 288 ms, idle 38.0 MB, 16,429 req/s, p99 16.36 ms, peak 47.9 MB"
+      - "Micronaut 5.2.10 (JDK 25): start 3,711 ms, idle 113.2 MB, 55,450 req/s, p99 4.46 ms, peak 227.7 MB"
+      - "Micronaut 5.2.10 native (Mandrel 25.0.5.1): start 474 ms, idle 53.6 MB, 28,454 req/s, p99 8.99 ms, peak 62.9 MB"
+      - "ASP.NET Core (.NET 10): start 5,054 ms, idle 73.7 MB, 36,674 req/s, p99 7.73 ms, peak 81.3 MB"
+      - "Codename One's throughput over each arm's, inside each round, median of 5: Micronaut JVM 1.4x, Micronaut native 2.8x, Quarkus JVM 3.0x, Quarkus native 4.8x, Spring JVM 3.2x, Spring native 4.2x, ASP.NET Core 1.4x (lowest single round 0.99x, ASP.NET Core)"
   - {id: blog-heavyweight, kind: doc, title: "Blog: Shopify Was Wrong and Right to Dump React Native (heavyweight against lightweight UI)", path: docs/website/content/blog/shopify-was-wrong-and-right-to-dump-react-native.md, url: "https://www.codenameone.com/blog/shopify-was-wrong-and-right-to-dump-react-native/"}
   - {id: blog-peers, kind: doc, title: "Blog: Understanding peer (native) components and why Codename One is so portable", path: docs/website/content/blog/understanding-peer-native-components-why-codename-one-is-so-portable.md, url: "https://www.codenameone.com/blog/understanding-peer-native-components-why-codename-one-is-so-portable/"}
   - {id: blog-bait-switch, kind: doc, title: "Blog: Funding Open Source Without The Bait And Switch", path: docs/website/content/blog/funding-open-source-without-the-bait-and-switch.md, url: "https://www.codenameone.com/blog/funding-open-source-without-the-bait-and-switch/"}

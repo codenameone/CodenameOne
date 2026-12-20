@@ -82,15 +82,15 @@ cells:
     src: https://www.graalvm.org/latest/getting-started/
     at: 2026-12-16
   backend.startup:
-    v: 146 ms (Quarkus native), 200 ms (Spring Boot native); Codename One 14 ms
+    v: 288 ms (Quarkus native), 474 ms (Micronaut native), 874 ms (Spring Boot native); Codename One 34 ms, on a busy host
     r: win
     src: ev:server-frameworks-2026-12
   backend.rss:
-    v: 38.1 MB idle (Quarkus native), 78.5 MB (Spring Boot native); Codename One 6.2 MB
+    v: 38.0 MB idle (Quarkus native), 53.6 MB (Micronaut native), 89.3 MB (Spring Boot native); Codename One 6.2 MB
     r: win
     src: ev:server-frameworks-2026-12
   backend.throughput:
-    v: 83,057 req/s (Quarkus native), 36,903 (Spring Boot native); Codename One 245,463
+    v: 28,454 req/s (Micronaut native), 16,429 (Quarkus native), 13,496 (Spring Boot native); Codename One 112,587, on a busy host
     r: win
     src: ev:server-frameworks-2026-12
   backend.image:
@@ -99,8 +99,8 @@ cells:
     r: win
     src: ev:why-another-java-server-2026-09
 edge:
-- claim: In one server benchmark, Codename One started in 14 ms against 146 ms for Quarkus native and 200 ms for
-    Spring Boot native, idled at 6.2 MB against 38.1 and 78.5 MB, and served 245,463 req/s against 83,057 and 36,903.
+- claim: In one interleaved server benchmark, Codename One started in 34 ms against 288 to 874 ms for the Quarkus, Micronaut
+    and Spring Boot native images, idled at 6.2 MB against 38.0 to 89.3 MB, and served 2.8 to 4.8 times their requests a second.
   src: ev:server-frameworks-2026-12
 - claim: A Hello World compiles to a 392 KB executable, against 8.18 MB from GraalVM Native Image.
   src: ev:why-another-java-server-2026-09
@@ -111,17 +111,17 @@ edge:
     below HotSpot.'
   src: ev:parparvm-hotspot-2026-07
 abstract: |-
-  GraalVM Native Image compiles Java ahead of time to a native executable, and it is how Spring Boot and Quarkus ship native servers. Codename One compiles Java to native code as well. In one server benchmark it started in 14 ms against 146 ms for Quarkus native and 200 ms for Spring Boot native, and served 245,463 requests a second against 83,057 and 36,903.
+  GraalVM Native Image compiles Java ahead of time to a native executable, and it is how Spring Boot and Quarkus ship native servers. Codename One compiles Java to native code as well. In one interleaved server benchmark it started in 34 ms against 288 ms for Quarkus native, 474 ms for Micronaut native and 874 ms for Spring Boot native, and served 112,587 requests a second against 28,454, 16,429 and 13,496.
 
   Native Image is a compiler for servers and tools, and it adds no UI toolkit. Codename One is the framework around the compiler: the same Java builds iOS, Android, desktop and web apps with its own renderer, and the server shares its entity classes with them.
 story:
   - title: Native servers, measured
     body: |-
-      Both are ahead-of-time compiled Java. Codename One started in 14 ms. Quarkus native took 146 ms and Spring Boot native 200 ms. Idle memory was 6.2 MB against 38.1 MB and 78.5 MB.
+      Both are ahead-of-time compiled Java. We ran Codename One and the native images of Quarkus, Micronaut and Spring Boot in five interleaved rounds, on a host busy with other work, so the absolute numbers are below a quiet machine's and the comparison is the point. Codename One started in 34 ms. Quarkus native took 288 ms, Micronaut native 474 ms and Spring Boot native 874 ms. Idle memory was 6.2 MB against 38.0, 53.6 and 89.3 MB.
 
-      Under load Codename One served **245,463 requests a second**, with a p99 of 0.30 ms. Quarkus native served 83,057 with a p99 of 2.48 ms, and Spring Boot native 36,903 with a p99 of 3.86 ms. Peak memory was 18.1 MB against 45.3 MB and 75.4 MB.
+      Under load Codename One served **112,587 requests a second**, with a p99 of 1.11 ms. Micronaut native served 28,454 (p99 8.99 ms), Quarkus native 16,429 (16.36 ms) and Spring Boot native 13,496 (14.48 ms). Taken round by round, Codename One served 2.8 times Micronaut native's rate, 4.8 times Quarkus native's and 4.2 times Spring Boot native's. Peak memory was 17.5 MB against 62.9, 47.9 and 87.6 MB.
 
-      The JVM arms of the same run put that in context. Quarkus on the JVM served 107,834 and Spring Boot on the JVM 46,306, both more than their native builds here, at 401.0 MB and 537.6 MB of peak memory. Compiling those frameworks ahead of time bought memory and start time and gave up throughput. Codename One did not have to make that trade.
+      The JVM arms of the same run put that in context. Micronaut on the JVM served 55,450, Quarkus 35,307 and Spring Boot 27,136, all more than their native builds here, at 220 to 272 MB of peak memory. Compiling those frameworks ahead of time bought memory and start time and gave up throughput. Codename One did not have to make that trade.
   - title: How small compiled Java can be
     body: |-
       A Hello World shows what each toolchain carries before your code does anything. Codename One's executable is 392 KB, against 8.18 MB from GraalVM Native Image. It ran in 3.40 ms against 4.91 ms and peaked at 2.51 MB of memory against 8.40 MB.

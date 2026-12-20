@@ -1,0 +1,166 @@
+# host: 12 vCPU container on aarch64; server pinned to cores 0-1; JAVA=/opt/jdk/bin/java -Xmx256m
+# round 1 loadavg 5.39 6.08 5.37
+# calib codenameone cold 117 111
+codenameone cold 91 6356 5896 11269 8 2.1 6414 90485 2.68 25622
+# calib spring cold 102 87
+spring cold 4545 165068 164552 189104 20 42.5 173139 5913 32.16 208523
+# calib quarkus cold 120 102
+quarkus cold 2863 102747 102228 189024 19 35.9 135876 28388 7.02 223577
+# calib quarkus-native cold 111 98
+quarkus-native cold 499 38949 38428 55957 3 13.7 59855 16855 16.60 69513
+# calib micronaut cold 121 106
+micronaut cold 4457 114950 114428 189104 20 38.1 147061 42989 6.26 235021
+# calib micronaut-native cold 85 73
+micronaut-native cold 470 54921 54460 66389 3 5.0 80942 27705 5.55 66641
+# calib spring-native cold 103 68
+spring-native cold 898 91428 90968 91541 3 12.7 120481 12710 14.35 83724
+# calib aspnet-core cold 84 95
+aspnet-core cold 17515 77027 71512 57232 95 19.9 81754 43534 6.97 87473
+# calib codenameone warm 272 136
+codenameone warm 60 6391 5920 11269 8 2.3 17641 48312 5.80 17829
+# calib spring warm 167 121
+spring warm 9826 166908 166388 189104 20 13.4 287903 7059 45.81 287980
+# calib quarkus warm 107 131
+quarkus warm 3781 102573 102048 189024 19 18.5 222211 20482 14.10 226229
+# calib quarkus-native warm 113 109
+quarkus-native warm 553 38957 38424 55957 3 9.5 49155 10036 32.66 46575
+# calib micronaut warm 168 124
+micronaut warm 5611 116922 116396 189104 20 13.1 233683 40816 8.19 233732
+# calib micronaut-native warm 109 104
+micronaut-native warm 752 54924 54452 66389 3 7.5 65662 19348 17.28 62554
+# calib spring-native warm 134 119
+spring-native warm 1020 91437 90964 91541 3 12.1 86947 11530 14.93 87596
+# calib aspnet-core warm 140 152
+aspnet-core warm 23065 75727 70168 57232 95 7.9 84775 34226 7.73 84812
+# round 2 loadavg 11.23 11.47 8.46
+# calib codenameone cold 124 88
+codenameone cold 107 6347 5888 11269 8 2.3 6406 77962 2.74 21785
+# calib spring cold 111 110
+spring cold 5774 167727 167208 189104 20 41.3 176777 15269 8.52 210297
+# calib quarkus cold 132 104
+quarkus cold 4117 102387 101868 189024 19 40.9 135644 15198 22.72 217593
+# calib quarkus-native cold 130 205
+quarkus-native cold 799 38944 38424 55957 3 9.7 59901 12073 38.77 77580
+# calib micronaut cold 128 137
+micronaut cold 4621 111982 111464 189104 20 35.9 130495 20262 21.18 226332
+# calib micronaut-native cold 124 119
+micronaut-native cold 839 54888 54432 66389 3 9.8 80898 25199 10.95 62573
+# calib spring-native cold 148 141
+spring-native cold 1076 91429 90968 91541 3 15.1 120482 7835 33.20 108249
+# calib aspnet-core cold 194 150
+aspnet-core cold 32483 73908 68536 57232 95 19.9 79135 29692 10.51 85057
+# calib codenameone warm 157 136
+codenameone warm 229 6371 5900 11269 8 1.6 17537 116222 0.80 17977
+# calib spring warm 65 62
+spring warm 2199 165553 165028 189104 20 1.9 195876 44977 2.05 278339
+# calib quarkus warm 55 62
+quarkus warm 863 101909 101384 189024 19 9.6 225295 75929 1.23 225499
+# calib quarkus-native warm 63 61
+quarkus-native warm 191 38962 38428 55957 3 2.0 46511 58904 3.14 49003
+# calib micronaut warm 62 57
+micronaut warm 891 116671 116144 189104 20 7.7 227679 98026 0.88 228699
+# calib micronaut-native warm 85 104
+micronaut-native warm 521 54925 54452 66389 3 3.9 64991 65471 1.45 64399
+# calib spring-native warm 50 62
+spring-native warm 353 91441 90972 91541 3 3.4 90372 30223 5.47 91852
+# calib aspnet-core warm 62 58
+aspnet-core warm 3266 75253 69864 57232 95 3.9 83911 117238 0.70 83939
+# round 3 loadavg 3.20 5.44 7.50
+# calib codenameone cold 67 61
+codenameone cold 48 6346 5892 11269 8 1.0 6404 171419 0.45 22122
+# calib spring cold 64 60
+spring cold 1848 165707 165188 189104 20 18.2 173004 23481 6.15 294074
+# calib quarkus cold 99 98
+quarkus cold 1596 102179 101660 189024 19 29.6 135944 38220 5.32 224290
+# calib quarkus-native cold 132 123
+quarkus-native cold 406 38913 38392 55957 3 8.0 59846 31671 5.71 49225
+# calib micronaut cold 110 87
+micronaut cold 3924 114276 113760 189104 20 25.0 133164 34211 9.03 237851
+# calib micronaut-native cold 91 88
+micronaut-native cold 377 54901 54444 66389 3 3.1 80911 60149 1.76 63234
+# calib spring-native cold 65 61
+spring-native cold 268 91425 90968 91541 3 6.0 120028 20578 7.68 90374
+# calib aspnet-core cold 115 116
+aspnet-core cold 13303 75486 70176 57232 95 19.4 81693 30807 11.35 87985
+# calib codenameone warm 115 100
+codenameone warm 34 6379 5908 11269 8 1.6 17438 112587 1.11 17945
+# calib spring warm 181 105
+spring warm 5233 165802 165276 189104 20 4.9 285439 35758 4.25 285539
+# calib quarkus warm 106 104
+quarkus warm 2287 102269 101744 189024 19 14.9 224999 35307 8.19 225184
+# calib quarkus-native warm 61 68
+quarkus-native warm 195 39004 38476 55957 3 11.0 44983 16429 16.36 54675
+# calib micronaut warm 106 105
+micronaut warm 3711 113994 113468 189104 20 11.3 236631 80233 2.12 236731
+# calib micronaut-native warm 64 58
+micronaut-native warm 250 54924 54452 66389 3 4.8 66729 39841 5.18 65481
+# calib spring-native warm 106 101
+spring-native warm 657 91438 90964 91541 3 8.2 85095 13496 14.48 91451
+# calib aspnet-core warm 79 70
+aspnet-core warm 3721 75484 69812 57232 95 6.0 81443 36674 10.88 81487
+# round 4 loadavg 3.13 3.52 5.11
+# calib codenameone cold 70 143
+codenameone cold 77 6351 5896 11269 8 1.6 6409 62586 5.14 19050
+# calib spring cold 100 99
+spring cold 4298 165088 164572 189104 20 35.5 172398 8732 30.78 204087
+# calib quarkus cold 159 114
+quarkus cold 4716 108956 108436 189024 19 31.9 134361 28699 8.77 221349
+# calib quarkus-native cold 106 79
+quarkus-native cold 231 38998 38476 55957 3 6.7 60518 16259 19.59 65737
+# calib micronaut cold 100 100
+micronaut cold 4175 115223 114704 189104 20 23.8 133744 30642 12.33 235081
+# calib micronaut-native cold 86 91
+micronaut-native cold 345 54917 54456 66389 3 5.5 80935 24237 15.08 57909
+# calib spring-native cold 82 101
+spring-native cold 712 91438 90976 91541 3 8.6 120159 13331 17.86 89213
+# calib aspnet-core cold 107 123
+aspnet-core cold 21562 74038 68504 57232 95 14.6 81098 42264 10.86 87370
+# calib codenameone warm 65 120
+codenameone warm 32 6367 5896 11269 8 1.4 17333 79750 4.05 17838
+# calib spring warm 117 118
+spring warm 4884 164130 163604 189104 20 8.4 197787 27136 7.24 197859
+# calib quarkus warm 97 119
+quarkus warm 3264 103553 103028 189024 19 18.8 230275 26935 10.01 230424
+# calib quarkus-native warm 106 89
+quarkus-native warm 288 38957 38428 55957 3 5.5 45248 24221 9.55 45704
+# calib micronaut warm 121 103
+micronaut warm 1477 113585 113060 189104 20 11.3 233043 55450 4.46 233163
+# calib micronaut-native warm 99 111
+micronaut-native warm 331 54930 54456 66389 3 6.4 61335 28454 8.99 60287
+# calib spring-native warm 180 237
+spring-native warm 1038 91433 90964 91541 3 6.2 82836 21047 10.07 89660
+# calib aspnet-core warm 84 94
+aspnet-core warm 5054 75634 70224 57232 95 4.7 81763 63009 3.89 81796
+# round 5 loadavg 3.75 3.56 4.05
+# calib codenameone cold 67 61
+codenameone cold 43 6355 5896 11269 8 1.1 6413 105588 1.63 26137
+# calib spring cold 90 89
+spring cold 2822 164353 163832 189104 20 25.8 175389 24799 6.81 212753
+# calib quarkus cold 89 69
+quarkus cold 1348 102299 101780 189024 19 25.3 134801 10774 52.83 220538
+# calib quarkus-native cold 106 246
+quarkus-native cold 612 38940 38424 55957 3 6.7 61046 22572 12.38 48581
+# calib micronaut cold 118 139
+micronaut cold 2544 113653 113132 189104 20 24.5 147978 53855 5.55 235393
+# calib micronaut-native cold 62 69
+micronaut-native cold 203 54921 54460 66389 3 6.5 80937 30329 11.02 67229
+# calib spring-native cold 113 93
+spring-native cold 639 91425 90964 91541 3 7.0 120102 24672 6.58 90741
+# calib aspnet-core cold 63 62
+aspnet-core cold 12535 75547 70160 57232 95 10.6 81742 75350 2.01 83438
+# calib codenameone warm 63 70
+codenameone warm 19 6367 5896 11269 8 1.4 17411 119372 0.90 17915
+# calib spring warm 68 67
+spring warm 2431 164274 163748 189104 20 5.8 207855 25377 7.06 207883
+# calib quarkus warm 101 101
+quarkus warm 2903 102193 101668 189024 19 17.3 232287 37741 4.37 232532
+# calib quarkus-native warm 107 99
+quarkus-native warm 344 38957 38424 55957 3 18.7 56704 7189 59.88 62271
+# calib micronaut warm 130 92
+micronaut warm 6206 115910 115388 189104 20 11.4 231397 26984 16.97 231554
+# calib micronaut-native warm 100 102
+micronaut-native warm 474 54929 54456 66389 3 5.9 74447 6209 63.39 69111
+# calib spring-native warm 117 98
+spring-native warm 874 91437 90964 91541 3 14.4 78452 5305 46.29 82239
+# calib aspnet-core warm 104 100
+aspnet-core warm 10205 75315 69676 57232 95 6.7 83192 16431 21.72 83221

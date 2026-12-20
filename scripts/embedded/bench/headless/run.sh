@@ -134,6 +134,8 @@ run_one() {
 }
 
 for i in $(seq "$RUNS"); do
+    # The host is never quiet: record its load average with every round (summary.py prints them).
+    echo "# round $i loadavg $(cut -d' ' -f1-3 /proc/loadavg)"
     for mode in cold warm; do
         # The demo's handler is written as an application's is, with no switches.
         run_one codenameone $mode /opt/cn1/server
