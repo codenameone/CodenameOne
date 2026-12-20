@@ -1550,6 +1550,10 @@ public class IPhoneBuilder extends Executor {
     /// Whether the Call Directory extension target is generated.
     private boolean callDirectoryExtensionEnabled;
 
+    /// The top-level names of the Safari web extension's resources (folders end in "/"), or null
+    /// when the project has no browser extension.
+    private List<String> safariExtensionResources;
+
     /**
      * Whether the API scan saw {@code com.codename1.wearable}.
      *
@@ -7530,9 +7534,25 @@ public class IPhoneBuilder extends Executor {
             // The app signs, the association file lists it, and every iOS
             // install settles as no_match for ever, because the clip that was
             // supposed to hand the code over does not exist.
+            // The project's browser extension, as a Safari web extension the app embeds. Built
+            // here, after the Xcode project exists, by the JavaScript builder through this
+            // build's own ports; it is a no-op for a project without one.
+            safariExtensionResources = null;
+            File safariExtensionDir = SafariWebExtension.buildExtension(this, sourceZip, request,
+                    new File(tmpFile, "browser-extension"), "iOS");
+            if (safariExtensionDir != null) {
+                try {
+                    safariExtensionResources = SafariWebExtension.writeSources(new File(tmpFile, "dist"),
+                            request.getMainClass(), safariExtensionDir, true);
+                } catch (IOException ex) {
+                    throw new BuildException("Safari extension: could not write its sources (" + ex.getMessage()
+                            + ")", ex);
+                }
+            }
             boolean needsXcodeProjectMutation = runPods || walletExtensionEnabled
                     || surfacesExtensionEnabled || matterExtensionEnabled
                     || callDirectoryExtensionEnabled
+                    || safariExtensionResources != null
                     || vpnTunnelBuilder.isEnabled()
                     || documentProviderEnabled
                     || inviteAppClipTargetWanted
@@ -7975,6 +7995,20 @@ public class IPhoneBuilder extends Executor {
                         // the extension keeps its own.
                         appendCallDirectoryExtensionTarget(appExtensionsBuilder,
                                 request, new File(tmpFile, "dist"));
+                    }
+
+                    if (safariExtensionResources != null) {
+                        // After the global deployment-target pass, so the extension keeps
+                        // its own iOS 15 floor (Safari web extensions start there) while the
+                        // app keeps whatever it targets.
+                        String safariBundleId = request.getPackageName() + SafariWebExtension.BUNDLE_SUFFIX;
+                        appExtensionsBuilder.append(SafariWebExtension.iosRuby(request.getMainClass(),
+                                safariExtensionResources, safariBundleId,
+                                AppleSdkFloor.raiseTo(SafariWebExtension.IOS_DEPLOYMENT_TARGET, sdkDeploymentFloor),
+                                embeddedExtensionShortVersion(request), embeddedExtensionBundleVersion(request),
+                                embeddedExtensionDeviceFamily(request.getArg("ios.project_type", "ios")),
+                                macNativeBuilder.isEnabled()));
+                        log("Adding Safari web extension target (" + safariBundleId + ")");
                     }
 
                     if (vpnTunnelBuilder.isEnabled()) {

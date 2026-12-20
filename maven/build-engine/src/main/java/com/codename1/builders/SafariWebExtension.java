@@ -61,6 +61,9 @@ final class SafariWebExtension {
     /** Appended to the application's bundle identifier for the extension's. */
     static final String BUNDLE_SUFFIX = ".SafariExtension";
 
+    /// The first iOS with Safari web extensions.
+    static final String IOS_DEPLOYMENT_TARGET = "15.0";
+
     private static final String HANDLER = "SafariWebExtensionHandler";
 
     private SafariWebExtension() {
@@ -82,12 +85,19 @@ final class SafariWebExtension {
      * cannot be a single folder reference.
      */
     static List<String> writeSources(File distDir, String appName, File extensionDir) throws IOException {
+        return writeSources(distDir, appName, extensionDir, false);
+    }
+
+    /// As above, for iOS when `ios` is set: an iOS extension is not sandboxed by entitlement, so
+    /// its entitlements file is empty.
+    static List<String> writeSources(File distDir, String appName, File extensionDir, boolean ios)
+            throws IOException {
         File dir = new File(distDir, sourceDirName(appName));
         MacOSNativeBuilder.deleteRecursively(dir);
         File resources = new File(dir, "Resources");
         Files.createDirectories(resources.toPath());
         write(new File(dir, "Info.plist"), infoPlist());
-        write(new File(dir, "SafariExtension.entitlements"), entitlements());
+        write(new File(dir, "SafariExtension.entitlements"), ios ? emptyEntitlements() : entitlements());
         write(new File(dir, HANDLER + ".h"), handlerHeader());
         write(new File(dir, HANDLER + ".m"), handlerSource());
         copyTree(extensionDir, resources);
@@ -126,6 +136,111 @@ final class SafariWebExtension {
                 + "\t\t<key>NSExtensionPointIdentifier</key>\n\t\t<string>com.apple.Safari.web-extension</string>\n"
                 + "\t\t<key>NSExtensionPrincipalClass</key>\n\t\t<string>" + HANDLER + "</string>\n"
                 + "\t</dict>\n</dict>\n</plist>\n";
+    }
+
+    static String emptyEntitlements() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                + "<plist version=\"1.0\">\n<dict/>\n</plist>\n";
+    }
+
+    /// Builds the project's browser extension for a native Apple target, through the JavaScript
+    /// builder and the host's own ports. Answers null when the project has no extension.
+    ///
+    /// @param host      the native builder, whose log, core jar and port jars the nested build uses
+    /// @param platform  "macOS" or "iOS", for the error
+    static File buildExtension(Executor host, File sourceZip, BuildRequest request, File buildDir,
+                               String platform) throws BuildException {
+        JavaScriptBuilder js = new JavaScriptBuilder();
+        js.setLogger(host.getLogger());
+        js.setCodenameOneJar(host.getCodenameOneJar());
+        // A customer build attaches the ports instead of putting them on the class path; the
+        // JavaScript builder reads its port and translator through them.
+        for (File jar : host.getPortJars()) {
+            js.addPortJar(jar);
+        }
+        File extensionDir = js.buildBrowserExtension(sourceZip, request, buildDir);
+        if (extensionDir != null && js.isExtensionOnlyProject()) {
+            throw new BuildException("Safari extension: the main class extends ExtensionApplication, so the "
+                    + "project is an extension with no " + platform + " application to carry it. Build it for "
+                    + platform + " from an application whose main class is the app, or set "
+                    + "javascript.extension=false for this build.");
+        }
+        return extensionDir;
+    }
+
+    /// The xcodeproj ruby that adds the extension target to an iOS project and embeds it in the
+    /// app (IPhoneBuilder's `xcproj` and `main_class_name` are in scope). Folders are added as
+    /// folder references so the extension's paths survive: Safari resolves `app/popup.html`
+    /// against the extension's root, and a group would flatten it.
+    ///
+    /// @param catalyst true when the build also has a Mac Catalyst slice, which this target
+    ///                 must stay out of: a Mac app carries the macOS build's extension instead
+    static String iosRuby(String appName, List<String> resources, String bundleId, String deploymentTarget,
+                          String shortVersion, String bundleVersion, String deviceFamily, boolean catalyst) {
+        String name = targetName(appName);
+        String src = sourceDirName(appName);
+        StringBuilder sb = new StringBuilder();
+        sb.append("\nif xcproj.targets.find{|e| e.name=='").append(name).append("'}.nil?\n")
+                .append("safari_target = xcproj.new_target(:app_extension, '").append(name)
+                .append("', :ios, '").append(deploymentTarget).append("')\n")
+                .append("safari_target.add_system_framework('SafariServices')\n")
+                .append("safari_group = xcproj.new_group('").append(src).append("', '").append(src).append("')\n")
+                .append("safari_group.new_file('Info.plist')\n")
+                .append("safari_group.new_file('SafariExtension.entitlements')\n")
+                .append("safari_group.new_file('").append(HANDLER).append(".h')\n")
+                .append("safari_target.add_file_references([safari_group.new_file('").append(HANDLER)
+                .append(".m')])\n")
+                .append("safari_res = safari_group.new_group('Resources', 'Resources')\n");
+        for (String r : resources) {
+            boolean dir = r.endsWith("/");
+            String n = dir ? r.substring(0, r.length() - 1) : r;
+            sb.append("ref = safari_res.new_reference('").append(n).append("')\n");
+            if (dir) {
+                sb.append("ref.last_known_file_type = 'folder'\n");
+            }
+            sb.append("safari_target.add_resources([ref])\n");
+        }
+        sb.append("main_app_target = xcproj.targets.find{|e| e.name==main_class_name}\n")
+                .append("main_app_target.add_dependency(safari_target)\n")
+                .append("safari_product = xcproj.groups.find{|e| e.display_name=='Products'}.new_file('")
+                .append(name).append(".appex', \"BUILT_PRODUCTS_DIR\")\n")
+                .append("embed_phase = main_app_target.copy_files_build_phases.find{|p| ")
+                .append("p.name=='Embed App Extensions'} || ")
+                .append("main_app_target.new_copy_files_build_phase('Embed App Extensions')\n")
+                .append("embed_phase.build_action_mask = \"2147483647\"\n")
+                .append("embed_phase.dst_subfolder_spec = \"13\"\n")
+                .append("embed_phase.run_only_for_deployment_postprocessing=\"0\"\n")
+                .append("safari_embed = embed_phase.add_file_reference(safari_product)\n")
+                .append("safari_embed.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }\n");
+        if (catalyst) {
+            sb.append("dep = main_app_target.dependencies.find{|d| d.target && d.target.uuid == safari_target.uuid}\n")
+                    .append("dep.platform_filter = 'ios' if dep\n")
+                    .append("safari_embed.platform_filter = 'ios'\n");
+        }
+        String[][] settings = {
+            {"PRODUCT_BUNDLE_IDENTIFIER", bundleId},
+            {"PRODUCT_NAME", "$(TARGET_NAME)"},
+            {"INFOPLIST_FILE", src + "/Info.plist"},
+            {"CODE_SIGN_ENTITLEMENTS", src + "/SafariExtension.entitlements"},
+            {"IPHONEOS_DEPLOYMENT_TARGET", deploymentTarget},
+            {"TARGETED_DEVICE_FAMILY", deviceFamily},
+            {"MARKETING_VERSION", shortVersion},
+            {"CURRENT_PROJECT_VERSION", bundleVersion},
+            {"LD_RUNPATH_SEARCH_PATHS", "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"},
+            {"GCC_PREFIX_HEADER", ""},
+            {"SKIP_INSTALL", "YES"},
+            {"CLANG_ENABLE_OBJC_ARC", "YES"},
+            {"CLANG_ENABLE_MODULES", "YES"},
+            {"SUPPORTS_MACCATALYST", "NO"},
+        };
+        sb.append("safari_target.build_configurations.each{|e|\n");
+        for (String[] kv : settings) {
+            sb.append("  e.build_settings['").append(kv[0]).append("'] = \"")
+                    .append(kv[1].replace("\\", "\\\\").replace("\"", "\\\"")).append("\"\n");
+        }
+        sb.append("}\nend\n");
+        return sb.toString();
     }
 
     static String entitlements() {

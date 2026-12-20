@@ -119,6 +119,22 @@ public class SafariWebExtensionTest {
         assertTrue(SafariWebExtension.handlerSource().contains("completeRequestReturningItems"));
     }
 
+    @Test
+    public void iosRubyAddsFolderReferencesAndEmbedsTheExtension() {
+        String rb = SafariWebExtension.iosRuby("App", Arrays.asList("app/", "manifest.json"),
+                "com.example.app.SafariExtension", "15.0", "1.0", "7", "1,2", true);
+        assertTrue(rb.contains("new_target(:app_extension, 'AppSafariExtension', :ios, '15.0')"));
+        assertTrue(rb.contains("new_reference('app')\nref.last_known_file_type = 'folder'"));
+        assertTrue(rb.contains("new_reference('manifest.json')\nsafari_target.add_resources"));
+        assertTrue(rb.contains("embed_phase.dst_subfolder_spec = \"13\""));
+        assertTrue(rb.contains("safari_embed.platform_filter = 'ios'"));
+        assertTrue(rb.contains("e.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = \"com.example.app.SafariExtension\""));
+        assertTrue(rb.contains("e.build_settings['CURRENT_PROJECT_VERSION'] = \"7\""));
+        assertFalse(SafariWebExtension.iosRuby("App", Arrays.asList("a.js"), "x", "15.0", "1", "1", "1", false)
+                .contains("platform_filter"));
+        assertFalse(SafariWebExtension.emptyEntitlements().contains("app-sandbox"));
+    }
+
     private static int count(String s, String what) {
         int n = 0;
         for (int i = s.indexOf(what); i >= 0; i = s.indexOf(what, i + what.length())) {

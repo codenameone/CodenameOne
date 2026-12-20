@@ -1343,23 +1343,10 @@ public class MacOSNativeBuilder extends Executor {
     /// bundle this build already resolved, so detecting an extension downloads nothing more.
     private void embedSafariExtension(File sourceZip, BuildRequest request, MacOSBuildHints hints,
                                       File tmpFile, File distDir, String appName) throws BuildException {
-        JavaScriptBuilder js = new JavaScriptBuilder();
-        js.setLogger(getLogger());
-        js.setCodenameOneJar(getCodenameOneJar());
-        // A customer build attaches the ports instead of putting them on the class path; the
-        // JavaScript builder reads its port and translator through them.
-        for (File jar : getPortJars()) {
-            js.addPortJar(jar);
-        }
-        File extensionDir = js.buildBrowserExtension(sourceZip, request, new File(tmpFile, "browser-extension"));
+        File extensionDir = SafariWebExtension.buildExtension(this, sourceZip, request,
+                new File(tmpFile, "browser-extension"), "macOS");
         if (extensionDir == null) {
             return;
-        }
-        if (js.isExtensionOnlyProject()) {
-            throw new BuildException("Safari extension: the main class extends ExtensionApplication, so the "
-                    + "project is an extension with no macOS application to carry it. Build it for "
-                    + "macOS from an application whose main class is the app, or set "
-                    + "javascript.extension=false for this build.");
         }
         String bundleId = hints.getBundleId() == null ? "" : hints.getBundleId().trim();
         if (bundleId.length() == 0) {
