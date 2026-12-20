@@ -31,7 +31,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 /**
  * Prints this app's App Store Optimization report from the Codename One build cloud: keywords
- * that moved, opportunities, competitor listing changes, ratings, the effect of the last listing
+ * that moved, opportunities, competitor listing changes, the effect of the last listing
  * change and new reviews ({@code -Ddays=30}). Also writes the raw insights to
  * {@code target/cn1-aso/insights.json}, which the agent skill's {@code tools/AsoAdvisor.java} turns
  * into proposed {@code cn1-metadata} edits. Signs in like {@code cn1:metadata-push}. The Gradle twin

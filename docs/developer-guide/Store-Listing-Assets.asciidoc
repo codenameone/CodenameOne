@@ -209,7 +209,7 @@ include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.
 
 A week or two later, `cn1:aso-report` prints the terms that moved, the
 opportunities (terms close to the first page, or in demand with weak top
-results), terms whose demand rose or fell, competitor listing changes, ratings,
+results), terms whose demand rose or fell, competitor listing changes,
 new reviews, and how ranks moved after the last listing push:
 
 [source,text]

@@ -141,6 +141,13 @@ class StoreAsoTest {
     }
 
     @Test
+    void neverSendsTheTokenInClearAcrossANetwork() throws BuildException {
+        assertThrows(BuildException.class, () -> StoreAso.requireSecure("http://cloud.example.com/appsec/7.0/aso/x"));
+        StoreAso.requireSecure("https://cloud.example.com/appsec/7.0/aso/x");
+        StoreAso.requireSecure("http://localhost:8080/x");
+    }
+
+    @Test
     void aMissingEnrollmentSaysWhatToDo() {
         BuildException e = assertThrows(BuildException.class, () -> new StoreAso(new SystemStreamLog())
                 .report(base, "t", "com.example.other", 0, null));

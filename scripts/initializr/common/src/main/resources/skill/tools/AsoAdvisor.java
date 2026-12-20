@@ -247,18 +247,20 @@ public class AsoAdvisor {
         List<String> out = new ArrayList<>();
         Set<String> have = new LinkedHashSet<>();
         for (String k : current.split(",")) {
+            // Existing words keep their case: Apple matches without it, and lower-casing can grow
+            // a field ("I" with a dot above is two bytes, its lower case three) past the limit.
             List<String> kept = new ArrayList<>();
-            for (String w : lower(k).strip().split("\\s+")) {
-                if (!w.isEmpty() && !covers(titleWords, w)) {
+            for (String w : k.strip().split("\\s+")) {
+                if (!w.isEmpty() && !covers(titleWords, lower(w))) {
                     kept.add(w);
                 }
             }
             String t = String.join(" ", kept);
-            if (t.isEmpty() || have.contains(t)) {
+            if (t.isEmpty() || have.contains(lower(t))) {
                 continue;
             }
             out.add(t);
-            have.add(t);
+            have.add(lower(t));
             have.addAll(words(t));
         }
         for (String term : terms) {
@@ -304,7 +306,7 @@ public class AsoAdvisor {
     /// "movies" is "movie" plus "s", not "movy": for an "-ies" word, the plain "-s" strip is the
     /// other candidate singular() cannot pick between. Any other word is returned unchanged.
     static String iesPlain(String w) {
-        return w.length() > 4 && w.endsWith("ies") ? w.substring(0, w.length() - 1) : w;
+        return w.length() > 4 && w.endsWith("ies") && !NOT_PLURAL.contains(w) ? w.substring(0, w.length() - 1) : w;
     }
 
     static String singular(String w) {
@@ -376,11 +378,19 @@ public class AsoAdvisor {
                 return s;
             }
         }
-        if (Files.isDirectory(dir.resolve("en-US"))) {
-            return "en-US";
-        }
+        // As cn1:metadata-push decides (StoreMetadata): the first locale, in name order, that has
+        // a field written; en-US only when none has.
         try (var s = Files.list(dir)) {
-            return s.filter(Files::isDirectory).map(x -> x.getFileName().toString()).sorted().findFirst().orElse(null);
+            return s.filter(Files::isDirectory).filter(AsoAdvisor::hasField).map(x -> x.getFileName().toString())
+                    .sorted().findFirst().orElse(Files.isDirectory(dir.resolve("en-US")) ? "en-US" : null);
+        }
+    }
+
+    static boolean hasField(Path localeDir) {
+        try (var s = Files.list(localeDir)) {
+            return s.anyMatch(f -> f.getFileName().toString().endsWith(".txt") && Files.isRegularFile(f));
+        } catch (java.io.IOException e) {
+            return false;
         }
     }
 
@@ -392,7 +402,7 @@ public class AsoAdvisor {
     /// are dropped; a single CJK character is a whole word and is kept.
     static Set<String> words(String s) {
         Set<String> out = new LinkedHashSet<>();
-        for (String w : lower(s).split("[^\\p{L}\\p{N}]+")) {
+        for (String w : lower(s).split("[^\\p{L}\\p{M}\\p{N}]+")) {
             if (w.length() > 1 || (w.length() == 1 && w.charAt(0) > 127)) {
                 out.add(w);
             }

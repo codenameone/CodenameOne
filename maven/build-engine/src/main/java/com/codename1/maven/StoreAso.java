@@ -239,6 +239,23 @@ public final class StoreAso {
         }
     }
 
+    /// The sign-in token is a bearer credential: it goes over HTTPS, or plain HTTP to this machine
+    /// only (a local build cloud or a test fixture), never in clear text across a network.
+    static void requireSecure(String url) throws BuildException {
+        URL u;
+        try {
+            u = new URL(url);
+        } catch (java.net.MalformedURLException e) {
+            throw new BuildException("Not a URL: " + url, e);
+        }
+        String host = u.getHost();
+        if (!"https".equalsIgnoreCase(u.getProtocol()) && !"localhost".equalsIgnoreCase(host)
+                && !"127.0.0.1".equals(host) && !"[::1]".equals(host) && !"::1".equals(host)) {
+            throw new BuildException("Refusing to send the sign-in token to " + u.getProtocol() + "://" + host
+                    + ": use an https:// base URL.");
+        }
+    }
+
     private String call(String method, String url, String token, String body) throws BuildException {
         try {
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
@@ -246,6 +263,7 @@ public final class StoreAso {
             con.setConnectTimeout(20000);
             // Adding a keyword reads the store's search results before it answers.
             con.setReadTimeout(120000);
+            requireSecure(url);
             con.setRequestProperty("Authorization", "Bearer " + token);
             con.setRequestProperty("Accept", "application/json");
             if (body != null) {
