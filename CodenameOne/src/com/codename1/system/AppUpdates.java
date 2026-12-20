@@ -398,6 +398,13 @@ public final class AppUpdates {
 
     /// Shows the prompt the level calls for and answers the result that decided it.
     static UpdateInfo prompt(UpdateInfo info) {
+        if (info.getLevel() == LEVEL_REQUIRED && hasNowhereToUpdate(info.getStoreUrl())) {
+            // Every path to a required result passes here, the cached policy an offline launch
+            // adopts included, so this is where a gate with no way out is refused.
+            info = new UpdateInfo(LEVEL_RECOMMENDED, info.getStoreVersion(), info.getStoreUrl(),
+                    info.getMinimumVersion(), info.getRecommendedVersion(), info.getMessage(),
+                    info.getRecommendIntervalHours());
+        }
         if (info.getLevel() == LEVEL_REQUIRED) {
             if (PROVIDER.prompting) {
                 return info;
@@ -408,8 +415,9 @@ public final class AppUpdates {
                         : text("cn1.appUpdate.required", "This version is no longer supported. Please update to continue.");
                 // Every way out of the dialog leads to the store, and the loop
                 // brings the prompt back when the user returns without updating.
-                // If no store page is known nothing better can be done than
-                // keep the gate closed: the loop has no exit on purpose.
+                // Play and the App Store always have a way to update (the Play flow,
+                // the listing, the lookup's page), so the loop has no exit on purpose;
+                // a store with none was turned into a prompt above.
                 while (PROVIDER.requiredGate) {
                     Dialog.show(text("cn1.appUpdate.title", "Update"), body,
                             text("cn1.appUpdate.update", "Update"), null);
@@ -540,12 +548,6 @@ public final class AppUpdates {
         return null;
     }
 
-    /// The page of `packageName` in the Android store that installed it (the `AppStore`
-    /// property's names), from each store's documented package-name link: Play's listing,
-    /// Amazon's `amzn://` deep link, RuStore's catalog page, which opens the RuStore app when it
-    /// is installed. Huawei, Samsung and ONE store document no package-name detail link (ONE
-    /// store's pages use its own product ids), so for them the policy's store page is the only
-    /// one; null, rather than sending their users to Play.
     /// Whether, on Android, Google Play serves this install's updates: Play's own installs, and
     /// installs no store claims (a sideload or a development install), which read Play's policy.
     /// True off Android, where the platform's one store and update provider apply.
@@ -557,6 +559,22 @@ public final class AppUpdates {
         return store == null || "play".equals(store);
     }
 
+    /// An Android install from a store with no known page (Huawei, Samsung, ONE store) whose
+    /// policy names none either: an Update button that opens nothing would lock the app for
+    /// good, so a required update is asked instead.
+    static boolean hasNowhereToUpdate(String url) {
+        if (!isEmpty(url) || !"and".equals(CN.getPlatformName()) || isPlayInstall()) {
+            return false;
+        }
+        return isEmpty(getStoreUrl());
+    }
+
+    /// The page of `packageName` in the Android store that installed it (the `AppStore`
+    /// property's names), from each store's documented package-name link: Play's listing,
+    /// Amazon's `amzn://` deep link, RuStore's catalog page, which opens the RuStore app when it
+    /// is installed. Huawei, Samsung and ONE store document no package-name detail link (ONE
+    /// store's pages use its own product ids), so for them the policy's store page is the only
+    /// one; null, rather than sending their users to Play.
     static String androidStoreUrl(String store, String packageName) {
         if (store == null || "play".equals(store)) {
             return "market://details?id=" + packageName;
@@ -892,12 +910,7 @@ public final class AppUpdates {
                 version = policy.latestVersion;
             }
             String url = policy.storeUrl != null ? policy.storeUrl : s.getStoreUrl();
-            if (level == LEVEL_REQUIRED && url == null && "and".equals(CN.getPlatformName())
-                    && !isPlayInstall() && androidStoreUrl(CN.getProperty("AppStore", null),
-                            Display.getInstance().getProperty("package_name", "")) == null) {
-                // An install from a store with no known page (Huawei, Samsung, ONE store) and a
-                // policy that names none: an Update button that opens nothing would lock the app
-                // for good, so the user is asked instead.
+            if (level == LEVEL_REQUIRED && hasNowhereToUpdate(url)) {
                 level = LEVEL_RECOMMENDED;
             }
             target.onSucess(new UpdateInfo(level, version, url, policy.minimumVersion,
