@@ -256,6 +256,10 @@ public final class Pack {
         }
         if (pythonRoot != null) {
             InterpBundleFiles.addPythonTree(w, pythonRoot);
+            // The source root above is the generated Java; a Python program's
+            // images and other files sit beside its .py files, as they do in
+            // DevicePush, which adds each root's resources the same way.
+            InterpBundleFiles.addResourceTree(w, pythonRoot);
         }
         if (mainClass.length() == 0) {
             mainClass = findEntryPoint(classesDir, classes);

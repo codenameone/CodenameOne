@@ -3896,7 +3896,10 @@ final class Attr {
         for (int i = 0; i < m.params.size(); i++) {
             Type from = sam.params.get(i);
             Type to = m.params.get(i);
-            if (mentionsTypeVar(from) || mentionsTypeVar(to)) {
+            // A parameterized type is left to the full check: isAssignable
+            // lets a type argument vary, where a parameter must match it
+            // exactly, so it could pick one overload of an ambiguous call.
+            if (mentionsTypeVar(from) || mentionsTypeVar(to) || isParameterized(from) || isParameterized(to)) {
                 continue;
             }
             if (!types.isAssignable(from, to, true, null)) {

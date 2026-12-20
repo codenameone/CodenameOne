@@ -133,19 +133,33 @@ final class IdeRepl {
 
     /// `expr` without the `;` the parser allows after a last statement
     /// (`1;`), which inside the parentheses would not parse. A comment after
-    /// it is kept. The node has no end position, so this reads the last
-    /// line: the rightmost `;` followed only by blanks or a comment.
+    /// it is kept. The node has no end position, so this scans the last line
+    /// for a `;` outside any string, before any comment, with only blanks or
+    /// that comment after it: `["a;#b"]` keeps its semicolon.
     static String withoutTrailingSemicolon(String expr) {
         int lineStart = expr.lastIndexOf('\n', expr.length() - 2) + 1;
-        for (int i = expr.length() - 1; i >= lineStart; i--) {
-            if (expr.charAt(i) == ';') {
-                String rest = expr.substring(i + 1).trim();
-                if (rest.length() == 0 || rest.charAt(0) == '#') {
-                    return expr.substring(0, i) + " " + expr.substring(i + 1);
+        int semi = -1;
+        char quote = 0;
+        for (int i = lineStart; i < expr.length(); i++) {
+            char c = expr.charAt(i);
+            if (quote != 0) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == quote) {
+                    quote = 0;
                 }
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+                semi = -1;
+            } else if (c == '#') {
+                break;
+            } else if (c == ';') {
+                semi = i;
+            } else if (c > ' ') {
+                semi = -1;
             }
         }
-        return expr;
+        return semi < 0 ? expr : expr.substring(0, semi) + " " + expr.substring(semi + 1);
     }
 
     /// The offset of 1-based `line` and `col` (the parser's positions) in `text`.
