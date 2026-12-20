@@ -112,6 +112,6 @@ story:
     body: |-
       Capacitor gives a web team a way into the app stores, with native plugins added per feature. The desktop apps and the backend are other projects.
 
-      Codename One builds, from one Java or Kotlin codebase, apps for Android, iOS, the web, Windows, macOS, Linux, watches, TV and embedded Linux. The server those apps call is compiled to a native binary and written in the same language, and it shares its entity and validation classes with all of them.
+      Codename One builds, from one Java, Kotlin or Python codebase, apps for Android, iOS, the web, Windows, macOS, Linux, watches, TV and embedded Linux. The server those apps call is compiled to a native binary and written in the same language, and it shares its entity and validation classes with all of them.
 
       If you have an existing web app that needs a store presence soon, Capacitor gets you there. If you are starting a product that needs compiled apps on phones and desktops plus a server, pick Codename One.

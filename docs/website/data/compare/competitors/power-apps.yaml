@@ -69,6 +69,6 @@ story:
     body: |-
       Power Apps covers forms and workflows over business data, for people who are already inside Microsoft's tools. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
 
-      Codename One covers each of those from one build. The codebase is Java or Kotlin and reaches iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux; the server uses the same language, is compiled to a native binary, and shares its entity and ORM classes with the apps. That means the model and validation exist once, JUnit tests them with no device, and the build runs on a Linux runner or on BuildCloud.
+      Codename One covers each of those from one build. The codebase is Java, Kotlin or Python and reaches iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux; the server uses the same language, is compiled to a native binary, and shares its entity and ORM classes with the apps. That means the model and validation exist once, JUnit tests them with no device, and the build runs on a Linux runner or on BuildCloud.
 
       If you work in an organisation that already runs on Microsoft's tools and the people who use the app will build it, Power Apps is a sensible choice. If you are shipping a product to customers, to own as source and run offline, pick Codename One.

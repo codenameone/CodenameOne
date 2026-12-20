@@ -62,6 +62,6 @@ story:
     body: |-
       Rails calls itself full stack, and for a web application it is: the server renders the pages. An iOS or Android app, a desktop app or a watch app is outside that stack: Hotwire Native wraps the web pages in an app shell, and anything more is a separate project in another language with its own copy of the model.
 
-      Rails is full stack in the sense of serving HTML and JSON from a server process. Codename One's full stack includes the clients: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, all built from one Java or Kotlin codebase that also holds the server. Both sides compile the same entity and ORM classes. A validation rule is written one time, and a model change is caught as a compile error everywhere it matters in one build.
+      Rails is full stack in the sense of serving HTML and JSON from a server process. Codename One's full stack includes the clients: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, all built from one Java, Kotlin or Python codebase that also holds the server. Both sides compile the same entity and ORM classes. A validation rule is written one time, and a model change is caught as a compile error everywhere it matters in one build.
 
       If you are building a server-rendered web application and your team writes Ruby, Rails remains one of the quickest ways to ship it. If you need apps on phones and desktops as well as a server, pick Codename One and build all of it from one codebase.

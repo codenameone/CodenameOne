@@ -69,7 +69,7 @@ edge:
 - claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
     with no VM, browser engine or interpreter inside.
   src: ev:casts-parparvm
-- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+- claim: One codebase, more targets. The same Java, Kotlin or Python source also builds for iOS, Android, the
     web, watches and TV, and the server can be written in the same language.
   src: ev:doc-intro
 - claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
@@ -82,7 +82,7 @@ edge:
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
 abstract: |-
-  Dear ImGui is a C++ immediate-mode GUI library with platform and renderer backends, used mostly in tools and game engines. Codename One is a full application toolkit in Java or Kotlin: retained components, layouts, CSS styling and a build for every target from desktop to phones and the web.
+  Dear ImGui is a C++ immediate-mode GUI library with platform and renderer backends, used mostly in tools and game engines. Codename One is a full application toolkit in Java, Kotlin or Python: retained components, layouts, CSS styling and a build for every target from desktop to phones and the web.
 
   Dear ImGui draws panels inside a program you have already written. Codename One is the framework for the program, and for the server behind it, in the same language compiled to a native binary.
 story:
@@ -96,13 +96,13 @@ story:
       Dear ImGui has Win32 and OSX backends, GLFW and SDL backends that cover Linux, an Android backend, and Emscripten for the web. Its backend list names no iOS backend of its own; iOS appears only as a platform of the SDL2 and SDL3 backends, and the OSX backend is described as less feature complete than GLFW and SDL.
 
       Codename One builds one codebase for iOS, Android, the web, Windows, macOS, Linux, watches and TV, with no backend to pick or wire up.
-  - title: Java or Kotlin, and one artifact
+  - title: Java, Kotlin or Python, and one artifact
     body: |-
-      Dear ImGui is C++. Codename One is Java or Kotlin with a garbage collector. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+      Dear ImGui is C++. Codename One is Java, Kotlin or Python with a garbage collector. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
 
       Dear ImGui is vendored next to the platform and renderer backends you pick. Codename One keeps its runtime, its UI and all of its ports in one repository, so what a new project resolves is one framework artifact and not a package tree. Projects ship with an agent skill, and a coding assistant can work on the whole product because MCP servers drive the build service, the running app and the backend.
   - title: Beyond the window
     body: |-
-      Dear ImGui is a GUI library and names no server target. Codename One is a full stack: one Java or Kotlin codebase builds the Windows, macOS and Linux apps, the iOS and Android apps, the web app, the watch and TV apps and the embedded Linux screen, and its server is that same language compiled to a native binary. The entity and ORM classes a Codename One app uses run unchanged on the server and in the phone app. They are the same classes everywhere, so the model and its validation rules are written once.
+      Dear ImGui is a GUI library and names no server target. Codename One is a full stack: one Java, Kotlin or Python codebase builds the Windows, macOS and Linux apps, the iOS and Android apps, the web app, the watch and TV apps and the embedded Linux screen, and its server is that same language compiled to a native binary. The entity and ORM classes a Codename One app uses run unchanged on the server and in the phone app. They are the same classes everywhere, so the model and its validation rules are written once.
 
       If you need tooling UI inside a C++ engine, use Dear ImGui; nothing else is as direct. If you are shipping an application to end users on several platforms, that is the job Codename One does.

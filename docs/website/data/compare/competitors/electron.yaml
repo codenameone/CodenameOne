@@ -82,7 +82,7 @@ edge:
 - claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
     with no VM, browser engine or interpreter inside.
   src: ev:casts-parparvm
-- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+- claim: One codebase, more targets. The same Java, Kotlin or Python source also builds for iOS, Android, the
     web, watches and TV, and the server can be written in the same language.
   src: ev:doc-intro
 - claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
@@ -91,7 +91,7 @@ edge:
 abstract: |-
   Electron packages a web front end with Chromium and Node.js into a desktop application. We built the same list application in nine toolkits and measured them on Linux. Codename One idled at 40.4 MB in one process where Electron used 260.4 MB across six, and the Codename One build was 7.9 MB unpacked to Electron's 276.5 MB.
 
-  Electron covers Windows, macOS and Linux. Codename One covers those from one Java or Kotlin codebase, and also iOS, Android, the web, watches and TV, with the server in the same language compiled to a native binary.
+  Electron covers Windows, macOS and Linux. Codename One covers those from one Java, Kotlin or Python codebase, and also iOS, Android, the web, watches and TV, with the server in the same language compiled to a native binary.
 story:
   - title: 6.4 times less memory, 35 times smaller
     body: |-
@@ -114,6 +114,6 @@ story:
       What Electron gives you in return is real. Your UI is HTML and CSS, the same front end you may already run in a browser, written by the web developers you already have. That is what the memory and the megabytes buy.
   - title: Phones, and the server behind them
     body: |-
-      Electron names Windows, macOS and Linux. A phone app is a separate project. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+      Electron names Windows, macOS and Linux. A phone app is a separate project. Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
 
       If your product is a web front end and the desktop is the only other place it has to run, Electron ships it with the least change. If you care what the application costs the user's machine, or you need phones and a backend from the same code, Codename One is the smaller and wider answer.

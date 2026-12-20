@@ -8,7 +8,7 @@ languages:
 website: https://www.b4x.com
 summary: BASIC-style development tools (B4A for Android, B4i for iOS, B4J for Java desktop and server) with a shared
   B4XPages UI library.
-blurb: BASIC-style tools per platform. Codename One is one Java or Kotlin codebase across mobile, desktop and the
+blurb: BASIC-style tools per platform. Codename One is one Java, Kotlin or Python codebase across mobile, desktop and the
   web.
 cells:
   reach.ios:
@@ -58,7 +58,7 @@ edge:
 abstract: |-
   B4X is a family of BASIC-style tools: B4A for Android, B4i for iOS and B4J for Java desktop and server programs, with the B4XPages library shared between them. The comparison is one codebase and one build against a tool per platform.
 
-  B4X gives you a tool for each platform. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+  B4X gives you a tool for each platform. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
   - title: One project, not three
     body: |-
@@ -68,11 +68,11 @@ story:
   - title: A UI the OS cannot restyle
     body: |-
       Codename One draws its UI with its own renderer, linked into the app, so the screen is the same on every target and an operating system update cannot restyle it. Screenshot suites run on every target in CI, and a visual change is caught before a release.
-  - title: Java or Kotlin, built in the cloud
+  - title: Java, Kotlin or Python, built in the cloud
     body: |-
       Codename One is written in Java or Kotlin, in IntelliJ IDEA, VS Code, Eclipse or NetBeans, with Maven or Gradle and JUnit tests that need no device. The hosted build compiles and signs the iOS app, so no Mac is needed. A project resolves one framework dependency from one repository.
   - title: The apps and the server in one build
     body: |-
-      B4J can write a server, as a separate program in a separate tool. Codename One's server is part of the same stack: Java or Kotlin with annotated controllers, an ORM and dependency injection, compiled to a native binary. Its entity classes are the same classes the apps use, so validation is written once and a model change fails the build everywhere.
+      B4J can write a server, as a separate program in a separate tool. Codename One's server is part of the same stack: Java, Kotlin or Python with annotated controllers, an ORM and dependency injection, compiled to a native binary. Its entity classes are the same classes the apps use, so validation is written once and a model change fails the build everywhere.
 
       If you want a BASIC-style language and a quick path to a phone app, B4X is approachable and direct. If you want one codebase across phones, desktops, the web, watches, TV and embedded Linux, with the server sharing its model, pick Codename One.

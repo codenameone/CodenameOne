@@ -78,6 +78,6 @@ story:
     body: |-
       A Spring Boot project is the server and nothing else. Each mobile or web app calling it lives in another project, usually in another language, with the model copied into it.
 
-      Spring Boot developers keep their language and gain the client side. Codename One is a full stack in which one Java or Kotlin codebase builds apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux alongside the server. The server's ORM and entity classes are the classes in those apps. Validation rules live in one place, and a model change turns into a compile error everywhere it matters, in one build.
+      Spring Boot developers keep their language and gain the client side. Codename One is a full stack in which one Java, Kotlin or Python codebase builds apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux alongside the server. The server's ORM and entity classes are the classes in those apps. Validation rules live in one place, and a model change turns into a compile error everywhere it matters, in one build.
 
       If you have a large Spring estate and servers with memory to spare, Spring Boot remains the safe choice. If you are starting a product that needs a server and apps, or you want Java services that fit small containers, Codename One lets your Java team write all of it.

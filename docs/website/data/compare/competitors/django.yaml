@@ -62,6 +62,6 @@ story:
     body: |-
       Django serves HTML and APIs from the server. A native iOS or Android app, a desktop app or a watch app is a separate project in another language, with its own copy of the model.
 
-      Django builds the database-backed web application, and a Codename One project also contains every client. The apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux are built from one codebase in Java or Kotlin, the language the server is written in too. Entity and ORM classes are not copied between the two sides, they are the same classes, so a validation rule has one home and one build flags a model change as a compile error in each place that depends on it.
+      Django builds the database-backed web application, and a Codename One project also contains every client. The apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux are built from one codebase in Java, Kotlin or Python, the language the server is written in too. Entity and ORM classes are not copied between the two sides, they are the same classes, so a validation rule has one home and one build flags a model change as a compile error in each place that depends on it.
 
       If you are building a database-backed website and your team knows Django, it is a proven way to build one. If you are building a server plus iOS, Android, web and desktop apps, pick Codename One and build all of them from one codebase.

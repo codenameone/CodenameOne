@@ -120,6 +120,6 @@ story:
     body: |-
       C++ remains the right language for engines, drivers and code where every byte and every cycle is yours to place. That control is the point of it, and Codename One does not offer it.
 
-      What Codename One offers is the application. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary, with entity and validation classes shared between them.
+      What Codename One offers is the application. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary, with entity and validation classes shared between them.
 
       If you need that level of control, or have a large C++ codebase to build on, pick C++. If you need a product on every platform with a server behind it, and want native executables without managing memory by hand, pick Codename One.

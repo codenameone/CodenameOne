@@ -98,6 +98,6 @@ story:
     body: |-
       Vaadin gives a Java team a web UI and a server. Its views run on a server and are shown in a browser, and it lists no iOS or Android app target, so a phone opens the web page.
 
-      Codename One builds the installed apps too. One Java or Kotlin codebase produces apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary. The entity and validation classes are the same on the server and in every app.
+      Codename One builds the installed apps too. One Java, Kotlin or Python codebase produces apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary. The entity and validation classes are the same on the server and in every app.
 
       If you are building an internal business application that will only ever be opened in a browser, Vaadin's component library is a good fit. If you are building a product that also ships to app stores and desktops, pick Codename One and keep it all in one Java codebase.

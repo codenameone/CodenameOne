@@ -98,6 +98,6 @@ story:
     body: |-
       ASP.NET Core is a server framework. Sharing the order model with the apps means adding Blazor or .NET MAUI projects beside it, and a Swift, Kotlin or JavaScript client keeps its own copy and its own idea of what a valid order is.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+      Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
 
       If your team and your codebase are C#, ASP.NET Core with Native AOT is a capable server and the natural fit. If you are choosing a stack for a product with a server and apps, Codename One serves more from the same hardware and builds everything that talks to it.

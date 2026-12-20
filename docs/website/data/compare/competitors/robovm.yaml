@@ -104,7 +104,7 @@ edge:
 abstract: |-
   RoboVM compiles Java ahead of time for iOS and lets it call UIKit through generated bindings. Codename One compiles Java for iOS too, but the UI is written once and drawn by its own renderer on iOS, Android, desktop and the web, and iOS builds need no Mac. There is no benchmark against RoboVM on this page.
 
-  RoboVM covers the iOS side of a Java project. Codename One is one Java or Kotlin codebase for every client and for the server, compiled to a native binary, with the same entity classes on both ends.
+  RoboVM covers the iOS side of a Java project. Codename One is one Java, Kotlin or Python codebase for every client and for the server, compiled to a native binary, with the same entity classes on both ends.
 story:
   - title: One UI for every target
     body: |-

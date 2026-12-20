@@ -86,6 +86,6 @@ story:
     body: |-
       Express is a server framework. The apps that call it are separate projects. A JavaScript front end can share code with it, and native Swift and Kotlin apps keep their own copy of the model.
 
-      Node.js and Express serve the requests. Codename One, as a full stack, also builds what sends them: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java or Kotlin codebase, the server included and written in the same language. Server-side entity and ORM classes are the same classes on the client side, validation rules are written once, and one build makes a model change a compile error everywhere it matters.
+      Node.js and Express serve the requests. Codename One, as a full stack, also builds what sends them: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java, Kotlin or Python codebase, the server included and written in the same language. Server-side entity and ORM classes are the same classes on the client side, validation rules are written once, and one build makes a model change a compile error everywhere it matters.
 
       If your team writes JavaScript and your hosts give Node more room than this one did, Express is a simple and well understood way to serve HTTP. If you want a server that fits a small container and apps built from the same codebase, choose Codename One.

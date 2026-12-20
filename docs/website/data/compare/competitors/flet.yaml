@@ -83,7 +83,7 @@ edge:
 abstract: |-
   Flet is a Python framework that builds apps from ready-made controls rendered by Flutter, packaged with `flet build`. Codename One builds Python apps for the same targets, iOS, Android, desktop and web, compiled ahead of time and drawn by its own renderer. It builds the iOS app in the cloud, where `flet build` for iOS runs on macOS only.
 
-  A Codename One project is also a server. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. Flet gives you the client; Codename One gives you the client and what it talks to.
+  A Codename One project is also a server. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Flet gives you the client; Codename One gives you the client and what it talks to.
 story:
   - title: One vendor under your Python
     body: |-

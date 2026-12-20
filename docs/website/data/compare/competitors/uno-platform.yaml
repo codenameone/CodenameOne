@@ -9,7 +9,7 @@ languages:
 website: https://platform.uno
 summary: Open-source .NET platform that runs WinUI-API apps on Windows, macOS, Linux, the web, Android, iOS and
   Apple TV.
-blurb: C# and WinUI XAML on many targets. Codename One is Java or Kotlin, with iOS builds in the cloud and a server
+blurb: C# and WinUI XAML on many targets. Codename One is Java, Kotlin or Python, with iOS builds in the cloud and a server
   in the same language.
 cells:
   reach.ios:
@@ -64,7 +64,7 @@ edge:
 abstract: |-
   Uno Platform runs C# and WinUI XAML on Windows, macOS, Linux, the web, Android, iOS and Apple TV. Its reach on phones, desktops and the web matches Codename One's. The differences are the language, the build pipeline and what ships beyond the client.
 
-  Uno gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+  Uno gives you the client. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
   - title: Java and Kotlin, not C# and XAML
     body: |-
@@ -85,4 +85,4 @@ story:
 
       Codename One ships the server, compiled to a native binary from the Kotlin or Java the apps use, with an ORM, annotated controllers and dependency injection. Because the server's entity classes and the apps' entity classes are one and the same, validation is written a single time and a model change fails the build on every side.
 
-      If your code and your team are WinUI and C#, Uno carries them furthest. If they are Java or Kotlin, pick Codename One: the same reach with watches, TV and embedded Linux in the list, iOS builds without a Mac, and the server in the same build.
+      If your code and your team are WinUI and C#, Uno carries them furthest. If they are Java, Kotlin or Python, pick Codename One: the same reach with watches, TV and embedded Linux in the list, iOS builds without a Mac, and the server in the same build.

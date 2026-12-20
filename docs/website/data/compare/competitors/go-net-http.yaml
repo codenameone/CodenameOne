@@ -102,6 +102,6 @@ story:
     body: |-
       net/http is a server library, and a dependable one. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the order model and its own idea of what a valid order is.
 
-      Go net/http is the HTTP layer of a product, and Codename One is the full stack. A single Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TVs and embedded Linux, with the server in that same language. Server and apps use the very same entity and ORM classes, which means each validation rule exists once and a model change shows up as a compile error at every affected place within one build.
+      Go net/http is the HTTP layer of a product, and Codename One is the full stack. A single Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TVs and embedded Linux, with the server in that same language. Server and apps use the very same entity and ORM classes, which means each validation rule exists once and a model change shows up as a compile error at every affected place within one build.
 
       If you want the smallest possible process and your team writes Go, net/http is a sound choice. If you are building a product with a server and apps, Codename One serves more from the same hardware and builds everything that talks to it.

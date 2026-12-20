@@ -85,7 +85,7 @@ edge:
 abstract: |-
   PyPy is an alternative implementation of Python with a just-in-time compiler. Codename One compiles Python ahead of time, and we ran both on the same programs in interleaved rounds. The compiled program started in 6.1 ms against PyPy's 16.5 ms, in 4.5 MB against 21.9 MB, and was faster on the Are We Fast Yet suite.
 
-  Being fast is only half of it. As a runtime, PyPy is not an application framework. The Python it runs is the Python Codename One builds into iOS, Android, desktop and web apps and, for a Flask or FastAPI application, into a native server executable; from Java or Kotlin the same framework also reaches watches, TV and embedded Linux.
+  Being fast is only half of it. As a runtime, PyPy is not an application framework. The Python it runs is the Python Codename One builds into iOS, Android, desktop and web apps and, for a Flask or FastAPI application, into a native server executable; from Java, Kotlin or Python the same framework also reaches watches, TV and embedded Linux.
 story:
   - title: A fifth of the memory at startup
     body: |-

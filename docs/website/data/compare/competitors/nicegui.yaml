@@ -88,7 +88,7 @@ edge:
 abstract: |-
   NiceGUI is a Python framework that serves its user interface to a browser from a running Python web server, with an optional native mode that opens a desktop window. Codename One builds Python apps that run on the device: iOS, Android, desktop or web, compiled ahead of time. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
 
-  Codename One builds servers too, where you want one. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. NiceGUI gives you a served page; Codename One gives you installed apps and the server they call.
+  Codename One builds servers too, where you want one. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. NiceGUI gives you a served page; Codename One gives you installed apps and the server they call.
 story:
   - title: An app on the device, not a page from a server
     body: |-

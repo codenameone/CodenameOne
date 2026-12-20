@@ -68,6 +68,6 @@ story:
     body: |-
       Client SDKs connect Supabase to your apps, and you still write the apps themselves.
 
-      Supabase is the backend your apps call. Codename One is a full stack where backend and apps are one codebase in Java or Kotlin, building for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes on the server are the very classes the apps are compiled with, so each validation rule is written once and one build makes any model change a compile error everywhere it matters.
+      Supabase is the backend your apps call. Codename One is a full stack where backend and apps are one codebase in Java, Kotlin or Python, building for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes on the server are the very classes the apps are compiled with, so each validation rule is written once and one build makes any model change a compile error everywhere it matters.
 
       If you want Postgres with authentication and storage ready on day one, and you are content for the platform to be the backend, Supabase is a good choice. If you want the server to be one program you wrote, with entities shared by the iOS, Android, web and desktop apps built from the same codebase, choose Codename One.

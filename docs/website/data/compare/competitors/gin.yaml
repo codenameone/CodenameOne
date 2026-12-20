@@ -84,6 +84,6 @@ story:
     body: |-
       Gin is an HTTP framework. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the order model and its own idea of what a valid order is.
 
-      Gin is for the HTTP API, web application or microservice. Codename One is for the full stack, meaning the server and its iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, written as one codebase in Java or Kotlin. The apps reuse the server's entity and ORM classes directly. That keeps each validation rule in one place and makes a model change a compile error, within a single build, everywhere it matters.
+      Gin is for the HTTP API, web application or microservice. Codename One is for the full stack, meaning the server and its iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, written as one codebase in Java, Kotlin or Python. The apps reuse the server's entity and ORM classes directly. That keeps each validation rule in one place and makes a model change a compile error, within a single build, everywhere it matters.
 
       If your team writes Go and wants a small, familiar router, Gin does that well. If you are building a product with a server and apps, Codename One serves more from the same two cores and builds everything that talks to it.

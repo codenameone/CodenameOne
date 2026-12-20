@@ -86,7 +86,7 @@ edge:
 abstract: |-
   CPython is the reference interpreter for the Python language. Codename One compiles the same Python ahead of time, and we ran both on the same programs in interleaved rounds. The compiled program started in 6.1 ms against CPython 3.14's 18.1 ms, and ran the Are We Fast Yet suite in 0.09 of CPython's time.
 
-  Speed is half of the argument. CPython is a runtime, and a runtime is not an application framework. Codename One turns the same Python into iOS, Android, desktop and web apps, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java or Kotlin.
+  Speed is half of the argument. CPython is a runtime, and a runtime is not an application framework. Codename One turns the same Python into iOS, Android, desktop and web apps, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java, Kotlin or Python.
 story:
   - title: Start in a third of the time
     body: |-

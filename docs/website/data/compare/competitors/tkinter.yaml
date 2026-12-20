@@ -83,7 +83,7 @@ edge:
 abstract: |-
   Tkinter is the standard library's binding to the Tcl/Tk GUI toolkit. It ships with CPython and builds desktop windows from Python code. Codename One builds Python apps for the desktop as well, and for iOS, Android and the web, none of which Tkinter targets. The Python is compiled ahead of time and started in 6.1 ms against CPython 3.14's 18.1 ms.
 
-  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. Tkinter covers the desktop window; Codename One covers the product.
+  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Tkinter covers the desktop window; Codename One covers the product.
 story:
   - title: Past the desktop
     body: |-

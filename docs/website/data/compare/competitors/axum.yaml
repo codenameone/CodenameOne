@@ -79,6 +79,6 @@ story:
     body: |-
       axum is a web framework, and a very good one. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the model.
 
-      Routing and request handling are what axum is for. Codename One is the full stack around that: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps all come out of one Java or Kotlin codebase, and so does the server. Because the apps import the same entity and ORM classes the server uses, validation is written a single time, and changing the model produces compile errors in one build wherever the change matters.
+      Routing and request handling are what axum is for. Codename One is the full stack around that: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps all come out of one Java, Kotlin or Python codebase, and so does the server. Because the apps import the same entity and ORM classes the server uses, validation is written a single time, and changing the model produces compile errors in one build wherever the change matters.
 
       If memory is counted in single megabytes, or your team is a Rust team, axum is the right tool. If you are building a product with a server and apps, Codename One gives you a native server that kept ahead of axum on throughput, and everything else you would otherwise assemble around it.

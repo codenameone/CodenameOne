@@ -84,7 +84,7 @@ edge:
 abstract: |-
   Mojo is a language from Modular, which its home page calls the systems language for the AI era, with Python interop for importing Python libraries. Codename One runs ordinary Python programs, compiled ahead of time, as apps on iOS, Android, the desktop and the web. On the Are We Fast Yet suite that compiled Python ran in 0.09 of CPython's time.
 
-  A language gives you a toolchain. Codename One is an application framework: it draws the UI, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java or Kotlin.
+  A language gives you a toolchain. Codename One is an application framework: it draws the UI, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java, Kotlin or Python.
 story:
   - title: Your Python, as it is
     body: |-

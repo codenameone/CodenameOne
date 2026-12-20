@@ -73,7 +73,7 @@ edge:
 abstract: |-
   Pyodide is CPython ported to WebAssembly with Emscripten. It runs Python in the browser and in Node.js, with access to Web APIs. Codename One builds Python apps for the web too, compiled ahead of time rather than shipped with an interpreter, and builds the same app for iOS, Android and the desktop. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
 
-  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. Pyodide gives you an interpreter in a page; Codename One gives you the application.
+  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Pyodide gives you an interpreter in a page; Codename One gives you the application.
 story:
   - title: The browser, and then the app stores
     body: |-

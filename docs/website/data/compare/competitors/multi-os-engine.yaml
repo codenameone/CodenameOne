@@ -7,7 +7,7 @@ languages:
 - Java
 - Kotlin
 website: https://github.com/multi-os-engine/multi-os-engine
-summary: Java runtime and Java interfaces to the iOS platform API, for building native iOS apps from Java or Kotlin,
+summary: Java runtime and Java interfaces to the iOS platform API, for building native iOS apps from Java, Kotlin or Python,
   integrated with Android Studio.
 blurb: Java on iOS through bindings to the iOS API. Codename One compiles Java for iOS as well, with one UI for
   iOS, Android, desktop and web and iOS builds without a Mac.
@@ -100,7 +100,7 @@ edge:
 abstract: |-
   Multi-OS Engine runs Java on iOS through bindings to the iOS platform API. Codename One compiles Java for iOS as well, with one UI for iOS, Android, desktop and the web, and iOS builds without a Mac. There is no benchmark against Multi-OS Engine on this page.
 
-  In a Java project, Multi-OS Engine is the iOS part. Codename One takes one Java or Kotlin codebase and uses it for every client and for the server, which is compiled to a native binary and has the same entity classes as the clients.
+  In a Java project, Multi-OS Engine is the iOS part. Codename One takes one Java, Kotlin or Python codebase and uses it for every client and for the server, which is compiled to a native binary and has the same entity classes as the clients.
 story:
   - title: One UI for every target
     body: |-

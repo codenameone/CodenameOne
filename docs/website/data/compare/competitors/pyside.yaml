@@ -68,7 +68,7 @@ edge:
 abstract: |-
   PySide is Qt for Python: bindings to the Qt framework, whose widgets draw through Qt's style engine and run on desktop, Android and iOS. Codename One builds Python apps for those targets and for the web, compiled ahead of time rather than shipped with an interpreter. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
 
-  Codename One also covers the other half of a product. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. PySide gives you a UI toolkit; Codename One gives you the apps, the browser version and the server.
+  Codename One also covers the other half of a product. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. PySide gives you a UI toolkit; Codename One gives you the apps, the browser version and the server.
 story:
   - title: Phones, desktops and the browser from one Python codebase
     body: |-

@@ -7,7 +7,7 @@ languages:
 - Rust
 website: https://github.com/iced-rs/iced
 summary: Rust cross-platform GUI library inspired by The Elm Architecture, rendered through wgpu or tiny-skia.
-blurb: Rust GUI in the Elm style. Codename One is Java or Kotlin with a component toolkit and CSS, and
+blurb: Rust GUI in the Elm style. Codename One is Java, Kotlin or Python with a component toolkit and CSS, and
   builds for iOS and Android from the same source.
 cells:
   reach.windows:
@@ -70,7 +70,7 @@ edge:
 - claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
     with no VM, browser engine or interpreter inside.
   src: ev:casts-parparvm
-- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+- claim: One codebase, more targets. The same Java, Kotlin or Python source also builds for iOS, Android, the
     web, watches and TV, and the server can be written in the same language.
   src: ev:doc-intro
 - claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
@@ -83,7 +83,7 @@ edge:
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
 abstract: |-
-  Iced is a Rust GUI library inspired by The Elm Architecture, rendered through wgpu or tiny-skia. Its README lists Windows, macOS, Linux and the Web. Codename One builds for those four from one Java or Kotlin codebase and also for iOS and Android, which Iced's supported platforms do not include.
+  Iced is a Rust GUI library inspired by The Elm Architecture, rendered through wgpu or tiny-skia. Its README lists Windows, macOS, Linux and the Web. Codename One builds for those four from one Java, Kotlin or Python codebase and also for iOS and Android, which Iced's supported platforms do not include.
 
   Iced gives you a desktop and web UI in Rust. Codename One gives you the phone apps too, and a server in the same language compiled to a native binary.
 story:
@@ -97,13 +97,13 @@ story:
       Iced splits an interface into state, messages, view logic and update logic, after Elm. It is a disciplined model and people who like it like it a great deal.
 
       Codename One is a component toolkit. Components hold state, are arranged by layout managers and are styled with CSS, the model most mobile and desktop developers already know. Both frameworks draw the interface themselves, so the platform's controls are not involved and an OS update does not restyle either.
-  - title: Java or Kotlin, compiled ahead of time
+  - title: Java, Kotlin or Python, compiled ahead of time
     body: |-
-      Iced is Rust. Codename One is Java or Kotlin with a garbage collector. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+      Iced is Rust. Codename One is Java, Kotlin or Python with a garbage collector. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
 
       For someone arriving from iced, the dependency picture is short. Every port, the runtime and the UI are published out of one repository, and a new project resolves a single framework artifact in place of a package tree. An agent skill is part of every project, and there are MCP servers that drive the running app, the build service and the backend, so the whole product is within reach of a coding assistant.
   - title: The rest of the product
     body: |-
-      Iced is a GUI library and names no server target. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+      Iced is a GUI library and names no server target. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
 
       If you are a Rust team building a desktop application and the Elm model suits you, Iced is a good choice. If the product needs phones and a backend in one language, pick Codename One.

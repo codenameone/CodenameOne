@@ -120,6 +120,6 @@ story:
     body: |-
       Swift is an excellent language, and for a team that already has a Swift codebase its new targets are a real way to reuse logic.
 
-      A product needs more than a compiler for each platform. Codename One builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux from one Java or Kotlin codebase. The server can be the same Java, compiled to a native binary, with entity and validation classes shared with every app.
+      A product needs more than a compiler for each platform. Codename One builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux from one Java, Kotlin or Python codebase. The server can be the same Java, compiled to a native binary, with entity and validation classes shared with every app.
 
       If your app is Apple-first and you want some of its Swift to run elsewhere, Swift's cross-platform toolchains do that. If you want one UI, one build and one server across every platform, Codename One provides them.

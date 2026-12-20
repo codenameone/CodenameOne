@@ -8,7 +8,7 @@ languages:
 website: https://github.com/emilk/egui
 summary: Rust immediate-mode GUI library that runs on the web through WebAssembly and natively through
   the eframe framework.
-blurb: Rust immediate-mode GUI. Codename One is a retained component toolkit in Java or Kotlin, with CSS
+blurb: Rust immediate-mode GUI. Codename One is a retained component toolkit in Java, Kotlin or Python, with CSS
   styling, and also targets iOS.
 cells:
   reach.android:
@@ -65,7 +65,7 @@ edge:
 - claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
     with no VM, browser engine or interpreter inside.
   src: ev:casts-parparvm
-- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+- claim: One codebase, more targets. The same Java, Kotlin or Python source also builds for iOS, Android, the
     web, watches and TV, and the server can be written in the same language.
   src: ev:doc-intro
 - claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
@@ -78,7 +78,7 @@ edge:
     app, the backend and the build service.
   src: ev:doc-buildcloud-mcp
 abstract: |-
-  egui is a Rust immediate-mode GUI library that runs on the web through WebAssembly and natively through the eframe framework. Codename One is a retained component toolkit in Java or Kotlin, styled with CSS, and one codebase builds for the desktops, Android and the web that eframe lists, and for iOS, watches and TV as well.
+  egui is a Rust immediate-mode GUI library that runs on the web through WebAssembly and natively through the eframe framework. Codename One is a retained component toolkit in Java, Kotlin or Python, styled with CSS, and one codebase builds for the desktops, Android and the web that eframe lists, and for iOS, watches and TV as well.
 
   egui is a library for drawing an interface. Codename One is the application framework around one, with a server in the same language compiled to a native binary.
 story:
@@ -92,13 +92,13 @@ story:
       The eframe README names Windows, Mac, Linux and Android, and the web through WebAssembly in any browser with Wasm and WebGL support. iOS is not in that list.
 
       Codename One builds the same source for iOS, Android, the web, Windows, macOS, Linux, watches and TV.
-  - title: Java or Kotlin, and one artifact
+  - title: Java, Kotlin or Python, and one artifact
     body: |-
-      egui is Rust, and Rust is the only language its README names. Codename One is Java or Kotlin with a garbage collector, compiled ahead of time. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+      egui is Rust, and Rust is the only language its README names. Codename One is Java, Kotlin or Python with a garbage collector, compiled ahead of time. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
 
       The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree. Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
   - title: Beyond the window
     body: |-
-      egui is a GUI library and names no server target. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+      egui is a GUI library and names no server target. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
 
       If you are writing a Rust tool and want a UI on it in an afternoon, egui is hard to beat. If you are building a product for end users on phones, desktops and the web, with a backend, Codename One is built for that.

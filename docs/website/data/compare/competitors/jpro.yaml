@@ -93,6 +93,6 @@ story:
     body: |-
       JPro solves one problem well: showing an existing JavaFX application in a browser without rewriting it.
 
-      Codename One builds apps for the web, iOS, Android, Linux, macOS, Windows, TV, watches and embedded Linux out of one codebase written in Java or Kotlin. They call a server in the same language that is compiled to a native binary. The validation and entity classes are shared by that server and each of the apps.
+      Codename One builds apps for the web, iOS, Android, Linux, macOS, Windows, TV, watches and embedded Linux out of one codebase written in Java, Kotlin or Python. They call a server in the same language that is compiled to a native binary. The validation and entity classes are shared by that server and each of the apps.
 
       If you need a JavaFX app reachable from a browser and a server JVM per deployment is acceptable, JPro is the short path. If you want that code to become client-side web, mobile and desktop apps with a native backend, import it into Codename One.

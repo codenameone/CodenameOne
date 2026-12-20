@@ -56,6 +56,6 @@ story:
     body: |-
       Helidon is a microservice framework. The mobile and web apps that call those services are other projects, usually in other languages, each with its own copy of the model.
 
-      Microservices are Helidon's subject. Codename One's is the full stack: the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps are one codebase, in Java or Kotlin throughout. Apps and server share their entity and ORM classes as the same compiled types. Validation rules therefore get written once, and a model change fails compilation, in a single build, at each spot that matters.
+      Microservices are Helidon's subject. Codename One's is the full stack: the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps are one codebase, in Java, Kotlin or Python throughout. Apps and server share their entity and ORM classes as the same compiled types. Validation rules therefore get written once, and a model change fails compilation, in a single build, at each spot that matters.
 
       If your organisation standardises on MicroProfile and Oracle's stack, Helidon is the natural fit. If you want a Java server that ships as one small binary, and the apps from the same codebase, choose Codename One.

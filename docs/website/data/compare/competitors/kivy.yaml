@@ -78,7 +78,7 @@ edge:
 abstract: |-
   Kivy is a Python framework whose widgets are drawn on OpenGL ES 2.0, with a packaging path for Android and iOS. Codename One draws its own UI too, and builds Python apps for the same phones and desktops, compiled ahead of time with no interpreter shipped. It also builds them for the web, which is not in Kivy's supported platform table.
 
-  Codename One does not stop at the client. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. Kivy gives you a UI toolkit; Codename One gives you the app, the browser version and the server.
+  Codename One does not stop at the client. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Kivy gives you a UI toolkit; Codename One gives you the app, the browser version and the server.
 story:
   - title: The same idea, with the browser included
     body: |-

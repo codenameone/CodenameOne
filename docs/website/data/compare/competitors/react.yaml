@@ -140,6 +140,6 @@ story:
     body: |-
       React is a UI library for the browser. React itself names no iOS, Android or desktop target, and its README points to React Native, a separate project, for mobile apps. The backend is a third thing, often with its own copy of the model.
 
-      Codename One is a full stack. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared, so a rule is written once and a model change is a compile error in every place that uses it.
+      Codename One is a full stack. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared, so a rule is written once and a model change is a compile error in every place that uses it.
 
       If your product is a rich client-side web app and your team lives in JavaScript, React is a sound choice. If the product also needs a server and installed apps, Codename One gives you all of them from one codebase, with lighter pages.

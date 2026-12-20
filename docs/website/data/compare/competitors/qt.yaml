@@ -103,7 +103,7 @@ edge:
 abstract: |-
   Qt is the C++ and QML framework behind a great deal of desktop and embedded software, and like Codename One it draws its own UI. We measured both twice. On a board with no GPU, Codename One drew its first frame in 46 ms against Qt's 73 ms and mapped 15 MB of files against 73 MB. On the desktop its app was 7.9 MB on disk against 56.0 MB.
 
-  Qt supplies the client side in C++ and QML. Codename One is a Java or Kotlin codebase that reaches iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, together with a server in the same language. That server is compiled to a native binary, and its entity and validation classes are shared with the apps.
+  Qt supplies the client side in C++ and QML. Codename One is a Java, Kotlin or Python codebase that reaches iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, together with a server in the same language. That server is compiled to a native binary, and its entity and validation classes are shared with the apps.
 story:
   - title: An animated gauge with no GPU
     body: |-
@@ -117,7 +117,7 @@ story:
     body: |-
       One window with 1,000 records, a filter and a detail pane, on Linux. The Codename One app unpacks to **7.9 MB against 56.0 MB** for Qt 6, and compresses to 2.8 MB against 22.2 MB.
 
-      Qt used less memory here: 27.3 MB at idle and 27.4 MB after 50 filters (every filter drawn), against 40.4 MB and 54.3 MB for Codename One. Code and libraries cost about the same: Qt's three libraries and Codename One's binary plus GTK are each roughly 22 to 24 MB of file-backed memory. The roughly 12 MB gap is private anonymous memory, which for Codename One is its garbage-collected object heap and thread stacks, while Qt's C++ widgets reuse malloc'd memory, so it barely grows while filtering. That gap is the cost of writing the app in Java or Kotlin, and Codename One is still the second lowest of the nine toolkits in the chart, below Avalonia, Swing, Fyne, Flutter, JavaFX, Electron and Tauri.
+      Qt used less memory here: 27.3 MB at idle and 27.4 MB after 50 filters (every filter drawn), against 40.4 MB and 54.3 MB for Codename One. Code and libraries cost about the same: Qt's three libraries and Codename One's binary plus GTK are each roughly 22 to 24 MB of file-backed memory. The roughly 12 MB gap is private anonymous memory, which for Codename One is its garbage-collected object heap and thread stacks, while Qt's C++ widgets reuse malloc'd memory, so it barely grows while filtering. That gap is the cost of writing the app in Java, Kotlin or Python, and Codename One is still the second lowest of the nine toolkits in the chart, below Avalonia, Swing, Fyne, Flutter, JavaFX, Electron and Tauri.
     charts: [desktop-footprint]
   - title: Java instead of C++
     body: |-
@@ -128,6 +128,6 @@ story:
     body: |-
       Qt is an application and UI framework for the client. The server behind a connected device or app is another project.
 
-      Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once.
+      Codename One ships the server in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once.
 
       If you have a C++ team, existing Qt code, or a desktop memory budget that tight, Qt is the right tool. If you want a managed language, a smaller image, and the phones, the web, watches, TV and the server from the same codebase as the embedded screen, pick Codename One.

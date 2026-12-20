@@ -87,6 +87,6 @@ story:
     body: |-
       Cordova covers the wrapper. The web app inside it and the backend are the team's to supply.
 
-      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+      One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
 
       If you have a working web app and need it in a store with little change, Cordova does that. For a new product that needs compiled apps and a server, Codename One gives you both from one build.

@@ -73,6 +73,6 @@ story:
     body: |-
       Quarkus covers the server. Whatever calls it from a phone or a browser is a different project, usually written in a different language, keeping its own copy of the model.
 
-      The Java in a Quarkus project is server Java. In a Codename One project it is the full stack: one Java or Kotlin codebase builds the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps. The apps carry the same entity and ORM classes the server does, so you write the validation rules once, and one build shows a model change as a compile error in all the places where it matters.
+      The Java in a Quarkus project is server Java. In a Codename One project it is the full stack: one Java, Kotlin or Python codebase builds the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps. The apps carry the same entity and ORM classes the server does, so you write the validation rules once, and one build shows a model change as a compile error in all the places where it matters.
 
       If your services live in a Kubernetes estate built around Quarkus extensions, stay with it. If you want the most requests from a small container, or one Java codebase for the server and every app, Codename One is the stronger fit.

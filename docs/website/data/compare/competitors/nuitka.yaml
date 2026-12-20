@@ -79,7 +79,7 @@ edge:
 abstract: |-
   Nuitka is a Python compiler: it translates Python programs to C and builds them into standalone executables on the operating systems its user manual lists. Codename One also compiles Python ahead of time, and it builds the result into iOS, Android, desktop and web apps. iOS and the browser are not among the systems Nuitka's manual lists.
 
-  A compiler gives you a toolchain. Codename One is an application framework around one: it draws the UI, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java or Kotlin.
+  A compiler gives you a toolchain. Codename One is an application framework around one: it draws the UI, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java, Kotlin or Python.
 story:
   - title: The same idea, taken to phones and the browser
     body: |-

@@ -180,6 +180,6 @@ story:
     body: |-
       Rust gives you a compiler, Cargo and crates.io. The standard library has no UI module, so any UI comes from third-party crates, and its iOS, Android, watch, TV and WebAssembly targets are Tier 2 without host tools. Building a product means choosing and integrating a UI crate, a build for each platform and a server framework.
 
-      Codename One is all of that in one build. One Java or Kotlin codebase, with a garbage collector instead of ownership and lifetimes, builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, drawn by one UI framework. The server is the same language, compiled to a native binary, and its entity and validation classes are the ones the apps use.
+      Codename One is all of that in one build. One Java, Kotlin or Python codebase, with a garbage collector instead of ownership and lifetimes, builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, drawn by one UI framework. The server is the same language, compiled to a native binary, and its entity and validation classes are the ones the apps use.
 
       If you are writing a kernel module, a codec or firmware where a collector is not acceptable, use Rust. If you are writing an application with a UI and a server, Codename One gets you there in a tenth of the build time, and the measurements say you give up very little.

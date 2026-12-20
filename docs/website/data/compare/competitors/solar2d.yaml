@@ -7,7 +7,7 @@ languages:
 - Lua
 website: https://solar2d.com
 summary: Open-source Lua game and app engine that builds one project for iOS, Android, desktop, HTML5 and TV targets.
-blurb: Lua for 2D games. Codename One is Java or Kotlin for apps and games, with a full UI toolkit and a backend.
+blurb: Lua for 2D games. Codename One is Java, Kotlin or Python for apps and games, with a full UI toolkit and a backend.
 cells:
   reach.ios:
     v: 'Yes: iOS and iPadOS phones and tablets listed on the home page'
@@ -66,16 +66,16 @@ edge:
 abstract: |-
   Solar2D is a Lua engine for 2D games that builds one project for iOS, Android, the desktops, HTML5 and TV. Its reach is close to Codename One's. The difference is scope: Solar2D is a game engine, and Codename One is an application framework with a full UI toolkit, a build service and a server.
 
-  A game engine covers the game. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+  A game engine covers the game. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
   - title: An application toolkit, not only a canvas
     body: |-
       Solar2D gives a game a scene and a scripting language. A product usually needs more around it: forms, lists, navigation, settings, sign-in, a store screen.
 
       Codename One has a UI toolkit of over 3,000 public API entries in over 100 areas, styled with CSS that is compiled at build time, and it embeds the platform's maps, browser and video as peer components. It is built for apps and games, in the same project.
-  - title: Java or Kotlin, with types
+  - title: Java, Kotlin or Python, with types
     body: |-
-      Solar2D is scripted in Lua. Codename One is Java or Kotlin, statically typed and compiled ahead of time, with JUnit tests that run headless and the IDEs Java teams already use. Python apps run on the same targets.
+      Solar2D is scripted in Lua. Codename One is Java, Kotlin or Python, statically typed and compiled ahead of time, with JUnit tests that run headless and the IDEs Java teams already use. Python apps run on the same targets.
   - title: Building and testing it
     body: |-
       Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. Screenshot suites run on every target in CI. The UI is drawn by a renderer linked into the app, so an OS update cannot restyle it. A project resolves one framework dependency from one repository.
@@ -83,6 +83,6 @@ story:
     body: |-
       Leaderboards, accounts, saved progress and purchases all end at a server. Solar2D leaves that to you.
 
-      Codename One ships the server in the same Java or Kotlin as the client, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the app, so a score or a profile is defined once.
+      Codename One ships the server in the same Java, Kotlin or Python as the client, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the app, so a score or a profile is defined once.
 
       If you are making a 2D game and like Lua, Solar2D is a focused, capable engine. If your game is part of a product with real application screens and a backend, pick Codename One: all of it is one build, for phones, desktops, the web, watches, TV and embedded Linux.

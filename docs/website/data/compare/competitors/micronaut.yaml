@@ -79,6 +79,6 @@ story:
     body: |-
       Micronaut is a server framework. The mobile and web apps that call it are other projects, usually in other languages, each with its own copy of the model.
 
-      Micronaut compiles a server application. Codename One compiles the full stack: a single Java or Kotlin codebase yields the server and the apps on iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes are shared as the same classes, not mirrored, between server and apps. One set of validation rules serves both, and a change to the model is a compile error in one build everywhere it matters.
+      Micronaut compiles a server application. Codename One compiles the full stack: a single Java, Kotlin or Python codebase yields the server and the apps on iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes are shared as the same classes, not mirrored, between server and apps. One set of validation rules serves both, and a change to the model is a compile error in one build everywhere it matters.
 
       If you have Micronaut services running well on hosts with memory to spare, there is no reason to move them. If you want Java services that fit small containers, or one Java codebase for the server and every app, Codename One is built for that.

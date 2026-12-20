@@ -9,7 +9,7 @@ website: https://fyne.io
 summary: Go GUI toolkit whose widgets are drawn by Fyne itself, in a Material Design style, for desktop,
   mobile and WebAssembly apps packaged with the fyne command.
 blurb: Go toolkit that draws its own widgets. Codename One measured at under half of Fyne's memory and
-  size for the same app, in Java or Kotlin.
+  size for the same app, in Java, Kotlin or Python.
 cells:
   reach.ios:
     v: 'Yes: fyne package -os ios builds an app bundle, and -os iossimulator builds for the simulator;
@@ -86,7 +86,7 @@ edge:
     in nine stacks on Linux, the Codename One build was 7.9 MB unpacked (2.8 MB gzipped); Fyne's was 21.0
     MB (9.9 MB gzipped), 2.7x larger.
   src: ev:desktop-bench-2026-12
-- claim: One codebase, more targets. The same Java or Kotlin source also builds for iOS, Android, the
+- claim: One codebase, more targets. The same Java, Kotlin or Python source also builds for iOS, Android, the
     web, watches and TV, and the server can be written in the same language.
   src: ev:doc-intro
 - claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
@@ -114,10 +114,10 @@ story:
 
       The difference is in how far each target goes. Fyne's docs describe the web driver as fully supported but not yet 100% complete, with no file open or save dialogs and no document storage. Codename One's web build is one of its standard targets, alongside watches and TV.
 
-      The other difference is the language. Fyne is Go. Codename One is Java or Kotlin, languages many mobile and enterprise teams already write.
+      The other difference is the language. Fyne is Go. Codename One is Java, Kotlin or Python, languages many mobile and enterprise teams already write.
   - title: The server is in the same build
     body: |-
-      Fyne names no server target. Go is a fine server language, so a Fyne team can write one, as a separate project with a framework of its own choosing. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server. Codename One is a full stack. One Java or Kotlin codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+      Fyne names no server target. Go is a fine server language, so a Fyne team can write one, as a separate project with a framework of its own choosing. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server. Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
 
       Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
 

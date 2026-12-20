@@ -69,6 +69,6 @@ story:
     body: |-
       Jakarta EE covers the server side. The mobile and web apps that call it are other projects, usually in other languages, each with its own copy of the model.
 
-      Jakarta EE specifies the server side of Java. Codename One takes the language to the full stack, with one codebase in Java or Kotlin building the server together with apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. An entity or ORM class on the server is the identical class inside each app, so nobody restates a validation rule, and a change to the model becomes a compile error, in one build, at every place it matters.
+      Jakarta EE specifies the server side of Java. Codename One takes the language to the full stack, with one codebase in Java, Kotlin or Python building the server together with apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. An entity or ORM class on the server is the identical class inside each app, so nobody restates a validation rule, and a change to the model becomes a compile error, in one build, at every place it matters.
 
       If you need a vendor-neutral specification with several compatible implementations, that is what Jakarta EE is for, and nothing else offers it. If you want a Java service that ships as one small binary, and the apps from the same codebase, choose Codename One.

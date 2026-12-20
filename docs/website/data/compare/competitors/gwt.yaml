@@ -78,6 +78,6 @@ story:
     body: |-
       GWT gives you Java in the browser. The apps for phones and desktops, and the pipeline that builds and signs them, are outside its scope.
 
-      One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app. Runtime, UI and build come from one project instead of being assembled.
+      One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app. Runtime, UI and build come from one project instead of being assembled.
 
       If you maintain a GWT application that lives in the browser and will stay there, it does that job. If the same Java should also become store apps, desktop apps and a native server, Codename One builds all of them.

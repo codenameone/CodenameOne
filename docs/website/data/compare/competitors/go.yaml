@@ -155,6 +155,6 @@ story:
     body: |-
       A language gives you a toolchain. A product needs an application framework: screens, a build for each platform, signing, and a server.
 
-      Codename One has them in one build. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux with its own UI framework, and the server in the same language, compiled to a native binary. The entity and validation classes on the server are the same classes in every app, so a model change is a compile error everywhere at once.
+      Codename One has them in one build. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux with its own UI framework, and the server in the same language, compiled to a native binary. The entity and validation classes on the server are the same classes in every app, so a model change is a compile error everywhere at once.
 
       If you are writing infrastructure, a command line tool or a service with no client of your own, Go is a fine choice. If the service exists to feed apps you also have to build, Codename One serves more requests and writes the apps too.

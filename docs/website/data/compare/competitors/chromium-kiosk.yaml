@@ -45,7 +45,7 @@ edge:
   src: ev:embedded-gauge-2026
 - claim: 'No browser engine to ship or patch on the device: the app is one native executable with its own renderer.'
   src: ev:casts-parparvm
-- claim: Same code beyond the device. The Java or Kotlin that drives the screen also builds for iOS, Android, desktop
+- claim: Same code beyond the device. The Java, Kotlin or Python that drives the screen also builds for iOS, Android, desktop
     and the web, and the device's server side can be the same language compiled to a native binary.
   src: ev:doc-embedded-linux
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
@@ -54,7 +54,7 @@ edge:
 abstract: |-
   A Chromium kiosk is a web page shown full screen in a browser, and it is a common way to put a UI on an embedded Linux display. We drew one animated gauge that way and with Codename One, in the same container with no GPU. Chromium needed 398 MB of memory to Codename One's 18 MB, and 717 ms to its first frame against 46 ms.
 
-  Codename One is one native executable with its own renderer. The same Java or Kotlin also builds for phones, desktop and the web, and the server is the same language compiled to a native binary.
+  Codename One is one native executable with its own renderer. The same Java, Kotlin or Python also builds for phones, desktop and the web, and the server is the same language compiled to a native binary.
 story:
   - title: Twenty-two times the memory
     body: |-
@@ -78,6 +78,6 @@ story:
     body: |-
       A kiosk shows a page, and something has to serve it. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
 
-      A kiosk page in Chromium is one screen. Codename One is a full stack in which that embedded Linux screen, the TV and watch apps, the web app, the apps for Android and iOS and the ones for Linux, macOS and Windows are built from one Java or Kotlin codebase. The server is written in the same language and ships as a native binary. Entity and ORM classes are not copied between tiers: the server and every app compile the same ones, and so the model and its validation rules are stated once.
+      A kiosk page in Chromium is one screen. Codename One is a full stack in which that embedded Linux screen, the TV and watch apps, the web app, the apps for Android and iOS and the ones for Linux, macOS and Windows are built from one Java, Kotlin or Python codebase. The server is written in the same language and ships as a native binary. Entity and ORM classes are not copied between tiers: the server and every app compile the same ones, and so the model and its validation rules are stated once.
 
       If you have a web UI and a board with memory to spare, a kiosk is the quickest path to a screen. If the board is small, or the device has to boot to its UI quickly, Codename One does it in a twentieth of the memory.

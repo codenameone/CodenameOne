@@ -84,7 +84,7 @@ edge:
 abstract: |-
   Flutter is Google's Dart toolkit, and like Codename One it draws its own UI on every platform, so the two can be measured like for like. We built the same list app in both. On Android the Codename One APK was 2.0 MB against Flutter's 15.7 MB, it started cold in 296 ms against 760 ms, and it idled in 27.2 MB against 76.6 MB. We then built Flutter's own Gallery from its Dart source with Codename One, and Codename One led again.
 
-  Flutter gives you the client. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and it also ships the server in the same language, compiled to a native binary, with the entity and validation classes shared between the server and the apps.
+  Flutter gives you the client. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and it also ships the server in the same language, compiled to a native binary, with the entity and validation classes shared between the server and the apps.
 story:
   - title: An eighth of the download
     body: |-
@@ -119,6 +119,6 @@ story:
     body: |-
       Flutter is a UI toolkit. The server the app talks to is usually a second project in a second stack, with its own copy of the model and its own rules for what a valid record is.
 
-      Codename One ships that server too. It is written in the same Java or Kotlin, with annotated controllers, an ORM and dependency injection, and it compiles to a native binary. The entity classes on the server are the same classes the iOS, Android, web and desktop apps use, so validation is written once and a change to the model is a compile error everywhere in one build.
+      Codename One ships that server too. It is written in the same Java, Kotlin or Python, with annotated controllers, an ORM and dependency injection, and it compiles to a native binary. The entity classes on the server are the same classes the iOS, Android, web and desktop apps use, so validation is written once and a change to the model is a compile error everywhere in one build.
 
-      If your team already writes Dart and has Flutter screens in production, Flutter is a sound choice. If you are a Java or Kotlin team, or the product needs a server as well as apps, pick Codename One: it measured smaller and faster on the client, and it brings watches, TV, embedded Linux and the server with it.
+      If your team already writes Dart and has Flutter screens in production, Flutter is a sound choice. If you are a Java, Kotlin or Python team, or the product needs a server as well as apps, pick Codename One: it measured smaller and faster on the client, and it brings watches, TV, embedded Linux and the server with it.

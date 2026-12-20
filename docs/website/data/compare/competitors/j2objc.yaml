@@ -100,7 +100,7 @@ edge:
 abstract: |-
   J2ObjC translates Java business logic to Objective-C so an iOS app can use it. Codename One compiles the whole app, UI included, from one Java codebase for iOS and every other target, and builds iOS without a Mac. There is no benchmark against J2ObjC on this page.
 
-  J2ObjC covers the iOS side of a Java project. Codename One is one Java or Kotlin codebase for every client and for the server, compiled to a native binary, with the same entity classes on both ends.
+  J2ObjC covers the iOS side of a Java project. Codename One is one Java, Kotlin or Python codebase for every client and for the server, compiled to a native binary, with the same entity classes on both ends.
 story:
   - title: One UI for every target
     body: |-

@@ -101,6 +101,6 @@ story:
     body: |-
       Blazor is a web UI framework. It gives you C# in the browser and on the server, which is a real advantage over a JavaScript front end with a separate backend.
 
-      Codename One applies the same idea to the whole product. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary. Entity and validation classes are shared between the server and every app.
+      Codename One applies the same idea to the whole product. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary. Entity and validation classes are shared between the server and every app.
 
       If you are a .NET team building a web application, look at Blazor first. If you need the web app, the store apps and the server from one codebase, pick Codename One.

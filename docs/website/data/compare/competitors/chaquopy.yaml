@@ -73,7 +73,7 @@ edge:
 abstract: |-
   Chaquopy is the Python SDK for Android. It plugs into Android Studio's Gradle build and puts Python inside an Android app. Codename One builds whole Python apps, compiled ahead of time, for Android and also for iOS, the desktop and the web. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
 
-  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java or Kotlin. Chaquopy covers one platform; Codename One covers the product.
+  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Chaquopy covers one platform; Codename One covers the product.
 story:
   - title: Android is one target of many
     body: |-

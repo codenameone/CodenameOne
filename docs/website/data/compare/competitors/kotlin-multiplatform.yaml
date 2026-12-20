@@ -68,7 +68,7 @@ edge:
 abstract: |-
   Kotlin Multiplatform shares Kotlin code across platforms, with Compose Multiplatform as its shared UI. Codename One runs that same Compose source. We took one Compose app, a Keynote schedule, and built it both ways for iOS: a day change reached the screen in 4.58 ms on Codename One against 19.24 ms on Compose Multiplatform, from a 16.8 MB executable against 22.9 MB. Written in Java instead, the same screen took 1.49 ms and 8.9 MB.
 
-  Kotlin Multiplatform shares your code. Codename One is the whole application framework around it: one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server framework in the same language, compiled to a native binary, whose entity and validation classes are the ones the apps use.
+  Kotlin Multiplatform shares your code. Codename One is the whole application framework around it: one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server framework in the same language, compiled to a native binary, whose entity and validation classes are the ones the apps use.
 story:
   - title: The same Compose code, four times faster per frame
     body: |-

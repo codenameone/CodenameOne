@@ -5,7 +5,7 @@ license: Proprietary low-code platform; the Native Mobile Builder and Studio Pro
 website: https://www.mendix.com
 summary: Low-code platform whose server runtime serves a model's pages and logic, with native mobile apps built
   on React Native.
-blurb: Hosted low-code platform with React Native mobile apps. Codename One is Java or Kotlin you own, and builds
+blurb: Hosted low-code platform with React Native mobile apps. Codename One is Java, Kotlin or Python you own, and builds
   iOS in the cloud without a Mac.
 cells:
   reach.ios:
@@ -55,7 +55,7 @@ edge:
     Android on its own servers
   src: ev:doc-buildcloud-mcp
 abstract: |-
-  Mendix is a low-code platform whose server runtime serves a model's pages and logic, with native mobile apps built on React Native. Codename One is Java or Kotlin you own, and it builds iOS in the cloud without a Mac. Mendix's local iOS build needs a Mac with Xcode, and cloud builds were removed from its Native Mobile Builder.
+  Mendix is a low-code platform whose server runtime serves a model's pages and logic, with native mobile apps built on React Native. Codename One is Java, Kotlin or Python you own, and it builds iOS in the cloud without a Mac. Mendix's local iOS build needs a Mac with Xcode, and cloud builds were removed from its Native Mobile Builder.
 
   Where Mendix keeps an app as a model on its platform, Codename One keeps the whole stack as source. Apps and backend are written in one language and share their entity classes, the backend compiles to a native binary, and a single build covers phones, the web, desktops, watches, TV and embedded Linux.
 story:
@@ -75,6 +75,6 @@ story:
     body: |-
       Mendix covers model-driven business apps on the web and on phones, with the runtime included. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
 
-      All of those are in a single Codename One build. One Java or Kotlin codebase produces the iOS, Android, web, Windows, macOS and Linux apps along with watch, TV and embedded Linux builds, and the server is written in that language too, compiled to a native binary and sharing its entity and ORM classes with the apps. A team leaving Mendix writes the model and its validation once, tests them with JUnit with no device attached, and builds on a Linux runner or on BuildCloud.
+      All of those are in a single Codename One build. One Java, Kotlin or Python codebase produces the iOS, Android, web, Windows, macOS and Linux apps along with watch, TV and embedded Linux builds, and the server is written in that language too, compiled to a native binary and sharing its entity and ORM classes with the apps. A team leaving Mendix writes the model and its validation once, tests them with JUnit with no device attached, and builds on a Linux runner or on BuildCloud.
 
       If you are a business team working with developers on many data-driven apps on a managed runtime, Mendix is a strong platform. If you are a developer who wants source you own and a build pipeline that needs no Mac, pick Codename One.

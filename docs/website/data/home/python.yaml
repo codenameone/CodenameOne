@@ -28,6 +28,11 @@ hero:
     variant: secondary
     external: true
   note: GPLv2 with the Classpath Exception. Free for commercial use. No royalties.
+  compare:
+    title: How does Codename One compare?
+    text: "Flutter, React Native, .NET MAUI, Compose, Qt, Electron, Spring Boot, Rust and more: the features each one has, and our own measurements where we built the same app in both."
+    label: Compare frameworks
+    href: /vs/
   code:
     # src/main.py of the project `cn1 new` creates (tools/python-cli/codenameone/templates/new).
     file: main.py
@@ -243,7 +248,7 @@ sections:
     text:
     - "We built the same apps and services in the stacks people choose instead, measured them the same way, and kept the cases we lose. Each page says where the other choice is the better one."
   items:
-  - title: "Codename One vs. 116 frameworks"
+  - title: "Compare Codename One with other frameworks"
     href: /vs/
     event: python-home-compare-index
     text: "Kivy, BeeWare, Flet, FastAPI, Django, Nuitka and more, each on its own page with charts."

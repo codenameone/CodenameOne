@@ -58,6 +58,6 @@ story:
     body: |-
       Vert.x is a toolkit for event-driven servers. The mobile and web apps that call them are other projects, usually in other languages, each with its own copy of the model.
 
-      An event-driven toolkit such as Vert.x covers the server. A Codename One codebase, in Java or Kotlin, covers the server and also the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, which is what full stack means here. The entity and ORM classes exist once and are used on both sides, so the validation rules are written once as well, and a single build raises a compile error wherever a model change matters.
+      An event-driven toolkit such as Vert.x covers the server. A Codename One codebase, in Java, Kotlin or Python, covers the server and also the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, which is what full stack means here. The entity and ORM classes exist once and are used on both sides, so the validation rules are written once as well, and a single build raises a compile error wherever a model change matters.
 
       If you want fine control over an event loop and are happy to assemble your own framework from a toolkit, Vert.x gives you that. If you would rather write plain blocking Java, ship one small binary and build the apps from the same codebase, choose Codename One.

@@ -69,6 +69,6 @@ story:
     body: |-
       Javalin is a web library. The mobile and web apps that call your server are other projects, usually in other languages, each with its own copy of the model.
 
-      With Javalin, Java or Kotlin is the language of the web layer. Codename One is full stack, so the same codebase, in either language, builds the server and also the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps. Those apps use the server's own entity and ORM classes. Validation rules have a single copy, and one build turns a model change into compile errors wherever it matters.
+      With Javalin, Java, Kotlin or Python is the language of the web layer. Codename One is full stack, so the same codebase, in either language, builds the server and also the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps. Those apps use the server's own entity and ORM classes. Validation rules have a single copy, and one build turns a model change into compile errors wherever it matters.
 
       If you want a few routes on the JVM with as little framework as possible, Javalin is hard to fault. If the service will grow an ORM, security and messaging, should run in a small container, or has apps to go with it, choose Codename One.

@@ -91,7 +91,7 @@ edge:
 - claim: 'Java with a garbage collector, not Rust ownership or C++ memory management, and no separate markup language
     for the UI: layout, styling and logic are Java and CSS.'
   src: ev:doc-css
-- claim: Same code beyond the device. The Java or Kotlin that drives the screen also builds for iOS, Android, desktop
+- claim: Same code beyond the device. The Java, Kotlin or Python that drives the screen also builds for iOS, Android, desktop
     and the web, and the device's server side can be the same language compiled to a native binary.
   src: ev:doc-embedded-linux
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
@@ -126,6 +126,6 @@ story:
     body: |-
       Slint is a UI toolkit, and it reaches desktop, mobile and the web as well as devices. What it does not give you is the other half of the product. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
 
-      Codename One is a full stack with the UI as one layer. A Java or Kotlin codebase builds the embedded Linux screen, the web app, the iOS and Android apps, the Linux, macOS and Windows apps and the watch and TV apps together. The same language is used for the server, which compiles to a native binary. The apps and the server share one set of entity and ORM classes, which leaves a single copy of the model and of the rules that validate it.
+      Codename One is a full stack with the UI as one layer. A Java, Kotlin or Python codebase builds the embedded Linux screen, the web app, the iOS and Android apps, the Linux, macOS and Windows apps and the watch and TV apps together. The same language is used for the server, which compiles to a native binary. The apps and the server share one set of entity and ORM classes, which leaves a single copy of the model and of the rules that validate it.
 
       If you are on a microcontroller, or storage is counted in single megabytes, choose Slint. If the device runs Linux and belongs to a product with a phone app and a service, Codename One covers all three in one codebase.

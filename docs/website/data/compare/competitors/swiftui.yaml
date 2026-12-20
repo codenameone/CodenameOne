@@ -109,7 +109,7 @@ cells:
     src: https://developer.apple.com/xcode/
     at: 2026-12-16
 edge:
-- claim: 'One Java or Kotlin codebase replaces a native codebase per platform: the same source builds for iOS, Android,
+- claim: 'One Java, Kotlin or Python codebase replaces a native codebase per platform: the same source builds for iOS, Android,
     Windows, macOS, Linux and the web.'
   src: ev:doc-intro
 - claim: On an iPhone 17 Pro simulator the same list app reached its first frame in 732 ms in Codename One and 902
@@ -134,7 +134,7 @@ edge:
 abstract: |-
   SwiftUI is Apple's own UI framework, and it runs on Apple platforms only. We built the same list app in SwiftUI and in Codename One and ran both on an iPhone 17 Pro simulator. The Codename One app reached its first frame in 731.8 ms against 901.6 ms. That puts an app that carries its own UI ahead of the platform's own toolkit at launch.
 
-  SwiftUI covers Apple's devices. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+  SwiftUI covers Apple's devices. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
   - title: First frame sooner than the platform's own toolkit
     body: |-
@@ -154,7 +154,7 @@ story:
     body: |-
       SwiftUI reaches iOS, macOS, watchOS and tvOS. It has no Android, web, Windows or Linux target, so a product on those platforms is a second codebase, and often a third, each with its own bugs.
 
-      Codename One builds every one of them, and Apple Watch and Apple TV too, from one Java or Kotlin source. The UI is drawn by its own renderer, so the app is the same on each, and screenshot suites run on every target in CI to prove it. SwiftUI's controls belong to the OS, so an OS update can restyle an app that has already shipped.
+      Codename One builds every one of them, and Apple Watch and Apple TV too, from one Java, Kotlin or Python source. The UI is drawn by its own renderer, so the app is the same on each, and screenshot suites run on every target in CI to prove it. SwiftUI's controls belong to the OS, so an OS update can restyle an app that has already shipped.
   - title: No Mac, no Xcode
     body: |-
       SwiftUI development means Xcode on a Mac, and CI on macOS runners. Codename One's hosted build compiles and signs the iOS app. You work in IntelliJ IDEA, VS Code, Eclipse or NetBeans on any desktop, and every target builds from a Linux runner.
@@ -162,6 +162,6 @@ story:
     body: |-
       SwiftUI is a client toolkit with no server target. The backend is usually another language and another copy of the model.
 
-      Codename One's server is compiled to a native binary and written in the Java or Kotlin used for the apps, with dependency injection, annotated controllers and an ORM. The classes that describe an entity in the apps are the server's classes too, so you write validation once and a model change that breaks anything fails the build everywhere.
+      Codename One's server is compiled to a native binary and written in the Java, Kotlin or Python used for the apps, with dependency injection, annotated controllers and an ORM. The classes that describe an entity in the apps are the server's classes too, so you write validation once and a model change that breaks anything fails the build everywhere.
 
       If you ship only to Apple devices and want the system's own look as it changes each year, SwiftUI is the right choice. If you must also run on Android, the web, the desktop, Wear OS watches, Android TV or embedded Linux, pick Codename One: one codebase for all of them, and it started faster on the iPhone simulator.

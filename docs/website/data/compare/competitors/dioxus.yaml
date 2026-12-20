@@ -7,7 +7,7 @@ languages:
 - Rust
 website: https://dioxuslabs.com
 summary: Rust framework for web, desktop and mobile apps; mobile apps render through the platform's WebView by default.
-blurb: Rust UI across web, desktop and mobile. Codename One is Java or Kotlin, with cloud iOS builds and screenshot
+blurb: Rust UI across web, desktop and mobile. Codename One is Java, Kotlin or Python, with cloud iOS builds and screenshot
   tests on every target.
 cells:
   reach.ios:
@@ -67,7 +67,7 @@ edge:
 abstract: |-
   Dioxus is a Rust framework for web, desktop and mobile apps. On mobile it renders through the platform's WebView by default, and its GPU renderer is experimental. The comparison is architectural: Codename One draws its own UI on every target, builds iOS apps in the cloud, and runs screenshot tests on all of them.
 
-  Dioxus is a UI framework with server functions added in its fullstack mode. Codename One is one Java or Kotlin codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+  Dioxus is a UI framework with server functions added in its fullstack mode. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
 story:
   - title: A renderer, not a WebView
     body: |-
@@ -77,13 +77,13 @@ story:
   - title: Building for iOS
     body: |-
       The Dioxus mobile guide requires Xcode for iOS development, which means a Mac. Codename One's hosted build compiles and signs the iOS app, and every target can be built from a Linux runner.
-  - title: Java or Kotlin instead of Rust
+  - title: Java, Kotlin or Python instead of Rust
     body: |-
       Dioxus is Rust, and for a team that already writes Rust and wants one language from the browser to the phone, that is the reason to choose it.
 
       Codename One is Java or Kotlin, with the tools that come with them: IntelliJ IDEA, VS Code, Eclipse or NetBeans, Maven or Gradle, JUnit tests that run headless, and code hot reload in the simulator. Python apps run on the same targets. A project resolves one framework dependency from one repository.
   - title: The client is half of a product
     body: |-
-      Codename One ships the server in the same Java or Kotlin as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the iOS, Android, web and desktop apps, so validation is written once and a model change fails the build everywhere.
+      Codename One ships the server in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the iOS, Android, web and desktop apps, so validation is written once and a model change fails the build everywhere.
 
       If your team is committed to Rust and a web-first UI, Dioxus fits. If you want a UI drawn by the app on every target, watches, TV and embedded Linux among them, with iOS builds that need no Mac and the server in the same build, pick Codename One.

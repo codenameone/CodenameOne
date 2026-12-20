@@ -5,7 +5,7 @@ license: Proprietary low-code platform; subscription with Personal Edition free 
 website: https://www.outsystems.com
 summary: Low-code platform for web and mobile apps that generates standard code and deploys to OutSystems runtimes,
   Developer Cloud or on-premises.
-blurb: 'Hosted low-code platform. Codename One is code you own: a complete Java or Kotlin source tree that compiles
+blurb: 'Hosted low-code platform. Codename One is code you own: a complete Java, Kotlin or Python source tree that compiles
   as it stands, built where you choose.'
 cells:
   reach.ios:
@@ -47,7 +47,7 @@ edge:
   src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/using_the_capacitor_source_code/
   at: 2026-12-16
 abstract: |-
-  OutSystems is a low-code platform for web and mobile apps that generates standard code and deploys it to OutSystems runtimes, its Developer Cloud or on-premises. Codename One is code you own: a complete Java or Kotlin source tree that compiles as it stands, built where you choose. The OutSystems 11 source download withholds configuration, secrets and proprietary code, and does not compile as delivered.
+  OutSystems is a low-code platform for web and mobile apps that generates standard code and deploys it to OutSystems runtimes, its Developer Cloud or on-premises. Codename One is code you own: a complete Java, Kotlin or Python source tree that compiles as it stands, built where you choose. The OutSystems 11 source download withholds configuration, secrets and proprietary code, and does not compile as delivered.
 
   Codename One answers with a full stack you hold as source code. Its backend compiles to a native binary and uses the very entity classes the apps use, in the same language, and phones, the web, desktops, watches, TV and embedded Linux all come out of one build.
 story:
@@ -67,6 +67,6 @@ story:
     body: |-
       OutSystems covers web and mobile apps, with deployment to its own runtimes, its cloud or your own servers. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
 
-      One Codename One build has them. A team coming from OutSystems gets a single Java or Kotlin codebase that targets iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, and a server in the same language that is compiled to a native binary and shares entity and ORM classes with those apps. You write the model and its validation one time, run JUnit tests against them without a device, and build on BuildCloud or a Linux runner.
+      One Codename One build has them. A team coming from OutSystems gets a single Java, Kotlin or Python codebase that targets iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, and a server in the same language that is compiled to a native binary and shares entity and ORM classes with those apps. You write the model and its validation one time, run JUnit tests against them without a device, and build on BuildCloud or a Linux runner.
 
       If you run an organisation that wants a managed platform and visual development across many internal apps, OutSystems is built for that. If you are a team of developers who want the source, the build and the runtime in your own hands, pick Codename One.

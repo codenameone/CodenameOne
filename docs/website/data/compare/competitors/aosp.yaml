@@ -25,7 +25,7 @@ edge:
   src: ev:embedded-gauge-2026
 - claim: The same app builds for Android too, and imports existing Android projects.
   src: ev:doc-android-interop
-- claim: Same code beyond the device. The Java or Kotlin that drives the screen also builds for iOS, Android, desktop
+- claim: Same code beyond the device. The Java, Kotlin or Python that drives the screen also builds for iOS, Android, desktop
     and the web, and the device's server side can be the same language compiled to a native binary.
   src: ev:doc-embedded-linux
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
@@ -50,6 +50,6 @@ story:
     body: |-
       AOSP is an operating system. The application, the companion phone app and the service behind them are still yours to build. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
 
-      A device maker building on the Android Open Source Project still needs the software around the device, and Codename One supplies it as a full stack. One codebase, in Java or Kotlin, becomes the embedded Linux screen, the Android and iOS apps, the web app, the desktop apps for Windows, macOS and Linux, and the watch and TV apps. The server is that language again, compiled to a native binary. Its entity and ORM classes are the classes every app carries, so the model and the validation rules have one source.
+      A device maker building on the Android Open Source Project still needs the software around the device, and Codename One supplies it as a full stack. One codebase, in Java, Kotlin or Python, becomes the embedded Linux screen, the Android and iOS apps, the web app, the desktop apps for Windows, macOS and Linux, and the watch and TV apps. The server is that language again, compiled to a native binary. Its entity and ORM classes are the classes every app carries, so the model and the validation rules have one source.
 
       If you need the Android platform, its app ecosystem and its services, build on AOSP and run Codename One on top. If you need a screen on a small Linux board, skip the Android system image and pick Codename One alone.

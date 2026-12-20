@@ -52,7 +52,7 @@ edge:
 - claim: 'Java with a garbage collector instead of C: no manual memory management, and UI styling in CSS compiled
     at build time.'
   src: ev:doc-css
-- claim: Same code beyond the device. The Java or Kotlin that drives the screen also builds for iOS, Android, desktop
+- claim: Same code beyond the device. The Java, Kotlin or Python that drives the screen also builds for iOS, Android, desktop
     and the web, and the device's server side can be the same language compiled to a native binary.
   src: ev:doc-embedded-linux
 - claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
@@ -64,7 +64,7 @@ edge:
 abstract: |-
   LVGL is a C library of widgets and graphics for embedded displays, shipped as C and header files that drop into any project and scale across microcontrollers and microprocessors. Codename One does not run on a bare microcontroller. It needs embedded Linux with a framebuffer, and where Linux runs it drew an animated gauge in 18 MB of memory with no GPU.
 
-  In exchange, the Java or Kotlin that drives the device screen is also the phone app, the desktop app, the web app and the server, in one build.
+  In exchange, the Java, Kotlin or Python that drives the device screen is also the phone app, the desktop app, the web app and the server, in one build.
 story:
   - title: Where each one runs
     body: |-
@@ -73,7 +73,7 @@ story:
       On a board that runs Linux, the choice opens up. Codename One draws straight to the framebuffer and needs no GPU. In an arm64 container on two pinned cores with no GPU, it drew an animated gauge in **18 MB of memory**.
   - title: Java instead of C
     body: |-
-      LVGL is C. That is right for firmware, and it means manual memory management. Codename One is Java or Kotlin with a garbage collector, a component toolkit, layout managers and CSS styling. Both draw their own widgets, so no platform update restyles either.
+      LVGL is C. That is right for firmware, and it means manual memory management. Codename One is Java, Kotlin or Python with a garbage collector, a component toolkit, layout managers and CSS styling. Both draw their own widgets, so no platform update restyles either.
 
       You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end. The runtime, the UI and every port come from one repository, so a new project resolves one framework artifact instead of a package tree.
   - title: The device is one screen of the product
@@ -82,6 +82,6 @@ story:
 
       A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
 
-      LVGL is a C library for the display, while Codename One is a full stack. Java or Kotlin in one codebase builds the embedded Linux screen along with the apps for iOS, Android, the web, Windows, macOS and Linux and the apps for watches and TVs. The server is compiled to a native binary and is written in that same language. Every app contains the server's own entity and ORM classes, so the model is written once and so are its validation rules.
+      LVGL is a C library for the display, while Codename One is a full stack. Java, Kotlin or Python in one codebase builds the embedded Linux screen along with the apps for iOS, Android, the web, Windows, macOS and Linux and the apps for watches and TVs. The server is compiled to a native binary and is written in that same language. Every app contains the server's own entity and ORM classes, so the model is written once and so are its validation rules.
 
       If you are building for a microcontroller, use LVGL. If your hardware runs Linux and ships with a phone app and a service, pick Codename One and build the screen, the app and the server from one codebase.

@@ -70,6 +70,6 @@ story:
     body: |-
       Dropwizard is a framework for REST services. The mobile and web apps that call them are other projects, usually in other languages, each with its own copy of the model.
 
-      A Dropwizard service is already Java, and with Codename One that Java does not stop at the server. This is a full stack: a single Java or Kotlin codebase produces the server plus apps for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux. The server's entity and ORM classes are the ones the apps compile against. You write validation rules once, and when the model changes, one build reports a compile error everywhere it matters.
+      A Dropwizard service is already Java, and with Codename One that Java does not stop at the server. This is a full stack: a single Java, Kotlin or Python codebase produces the server plus apps for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux. The server's entity and ORM classes are the ones the apps compile against. You write validation rules once, and when the model changes, one build reports a compile error everywhere it matters.
 
       If you have Dropwizard services in production on hosts with memory for a JVM, they will keep doing their job. For a new service that should fit a small container, with the apps built from the same Java, choose Codename One.

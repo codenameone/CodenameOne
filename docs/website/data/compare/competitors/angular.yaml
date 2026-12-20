@@ -134,6 +134,6 @@ story:
     body: |-
       Angular's README describes mobile and desktop web applications, and names no native iOS, Android or desktop target. A product that needs store apps or an installed desktop app starts a second project, and the backend is usually a third.
 
-      Codename One is the whole stack in one build. One Java or Kotlin codebase produces apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server, compiled to a native binary. The apps and the server share entity and validation classes, so the model is written once and checked by the compiler everywhere.
+      Codename One is the whole stack in one build. One Java, Kotlin or Python codebase produces apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server, compiled to a native binary. The apps and the server share entity and validation classes, so the model is written once and checked by the compiler everywhere.
 
       If you have deep TypeScript experience and the application lives only in the browser, pick Angular. If you have to ship the server and the apps as well, pick Codename One and get them from one codebase.

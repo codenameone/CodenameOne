@@ -91,6 +91,6 @@ story:
     body: |-
       AppSheet covers data entry and lookup over a spreadsheet or database, built by the person who owns the data. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
 
-      Codename One has those in one build. It is one Java or Kotlin codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language, compiled to a native binary, whose entity and ORM classes are shared with the apps. The model and its validation are written once, tested with JUnit without a device, and built on a Linux runner or on BuildCloud.
+      Codename One has those in one build. It is one Java, Kotlin or Python codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language, compiled to a native binary, whose entity and ORM classes are shared with the apps. The model and its validation are written once, tested with JUnit without a device, and built on a Linux runner or on BuildCloud.
 
       If you need a working app over a spreadsheet this week and have no developers, pick AppSheet. If you are building software that developers will own, extend and ship to every kind of device, pick Codename One.

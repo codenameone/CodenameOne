@@ -135,6 +135,6 @@ story:
     body: |-
       Native Image turns a Java program into an executable for Linux, macOS and Windows, and it does that for a very large body of existing JVM code. Its supported platform list has no iOS, Android, watch, TV or embedded target and no browser target, and it adds no UI toolkit. GraalVM also runs Python through GraalPy.
 
-      Codename One is the framework, the UI, the build and the server in one. One Java or Kotlin codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language. The entity and validation classes on the server are the same classes in the apps.
+      Codename One is the framework, the UI, the build and the server in one. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language. The entity and validation classes on the server are the same classes in the apps.
 
       If you have a Spring or Quarkus service and want it to start faster, Native Image is the tool for that codebase. If you are building a product with a server and apps, Codename One compiles all of it, and measured smaller and faster on the server.

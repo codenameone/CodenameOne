@@ -11,7 +11,7 @@ languages:
 - Objective-C
 website: https://github.com/Snapchat/Valdi
 summary: TypeScript UI framework whose components compile to the native views of iOS, Android and macOS.
-blurb: TypeScript compiled to native views. Codename One is Java or Kotlin, with its own renderer and a backend
+blurb: TypeScript compiled to native views. Codename One is Java, Kotlin or Python, with its own renderer and a backend
   in the same language.
 cells:
   reach.ios:
@@ -76,7 +76,7 @@ edge:
 abstract: |-
   Valdi is a TypeScript UI framework whose components compile to the platform's own views on iOS, Android and macOS. The comparison is architectural: Codename One draws its own UI, so a shipped screen cannot be restyled by an OS update, builds iOS apps without a Mac, and carries the server in the same language.
 
-  Valdi is a client framework. Codename One is a single codebase in Java or Kotlin for the client on iOS, Android, the web, Windows, macOS, Linux, TV, watches and embedded Linux, and for the server too. The server compiles to a native binary in that language and uses the entity and validation classes the apps use.
+  Valdi is a client framework. Codename One is a single codebase in Java, Kotlin or Python for the client on iOS, Android, the web, Windows, macOS, Linux, TV, watches and embedded Linux, and for the server too. The server compiles to a native binary in that language and uses the entity and validation classes the apps use.
 story:
   - title: A UI that stays as shipped
     body: |-
@@ -88,9 +88,9 @@ story:
       Valdi targets iOS, Android and macOS, and its README says the web target remains in beta. Codename One compiles the same codebase to JavaScript for the browser as a supported target, and builds Windows, Linux, watches, TV and embedded Linux beside the phones and the Mac.
 
       Valdi's iOS builds need Xcode on macOS. Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner.
-  - title: Java or Kotlin, one dependency
+  - title: Java, Kotlin or Python, one dependency
     body: |-
-      Valdi is TypeScript, with C++, Swift, Kotlin or Objective-C for its polyglot modules. Codename One is Java or Kotlin throughout, compiled ahead of time, and Python apps run on the same targets. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+      Valdi is TypeScript, with C++, Swift, Kotlin or Objective-C for its polyglot modules. Codename One is Java, Kotlin or Python throughout, compiled ahead of time, and Python apps run on the same targets. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
   - title: The client is half of a product
     body: |-
       Valdi is a UI framework. The server is another project, usually with its own copy of the model.

@@ -108,6 +108,6 @@ story:
     body: |-
       Web applications are what Yew builds, and a browser is where its output runs. It names no desktop, Android or iOS app target, so on a phone the user opens the web page.
 
-      For targets outside the browser, a Yew team needs something else. Codename One builds iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java or Kotlin codebase. The server those apps call is a native binary compiled out of that language, and its entity and validation classes are the ones each app uses.
+      For targets outside the browser, a Yew team needs something else. Codename One builds iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java, Kotlin or Python codebase. The server those apps call is a native binary compiled out of that language, and its entity and validation classes are the ones each app uses.
 
       If you want a client-side web app written in Rust, Yew does that. If you want web pages, store apps, desktop apps and the server from one garbage-collected codebase, pick Codename One.
