@@ -220,10 +220,23 @@ function isOutcome(msg) {
 // their guide open; cancellations are tiny, one per session, and always kept.
 // Not serialized itself: callers already hold the queue.
 var outcomeCounter = 0;
+// An uncommitted entry whose session is gone and that no commit record names was demoted after
+// a refused Send whose removal failed; nothing can ever deliver it, so it is dropped here rather
+// than holding one of the MAX_OUTCOMES slots for good. A live session's staged entry is kept.
 function storeOutcome(msg, committed) {
-  return get(ext.storage.local, 'cn1.outcomes', []).then(function(list) {
-    var kept = list.filter(function(m) {
-      return m.session !== msg.session;
+  // Should the session area refuse the reads, nothing is judged abandoned and every entry stays.
+  var known = Promise.all([committedRecords(), sessions()]).catch(function() {
+    return null;
+  });
+  return Promise.all([get(ext.storage.local, 'cn1.outcomes', []), known]).then(function(r) {
+    var records = r[1] ? r[1][0] : null;
+    var live = r[1] ? r[1][1] : null;
+    var kept = r[0].filter(function(m) {
+      if (m.session === msg.session) {
+        return false;
+      }
+      return !records || !!m.committed || records[m.session] === m.oid ||
+          Object.prototype.hasOwnProperty.call(live, m.session);
     });
     var completions = kept.filter(function(m) {
       return m.type === 'guide.complete';
