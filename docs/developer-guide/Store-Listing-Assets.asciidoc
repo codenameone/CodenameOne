@@ -178,6 +178,7 @@ in a slot. It warns about ranking and price words or emoji in a title, Apple
 keywords with spaces or that repeat words from the title or subtitle (Apple
 already indexes those), and keyword stuffing in a description.
 
+[[search-rank-tracking]]
 === Search rank tracking
 
 Listing copy is a guess until you see where the app ranks for what people type.
@@ -186,31 +187,77 @@ an app tracks. It records the app's position, the top results and their strength
 follows the competitors you name and records their listing changes,
 and keeps the app's rating and reviews. The app must be enrolled in analytics.
 Ranks come from public store search, so they approximate what a given device
-shows.
+shows. A term several developers track is searched once a day and shared, so
+adding a common term costs nothing extra. How many keywords and competitors an
+app can track, and how much history is kept, depends on the plan; the
+https://www.codenameone.com/pricing/[pricing page] lists them.
 
-[cols="1,1,1,1",options="header"]
-|===
-| | Basic | Pro | Enterprise
-| Keywords per app | 10 | 50 | 200
-| Competitors per app | none | 5 | 20
-| Store reviews and replies | no | yes | yes
-| History | 30 days | 180 days | 2 years
-|===
+==== The loop from the command line
 
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.sh[tag=store-listing-assets-bash-003,indent=0]
 ----
 
-`cn1:aso-report` prints the terms that moved, the opportunities (terms close to
-the first page, or in demand with weak top results), competitor listing changes,
-ratings, new reviews, and how ranks moved after the last listing push. It also
-writes `target/cn1-aso/insights.json`. `AsoAdvisor` reads that file with
-`cn1-metadata` and lists, per store, the target words the listing doesn't index.
-With `--write` it refits the Apple keyword field. It never rewrites a name,
-subtitle or description; you or the agent write those. Gradle has the same
-tasks as `cn1AsoTrack` and `cn1AsoReport`, and an agent reaches the same data
-through the `codenameone-cloud` MCP server.
+`cn1:aso-track` starts tracking and prints where each term ranks today and how
+hard its top results are to beat, from 0 to 100:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.txt[tag=store-listing-assets-track-output,indent=0]
+----
+
+A week or two later, `cn1:aso-report` prints the terms that moved, the
+opportunities (terms close to the first page, or in demand with weak top
+results), terms whose demand rose or fell, competitor listing changes, ratings,
+new reviews, and how ranks moved after the last listing push:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.txt[tag=store-listing-assets-report-output,indent=0]
+----
+
+It also writes the full answer to `target/cn1-aso/insights.json`. This excerpt
+shows one keyword with the last two days of its history. Popularity is an
+estimate from 0 to 100 based on how many apps answer the term, because the
+stores don't publish search volume; `demandChange` is how far it moved over the
+period:
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.json[tag=store-listing-assets-insights,indent=0]
+----
+
+`AsoAdvisor` reads that file with `cn1-metadata` and lists, per store, the words
+of the target terms that the listing doesn't index yet. The targets are the
+opportunities, the terms that fell, and the terms whose demand is rising. With
+`--write` it refits the Apple keyword field. It skips words the name or subtitle
+already index, and counts a plural as its singular. Here the subtitle
+doesn't index "tracker", so the advisor adds it to the keyword field:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.txt[tag=store-listing-assets-advisor-output,indent=0]
+----
+
+It never rewrites a name, subtitle or description; you or the agent write
+those. Gradle has the same tasks as `cn1AsoTrack` and `cn1AsoReport`, and an
+agent reaches the same data through the `codenameone-cloud` MCP server.
+
+==== Ranks and demand in the console
+
+The build console's Analytics > Store search page shows the same data. The
+Search rank chart draws one line per keyword, with rank 1 at the top. A gap is a
+day the store couldn't be read, and the grey row at the bottom marks days the
+app wasn't in the results at all:
+
+image::img/aso-console-rank.png["The Store search page: opportunities above a Search rank chart with one line per keyword, rank 1 at the top",scaledwidth=90%]
+
+The Search demand chart shows each term's estimated popularity over the same
+days, so you can tell a rank that fell from a term people stopped searching
+for. Each chart has a Data tab with the numbers behind it:
+
+image::img/aso-console-demand.png["The Search demand chart: estimated popularity from 0 to 100 per keyword over 30 days",scaledwidth=90%]
 
 Change one field per release, so the next report can say what moved the rank.
 The before and after comparison isn't a controlled experiment: seasons and

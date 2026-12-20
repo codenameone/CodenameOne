@@ -47,7 +47,7 @@ import org.json.JSONObject;
 /// records its rank, the competitors it follows, their listings and the app's reviews. This class
 /// adds keywords and competitors and reads the insights back; it signs in the way
 /// [StoreMetadata] does, and calls the `/appsec/7.0/aso/{package}` routes, which take the app by
-/// package. The app must be enrolled in analytics, and ASO needs a Basic plan or higher.
+/// package. The app must be enrolled in analytics, and the plan sets the limits.
 ///
 /// [#report] also writes the raw insights to a JSON file, which `tools/AsoAdvisor.java` in the
 /// agent skill reads to propose changes to the `cn1-metadata` listing text.
@@ -156,6 +156,8 @@ public final class StoreAso {
                 }
             }
         }
+        demand(out, "Demand rising", in.optJSONArray("demandRising"));
+        demand(out, "Demand falling", in.optJSONArray("demandFalling"));
         JSONArray comp = in.optJSONArray("competitorChanges");
         if (comp != null && comp.length() > 0) {
             out.add("Competitor listing changes:");
@@ -181,6 +183,22 @@ public final class StoreAso {
             out.add("Reviews: " + reviews.optInt("count") + " new, " + reviews.optInt("unanswered") + " unanswered");
         }
         return out;
+    }
+
+    /// Terms whose estimated popularity moved over the period, in popularity points of 100.
+    private static void demand(List<String> out, String title, JSONArray rows) {
+        if (rows == null || rows.length() == 0) {
+            return;
+        }
+        out.add(title + " (estimated popularity, 0-100):");
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject o = rows.optJSONObject(i);
+            if (o != null) {
+                int change = o.optInt("demandChange");
+                out.add("  " + o.optString("term") + " (" + o.optString("store") + "/" + o.optString("country") + "): "
+                        + o.optInt("popularity") + " (" + (change > 0 ? "+" : "") + change + ")");
+            }
+        }
     }
 
     private static void section(List<String> out, String title, JSONArray rows) {
@@ -265,11 +283,10 @@ public final class StoreAso {
             case 401:
                 return msg + ". The sign-in was refused: sign in again with the Codename One build client, or pass a token from the console with -Dtoken=...";
             case 402:
-                return msg + ". Basic tracks 10 keywords per app; Pro adds competitors and store reviews "
-                        + "(50 keywords, 5 competitors), Enterprise 200 and 20. Untrack some in the console or "
-                        + "upgrade.";
+                return msg + ". That is a limit of your plan: untrack some in the console, or see "
+                        + "https://www.codenameone.com/pricing/ for the plans.";
             case 403:
-                return msg + ". ASO needs a Basic plan or higher.";
+                return msg + ". Search rank tracking is not on your plan; see https://www.codenameone.com/pricing/.";
             case 404:
                 return msg + ". Enroll the app in analytics in the console first (Analytics > Add app).";
             default:

@@ -175,6 +175,9 @@ jobs:
           printf '{"app":"x","opportunities":[{"term":"daily planner","store":"apple","country":"us"}],"movedDown":[]}' > aso-add.json
           $J $T/AsoAdvisor.java "$META" --insights aso-add.json --write
           grep -qx 'mood,journal,daily,planner' "$META/apple/en-US/keywords.txt" || { echo "AsoAdvisor did not add the missing words"; cat "$META/apple/en-US/keywords.txt"; exit 1; }
+          printf '{"app":"x","demandRising":[{"term":"focus timer","store":"apple","country":"us","popularity":60,"demandChange":12}]}' > aso-demand.json
+          $J $T/AsoAdvisor.java "$META" --insights aso-demand.json --write
+          grep -qx 'mood,journal,daily,planner,focus,timer' "$META/apple/en-US/keywords.txt" || { echo "AsoAdvisor ignored a term whose demand is rising"; cat "$META/apple/en-US/keywords.txt"; exit 1; }
       - name: UiLint passes the generated project and catches the mistakes it exists for
         shell: bash
         run: |

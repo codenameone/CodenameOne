@@ -33,7 +33,7 @@ import org.apache.maven.plugins.annotations.Parameter;
  * Codename One build cloud, which records their ranks once a day ({@code -Dterms=habit tracker,streaks},
  * {@code -Dcompetitors=<App Store id or Play package>}, {@code -Dstore=apple|google},
  * {@code -Dcountry=us}). {@code cn1:aso-report} reads the results. The app must be enrolled in
- * analytics; ASO needs a Basic plan or higher. Signs in like {@code cn1:metadata-push}. The Gradle
+ * analytics, and the plan sets the limits. Signs in like {@code cn1:metadata-push}. The Gradle
  * twin is {@code cn1AsoTrack}; both run {@link StoreAso#track}.
  */
 @Mojo(name = "aso-track", requiresProject = true)

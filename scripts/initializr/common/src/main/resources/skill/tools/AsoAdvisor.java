@@ -140,9 +140,13 @@ public class AsoAdvisor {
 
     /// The terms worth working into the listing for one store: opportunities first, then terms
     /// that fell, in the order the cloud ranked them.
+    /// The insight lists whose terms are worth indexing: near the first page, falling, or rising
+    /// in demand.
+    static final List<String> TARGET_KEYS = List.of("opportunities", "movedDown", "demandRising");
+
     static List<String> targetTerms(Map<?, ?> insights, String store, String country) {
         Set<String> out = new LinkedHashSet<>();
-        for (String key : List.of("opportunities", "movedDown")) {
+        for (String key : TARGET_KEYS) {
             if (insights.get(key) instanceof List<?> rows) {
                 for (Object r : rows) {
                     if (r instanceof Map<?, ?> m && store.equals(str(m.get("store")))
@@ -186,7 +190,7 @@ public class AsoAdvisor {
                     + ": they belong to that country's locale (--country <code> to use them here)");
         }
         if (terms.isEmpty()) {
-            System.out.println("  no opportunities or falling terms for this store; nothing to change");
+            System.out.println("  no opportunities, falling terms or rising demand for this store; nothing to change");
             return;
         }
         Set<String> titleWords = words(name + " " + subtitle);
@@ -325,7 +329,7 @@ public class AsoAdvisor {
 
     static Set<String> countries(Map<?, ?> insights, String store) {
         Set<String> out = new java.util.TreeSet<>();
-        for (String key : List.of("opportunities", "movedDown")) {
+        for (String key : TARGET_KEYS) {
             if (insights.get(key) instanceof List<?> rows) {
                 for (Object r : rows) {
                     if (r instanceof Map<?, ?> m && store.equals(str(m.get("store")))) {

@@ -389,6 +389,7 @@ java tools/AsoAdvisor.java --insights i.json --write   # also rewrites apple/<pr
 Only `--write` changes a file, and only the Apple keyword field; the name, subtitle and
 description are listed for you to write. Run `ListingCopy.java` afterwards.
 
-Terms come from the country the primary locale names (`en-US` is `us`); terms tracked in other
+The target terms are the report's opportunities, the terms that fell and the terms whose demand
+is rising. Terms come from the country the primary locale names (`en-US` is `us`); terms tracked in other
 countries are listed as skipped, and `--country jp` picks another. A plural counts as its
 singular, since Apple matches plurals itself, and a field with nothing to add is left as written.
