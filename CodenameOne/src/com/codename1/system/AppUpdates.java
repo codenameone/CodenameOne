@@ -39,7 +39,7 @@ import java.io.InputStreamReader;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /// Checks whether a newer version of the app is in the store, decides how
 /// strongly the user should be pushed to install it, and helps them do so.
@@ -372,7 +372,10 @@ public final class AppUpdates {
     }
 
     /// Like `#enforce()`, and passes the result on after any prompt was
-    /// handled (a required update never returns from its prompt).
+    /// handled. For a required update that is the fresh result that let the user
+    /// past the gate. While another call's required prompt holds the gate, this
+    /// call does not prompt again and its callback receives the required result at
+    /// once: it is a decision to wait for, not permission to proceed.
     ///
     /// #### Parameters
     ///
@@ -381,18 +384,19 @@ public final class AppUpdates {
         check(new SuccessCallback<UpdateInfo>() {
             @Override
             public void onSucess(UpdateInfo info) {
-                prompt(info);
+                UpdateInfo decided = prompt(info);
                 if (callback != null) {
-                    callback.onSucess(info);
+                    callback.onSucess(decided);
                 }
             }
         });
     }
 
-    static void prompt(UpdateInfo info) {
+    /// Shows the prompt the level calls for and answers the result that decided it.
+    static UpdateInfo prompt(UpdateInfo info) {
         if (info.getLevel() == LEVEL_REQUIRED) {
             if (PROVIDER.prompting) {
-                return;
+                return info;
             }
             PROVIDER.prompting = true;
             try {
@@ -409,21 +413,22 @@ public final class AppUpdates {
                     // Ask again before closing the gate on the user once more: the developer
                     // may have lowered the minimum, removed the policy or lost the plan that
                     // serves it, and a user already behind the prompt must be let out.
-                    if (!stillRequired()) {
-                        break;
+                    UpdateInfo fresh = recheck();
+                    if (fresh != null && fresh.getLevel() != LEVEL_REQUIRED) {
+                        return fresh;
                     }
                 }
             } finally {
                 PROVIDER.prompting = false;
             }
-            return;
+            return info;
         }
         if (info.getLevel() == LEVEL_RECOMMENDED) {
             String key = PREF + "declined." + (info.getRecommendedVersion() == null ? "" : info.getRecommendedVersion());
             long declined = Preferences.get(key, 0L);
             long interval = info.getRecommendIntervalHours() * 3600000L;
             if (declined > 0 && System.currentTimeMillis() - declined < interval) {
-                return;
+                return info;
             }
             String body = info.getMessage() != null ? info.getMessage()
                     : text("cn1.appUpdate.recommended", "A new version is available. Update now?");
@@ -434,17 +439,19 @@ public final class AppUpdates {
                 Preferences.set(key, System.currentTimeMillis());
             }
         }
+        return info;
     }
 
     /// Runs a fresh check and blocks (through `invokeAndBlock`) until it answers.
     /// No answer within the timeout keeps the gate closed: the cached policy
     /// still says the version is required.
-    private static boolean stillRequired() {
-        final AtomicInteger level = new AtomicInteger(-1);
+    /// A fresh result, or null when none arrived in time (the gate then stays closed).
+    private static UpdateInfo recheck() {
+        final AtomicReference<UpdateInfo> level = new AtomicReference<UpdateInfo>();
         check(new SuccessCallback<UpdateInfo>() {
             @Override
             public void onSucess(UpdateInfo info) {
-                level.set(info.getLevel());
+                level.set(info);
             }
         });
         final long deadline = System.currentTimeMillis() + RECHECK_TIMEOUT_MS;
@@ -453,13 +460,12 @@ public final class AppUpdates {
         Display.getInstance().invokeAndBlock(new Runnable() {
             @Override
             public void run() {
-                while (level.get() < 0 && System.currentTimeMillis() < deadline) {
+                while (level.get() == null && System.currentTimeMillis() < deadline) {
                     Util.sleep(100);
                 }
             }
         }, true);
-        int l = level.get();
-        return l < 0 || l == LEVEL_REQUIRED;
+        return level.get();
     }
 
     private static final long RECHECK_TIMEOUT_MS = 15000;
@@ -513,7 +519,7 @@ public final class AppUpdates {
         if (local != null && local.storeUrl != null) {
             return local.storeUrl;
         }
-        String url = Preferences.get(PREF + "storeUrl", (String) null);
+        String url = loadCachedPolicy().storeUrl;
         if (!isEmpty(url)) {
             return url;
         }
@@ -676,33 +682,78 @@ public final class AppUpdates {
         return s.length() == 0 ? null : s;
     }
 
+    /// Saves the policy as one value, so an interrupted save can never leave a new minimum
+    /// paired with an old store URL: the device enforces it offline, so only a combination
+    /// some policy actually sent may be read back.
     static void savePolicy(Policy p) {
-        putPref("minimumVersion", p.minimumVersion);
-        putPref("recommendedVersion", p.recommendedVersion);
-        putPref("latestVersion", p.latestVersion);
-        putPref("storeUrl", p.storeUrl);
-        putPref("message", p.message);
-        Preferences.set(PREF + "recommendIntervalHours", p.recommendIntervalHours);
+        StringBuilder b = new StringBuilder();
+        b.append(p.recommendIntervalHours).append(';');
+        field(b, p.minimumVersion);
+        field(b, p.recommendedVersion);
+        field(b, p.latestVersion);
+        field(b, p.storeUrl);
+        field(b, p.message);
+        Preferences.set(PREF + "policy", b.toString());
     }
 
-    private static void putPref(String name, String value) {
-        if (value == null) {
-            Preferences.delete(PREF + name);
+    /// Length-prefixed, so any text (separators and newlines included) survives; "-" is null.
+    private static void field(StringBuilder b, String v) {
+        if (v == null) {
+            b.append("-;");
         } else {
-            Preferences.set(PREF + name, value);
+            b.append(v.length()).append(':').append(v);
         }
     }
 
     static Policy loadCachedPolicy() {
-        return new Policy(Preferences.get(PREF + "minimumVersion", (String) null),
-                Preferences.get(PREF + "recommendedVersion", (String) null),
-                Preferences.get(PREF + "latestVersion", (String) null),
-                Preferences.get(PREF + "storeUrl", (String) null),
-                Preferences.get(PREF + "message", (String) null),
-                Preferences.get(PREF + "recommendIntervalHours", DEFAULT_RECOMMEND_INTERVAL_HOURS));
+        String s = Preferences.get(PREF + "policy", (String) null);
+        String[] f = new String[5];
+        int hours = DEFAULT_RECOMMEND_INTERVAL_HOURS;
+        if (s != null) {
+            int semi = s.indexOf(';');
+            int pos = semi + 1;
+            try {
+                hours = Integer.parseInt(s.substring(0, semi));
+                for (int i = 0; i < f.length; i++) {
+                    if (s.charAt(pos) == '-') {
+                        pos += 2;
+                        continue;
+                    }
+                    int colon = s.indexOf(':', pos);
+                    int len = Integer.parseInt(s.substring(pos, colon));
+                    f[i] = s.substring(colon + 1, colon + 1 + len);
+                    pos = colon + 1 + len;
+                }
+            } catch (RuntimeException e) {
+                // Unreadable (never written by this code): no cached policy at all, rather than
+                // a part of one.
+                f = new String[5];
+                hours = DEFAULT_RECOMMEND_INTERVAL_HOURS;
+            }
+        }
+        return new Policy(f[0], f[1], f[2], f[3], f[4], hours);
     }
 
-    private static void checkStore(SuccessCallback<UpdateInfo> callback) {
+    private static void checkStore(SuccessCallback<UpdateInfo> target) {
+        // The policy is adopted whether or not the store answers: a lookup or provider that never
+        // calls back (a refused silent connection, a provider stuck offline) answers "unknown"
+        // after a deadline, so a cached gate still closes offline and a lowered one still opens.
+        final AtomicBoolean answered = new AtomicBoolean();
+        final SuccessCallback<UpdateInfo> deliver = target;
+        final SuccessCallback<UpdateInfo> callback = new SuccessCallback<UpdateInfo>() {
+            @Override
+            public void onSucess(UpdateInfo info) {
+                if (answered.compareAndSet(false, true)) {
+                    deliver.onSucess(info == null ? new UpdateInfo(false, null, null) : info);
+                }
+            }
+        };
+        CN.setTimeout(POLICY_TIMEOUT_MS + 2000, new Runnable() {
+            @Override
+            public void run() {
+                callback.onSucess(null);
+            }
+        });
         Provider p = PROVIDER.provider;
         if (p != null) {
             p.check(callback);
@@ -721,16 +772,7 @@ public final class AppUpdates {
         r.setPost(false);
         r.addArgument("bundleId", bundleId);
         r.setFailSilently(true);
-        // A silent request reaches no handler when the connection is refused, so a timer
-        // answers "unknown" and the cached policy still decides the level offline.
         r.setTimeout(POLICY_TIMEOUT_MS);
-        final LookupRequest req = r;
-        CN.setTimeout(POLICY_TIMEOUT_MS + 2000, new Runnable() {
-            @Override
-            public void run() {
-                req.deliver(null);
-            }
-        });
         NetworkManager.getInstance().addToQueue(r);
     }
 
@@ -779,6 +821,12 @@ public final class AppUpdates {
                 // the two cannot be compared; Play's immediate flow only offers what this user
                 // can actually install.
                 level = capToStore(level, policy.minimumVersion, s.getStoreVersion());
+                // The cloud records an approval, the store attests availability: when the store
+                // answers and sells nothing newer, there is nothing to offer yet.
+                if (level == LEVEL_AVAILABLE && !isEmpty(s.getStoreVersion()) && !isEmpty(current)
+                        && compareVersions(current, s.getStoreVersion()) >= 0) {
+                    level = LEVEL_NONE;
+                }
             }
             String version = s.getStoreVersion();
             if (version == null || (policy.latestVersion != null && compareVersions(policy.latestVersion, version) > 0)) {

@@ -143,13 +143,13 @@ class DeviceServicesPartBTest extends UITestBase {
 
     @FormTest
     void cachedPolicyRoundTrips() {
-        AppUpdates.savePolicy(new AppUpdates.Policy("3.0", null, "3.1", "https://x", "Please", 6));
+        AppUpdates.savePolicy(new AppUpdates.Policy("3.0", null, "3.1", "https://x", "Please; update: 2\n-now", 6));
         try {
             AppUpdates.Policy p = AppUpdates.loadCachedPolicy();
             assertEquals("3.0", p.minimumVersion);
             assertNull(p.recommendedVersion);
             assertEquals("3.1", p.latestVersion);
-            assertEquals("Please", p.message);
+            assertEquals("Please; update: 2\n-now", p.message);
             assertEquals(6, p.recommendIntervalHours);
             assertEquals("https://x", AppUpdates.getStoreUrl());
 
