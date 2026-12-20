@@ -204,7 +204,8 @@ by 2027-01-12, Shared Location (users share their location with each other)
 and Dating and Relationships (rated 18+). Put the answers the user approves in
 `cn1-metadata/apple/age_rating.properties` (`sharedLocation`,
 `datingAndRelationships`, `true` or `false`) so `cn1:metadata-push` sends
-them. Never fill in a value the code does not show. Do not put the app in the Kids category unless the user asks, which
+them (when the project pushes from another directory with `-DmetadataDir`, run
+StoreAudit with `--metadata-dir` naming it). Never fill in a value the code does not show. Do not put the app in the Kids category unless the user asks, which
 also forbids third-party analytics and ads.
 
 US states with App Store Accountability Acts (Utah, Texas and others) make

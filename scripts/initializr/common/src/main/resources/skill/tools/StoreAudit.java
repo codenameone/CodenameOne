@@ -111,6 +111,9 @@ public class StoreAudit {
     static final Map<Path, List<String>> lines = new LinkedHashMap<>();
     static Properties hints = new Properties();
     static Path root;
+    /// The cn1-metadata directory when the project pushes from another one
+    /// (cn1:metadata-push -DmetadataDir=...); null for the default.
+    static String metadataDir;
 
     public static void main(String[] args) throws Exception {
         Path project = Paths.get(".");
@@ -127,6 +130,7 @@ public class StoreAudit {
                 case "--accepted" -> acceptedFile = need(args, ++i);
                 case "--policy" -> policyFile = need(args, ++i);
                 case "--capabilities" -> capabilitiesFile = need(args, ++i);
+                case "--metadata-dir" -> metadataDir = need(args, ++i);
                 case "-h", "--help" -> { usage(); System.exit(0); }
                 default -> {
                     if (args[i].startsWith("-")) { usage(); System.exit(2); }
@@ -866,8 +870,10 @@ public class StoreAudit {
     /// the user gives; this only checks they were given, never what they are.
     static void checkAgeRatingDeclarations() {
         // cn1-metadata sits in the Codename One project: common/ in a Maven project.
-        Path file = root.resolve("common/cn1-metadata/apple/age_rating.properties");
-        if (!Files.isRegularFile(file)) {
+        Path file = metadataDir != null
+                ? root.resolve(metadataDir).resolve("apple/age_rating.properties")
+                : root.resolve("common/cn1-metadata/apple/age_rating.properties");
+        if (metadataDir == null && !Files.isRegularFile(file)) {
             file = root.resolve("cn1-metadata/apple/age_rating.properties");
         }
         java.util.Properties p = new java.util.Properties();
@@ -877,7 +883,7 @@ public class StoreAudit {
             } catch (IOException | IllegalArgumentException e) {
                 // IllegalArgumentException: a malformed backslash-u escape. Report it
                 // here; cn1:metadata-push would fail on the same file.
-                add(Sev.HIGH, "AGE-RATING-DECLARATIONS", root.relativize(file).toString(),
+                add(Sev.HIGH, "AGE-RATING-FILE", root.relativize(file).toString(),
                         "The age rating file cannot be read: " + e.getMessage(),
                         "Fix the file so each line is key=true or key=false.");
                 return;
@@ -892,16 +898,24 @@ public class StoreAudit {
             }
         }
         if (!unknown.isEmpty()) {
-            add(Sev.HIGH, "AGE-RATING-DECLARATIONS", root.relativize(file).toString(),
+            add(Sev.HIGH, "AGE-RATING-FILE", root.relativize(file).toString(),
                     "Unknown keys " + unknown + " in the age rating file; cn1:metadata-push rejects them.",
                     "Use only " + known + ".");
         }
         List<String> missing = new ArrayList<>();
+        List<String> invalid = new ArrayList<>();
         for (String key : known) {
             String v = p.getProperty(key, "").trim();
-            if (!"true".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
+            if (v.isEmpty()) {
                 missing.add(key);
+            } else if (!"true".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
+                invalid.add(key + "=" + v);
             }
+        }
+        if (!invalid.isEmpty()) {
+            add(Sev.HIGH, "AGE-RATING-FILE", root.relativize(file).toString(),
+                    "Invalid age rating answers " + invalid + "; cn1:metadata-push accepts only true or false.",
+                    "Set each to true or false.");
         }
         if (!missing.isEmpty()) {
             String hint = features.contains("location")
@@ -1288,7 +1302,7 @@ public class StoreAudit {
     }
 
     static void usage() {
-        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict] [--accepted file] [--policy file] [--capabilities file]"
+        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict] [--accepted file] [--policy file] [--capabilities file] [--metadata-dir dir]"
                 + " [--network [--url <listing-url>]...]");
     }
 }
