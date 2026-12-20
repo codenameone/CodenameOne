@@ -69,7 +69,25 @@ class StoreAsoTest {
                     + "\"movedDown\":[{\"term\":\"mood journal\",\"store\":\"apple\",\"country\":\"us\",\"rank\":40,"
                     + "\"change\":-12}],\"demandRising\":[{\"term\":\"routine planner\",\"store\":\"apple\","
                     + "\"country\":\"us\",\"popularity\":56,\"demandChange\":15}],"
-                    + "\"reviews\":{\"count\":2,\"unanswered\":1}}");
+                    + "\"reviews\":{\"count\":2,\"unanswered\":1},"
+                    + "\"funnel\":{\"days\":30,\"stores\":[{\"store\":\"apple\",\"state\":\"CONNECTED\","
+                    + "\"stages\":[{\"stage\":\"impression\",\"count\":136065}]},{\"store\":\"google\","
+                    + "\"state\":\"NOT_CONNECTED\",\"stages\":[{\"stage\":\"impression\",\"count\":null}]}]}}");
+        });
+        server.createContext("/appsec/7.0/aso/com.example.habit/funnel", ex -> {
+            record(ex);
+            reply(ex, 200, "{\"app\":\"com.example.habit\",\"days\":30,\"stores\":[{\"store\":\"apple\","
+                    + "\"setup\":{\"state\":\"CONNECTED\"},\"series\":[{\"day\":\"2026-12-01\"}],"
+                    + "\"stages\":[{\"stage\":\"impression\",\"count\":136065},"
+                    + "{\"stage\":\"page_view\",\"count\":9660,\"conversion\":0.071},"
+                    + "{\"stage\":\"download\",\"count\":1932,\"conversion\":0.2,\"belowTarget\":true},"
+                    + "{\"stage\":\"first_open\",\"count\":1700,\"conversion\":0.88,\"provisional\":true},"
+                    + "{\"stage\":\"goal:subscribe\",\"count\":85,\"conversion\":0.05}],"
+                    + "\"biggestLeak\":{\"stage\":\"download\",\"from\":\"page_view\",\"rate\":0.2,"
+                    + "\"target\":0.35,\"suggestion\":\"Rework the first screenshots.\"}},"
+                    + "{\"store\":\"google\",\"setup\":{\"state\":\"NOT_CONNECTED\",\"guidance\":\"Grant the "
+                    + "service account access.\"},\"stages\":[{\"stage\":\"impression\",\"count\":null,"
+                    + "\"available\":false}]}]}");
         });
         server.createContext("/appsec/7.0/aso/com.example.other/insights", ex -> {
             record(ex);
@@ -132,12 +150,41 @@ class StoreAsoTest {
         File out = tmp.resolve("cn1-aso/insights.json").toFile();
         JSONObject in = new StoreAso(new SystemStreamLog()).report(base, "jwt2", "com.example.habit", 30, out);
         assertTrue(requests.get(0).startsWith("GET /appsec/7.0/aso/com.example.habit/insights Bearer jwt2"));
+        assertTrue(requests.get(1).startsWith("GET /appsec/7.0/aso/com.example.habit/funnel Bearer jwt2"),
+                requests.toString());
         assertEquals(1, new JSONObject(new String(Files.readAllBytes(out.toPath()), StandardCharsets.UTF_8))
                 .getInt("keywordCount"));
         List<String> lines = StoreAso.summary(in);
         assertTrue(lines.contains("  mood journal (apple/us): #40 (down 12)"), lines.toString());
         assertTrue(lines.contains("Reviews: 2 new, 1 unanswered"), lines.toString());
         assertTrue(lines.contains("  routine planner (apple/us): 56 (+15)"), lines.toString());
+        assertTrue(lines.contains("Store funnel (apple):"), lines.toString());
+        assertTrue(lines.contains("  Impressions 136,065 -> Product page views 9,660 (7.1%) -> Downloads 1,932 "
+                + "(20%, below target) -> First opens 1,700 (88%, provisional) -> Goal subscribe 85 (5%)"),
+                lines.toString());
+        assertTrue(lines.contains("  Biggest leak: Product page views -> Downloads 20% (target 35%): "
+                + "Rework the first screenshots."), lines.toString());
+        assertTrue(lines.contains("  Not connected yet (NOT_CONNECTED): Grant the service account access."),
+                lines.toString());
+        assertTrue(!in.toString().contains("series"), "the daily series stays out of the advisor's file");
+    }
+
+    @Test
+    void theCompactFunnelAloneStillSummarizes() {
+        List<String> out = new ArrayList<String>();
+        StoreAso.funnel(out, new JSONObject("{\"days\":30,\"stores\":[{\"store\":\"google\",\"state\":\"CONNECTED\","
+                + "\"stages\":[{\"stage\":\"impression\",\"count\":null},{\"stage\":\"download\",\"count\":400},"
+                + "{\"stage\":\"first_open\",\"count\":300,\"conversion\":0.75}]},{\"store\":\"apple\","
+                + "\"state\":\"NOT_CONNECTED\",\"stages\":[]}]}"));
+        assertEquals("  Impressions n/a -> Downloads 400 -> First opens 300 (75%)", out.get(1), out.toString());
+        assertTrue(out.get(3).startsWith("  Not connected yet (NOT_CONNECTED): connect the store"), out.toString());
+    }
+
+    @Test
+    void aLockedFunnelPointsAtThePlan() {
+        List<String> out = new ArrayList<String>();
+        StoreAso.funnel(out, new JSONObject("{\"locked\":true,\"requires\":\"enterprise\",\"reason\":\"x\"}"));
+        assertEquals(Arrays.asList("Store funnel: on the Enterprise plan, see https://www.codenameone.com/pricing/"), out);
     }
 
     @Test

@@ -43,8 +43,10 @@ import java.util.Map;
 /// Compiled inside the generated application rather than into the port jar,
 /// because it names `com.android.installreferrer`, which
 /// `PlatformFeatureCatalog` adds only for an application that referenced the
-/// invite package. `AndroidGradleBuilder` deletes this package for every other
-/// application, and splices the registration call for the ones that kept it.
+/// invite package or `CodenameOneAnalyticsProvider` (which records the install
+/// source from the same referrer). `AndroidGradleBuilder` deletes this package
+/// for every other application, and splices the registration for the ones that
+/// kept it: one instance, read once through the core's shared reader.
 public class AndroidInstallReferrer implements InstallReferrerSource {
     // The referrer is retained by Google for the life of the install and
     // returns the same answer every time, so one successful read is enough

@@ -43,13 +43,13 @@ import java.util.List;
 /// every later event carries them too, and they are transmitted only past the
 /// facade's analytics consent gate, like any other dimension.
 ///
-/// Only the Play Install Referrer feeds this, and it is read by [Invites]
-/// alone: the Android source answers an install once and a second, concurrent
-/// read would supersede the exchange Invites is waiting on. So these
-/// dimensions exist when the application uses Invites (which is also what
-/// registers the referrer source); `com.codename1.analytics` must not reach
-/// into this package itself, for the platform-catalog reason `Invites`
-/// explains at `ensureProvider()`.
+/// Only the Play Install Referrer feeds this, read through
+/// `SharedInstallReferrer`: the Android source answers one exchange at a time,
+/// so [Invites] and [InstallSource] (which the build calls for every app that
+/// reports to the Codename One provider) share one cached read rather than
+/// each asking the store. `com.codename1.analytics` must not reach into this
+/// package itself, for the platform-catalog reason `Invites` explains at
+/// `ensureProvider()`; the build makes that call instead.
 ///
 /// iOS has no install referrer at all. Apple's campaign token (`ct`) and
 /// provider token appear only in Apple's own App Store Connect reports, never

@@ -141,6 +141,12 @@ tracks, whether reviews are read, and how much history is kept (the pricing page
    target terms (opportunities, falling terms, rising demand) the listing does not index yet. With `--write` it refits the Apple keyword field (dropping words
    the name or subtitle already index). Words for a name, subtitle or description are prose: it
    lists them and you write them, following the sections above.
+   It also reads the store funnel when the plan includes it and names each store's biggest leak.
+   Fix the stage that leaks, not the one you like editing: a leak at impressions is the words; a
+   leak from product page view to download is the first two or three screenshots and their
+   captions (`store/storyboard.json`, see `store-launch.md`), the subtitle and the first lines of
+   the description; a leak after the download (first open, day 1/7/30 retention, a goal) is not a
+   listing problem, so change the app's first run or the reason to come back instead.
 5. **Check and push:** `java tools/ListingCopy.java`, show the user the diff, then
    `mvn cn1:metadata-push` with the next release. Change one field at a time, so the next
    report can say what moved it. The report's before/after comparison is not a controlled

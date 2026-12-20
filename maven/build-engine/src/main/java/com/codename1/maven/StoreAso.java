@@ -120,6 +120,21 @@ public final class StoreAso {
         String url = base(baseUrl) + "/appsec/7.0/aso/" + enc(pkg) + "/insights" + (days > 0 ? "?days=" + days : "");
         String body = call("GET", url, token, null);
         JSONObject insights = object(body);
+        JSONObject compact = insights.optJSONObject("funnel");
+        if (compact != null && !compact.optBoolean("locked")) {
+            // The funnel inside the insights is compact: a state string and bare counts. The
+            // setup guidance and the stage marks (n/a, below target, provisional) are only in
+            // the full answer, so read it too, and keep the compact one if that read fails.
+            try {
+                JSONObject full = fullFunnel(object(call("GET", base(baseUrl) + "/appsec/7.0/aso/" + enc(pkg)
+                        + "/funnel" + (days > 0 ? "?days=" + days : ""), token, null)));
+                if (full != null) {
+                    insights.put("funnel", full);
+                }
+            } catch (BuildException e) {
+                log.debug("Store funnel details unavailable, using the summary: " + e.getMessage());
+            }
+        }
         for (String line : summary(insights)) {
             log.info(line);
         }
@@ -182,7 +197,160 @@ public final class StoreAso {
         if (reviews != null) {
             out.add("Reviews: " + reviews.optInt("count") + " new, " + reviews.optInt("unanswered") + " unanswered");
         }
+        funnel(out, in.opt("funnel"));
         return out;
+    }
+
+    /// The store funnel, one chain of stages per store and its biggest leak. Reads both the compact
+    /// form the insights carry (`stores` with a `state` string) and the full `/funnel` answer
+    /// (`setup` objects with guidance, stage marks), so a store that is not connected says how.
+    static void funnel(List<String> out, Object f) {
+        if (!(f instanceof JSONObject)) {
+            return;
+        }
+        JSONObject fo = (JSONObject) f;
+        if (fo.optBoolean("locked")) {
+            out.add("Store funnel: on the " + ("enterprise".equals(fo.optString("requires")) ? "Enterprise" : "Pro")
+                    + " plan, see https://www.codenameone.com/pricing/");
+            return;
+        }
+        JSONArray stores = fo.optJSONArray("stores");
+        if (stores == null) {
+            return;
+        }
+        for (int i = 0; i < stores.length(); i++) {
+            JSONObject st = stores.optJSONObject(i);
+            if (st == null) {
+                continue;
+            }
+            String store = st.optString("store");
+            if (st.optBoolean("locked")) {
+                out.add("Store funnel (" + store + "): on the "
+                        + ("enterprise".equals(st.optString("requires")) ? "Enterprise" : "Pro")
+                        + " plan, see https://www.codenameone.com/pricing/");
+                continue;
+            }
+            JSONObject setup = st.optJSONObject("setup");
+            String state = setup != null ? setup.optString("state") : st.optString("state");
+            JSONArray stages = st.optJSONArray("stages");
+            boolean any = false;
+            StringBuilder chain = new StringBuilder("  ");
+            if (stages != null) {
+                for (int j = 0; j < stages.length(); j++) {
+                    JSONObject s = stages.optJSONObject(j);
+                    if (s == null) {
+                        continue;
+                    }
+                    if (j > 0) {
+                        chain.append(" -> ");
+                    }
+                    chain.append(stageName(s.optString("stage"))).append(' ');
+                    Object count = s.opt("count");
+                    if (!(count instanceof Number) || !s.optBoolean("available", true)) {
+                        chain.append("n/a");
+                        continue;
+                    }
+                    any = true;
+                    chain.append(String.format(java.util.Locale.US, "%,d", ((Number) count).longValue()));
+                    StringBuilder marks = new StringBuilder();
+                    Object conv = s.opt("conversion");
+                    if (conv instanceof Number) {
+                        marks.append(percent(((Number) conv).doubleValue()));
+                    }
+                    if (s.optBoolean("belowTarget")) {
+                        marks.append(marks.length() > 0 ? ", " : "").append("below target");
+                    }
+                    if (s.optBoolean("provisional")) {
+                        marks.append(marks.length() > 0 ? ", " : "").append("provisional");
+                    }
+                    if (marks.length() > 0) {
+                        chain.append(" (").append(marks).append(')');
+                    }
+                }
+            }
+            out.add("Store funnel (" + store + "):");
+            if (!any && !"CONNECTED".equals(state)) {
+                String guidance = setup != null ? setup.optString("guidance", "") : "";
+                out.add("  Not connected yet (" + state + ")" + (guidance.isEmpty()
+                        ? ": connect the store on the ASO page of the Codename One console"
+                        : ": " + guidance));
+                continue;
+            }
+            out.add(chain.toString());
+            JSONObject leak = st.optJSONObject("biggestLeak");
+            if (leak != null) {
+                StringBuilder b = new StringBuilder("  Biggest leak: ");
+                if (leak.has("from")) {
+                    b.append(stageName(leak.optString("from"))).append(" -> ");
+                }
+                b.append(stageName(leak.optString("stage")));
+                Object rate = leak.opt("rate");
+                if (rate instanceof Number) {
+                    b.append(' ').append(percent(((Number) rate).doubleValue()));
+                    Object yard = leak.has("target") ? leak.opt("target") : leak.opt("benchmark");
+                    if (yard instanceof Number) {
+                        b.append(" (").append(leak.has("target") ? "target " : "benchmark ")
+                                .append(percent(((Number) yard).doubleValue())).append(')');
+                    }
+                }
+                String suggestion = leak.optString("suggestion", "");
+                if (!suggestion.isEmpty()) {
+                    b.append(": ").append(suggestion);
+                }
+                out.add(b.toString());
+            }
+        }
+    }
+
+    /// The part of a `/funnel` answer the summary and `tools/AsoAdvisor.java` read: the stores
+    /// without their daily series, or the locked marker. Null when it has neither.
+    static JSONObject fullFunnel(JSONObject answer) {
+        JSONArray stores = answer.optJSONArray("stores");
+        if (stores == null) {
+            JSONObject locked = answer.optJSONObject("funnel");
+            return locked != null && locked.optBoolean("locked") ? locked : null;
+        }
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < stores.length(); i++) {
+            JSONObject st = stores.optJSONObject(i);
+            if (st != null) {
+                JSONObject copy = new JSONObject(st.toString());
+                copy.remove("series");
+                kept.put(copy);
+            }
+        }
+        return new JSONObject().put("days", answer.opt("days")).put("stores", kept);
+    }
+
+    /// The reader's name for a funnel stage; `goal:<name>` becomes `Goal <name>`.
+    static String stageName(String stage) {
+        if (stage.startsWith("goal:")) {
+            return "Goal " + stage.substring(5);
+        }
+        switch (stage) {
+            case "impression":
+                return "Impressions";
+            case "page_view":
+                return "Product page views";
+            case "download":
+                return "Downloads";
+            case "first_open":
+                return "First opens";
+            case "retained_d1":
+                return "Day 1 retained";
+            case "retained_d7":
+                return "Day 7 retained";
+            case "retained_d30":
+                return "Day 30 retained";
+            default:
+                return stage;
+        }
+    }
+
+    /// A rate of 1 as a percentage with at most one decimal: 0.071 is `7.1%`, 0.2 is `20%`.
+    static String percent(double rate) {
+        long tenths = Math.round(rate * 1000);
+        return (tenths % 10 == 0 ? String.valueOf(tenths / 10) : (tenths / 10) + "." + (tenths % 10)) + "%";
     }
 
     /// Terms whose estimated popularity moved over the period, in popularity points of 100.

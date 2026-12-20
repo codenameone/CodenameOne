@@ -122,7 +122,63 @@ public class AsoAdvisor {
                 advise(store, s, insights, write, countryArg);
             }
         }
+        funnel(insights);
         context(insights);
+    }
+
+    /// The store funnel's biggest leak per store, mapped to what to change: impressions are the
+    /// words (this tool's keyword advice), page view to download is the screenshots and the first
+    /// lines, and everything after the download happens in the app, not on the listing.
+    static void funnel(Map<?, ?> insights) {
+        if (!(insights.get("funnel") instanceof Map<?, ?> f)) {
+            return;
+        }
+        if (Boolean.TRUE.equals(f.get("locked"))) {
+            System.out.println();
+            System.out.println("Funnel: on the " + ("enterprise".equals(f.get("requires")) ? "Enterprise" : "Pro")
+                    + " plan (https://www.codenameone.com/pricing/)");
+            return;
+        }
+        if (!(f.get("stores") instanceof List<?> stores)) {
+            return;
+        }
+        for (Object o : stores) {
+            if (!(o instanceof Map<?, ?> st) || !(st.get("biggestLeak") instanceof Map<?, ?> leak)) {
+                continue;
+            }
+            String stage = str(leak.get("stage"));
+            String from = leak.get("from") == null ? null : str(leak.get("from"));
+            Object yard = leak.get("target") != null ? leak.get("target") : leak.get("benchmark");
+            System.out.println();
+            System.out.println("Funnel (" + str(st.get("store")) + "): biggest leak is "
+                    + (from == null ? stage : from + " -> " + stage)
+                    + (leak.get("rate") instanceof Number r ? " (" + percent(r.doubleValue())
+                    + (yard instanceof Number y ? " vs " + (leak.get("target") != null ? "target " : "benchmark ")
+                    + percent(y.doubleValue()) : "") + ")" : ""));
+            System.out.println("  " + leakAdvice(stage));
+        }
+    }
+
+    /// What in cn1-metadata (or outside it) moves a leak at this stage.
+    static String leakAdvice(String stage) {
+        return switch (stage) {
+            case "impression" -> "few people see the listing: the words decide that, so work the "
+                    + "keyword advice above into keywords.txt (Apple), the name and the subtitle";
+            case "page_view" -> "people see the listing in search and do not tap it: what shows in the results "
+                    + "decides that -- the name, the subtitle, the icon and the first screenshots "
+                    + "(store/storyboard.json, tools/StoreScreenshots.java)";
+            case "download" -> "people open the page and leave: change the first screenshots and their captions "
+                    + "(store/storyboard.json, tools/StoreScreenshots.java; references/store-launch.md), the "
+                    + "subtitle and the first lines of description.txt, one at a time";
+            default -> "not a listing problem: the drop is after the install (" + stage + "), so look at the "
+                    + "app -- first-run speed and onboarding for first_open and day 1, the reason to come back for "
+                    + "retention, the path to the goal for goals; the analytics events show where users stop";
+        };
+    }
+
+    static String percent(double rate) {
+        long tenths = Math.round(rate * 1000);
+        return (tenths % 10 == 0 ? String.valueOf(tenths / 10) : (tenths / 10) + "." + (tenths % 10)) + "%";
     }
 
     static void usage() {
