@@ -171,6 +171,43 @@ public final class SigningAssetInstaller {
         update(settingsPath, updates);
     }
 
+    /// Installs the Safari web extension's iOS profiles. The extension shares no App Group with
+    /// the app, so there is no group to write -- only the profiles, under the target name the
+    /// builder generates (`<MainClass>SafariExtension`), which AppBuilder turns into the
+    /// `ios.appext.<name>.provisioningData` the cloud build signs it with.
+    public static void applySafariExtensionSigning(String settingsPath, String targetName,
+            String releaseProfilePath, String debugProfilePath) throws IOException {
+        Map<String, String> updates = new HashMap<String, String>();
+        if (releaseProfilePath != null) {
+            updates.put("codename1.ios.appext." + targetName + ".provision", releaseProfilePath);
+            updates.put("codename1.ios.release.appext." + targetName + ".provision", releaseProfilePath);
+            // Blank rather than absent, as for the widget extension: a stale debug path from an
+            // earlier run would otherwise override the unqualified key for debug device builds.
+            updates.put("codename1.ios.debug.appext." + targetName + ".provision",
+                    debugProfilePath == null ? "" : debugProfilePath);
+        } else if (debugProfilePath != null) {
+            updates.put("codename1.ios.debug.appext." + targetName + ".provision", debugProfilePath);
+        }
+        if (updates.isEmpty()) {
+            return;
+        }
+        update(settingsPath, updates);
+    }
+
+    /// Installs the Safari web extension's profile for one Mac channel, next to the app's own.
+    /// AppBuilder sends the file as `macos.safariExtension.provisioningData.<channel>` and the
+    /// builder installs it and signs the extension target with it.
+    public static void applyMacSafariExtensionSigning(String settingsPath, String distribution,
+            String profilePath) throws IOException {
+        if (distribution == null || distribution.length() == 0) {
+            return;
+        }
+        Map<String, String> updates = new HashMap<String, String>();
+        updates.put("codename1.mac.safariExtension." + distribution + ".provision",
+                profilePath == null ? "" : profilePath);
+        update(settingsPath, updates);
+    }
+
     public static void applyDocumentProviderSigning(String settingsPath, String appGroupIdentifier,
                                                     String releaseProfilePath, String debugProfilePath)
             throws IOException {

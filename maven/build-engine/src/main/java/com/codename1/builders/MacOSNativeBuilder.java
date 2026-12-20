@@ -1336,6 +1336,9 @@ public class MacOSNativeBuilder extends Executor {
     /// apply them to the extension's target too (buildChannel).
     private boolean safariExtensionEmbedded;
 
+    /// The extension's profile per channel, "" where Xcode picks it (automatic signing).
+    private final java.util.Map<String, String> safariExtensionProfiles = new java.util.HashMap<String, String>();
+
     /// Builds the application's browser extension with the JavaScript builder, exactly as a
     /// JavaScript build would ship it, and embeds it in the app as a Safari web extension
     /// (SafariWebExtension). Nothing happens for an application with no extension, or with
@@ -1353,24 +1356,29 @@ public class MacOSNativeBuilder extends Executor {
             throw new BuildException("Safari extension: the application has no bundle identifier to derive "
                     + "the extension's from");
         }
-        String profile = request.getArg(SafariWebExtension.HINT_PROFILE, "").trim();
-        if (!hints.usesAutomaticSigning() && profile.length() == 0) {
-            for (String channel : hints.getChannels()) {
-                String hostProfile = hints.getProvisioningProfileFor(channel);
-                if (hostProfile != null && hostProfile.trim().length() > 0) {
-                    throw new BuildException("Safari extension: the application is signed manually with a "
-                            + "provisioning profile, and the extension needs one of its own, for "
-                            + bundleId + SafariWebExtension.BUNDLE_SUFFIX + ". Name it with the "
-                            + SafariWebExtension.HINT_PROFILE + " build hint.");
-                }
+        // One profile per channel: an App Store build signs the extension with a Mac App Store
+        // profile and a Developer ID build with a Developer ID one, as the app's own
+        // macos.provisioningProfile.<channel> does.
+        File profilesDir = new File(System.getProperty("user.home"), "Library/MobileDevice/Provisioning Profiles");
+        safariExtensionProfiles.clear();
+        for (String channel : hints.getChannels()) {
+            String profile = SafariWebExtension.profileFor(request, channel, profilesDir);
+            String hostProfile = hints.getProvisioningProfileFor(channel);
+            if (!hints.usesAutomaticSigning() && profile.length() == 0
+                    && hostProfile != null && hostProfile.trim().length() > 0) {
+                throw new BuildException("Safari extension: the application is signed manually with a "
+                        + channel + " provisioning profile, and the extension needs one of its own, for "
+                        + bundleId + SafariWebExtension.BUNDLE_SUFFIX + ". Run the certificate wizard, or "
+                        + "name it with the " + SafariWebExtension.profileHint(channel) + " build hint.");
             }
+            safariExtensionProfiles.put(channel, profile);
         }
         File pbxproj = new File(new File(distDir, appName + ".xcodeproj"), "project.pbxproj");
         try {
             java.util.List<String> resources = SafariWebExtension.writeSources(distDir, appName, extensionDir);
             String body = readFileToString(pbxproj);
             body = SafariWebExtension.addTarget(body, appName, resources,
-                    bundleId + SafariWebExtension.BUNDLE_SUFFIX, hints.getMinDeploymentTarget(), profile);
+                    bundleId + SafariWebExtension.BUNDLE_SUFFIX, hints.getMinDeploymentTarget(), "");
             body = SafariWebExtension.setTargetSetting(body, appName, "PRODUCT_BUNDLE_IDENTIFIER", bundleId);
             Files.write(pbxproj.toPath(), body.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | IllegalArgumentException ex) {
@@ -1386,12 +1394,17 @@ public class MacOSNativeBuilder extends Executor {
     /// extension (see safariExtensionEmbedded).
     private void setAppTargetSetting(File distDir, String appName, String key, String value)
             throws BuildException {
+        setTargetSetting(distDir, appName, appName, key, value);
+    }
+
+    private void setTargetSetting(File distDir, String appName, String target, String key, String value)
+            throws BuildException {
         File pbxproj = new File(new File(distDir, appName + ".xcodeproj"), "project.pbxproj");
         try {
-            String body = SafariWebExtension.setTargetSetting(readFileToString(pbxproj), appName, key, value);
+            String body = SafariWebExtension.setTargetSetting(readFileToString(pbxproj), target, key, value);
             Files.write(pbxproj.toPath(), body.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | IllegalArgumentException ex) {
-            throw new BuildException("Could not set " + key + " for the application target", ex);
+            throw new BuildException("Could not set " + key + " for target " + target, ex);
         }
     }
 
@@ -2703,6 +2716,11 @@ public class MacOSNativeBuilder extends Executor {
             // and the scanned capabilities -- camera, Bluetooth, location,
             // network server -- are absent, which shows up as a submission
             // rejection or a permission denial rather than as a build failure.
+            if (safariExtensionEmbedded) {
+                String extProfile = safariExtensionProfiles.get(channel);
+                setTargetSetting(distDir, appName, SafariWebExtension.targetName(appName),
+                        "PROVISIONING_PROFILE_SPECIFIER", extProfile == null ? "" : extProfile);
+            }
             if (safariExtensionEmbedded) {
                 // The extension has entitlements of its own (SafariWebExtension).
                 setAppTargetSetting(distDir, appName, "CODE_SIGN_ENTITLEMENTS", entitlements.getAbsolutePath());

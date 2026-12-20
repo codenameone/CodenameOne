@@ -102,7 +102,7 @@ Safari doesn't install extensions from a zip. A Safari extension is an app exten
 
 * The extension's bundle identifier is the app's with `.SafariExtension` added, for example `com.example.notes.SafariExtension`. App Store Connect and your provisioning profiles see it as a second identifier.
 * On iOS the extension needs iOS 15 or later. The app keeps its own deployment target; on an older version it runs without the extension. A Mac Catalyst build leaves the extension out, because the native macOS build is the one that carries it to a Mac.
-* A macOS app signed by hand with a provisioning profile needs a profile for the extension too, named with the `macos.safariExtensionProvisioningProfile` build hint. The build stops and says so when it's missing.
+* The extension is signed with a provisioning profile of its own. The certificate wizard creates its App IDs and profiles along with the app's, for iOS and for each Mac channel, when the project has an extension. On iOS a device build stops when the profile is missing. A macOS app signed by hand with a profile needs one for the extension for each channel it builds, either set up by the wizard or named with `macos.safariExtensionProvisioningProfile.appStore` or `.developerID`; the build stops and says so when it's missing.
 * A project whose main class is the `ExtensionApplication` has no app to carry the extension, so its macOS and iOS builds fail with a message. Build those from an application.
 
 The user turns the extension on in Safari's settings, under *Extensions*, after opening the app once; on iOS it's in the Settings app, under Safari. Safari doesn't add the extension's button to the toolbar by itself, and it draws the badge in its own color, ignoring the one `setBadge` passes.

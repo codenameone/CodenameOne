@@ -56,7 +56,69 @@ import java.util.regex.Pattern;
 final class SafariWebExtension {
 
     /** Build hint: the provisioning profile the extension is signed with under manual signing. */
-    static final String HINT_PROFILE = "macos.safariExtensionProvisioningProfile";
+    /// Per channel (`appStore`, `developerID`): the profile that signs the extension, by name or UUID.
+    static String profileHint(String channel) {
+        return "macos.safariExtensionProvisioningProfile." + channel;
+    }
+
+    /// Per channel: the profile itself, base64, as the build client sends what the certificate
+    /// wizard installed.
+    static String profileDataHint(String channel) {
+        return "macos.safariExtensionProvisioningData." + channel;
+    }
+
+    /// The profile that signs the extension for one channel: the named one, else the uploaded one,
+    /// installed into `profilesDir` (where Xcode looks) and answered by UUID, else "".
+    static String profileFor(BuildRequest request, String channel, File profilesDir) throws BuildException {
+        String named = request.getArg(profileHint(channel), "").trim();
+        if (named.length() > 0) {
+            return named;
+        }
+        String data = request.getArg(profileDataHint(channel), "").trim();
+        if (data.length() == 0) {
+            return "";
+        }
+        byte[] bytes;
+        try {
+            bytes = java.util.Base64.getMimeDecoder().decode(data);
+        } catch (IllegalArgumentException ex) {
+            throw new BuildException("Safari extension: " + profileDataHint(channel) + " is not base64", ex);
+        }
+        String uuid = profileUuid(bytes);
+        if (uuid == null) {
+            throw new BuildException("Safari extension: the " + channel + " provisioning profile has no UUID; "
+                    + "it is not a provisioning profile");
+        }
+        try {
+            Files.createDirectories(profilesDir.toPath());
+            File dest = new File(profilesDir, uuid + ".provisionprofile");
+            // Same UUID, same profile: one already installed is left as it is.
+            if (!dest.exists()) {
+                Files.write(dest.toPath(), bytes);
+            }
+        } catch (IOException ex) {
+            throw new BuildException("Safari extension: could not install its provisioning profile", ex);
+        }
+        return uuid;
+    }
+
+    /// The UUID in a provisioning profile, scanned from the plist inside the signed wrapper, or
+    /// null. Checked as a UUID: it becomes a file name, and the profile is the customer's.
+    static String profileUuid(byte[] profile) {
+        String text = new String(profile, StandardCharsets.ISO_8859_1);
+        int start = text.indexOf("<key>UUID</key>");
+        if (start < 0) {
+            return null;
+        }
+        start = text.indexOf("<string>", start);
+        int end = start < 0 ? -1 : text.indexOf("</string>", start);
+        if (end < 0) {
+            return null;
+        }
+        String uuid = text.substring(start + 8, end).trim();
+        return uuid.matches("[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+                ? uuid : null;
+    }
 
     /** Appended to the application's bundle identifier for the extension's. */
     static final String BUNDLE_SUFFIX = ".SafariExtension";

@@ -2296,6 +2296,8 @@ public class AppBuilder {
             }
         }
 
+        encodeMacSafariExtensionProfiles(cn1SettingsProps);
+
         try (FileOutputStream fos = new FileOutputStream(codenameOneSettingsCopy)) {
             cn1SettingsProps.store(fos,"");
 
@@ -2957,7 +2959,42 @@ public class AppBuilder {
      * {@code macos.sourceOnly} so the builder stops once the Xcode project
      * exists.</p>
      */
+    /// The Safari web extension's Mac profiles, which the certificate wizard installs as local files
+    /// (`codename1.mac.safariExtension.<channel>.provision`), go to the build as the
+    /// `macos.safariExtensionProvisioningData.<channel>` hint, base64 -- the same way the iOS
+    /// extension profiles above travel. The builder installs the profile and signs the extension
+    /// target with it, so a cloud host needs nothing installed beforehand. A hint already set wins.
+    private void encodeMacSafariExtensionProfiles(Properties props) {
+        String prefix = "codename1.mac.safariExtension.";
+        String suffix = ".provision";
+        for (String key : new ArrayList<String>(props.stringPropertyNames())) {
+            if (!key.startsWith(prefix) || !key.endsWith(suffix) || key.length() <= prefix.length() + suffix.length()) {
+                continue;
+            }
+            String channel = key.substring(prefix.length(), key.length() - suffix.length());
+            String dataKey = "codename1.arg.macos.safariExtensionProvisioningData." + channel;
+            String path = props.getProperty(key);
+            if (props.containsKey(dataKey) || path == null || path.trim().isEmpty()) {
+                continue;
+            }
+            File file = new File(path.trim());
+            if (!file.isFile()) {
+                getLog().warn("The Safari extension provisioning profile named by " + key + " was not found at "
+                        + file.getAbsolutePath() + "; the " + channel + " build gets none.");
+                continue;
+            }
+            try {
+                props.setProperty(dataKey, java.util.Base64.getEncoder().encodeToString(
+                        FileUtils.readFileToByteArray(file)));
+            } catch (IOException ex) {
+                getLog().warn("Could not read the Safari extension provisioning profile " + file.getAbsolutePath()
+                        + ": " + ex.getMessage());
+            }
+        }
+    }
+
     private void doMacOSNativeLocalBuild(File tmpProjectDir, Properties props, File distJar) throws BuildExecutionException {
+        encodeMacSafariExtensionProfiles(props);
         File codenameOneJar = getJar("com.codenameone", "codenameone-core");
         MacOSNativeBuilder e = new MacOSNativeBuilder();
         attachPorts(e);
