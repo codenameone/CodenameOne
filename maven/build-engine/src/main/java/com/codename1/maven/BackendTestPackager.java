@@ -251,13 +251,15 @@ public abstract class BackendTestPackager extends BackendPackager {
             File staged = new File(work, "kotlin-test-classes");
             emptyDirs(staged);
             mkdirs(staged);
-            stageKotlinClasses(kotlinTestClassesDirectories(), staged);
-            kotlin = leaveOutMockito(staged);
-            copyDirectory(staged, testClasses);
-            if (kotlin == 0) {
+            // Missing compiler output is judged before the Mockito filter: a
+            // module whose Kotlin tests all use Mockito has its classes, and they
+            // are left out like such Java tests, not reported as unbuilt.
+            if (stageKotlinClasses(kotlinTestClassesDirectories(), staged) == 0) {
                 throw new BuildFailureException("The module has Kotlin tests but no compiled "
                         + "Kotlin test classes: build the tests (mvn test-compile) first");
             }
+            kotlin = leaveOutMockito(staged);
+            copyDirectory(staged, testClasses);
         }
         if (!excluded.isEmpty()) {
             String list = excluded.toString();
@@ -392,28 +394,77 @@ public abstract class BackendTestPackager extends BackendPackager {
     }
 
     /// Removes staged Kotlin classes that use Mockito, as a Java test that does is
-    /// left out (a mocking library builds classes while it runs), and answers how
-    /// many classes remain.
+    /// left out (a mocking library builds classes while it runs), together with
+    /// every staged class that depends on a removed one (a test extending a
+    /// Mockito base), and answers how many classes remain.
+    ///
+    /// Uses are the class's symbolic type references, read with ASM -- never its
+    /// string constants, so a test that merely mentions "org/mockito/..." in a
+    /// literal is kept. A JAVA test that uses a removed Kotlin helper is not
+    /// followed here; it fails the Java test compile naming the missing class.
     private int leaveOutMockito(File staged) throws BuildExecutionException {
-        int remaining = 0;
+        java.util.Map<String, java.util.Set<String>> refs = new java.util.LinkedHashMap<String, java.util.Set<String>>();
+        java.util.Map<String, File> files = new java.util.HashMap<String, File>();
         for (File file : org.apache.commons.io.FileUtils.listFiles(staged, new String[] {"class"}, true)) {
+            String relative = staged.toURI().relativize(file.toURI()).getPath();
+            String name = relative.substring(0, relative.length() - 6);
             try {
-                String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.ISO_8859_1);
-                if (text.contains("org/mockito/")) {
-                    String relative = staged.toURI().relativize(file.toURI()).getPath();
-                    excluded.put(relative.substring(0, relative.length() - 6).replace('/', '.'),
-                            "uses Mockito");
-                    if (!file.delete()) {
-                        throw new BuildExecutionException("Could not remove " + file);
-                    }
-                } else {
-                    remaining++;
-                }
+                refs.put(name, typeReferences(Files.readAllBytes(file.toPath())));
             } catch (IOException ex) {
                 throw new BuildExecutionException("Could not read " + file, ex);
             }
+            files.put(name, file);
         }
-        return remaining;
+        java.util.Set<String> removed = new java.util.HashSet<String>();
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (java.util.Map.Entry<String, java.util.Set<String>> e : refs.entrySet()) {
+                if (removed.contains(e.getKey())) {
+                    continue;
+                }
+                String reason = null;
+                for (String ref : e.getValue()) {
+                    if (ref.startsWith("org/mockito/")) {
+                        reason = "uses Mockito";
+                        break;
+                    }
+                    if (removed.contains(ref)) {
+                        reason = "depends on " + ref.replace('/', '.') + ", which uses Mockito";
+                        break;
+                    }
+                }
+                if (reason != null) {
+                    removed.add(e.getKey());
+                    excluded.put(e.getKey().replace('/', '.'), reason);
+                    changed = true;
+                }
+            }
+        }
+        for (String name : removed) {
+            File file = files.get(name);
+            if (!file.delete()) {
+                throw new BuildExecutionException("Could not remove " + file);
+            }
+        }
+        return refs.size() - removed.size();
+    }
+
+    /// Every class a class file names as a type: its supertypes, fields,
+    /// descriptors, signatures, annotations and type instructions.
+    private static java.util.Set<String> typeReferences(byte[] classFile) {
+        final java.util.Set<String> out = new java.util.HashSet<String>();
+        org.objectweb.asm.commons.Remapper collector = new org.objectweb.asm.commons.Remapper() {
+            @Override
+            public String map(String internalName) {
+                out.add(internalName);
+                return internalName;
+            }
+        };
+        new org.objectweb.asm.ClassReader(classFile).accept(
+                new org.objectweb.asm.commons.ClassRemapper(
+                        new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) { }, collector), 0);
+        return out;
     }
 
     private List<String> kotlinTestSources() {

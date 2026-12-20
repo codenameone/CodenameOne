@@ -458,8 +458,9 @@ kotlin-reflect). Add `org.jetbrains.kotlin:kotlin-stdlib`,
 `<testSourceDirectory>src/test/kotlin</testSourceDirectory>`; in Gradle apply
 `org.jetbrains.kotlin.jvm`, and keep every annotated class in ONE language.
 
-- Data class bodies: an absent member takes its default; absent with no
-  default, or `null` for a non-null type, answers 400.
+- Data class bodies: an absent member takes its default, and an absent
+  nullable one is `null`; an absent non-null member with no default, or `null`
+  for a non-null type, answers 400.
 - `T?` or defaulted `@RequestParam`/`@RequestHeader` is optional. Always name
   the parameter: `@PathVariable("id") id: Long`.
 - Nullable constructor parameter = optional bean. `@Autowired lateinit var`

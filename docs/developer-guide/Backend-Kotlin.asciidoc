@@ -41,6 +41,13 @@ Maven guide does, so that every goal finds the sources:
 include::../../scripts/backend-kotlin-sample/pom.xml[tag=backend-kotlin-build,indent=0]
 ----
 
+The Kotlin compiler goes in the module's `<plugins>`:
+
+[source,xml]
+----
+include::../../scripts/backend-kotlin-sample/pom.xml[tag=backend-kotlin-plugin,indent=0]
+----
+
 The `codenameone-maven-plugin` executions don't change: the plugin reads
 the classes Kotlin compiled into `target/classes`.
 
@@ -69,7 +76,7 @@ A data class body is read through its primary constructor, the way
 
 * A member the JSON leaves out takes the constructor's default, so
   `{"item":"pen"}` reads as a quantity of 1 and no note.
-* A member with no default that the JSON leaves out answers 400.
+* A non-nullable member with no default that the JSON leaves out answers 400.
 * A `null` for a member whose type isn't nullable answers 400. Kotlin would
   throw on it, so it never reaches the handler.
 * A nullable member with no default reads as `null` when the JSON leaves it out.

@@ -71,7 +71,9 @@
         <!-- tag::backend-kotlin-build[] -->
         <sourceDirectory>src/main/kotlin</sourceDirectory>
         <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+        <!-- end::backend-kotlin-build[] -->
         <plugins>
+            <!-- tag::backend-kotlin-plugin[] -->
             <plugin>
                 <groupId>org.jetbrains.kotlin</groupId>
                 <artifactId>kotlin-maven-plugin</artifactId>
@@ -94,7 +96,7 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- end::backend-kotlin-build[] -->
+            <!-- end::backend-kotlin-plugin[] -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>

@@ -24,6 +24,8 @@
 package com.example.kotlinsample
 
 import com.codename1.backend.annotations.GetMapping
+import com.codename1.backend.annotations.PostMapping
+import com.codename1.backend.annotations.RequestBody
 import com.codename1.backend.annotations.RequestParam
 import com.codename1.backend.annotations.RestController
 import kotlinx.coroutines.flow.Flow
@@ -61,4 +63,19 @@ class Async {
         for (i in 1..3) emit(Greeting("g$i", i))
     }
     // end::backend-kotlin-flow[]
+}
+
+/** A suspend handler that takes a body, and a defaulted handler inherited from a base. */
+open class BaseApi {
+    @GetMapping("/base")
+    fun base(@RequestParam("q") q: String = "all"): String = "q=$q"
+}
+
+@RestController
+class DerivedApi : BaseApi() {
+    @PostMapping("/later")
+    suspend fun later(@RequestBody order: OrderRequest): OrderRequest {
+        delay(1)
+        return order
+    }
 }

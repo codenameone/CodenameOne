@@ -41,8 +41,8 @@ class ServerRequest internal constructor(
     /// The header `name`, or null.
     fun header(name: String): String? = request.getHeader(name)
 
-    /// The body as text.
-    fun body(): String = request.getBody()
+    /// The body as text, or null when the request carries none.
+    fun body(): String? = request.getBody()
 }
 
 /// The routes of one [router]. Each verb takes a path, whose `{name}` segments
@@ -76,9 +76,10 @@ class RouterDsl internal constructor() {
     }
 
     internal fun handle(request: HttpServer.Request): HttpServer.Response? {
-        val target = request.getTarget() ?: return null
-        val query = target.indexOf('?')
-        val path = split(if (query < 0) target else target.substring(0, query))
+        // The canonical path (unreserved escapes resolved), so equivalent
+        // spellings of a literal segment pick the same route; other escapes and
+        // raw bytes are decoded per variable below.
+        val path = split(request.pathFrom(0))
         for (r in routes) {
             if (!r.method.equals(request.getMethod(), ignoreCase = true) || r.segments.size != path.size) {
                 continue
@@ -107,27 +108,38 @@ class RouterDsl internal constructor() {
         return null
     }
 
+    /// The segments after the leading '/'. Empty segments are kept, so a
+    /// path matches only as spelled: `/admin/` is not `/admin`, and a security
+    /// rule written for one is never bypassed through the other.
     private fun split(path: String): List<String> {
         val out = ArrayList<String>()
-        var start = 0
-        while (start <= path.length) {
-            var end = path.indexOf('/', start)
+        if (path.length <= 1) {
+            return out
+        }
+        var start = if (path[0] == '/') 1 else 0
+        while (true) {
+            val end = path.indexOf('/', start)
             if (end < 0) {
-                end = path.length
+                out.add(path.substring(start))
+                return out
             }
-            if (end > start) {
-                out.add(path.substring(start, end))
-            }
+            out.add(path.substring(start, end))
             start = end + 1
         }
-        return out
     }
 
     /// A path variable as the handler should see it: percent escapes decoded as
     /// UTF-8, as Spring's router decodes them. '+' stays '+' in a path; a
     /// malformed escape is kept as written.
     private fun percentDecode(segment: String): String {
-        if (segment.indexOf('%') < 0) {
+        var plain = true
+        for (ch in segment) {
+            if (ch == '%' || ch.code >= 0x80) {
+                plain = false
+                break
+            }
+        }
+        if (plain) {
             return segment
         }
         val out = java.io.ByteArrayOutputStream(segment.length)
@@ -140,8 +152,10 @@ class RouterDsl internal constructor() {
                 out.write(hi * 16 + lo)
                 i += 3
             } else {
-                val bytes = c.toString().toByteArray(java.nio.charset.StandardCharsets.UTF_8)
-                out.write(bytes, 0, bytes.size)
+                // The server hands the path over one char per byte, so a raw
+                // UTF-8 byte is written back as itself and decoded with the
+                // escaped ones.
+                out.write(c.code and 0xff)
                 i++
             }
         }

@@ -61,6 +61,8 @@ class OrdersTest {
     @Test
     fun nullForNonNullIs400() {
         assertEquals(400, order("{\"item\":null}").status)
+        // A defaulted Int: absent takes the default, an explicit null is refused.
+        assertEquals(400, order("{\"item\":\"pen\",\"quantity\":null}").status)
     }
 
     @Test
@@ -126,6 +128,7 @@ class DslTest {
         assertEquals("dsl abc 9", mvc.perform(get("/dsl/abc").param("x", "9")).andReturn().response.contentAsString)
         assertEquals(404, mvc.perform(get("/dsl/abc/more")).andReturn().response.status)
         assertEquals("dsl a b -", mvc.perform(get("/dsl/a%20b")).andReturn().response.contentAsString)
+        assertEquals(404, mvc.perform(get("/dsl/abc/")).andReturn().response.status)
     }
 
     private fun tag(path: String, body: String) = mvc.perform(post(path)
@@ -137,6 +140,14 @@ class DslTest {
         // An explicit null is not the default: it is passed on, or refused.
         assertEquals("{\"name\":\"plain\",\"note\":null}", tag("/tags", "{\"note\":null}").contentAsString)
         assertEquals(400, tag("/tags", "{\"name\":null}").status)
+    }
+
+    @Test
+    fun suspendHandlerWithBodyAndInheritedDefaults() {
+        assertEquals("{\"item\":\"pen\",\"quantity\":1,\"note\":null}",
+            tag("/later", "{\"item\":\"pen\"}").contentAsString)
+        assertEquals("q=all", mvc.perform(get("/base")).andReturn().response.contentAsString)
+        assertEquals("q=x", mvc.perform(get("/base").param("q", "x")).andReturn().response.contentAsString)
     }
 
     @Test

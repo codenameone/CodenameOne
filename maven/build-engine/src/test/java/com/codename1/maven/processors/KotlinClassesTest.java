@@ -149,7 +149,7 @@ public class KotlinClassesTest {
         AnnotatedClass cls = scan(dir);
         ProcessorContext ctx = new ProcessorContext(dir, tmp.newFolder("stubs"),
                 Collections.singletonMap(OWNER, cls), new SystemStreamLog());
-        assertTrue(KotlinClasses.addNoArgConstructor(ctx, cls));
+        assertTrue(KotlinClasses.addNoArgConstructor(ctx, cls, true));
         try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toURI().toURL()}, null)) {
             Object row = loader.loadClass("demo.Order").getConstructor().newInstance();
             assertNull(row.getClass().getField("item").get(row));

@@ -402,8 +402,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (p.kotlinBit < 0) {
                 continue;
             }
-            String present = "QUERY".equals(p.kind) ? "request.param(" + quote(p.name) + ") != null"
-                    : "request.getHeader(" + quote(p.name) + ") != null";
+            String present = kotlinPresent(p);
             if (mask.length() > 0) {
                 mask.append(" | ");
             }
@@ -421,6 +420,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             String bridge = e.getKey();
             String owner = kotlinBridgeOwners.get(bridge);
             File file = new File(ctx.getOutputClassDir(), bridge + ".class");
+            if (KotlinClasses.isForeignClass(file)) {
+                ctx.error("The application declares " + bridge.replace('/', '.') + ", the name the "
+                        + "build gives the Kotlin defaults bridge of " + owner.replace('/', '.')
+                        + "; rename that class");
+                continue;
+            }
             try {
                 java.nio.file.Files.createDirectories(file.getParentFile().toPath());
                 java.nio.file.Files.write(file.toPath(),
@@ -1148,10 +1153,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // Kotlin, as Spring reads it: a binding names its value by the parameter's
         // name when the annotation does not, a nullable parameter or one with a
         // default is optional, and a default fills in for an absent value.
-        boolean kotlin = KotlinClasses.isKotlin(cls);
-        List<String> kotlinNames = kotlin ? KotlinClasses.parameterNames(cls, m) : null;
-        MethodInfo kotlinDefaults = kotlin ? KotlinClasses.defaultsMethod(cls, m) : null;
-        Set<Integer> kotlinDefaulted = KotlinClasses.defaultPositions(cls, kotlinDefaults,
+        // An inherited handler is read from the class that DECLARES it: its
+        // names, its nullability and its $default twin live there, and the
+        // bridge calls that class's static twin with this controller as receiver.
+        final AnnotatedClass declaring = kotlinDeclaring(ctx, cls, m);
+        boolean kotlin = KotlinClasses.isKotlin(declaring);
+        List<String> kotlinNames = kotlin ? KotlinClasses.parameterNames(declaring, m) : null;
+        MethodInfo kotlinDefaults = kotlin ? KotlinClasses.defaultsMethod(declaring, m) : null;
+        Set<Integer> kotlinDefaulted = KotlinClasses.defaultPositions(declaring, kotlinDefaults,
                 paramTypes.length);
         route.suspend = kotlin && KotlinClasses.isSuspend(m);
         int bound = paramTypes.length - (route.suspend ? 1 : 0);
@@ -1452,8 +1461,15 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (p.kotlinBit >= 0) {
                 // No '$' in the bridge's name, so a nested controller's bridge is
                 // a top-level class the generated router can name.
-                route.kotlinBridge = cls.getInternalName().replace('$', '_') + "Cn1KotlinCalls";
-                kotlinBridgeOwners.put(route.kotlinBridge, cls.getInternalName());
+                route.kotlinBridge = declaring.getInternalName().replace('$', '_') + "Cn1KotlinCalls";
+                String earlier = kotlinBridgeOwners.put(route.kotlinBridge, declaring.getInternalName());
+                if (earlier != null && !earlier.equals(declaring.getInternalName())) {
+                    ctx.error(cls, declaring.getBinaryName() + " and " + earlier.replace('/', '.')
+                            + " would share the Kotlin defaults bridge "
+                            + route.kotlinBridge.replace('/', '.')
+                            + " ('$' and '_' both become '_'); rename one of them");
+                    return null;
+                }
                 Map<String, MethodInfo> calls = kotlinBridges.get(route.kotlinBridge);
                 if (calls == null) {
                     calls = new LinkedHashMap<String, MethodInfo>();
@@ -1872,6 +1888,27 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     }
 
     /// The class, its superclasses up to Object, then every interface, each once.
+    /// The class in `cls`'s hierarchy that declares `m` -- `cls` itself unless
+    /// the handler is inherited. Falls back to `cls` when none is found.
+    private static AnnotatedClass kotlinDeclaring(ProcessorContext ctx, AnnotatedClass cls, MethodInfo m) {
+        for (MethodInfo own : cls.getMethods()) {
+            if (own == m) {
+                return cls;
+            }
+        }
+        Set<String> seen = new LinkedHashSet<String>();
+        List<AnnotatedClass> order = new ArrayList<AnnotatedClass>();
+        hierarchy(ctx, cls, seen, order);
+        for (AnnotatedClass c : order) {
+            for (MethodInfo own : c.getMethods()) {
+                if (own == m) {
+                    return c;
+                }
+            }
+        }
+        return cls;
+    }
+
     static void hierarchy(ProcessorContext ctx, AnnotatedClass cls, Set<String> seen,
             List<AnnotatedClass> order) {
         List<AnnotatedClass> supers = new ArrayList<AnnotatedClass>();
@@ -2673,8 +2710,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 sb.append(pad).append("final Object cn1Principal = ").append(SECURITY_SUPPORT)
                   .append(".principal();\n");
             }
-            if (p.validation != null) {
-                // Bound once, into a local the checks and the call share.
+            if (p.validation != null || route.suspend) {
+                // Bound once, into a local the checks and the call share. A
+                // suspend handler's call runs inside an anonymous callback, which
+                // can capture only final locals, and the body locals are not.
                 String type = BackendJsonCodecs.source(p.genericJavaType != null
                         && "BODY".equals(p.kind) ? p.genericJavaType : p.javaType);
                 sb.append(pad).append("final ").append(type).append(" cn1Arg").append(i)
@@ -2771,6 +2810,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     /// followed by a BindingResult reports into it, as Spring does, and the
     /// method decides; every other failure is a ValidationException, thrown so
     /// an exception handler can shape the answer.
+    /// Whether the client sent the defaulted Kotlin query parameter or header `p`.
+    private static String kotlinPresent(Param p) {
+        return "QUERY".equals(p.kind) ? "request.param(" + quote(p.name) + ") != null"
+                : "request.getHeader(" + quote(p.name) + ") != null";
+    }
+
     private static void emitValidation(StringBuilder sb, Route route, String pad) {
         if (!route.validates) {
             return;
@@ -2805,7 +2850,17 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 sb.append(pad).append(violations).append(" cn1Violations = new ")
                   .append(violations).append("();\n");
             }
-            appendIndented(sb, p.validation, pad);
+            if (p.kotlinBit >= 0) {
+                // A Kotlin default is applied by the bridge, after this: the
+                // local holds a placeholder when the client sent nothing, so the
+                // checks judge only a value that was sent (the default is the
+                // author's, and is not validated, as Spring does not either).
+                sb.append(pad).append("if (").append(kotlinPresent(p)).append(") {\n");
+                appendIndented(sb, p.validation, pad + "    ");
+                sb.append(pad).append("}\n");
+            } else {
+                appendIndented(sb, p.validation, pad);
+            }
         }
         if (declared) {
             sb.append(pad).append("cn1Violations.check();\n");

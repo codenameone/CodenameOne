@@ -148,10 +148,13 @@ final class KotlinClasses {
     }
 
     /// The positions, among `declared` parameters, that have a default in the
-    /// twin `defaults`; empty when there is none. A member of more than 31
-    /// parameters takes a second mask, which is not read: none default then.
+    /// twin `defaults`; empty when there is none. One int mask covers 32
+    /// parameters (kotlinc emits (n + 31) / 32 of them); a member of more than
+    /// 32 takes a second mask, which is not read, so its defaults are not known
+    /// and its non-null parameters are required. Such a handler or body is far
+    /// past anything a request maps onto, so it is not worth a second mask.
     static Set<Integer> defaultPositions(AnnotatedClass cls, MethodInfo defaults, int declared) {
-        if (defaults == null || declared > 31) {
+        if (defaults == null || declared > 32) {
             return Collections.emptySet();
         }
         Method read = read(cls).get(defaults.getName() + defaults.getDescriptor());
@@ -178,11 +181,37 @@ final class KotlinClasses {
     /// A public class `bridge` with one static `create` that calls the defaults
     /// constructor `defaults` of `owner`: generated Java source cannot name a
     /// synthetic member, so the codec calls this instead.
+    /// The source-file attribute every bridge carries: it marks a class file as
+    /// one this build wrote, which it may replace on the next build.
+    static final String BRIDGE_SOURCE = "Cn1KotlinBridge.generated";
+
+    /// Whether `file` exists and is NOT a bridge this build wrote -- an
+    /// application class that happens to have the bridge's name, which must
+    /// never be overwritten.
+    static boolean isForeignClass(java.io.File file) {
+        if (!file.isFile()) {
+            return false;
+        }
+        try {
+            final String[] source = new String[1];
+            new org.objectweb.asm.ClassReader(java.nio.file.Files.readAllBytes(file.toPath()))
+                    .accept(new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                        @Override
+                        public void visitSource(String name, String debug) {
+                            source[0] = name;
+                        }
+                    }, org.objectweb.asm.ClassReader.SKIP_CODE);
+            return !BRIDGE_SOURCE.equals(source[0]);
+        } catch (java.io.IOException | RuntimeException ex) {
+            return true;
+        }
+    }
+
     static byte[] constructorBridge(String bridge, String owner, MethodInfo defaults) {
         ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
         w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, bridge,
                 null, "java/lang/Object", null);
-        w.visitSource(bridge.substring(bridge.lastIndexOf('/') + 1) + ".java", null);
+        w.visitSource(BRIDGE_SOURCE, null);
         MethodVisitor init = w.visitMethod(Opcodes.ACC_PRIVATE, "<init>", "()V", null, null);
         init.visitCode();
         init.visitVarInsn(Opcodes.ALOAD, 0);
@@ -220,7 +249,7 @@ final class KotlinClasses {
         ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
         w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, bridge,
                 null, "java/lang/Object", null);
-        w.visitSource(bridge.substring(bridge.lastIndexOf('/') + 1) + ".java", null);
+        w.visitSource(BRIDGE_SOURCE, null);
         for (MethodInfo twin : twins) {
             Type[] all = Type.getArgumentTypes(twin.getDescriptor());
             Type[] params = new Type[all.length - 1];
@@ -247,8 +276,16 @@ final class KotlinClasses {
 
     /// Writes a public `<init>()V` that calls the superclass's into `cls`'s class
     /// file in the output directory. False when the class is not there (it came
-    /// from a jar) or its superclass has no no-argument constructor to call.
-    static boolean addNoArgConstructor(ProcessorContext ctx, AnnotatedClass cls) {
+    /// from a jar), already has a `()V` of its own (a private or protected one,
+    /// left as the author wrote it rather than duplicated), or its superclass
+    /// has no no-argument constructor this class may call. With `write` false
+    /// (the read-only analysis of a db model) it only answers whether it could.
+    static boolean addNoArgConstructor(ProcessorContext ctx, AnnotatedClass cls, boolean write) {
+        for (MethodInfo own : cls.getMethods()) {
+            if (own.isConstructor() && "()V".equals(own.getDescriptor())) {
+                return false;
+            }
+        }
         final String superName = cls.getSuperInternalName() == null ? "java/lang/Object"
                 : cls.getSuperInternalName();
         if (!"java/lang/Object".equals(superName)) {
@@ -256,7 +293,10 @@ final class KotlinClasses {
             boolean ok = false;
             if (parent != null) {
                 for (MethodInfo m : parent.getMethods()) {
-                    ok |= m.isConstructor() && !m.isPrivate() && "()V".equals(m.getDescriptor());
+                    // Package-private is callable only from the same package.
+                    ok |= m.isConstructor() && "()V".equals(m.getDescriptor())
+                            && (m.isPublic() || m.isProtected()
+                            || !m.isPrivate() && packageOf(superName).equals(packageOf(cls.getInternalName())));
                 }
             }
             if (!ok) {
@@ -266,6 +306,9 @@ final class KotlinClasses {
         java.io.File file = new java.io.File(ctx.getOutputClassDir(), cls.getInternalName() + ".class");
         if (!file.isFile()) {
             return false;
+        }
+        if (!write) {
+            return true;
         }
         try {
             ClassReader reader = new ClassReader(java.nio.file.Files.readAllBytes(file.toPath()));
@@ -288,6 +331,11 @@ final class KotlinClasses {
         } catch (java.io.IOException ex) {
             return false;
         }
+    }
+
+    private static String packageOf(String internalName) {
+        int slash = internalName.lastIndexOf('/');
+        return slash < 0 ? "" : internalName.substring(0, slash);
     }
 
     /// The signature prefix of a `kotlinx.coroutines.flow.Flow<...>`.

@@ -550,14 +550,23 @@ public class BackendPackager {
         File applicationClasses = new File(classes.getParentFile(), "application-classes");
         emptyDirs(applicationClasses);
         mkdirs(applicationClasses);
-        List<String> classpath = new ArrayList<String>();
-        classpath.add(classes.getAbsolutePath());
-        classpath.addAll(dependencies);
-        compileSources(jdk, javaApi, applicationClasses, application, classpath,
-                applicationSource, applicationTarget, applicationRelease, "compile the backend application", applicationCompilerOptions);
+        // Kotlin's classes are staged FIRST and are on the class path of the Java
+        // compile, so Java sources of the same module can use Kotlin types (the
+        // module's own build compiled them in that order too).
         int kotlin = stageKotlinClasses(kotlinClassesDirectories(), applicationClasses);
         if (kotlin > 0) {
             getLog().info("cn1: staged " + kotlin + " Kotlin class(es) from the module's build");
+        }
+        List<String> classpath = new ArrayList<String>();
+        classpath.add(classes.getAbsolutePath());
+        if (kotlin > 0) {
+            classpath.add(applicationClasses.getAbsolutePath());
+        }
+        classpath.addAll(dependencies);
+        compileSources(jdk, javaApi, applicationClasses, application, classpath,
+                applicationSource, applicationTarget, applicationRelease, "compile the backend application", applicationCompilerOptions);
+        if (kotlin > 0) {
+            rejectJavaOverKotlin(kotlinClassesDirectories(), applicationClasses);
         }
         rejectRuntimeClassCollisions(applicationClasses, classes);
         checkApplication(applicationClasses, javaApi, classpath);
@@ -622,6 +631,31 @@ public class BackendPackager {
             }
         }
         return count;
+    }
+
+    /// A class staged from Kotlin that the Java compile then replaced: the same
+    /// name declared in both languages.
+    static void rejectJavaOverKotlin(List<File> roots, File applicationClasses)
+            throws BuildExecutionException, BuildFailureException {
+        for (File root : roots) {
+            if (root == null || !root.isDirectory()) {
+                continue;
+            }
+            for (File file : org.apache.commons.io.FileUtils.listFiles(root, new String[] {"class"}, true)) {
+                String relative = root.toURI().relativize(file.toURI()).getPath();
+                File staged = new File(applicationClasses, relative);
+                try {
+                    if (staged.isFile() && compiledFromKotlin(java.nio.file.Files.readAllBytes(file.toPath()))
+                            && !compiledFromKotlin(java.nio.file.Files.readAllBytes(staged.toPath()))) {
+                        throw new BuildFailureException("The class "
+                                + relative.substring(0, relative.length() - 6).replace('/', '.')
+                                + " is compiled from both Java and Kotlin sources");
+                    }
+                } catch (IOException ex) {
+                    throw new BuildExecutionException("Could not read " + staged, ex);
+                }
+            }
+        }
     }
 
     static boolean compiledFromKotlin(byte[] classFile) {

@@ -33,6 +33,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import org.objectweb.asm.Opcodes;
@@ -124,6 +125,9 @@ final class BackendJsonCodecs {
         int kotlinBit = -1;
         /// A Kotlin constructor parameter of a non-null reference type.
         boolean kotlinNonNull;
+        /// A Kotlin primitive parameter with no nullable type: an explicit JSON
+        /// null is refused (400), while an absent member still takes its default.
+        boolean kotlinRejectNull;
     }
 
     /// The `@JsonCreator` constructor or factory of a class, or a record's
@@ -172,6 +176,8 @@ final class BackendJsonCodecs {
     static final String VALUES = "cn1app.JsonValues";
 
     private final ProcessorContext ctx;
+    /// Constructor bridges written this run, by name, with the class each is for.
+    private final Map<String, String> kotlinBridgeOwners = new HashMap<String, String>();
     private final Map<String, Dto> dtos = new LinkedHashMap<String, Dto>();
     private int counter;
     /// Whether any codec writes a value through [#VALUES].
@@ -621,10 +627,39 @@ final class BackendJsonCodecs {
     /// A Kotlin class is read through its primary constructor, as
     /// jackson-module-kotlin reads it in a Spring Boot application: a member is
     /// matched to a parameter by the parameter's name (or its `@JsonProperty`),
-    /// an absent member -- or a null one, for a reference -- takes the
-    /// parameter's default, and one with neither a default nor a nullable type
-    /// is required. The primary constructor is the one with a defaults twin,
-    /// else the only constructor that takes arguments.
+    /// an absent member takes the parameter's default (an explicit null does
+    /// not: it is refused for a non-null type), and one with neither a default
+    /// nor a nullable type
+    /// is required. The primary constructor is the one whose every parameter
+    /// has a backing field of the same name and type -- what a primary
+    /// constructor's properties compile to, and a secondary constructor's
+    /// parameters generally do not -- else the one with a defaults twin, else
+    /// the only constructor that takes arguments. Several matches by fields
+    /// fall back to the twin, so a secondary constructor with defaults never
+    /// wins over a primary one without.
+    /// Whether every parameter of constructor `m` has a field of `cls` with the
+    /// same name and descriptor.
+    private static boolean paramsAreFields(AnnotatedClass cls, MethodInfo m) {
+        List<String> names = KotlinClasses.parameterNames(cls, m);
+        Type[] types = Type.getArgumentTypes(m.getDescriptor());
+        if (names == null || names.size() < types.length) {
+            return false;
+        }
+        for (int i = 0; i < types.length; i++) {
+            boolean found = false;
+            for (com.codename1.maven.annotations.FieldInfo f : cls.getFields()) {
+                if (f.getName().equals(names.get(i)) && f.getDescriptor().equals(types[i].getDescriptor())) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private void collectKotlinCreator(Dto dto, AnnotatedClass cls) {
         if (cls.isAbstract()) {
             return;
@@ -643,6 +678,18 @@ final class BackendJsonCodecs {
                 primary = m;
                 defaults = twin;
             }
+        }
+        MethodInfo byFields = null;
+        int fieldMatches = 0;
+        for (MethodInfo m : candidates) {
+            if (paramsAreFields(cls, m)) {
+                byFields = m;
+                fieldMatches++;
+            }
+        }
+        if (fieldMatches == 1) {
+            primary = byFields;
+            defaults = KotlinClasses.defaultsConstructor(cls, byFields);
         }
         if (primary == null && candidates.size() == 1) {
             primary = candidates.get(0);
@@ -688,6 +735,7 @@ final class BackendJsonCodecs {
             boolean primitive = PRIMITIVES.contains(strip(p.type));
             p.kotlinBit = hasDefault ? i : -1;
             p.kotlinNonNull = !nullable && !primitive;
+            p.kotlinRejectNull = !nullable && primitive;
             if (!hasDefault && !nullable) {
                 p.required = true;
             }
@@ -1988,6 +2036,19 @@ final class BackendJsonCodecs {
             return;
         }
         java.io.File file = new java.io.File(ctx.getOutputClassDir(), dto.creator.bridge + ".class");
+        String earlier = kotlinBridgeOwners.put(dto.creator.bridge, dto.cls.getInternalName());
+        if (earlier != null && !earlier.equals(dto.cls.getInternalName())) {
+            ctx.error(dto.cls, dto.cls.getBinaryName() + " and " + earlier.replace('/', '.')
+                    + " would share the constructor bridge " + dto.creator.bridge.replace('/', '.')
+                    + " ('$' and '_' both become '_'); rename one of them");
+            return;
+        }
+        if (KotlinClasses.isForeignClass(file)) {
+            ctx.error(dto.cls, "The application declares " + dto.creator.bridge.replace('/', '.')
+                    + ", the name the build gives the constructor bridge of "
+                    + dto.cls.getBinaryName() + "; rename that class");
+            return;
+        }
         try {
             java.nio.file.Files.createDirectories(file.getParentFile().toPath());
             java.nio.file.Files.write(file.toPath(), KotlinClasses.constructorBridge(
@@ -2692,7 +2753,7 @@ final class BackendJsonCodecs {
         }
         if (primitive) {
             sb.append(ind).append("if (s.nullNext()) {\n");
-            if (p.required) {
+            if (p.required || p.kotlinRejectNull) {
                 sb.append(ind).append("    throw ").append(CODEC).append(".mismatch(here, ")
                   .append(key).append(", -1, \"a value\", null);\n");
             } else {
@@ -2906,6 +2967,12 @@ final class BackendJsonCodecs {
             String value = scalar(t, j, "here, " + key + ", -1");
             if (p.required) {
                 sb.append("        if (").append(j).append(" == null) {\n");
+                sb.append("            throw ").append(CODEC).append(".mismatch(here, ").append(key)
+                  .append(", -1, \"a value\", null);\n");
+                sb.append("        }\n");
+            } else if (p.kotlinRejectNull) {
+                sb.append("        if (").append(j).append(" == null && !(").append(treeAbsent(p))
+                  .append(")) {\n");
                 sb.append("            throw ").append(CODEC).append(".mismatch(here, ").append(key)
                   .append(", -1, \"a value\", null);\n");
                 sb.append("        }\n");
@@ -3269,6 +3336,16 @@ final class BackendJsonCodecs {
             props.put(p.json, ps);
         }
         out.put("properties", props);
+        // A Kotlin creator's required parameters (non-null, no default) are what
+        // the reader refuses a body without, so the schema says so too.
+        if (dto.creator != null) {
+            for (Prop c : dto.creator.params) {
+                if (c.required && c.json != null && props.containsKey(c.json)
+                        && !required.contains(c.json)) {
+                    required.add(c.json);
+                }
+            }
+        }
         if (!required.isEmpty()) {
             out.put("required", required);
         }
