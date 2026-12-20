@@ -25,7 +25,8 @@ def rps(r, a, c):
     return v.get("rps", 0) if v.get("errors", 0) == 0 and v.get("server_alive", True) else 0
 
 
-out = {"what": "Orders service, ten arms in one interleaved run of 6 rounds; arm64 Linux container, 3 CPUs, 128 MB, server on 2 pinned cores, load generator on 2 others. The host was busy with other work throughout, so absolute rates are below a quiet host's; every ratio is taken inside one round, then the median over rounds.",
+WORDS = {9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
+out = {"what": "Orders service, " + WORDS.get(len(arms), str(len(arms))) + " arms in one interleaved run of " + str(len(R)) + " rounds; arm64 Linux container, 3 CPUs, 128 MB, server on 2 pinned cores, load generator on 2 others. The host was busy with other work throughout, so absolute rates are below a quiet host's; every ratio is taken inside one round, then the median over rounds.",
        "rounds": len(R), "host_load_avg_1m": [round(r["load_avg_1m"], 1) for r in R], "arms": {}}
 for a in arms:
     A = {}

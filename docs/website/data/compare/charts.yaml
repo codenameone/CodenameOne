@@ -109,6 +109,18 @@ charts:
       - {slug: spring-boot, label: Spring Boot (native image), own_page: true, values: [25895, 32387, 14516, 20848, 2198]}
       - {slug: quarkus, label: Quarkus (native image), own_page: true, values: [49640, 60711, 23358, 13393, 2411]}
       - {slug: micronaut, label: Micronaut (JVM), own_page: true, values: [12442, 14693, 1499, 919, 582], note: "The JVM idles at about 113 MB of the 128 MB container. Reads still fit, but the POST cells allocate more for each request, and with no headroom left the collector runs almost continuously, so they fall to a tenth of the read rate."}
+  - id: orders-samerun-jvm
+    short: "Java servers"
+    ev: orders-samerun-jvm-2026-12
+    title: Java servers, JVM and native, one run
+    note: "Requests per second, medians of six interleaved rounds with every server in every round. Two server cores in a 128 MB container, load generator on two other cores. The host was busy, so read the bars against each other."
+    unit: req/s
+    better: higher
+    groups: [{label: Read one order at 8 connections}, {label: Read one order at 64 connections}, {label: POST an order at 8 connections}, {label: POST an order at 64 connections}, {label: List 100 orders at 8 connections}]
+    series:
+      - {slug: cn1, values: [165731, 225657, 59745, 67878, 9227]}
+      - {slug: micronaut, label: Micronaut (native image), own_page: true, values: [31807, 35075, 11457, 10798, 1268]}
+      - {slug: micronaut, label: Micronaut (JVM), own_page: true, values: [8565, 12917, 2146, 2064, 433]}
   - id: flutter-gallery-android
     short: "Gallery"
     ev: flutter-gallery-blog-2026-10

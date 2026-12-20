@@ -25,7 +25,7 @@
 set -uo pipefail
 RUNS="${2:-5}"
 WARMUP_S="${WARMUP_S:-45}"
-RUNTIMES="${RUNTIMES:-codenameone go rust node python spring quarkus quarkus-native micronaut spring-native aspnet-core}"
+RUNTIMES="${RUNTIMES:-codenameone go rust node python spring quarkus quarkus-native micronaut micronaut-native spring-native aspnet-core}"
 PORT=8080
 URL="http://127.0.0.1:$PORT/json"
 SERVER_CPUS=0-1
@@ -145,6 +145,7 @@ for i in $(seq "$RUNS"); do
         run_one quarkus $mode $JAVA -jar /bench/quarkus/target/quarkus-app/quarkus-run.jar
         run_one quarkus-native $mode /bench/quarkus/target/quarkusbench-1-runner
         run_one micronaut $mode $JAVA -jar /bench/micronaut/target/microbench.jar
+        run_one micronaut-native $mode /bench/micronaut-native/target/microbench
         run_one spring-native $mode /bench/spring-native/target/springnative --server.port=$PORT
         run_one aspnet-core $mode /opt/dotnet/dotnet /bench/aspnet-core/out/aspnetbench.dll
     done

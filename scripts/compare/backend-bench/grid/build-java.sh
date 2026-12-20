@@ -10,6 +10,7 @@ for a in "$@"; do
     quarkus-jvm) $M package && cp -r target/quarkus-app/. /S/apps/$a/ && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/quarkus-jvm/quarkus-run.jar\n' > /S/apps/$a/run ;;
     quarkus-native) $M package -Dnative && cp target/*-runner /S/apps/$a/app && printf '#!/bin/sh\nexec /arms/quarkus-native/app -Xmx96m\n' > /S/apps/$a/run ;;
     micronaut-jvm) $M package && cp target/app.jar /S/apps/$a/app.jar && printf '#!/bin/sh\nexec /opt/jdk/bin/java -Xmx96m -jar /arms/micronaut-jvm/app.jar\n' > /S/apps/$a/run ;;
+    micronaut-native) $M package -Dpackaging=native-image && cp target/orders-micronaut /S/apps/$a/app && printf '#!/bin/sh\nexec /arms/micronaut-native/app -Xmx96m\n' > /S/apps/$a/run ;;
   esac
   chmod +x /S/apps/$a/run; echo "BUILT $a rc=$?"
 done

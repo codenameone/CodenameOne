@@ -35,6 +35,8 @@ RUN cd /bench/quarkus && /opt/maven/bin/mvn -q -B package -DskipTests
 RUN cd /bench/quarkus && GRAALVM_HOME=/opt/mandrel JAVA_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B package -DskipTests -Dnative -Dquarkus.native.enabled=true -Dquarkus.native.container-build=false
 COPY micronaut /bench/micronaut
 RUN cd /bench/micronaut && JAVA_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B package -DskipTests
+# micronaut-native is the same source as a native image; the plugin names the executable after the artifactId.
+RUN cp -r /bench/micronaut /bench/micronaut-native && cd /bench/micronaut-native && JAVA_HOME=/opt/mandrel GRAALVM_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B package -DskipTests -Dpackaging=native-image
 # spring-native is the spring arm's own source built as a native image.
 COPY spring-native/pom.xml /bench/spring-native/pom.xml
 COPY spring/src /bench/spring-native/src

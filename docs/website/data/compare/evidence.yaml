@@ -81,6 +81,21 @@ evidence:
       - "Micronaut JVM: start 816 ms, idle RSS 113.2 MB; POST c1 584 (25.77x), c8 1,499 (46.07x), c64 919 (60.28x); GET c1 2,867 (3.55x), c8 12,442 (11.32x), c64 14,693 (12.63x); list of 100 c1 326 (10.43x), c8 582 (12.08x), c64 651 (13.84x) req/s, with the Codename One ratio for the cell in brackets"
       - "Spring Boot on the JVM never came up inside 128 MB: 0 of 6 rounds served, resident memory 112.8 MB at the cap. Quarkus on the JVM was out of memory in 12 cells"
       - "Node inside the 128 MB cap: Express and NestJS served the single-connection list at 613 and 407 req/s; their other cells on this busy host are in RESULTS.md and not quoted"
+  - id: orders-samerun-jvm-2026-12
+    kind: benchmark
+    title: "Orders JSON service in a 128 MB container, server on two cores: Codename One against JVM and GraalVM native Java servers in one interleaved run of 6 rounds"
+    path: scripts/compare/backend-bench/orders-samerun-jvm-results.json
+    harness: scripts/compare/backend-bench
+    date: 2026-12-20
+    competitors: [micronaut]
+    numbers:
+      - "One interleaved run of 6 rounds with every arm in it, same harness, limits and service as the first same-run (orders_grid.py, two-core load generator). The host was busy (1-minute load average 23.2, 26.8, 30.5, 18.3, 33.7, 29.3), so rates are below a quiet host; each ratio is Codename One over the arm inside one round, then the median of the 6"
+      - "Codename One: start 22 ms, idle RSS 31.0 MB; POST c1 23,511, c8 59,745, c64 67,878; GET c1 25,586, c8 165,731, c64 225,657; list of 100 c1 3,822, c8 9,227, c64 8,650 req/s"
+      - "Micronaut native image: start 79 ms, idle RSS 78.8 MB; POST c1 4,542 (6.2x), c8 11,457 (5.43x), c64 10,798 (6.42x); GET c1 9,421 (2.26x), c8 31,807 (5.28x), c64 35,075 (6.87x); list of 100 c1 668 (5.94x), c8 1,268 (7.14x), c64 1,436 (5.94x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Micronaut JVM: start 852 ms, idle RSS 113.0 MB; POST c1 285 (62.17x), c8 2,146 (29.21x), c64 2,064 (34.57x); GET c1 4,245 (4.58x), c8 8,565 (17.8x), c64 12,917 (15.4x); list of 100 c1 301 (8.26x), c8 433 (20.96x), c64 492 (17.6x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Same run, p99 ms at c8 (GET one / POST / list of 100): Codename One 0.19 / 1.63 / 2.02, Micronaut native image 4.17 / 8.38 / 21.98, Micronaut JVM 16.42 / 47.68 / 125.91"
+      - "Micronaut native image against Codename One, lowest per-round ratio over the 6 rounds: GET c8 0.73x (one round where Micronaut native was faster), every other cell 1.4x or more"
+      - "Executable size: Micronaut native image 66.3 MB (GraalVM 21 native-image of the same 73-line service), Codename One 12.5 MB static binary"
   - id: embedded-json-service-2026
     title: Embedded JSON service on two cores, Codename One backend vs Rust, Go, Node.js, Python, Spring Boot
     path: docs/developer-guide/embedded-benchmarks.adoc
