@@ -234,8 +234,20 @@ evidence:
       - "Cold start, am start -W (ms): Codename One 296, Compose 307, Flutter 760, React Native 310"
       - "PSS idle (MB): Codename One 27.2, Compose 28.5, Flutter 76.6, React Native 69.6"
       - "PSS after 50 filters (MB): Codename One 35.2, Compose 38.4, Flutter 81.4, React Native 136.6"
-      - "Scroll frames over 1.5x refresh (%): Codename One 4.8, Compose 1.6, Flutter 7.1, React Native 0.0"
       - "Application code lines: Codename One 67, Compose 40, Flutter 59, React Native 29"
+
+  - id: mobile-bench-android-scroll-2026-12
+    kind: benchmark
+    title: "Android scroll rerun: the same four list apps on an API 34 arm64 emulator (cn1Api34Arm, sdk_gphone64_arm64, headless), 20 flings per run, medians of 6 interleaved rounds"
+    path: scripts/compare/mobile-bench/scroll-2026-12-20/RESULTS.md
+    harness: scripts/compare/mobile-bench
+    note: "Emulator with software rendering on a loaded host: 1-minute load average 11.95 to 71.24 across the runs (recorded per run in runs.jsonl). Round-to-round spread: Codename One 6.6-29.7%, Compose 1.8-19.9%, Flutter 20.5-87.9%, React Native 1.0-15.1%; Compose and Flutter are too wide to rank closely."
+    date: 2026-12-20
+    competitors: [jetpack-compose, flutter, react-native]
+    numbers:
+      - "Scroll frames over 1.5x refresh, swipes 4-20 (%): Codename One 9.5, Compose 13.4, Flutter 40.1, React Native 8.0"
+      - "Scroll frame interval p90 (ms): Codename One 25.0, Compose 28.4, Flutter 41.6, React Native 24.1"
+      - "Scroll frame interval p99 (ms): Codename One 49.3, Compose 59.5, Flutter 84.4, React Native 53.0"
 
   - id: ios-bench-2026-12
     kind: benchmark

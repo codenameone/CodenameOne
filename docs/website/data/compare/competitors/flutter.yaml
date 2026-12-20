@@ -94,10 +94,10 @@ story:
     charts: [android-size, ios-size]
   - title: Start and memory on Android
     body: |-
-      On an API 34 emulator the Codename One app reached its first frame from a cold start in **296 ms against 760 ms**. It idled at 27.2 MB PSS against 76.6 MB, and after 50 filter operations it held 35.2 MB against 81.4 MB.
+      On an API 34 emulator the Codename One app reached its first frame from a cold start in **296 ms against 760 ms**. It idled at 27.2 MB PSS against 76.6 MB, and after 50 filter operations it held 35.2 MB against 81.4 MB. In a later scroll run, 9.5% of its frames ran past one and a half refresh intervals against 40.1% for Flutter; Flutter's rounds ranged widely (20% to 88%) on a loaded host, but it was the slowest in every round.
 
       These are medians of five interleaved rounds on an emulator, not a phone. Jetpack Compose and React Native are in the same charts for scale.
-    charts: [android-runtime]
+    charts: [android-runtime, android-scroll]
   - title: Flutter's own Gallery, built by Codename One
     body: |-
       A list app is small, so we also took Flutter's Gallery, the application Flutter uses to show itself off, and ran the same source on Codename One. On an Android emulator it started cold in **395 ms against 1,247 ms**, rested at 46 MB against 79 MB, and carried 4.7 MB of executable code against 20.6 MB.

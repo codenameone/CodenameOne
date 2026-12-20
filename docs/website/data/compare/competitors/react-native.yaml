@@ -120,8 +120,8 @@ story:
 
       Cold start is a tie. Android reported 296 ms for Codename One and 310 ms for React Native, and on iOS the first frame came at 731.8 ms against 762.0 ms. Both are within 5%.
 
-      React Native's list is the platform's own view, scrolled by the OS; Codename One draws its own list, and what it gets in exchange is in the next two sections. Scroll smoothness is being measured again, because the first run sampled only the last fling of each scroll. These are emulator and simulator numbers, not phones.
-    charts: [android-runtime, ios-runtime]
+      React Native's list is the platform's own view, scrolled by the OS; Codename One draws its own list, and what it gets in exchange is in the next two sections. React Native scrolls slightly more smoothly: 8.0% of its frames ran past one and a half refresh intervals against 9.5% for Codename One, medians of six rounds on a loaded host. These are emulator and simulator numbers, not phones.
+    charts: [android-runtime, android-scroll, ios-runtime]
   - title: No script engine in the app
     body: |-
       React Native ships Hermes with the app and, in release builds, precompiled Hermes bytecode for it to run. A Codename One app has no JavaScript engine. The Java is compiled ahead of time, to C on iOS, so there is no bridge between a script runtime and the UI, and the code that handles a tap is the same compiled code that draws the result.

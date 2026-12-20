@@ -300,7 +300,7 @@ charts:
     short: "Android"
     ev: mobile-bench-android-2026-12
     title: Start and memory on Android
-    note: "Same four applications: cold start as Android reports it, memory when idle and after 50 filter operations. Scroll smoothness is not shown: the first run sampled only the last fling of each scroll, and it is being measured again."
+    note: "Same four applications: cold start as Android reports it, memory when idle and after 50 filter operations. Scroll smoothness is in the next chart, from a later run."
     better: lower
     groups:
       - {label: Cold start, unit: ms}
@@ -311,6 +311,20 @@ charts:
       - {slug: jetpack-compose, values: [307, 28.5, 38.4]}
       - {slug: flutter, values: [760, 76.6, 81.4]}
       - {slug: react-native, values: [310, 69.6, 136.6]}
+  - id: android-scroll
+    short: "Android scroll"
+    ev: mobile-bench-android-scroll-2026-12
+    title: Scrolling on Android
+    note: "Same four applications, 17 flings each after three warmup flings, medians of 6 interleaved rounds on a loaded host (1-minute load average 12 to 71): the share of frames presented more than 1.5 refresh intervals after the previous one, and the 90th-percentile frame interval, from SurfaceFlinger. Compose and Flutter varied widely between rounds (Compose 1.8% to 19.9%, Flutter 20% to 88%), so read the ranking, not the decimals."
+    better: lower
+    groups:
+      - {label: Slow frames, unit: "%", decimals: 1}
+      - {label: Frame interval p90, unit: ms, decimals: 1}
+    series:
+      - {slug: cn1, values: [9.5, 25.0]}
+      - {slug: jetpack-compose, values: [13.4, 28.4]}
+      - {slug: flutter, values: [40.1, 41.6]}
+      - {slug: react-native, values: [8.0, 24.1]}
   - id: ios-size
     short: "iOS"
     ev: ios-bench-2026-12

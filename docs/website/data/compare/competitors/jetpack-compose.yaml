@@ -128,8 +128,8 @@ story:
 
       Cold start, as Android reports it, was 296 ms against 307 ms. That is within 5%, so we call it a tie.
 
-      Scroll smoothness is being measured again, because the first run sampled only the last fling of each scroll. Flutter and React Native are in the chart for scale, at two to four times the memory of either. These are emulator medians, not a phone.
-    charts: [android-runtime]
+      In a later scroll run on a loaded host, 9.5% of Codename One's frames ran past one and a half refresh intervals against 13.4% for Compose. Compose's rounds ranged from 1.8% to 19.9%, so we call scrolling a tie rather than a win. Flutter and React Native are in the chart for scale, at two to four times the memory of either. These are emulator medians, not a phone.
+    charts: [android-runtime, android-scroll]
   - title: A megabyte for every other platform
     body: |-
       Compose's APK is 1.1 MB and Codename One's is **2.0 MB**. Installed, with the compiled code Android adds, the code directories are 2.8 MB and 4.3 MB.

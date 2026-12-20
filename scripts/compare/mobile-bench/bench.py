@@ -95,10 +95,17 @@ def run(name, record):
     if record["round"] == 0:  # evidence that the taps and keystrokes reached the filter field
         open(os.path.join(APKS, "filter_%s.png" % f), "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     sh("am force-stop " + pkg)
+def host_load():  # the host is never quiet; record its 1/5/15-minute load average with every run
+    o = subprocess.run(["uptime"], capture_output=True, text=True).stdout
+    m = re.search(r"load averages?: ([\d.]+),? ([\d.]+),? ([\d.]+)", o)
+    return [float(x) for x in m.groups()] if m else None
+DEVICE = {"serial": adb("get-serialno").strip(), "model": sh("getprop ro.product.model").strip(),
+          "sdk": sh("getprop ro.build.version.sdk").strip(), "abi": sh("getprop ro.product.cpu.abi").strip(),
+          "avd": sh("getprop ro.boot.qemu.avd_name").strip()}
 for rnd in range(ROUNDS):
     order = list(APPS); order = order[rnd % len(order):] + order[:rnd % len(order)]
     for name in order:
-        rec = {"round": rnd, "app": name}
+        rec = {"round": rnd, "app": name, "host_load": host_load(), "device": DEVICE}
         run(name, rec); print(json.dumps(rec), flush=True)
 # installed size, measured once after the runs (data dir includes caches the runs created)
 for name, (pkg, act, y, f) in APPS.items():
