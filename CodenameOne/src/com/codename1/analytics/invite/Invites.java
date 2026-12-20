@@ -2802,6 +2802,11 @@ public final class Invites {
                     onEdt(new Runnable() {
                         @Override
                         public void run() {
+                            // Before the epoch guard: a superseded read still
+                            // carries THIS install's real referrer, and the
+                            // install-source dimensions are recorded once
+                            // regardless of whether an invite rides on it.
+                            InstallSourceDimensions.record(rawReferrer, beginSeconds);
                             if (issued != lookupEpoch) {
                                 return;
                             }
