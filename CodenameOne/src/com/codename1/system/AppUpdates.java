@@ -338,6 +338,10 @@ public final class AppUpdates {
         r.addArgument("buildKey", buildKey);
         r.addArgument("packageName", packageName);
         r.addArgument("platform", platformId());
+        String installer = Display.getInstance().getProperty("AppInstaller", null);
+        if (installer != null) {
+            r.addArgument("installer", installer);
+        }
         if (current != null) {
             r.addArgument("version", current);
         }
@@ -566,6 +570,18 @@ public final class AppUpdates {
         return LEVEL_NONE;
     }
 
+    /// A store approval is not a release: an App Store build can wait for the developer to
+    /// release it, or roll out in phases. When the store itself reports a live version older
+    /// than the minimum, the user cannot update yet, so the gate becomes a prompt instead of
+    /// locking the app. An unknown store version (offline, no lookup) keeps the gate.
+    static int capToStore(int level, String minimum, String storeVersion) {
+        if (level == LEVEL_REQUIRED && !isEmpty(storeVersion) && !isEmpty(minimum)
+                && compareVersions(storeVersion, minimum) < 0) {
+            return LEVEL_RECOMMENDED;
+        }
+        return level;
+    }
+
     private static int leadingNumber(String s) {
         int v = 0;
         for (int i = 0; i < s.length(); i++) {
@@ -745,6 +761,7 @@ public final class AppUpdates {
             }
             int level = resolveLevel(current, policy.minimumVersion, policy.recommendedVersion,
                     policy.latestVersion, s.isUpdateAvailable());
+            level = capToStore(level, policy.minimumVersion, s.getStoreVersion());
             String version = s.getStoreVersion();
             if (version == null || (policy.latestVersion != null && compareVersions(policy.latestVersion, version) > 0)) {
                 version = policy.latestVersion;

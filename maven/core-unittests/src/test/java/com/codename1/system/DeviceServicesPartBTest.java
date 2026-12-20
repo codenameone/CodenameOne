@@ -104,6 +104,11 @@ class DeviceServicesPartBTest extends UITestBase {
         assertEquals(AppUpdates.LEVEL_NONE, AppUpdates.resolveLevel("2.0", "1.2", "1.5", "2.0", false));
         assertEquals(AppUpdates.LEVEL_NONE, AppUpdates.resolveLevel(null, "9.0", "9.0", "9.0", false));
         assertEquals(AppUpdates.LEVEL_NONE, AppUpdates.resolveLevel("1.10", "1.9", null, "", false));
+
+        // The store still sells 1.9: a 2.0 minimum cannot be met yet, so it only prompts.
+        assertEquals(AppUpdates.LEVEL_RECOMMENDED, AppUpdates.capToStore(AppUpdates.LEVEL_REQUIRED, "2.0", "1.9"));
+        assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.capToStore(AppUpdates.LEVEL_REQUIRED, "2.0", "2.0"));
+        assertEquals(AppUpdates.LEVEL_REQUIRED, AppUpdates.capToStore(AppUpdates.LEVEL_REQUIRED, "2.0", null));
     }
 
     @FormTest

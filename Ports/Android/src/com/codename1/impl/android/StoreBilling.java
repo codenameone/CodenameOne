@@ -181,7 +181,7 @@ public final class StoreBilling {
     /// module's platform jar predates; it is not removed and still answers the
     /// installing package, so no reflection is needed.
     @SuppressWarnings("deprecation")
-    private static String installerOf(Context ctx) {
+    static String installerOf(Context ctx) {
         try {
             return ctx.getPackageManager().getInstallerPackageName(ctx.getPackageName());
         } catch (RuntimeException e) {

@@ -4440,6 +4440,12 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         if ("OS".equals(key)) {
             return "Android";
         }
+        if ("AppInstaller".equals(key)) {
+            // The package that installed this app (com.android.vending for Play); AppUpdates
+            // sends it so a policy built from Play releases never gates another store's install.
+            String installer = StoreBilling.installerOf(getContext());
+            return installer == null ? defaultValue : installer;
+        }
         if ("DistributionChannel".equalsIgnoreCase(key) || "cn1.channel".equalsIgnoreCase(key)) {
             // The app store this build was distributed through, stamped into the APK
             // Signing Block by the Codename One build server's channel packages
