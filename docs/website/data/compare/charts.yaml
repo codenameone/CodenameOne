@@ -431,6 +431,7 @@ charts:
       - {slug: cn1, label: "Codename One, Java", values: [805, 8.9, 47.0]}
       - {slug: kotlin-multiplatform, label: Compose Multiplatform, values: [1008, 22.9, 48.0]}
   - id: server-frameworks-footprint
+    short: "Service"
     ev: server-frameworks-2026-12
     title: Start and memory of a small service
     note: "One small HTTP service written for each framework: time to start, memory when idle and peak memory under load."
@@ -448,6 +449,7 @@ charts:
       - {slug: micronaut, values: [862, 114.0, 482.7]}
       - {slug: aspnet-core, label: ASP.NET Core (JIT), values: [1713, 68.8, 73.5]}
   - id: server-frameworks-load
+    short: "Under load"
     ev: server-frameworks-2026-12
     title: The same service under load
     note: "Same services: requests served per second, and the slowest 1% of responses. Unlike the orders charts, no server here is held to 128 MB, so the JVM arms run far faster than they do there."
@@ -463,6 +465,7 @@ charts:
       - {slug: micronaut, values: [186690, 0.46]}
       - {slug: aspnet-core, label: ASP.NET Core (JIT), values: [144992, 0.57]}
   - id: game-step
+    short: "Game step"
     ev: game-bench-2026-12
     title: Simulation step in a 2D game loop
     note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them: the slowest single step and the median simulation step. Median steps are stated for Codename One and libGDX only."
@@ -476,6 +479,7 @@ charts:
       - {slug: godot, label: Godot (GDScript), values: [15.0, 54.2, null, null]}
       - {slug: bevy, own_page: true, values: [0.25, 2.88, null, null]}
   - id: game-start-size
+    short: "Game"
     ev: game-bench-2026-12
     title: Game start and size
     note: "Same benchmark: cold start, and the unpacked size of what ships. libGDX's size does not count the JDK it needs, and Godot's is left out because only the editor binary was measured."
@@ -489,6 +493,7 @@ charts:
       - {slug: godot, values: [305, null]}
       - {slug: bevy, values: [86, 40.1]}
   - id: python-startup
+    short: "Python"
     ev: python-awfy-2026
     title: Running Python
     note: "Python run by Codename One against the CPython and PyPy interpreters: startup time, peak memory at startup, and run time on the Are We Fast Yet suite as a fraction of CPython's (geometric mean)."

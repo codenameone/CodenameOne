@@ -347,10 +347,11 @@ body.dark .cn1-vs-page { --cn1-vs-cn1: #5b8af5; --cn1-vs-them: #d9742a; --cn1-vs
 .cn1-vs-notes li { margin: 0.25rem 0; }
 .cn1-vs-notes li p { display: inline; margin: 0; }
 
-/* Category radars on the /vs/ index. */
+/* The radar of every measurement on one comparison page. */
 .cn1-vs-radar { margin: 0 auto; max-width: 640px; }
 .cn1-vs-radar figcaption strong { display: block; margin-bottom: .25rem; }
 .cn1-vs-radar figcaption { font-weight: 600; margin-bottom: 0.25rem; }
+.cn1-vs-radar figcaption span { font-weight: 400; }
 .cn1-vs-radar figcaption small { font-weight: 400; color: var(--secondary, inherit); margin-left: 0.35em; }
 .cn1-vs-radar svg { width: 100%; height: auto; overflow: hidden; }
 .cn1-vs-radar__ring { fill: none; stroke: var(--border, #d0d4dc); stroke-width: 1; }
