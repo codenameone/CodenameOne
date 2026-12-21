@@ -226,6 +226,13 @@ public class JavaScriptBuilder extends Executor {
             // and nothing else, so the one translation is the extension's.
             boolean extensionOnly = fullMainClass.equals(extensionUsage.applicationClass);
             extensionOnlyProject = extensionOnly;
+            if (extensionArtifactOnly && extensionUsage.applicationClass == null
+                    && !JavaScriptExtension.isWanted(request, extensionApiReferenced)) {
+                // Another target asked whether there is an extension, and there is none: stop
+                // before staging the port and compiling launchers. Every native macOS and iOS
+                // build passes through here, nearly all of them with no extension.
+                return true;
+            }
 
             File portSources = locateJavaScriptPortSources(request);
             File portClassesStaged = stageJavaScriptPort(request, portSources, stageClasses, portClasses);
