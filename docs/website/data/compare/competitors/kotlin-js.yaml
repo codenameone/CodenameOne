@@ -9,6 +9,51 @@ website: https://kotlinlang.org/docs/js-overview.html
 summary: Kotlin/JS transpiles Kotlin code and its standard library to JavaScript, and Kotlin/Wasm targets WebAssembly
   in browsers and Node.js.
 cells:
+  reach.windows:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://kotlinlang.org/docs/js-overview.html
+    at: 2026-12-21
+  reach.macos:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://kotlinlang.org/docs/js-overview.html
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://kotlinlang.org/docs/js-overview.html
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://kotlinlang.org/docs/js-overview.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://kotlinlang.org/docs/js-overview.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://kotlinlang.org/docs/js-overview.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://kotlinlang.org/docs/js-overview.html
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Kotlin/JS targets Node.js'
+    r: par
+    src: https://kotlinlang.org/docs/js-project-setup.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'Partial: an extension''s popup and options pages are web pages, and its client build runs in them; it has no extension target or manifest tooling'
+    r: win
+    src: https://developer.chrome.com/docs/extensions/get-started
+    at: 2026-12-21
   reach.web:
     v: 'Yes: Kotlin/JS output runs in any environment that supports JavaScript'
     r: par

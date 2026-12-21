@@ -11,6 +11,41 @@ summary: Python bindings for the Qt framework, whose widgets draw through Qt's s
 blurb: Qt for Python, a desktop toolkit. Codename One builds Python apps for the desktop and also for iOS, Android and the
   web, compiled ahead of time.
 cells:
+  reach.web:
+    v: 'No: no web browser target is listed'
+    r: win
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: PySide6 runs on Qt''s EGLFS and LinuxFB platform plugins, no desktop needed'
+    r: par
+    src: https://doc.qt.io/qt-6/embedded-linux.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the same CPython runs Python servers'
+    r: par
+    src: https://docs.python.org/3/library/http.server.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: PySide6 iOS support arrived in Qt 6.12, built as static libraries'
     r: par

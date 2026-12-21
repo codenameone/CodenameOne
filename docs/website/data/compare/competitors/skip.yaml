@@ -12,6 +12,31 @@ summary: Swift and SwiftUI framework that builds one codebase into native iOS ap
 blurb: Swift and SwiftUI brought to Android. Codename One is one Java codebase that also covers desktop, the web
   and the server, without a Mac.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS, with SwiftUI'
     r: par

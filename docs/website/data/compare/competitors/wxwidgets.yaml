@@ -11,6 +11,31 @@ summary: C++ library for desktop GUI applications that wraps each platform's own
 blurb: C++ wrapper over each platform's controls. Codename One is garbage-collected Java, Kotlin or Python, draws
   its own UI and also builds for phones and the web.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://wxwidgets.org/wxWidgets/docs/ios/readme.txt
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://wxwidgets.org/wxWidgets/docs/ios/readme.txt
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://wxwidgets.org/wxWidgets/docs/ios/readme.txt
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://wxwidgets.org/wxWidgets/docs/ios/readme.txt
+    at: 2026-12-21
   reach.ios:
     v: 'Preview: wxiOS, which the port''s readme calls far from a full supported port and usable as a
       base for simple applications'

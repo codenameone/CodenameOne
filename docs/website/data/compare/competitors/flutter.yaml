@@ -10,6 +10,36 @@ summary: Google's UI toolkit for apps written in Dart, with targets on mobile, w
 blurb: Dart with its own renderer. Codename One measured an APK an eighth the size, under half the idle memory and
   a cold start 2.6x faster on Android, in Java.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Third-party: embedders such as Sony''s flutter-embedded-linux and flutter-pi; not among Flutter''s supported platforms'
+    r: win
+    src: https://github.com/sony/flutter-embedded-linux
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Dart runs servers with dart:io'
+    r: par
+    src: https://dart.dev/server
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'Partial: flutter build web --csp targets CSP-restricted pages such as extension pages; there is no extension target'
+    r: win
+    src: https://docs.flutter.dev/platform-integration/web/building
+    at: 2026-12-21
   reach.ios:
     v: 'Supported: iOS 15 to 27 (Arm64)'
     r: par

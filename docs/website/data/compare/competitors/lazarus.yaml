@@ -10,6 +10,36 @@ summary: Free Pascal RAD IDE and Lazarus Component Library (LCL), Delphi compati
 blurb: Object Pascal RAD IDE and component library. Codename One is Java, Kotlin or Python, draws its own UI and
   builds for phones and the web from one codebase.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://www.lazarus-ide.org
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://www.lazarus-ide.org
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://www.lazarus-ide.org
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Free Pascal''s fpWeb builds servers'
+    r: par
+    src: https://wiki.freepascal.org/fpWeb_Tutorial
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://www.lazarus-ide.org
+    at: 2026-12-21
   reach.windows:
     v: 'Yes: the Lazarus 4.8 downloads list Windows 32 and 64 bit builds'
     r: par

@@ -10,6 +10,51 @@ summary: Rust framework for web, desktop and mobile apps; mobile apps render thr
 blurb: Rust UI across web, desktop and mobile. Codename One is Java, Kotlin or Python, with cloud iOS builds and screenshot
   tests on every target.
 cells:
+  reach.windows:
+    v: 'Yes: desktop apps in a system webview'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: desktop apps in a system webview'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/
+    at: 2026-12-21
+  reach.linux:
+    v: 'Yes: desktop apps in a system webview'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: fullstack server functions in Rust'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'Partial: an extension''s popup and options pages are web pages, and its client build runs in them; it has no extension target or manifest tooling'
+    r: win
+    src: https://developer.chrome.com/docs/extensions/get-started
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS, built with Xcode'
     r: par

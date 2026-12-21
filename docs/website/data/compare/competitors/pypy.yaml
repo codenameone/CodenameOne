@@ -11,6 +11,31 @@ summary: Alternative implementation of Python with a just-in-time compiler; the 
 blurb: JIT-compiling Python interpreter. Codename One compiles Python ahead of time; it started in a third of PyPy's time,
   in a fifth of its memory, and was faster on Are We Fast Yet.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://pypy.org/download.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://pypy.org/download.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Partial: Linux ARM64 builds run on embedded boards, but it ships no GUI that draws without a desktop'
+    r: win
+    src: https://pypy.org/download.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://pypy.org/download.html
+    at: 2026-12-21
   perf.memory:
     v: 21.9 MB peak footprint at startup against Codename One's 4.5 MB
     r: win

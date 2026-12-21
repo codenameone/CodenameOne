@@ -13,6 +13,36 @@ summary: C++ application and UI framework with Qt Widgets and Qt Quick (QML), ta
 blurb: C++ and QML with its own renderer. Codename One measured less memory and a faster start on the embedded gauge,
   in Java.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: embedded Linux with the EGLFS and LinuxFB platform plugins, no desktop needed'
+    r: par
+    src: https://doc.qt.io/qt-6/embedded-linux.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the Qt HTTP Server module'
+    r: par
+    src: https://doc.qt.io/qt-6/qthttpserver-index.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS 18 or higher, including iOS 26, built with Xcode 16'
     r: par

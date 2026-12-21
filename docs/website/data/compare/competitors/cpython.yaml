@@ -11,6 +11,31 @@ summary: Reference interpreter for the Python language, maintained by the Python
 blurb: The reference Python interpreter. Codename One compiles the same Python ahead of time; it started three times faster
   and ran the Are We Fast Yet suite in a tenth of CPython's time.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.python.org/3.13/whatsnew/3.13.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.python.org/3.13/whatsnew/3.13.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Partial: the interpreter runs on embedded Linux, but it ships no GUI that draws without a desktop'
+    r: win
+    src: https://docs.python.org/3/using/configure.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.python.org/3.13/whatsnew/3.13.html
+    at: 2026-12-21
   perf.memory:
     v: 6.6 MB peak footprint at startup against Codename One's 4.5 MB
     r: win

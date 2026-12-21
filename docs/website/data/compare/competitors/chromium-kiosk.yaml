@@ -13,6 +13,56 @@ summary: Chromium web browser run in kiosk mode, which shows one full-screen web
 blurb: A web page in a full-screen browser. On one gauge Chromium needed 22 times Codename One's memory and 25 times
   its disk, and 16 times as long to a cold first frame.
 cells:
+  reach.ios:
+    v: 'No: Chromium on iOS has no kiosk mode'
+    r: win
+    src: https://www.chromium.org/developers/how-tos/run-chromium-with-flags/
+    at: 2026-12-21
+  reach.android:
+    v: 'No: Chrome for Android has no kiosk flag; Android kiosks use the OS''s lock task mode'
+    r: win
+    src: https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode
+    at: 2026-12-21
+  reach.windows:
+    v: 'Yes: Chromium''s kiosk flag runs on Windows'
+    r: par
+    src: https://www.chromium.org/developers/how-tos/run-chromium-with-flags/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: Chromium''s kiosk flag runs on macOS'
+    r: par
+    src: https://www.chromium.org/developers/how-tos/run-chromium-with-flags/
+    at: 2026-12-21
+  reach.linux:
+    v: 'Yes: Chromium''s kiosk flag runs on desktop Linux'
+    r: par
+    src: https://www.chromium.org/developers/how-tos/run-chromium-with-flags/
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/chromium/chromium
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/chromium/chromium
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a browser shows the page; the server it reads from is a separate application'
+    r: win
+    src: https://github.com/chromium/chromium
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: a kiosk shows one web page; an extension is a separate project'
+    r: win
+    src: https://github.com/chromium/chromium
+    at: 2026-12-21
   reach.embedded:
     v: 'Yes: measured kiosk drew the gauge on embedded Linux with a framebuffer'
     r: par

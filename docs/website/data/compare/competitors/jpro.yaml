@@ -8,6 +8,46 @@ languages:
 website: https://www.jpro.one
 summary: JPro runs a JavaFX application on a server JVM and streams its UI to a browser over WebSockets.
 cells:
+  reach.windows:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-21
+  reach.macos:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: the UI is rendered by a server, not packaged in an extension'
+    r: win
+    src: https://raw.githubusercontent.com/JPro-one/JPro-Documentation/master/README.md
+    at: 2026-12-21
   reach.web:
     v: 'Yes: the JavaFX UI is shown in a browser over WebSockets'
     r: par

@@ -11,6 +11,36 @@ summary: Open-source Python framework that builds apps from ready-made controls 
 blurb: Python UI on Flutter. Codename One builds Python apps for iOS, Android, desktop and the web, compiled ahead of time
   and drawn by its own renderer.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the same CPython runs Python servers'
+    r: par
+    src: https://docs.python.org/3/library/http.server.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: ipa and ios-simulator targets in flet build'
     r: par

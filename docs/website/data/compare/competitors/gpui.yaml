@@ -11,6 +11,31 @@ summary: Rust GPU-accelerated UI framework that combines immediate and retained 
 blurb: Rust GPU UI framework from the Zed editor, pre-1.0. Codename One is a Java, Kotlin or Python toolkit that
   also builds for phones, the web and a server.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-21
   reach.macos:
     v: 'Yes: the README says GPUI runs natively on macOS'
     r: par

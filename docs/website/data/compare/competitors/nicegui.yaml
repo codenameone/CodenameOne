@@ -11,6 +11,31 @@ summary: Python framework that serves its user interface to a browser from a run
 blurb: Python UI served to a browser. Codename One builds Python apps that run on the device, iOS, Android, desktop or web,
   and Python servers with Flask or FastAPI.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://nicegui.io/documentation/section_configuration_deployment
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://nicegui.io/documentation/section_configuration_deployment
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://nicegui.io/documentation/section_configuration_deployment
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://nicegui.io/documentation/section_configuration_deployment
+    at: 2026-12-21
   reach.web:
     v: 'Yes: the UI is served to browsers by a Python server started with ui.run'
     r: par

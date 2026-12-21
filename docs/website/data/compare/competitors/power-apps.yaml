@@ -8,6 +8,46 @@ summary: Microsoft low-code app builder whose canvas apps run in a web browser, 
 blurb: Microsoft's hosted app builder. Codename One is code you own, compiled to a native binary that runs offline
   on the device.
 cells:
+  reach.macos:
+    v: 'No: the wrap feature builds iOS and Android apps; desktops use the browser'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: the wrap feature builds iOS and Android apps; desktops use the browser'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS, through the Power Apps mobile app or a wrapped IPA'
     r: par

@@ -416,6 +416,8 @@ evidence:
   - {id: doc-wearables, kind: doc, title: "Developer guide: watches", path: docs/developer-guide/Wearables.asciidoc}
   - {id: doc-tv, kind: doc, title: "Developer guide: TV platforms", path: docs/developer-guide/TVPlatforms.asciidoc}
   - {id: doc-embedded-linux, kind: doc, title: "Developer guide: embedded Linux", path: docs/developer-guide/Embedded-Linux.asciidoc}
+  - {id: doc-embedded-windows, kind: doc, title: "Developer guide: embedded Windows devices", path: docs/developer-guide/Embedded-Windows.asciidoc}
+  - {id: doc-browser-extensions, kind: doc, title: "Developer guide: browser extensions", url: "/developer-guide/browser-extensions/"}
   - {id: doc-backend, kind: doc, title: "Developer guide: the backend", path: docs/developer-guide/Backend.asciidoc}
   - {id: doc-python-backend, kind: doc, title: "Developer guide: Python servers (Flask and FastAPI)", path: docs/developer-guide/Python-Backend.asciidoc, url: /python/developer-guide/python-backend/}
   - {id: doc-realtime, kind: doc, title: "Developer guide: real-time threads", path: docs/developer-guide/Realtime.asciidoc}

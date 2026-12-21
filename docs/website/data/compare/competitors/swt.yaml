@@ -11,6 +11,36 @@ summary: Java widget toolkit that wraps the user-interface facilities of Windows
 blurb: Java widget toolkit over each OS's controls. Codename One draws its own UI from the same Java and
   also builds for phones, the web and a native server.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Java servers run on the same JVM'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/module-summary.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-21
   reach.windows:
     v: 'Yes: Win32 implementation, shipped as a platform-specific jar'
     r: par

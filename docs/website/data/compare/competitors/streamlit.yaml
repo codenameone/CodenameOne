@@ -11,6 +11,31 @@ summary: Python framework that runs a Streamlit server process and serves data a
 blurb: Python data apps served to a browser. Codename One builds Python apps that run on the device, iOS, Android, desktop
   or web, and Python servers with Flask or FastAPI.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.streamlit.io/develop/concepts/architecture/architecture
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.streamlit.io/develop/concepts/architecture/architecture
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docs.streamlit.io/develop/concepts/architecture/architecture
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://docs.streamlit.io/develop/concepts/architecture/architecture
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.streamlit.io/develop/concepts/architecture/architecture
+    at: 2026-12-21
   reach.web:
     v: 'Yes: a browser connects to the Streamlit server that streamlit run starts'
     r: par

@@ -14,6 +14,46 @@ summary: TypeScript UI framework whose components compile to the native views of
 blurb: TypeScript compiled to native views. Codename One is Java, Kotlin or Python, with its own renderer and a backend
   in the same language.
 cells:
+  reach.windows:
+    v: 'No: no Windows desktop target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no Linux desktop target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS, built with Xcode 26.5 or 27 on an Apple Silicon Mac'
     r: par

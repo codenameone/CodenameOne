@@ -11,6 +11,31 @@ summary: Game engine with its own editor, the GML scripting language and a visua
 blurb: 2D game engine with its own editor and GML. Codename One writes games in Java, Kotlin or Python,
   imports Unity 2D projects, and ships the store screens and the server from the same code.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://gamemaker.io/en/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://gamemaker.io/en/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://gamemaker.io/en/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://gamemaker.io/en/
+    at: 2026-12-21
   reach.console:
     v: 'Yes: Xbox Series X|S, PS5 and Nintendo Switch; console export needs a paid licence'
     r: loss

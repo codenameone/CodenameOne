@@ -8,6 +8,51 @@ summary: Low-code platform whose server runtime serves a model's pages and logic
 blurb: Hosted low-code platform with React Native mobile apps. Codename One is Java, Kotlin or Python you own, and builds
   iOS in the cloud without a Mac.
 cells:
+  reach.windows:
+    v: 'No: no Windows desktop target is listed'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-21
+  reach.macos:
+    v: 'No: no macOS desktop target is listed'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no Linux desktop target is listed'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the Mendix Runtime runs the app''s logic on a server'
+    r: par
+    src: https://docs.mendix.com/refguide/runtime/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: native mobile apps built on React Native, distributed through app stores'
     r: par

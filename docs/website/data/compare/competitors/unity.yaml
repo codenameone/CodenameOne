@@ -11,6 +11,36 @@ summary: Game engine with an editor, a C# scripting API and 2D and 3D runtimes, 
 blurb: Unity is the engine many 2D games start in. Codename One imports a Unity 2D project and builds it, with its C# compiled
   to Java classes, for the targets Codename One reaches.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-21
+  reach.tv:
+    v: 'Yes: tvOS and Android TV are build targets'
+    r: par
+    src: https://docs.unity3d.com/Manual/tvOS.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: Embedded Linux is a build target'
+    r: par
+    src: https://docs.unity3d.com/Manual/embedded-linux.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the Dedicated Server build target'
+    r: par
+    src: https://docs.unity3d.com/Manual/dedicated-server.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-21
   lang.primary:
     v: C#, the scripting language the Unity manual names for scripts
     r: par

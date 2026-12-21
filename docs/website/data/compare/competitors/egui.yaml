@@ -11,6 +11,36 @@ summary: Rust immediate-mode GUI library that runs on the web through WebAssembl
 blurb: Rust immediate-mode GUI. Codename One is a retained component toolkit in Java, Kotlin or Python, with CSS
   styling, and also targets iOS.
 cells:
+  reach.ios:
+    v: 'No: iOS is not among the platforms the README names'
+    r: win
+    src: https://github.com/emilk/egui
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/emilk/egui
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/emilk/egui
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/emilk/egui
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/emilk/egui
+    at: 2026-12-21
   reach.android:
     v: 'Yes: the README names Android among eframe''s supported platforms'
     r: par

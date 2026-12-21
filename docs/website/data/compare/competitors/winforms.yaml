@@ -13,6 +13,36 @@ summary: UI framework for Windows desktop applications on .NET, built from the W
 blurb: Windows-only .NET forms. Codename One builds the same app for Windows, macOS, Linux, phones and
   the web.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: ASP.NET Core runs C# servers on the same .NET runtime'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/
+    at: 2026-12-21
   reach.windows:
     v: 'Yes: Windows desktop apps are the only target'
     r: par

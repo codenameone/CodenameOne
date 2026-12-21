@@ -11,6 +11,26 @@ summary: Java game development framework with one codebase for desktop, Android,
 blurb: Java game framework on the JVM. On one 2D benchmark Codename One, slower than libGDX on the median
   step, used a third of its memory and had a lower worst step at 1k and 5k entities, though not at 20k.
 cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://libgdx.com/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the headless backend runs game logic on a server'
+    r: par
+    src: https://github.com/libgdx/libgdx/tree/master/backends/gdx-backend-headless
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://libgdx.com/
+    at: 2026-12-21
   reach.windows:
     v: 'Yes: the site lists Windows'
     r: par

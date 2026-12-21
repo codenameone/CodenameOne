@@ -10,6 +10,36 @@ summary: FireMonkey (FMX) is the cross-platform UI framework of RAD Studio and D
   or with the platform's own controls per control.
 blurb: Object Pascal with its own renderer. Codename One is Java, Kotlin or Python and builds iOS without a Mac.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: RAD Server builds Delphi REST servers'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/RAD_Server_(EMS)
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS device, 64-bit'
     r: par

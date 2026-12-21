@@ -11,6 +11,26 @@ summary: Open-source game engine written in Rust, built as a set of Rust crates 
 blurb: Rust game engine built on an entity component system. On one 2D benchmark Codename One used half Bevy's
   memory and a fifth of its disk, though Bevy was ahead on the simulation step.
 cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: the bevy.org page lists iOS among the supported platforms'
     r: par

@@ -12,6 +12,36 @@ summary: Python compiler that translates Python programs to C and builds them in
 blurb: Python compiler that bundles CPython into an executable. Codename One also compiles Python ahead of time, and builds
   it into iOS, Android, desktop and web apps.
 cells:
+  reach.android:
+    v: 'No: no Android target is listed'
+    r: win
+    src: https://nuitka.net/user-documentation/user-manual.html
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://nuitka.net/user-documentation/user-manual.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://nuitka.net/user-documentation/user-manual.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Partial: compiled programs run on embedded Linux, but it ships no GUI that draws without a desktop'
+    r: win
+    src: https://nuitka.net/user-documentation/user-manual.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://nuitka.net/user-documentation/user-manual.html
+    at: 2026-12-21
   reach.windows:
     v: 'Yes: Windows (32 bits, 64 bits and ARM) is a supported operating system'
     r: par

@@ -11,6 +11,41 @@ summary: Java GUI toolkit in the Java SE platform for desktop applications, with
 blurb: Java's built-in desktop toolkit. Codename One imports a Swing project as it is and builds it as
   a native app measured at about half the memory and 7.4 times smaller, for desktop, phones and the web.
 cells:
+  reach.macos:
+    v: 'Yes: the JDK on macOS runs Swing, with an Aqua look and feel'
+    r: par
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Java servers run on the same JVM'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/module-summary.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html
+    at: 2026-12-21
   reach.windows:
     v: 'Yes: Windows, with the Windows look and feel'
     r: par

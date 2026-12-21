@@ -13,6 +13,26 @@ summary: Open-source 2D and 3D game engine with its own editor, scene system and
 blurb: 2D and 3D engine with its own editor and GDScript. On one 2D benchmark Codename One used well under half Godot's
   memory and ran the GDScript simulation 5 to 17 times faster.
 cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docs.godotengine.org/en/stable/about/faq.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: headless dedicated-server export'
+    r: par
+    src: https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_dedicated_servers.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.godotengine.org/en/stable/about/faq.html
+    at: 2026-12-21
   reach.windows:
     v: 'Yes: Windows is a listed export platform'
     r: par

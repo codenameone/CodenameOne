@@ -11,6 +11,36 @@ summary: Open-source Haxe framework for 2D and 3D applications that compiles one
 blurb: Haxe with a Flash-style display list. Codename One is Java, Kotlin or Python, with a full UI toolkit and cloud iOS
   builds.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://www.openfl.org/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://www.openfl.org/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://www.openfl.org/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Haxe compiles the same language to server targets such as Node.js and the JVM'
+    r: par
+    src: https://haxe.org/documentation/introduction/compiler-targets.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://www.openfl.org/
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS and Android phones and tablets listed on the home page'
     r: par

@@ -10,6 +10,31 @@ website: https://react.dev
 summary: JavaScript library for building user interfaces from components; react-dom renders them in the browser DOM and
   on the server.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/facebook/react
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/facebook/react
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/facebook/react
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://github.com/facebook/react
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'Partial: an extension''s popup and options pages are web pages, and its client build runs in them; it has no extension target or manifest tooling'
+    r: win
+    src: https://developer.chrome.com/docs/extensions/get-started
+    at: 2026-12-21
   reach.ios:
     v: 'No: React itself names no iOS target; the README names React Native for mobile apps, a separate project'
     r: win

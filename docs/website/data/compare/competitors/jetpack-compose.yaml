@@ -10,6 +10,26 @@ summary: Google's declarative UI toolkit for Android, written in Kotlin and ship
 blurb: Android's native UI toolkit. One Codename One codebase covers Android and iOS, and it ran level with
   Compose on start time and memory on Android.
 cells:
+  reach.tv:
+    v: 'Yes: Compose for TV'
+    r: par
+    src: https://developer.android.com/training/tv/playback/compose
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://developer.android.com/jetpack/compose
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://developer.android.com/jetpack/compose
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://developer.android.com/jetpack/compose
+    at: 2026-12-21
   reach.ios:
     v: 'No: Android only, no iOS target'
     r: win

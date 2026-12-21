@@ -9,6 +9,36 @@ website: https://solar2d.com
 summary: Open-source Lua game and app engine that builds one project for iOS, Android, desktop, HTML5 and TV targets.
 blurb: Lua for 2D games. Codename One is Java, Kotlin or Python for apps and games, with a full UI toolkit and a backend.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-21
+  reach.tv:
+    v: 'Yes: Apple TV and Android TV builds'
+    r: par
+    src: https://docs.coronalabs.com/guide/distribution/tvOSBuild/index.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS and iPadOS phones and tablets listed on the home page'
     r: par

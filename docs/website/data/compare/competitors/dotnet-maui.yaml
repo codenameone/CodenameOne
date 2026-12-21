@@ -12,6 +12,36 @@ summary: C# and XAML framework for Android, iOS, macOS and Windows apps, with co
 blurb: C# and XAML over each platform's controls. Codename One draws its own UI, builds iOS without a Mac and runs
   on the web as well.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: ASP.NET Core runs C# servers on the same .NET runtime'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS 15.0 or higher for .NET 11 apps'
     r: par

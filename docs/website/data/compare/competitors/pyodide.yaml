@@ -11,6 +11,31 @@ summary: CPython ported to WebAssembly with Emscripten, running Python in the br
 blurb: CPython compiled to WebAssembly for the browser. Codename One builds Python apps for the web and also iOS, Android
   and desktop, compiled ahead of time.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
   reach.ios:
     v: 'No: Pyodide runs in the browser and Node.js, and its docs list no iOS app target'
     r: win

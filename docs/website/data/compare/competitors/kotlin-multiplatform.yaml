@@ -10,6 +10,46 @@ summary: JetBrains' Kotlin technology for sharing code across Android, iOS, desk
 blurb: Shared Kotlin with Compose Multiplatform UI. Codename One runs the same Compose code with a smaller executable
   and faster recomposition on iOS.
 cells:
+  reach.windows:
+    v: 'Yes: Compose Multiplatform desktop on the JVM'
+    r: par
+    src: https://www.jetbrains.com/compose-multiplatform/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: Compose Multiplatform desktop on the JVM'
+    r: par
+    src: https://www.jetbrains.com/compose-multiplatform/
+    at: 2026-12-21
+  reach.linux:
+    v: 'Yes: Compose Multiplatform desktop on the JVM'
+    r: par
+    src: https://www.jetbrains.com/compose-multiplatform/
+    at: 2026-12-21
+  reach.watch:
+    v: 'Partial: watchOS is a Kotlin/Native target for shared logic; Compose Multiplatform has no watch UI'
+    r: win
+    src: https://kotlinlang.org/docs/native-target-support.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'Partial: tvOS is a Kotlin/Native target for shared logic; Compose Multiplatform has no TV UI'
+    r: win
+    src: https://kotlinlang.org/docs/native-target-support.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: shares code across iOS'
     r: par

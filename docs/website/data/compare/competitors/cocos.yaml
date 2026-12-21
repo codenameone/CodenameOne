@@ -12,6 +12,41 @@ summary: Open-source game engine with an editor, TypeScript and JavaScript scrip
 blurb: Game engine for 2D and 3D. Codename One writes games in Java, Kotlin or Python, imports Unity 2D
   projects, and builds the menus and the server in the same project.
 cells:
+  reach.linux:
+    v: 'No: Cocos Creator publishes no Linux desktop target'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: the engine README lists iOS as a supported platform'
     r: par

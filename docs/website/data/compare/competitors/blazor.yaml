@@ -10,6 +10,46 @@ website: https://learn.microsoft.com/en-us/aspnet/core/blazor/
 summary: Blazor is a .NET web UI framework that runs C# components in the browser on WebAssembly or renders them on the
   server.
 cells:
+  reach.windows:
+    v: 'Via Blazor Hybrid in WPF, Windows Forms or .NET MAUI'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/hybrid/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Via Blazor Hybrid in .NET MAUI on Mac Catalyst'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/hybrid/
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Via: only as far as its Windows build goes; Windows IoT Enterprise runs standard Windows desktop apps'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'Third-party: the Blazor.BrowserExtension package'
+    r: win
+    src: https://github.com/mingyaulee/Blazor.BrowserExtension
+    at: 2026-12-21
   reach.web:
     v: 'Yes: Blazor WebAssembly and Blazor Web Apps render in the browser'
     r: par

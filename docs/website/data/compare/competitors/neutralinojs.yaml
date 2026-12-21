@@ -13,6 +13,31 @@ summary: Framework for desktop applications written in JavaScript, HTML and CSS,
 blurb: Lightweight JavaScript desktop apps in the system webview. Codename One writes the app in Java
   or Kotlin, draws it with its own renderer and also targets phones.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://neutralino.js.org/docs/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://neutralino.js.org/docs/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://neutralino.js.org/docs/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://neutralino.js.org/docs/
+    at: 2026-12-21
   reach.ios:
     v: 'No: the docs name Linux, Windows, macOS and Web as the platforms apps work on'
     r: win

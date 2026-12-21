@@ -11,6 +11,31 @@ summary: Language from Modular that its home page calls the systems language for
 blurb: Python-family language for high-performance code. Codename One runs ordinary Python, compiled ahead of time, 0.09
   of CPython's time on Are We Fast Yet, as an app on every target.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
   reach.ios:
     v: 'No: Mojo''s requirements name Mac, Linux and Windows with WSL, and no iOS target'
     r: win

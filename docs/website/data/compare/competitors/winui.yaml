@@ -11,6 +11,21 @@ summary: Microsoft's XAML UI framework for Windows desktop apps, delivered as pa
   from C# and C++.
 blurb: Microsoft's native Windows UI. One Codename One codebase covers Windows, macOS, Linux, mobile and the web.
 cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-21
   reach.ios:
     v: 'No: WinUI 3 targets Windows desktop only'
     r: win

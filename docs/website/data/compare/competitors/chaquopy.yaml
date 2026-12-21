@@ -11,6 +11,31 @@ summary: Python SDK for Android, built into Android Studio's Gradle build; Chaqu
 blurb: Python inside Android apps. Codename One builds whole Python apps, compiled ahead of time, for Android and also iOS,
   desktop and the web.
 cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
   reach.ios:
     v: 'No: the repository describes Chaquopy as the Python SDK for Android; no iOS target is listed'
     r: win

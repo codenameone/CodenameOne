@@ -10,6 +10,21 @@ website: https://developer.apple.com/documentation/appkit
 summary: Apple's framework for macOS user interfaces, providing windows, views, controls and event handling.
 blurb: Apple's native macOS UI. One Codename One codebase covers macOS, Windows, Linux, mobile and the web.
 cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-21
   reach.ios:
     v: 'No: AppKit is the macOS framework; iOS uses UIKit'
     r: win

@@ -11,6 +11,56 @@ summary: Java UI toolkit for desktop, mobile and embedded applications, with FXM
 blurb: Java's scene-graph UI toolkit. Codename One imports a JavaFX project and builds it as a native
   app, measured at under a quarter of the JavaFX memory, for desktop, phones and the web.
 cells:
+  reach.web:
+    v: 'Third-party: JPro renders JavaFX in a browser'
+    r: win
+    src: https://www.jpro.one/
+    at: 2026-12-21
+  reach.windows:
+    v: 'Yes: OpenJFX ships Windows builds'
+    r: par
+    src: https://openjfx.io/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: OpenJFX ships macOS builds'
+    r: par
+    src: https://openjfx.io/
+    at: 2026-12-21
+  reach.linux:
+    v: 'Yes: OpenJFX ships Linux builds'
+    r: par
+    src: https://openjfx.io/
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://gluonhq.com/products/mobile/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://gluonhq.com/products/mobile/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: Gluon''s JavaFX builds for Raspberry Pi draw on DRM/KMS without a desktop'
+    r: par
+    src: https://gluonhq.com/products/javafx/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the JavaFX application runs on a server JVM'
+    r: par
+    src: https://www.jpro.one/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://gluonhq.com/products/mobile/
+    at: 2026-12-21
   reach.ios:
     v: Via Gluon Mobile, a third-party toolchain; the OpenJFX page names no iOS target
     r: win

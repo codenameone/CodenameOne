@@ -10,6 +10,21 @@ summary: Apple's declarative UI framework for Apple platforms, written in Swift.
 blurb: Apple's native UI, Apple platforms only. One Codename One codebase covers iOS and Android, and reached first
   frame sooner on the iOS simulator.
 cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-21
   reach.ios:
     v: 'Yes: iOS 13.0 minimum'
     r: par
