@@ -213,6 +213,42 @@ and automated form filling is detected and answered as if it worked. Disposable
 email domains are refused, and a program stops accepting requests when 2,000 are
 waiting for review.
 
+=== Launch sites and waitlists
+
+Before there is a build to test, there is an idea to validate. Launchpad hosts
+a launch page for the app at `https://cloud.codenameone.com/launch/<slug>` for
+free, and turns interest into a queue of confirmed people you can invite into a
+beta program. It covers what dedicated waitlist services offer and links each
+step to the rest of the platform:
+
+* *A waitlist with double opt-in.* Visitors leave an address and confirm it from
+  a mail, and only confirmed addresses count. The page shares the beta signup
+  page's abuse protection and sets no cookie.
+* *Referrals.* Every subscriber gets a private page with their place in line, a
+  referral link, share buttons and reward tiers. A friend who confirms moves the
+  referrer up the queue; a signup from the referrer's own network doesn't.
+* *A/B variants.* Up to four versions of the headline, description and blocks,
+  each with a weight. The report shows views, signups, confirmed signups and
+  conversion for each one.
+* *Ideas and votes.* Visitors suggest features and vote on the ones you accept.
+* *The app itself.* Point the site at the app's JavaScript build and the page
+  runs it in a device frame, so visitors try the product before they join.
+* *Into the beta.* Link a beta program and invite the front of the confirmed
+  queue; each person is added to TestFlight or Google Play testing.
+* *Analytics, webhooks and export.* With the app's package name set, signups,
+  confirmations and referrals arrive as events in the app's analytics. A webhook
+  receives every confirmed signup, signed with HMAC-SHA256, and the whole list
+  exports as CSV.
+
+A site is content rather than markup: a title, a theme, a list of blocks (hero,
+features, live app, waitlist, rewards, leaderboard, ideas, questions and more),
+custom signup questions, reward tiers and variants. An AI agent connected to the
+BuildCloud MCP server builds one in minutes through the
+`/api/v2/console/launchpad` endpoints. It starts as a draft you can preview,
+and going live, inviting testers and exporting addresses all wait for your
+approval. The Codename One agent skill's `references/launchpad.md` is the
+walkthrough the agent follows.
+
 === Metadata as code
 
 Release metadata -- the store listing text and screenshots -- can live in your

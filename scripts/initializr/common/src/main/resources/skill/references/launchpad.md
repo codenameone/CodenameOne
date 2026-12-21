@@ -1,0 +1,112 @@
+# Launchpad: a Launch Site and Waitlist in Minutes
+
+Use this when the user wants to "test the idea", "collect signups", "build a
+waitlist", "make a pre-launch page", "find beta testers", or asks for something
+like Prefinery, LaunchList, Viral Loops, KickoffLabs or Waitlist.email.
+Launchpad is free, hosted by Codename One at
+`https://cloud.codenameone.com/launch/<slug>`, and driven entirely through the
+BuildCloud MCP server (`codenameone-cloud`, see `references/cloud-agent.md`).
+
+What a site does:
+
+- **Waitlist with double opt-in.** A visitor leaves an address and confirms it
+  from a mail. Only confirmed addresses count. Disposable domains are refused,
+  and bots meet a honeypot, a form-time stamp and per-source rate limits.
+- **Referral queue-jumping.** Each subscriber gets a private status page with a
+  referral link, share buttons (X, LinkedIn, WhatsApp, email), their place in
+  line and reward tiers. A referral moves its referrer up `referralJump` places
+  once the friend confirms, never from the referrer's own network.
+- **Leaderboard, rewards, ideas and votes.** Visitors post ideas; nothing is public
+  until the owner accepts it. One vote per visitor.
+- **A/B variants.** Up to four variants of title, description and blocks, with
+  weights. The report gives views, signups, confirmed signups and conversion per
+  variant. No cookie is set: a visitor always sees the same variant, and the
+  page needs no consent banner.
+- **The live app on the page.** `mockUrl` points at the app's JavaScript build
+  (`mvn package -Dcodename1.platform=javascript` deploys one). The page shows it
+  running in a device frame, so visitors try the product before they join.
+- **Straight into the beta.** Link a beta program (`betaProgramId`) and invite
+  the front of the confirmed queue: each tester is enrolled in TestFlight or
+  Google Play testing.
+- **Analytics and webhooks.** With `packageName` set, `launch_signup`,
+  `launch_verified` and `launch_referral` arrive as server events in the app's
+  analytics, so funnels and goals see the waitlist. A webhook receives every
+  confirmed signup, signed `X-Launchpad-Signature: sha256=<HMAC of the body>`.
+- **Export and import.** CSV export with every custom answer; import addresses
+  collected elsewhere (they join unconfirmed and are never mailed).
+- **Embed.** `/launch/<slug>/embed` is the form alone, the one page another site
+  may put in an iframe.
+
+## Make a site
+
+1. Write the content as JSON (below). It is content, not markup: every
+   string is escaped, so HTML in it shows as text.
+2. `call_api` `POST /api/v2/console/launchpad/sites` with
+   `{"slug": "orbit", "spec": {...}, "packageName": "com.example.orbit"}`.
+   The site starts as a `DRAFT`; the answer has `previewUrl`.
+3. Open `previewUrl` and look at it, at phone width too. Add `&v=<key>` to see a
+   variant. Change the spec with `PUT /api/v2/console/launchpad/sites/{id}` and
+   look again. Never report a page you have not looked at.
+4. Publishing needs the developer's approval: `POST .../sites/{id}/status`
+   with `{"status": "LIVE"}` returns `approvalRequired`. Explain what goes
+   public and call `await_approval`.
+
+```json
+{
+  "title": "Orbit",
+  "description": "A planner that plans back.",
+  "theme": "dark",
+  "accent": "teal",
+  "launchDate": "Spring",
+  "mockUrl": "https://example.com/orbit/",
+  "leaderboard": true,
+  "suggestions": true,
+  "referralJump": 5,
+  "blocks": [
+    {"kind": "hero", "heading": "Your week, in orbit", "body": "Tell it what matters.", "ctaLabel": "Get early access"},
+    {"kind": "features", "heading": "Why Orbit", "items": [
+      {"title": "Offline first", "body": "Works on a plane."},
+      {"title": "Private", "body": "Your plans stay on your phone."}]},
+    {"kind": "mock", "heading": "Try it now", "body": "This is the real app.", "frame": "phone"},
+    {"kind": "waitlist", "heading": "Join the waitlist", "ctaLabel": "Save my spot"},
+    {"kind": "rewards", "heading": "Invite friends, skip the line"},
+    {"kind": "leaderboard", "heading": "Top referrers"},
+    {"kind": "suggestions", "heading": "What should we build next?"},
+    {"kind": "faq", "heading": "Questions", "items": [{"title": "Is it free?", "body": "During the beta, yes."}]}
+  ],
+  "fields": [{"name": "role", "label": "You are a", "kind": "select", "required": true,
+              "options": ["Student", "Founder", "Team lead"]}],
+  "rewards": [{"referrals": 3, "title": "Skip the line", "description": "First beta wave."},
+              {"referrals": 10, "title": "Lifetime Pro"}],
+  "variants": [{"key": "b", "weight": 1, "title": "Orbit: stop planning, start doing"}]
+}
+```
+
+Block kinds: `hero`, `features`, `mock`, `waitlist`, `stats`, `rewards`,
+`leaderboard`, `suggestions`, `faq`, `quote`, `cta`. Themes: `light`, `dark`.
+Field kinds: `text`, `select`, `checkbox`; the names `email`, `ref`, `variant`,
+`firstName` and `platform` are reserved. A variant without `blocks` keeps the
+base page's blocks; the base page is variant `a`.
+
+## Run the launch
+
+| Task | Call | Approval |
+|---|---|---|
+| List sites | `GET /api/v2/console/launchpad/sites` | no |
+| A/B report | `GET .../sites/{id}/report` | no |
+| Ideas to review | `GET .../sites/{id}/suggestions` | no |
+| Accept, plan, finish, decline or hide an idea | `POST .../sites/{id}/suggestions/{sid}/status` `{"status":"OPEN"}` | no |
+| Publish, pause or close | `POST .../sites/{id}/status` | yes |
+| Export subscribers | `GET .../sites/{id}/signups.csv` | yes |
+| Import addresses | `POST .../sites/{id}/import` `{"emails":[...]}` | yes |
+| Webhook | `PUT .../sites/{id}/webhook` `{"url":"https://..."}`; the answer has the signing secret, shown once | yes |
+| Invite the next testers | `POST .../sites/{id}/beta-invites` `{"count":20}` | yes |
+| Delete | `DELETE .../sites/{id}` | yes |
+
+For an A/B test, read the report after a few hundred views per variant at the
+least. With fewer, say the result is directional. Keep the winner by copying its
+content into the base spec and dropping the variants.
+
+Beta invites need `betaProgramId`, a program with the store connected (see
+`references/cloud-agent.md`). A site linked to one asks each visitor for a
+first name, and for a phone platform when the program covers both stores.
