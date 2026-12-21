@@ -4,7 +4,7 @@
   {{- $id := strings.TrimPrefix "ev:" $src -}}
   {{- $ev := dict -}}
   {{- range hugo.Data.compare.evidence.evidence }}{{ if eq .id $id }}{{ $ev = . }}{{ end }}{{ end -}}
-  {{- with $ev -}}<a class="cn1-vs-src" href="{{ with .url }}{{ . }}{{ else }}{{ partial "vs/repo-url.html" $ev.path }}{{ end }}" title="{{ .title }}" rel="nofollow">{{ if eq .kind "doc" }}docs{{ else }}measured{{ end }}</a>{{- end -}}
+  {{- if or $ev.url $ev.path -}}<a class="cn1-vs-src" href="{{ with $ev.url }}{{ . }}{{ else }}{{ partial "vs/repo-url.html" $ev.path }}{{ end }}" title="{{ $ev.title }}" rel="nofollow">{{ if eq $ev.kind "doc" }}docs{{ else }}measured{{ end }}</a>{{- end -}}
 {{- else if $src -}}
   <a class="cn1-vs-src" href="{{ $src }}" rel="nofollow noopener">source</a>
 {{- end -}}
