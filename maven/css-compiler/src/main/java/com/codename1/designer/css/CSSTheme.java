@@ -2266,7 +2266,19 @@ public class CSSTheme {
     
     public Map<String, String> loadSelectorChecksums(File input) throws FileNotFoundException, IOException, ClassNotFoundException {
         Map<String,String> out;
-        try (ObjectInputStream fis = new ObjectInputStream(new FileInputStream(input))) {
+        // the cache sits in the project's build directory, so read only the
+        // types saveSelectorChecksums writes rather than any serializable class
+        try (ObjectInputStream fis = new ObjectInputStream(new FileInputStream(input)) {
+            @Override
+            protected Class<?> resolveClass(java.io.ObjectStreamClass desc) throws IOException, ClassNotFoundException {
+                String n = desc.getName();
+                if (!"java.util.LinkedHashMap".equals(n) && !"java.util.HashMap".equals(n)
+                        && !"java.lang.String".equals(n)) {
+                    throw new java.io.InvalidClassException(n, "not allowed in the selector checksum cache");
+                }
+                return super.resolveClass(desc);
+            }
+        }) {
             out = (Map<String,String>)fis.readObject();
         }
         
