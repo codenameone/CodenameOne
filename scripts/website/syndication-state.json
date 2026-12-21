@@ -4031,6 +4031,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-21T07:01:27+00:00"
+      },
+      "devto": {
+        "id": 5330144,
+        "url": "https://dev.to/codenameone/google-play-will-rank-apps-by-memory-heres-what-changed-in-your-build-2g2o",
+        "syndicated_at": "2026-12-21T15:37:28+00:00"
       }
     }
   }
