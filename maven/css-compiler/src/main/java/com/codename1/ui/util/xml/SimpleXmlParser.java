@@ -28,6 +28,10 @@ public final class SimpleXmlParser {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(false);
+            // resource XML comes from the project; refuse DOCTYPE so an external entity
+            // cannot read files outside it during a build (issue #6507)
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
             Document doc = factory.newDocumentBuilder().parse(xml);
             Element root = doc.getDocumentElement();
             return parseElement(root, type);

@@ -76,6 +76,9 @@ public class JDomModelETL implements ModelETL {
     content = content.replaceAll("(\\s{2,})/>", "$1 />");
 
     SAXBuilder builder = new SAXBuilder();
+    // a pom is project input; refuse DOCTYPE so no external entity is read or fetched
+    builder.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    builder.setExpandEntities(false);
     document = builder.build(new StringReader(content));
 
     // Normalize line endings to platform's style (XML processors like JDOM normalize line endings to "\n" as
