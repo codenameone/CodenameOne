@@ -55,7 +55,11 @@ public final class SecureXml {
     /// @return a non-validating builder that resolves no external entity or DTD
     /// @throws ParserConfigurationException if the JAXP implementation lacks the features
     public static DocumentBuilder newPlistDocumentBuilder() throws ParserConfigurationException {
-        return baseFactory().newDocumentBuilder();
+        DocumentBuilderFactory dbf = baseFactory();
+        // internal entities keep their text, as the default factory gave it; external
+        // ones stay off, and secure processing caps expansion
+        dbf.setExpandEntityReferences(true);
+        return dbf.newDocumentBuilder();
     }
 
     private static DocumentBuilderFactory baseFactory() throws ParserConfigurationException {

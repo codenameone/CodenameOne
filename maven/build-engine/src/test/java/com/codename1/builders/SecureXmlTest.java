@@ -74,6 +74,14 @@ class SecureXmlTest {
     }
 
     @Test
+    void plistInternalEntityKeepsItsText() throws Exception {
+        String xml = "<!DOCTYPE plist [<!ENTITY bundle \"com.example.app\">]>"
+                + "<plist><string>&bundle;</string></plist>";
+        Document d = SecureXml.newPlistDocumentBuilder().parse(in(xml));
+        assertEquals("com.example.app", d.getDocumentElement().getTextContent());
+    }
+
+    @Test
     void plistExternalEntityIsNotExpanded() throws Exception {
         String xml = "<!DOCTYPE plist [<!ENTITY xxe SYSTEM \"" + secretUri() + "\">]>"
                 + "<plist><string>&xxe;</string></plist>";

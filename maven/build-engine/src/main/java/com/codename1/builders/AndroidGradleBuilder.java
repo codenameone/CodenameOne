@@ -6462,6 +6462,11 @@ public class AndroidGradleBuilder extends Executor {
                         + "stays an ordinary @color/" + skipped + " resource and does not reach the generated "
                         + "theme. Only theme attribute names (colorPrimary, statusBarColor, ...) are applied.");
             }
+        } catch (org.xml.sax.SAXException e) {
+            // a colors.xml the parser rejects (a DOCTYPE, or malformed) fails the build
+            // rather than silently producing a theme without its colors
+            throw new IllegalStateException("colors.xml is not valid Android resource XML"
+                    + " (a DOCTYPE is not allowed): " + e.getMessage(), e);
         } catch (Exception e) {
             error("Failed to create DocumentBuilder", e);
         }
@@ -11997,6 +12002,10 @@ public class AndroidGradleBuilder extends Executor {
             Document dom = SecureXml.newDocumentBuilder().parse(valuesFile);
             return declares(dom.getElementsByTagName("color"), name, null)
                     || declares(dom.getElementsByTagName("item"), name, "color");
+        } catch (org.xml.sax.SAXException e) {
+            // answering "not declared" would make the caller write a duplicate declaration
+            throw new IllegalStateException(valuesFile + " is not valid Android resource XML"
+                    + " (a DOCTYPE is not allowed): " + e.getMessage(), e);
         } catch (Exception e) {
             return false;
         }
