@@ -1731,8 +1731,12 @@ public class AndroidGradleBuilder extends Executor {
     /// Folds a submitted library's use of the Codename One analytics provider
     /// into the scanner's flags, for the reason [#foldInInviteLibraryUsage]
     /// gives: the referrer sources and the dependency go together.
+    ///
+    /// An exact class reference, not the prefix match the package folds use:
+    /// CN1_ANALYTICS_PROVIDER names one class, and a substring match would
+    /// count a library's own CodenameOneAnalyticsProviderX as usage.
     private java.util.Set<String> foldInAnalyticsLibraryUsage(java.io.File libsDir) {
-        java.util.Set<String> found = LibraryClassPrefixScan.prefixesFound(libsDir,
+        java.util.Set<String> found = LibraryClassPrefixScan.classesReferenced(libsDir,
                 new String[] {CN1_ANALYTICS_PROVIDER});
         if (!found.isEmpty()) {
             debug("Codename One analytics usage found inside a submitted library");
