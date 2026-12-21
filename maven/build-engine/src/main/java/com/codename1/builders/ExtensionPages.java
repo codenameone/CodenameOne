@@ -26,7 +26,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -51,7 +50,7 @@ final class ExtensionPages {
     }
 
     static void write(File bundle, File app, ExtensionUsage usage) throws IOException {
-        copyTree(bundle, app);
+        Executor.copyDirectory(bundle, app);
         // A web application's leftovers that mean nothing in an extension.
         Files.deleteIfExists(new File(app, "manifest.json").toPath());
         Files.deleteIfExists(new File(app, "sw.js").toPath());
@@ -120,21 +119,5 @@ final class ExtensionPages {
         }
         m.appendTail(sb);
         return sb.toString();
-    }
-
-    private static void copyTree(File from, File to) throws IOException {
-        if (from.isDirectory()) {
-            Files.createDirectories(to.toPath());
-            File[] children = from.listFiles();
-            if (children == null) {
-                // An unreadable directory would leave the extension silently short of its files.
-                throw new IOException("Cannot list " + from);
-            }
-            for (File c : children) {
-                copyTree(c, new File(to, c.getName()));
-            }
-        } else {
-            Files.copy(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        }
     }
 }

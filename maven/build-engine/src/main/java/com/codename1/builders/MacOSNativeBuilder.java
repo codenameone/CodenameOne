@@ -1375,7 +1375,7 @@ public class MacOSNativeBuilder extends Executor {
         }
         File pbxproj = new File(new File(distDir, appName + ".xcodeproj"), "project.pbxproj");
         try {
-            java.util.List<String> resources = SafariWebExtension.writeSources(distDir, appName, extensionDir);
+            java.util.List<String> resources = SafariWebExtension.writeSources(this, distDir, appName, extensionDir);
             String body = readFileToString(pbxproj);
             body = SafariWebExtension.addTarget(body, appName, resources,
                     bundleId + SafariWebExtension.BUNDLE_SUFFIX, hints.getMinDeploymentTarget(), "");

@@ -125,8 +125,8 @@ final class JavaScriptExtension {
      *
      * @return the zip
      */
-    static File write(File buildDir, String appName, BuildRequest request) throws IOException {
-        return write(buildDir, appName, request, new ExtensionUsage(), null);
+    static File write(Executor host, File buildDir, String appName, BuildRequest request) throws IOException {
+        return write(host, buildDir, appName, request, new ExtensionUsage(), null);
     }
 
     /**
@@ -134,10 +134,11 @@ final class JavaScriptExtension {
      * own: {@code bundle} is the translated {@code ExtensionApplication} (the JavaScript port's
      * dist directory), or null for a companion-only extension.
      */
-    static File write(File buildDir, String appName, BuildRequest request, ExtensionUsage usage, File bundle)
+    static File write(Executor host, File buildDir, String appName, BuildRequest request, ExtensionUsage usage,
+                      File bundle)
             throws IOException {
         File dir = new File(buildDir, appName + "-extension");
-        deleteTree(dir);
+        Executor.delTree(dir, true);
         Files.createDirectories(dir.toPath());
         for (String name : RUNTIME) {
             Files.write(new File(dir, name).toPath(), resource(name));
@@ -168,11 +169,11 @@ final class JavaScriptExtension {
             sw.append(");\n");
             Files.write(new File(dir, "sw.js").toPath(), sw.toString().getBytes(StandardCharsets.UTF_8));
         }
-        writeIcons(dir, request.getIcon());
+        writeIcons(host, dir, request.getIcon());
         Map<String, Object> manifest = manifest(request, usage);
         Files.write(new File(dir, "manifest.json").toPath(), json(manifest).getBytes(StandardCharsets.UTF_8));
         File zip = new File(buildDir, appName + "-extension.zip");
-        zip(dir, zip);
+        JavaScriptBuilder.zipDirectory(dir, zip, null);
         return zip;
     }
 
@@ -687,29 +688,21 @@ final class JavaScriptExtension {
         return id;
     }
 
-    private static void writeIcons(File dir, byte[] iconBytes) throws IOException {
+    /// The icon at each size the manifest names, scaled by the builders' own icon scaler. With no
+    /// application icon the extension still needs one, so it gets a solid square.
+    private static void writeIcons(Executor host, File dir, byte[] iconBytes) throws IOException {
         BufferedImage icon = iconBytes == null ? null : ImageIO.read(new ByteArrayInputStream(iconBytes));
         if (icon == null && iconBytes != null) {
             throw new IOException("Invalid application icon");
         }
+        if (icon == null) {
+            icon = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+            icon.setRGB(0, 0, new Color(35, 103, 241).getRGB());
+        }
         File icons = new File(dir, "icons");
         Files.createDirectories(icons.toPath());
         for (int size : ICON_SIZES) {
-            BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = out.createGraphics();
-            try {
-                if (icon == null) {
-                    g.setColor(new Color(35, 103, 241));
-                    g.fillRect(0, 0, size, size);
-                } else {
-                    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-                    g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-                    g.drawImage(icon, 0, 0, size, size, null);
-                }
-            } finally {
-                g.dispose();
-            }
-            ImageIO.write(out, "png", new File(icons, "icon-" + size + ".png"));
+            host.createIconFile(new File(icons, "icon-" + size + ".png"), icon, size, size);
         }
     }
 
@@ -719,11 +712,7 @@ final class JavaScriptExtension {
                 throw new IOException("Missing browser extension resource " + name);
             }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = in.read(buffer)) != -1) {
-                bytes.write(buffer, 0, count);
-            }
+            Executor.copy(in, bytes);
             return bytes.toByteArray();
         }
     }
@@ -734,50 +723,6 @@ final class JavaScriptExtension {
         } catch (JSONException invalid) {
             throw new IOException("Cannot encode the extension manifest", invalid);
         }
-    }
-
-    private static void zip(File dir, File zip) throws IOException {
-        List<File> files = new ArrayList<File>();
-        collect(dir, files);
-        Collections.sort(files);
-        try (OutputStream raw = new FileOutputStream(zip); ZipOutputStream out = new ZipOutputStream(raw)) {
-            for (File f : files) {
-                String entry = dir.toURI().relativize(f.toURI()).getPath();
-                ZipEntry e = new ZipEntry(entry);
-                // A fixed time keeps two builds of the same extension byte-identical.
-                e.setTime(0L);
-                out.putNextEntry(e);
-                Files.copy(f.toPath(), out);
-                out.closeEntry();
-            }
-        }
-    }
-
-    private static void collect(File dir, List<File> out) throws IOException {
-        File[] children = dir.listFiles();
-        if (children == null) {
-            throw new IOException("Cannot list " + dir);
-        }
-        for (File c : children) {
-            if (c.isDirectory()) {
-                collect(c, out);
-            } else {
-                out.add(c);
-            }
-        }
-    }
-
-    private static void deleteTree(File f) throws IOException {
-        if (!f.exists()) {
-            return;
-        }
-        File[] children = f.listFiles();
-        if (children != null) {
-            for (File c : children) {
-                deleteTree(c);
-            }
-        }
-        Files.delete(f.toPath());
     }
 
     private static String trim(String s) {

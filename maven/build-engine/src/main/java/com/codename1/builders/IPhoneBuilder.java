@@ -1774,6 +1774,11 @@ public class IPhoneBuilder extends Executor {
         return escapeRuby(input);
     }
 
+    /** Package-private accessor for {@link #escapeRubyDoubleQuoted(String)}. */
+    static String escapeRubyDoubleQuotedStr(String input) {
+        return escapeRubyDoubleQuoted(input);
+    }
+
     static String createLldbSchemeSetupScript() {
         return "lldb_init_file = File.join(File.dirname(project_file), 'cn1.lldbinit')\n"
                 + "File.write(lldb_init_file, \"# Codename One LLDB settings\\nprocess handle -s false -n false -p true SIGUSR2\\n\")\n"
@@ -7549,7 +7554,7 @@ public class IPhoneBuilder extends Executor {
                     new File(tmpFile, "browser-extension"), "iOS");
             if (safariExtensionDir != null) {
                 try {
-                    safariExtensionResources = SafariWebExtension.writeSources(new File(tmpFile, "dist"),
+                    safariExtensionResources = SafariWebExtension.writeSources(this, new File(tmpFile, "dist"),
                             request.getMainClass(), safariExtensionDir, true);
                 } catch (IOException ex) {
                     throw new BuildException("Safari extension: could not write its sources (" + ex.getMessage()

@@ -146,23 +146,24 @@ final class SafariWebExtension {
      * {@code manifest.json} from the root of the extension's resources, so the directory itself
      * cannot be a single folder reference.
      */
-    static List<String> writeSources(File distDir, String appName, File extensionDir) throws IOException {
-        return writeSources(distDir, appName, extensionDir, false);
+    static List<String> writeSources(Executor host, File distDir, String appName, File extensionDir)
+            throws IOException {
+        return writeSources(host, distDir, appName, extensionDir, false);
     }
 
     /// As above, for iOS when `ios` is set: an iOS extension is not sandboxed by entitlement, so
     /// its entitlements file is empty.
-    static List<String> writeSources(File distDir, String appName, File extensionDir, boolean ios)
-            throws IOException {
+    static List<String> writeSources(Executor host, File distDir, String appName, File extensionDir,
+                                     boolean ios) throws IOException {
         File dir = new File(distDir, sourceDirName(appName));
         MacOSNativeBuilder.deleteRecursively(dir);
         File resources = new File(dir, "Resources");
         Files.createDirectories(resources.toPath());
-        write(new File(dir, "Info.plist"), infoPlist());
-        write(new File(dir, "SafariExtension.entitlements"), ios ? emptyEntitlements() : entitlements());
-        write(new File(dir, HANDLER + ".h"), handlerHeader());
-        write(new File(dir, HANDLER + ".m"), handlerSource());
-        copyTree(extensionDir, resources);
+        write(host, new File(dir, "Info.plist"), infoPlist());
+        write(host, new File(dir, "SafariExtension.entitlements"), ios ? emptyEntitlements() : entitlements());
+        write(host, new File(dir, HANDLER + ".h"), handlerHeader());
+        write(host, new File(dir, HANDLER + ".m"), handlerSource());
+        Executor.copyDirectory(extensionDir, resources);
         String[] names = resources.list();
         List<String> out = new ArrayList<String>(names == null ? Collections.<String>emptyList() : Arrays.asList(names));
         Collections.sort(out);
@@ -240,8 +241,11 @@ final class SafariWebExtension {
     ///                 must stay out of: a Mac app carries the macOS build's extension instead
     static String iosRuby(String appName, List<String> resources, String bundleId, String deploymentTarget,
                           String shortVersion, String bundleVersion, String deviceFamily, boolean catalyst) {
-        String name = targetName(appName);
-        String src = sourceDirName(appName);
+        // Single-quoted Ruby, escaped the way IPhoneBuilder escapes its own generated targets:
+        // the names come from the project, the resources from the extension's files.
+        String name = IPhoneBuilder.escapeRubyStr(targetName(appName));
+        String src = IPhoneBuilder.escapeRubyStr(sourceDirName(appName));
+        deploymentTarget = IPhoneBuilder.escapeRubyStr(deploymentTarget);
         StringBuilder sb = new StringBuilder();
         sb.append("\nif xcproj.targets.find{|e| e.name=='").append(name).append("'}.nil?\n")
                 .append("safari_target = xcproj.new_target(:app_extension, '").append(name)
@@ -256,7 +260,7 @@ final class SafariWebExtension {
                 .append("safari_res = safari_group.new_group('Resources', 'Resources')\n");
         for (String r : resources) {
             boolean dir = r.endsWith("/");
-            String n = dir ? r.substring(0, r.length() - 1) : r;
+            String n = IPhoneBuilder.escapeRubyStr(dir ? r.substring(0, r.length() - 1) : r);
             sb.append("ref = safari_res.new_reference('").append(n).append("')\n");
             if (dir) {
                 sb.append("ref.last_known_file_type = 'folder'\n");
@@ -298,8 +302,8 @@ final class SafariWebExtension {
         };
         sb.append("safari_target.build_configurations.each{|e|\n");
         for (String[] kv : settings) {
-            sb.append("  e.build_settings['").append(kv[0]).append("'] = \"")
-                    .append(kv[1].replace("\\", "\\\\").replace("\"", "\\\"")).append("\"\n");
+            sb.append("  e.build_settings['").append(IPhoneBuilder.escapeRubyStr(kv[0])).append("'] = \"")
+                    .append(IPhoneBuilder.escapeRubyDoubleQuotedStr(kv[1])).append("\"\n");
         }
         sb.append("}\nend\n");
         return sb.toString();
@@ -522,11 +526,10 @@ final class SafariWebExtension {
                 + "; path = " + quote(path) + "; sourceTree = \"<group>\"; };\n";
     }
 
+    /// A pbxproj value, through the macOS builder's own hardened quoting: a newline or a `;` in a
+    /// value is escaped there, so a hint cannot write project file syntax.
     static String quote(String v) {
-        if (v.length() > 0 && v.matches("[A-Za-z0-9_./$]+")) {
-            return v;
-        }
-        return "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return MacOSNativeBuilder.quotePbxprojValue(v);
     }
 
     /** Inserts {@code entries} at the end of section {@code name}, creating the section if absent. */
@@ -616,24 +619,8 @@ final class SafariWebExtension {
         return pbx.substring(0, lineStart) + indent + "\t" + item + ",\n" + pbx.substring(lineStart);
     }
 
-    private static void write(File f, String text) throws IOException {
-        Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static void copyTree(File from, File to) throws IOException {
-        File[] kids = from.listFiles();
-        if (kids == null) {
-            throw new IOException("Not a directory: " + from);
-        }
-        for (File k : kids) {
-            File dest = new File(to, k.getName());
-            if (k.isDirectory()) {
-                Files.createDirectories(dest.toPath());
-                copyTree(k, dest);
-            } else {
-                Files.copy(k.toPath(), dest.toPath());
-            }
-        }
+    private static void write(Executor host, File f, String text) throws IOException {
+        host.createFile(f, text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Object identifiers no other object in the project uses. */

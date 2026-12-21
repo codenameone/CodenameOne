@@ -165,7 +165,7 @@ class JavaScriptExtensionTest {
 
     @Test
     void writesRuntimeIconsAndReproducibleZip(@TempDir File dir) throws Exception {
-        File zip = JavaScriptExtension.write(dir, "Demo", request());
+        File zip = JavaScriptExtension.write(new JavaScriptBuilder(), dir, "Demo", request());
         List<String> names = new ArrayList<String>();
         try (ZipFile z = new ZipFile(zip)) {
             for (ZipEntry e : Collections.list(z.entries())) {
@@ -178,7 +178,7 @@ class JavaScriptExtensionTest {
             assertTrue(names.contains(f), f);
         }
         byte[] first = java.nio.file.Files.readAllBytes(zip.toPath());
-        File again = JavaScriptExtension.write(dir, "Demo", request());
+        File again = JavaScriptExtension.write(new JavaScriptBuilder(), dir, "Demo", request());
         assertTrue(java.util.Arrays.equals(first, java.nio.file.Files.readAllBytes(again.toPath())));
     }
 

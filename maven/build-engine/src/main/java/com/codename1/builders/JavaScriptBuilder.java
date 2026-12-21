@@ -207,7 +207,7 @@ public class JavaScriptBuilder extends Executor {
             try {
                 // Turned off, the companion's classes are not validated: only whether the main
                 // class itself is an extension matters.
-                extensionUsage = ExtensionUsage.scan(stageClasses, scannedMain, !extensionOff);
+                extensionUsage = ExtensionUsage.scan(this, stageClasses, scannedMain, !extensionOff);
             } catch (IOException ex) {
                 throw new BuildException("Browser extension: " + ex.getMessage(), ex);
             }
@@ -333,7 +333,7 @@ public class JavaScriptBuilder extends Executor {
                 File extensionZip;
                 try {
                     extensionArtifactDir = new File(buildDir, request.getMainClass() + "-extension");
-                    extensionZip = JavaScriptExtension.write(buildDir, request.getMainClass(), request,
+                    extensionZip = JavaScriptExtension.write(this, buildDir, request.getMainClass(), request,
                             extensionUsage, extensionBundle);
                 } catch (IOException ex) {
                     throw new BuildException("Browser extension: " + ex.getMessage(), ex);
@@ -1149,7 +1149,7 @@ public class JavaScriptBuilder extends Executor {
             mergeTranslatorRootResources(out, bundle);
         }
         try {
-            JavaScriptExtension.write(buildDir, request.getMainClass(), request, usage, bundle);
+            JavaScriptExtension.write(this, buildDir, request.getMainClass(), request, usage, bundle);
         } catch (IOException ex) {
             throw new BuildException("Browser extension: " + ex.getMessage(), ex);
         }
@@ -1362,7 +1362,9 @@ public class JavaScriptBuilder extends Executor {
         }
     }
 
-    private static void zipDirectory(File sourceDir, File outZip, String rootEntryName) throws IOException {
+    /// Zips `sourceDir`. Entries go in name order with a fixed time, so two builds of the same
+    /// files are byte-identical (a store compares an extension's uploads byte for byte).
+    static void zipDirectory(File sourceDir, File outZip, String rootEntryName) throws IOException {
         FileOutputStream fos = new FileOutputStream(outZip);
         try {
             ZipOutputStream zos = new ZipOutputStream(fos);
@@ -1381,6 +1383,7 @@ public class JavaScriptBuilder extends Executor {
         if (current.isDirectory()) {
             File[] children = current.listFiles();
             if (children == null) return;
+            java.util.Arrays.sort(children);
             for (File c : children) {
                 walkAndZip(c, base, rootEntryName, zos);
             }
@@ -1395,6 +1398,7 @@ public class JavaScriptBuilder extends Executor {
                 ? rel
                 : rootEntryName + "/" + rel;
         ZipEntry entry = new ZipEntry(entryName);
+        entry.setTime(0L);
         zos.putNextEntry(entry);
         FileInputStream fis = new FileInputStream(current);
         try {

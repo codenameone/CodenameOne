@@ -2262,40 +2262,8 @@ public class AppBuilder {
         // (development for device/debug builds, distribution for release), so debug/release
         // qualified keys are collapsed into the unqualified ones first.
         resolveAppExtensionBuildTypeQualifiers(cn1SettingsProps, buildTarget);
-        String appExtPrefix = "codename1.ios.appext.";
-        String appExtSuffix = ".provision";
-        for (String settingKey : new ArrayList<String>(cn1SettingsProps.stringPropertyNames())) {
-            if (!settingKey.startsWith(appExtPrefix) || !settingKey.endsWith(appExtSuffix)) {
-                continue;
-            }
-            String extName = settingKey.substring(appExtPrefix.length(), settingKey.length() - appExtSuffix.length());
-            if (extName.isEmpty()) {
-                continue;
-            }
-            String dataKey = "codename1.arg.ios.appext." + extName + ".provisioningData";
-            if (cn1SettingsProps.containsKey(dataKey)) {
-                continue;
-            }
-            String profilePath = cn1SettingsProps.getProperty(settingKey);
-            if (profilePath == null || profilePath.trim().isEmpty()) {
-                continue;
-            }
-            File profileFile = new File(profilePath.trim());
-            if (!profileFile.exists() || !profileFile.isFile()) {
-                getLog().warn("The app extension provisioning profile referenced by " + settingKey
-                        + " was not found at " + profileFile.getAbsolutePath() + ". Skipping it; the "
-                        + extName + " extension will not receive a provisioning profile for this build.");
-                continue;
-            }
-            try {
-                byte[] profileBytes = FileUtils.readFileToByteArray(profileFile);
-                cn1SettingsProps.setProperty(dataKey, java.util.Base64.getEncoder().encodeToString(profileBytes));
-            } catch (IOException ex) {
-                getLog().warn("Failed to read the app extension provisioning profile referenced by " + settingKey
-                        + " at " + profileFile.getAbsolutePath() + ". Skipping it: " + ex.getMessage());
-            }
-        }
-
+        encodeProfileSettings(cn1SettingsProps, "codename1.ios.appext.", "codename1.arg.ios.appext.",
+                ".provisioningData", "app extension");
         encodeMacSafariExtensionProfiles(cn1SettingsProps);
 
         try (FileOutputStream fos = new FileOutputStream(codenameOneSettingsCopy)) {
@@ -2965,30 +2933,41 @@ public class AppBuilder {
     /// extension profiles above travel. The builder installs the profile and signs the extension
     /// target with it, so a cloud host needs nothing installed beforehand. A hint already set wins.
     private void encodeMacSafariExtensionProfiles(Properties props) {
-        String prefix = "codename1.mac.safariExtension.";
+        encodeProfileSettings(props, "codename1.mac.safariExtension.",
+                "codename1.arg.macos.safariExtensionProvisioningData.", "", "Safari extension");
+    }
+
+    /// Every `<settingPrefix><name>.provision` setting names a local profile file; its bytes go to
+    /// the build, base64, as `<dataPrefix><name><dataSuffix>`, since a cloud build has no folder
+    /// to read the file from. A data argument already set wins, and a missing file is skipped
+    /// with a warning: the build then reports the extension that has no profile.
+    private void encodeProfileSettings(Properties props, String settingPrefix, String dataPrefix,
+                                       String dataSuffix, String what) {
         String suffix = ".provision";
-        for (String key : new ArrayList<String>(props.stringPropertyNames())) {
-            if (!key.startsWith(prefix) || !key.endsWith(suffix) || key.length() <= prefix.length() + suffix.length()) {
+        for (String settingKey : new ArrayList<String>(props.stringPropertyNames())) {
+            if (!settingKey.startsWith(settingPrefix) || !settingKey.endsWith(suffix)) {
                 continue;
             }
-            String channel = key.substring(prefix.length(), key.length() - suffix.length());
-            String dataKey = "codename1.arg.macos.safariExtensionProvisioningData." + channel;
-            String path = props.getProperty(key);
-            if (props.containsKey(dataKey) || path == null || path.trim().isEmpty()) {
+            String name = settingKey.substring(settingPrefix.length(), settingKey.length() - suffix.length());
+            String dataKey = dataPrefix + name + dataSuffix;
+            String path = props.getProperty(settingKey);
+            if (name.isEmpty() || props.containsKey(dataKey) || path == null || path.trim().isEmpty()) {
                 continue;
             }
-            File file = new File(path.trim());
-            if (!file.isFile()) {
-                getLog().warn("The Safari extension provisioning profile named by " + key + " was not found at "
-                        + file.getAbsolutePath() + "; the " + channel + " build gets none.");
+            File profileFile = new File(path.trim());
+            if (!profileFile.isFile()) {
+                getLog().warn("The " + what + " provisioning profile referenced by " + settingKey
+                        + " was not found at " + profileFile.getAbsolutePath() + ". Skipping it; " + name
+                        + " will not receive a provisioning profile for this build.");
                 continue;
             }
             try {
                 props.setProperty(dataKey, java.util.Base64.getEncoder().encodeToString(
-                        FileUtils.readFileToByteArray(file)));
+                        FileUtils.readFileToByteArray(profileFile)));
             } catch (IOException ex) {
-                getLog().warn("Could not read the Safari extension provisioning profile " + file.getAbsolutePath()
-                        + ": " + ex.getMessage());
+                getLog().warn("Failed to read the " + what + " provisioning profile referenced by "
+                        + settingKey + " at " + profileFile.getAbsolutePath() + ". Skipping it: "
+                        + ex.getMessage());
             }
         }
     }

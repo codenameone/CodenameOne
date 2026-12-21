@@ -22,11 +22,8 @@
  */
 package com.codename1.builders;
 
-import java.io.DataInputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -42,8 +39,8 @@ import java.util.Set;
  * class creates, and which browser APIs the application calls. The manifest is written from
  * this, so an extension asks for exactly the permissions it uses.
  *
- * <p>Reads class files directly (constant pool, super class, method names); the build never
- * loads application classes.</p>
+ * <p>Gathered by the builders' own class scan ({@link Executor#scanClassesForPermissions}),
+ * the same pass that finds permissions; the build never loads application classes.</p>
  */
 final class ExtensionUsage {
     static final String APPLICATION = "com/codename1/extension/ExtensionApplication";
@@ -104,7 +101,6 @@ final class ExtensionUsage {
         String superName;
         boolean isAbstract;
         final Set<String> methods = new HashSet<String>();
-        final Set<String> utf8 = new HashSet<String>();
         /** The methods this class calls, {@code owner.name descriptor}. */
         final Set<String> calls = new HashSet<String>();
         /** The classes this class names in its constant pool (internal names). */
@@ -124,8 +120,8 @@ final class ExtensionUsage {
      *
      * @throws IOException when a class cannot be read, or two classes are extension applications
      */
-    static ExtensionUsage scan(File classesDir) throws IOException {
-        return scan(classesDir, null, true);
+    static ExtensionUsage scan(Executor host, File classesDir) throws IOException {
+        return scan(host, classesDir, null, true);
     }
 
     /**
@@ -135,14 +131,17 @@ final class ExtensionUsage {
      * {@code validate} false, finding two extension applications is not an error: a build that
      * turned the extension off only asks which classes they are.
      */
-    static ExtensionUsage scan(File classesDir, String mainClass, boolean validate) throws IOException {
+    static ExtensionUsage scan(Executor host, File classesDir, String mainClass, boolean validate)
+            throws IOException {
         ExtensionUsage u = new ExtensionUsage();
         if (classesDir == null || !classesDir.isDirectory()) {
             return u;
         }
-        List<ClassInfo> classes = new ArrayList<ClassInfo>();
-        Map<String, ClassInfo> all = new HashMap<String, ClassInfo>();
-        collect(classesDir, "", classes, all);
+        Collector collector = new Collector();
+        host.scanClassesForPermissions(classesDir, collector);
+        Map<String, ClassInfo> all = collector.all;
+        // Keyed by name: a multi-release jar's META-INF/versions copy is the same class.
+        List<ClassInfo> classes = new ArrayList<ClassInfo>(all.values());
         List<String> found = new ArrayList<String>();
         for (ClassInfo c : classes) {
             if (!c.isAbstract && !APPLICATION.equals(c.name) && extendsApplication(c, all)) {
@@ -234,153 +233,88 @@ final class ExtensionUsage {
         return false;
     }
 
-    private static void collect(File dir, String path, List<ClassInfo> classes, Map<String, ClassInfo> all)
-            throws IOException {
-        File[] children = dir.listFiles();
-        if (children == null) {
-            throw new IOException("Cannot list " + dir);
+    /// What {@link Executor#scanClassesForPermissions} reports, kept per class. The JDK and
+    /// Kotlin runtime never hold the application's classes, so they are not kept.
+    static final class Collector implements Executor.ClassScanner {
+        final Map<String, ClassInfo> all = new HashMap<String, ClassInfo>();
+        private ClassInfo current;
+
+        private static boolean ignored(String name) {
+            return name.startsWith("java/") || name.startsWith("javax/") || name.startsWith("kotlin/");
         }
-        for (File child : children) {
-            String p = path + child.getName();
-            if (child.isDirectory()) {
-                // The JDK never holds the application's classes, and a multi-release jar's
-                // META-INF/versions copies would count each class twice.
-                String d = p + "/";
-                if (!"java/".equals(d) && !"javax/".equals(d) && !"kotlin/".equals(d) && !"META-INF/".equals(d)) {
-                    collect(child, d, classes, all);
-                }
-            } else if (child.getName().endsWith(".class")) {
-                ClassInfo c = read(child);
-                if (c != null) {
-                    c.framework = p.startsWith("com/codename1/");
-                    all.put(c.name, c);
-                    classes.add(c);
-                }
+
+        @Override
+        public void scanningType(String cls) {
+            if (cls == null || ignored(cls)) {
+                current = null;
+                return;
             }
+            ClassInfo c = new ClassInfo();
+            c.name = cls;
+            c.framework = cls.startsWith("com/codename1/");
+            // Abstract until declaresConcreteType says otherwise, at the end of the class.
+            c.isAbstract = true;
+            all.put(cls, c);
+            current = c;
+        }
+
+        @Override
+        public void declaresType(String cls, String superName, boolean isConstructible) {
+            ClassInfo c = all.get(cls);
+            if (c != null) {
+                c.superName = superName;
+            }
+        }
+
+        @Override
+        public void declaresConcreteType(String cls) {
+            ClassInfo c = all.get(cls);
+            if (c != null) {
+                c.isAbstract = false;
+            }
+        }
+
+        @Override
+        public void declaresEnclosedBy(String cls, String outer) {
+            ClassInfo c = all.get(cls);
+            if (c != null) {
+                c.outer = outer;
+            }
+        }
+
+        @Override
+        public void declaresMethod(String cls, String name, String descriptor) {
+            ClassInfo c = all.get(cls);
+            if (c != null) {
+                c.methods.add(name + descriptor);
+            }
+        }
+
+        @Override
+        public void usesClass(String cls) {
+            if (current != null && cls != null) {
+                // A class literal arrives dotted (Type.getClassName), every other reference
+                // slashed.
+                current.classRefs.add(cls.replace('.', '/'));
+            }
+        }
+
+        @Override
+        public void usesClassMethod(String cls, String method) {
+        }
+
+        @Override
+        public void usesClassMethodWithDescriptor(String cls, String method, String descriptor) {
+            if (current != null) {
+                current.calls.add(cls + "." + method + descriptor);
+            }
+        }
+
+        @Override
+        public void implementsInterface(String cls, String iface) {
         }
     }
 
-    static ClassInfo read(File f) throws IOException {
-        InputStream in = new FileInputStream(f);
-        try {
-            return read(in);
-        } finally {
-            in.close();
-        }
-    }
-
-    static ClassInfo read(InputStream raw) throws IOException {
-        DataInputStream in = new DataInputStream(raw);
-        if (in.readInt() != 0xCAFEBABE) {
-            return null;
-        }
-        in.readUnsignedShort();
-        in.readUnsignedShort();
-        int count = in.readUnsignedShort();
-        String[] utf8 = new String[count];
-        int[] classIndex = new int[count];
-        // Methodref/InterfaceMethodref: class and name-and-type; NameAndType: name and descriptor.
-        int[] refA = new int[count];
-        int[] refB = new int[count];
-        boolean[] isMethodRef = new boolean[count];
-        for (int i = 1; i < count; i++) {
-            int tag = in.readUnsignedByte();
-            switch (tag) {
-                case 1:
-                    utf8[i] = in.readUTF();
-                    break;
-                case 7:
-                    classIndex[i] = in.readUnsignedShort();
-                    break;
-                case 8:
-                case 16:
-                case 19:
-                case 20:
-                    in.readUnsignedShort();
-                    break;
-                case 10:
-                case 11:
-                    isMethodRef[i] = true;
-                    refA[i] = in.readUnsignedShort();
-                    refB[i] = in.readUnsignedShort();
-                    break;
-                case 12:
-                    refA[i] = in.readUnsignedShort();
-                    refB[i] = in.readUnsignedShort();
-                    break;
-                case 3:
-                case 4:
-                case 9:
-                case 17:
-                case 18:
-                    in.readInt();
-                    break;
-                case 15:
-                    in.readUnsignedByte();
-                    in.readUnsignedShort();
-                    break;
-                case 5:
-                case 6:
-                    in.readLong();
-                    i++;
-                    break;
-                default:
-                    throw new IOException("Unknown constant pool tag " + tag);
-            }
-        }
-        ClassInfo c = new ClassInfo();
-        int access = in.readUnsignedShort();
-        c.isAbstract = (access & 0x0400) != 0 || (access & 0x0200) != 0;
-        c.name = utf8[classIndex[in.readUnsignedShort()]];
-        int superIdx = in.readUnsignedShort();
-        c.superName = superIdx == 0 ? null : utf8[classIndex[superIdx]];
-        for (String s : utf8) {
-            if (s != null) {
-                c.utf8.add(s);
-            }
-        }
-        for (int i = 1; i < count; i++) {
-            if (classIndex[i] != 0 && utf8[classIndex[i]] != null) {
-                c.classRefs.add(utf8[classIndex[i]]);
-            }
-            if (isMethodRef[i]) {
-                String owner = utf8[classIndex[refA[i]]];
-                int nat = refB[i];
-                c.calls.add(owner + "." + utf8[refA[nat]] + utf8[refB[nat]]);
-            }
-        }
-        int interfaces = in.readUnsignedShort();
-        for (int i = 0; i < interfaces; i++) {
-            in.readUnsignedShort();
-        }
-        skipMembers(in, null);
-        skipMembers(in, c.methods, utf8);
-        // InnerClasses tells a member class (Main$Addon, source Main.Addon) from a top-level
-        // class whose name merely contains a dollar.
-        int classAttrs = in.readUnsignedShort();
-        for (int a = 0; a < classAttrs; a++) {
-            String attr = utf8[in.readUnsignedShort()];
-            long len = in.readInt() & 0xffffffffL;
-            if ("InnerClasses".equals(attr)) {
-                int n = in.readUnsignedShort();
-                for (int k = 0; k < n; k++) {
-                    int inner = in.readUnsignedShort();
-                    int outerIdx = in.readUnsignedShort();
-                    in.readUnsignedShort();
-                    in.readUnsignedShort();
-                    if (inner != 0 && outerIdx != 0 && c.name.equals(utf8[classIndex[inner]])) {
-                        c.outer = utf8[classIndex[outerIdx]];
-                    }
-                }
-            } else {
-                // Skipped, never allocated: a truncated class may declare a length of 4 GB.
-                skipBytes(in, len);
-            }
-        }
-        return c;
-    }
-
-    /** The name source code uses for {@code internal}: member classes joined with dots. */
     static String sourceName(String internal, Map<String, ClassInfo> all) {
         String simple = "";
         String current = internal;
@@ -395,39 +329,5 @@ final class ExtensionUsage {
             current = outer;
         }
         return internal.replace('/', '.');
-    }
-
-    private static void skipMembers(DataInputStream in, Set<String> names) throws IOException {
-        skipMembers(in, names, null);
-    }
-
-    private static void skipMembers(DataInputStream in, Set<String> names, String[] utf8) throws IOException {
-        int n = in.readUnsignedShort();
-        for (int i = 0; i < n; i++) {
-            in.readUnsignedShort();
-            int name = in.readUnsignedShort();
-            int desc = in.readUnsignedShort();
-            if (names != null) {
-                names.add(utf8[name] + utf8[desc]);
-            }
-            int attrs = in.readUnsignedShort();
-            for (int a = 0; a < attrs; a++) {
-                in.readUnsignedShort();
-                skipBytes(in, in.readInt() & 0xffffffffL);
-            }
-        }
-    }
-
-    // Read through a small buffer, not skip(): FileInputStream.skip may report bytes past the end
-    // of the file, and readFully is what notices a truncated class. The buffer is fixed, so a
-    // declared length of 4 GB allocates nothing either.
-    private static void skipBytes(DataInputStream in, long len) throws IOException {
-        byte[] buf = new byte[4096];
-        long left = len;
-        while (left > 0) {
-            int n = (int) Math.min(buf.length, left);
-            in.readFully(buf, 0, n);
-            left -= n;
-        }
     }
 }

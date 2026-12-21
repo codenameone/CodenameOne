@@ -109,8 +109,7 @@ public final class ProjectIO {
                 scanForExtension(child, mainSourceName, found, depth + 1);
             } else if (n.endsWith(".java") || n.endsWith(".kt")) {
                 String text = readText(child);
-                boolean extendsIt = text.indexOf("extends ExtensionApplication") >= 0
-                        || text.indexOf(": ExtensionApplication") >= 0;
+                boolean extendsIt = extendsExtensionApplication(text);
                 if (extendsIt || text.indexOf("BrowserExtension") >= 0) {
                     found[0] = true;
                 }
@@ -119,6 +118,19 @@ public final class ProjectIO {
                 }
             }
         }
+    }
+
+    // `extends ExtensionApplication`, Kotlin's `: ExtensionApplication()`, and either written
+    // fully qualified.
+    static boolean extendsExtensionApplication(String text) {
+        for (String lead : new String[] {"extends ", ": "}) {
+            for (String name : new String[] {"ExtensionApplication", "com.codename1.extension.ExtensionApplication"}) {
+                if (text.indexOf(lead + name) >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String readText(String url) {

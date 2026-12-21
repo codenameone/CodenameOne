@@ -93,7 +93,7 @@ class ExtensionUsageTest {
                 + "  public com.codename1.ui.Form createPopup() { return new com.codename1.ui.Form(); }\n"
                 + "  void go() throws InterruptedException { com.codename1.extension.Extension.setAlarm(\"a\", 1, 0);\n"
                 + "    Object p = new com.codename1.extension.Page(); synchronized (p) { p.notify(); } } }");
-        ExtensionUsage u = ExtensionUsage.scan(classes);
+        ExtensionUsage u = ExtensionUsage.scan(new JavaScriptBuilder(), classes);
         assertEquals("com.example.Notes", u.applicationClass);
         assertTrue(u.pages.contains("popup"));
         assertTrue(u.pages.contains("options"), "a page an abstract superclass creates counts");
@@ -130,7 +130,7 @@ class ExtensionUsageTest {
         File classes = compile(dir,
                 "com/example/A.java", "package com.example; public class A extends com.codename1.extension.ExtensionApplication {}",
                 "com/example/B.java", "package com.example; public class B extends com.codename1.extension.ExtensionApplication {}");
-        IOException e = assertThrows(IOException.class, () -> ExtensionUsage.scan(classes));
+        IOException e = assertThrows(IOException.class, () -> ExtensionUsage.scan(new JavaScriptBuilder(), classes));
         assertTrue(e.getMessage().contains("com/example/A"), e.getMessage());
     }
 
@@ -138,7 +138,7 @@ class ExtensionUsageTest {
     void anAbstractApplicationIsNotTheEntryPoint(@TempDir File dir) throws Exception {
         File classes = compile(dir,
                 "com/example/A.java", "package com.example; public abstract class A extends com.codename1.extension.ExtensionApplication {}");
-        assertNull(ExtensionUsage.scan(classes).applicationClass);
+        assertNull(ExtensionUsage.scan(new JavaScriptBuilder(), classes).applicationClass);
     }
 
     @Test
@@ -147,7 +147,7 @@ class ExtensionUsageTest {
                 "com/codename1/notes/Notes.java", "package com.codename1.notes;\n"
                 + "public class Notes extends com.codename1.extension.ExtensionApplication {\n"
                 + "  void go() { com.codename1.extension.Extension.setAlarm(\"a\", 1, 0); } }");
-        ExtensionUsage u = ExtensionUsage.scan(classes);
+        ExtensionUsage u = ExtensionUsage.scan(new JavaScriptBuilder(), classes);
         assertEquals("com.codename1.notes.Notes", u.applicationClass);
         assertTrue(u.permissions.contains("alarms"));
     }
@@ -157,8 +157,8 @@ class ExtensionUsageTest {
         File classes = compile(dir,
                 "com/codename1/notes/Main.java", "package com.codename1.notes;\n"
                 + "public class Main { Object b() { return com.codename1.extension.BrowserExtension.class; } }");
-        assertFalse(ExtensionUsage.scan(classes).usesBrowserExtension, "without the main class it is framework code");
-        assertTrue(ExtensionUsage.scan(classes, "com.codename1.notes.Main", true).usesBrowserExtension);
+        assertFalse(ExtensionUsage.scan(new JavaScriptBuilder(), classes).usesBrowserExtension, "without the main class it is framework code");
+        assertTrue(ExtensionUsage.scan(new JavaScriptBuilder(), classes, "com.codename1.notes.Main", true).usesBrowserExtension);
     }
 
     @Test
@@ -168,8 +168,8 @@ class ExtensionUsageTest {
                 + "public class A extends com.codename1.extension.ExtensionApplication { }",
                 "com/example/B.java", "package com.example;\n"
                 + "public class B extends com.codename1.extension.ExtensionApplication { }");
-        assertThrows(IOException.class, () -> ExtensionUsage.scan(classes));
-        ExtensionUsage u = ExtensionUsage.scan(classes, "com.example.Main", false);
+        assertThrows(IOException.class, () -> ExtensionUsage.scan(new JavaScriptBuilder(), classes));
+        ExtensionUsage u = ExtensionUsage.scan(new JavaScriptBuilder(), classes, "com.example.Main", false);
         assertEquals(2, u.applicationClasses.size());
     }
 
@@ -178,14 +178,14 @@ class ExtensionUsageTest {
         File nested = compile(new File(dir, "n"),
                 "com/example/Main.java", "package com.example;\n"
                 + "public class Main { public static class Addon extends com.codename1.extension.ExtensionApplication { } }");
-        ExtensionUsage u = ExtensionUsage.scan(nested);
+        ExtensionUsage u = ExtensionUsage.scan(new JavaScriptBuilder(), nested);
         assertEquals("com.example.Main$Addon", u.applicationClass);
         assertEquals("com.example.Main.Addon", u.applicationSourceName);
         // A top-level class whose name holds a dollar keeps it.
         File dollar = compile(new File(dir, "d"),
                 "com/example/Notes$Addon.java", "package com.example;\n"
                 + "public class Notes$Addon extends com.codename1.extension.ExtensionApplication { }");
-        assertEquals("com.example.Notes$Addon", ExtensionUsage.scan(dollar).applicationSourceName);
+        assertEquals("com.example.Notes$Addon", ExtensionUsage.scan(new JavaScriptBuilder(), dollar).applicationSourceName);
     }
 
     @Test
@@ -195,7 +195,7 @@ class ExtensionUsageTest {
                 + "class Helper { void go() { Extension.setAlarm(\"a\", 1, 0); Object p = new Page(); } }",
                 "com/example/Main.java", "package com.example;\n"
                 + "public class Main { String help = \"com/codename1/extension/BrowserExtension\"; }");
-        ExtensionUsage u = ExtensionUsage.scan(classes);
+        ExtensionUsage u = ExtensionUsage.scan(new JavaScriptBuilder(), classes);
         assertFalse(u.usesBrowserExtension, "a string that spells the name is not a use");
         assertFalse(u.usesPage);
         assertTrue(u.permissions.isEmpty(), u.permissions.toString());
@@ -208,7 +208,7 @@ class ExtensionUsageTest {
         File versioned = new File(classes, "META-INF/versions/11/com/example/A.class");
         versioned.getParentFile().mkdirs();
         Files.copy(new File(classes, "com/example/A.class").toPath(), versioned.toPath());
-        assertEquals("com.example.A", ExtensionUsage.scan(classes).applicationClass);
+        assertEquals("com.example.A", ExtensionUsage.scan(new JavaScriptBuilder(), classes).applicationClass);
     }
 
     @Test
