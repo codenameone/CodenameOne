@@ -4754,11 +4754,7 @@
   // host page's <html> element, which the worker can't read (no document). Used
   // for cache-busting resource URLs; returns null when absent.
   hostBridge.register('__cn1_build_version__', function() {
-    var doc = global.document || (global.window && global.window.document);
-    if (!doc || !doc.documentElement) {
-      return null;
-    }
-    return doc.documentElement.getAttribute('data-cn1-app-version');
+    return cn1BundleVersion();
   });
 
   // ======================== Web Bluetooth ========================
@@ -7343,13 +7339,7 @@
         }
         // A bundle file, so it is fetched under the build's version like every other one
         // (data-cn1-app-version, stamped by the build's JavaScriptCacheBusting).
-        var fontVersion = null;
-        try {
-          fontVersion = global.document && global.document.documentElement
-              ? global.document.documentElement.getAttribute('data-cn1-app-version') : null;
-        } catch (fontVersionErr) {
-          fontVersion = null;
-        }
+        var fontVersion = cn1BundleVersion();
         if (fontVersion && fontUrl.indexOf('?') < 0) {
           fontUrl += '?v=' + encodeURIComponent(fontVersion);
         }
@@ -7943,6 +7933,19 @@
     }
   }
 
+  // The bundle version the build stamped on <html data-cn1-app-version> (JavaScriptCacheBusting),
+  // or null when the page has none. An unreplaced template placeholder ("{APP_VERSION}") is not a
+  // stamp: a constant query busts nothing. HTML5Implementation.getBuildVersion applies the same rule.
+  function cn1BundleVersion() {
+    try {
+      var doc = global.document || (global.window && global.window.document);
+      var v = doc && doc.documentElement ? doc.documentElement.getAttribute('data-cn1-app-version') : null;
+      return v && v.indexOf('{') < 0 ? v : null;
+    } catch (versionErr) {
+      return null;
+    }
+  }
+
   function installWorkerMode() {
     installNativeTextInteractions();
     log('worker-mode');
@@ -7952,14 +7955,7 @@
     // worker URL and the browser cannot start a cached worker.js of an older one. The page's
     // query is passed on after it: the worker reads its switches (cn1TextLayer=0, ...) there.
     var workerUrl = 'worker.js';
-    var bundleVersion = null;
-    try {
-      var versionDoc = global.document;
-      bundleVersion = versionDoc && versionDoc.documentElement
-          ? versionDoc.documentElement.getAttribute('data-cn1-app-version') : null;
-    } catch (versionErr) {
-      bundleVersion = null;
-    }
+    var bundleVersion = cn1BundleVersion();
     var workerQuery = global.location && global.location.search ? String(global.location.search).substring(1) : '';
     if (bundleVersion) {
       workerQuery = 'v=' + encodeURIComponent(bundleVersion) + (workerQuery ? '&' + workerQuery : '');
