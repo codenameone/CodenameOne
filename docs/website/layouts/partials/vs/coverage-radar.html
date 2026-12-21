@@ -25,7 +25,7 @@
         {{- if in (slice "no" "not") $w }}{{ $s = 0.0 }}{{ else if in $half $w }}{{ $s = 0.5 }}{{ end }}
         {{- $scores = $scores | append $s }}
       {{- end }}
-      {{- $axes = $axes | append (dict "label" (index $set.short $id) "title" $set.title "a" (index $scores 0) "b" (index $scores 1) "tip" (printf "%s. Codename One: %s. %s: %s (source: %s)" $d.label $d.cn1.v $name $cell.v $cell.src)) }}
+      {{- $axes = $axes | append (dict "label" (index $set.short $id) "title" $set.title "a" (index $scores 0) "b" (index $scores 1) "va" $d.cn1.v "vb" $cell.v "src" $cell.src "tip" (printf "%s. Codename One: %s. %s: %s (source: %s)" $d.label $d.cn1.v $name $cell.v $cell.src)) }}
     {{- end }}
   {{- end }}
   {{- if ge (len $axes) 3 }}{{ $drawn = add $drawn 1 }}
@@ -33,6 +33,13 @@
   <figcaption><strong>{{ $set.title }}: coverage, not a measurement</strong> <span>Each corner is a documented fact, read from the vendor's documentation and from Codename One's. The outer ring is stated support, the middle ring community, third-party, preview or partial support, the centre none. Rows a source does not state are left off. Hover a corner for the wording and the source.</span></figcaption>
   <ul class="cn1-vs-legend" aria-hidden="true"><li><i class="cn1-vs-bar--cn1"></i>Codename One</li><li><i class="cn1-vs-bar--them"></i>{{ $name }}</li></ul>
   {{ partial "vs/radar-svg.html" (dict "axes" $axes "aria" (printf "Coverage of Codename One and %s on %d documented rows of %s; hover a corner for its value and source" $name (len $axes) (lower $set.title))) }}
+  {{- $halves := where $axes "b" 0.5 }}{{ $halvesA := where $axes "a" 0.5 }}
+  {{- if or $halves $halvesA }}
+  <ul class="cn1-vs-notes cn1-vs-radar__halves">
+    {{- range $halvesA }}<li><strong>{{ .label }}, Codename One at half:</strong> {{ .va }}</li>{{ end }}
+    {{- range $halves }}<li><strong>{{ .label }}, {{ $name }} at half:</strong> {{ .vb }} {{ partial "vs/src.html" .src }}</li>{{ end }}
+  </ul>
+  {{- end }}
 </figure>
   {{- end }}
 {{- end }}
