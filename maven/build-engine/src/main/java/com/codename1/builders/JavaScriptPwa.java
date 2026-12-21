@@ -47,7 +47,9 @@ final class JavaScriptPwa {
     private JavaScriptPwa() { }
 
     static void write(File app, BuildRequest request) throws IOException {
-        // Before the first write: a symbolic link in the bundle is refused, not written through.
+        // Before the first write: a symbolic link in the bundle, or the bundle directory itself
+        // being one, is refused rather than written through.
+        if (Files.isSymbolicLink(app.toPath())) throw new IOException("Symlink in browser bundle: " + app);
         collect(app, new ArrayList<File>());
         Map<String, Object> manifest = new LinkedHashMap<String, Object>();
         String name = request.getDisplayName();

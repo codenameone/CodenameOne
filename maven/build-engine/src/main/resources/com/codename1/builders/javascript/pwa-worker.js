@@ -68,9 +68,19 @@
     // busting) nothing asks for a ?v= URL and the files are cached as they come.
     function verified(url, response) {
         if (!response.ok) throw new Error('Precache failed for ' + url + ': ' + response.status);
-        // A file with no recorded hash (index.html, the shell) is never served for a ?v= URL.
         var expected = self.cn1Pwa.files[url.substring(scopeHref.length)];
-        if (!expected) return Promise.resolve(response);
+        if (!expected) {
+            // The shell (index.html) carries no hash, since hosts rewrite HTML. Its build is
+            // checked by its stamp instead: a shell of another build would ask for that build's
+            // ?v= files, which this cache does not hold, and offline the app would not start.
+            return response.clone().text().then(function (html) {
+                var stamp = /data-cn1-app-version\s*=\s*["']([^"']*)["']/.exec(html);
+                if (stamp && self.cn1Pwa.bundle && stamp[1] !== self.cn1Pwa.bundle) {
+                    throw new Error('Precache of ' + url + ' is another build\'s shell');
+                }
+                return response;
+            });
+        }
         return response.clone().arrayBuffer().then(function (body) {
             return crypto.subtle.digest('SHA-256', body);
         }).then(function (digest) {

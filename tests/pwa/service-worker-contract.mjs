@@ -144,6 +144,17 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     await lifecycle('install');
     assert.equal(put.length, Object.keys(bodies).length, 'a host that rewrites the HTML shell still installs');
     put = [];
+    context.self.cn1Pwa.bundle = 'b1b1b1b1b1b1';
+    context.fetch = serve(['index.html', '<html data-cn1-app-version="b1b1b1b1b1b1">page<script>analytics()</script>']);
+    vm.runInNewContext(source, context);
+    await lifecycle('install');
+    assert.equal(put.length, Object.keys(bodies).length, 'this build\'s shell, rewritten by the host, installs');
+    put = [];
+    context.fetch = serve(['index.html', '<html data-cn1-app-version="0e0e0e0e0e0e">page</html>']);
+    vm.runInNewContext(source, context);
+    await assert.rejects(lifecycle('install'), /another build's shell/, 'another build\'s shell fails the install');
+    put = [];
+    dropped.length = 0;
     context.fetch = serve(['translated_app_1.js', 'chunk B']);
     vm.runInNewContext(source, context);
     await assert.rejects(lifecycle('install'), /does not match this build/, 'a replaced file fails the install');
