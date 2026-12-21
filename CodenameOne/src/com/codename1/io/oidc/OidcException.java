@@ -86,6 +86,7 @@ public class OidcException extends IOException {
 
     private final String error;
     private final String errorDescription;
+    private boolean tokensIssued;
 
     public OidcException(String error, String message) {
         super(message != null ? message : error);
@@ -105,6 +106,18 @@ public class OidcException extends IOException {
     /// The short error code (see the constants on this class).
     public String getError() {
         return error;
+    }
+
+    /// Marks a failure that happened after the token endpoint answered with a token set, so
+    /// the grant it was sent with (a rotated refresh token) is already spent.
+    OidcException markTokensIssued() {
+        tokensIssued = true;
+        return this;
+    }
+
+    /// Whether the token endpoint had already issued tokens when this failure happened.
+    boolean isTokensIssued() {
+        return tokensIssued;
     }
 
     /// Human-readable description supplied by the server or the client.

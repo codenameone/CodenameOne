@@ -114,7 +114,9 @@ static void cn1btSync(void (^block)(void)) {
     if (dispatch_get_specific(kCN1BtQueueKey)) {
         block();
     } else {
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1Att);
         dispatch_sync(cn1btGetQueue(), block);
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1Att);
     }
 }
 
@@ -341,7 +343,7 @@ static long long cn1btRegisterL2capChannel(CBL2CAPChannel *channel)
     [w.output open];
     long long h;
     NSMutableDictionary *dict = cn1btChannels();
-    @synchronized (dict) {
+    @synchronized (dict) { // cn1-blocking: L2CAP channel table guards handle->channel map; holders only insert/lookup/remove, never wait
         h = cn1btNextL2capHandle++;
         [dict setObject:w forKey:[NSNumber numberWithLongLong:h]];
     }
@@ -351,7 +353,7 @@ static long long cn1btRegisterL2capChannel(CBL2CAPChannel *channel)
 
 static CN1BtL2capChannel *cn1btChannelForHandle(long long h) {
     NSMutableDictionary *dict = cn1btChannels();
-    @synchronized (dict) {
+    @synchronized (dict) { // cn1-blocking: L2CAP channel table guards handle->channel map; holders only insert/lookup/remove, never wait
         CN1BtL2capChannel *w = [dict objectForKey:
                 [NSNumber numberWithLongLong:h]];
         return [[w retain] autorelease];
@@ -2232,7 +2234,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_btL2capRead___long_byte_1ARRAY_int_int
         if (in.hasBytesAvailable) {
             break;
         }
-        usleep(10000); // 10ms poll; blocking-read contract, off the BT queue
+        CN1_YIELD_THREAD;
+            usleep(10000); // 10ms poll; blocking-read contract, off the BT queue
+            CN1_RESUME_THREAD;
     }
     JAVA_ARRAY a = (JAVA_ARRAY)buffer;
     if (offset < 0 || offset + len > a->length) {
@@ -2269,7 +2273,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_btL2capWrite___long_byte_1ARRAY_int_in
         if (out.hasSpaceAvailable) {
             break;
         }
+        CN1_YIELD_THREAD;
         usleep(10000);
+        CN1_RESUME_THREAD;
     }
     JAVA_ARRAY a = (JAVA_ARRAY)buffer;
     if (offset < 0 || offset + len > a->length) {
@@ -2287,7 +2293,7 @@ void com_codename1_impl_ios_IOSNative_btL2capClose___long(
         CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_LONG channelHandle) {
     NSMutableDictionary *dict = cn1btChannels();
     CN1BtL2capChannel *w = nil;
-    @synchronized (dict) {
+    @synchronized (dict) { // cn1-blocking: L2CAP channel table guards handle->channel map; holders only insert/lookup/remove, never wait
         NSNumber *key = [NSNumber numberWithLongLong:
                 (long long)channelHandle];
         w = [[[dict objectForKey:key] retain] autorelease];

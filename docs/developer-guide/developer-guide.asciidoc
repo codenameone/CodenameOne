@@ -181,6 +181,8 @@ include::Backend-MCP.asciidoc[only=jvm]
 
 include::Backend-Operations.asciidoc[only=jvm]
 
+include::Backend-Kotlin.asciidoc[only=jvm]
+
 include::Python-Backend.asciidoc[only=python]
 
 include::Python-Backend-Web.asciidoc[only=python]

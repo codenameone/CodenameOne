@@ -1366,7 +1366,7 @@ sessionAllowsMoveOperation:(id<UIDragSession>)session {
                     [url stopAccessingSecurityScopedResource];
                 }
                 if (target != nil) {
-                    @synchronized (files) {
+                    @synchronized (files) { // cn1-blocking: files then uriSlots guard the drop slot arrays; holders read slots and build strings, never wait
                         [files replaceObjectAtIndex:slot withObject:target];
                     }
                 }
@@ -1387,7 +1387,7 @@ sessionAllowsMoveOperation:(id<UIDragSession>)session {
                                 // that document, so it is named again rather than fetched
                                 // and copied a second time.
                                 NSString* charset = cn1CharsetNameForUti(uti);
-                                @synchronized (fileBacked) {
+                                @synchronized (fileBacked) { // cn1-blocking: fileBacked guards the file-backed drop list; holders append only, never wait
                                     [fileBacked addObject:@[mime, target,
                                                             charset == nil ? @"" : charset]];
                                 }
@@ -1408,7 +1408,7 @@ sessionAllowsMoveOperation:(id<UIDragSession>)session {
                                     NSString* altTarget = cn1CopyDroppedFile(alt);
                                     if (altTarget != nil) {
                                         NSString* charset = cn1CharsetNameForUti(uti);
-                                        @synchronized (fileBacked) {
+                                        @synchronized (fileBacked) { // cn1-blocking: fileBacked guards the file-backed drop list; holders append only, never wait
                                             [fileBacked addObject:@[mime, altTarget,
                                                                     charset == nil ? @"" : charset]];
                                         }
@@ -1438,11 +1438,11 @@ sessionAllowsMoveOperation:(id<UIDragSession>)session {
                         // its own slot and they are joined below in the order they were
                         // dragged; keeping only the first to arrive threw away every URL but
                         // one, and appending them as they arrived reordered what was left.
-                        @synchronized (uriSlots) {
+                        @synchronized (uriSlots) { // cn1-blocking: uriSlots guards the drop URI slots; holders read/replace slots, never wait
                             [uriSlots replaceObjectAtIndex:slot withObject:@[data, uti]];
                         }
                     } else {
-                        @synchronized (collected) {
+                        @synchronized (collected) { // cn1-blocking: collected guards the drop MIME map; holders insert only, never wait
                             if ([collected objectForKey:mime] == nil) {
                                 // The identifier is kept beside the bytes because it is what
                                 // says how to read them: several standard text UTIs map to the
@@ -1507,8 +1507,8 @@ sessionAllowsMoveOperation:(id<UIDragSession>)session {
         // RFC 2483 separates them with CRLF, which is what the other ports write and read.
         NSMutableArray* ordered = [NSMutableArray array];
         NSMutableString* uris = [NSMutableString string];
-        @synchronized (files) {
-            @synchronized (uriSlots) {
+        @synchronized (files) { // cn1-blocking: files then uriSlots guard the drop slot arrays; holders read slots and build strings, never wait
+            @synchronized (uriSlots) { // cn1-blocking: uriSlots guards the drop URI slots; holders read/replace slots, never wait
                 for (NSUInteger slot = 0; slot < files.count; slot++) {
                     id path = [files objectAtIndex:slot];
                     if (path != [NSNull null]) {

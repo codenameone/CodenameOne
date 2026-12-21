@@ -874,9 +874,11 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_cn1CameraStartVideo___long_java_la
 #endif
     NSString *path = toNSString(CN1_THREAD_GET_STATE_PASS_ARG filePath);
     __block BOOL result = NO;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         result = [cam startVideoToPath:path captureAudio:captureAudio];
     });
+    CN1_RESUME_THREAD;
     return result;
 #else
     return JAVA_FALSE;

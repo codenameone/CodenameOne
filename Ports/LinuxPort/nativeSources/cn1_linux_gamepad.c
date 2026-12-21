@@ -162,7 +162,7 @@ static int cn1PadFindPathLocked(const char* path) {
 static void cn1PadOpen(const char* path) {
     int fd, slot = -1, i;
     struct input_id id;
-    pthread_mutex_lock(&cn1PadLock);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: poll thread, never runs Java; Java acquirers park first because gamepadRumble holds this across ioctl(EVIOCSFF)
     if (cn1PadFindPathLocked(path) >= 0) {
         pthread_mutex_unlock(&cn1PadLock);
         return;
@@ -187,7 +187,7 @@ static void cn1PadOpen(const char* path) {
         return;
     }
 
-    pthread_mutex_lock(&cn1PadLock);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: poll thread, never runs Java; Java acquirers park first because gamepadRumble holds this across ioctl(EVIOCSFF)
     for (i = 0; i < CN1_PAD_MAX; i++) {
         if (cn1Pads[i].fd < 0) {
             slot = i;
@@ -230,7 +230,7 @@ static void cn1PadOpen(const char* path) {
 }
 
 static void cn1PadClose(int slot) {
-    pthread_mutex_lock(&cn1PadLock);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: poll thread, never runs Java; Java acquirers park first because gamepadRumble holds this across ioctl(EVIOCSFF)
     if (cn1Pads[slot].fd >= 0) {
         close(cn1Pads[slot].fd);
     }
@@ -384,7 +384,7 @@ static void* cn1PadThread(void* arg) {
             slots[n] = -1;
             n++;
         }
-        pthread_mutex_lock(&cn1PadLock);
+        pthread_mutex_lock(&cn1PadLock); // cn1-blocking: poll thread, never runs Java; Java acquirers park first because gamepadRumble holds this across ioctl(EVIOCSFF)
         for (i = 0; i < CN1_PAD_MAX; i++) {
             if (cn1Pads[i].fd >= 0) {
                 fds[n].fd = cn1Pads[i].fd;
@@ -398,7 +398,7 @@ static void* cn1PadThread(void* arg) {
             if (errno == EINTR) {
                 continue;
             }
-            usleep(100000);
+            usleep(100000); // cn1-blocking: native pthread started by pthread_create, never runs Java
             continue;
         }
         if (ino < 0) {
@@ -449,9 +449,13 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_gamepadStart__(CODENAME_ONE_THREA
     pthread_t t;
     pthread_attr_t attr;
     int i;
-    pthread_mutex_lock(&cn1PadLock);
+    /* Java threads park while queued on cn1PadLock: gamepadRumble holds it across
+       ioctl(EVIOCSFF), which can wait on the device. Nothing Java while parked. */
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1PadTs);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: Java threads park before taking cn1PadLock; only the poll thread takes it unparked
     if (cn1PadStarted) {
         pthread_mutex_unlock(&cn1PadLock);
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1PadTs);
         return;
     }
     cn1PadStarted = 1;
@@ -459,6 +463,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_gamepadStart__(CODENAME_ONE_THREA
         cn1Pads[i].fd = -1;
     }
     pthread_mutex_unlock(&cn1PadLock);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1PadTs);
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
     pthread_create(&t, &attr, cn1PadThread, NULL);
@@ -469,11 +474,14 @@ JAVA_OBJECT com_codename1_impl_linux_LinuxNative_gamepadName___int_R_java_lang_S
     char name[CN1_PAD_NAME];
     name[0] = 0;
     if (index >= 0 && index < CN1_PAD_MAX) {
-        pthread_mutex_lock(&cn1PadLock);
+        /* Parked while queued: see gamepadStart. */
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1PadTs);
+        pthread_mutex_lock(&cn1PadLock); // cn1-blocking: Java threads park before taking cn1PadLock; only the poll thread takes it unparked
         if (cn1Pads[index].fd >= 0) {
             snprintf(name, sizeof(name), "%s", cn1Pads[index].name);
         }
         pthread_mutex_unlock(&cn1PadLock);
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1PadTs);
     }
     return newStringFromCString(threadStateData, name);
 }
@@ -486,10 +494,14 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_gamepadRumble___int_int_int_int(C
     if (index < 0 || index >= CN1_PAD_MAX) {
         return;
     }
-    pthread_mutex_lock(&cn1PadLock);
+    /* Parked for the whole lock scope: ioctl(EVIOCSFF) and write() below can wait
+       on the device while holding cn1PadLock. Nothing Java until the resume. */
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1PadTs);
+    pthread_mutex_lock(&cn1PadLock); // cn1-blocking: Java threads park before taking cn1PadLock; only the poll thread takes it unparked
     pad = &cn1Pads[index];
     if (pad->fd < 0) {
         pthread_mutex_unlock(&cn1PadLock);
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1PadTs);
         return;
     }
     memset(&effect, 0, sizeof(effect));
@@ -510,4 +522,5 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_gamepadRumble___int_int_int_int(C
         }
     }
     pthread_mutex_unlock(&cn1PadLock);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1PadTs);
 }

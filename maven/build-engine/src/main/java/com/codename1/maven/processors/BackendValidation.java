@@ -187,15 +187,22 @@ final class BackendValidation {
             }
             String i = "cn1I" + (counter++);
             String e = "cn1E" + (counter++);
+            String at = "cn1P" + (counter++);
             sb.append(pad).append("if (").append(expr).append(" != null) {\n");
             sb.append(pad).append("    int ").append(i).append(" = 0;\n");
+            // The collection's path once, and the element's index beside it: the
+            // element's own path is only spelled when one of its checks fails.
+            // Building "lines[7]" for every element of every valid request was
+            // most of the objects a validated body allocated.
+            sb.append(pad).append("    final String ").append(at).append(" = ").append(pathExpr)
+              .append(";\n");
             if (array) {
                 sb.append(pad).append("    for (").append(elementRaw.replace('$', '.'))
                   .append(' ').append(e).append(" : ").append(expr).append(") {\n");
                 sb.append(pad).append("        if (").append(e).append(" != null) {\n");
                 sb.append(pad).append("            ").append(validator(elementRaw)).append('(')
-                  .append(e).append(", ").append(VIOLATIONS).append(".index(").append(pathExpr)
-                  .append(", ").append(i).append("), ").append(violations).append(");\n");
+                  .append(e).append(", ").append(at).append(", ").append(i).append(", ")
+                  .append(violations).append(");\n");
             } else {
                 // Tested, never merely cast: the translated runtime does not
                 // check a cast, so a foreign element would be read as this type.
@@ -205,8 +212,8 @@ final class BackendValidation {
                   .append(elementRaw.replace('$', '.')).append(") {\n");
                 sb.append(pad).append("            ").append(validator(elementRaw)).append("((")
                   .append(elementRaw.replace('$', '.')).append(") ").append(e).append(", ")
-                  .append(VIOLATIONS).append(".index(").append(pathExpr).append(", ").append(i)
-                  .append("), ").append(violations).append(");\n");
+                  .append(at).append(", ").append(i).append(", ").append(violations)
+                  .append(");\n");
             }
             sb.append(pad).append("        }\n");
             sb.append(pad).append("        ").append(i).append("++;\n");
@@ -220,7 +227,7 @@ final class BackendValidation {
         }
         sb.append(pad).append("if (").append(expr).append(" != null) {\n");
         sb.append(pad).append("    ").append(call).append('(').append(expr).append(", ")
-          .append(pathExpr).append(", ").append(violations).append(");\n");
+          .append(pathExpr).append(", -1, ").append(violations).append(");\n");
         sb.append(pad).append("}\n");
         return sb.toString();
     }
@@ -288,7 +295,7 @@ final class BackendValidation {
                 String local = "f" + (counter++);
                 sb.append("        final ").append(BackendJsonCodecs.source(type)).append(' ')
                   .append(local).append(" = ").append(read).append(";\n");
-                sb.append(check(f.getAnnotations(), type, local, VIOLATIONS + ".path(path, "
+                sb.append(check(f.getAnnotations(), type, local, VIOLATIONS + ".path(path, index, "
                         + RestControllerAnnotationProcessor.quote(property) + ")", "violations",
                         "        ", where));
                 any = true;
@@ -340,7 +347,7 @@ final class BackendValidation {
             }
             String simple = binary.substring(pkg.length() == 0 ? 0 : pkg.length() + 1);
             sb.append("\n    public static void validate").append(simple.replace('$', '_'))
-              .append('(').append(binary.replace('$', '.')).append(" v, String path, ")
+              .append('(').append(binary.replace('$', '.')).append(" v, String path, int index, ")
               .append(VIOLATIONS).append(" violations) {\n");
             sb.append(e.getValue());
             sb.append("    }\n");

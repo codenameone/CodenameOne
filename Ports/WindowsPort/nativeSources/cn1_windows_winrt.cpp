@@ -93,7 +93,9 @@ static HRESULT cn1AwaitOp(IAsyncOperation<TOp>* op, TResultPtr result) {
     if (FAILED(hr)) {
         return hr;
     }
+    CN1_YIELD_THREAD;
     WaitForSingleObject(done.Get(), 120000);
+    CN1_RESUME_THREAD;
     return op->GetResults(result);
 }
 

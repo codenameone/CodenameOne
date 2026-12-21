@@ -129,6 +129,7 @@
         <!-- The backend runtime, after sqlite-jdbc because it depends on it. -->
         <module>backend</module>
         <module>backend-test</module>
+        <module>backend-kotlin</module>
         <module>javase</module>
         <module>javase-svg</module>
         <!-- Depends on javase (JavaSEPort/CN1Bootstrap for CEF rasterization),

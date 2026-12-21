@@ -130,6 +130,26 @@ public class DeviceServicesSnippets {
         // end::app-updates[]
     }
 
+    public void appUpdatesEnforce() {
+        // tag::app-updates-enforce[]
+        // In start(), after showing the first form: prompts for a recommended
+        // update and blocks the app on a required one.
+        AppUpdates.enforce();
+        // end::app-updates-enforce[]
+    }
+
+    public void appUpdatesLevel() {
+        // tag::app-updates-level[]
+        AppUpdates.check(new SuccessCallback<AppUpdates.UpdateInfo>() {
+            public void onSucess(AppUpdates.UpdateInfo info) {
+                if (info.getLevel() == AppUpdates.LEVEL_AVAILABLE) {
+                    // show a quiet "update" badge that calls AppUpdates.openStore()
+                }
+            }
+        });
+        // end::app-updates-level[]
+    }
+
     public void backgroundTransfer() {
         // tag::background-transfer[]
         String dest = FileSystemStorage.getInstance().getAppHomePath() + "episode.mp3";

@@ -5526,13 +5526,35 @@ public class BackendBeansTest {
         }
     }
 
+    // Below the ephemeral range (49152+ on macOS, 32768+ on Linux). A port from
+    // new ServerSocket(0) is ephemeral, and once the probe closes the OS hands the
+    // same port to the next outgoing connection -- this JVM's HTTP clients, or a
+    // test run in another checkout -- so the server's bind lost the race now and
+    // then ("Could not bind 127.0.0.1:63545"). Each call moves on from a random
+    // start, so two concurrent runs rarely probe the same ports.
+    private static final java.util.concurrent.atomic.AtomicInteger NEXT_PORT =
+            new java.util.concurrent.atomic.AtomicInteger(20000 + new java.util.Random().nextInt(10000));
+
     private static int freePort() throws Exception {
-        ServerSocket s = new ServerSocket(0);
-        try {
-            return s.getLocalPort();
-        } finally {
-            s.close();
+        for (int tries = 0; tries < 200; tries++) {
+            int port = NEXT_PORT.getAndIncrement();
+            if (port >= 32000) {
+                NEXT_PORT.set(20000);
+                continue;
+            }
+            ServerSocket s = new ServerSocket();
+            try {
+                // The wildcard, as the backend binds: a listener on another local
+                // address (127.0.0.2) would pass a loopback probe and fail the server.
+                s.bind(new java.net.InetSocketAddress(port));
+                return port;
+            } catch (java.io.IOException taken) {
+                // in use; try the next one
+            } finally {
+                s.close();
+            }
         }
+        throw new java.io.IOException("no free port below the ephemeral range");
     }
 
     @Test

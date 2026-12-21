@@ -1,0 +1,101 @@
+{
+  "rounds": 5,
+  "machine": "macOS-26.6.2-arm64-arm-64bit-Mach-O arm64",
+  "workloads": {
+    "intArithmetic": {
+      "checksum": "1307491170054",
+      "rust_ms": 67.201,
+      "parparvm_ms": 67.215,
+      "hotspot_ms": 64.502,
+      "cn1_over_rust": 1.000202138597794,
+      "hotspot_over_rust": 0.959829105386708
+    },
+    "longArithmetic": {
+      "checksum": "6887886960473257608",
+      "rust_ms": 45.879,
+      "parparvm_ms": 45.735,
+      "hotspot_ms": 42.896,
+      "cn1_over_rust": 0.9968604182463185,
+      "hotspot_over_rust": 0.9349721368413084
+    },
+    "mathTranscendental": {
+      "checksum": "4729652805076374709",
+      "rust_ms": 336.57,
+      "parparvm_ms": 189.652,
+      "hotspot_ms": 463.67,
+      "cn1_over_rust": 0.5634851223832954,
+      "hotspot_over_rust": 1.3776350410092066
+    },
+    "arraySequential": {
+      "checksum": "0",
+      "rust_ms": 10.437,
+      "parparvm_ms": 10.564,
+      "hotspot_ms": 16.92,
+      "cn1_over_rust": 1.0121440034491844,
+      "hotspot_over_rust": 1.621156626506024
+    },
+    "arrayRandom": {
+      "checksum": "-2288487891715278",
+      "rust_ms": 263.232,
+      "parparvm_ms": 263.899,
+      "hotspot_ms": 264.271,
+      "cn1_over_rust": 1.0025327743603738,
+      "hotspot_over_rust": 1.0039477147431441
+    },
+    "objectAllocation": {
+      "checksum": "2999790376128",
+      "rust_ms": 88.995,
+      "parparvm_ms": 15.038,
+      "hotspot_ms": 11.346,
+      "cn1_over_rust": 0.16897515288807335,
+      "hotspot_over_rust": 0.12748655033404954
+    },
+    "valueEscape": {
+      "checksum": "1026483456",
+      "rust_ms": 6.255,
+      "parparvm_ms": 4.151,
+      "hotspot_ms": 8.183,
+      "cn1_over_rust": 0.6635760530732955,
+      "hotspot_over_rust": 1.3080821676924308
+    },
+    "hashMapChurn": {
+      "checksum": "49941",
+      "rust_ms": 20.281,
+      "parparvm_ms": 17.067,
+      "hotspot_ms": 20.6,
+      "cn1_over_rust": 0.8415455563268477,
+      "hotspot_over_rust": 1.0157375971510032
+    },
+    "stringBuilding": {
+      "checksum": "-609121604069",
+      "rust_ms": 34.028,
+      "parparvm_ms": 15.393,
+      "hotspot_ms": 15.757,
+      "cn1_over_rust": 0.4523577749451745,
+      "hotspot_over_rust": 0.4630400364401768
+    },
+    "recursion": {
+      "checksum": "33385282",
+      "rust_ms": 60.269,
+      "parparvm_ms": 91.405,
+      "hotspot_ms": 61.215,
+      "cn1_over_rust": 1.5166234574302604,
+      "hotspot_over_rust": 1.0156949662967956
+    },
+    "quicksort": {
+      "checksum": "809667393311589960",
+      "rust_ms": 92.422,
+      "parparvm_ms": 92.55,
+      "hotspot_ms": 93.714,
+      "cn1_over_rust": 1.0013881154414501,
+      "hotspot_over_rust": 1.0139852641546077
+    }
+  },
+  "geomean_cn1_over_rust": 0.7409532554766788,
+  "geomean_hotspot_over_rust": 0.8477520342138195,
+  "toolchains": {
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "clang": "Homebrew clang version 22.1.6",
+    "java": "openjdk version \"1.8.0_372\""
+  }
+}

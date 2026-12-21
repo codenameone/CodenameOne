@@ -387,6 +387,132 @@ class AccessibilitySemanticsTest extends UITestBase {
                 () -> AccessibilityAssertions.assertNoErrors(AccessibilityInspector.snapshot(form)));
     }
 
+    @FormTest
+    void leadContainerIsOneNodeWithTheLeadsRoleLabelAndActions() {
+        implementation.setHardwareGameKeysSupported(false);
+        try {
+            Form form = form();
+            Container row = place(form, new Container(), 0, 0, 300, 60);
+            Label title = place(row, new Label("Invoice 42"), 0, 0, 150, 30);
+            TextField amount = place(row, new TextField("120 EUR"), 0, 30, 150, 30);
+            Button lead = new Button("hidden");
+            lead.setHidden(true);
+            place(row, lead, 0, 0, 1, 1);
+            row.setLeadComponent(lead);
+            final int[] clicks = {0};
+            lead.addActionListener(e -> clicks[0]++);
+
+            AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+            AccessibilityNodeSnapshot node = find(tree, row);
+            assertEquals(AccessibilityRole.BUTTON, node.getRole());
+            assertTrue(node.getLabel().contains("Invoice 42"), node.getLabel());
+            assertTrue(node.getLabel().contains("120 EUR"), node.getLabel());
+            assertNull(findOrNull(tree, title), "descendants of a lead container must not be separate nodes");
+            assertNull(findOrNull(tree, amount), "descendants of a lead container must not be separate nodes");
+            assertNull(findOrNull(tree, lead));
+            AccessibilityAction activate = node.getAction(AccessibilityAction.ACTIVATE);
+            assertNotNull(activate);
+            assertTrue(activate.perform(row, null));
+            assertEquals(1, clicks[0]);
+        } finally {
+            implementation.setHardwareGameKeysSupported(true);
+        }
+    }
+
+    @FormTest
+    void leadContainerTakesTheCheckedStateOfACheckBoxLead() {
+        Form form = form();
+        Container row = place(form, new Container(), 0, 0, 300, 60);
+        place(row, new Label("Notifications"), 0, 0, 150, 30);
+        CheckBox lead = new CheckBox();
+        lead.setHidden(true);
+        place(row, lead, 0, 0, 1, 1);
+        row.setLeadComponent(lead);
+        AccessibilityNodeSnapshot node = find(AccessibilityInspector.snapshot(form), row);
+        assertEquals(AccessibilityRole.CHECKBOX, node.getRole());
+        assertEquals(AccessibilityCheckedState.UNCHECKED, node.getChecked());
+        assertTrue(node.getAction(AccessibilityAction.ACTIVATE).perform(row, null));
+        assertTrue(lead.isSelected());
+        node = find(AccessibilityInspector.snapshot(form), row);
+        assertEquals(AccessibilityCheckedState.CHECKED, node.getChecked());
+    }
+
+    @FormTest
+    void changingTheLeadRebuildsTheMergedNode() {
+        Form form = form();
+        Container row = place(form, new Container(), 0, 0, 300, 60);
+        place(row, new Label("Wifi"), 0, 0, 150, 30);
+        Button button = place(row, new Button("go"), 0, 0, 1, 1);
+        button.setHidden(true);
+        CheckBox box = place(row, new CheckBox(), 0, 0, 1, 1);
+        box.setHidden(true);
+        row.setLeadComponent(button);
+        assertEquals(AccessibilityRole.BUTTON, find(AccessibilityInspector.snapshot(form), row).getRole());
+        row.setLeadComponent(box);
+        assertEquals(AccessibilityRole.CHECKBOX, find(AccessibilityInspector.snapshot(form), row).getRole(),
+                "a lead change must invalidate the cached tree");
+    }
+
+    @FormTest
+    void activateFromAStaleNodeDoesNothingOnceTheLeadChanged() {
+        Form form = form();
+        Container row = place(form, new Container(), 0, 0, 300, 60);
+        place(row, new Label("Row"), 0, 0, 150, 30);
+        Button first = place(row, new Button("a"), 0, 0, 1, 1);
+        Button second = place(row, new Button("b"), 0, 0, 1, 1);
+        final int[] clicks = {0, 0};
+        first.addActionListener(e -> clicks[0]++);
+        second.addActionListener(e -> clicks[1]++);
+        row.setLeadComponent(first);
+        AccessibilityAction activate = find(AccessibilityInspector.snapshot(form), row)
+                .getAction(AccessibilityAction.ACTIVATE);
+        row.setLeadComponent(second);
+        // The action was built for the first lead; the new lead may be another kind of
+        // control, so the stale action does nothing and a fresh snapshot carries the
+        // new lead's own action.
+        assertFalse(activate.perform(row, null));
+        assertEquals(0, clicks[0], "a replaced lead must not be activated");
+        assertEquals(0, clicks[1], "a stale action must not run on the new lead");
+        AccessibilityAction fresh = find(AccessibilityInspector.snapshot(form), row)
+                .getAction(AccessibilityAction.ACTIVATE);
+        fresh.perform(row, null);
+        assertEquals(1, clicks[1]);
+        row.setLeadComponent(null);
+        assertFalse(fresh.perform(row, null));
+        assertEquals(1, clicks[1]);
+    }
+
+    @FormTest
+    void aSliderLeadKeepsItsRangeOnTheMergedNode() {
+        Form form = form();
+        Container row = place(form, new Container(), 0, 0, 300, 60);
+        place(row, new Label("Volume"), 0, 0, 100, 30);
+        Slider slider = place(row, new Slider(), 100, 0, 200, 30);
+        slider.setEditable(true);
+        row.setLeadComponent(slider);
+        AccessibilityNodeSnapshot node = find(AccessibilityInspector.snapshot(form), row);
+        assertNotNull(node.getRange(), "a merged slider node must carry the slider's range");
+    }
+
+    @FormTest
+    void blockLeadDescendantStaysAChildOfTheMergedNode() {
+        Form form = form();
+        Container row = place(form, new Container(), 0, 0, 300, 60);
+        Label title = place(row, new Label("Section"), 0, 0, 150, 30);
+        Button delete = place(row, new Button("Delete"), 200, 0, 80, 30);
+        delete.setBlockLead(true);
+        Button lead = place(row, new Button("hidden"), 0, 0, 1, 1);
+        lead.setHidden(true);
+        row.setLeadComponent(lead);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot node = find(tree, row);
+        assertNull(findOrNull(tree, title));
+        AccessibilityNodeSnapshot deleteNode = findOrNull(tree, delete);
+        assertNotNull(deleteNode, "a blockLead descendant acts on its own and must stay in the tree");
+        assertEquals(node.getId(), deleteNode.getParentId());
+        assertFalse(node.getLabel().contains("Delete"), node.getLabel());
+    }
+
     private Form form() {
         Form form = new Form("Accessible form");
         form.setWidth(400);

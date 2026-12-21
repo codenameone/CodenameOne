@@ -9,7 +9,7 @@ hero:
   eyebrow: 100% native. Fast.
   title: One codebase.
   title_em: Compiled to native.
-  lead: Write your app in Java, Kotlin or Python. Build native apps for phones and desktops, plus JavaScript for the web, with a backend in the same language. Open source and free.
+  lead: "Java from UI to server to serverless. Full-stack programming with shared code as WORA always intended on iOS, Android, Windows, Linux, Mac and JavaScript (web). Ship native apps and a native backend executable with no JVM install. Open source and free."
   ctas:
   - label: Create a project
     href: /initializr/

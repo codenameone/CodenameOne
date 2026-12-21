@@ -80,7 +80,7 @@ enum { OP_NAV_HTML = 2, OP_NAV_URL = 3, OP_EXECUTE = 4, OP_BOUNDS = 5, OP_DESTRO
 
 struct CritLock {
     CRITICAL_SECTION* cs;
-    CritLock(CRITICAL_SECTION* c) : cs(c) { EnterCriticalSection(cs); }
+    CritLock(CRITICAL_SECTION* c) : cs(c) { EnterCriticalSection(cs); } // cn1-blocking: cs guards a short critical section (1 lines) that never waits, enters Java or takes another lock
     ~CritLock() { LeaveCriticalSection(cs); }
 };
 

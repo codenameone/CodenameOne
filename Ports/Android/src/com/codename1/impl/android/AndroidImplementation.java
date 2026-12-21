@@ -4339,12 +4339,19 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
      * before the central directory and return the Codename One channel pair's value.
      */
     private String readDistributionChannel() {
+        return distributionChannel(getContext());
+    }
+
+    /// The channel stamped into the installed APK, or null; see
+    /// `readDistributionChannel()`. Static so the billing selector can ask before
+    /// the implementation is up.
+    static String distributionChannel(Context ctx) {
         if (cn1DistributionChannelResolved) {
             return cn1DistributionChannel;
         }
         cn1DistributionChannelResolved = true;
         try {
-            cn1DistributionChannel = cn1ReadChannelFromApk(getContext().getApplicationInfo().sourceDir);
+            cn1DistributionChannel = cn1ReadChannelFromApk(ctx.getApplicationInfo().sourceDir);
         } catch (Throwable t) {
             cn1DistributionChannel = null;
         }
@@ -4432,6 +4439,18 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         }
         if ("OS".equals(key)) {
             return "Android";
+        }
+        if ("AppInstaller".equals(key)) {
+            // The package that installed this app (com.android.vending for Play); AppUpdates
+            // sends it so a policy built from Play releases never gates another store's install.
+            String installer = StoreBilling.installerOf(getContext());
+            return installer == null ? defaultValue : installer;
+        }
+        if ("AppStore".equals(key)) {
+            // The store this copy came from (play, amazon, huawei, samsung, onestore, rustore),
+            // from the stamped channel or the installer; null when neither names one.
+            String store = StoreBilling.installStore(getContext());
+            return store == null ? defaultValue : store;
         }
         if ("DistributionChannel".equalsIgnoreCase(key) || "cn1.channel".equalsIgnoreCase(key)) {
             // The app store this build was distributed through, stamped into the APK

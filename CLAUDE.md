@@ -923,6 +923,44 @@ calls -- is a warning: it is dead code, not a broken build. Note the offline gat
 reads `target/classes`, so **a stale port build reports natives that no longer
 exist**; rebuild the module before believing a finding.
 
+#### A native that blocks must park its thread for the collector
+
+ParparVM's collector is stop-the-world for Java threads: it waits for every
+thread marked active to reach a safepoint, and the translator adds nothing
+around a native call. A native that blocks -- `dispatch_sync` to the main
+queue, a semaphore or condition wait, a sleep, a lock -- holds every
+collection until it returns; iOS CI measured 10-220 s per cycle, once an
+hour, and a main thread that waits on the collector makes it a deadlock.
+
+Bracket the wait with `CN1_YIELD_THREAD` ... `CN1_RESUME_THREAD` (the `_TS`
+forms take `threadStateData`) in the same function, and keep Java state out of
+the region, block literals written there included: no `threadStateData`, no
+`CN1_THREAD_STATE_PASS*`, no allocation, string or monitor helper, no
+generated Java call. Where the call cannot block a Java thread (main thread
+only, a thread that never ran Java, a lock whose every holder never waits),
+say so on the line: `// cn1-blocking: <reason>`.
+
+The plain pair is not nesting-aware: a helper that yields, called from inside
+a region, yields twice. A helper reachable both from a parked caller and from
+the main queue uses `CN1_YIELD_THREAD_IF_ATTACHED(v)` /
+`CN1_RESUME_THREAD_IF_ATTACHED(v)`, which park only an attached, active thread
+and resume only what they parked. The gate also follows macros that touch Java
+state, keeps a yield inside a block or lambda to that block, fails a resume in
+a branch that does not leave, fails a call to a function that parks with the
+plain pair from inside a region, and fails a lock whose critical section does
+blocking I/O (`send`, `SSL_read`, `fwrite`, `writeToFile:` ...) outside a
+region -- no reason excuses that; park the acquirers or move the I/O out.
+
+`scripts/check-native-blocking-calls.py` (`source-gates.yml`) enforces it over
+the port natives, `vm/backend/native` and the runtime's native entry points.
+No baseline and no exclusions; the helper list is read from the headers.
+
+```bash
+scripts/check-native-blocking-calls.py --self-test
+scripts/check-native-blocking-calls.py            # every tracked native
+scripts/check-native-blocking-calls.py PATH ...   # just these
+```
+
 #### The right name is not enough in C++
 
 A native defined in a `.cpp` or `.mm` file gets its name **mangled** unless it is

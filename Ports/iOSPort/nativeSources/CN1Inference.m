@@ -88,7 +88,7 @@ static NSString *cn1InferenceType(TFLTensorDataType type) {
 
 static CN1InferenceHandle *cn1InferenceHandle(int handle) {
     cn1InferenceEnsureHandles();
-    @synchronized (cn1InferenceHandles) {
+    @synchronized (cn1InferenceHandles) { // cn1-blocking: cn1InferenceHandles guards the handle map; holders insert/lookup/remove, never wait
         return cn1InferenceHandles[@(handle)];
     }
 }
@@ -176,7 +176,7 @@ static NSString *cn1InferenceOpenPath(NSString *path, BOOL deleteModelOnClose,
     value.deleteModelOnClose = deleteModelOnClose;
     cn1InferenceEnsureHandles();
     int handle;
-    @synchronized (cn1InferenceHandles) {
+    @synchronized (cn1InferenceHandles) { // cn1-blocking: cn1InferenceHandles guards the handle map; holders insert/lookup/remove, never wait
         handle = cn1InferenceNextHandle++;
         cn1InferenceHandles[@(handle)] = value;
     }
@@ -411,7 +411,7 @@ void com_codename1_impl_ios_IOSNative_cn1InferenceClose___int(
 #if defined(INCLUDE_CN1_INFERENCE) && !TARGET_OS_WATCH && !TARGET_OS_TV && defined(CN1_HAS_LITERT)
     cn1InferenceEnsureHandles();
     CN1InferenceHandle *value;
-    @synchronized (cn1InferenceHandles) {
+    @synchronized (cn1InferenceHandles) { // cn1-blocking: cn1InferenceHandles guards the handle map; holders insert/lookup/remove, never wait
         value = cn1InferenceHandles[@(handle)];
         [cn1InferenceHandles removeObjectForKey:@(handle)];
     }

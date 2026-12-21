@@ -44,6 +44,26 @@ public class Receipt implements Externalizable {
     /// with the `receiptId`, `userId` and `sku` that Amazon's receipt
     /// verification service asks for.
     public static final String STORE_CODE_AMAZON = "amazon";
+    /// Huawei AppGallery, through HMS In-App Purchases (`android.billing.stores`
+    /// names `huawei`). The transaction id is the order id; `#getOrderData()` is
+    /// a JSON object with the `purchaseToken`, `productId` and `priceType` the
+    /// server verifies, plus Huawei's own purchase JSON as the string
+    /// `inAppPurchaseData` and its `signature`.
+    public static final String STORE_CODE_HUAWEI = "huawei";
+
+    /// Samsung Galaxy Store, through Samsung IAP (`android.billing.stores` names
+    /// `samsung`). The transaction id is Samsung's purchase id, which its receipt
+    /// API verifies.
+    public static final String STORE_CODE_SAMSUNG = "samsung";
+
+    /// ONE store, through its IAP SDK v21 (`android.billing.stores` names
+    /// `onestore`). `#getOrderData()` is the purchase JSON, whose purchase token
+    /// the server verifies.
+    public static final String STORE_CODE_ONESTORE = "onestore";
+
+    /// RuStore, through the RuStore Pay SDK (`android.billing.stores` names
+    /// `rustore`). The transaction id is RuStore's purchase id.
+    public static final String STORE_CODE_RUSTORE = "rustore";
     public static final String STORE_CODE_WINDOWS = "windows";
     public static final String STORE_CODE_SIMULATOR = "simulator";
     private static boolean externalizableRegistered;

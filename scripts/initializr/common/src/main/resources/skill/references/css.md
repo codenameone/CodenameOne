@@ -68,6 +68,26 @@ Title, TitleCommand { color: #1d4ed8; }
 
 This is the right entry point for "make the app look like our brand". Sweeping changes can be applied this way with no need to subclass components.
 
+The native modern themes also expose the accent as theme constants, which drive the bound UIIDs and the selected tab of the iOS native tab bar (`Tabs` at `Component.BOTTOM`). Set them in a `#Constants` block; a variable declared elsewhere (`:root { --brand: ... }`) does not reach the native theme:
+
+```css
+#Constants {
+    --accent-color: #1d4ed8;
+    --accent-color-dark: #60a5fa;   /* set both, or dark mode keeps the default blue */
+    tabSelLensTintColorInt: 1920728; /* iOS 26 light mode: the glass drop over the selected tab tints to this (decimal 0xRRGGBB), not to the accent */
+}
+
+/* iOS 26 dark mode: the selected tab icon is a fixed blue there */
+@media (prefers-color-scheme: dark) {
+    TabIcon.selected { color: var(--accent-color-dark, #60a5fa); }
+    TabIcon.pressed { color: var(--accent-color-dark, #60a5fa); }
+}
+```
+
+The iOS 27 theme needs only the two accent variables; the lens constant and the `TabIcon` overrides are for iOS 26.
+
+At runtime, `UIManager.getInstance().addThemeProps(...)` with `"@accent-color"` and `"@accent-color-dark"` (hex without `#`), plus `"@tabSelLensTintColorInt"` (decimal), retunes the same constants. Components already on screen keep the styles they resolved: call `refreshTheme()` on `Display.getInstance().getCurrent()` and then `revalidate()` it.
+
 ## Supported properties
 
 | Category | Properties |

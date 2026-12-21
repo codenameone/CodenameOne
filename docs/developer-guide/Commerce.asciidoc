@@ -660,7 +660,7 @@ Android builds sell through Google Play by default. In the Play Console, set up 
 
 ==== Amazon Appstore
 
-An Android app is built for one store. To build for the Amazon Appstore, set the build hint:
+To build an app that sells only through the Amazon Appstore, set the build hint:
 
 [source,properties]
 ----
@@ -670,6 +670,42 @@ include::../demos/common/src/main/snippets/developer-guide/commerce.properties[t
 The build then uses the Amazon Appstore SDK instead of the Play Billing Library, declares the receiver Amazon's client answers through, and leaves out the `com.android.vending.BILLING` permission, which the Amazon Appstore doesn't accept. The Google Play settings `android.licenseKey` and `android.billingclient.version` aren't used. Your code doesn't change: `Purchase` and `CommerceManager` behave the same, and receipts carry the store code `Receipt.STORE_CODE_AMAZON`.
 
 For validation, enter your Amazon shared secret (`commerce.amazon.sharedSecret`) on the *Stores* page of the console, and set the Amazon SNS topic ARN in the Amazon store settings there. The same page shows the notification address to register with Amazon. It ends in a token that identifies your app, so copy it as shown.
+
+==== Selling through several Android stores from one APK
+
+One APK can sell through Google Play and other stores. List the extra stores in a build hint:
+
+[source,properties]
+----
+include::../demos/common/src/main/snippets/developer-guide/commerce.properties[tag=commerce-properties-004,indent=0]
+----
+
+The stores are `amazon`, `huawei`, `samsung`, `onestore` and `rustore`. Each one listed adds that store's billing SDK to the app, so list only the stores you sell through. At run time the app picks one store: the store its store variant was made for (`android.storeVariants`), else the store that installed it, else Google Play. Your code doesn't change, and receipts carry the store's code, such as `Receipt.STORE_CODE_HUAWEI`.
+
+Each store needs a setting of its own. A build that lacks one fails and names it:
+
+[cols="1,3",options="header"]
+|===
+|Store
+|Setup
+
+|`huawei`
+|Download `agconnect-services.json` from AppGallery Connect and put it in `native/android`. Huawei Mobile Services must be on the device; the app never prompts to install it.
+
+|`samsung`
+|Nothing. Set `android.samsung.iapMode=test` to test without charges, and never release a test build. Raises the minimum SDK to 23.
+
+|`onestore`
+|Set `android.onestore.publicKey` to the license key from ONE store's Developer Center.
+
+|`rustore`
+|Set `android.rustore.consoleAppId` to the app's id in the RuStore Console. Raises the minimum SDK to 23.
+
+|`amazon`
+|Add `AppstoreAuthenticationKey.pem` from the Amazon developer console to the Android assets.
+|===
+
+With `android.storeVariants`, an app with in-app purchases gets a variant only for the stores in this list; the build log says why any other variant was skipped.
 
 ==== Web billing with Stripe and Paddle
 
@@ -986,6 +1022,10 @@ Commerce reuses the standard `build_key` that every Codename One cloud build alr
 |`android.billing.store`
 |`play`
 |The store an Android app is built for: `play` or `amazon`.
+
+|`android.billing.stores`
+|_(none)_
+|Further stores the app sells through beside Google Play: `amazon`, `huawei`, `samsung`, `onestore`, `rustore`.
 |===
 
 ==== Response signing and self-hosting

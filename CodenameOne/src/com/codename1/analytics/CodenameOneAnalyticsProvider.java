@@ -213,6 +213,13 @@ public class CodenameOneAnalyticsProvider extends AbstractAnalyticsProvider {
             osName = osName.trim();
         }
         AnalyticsJson.appendString(b, "osName", osName == null ? "" : osName, false);
+        // Where this copy was installed from, so reports can be split per store. "AppStore" is
+        // the normalised store (Android: play, amazon, huawei, ...); "AppInstaller" the raw
+        // installer package, which the server maps for stores the device has no name for.
+        String store = d == null ? "" : d.getProperty("AppStore", "");
+        String installer = d == null ? "" : d.getProperty("AppInstaller", "");
+        AnalyticsJson.appendString(b, "store", store == null ? "" : store, false);
+        AnalyticsJson.appendString(b, "installer", installer == null ? "" : installer, false);
         // A coarse browser label on the JavaScript port (empty elsewhere).
         AnalyticsJson.appendString(b, "browser", browserName(d), false);
         // The app-scoped custom dimensions the console segments by. Always
