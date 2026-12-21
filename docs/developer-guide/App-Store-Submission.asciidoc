@@ -216,7 +216,7 @@ waiting for review.
 === Launch sites and waitlists
 
 Before there is a build to test, there is an idea to validate. Launchpad hosts
-a launch page for the app at `https://cloud.codenameone.com/launch/<slug>` for
+a launch page for the app at `cloud.codenameone.com/launch/<slug>` for
 free, and turns interest into a queue of confirmed people you can invite into a
 beta program. It covers what dedicated waitlist services offer and links each
 step to the rest of the platform:
@@ -271,19 +271,7 @@ enough to start collecting addresses:
 
 [source,json]
 ----
-{
-  "slug": "orbit",
-  "spec": {
-    "title": "Orbit",
-    "description": "A planner that plans back.",
-    "blocks": [
-      {"kind": "hero", "heading": "Your week, in orbit",
-       "body": "Tell Orbit what matters and it plans the rest.",
-       "ctaLabel": "Get early access"},
-      {"kind": "waitlist", "heading": "Join the waitlist", "ctaLabel": "Save my spot"}
-    ]
-  }
-}
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-001,indent=0]
 ----
 
 The theme defaults to `light` and the accent to `blue`. The footer credit can be
@@ -300,16 +288,7 @@ image::img/launchpad-step1-minimal.png[A light launch page with a headline and a
 
 [source,json]
 ----
-"theme": "dark",
-"accent": "teal",
-"blocks": [
-  {"kind": "hero", "heading": "Your week, in orbit", "ctaLabel": "Get early access"},
-  {"kind": "features", "heading": "Why Orbit", "items": [
-    {"title": "Offline first", "body": "Works on a plane, syncs when you land."},
-    {"title": "Private", "body": "Your plans stay on your phone."},
-    {"title": "Plans back", "body": "Moves what slipped to the next free hour."}]},
-  {"kind": "waitlist", "heading": "Join the waitlist", "ctaLabel": "Save my spot"}
-]
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-002,indent=0]
 ----
 
 .The dark theme with a teal accent and a features block
@@ -324,14 +303,7 @@ and `launchDate` adds a badge above the headline:
 
 [source,json]
 ----
-"mockUrl": "https://example.com/orbit/",
-"launchDate": "Spring 2027",
-"blocks": [
-  ...
-  {"kind": "mock", "heading": "Try it now",
-   "body": "This is the real app, running in your browser.", "frame": "phone"},
-  ...
-]
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-003,indent=0]
 ----
 
 Visitors use the real app before they leave an address. The figure runs the
@@ -349,21 +321,7 @@ answer is a column in the CSV export. `rewards` are referral milestones. The
 
 [source,json]
 ----
-"leaderboard": true,
-"suggestions": true,
-"referralJump": 5,
-"fields": [{"name": "role", "label": "You are a", "kind": "select", "required": true,
-            "options": ["Student", "Founder", "Team lead"]}],
-"rewards": [{"referrals": 1, "title": "Skip the line", "description": "First beta wave."},
-            {"referrals": 3, "title": "Lifetime Pro", "description": "Every paid feature, for good."}],
-"blocks": [
-  ...
-  {"kind": "rewards", "heading": "Invite friends, skip the line"},
-  {"kind": "leaderboard", "heading": "Top referrers"},
-  {"kind": "suggestions", "heading": "What should we build next?"},
-  {"kind": "faq", "heading": "Questions", "items": [
-    {"title": "Is it free?", "body": "During the beta, yes."}]}
-]
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-004,indent=0]
 ----
 
 Each confirmed referral moves the referrer up `referralJump` places. The
@@ -385,10 +343,7 @@ visitors. Here variant `b` gets half the traffic with a different hero:
 
 [source,json]
 ----
-"variants": [{"key": "b", "weight": 1, "title": "Orbit: stop planning, start doing",
-              "blocks": [{"kind": "hero", "heading": "Stop planning. Start doing.",
-                          "body": "Orbit turns a messy week into a plan in one tap.",
-                          "ctaLabel": "Try it first"}, ...]}]
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-005,indent=0]
 ----
 
 The base page is variant `a`. Add `&v=b` to the preview link to see the
@@ -419,8 +374,7 @@ another site may show in an iframe:
 
 [source,html]
 ----
-<iframe src="https://cloud.codenameone.com/launch/orbit/embed"
-        style="width:100%;height:420px;border:0"></iframe>
+include::../demos/javascript/src/main/snippets/developer-guide/launchpad-tutorial.html[tag=launchpad-tutorial-html-001,indent=0]
 ----
 
 .The embeddable form
