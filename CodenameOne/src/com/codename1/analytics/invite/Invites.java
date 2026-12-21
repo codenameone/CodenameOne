@@ -2461,9 +2461,10 @@ public final class Invites {
         }
         if (gone) {
             referrerAwaitingAck = false;
-            // The code is durable and the store will not be asked again, so
-            // the shared copy has done its work.
-            SharedInstallReferrer.clear();
+            // The code is durable and the store will not be asked again. The
+            // campaign stays in the shared copy until analytics has recorded
+            // it; a reset still erases everything through clear().
+            SharedInstallReferrer.invitesDone();
         }
         referrerSurvived = !gone;
     }

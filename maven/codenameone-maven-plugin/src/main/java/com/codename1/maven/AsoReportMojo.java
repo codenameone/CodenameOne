@@ -70,6 +70,7 @@ public class AsoReportMojo extends AbstractCN1Mojo {
                 : properties != null ? properties.getProperty("codename1.packageName") : null;
         StoreAso aso = new StoreAso(MavenLog.of(getLog()));
         try {
+            StoreAso.checkBaseUrl(baseUrl);
             String jwt = new StoreMetadata(MavenLog.of(getLog())).resolveToken(token, baseUrl);
             aso.report(baseUrl, jwt, pkg, days, asoOut);
         } catch (BuildException e) {

@@ -206,6 +206,9 @@ class StoreAsoTest {
         assertThrows(BuildException.class, () -> StoreAso.requireSecure("http://cloud.example.com/appsec/7.0/aso/x"));
         StoreAso.requireSecure("https://cloud.example.com/appsec/7.0/aso/x");
         StoreAso.requireSecure("http://localhost:8080/x");
+        // Checked before the token is resolved, so no sign-in starts for such a URL.
+        assertThrows(BuildException.class, () -> StoreAso.checkBaseUrl("http://cloud.example.com"));
+        StoreAso.checkBaseUrl(null);
     }
 
     @Test

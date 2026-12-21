@@ -99,6 +99,7 @@ public abstract class StoreAsoTask extends DefaultTask {
         String pkg = getPackageName().getOrNull();
         String base = getBaseUrl().getOrElse(StoreMetadata.DEFAULT_BASE_URL);
         try {
+            StoreAso.checkBaseUrl(base);
             if (getTrack().get()) {
                 String store = getStore().getOrElse("apple");
                 StoreAso.store(store);

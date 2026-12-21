@@ -78,6 +78,7 @@ public class AsoTrackMojo extends AbstractCN1Mojo {
         StoreAso aso = new StoreAso(MavenLog.of(getLog()));
         try {
             StoreAso.store(store);
+            StoreAso.checkBaseUrl(baseUrl);
             String jwt = new StoreMetadata(MavenLog.of(getLog())).resolveToken(token, baseUrl);
             aso.track(baseUrl, jwt, pkg, store, country, StoreAso.list(terms), StoreAso.list(competitors));
         } catch (BuildException e) {

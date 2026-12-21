@@ -60,6 +60,10 @@ class SharedInstallReferrerTest extends UITestBase {
             pending.add(callback);
         }
 
+        void answerOldest(String raw, long begin) {
+            pending.remove(0).onReferrer(raw, 5L, begin);
+        }
+
         void answer(String raw, long begin) {
             List<InstallReferrerCallback> p = new ArrayList<InstallReferrerCallback>(pending);
             pending.clear();
@@ -224,5 +228,39 @@ class SharedInstallReferrerTest extends UITestBase {
         String stored = Preferences.get(SharedInstallReferrer.PREF_RAW, (String) null);
         assertEquals("utm_source=ads&utm_medium=cpc&utm_campaign=x&cn1_invite=abc", stored);
         assertFalse(stored.contains("gclid"));
+    }
+
+    @FormTest
+    void aStaleAnswerLeavesANewerWaiterWaiting() {
+        SharedInstallReferrer.clear();
+        Source s = new Source();
+        Answer old = new Answer();
+        SharedInstallReferrer.request(s, old);
+        SharedInstallReferrer.clear();
+        Answer fresh = new Answer();
+        SharedInstallReferrer.request(s, fresh);
+        s.answerOldest("utm_source=before_reset", 0L);
+        assertNull(fresh.raw, "the stale answer is not delivered");
+        s.answer("utm_source=after_reset", 0L);
+        assertEquals("utm_source=after_reset", fresh.raw, "the newer exchange answers its waiter");
+    }
+
+    @FormTest
+    void anEncodedKeyIsKeptAsTheDimensionsParserReadsIt() {
+        assertEquals("utm%5Fsource=ads&utm_medium=cpc",
+                SharedInstallReferrer.reduce("utm%5Fsource=ads&gclid=x&utm_medium=cpc"));
+    }
+
+    @FormTest
+    void anAcknowledgedInviteKeepsTheCampaignUntilAnalyticsRecordsIt() {
+        SharedInstallReferrer.clear();
+        Source s = new Source();
+        SharedInstallReferrer.request(s, new Answer());
+        s.answer("utm_source=ads&cn1_invite=abc", 0L);
+        SharedInstallReferrer.invitesDone();
+        assertEquals("utm_source=ads", SharedInstallReferrer.cached(), "the invite pair goes, the campaign stays");
+        Preferences.set(InstallSourceDimensions.PREF_RECORDED, true);
+        SharedInstallReferrer.releaseIfDone();
+        assertNull(SharedInstallReferrer.cached(), "released once analytics has recorded it");
     }
 }

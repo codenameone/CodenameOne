@@ -22,6 +22,7 @@
  */
 package com.codename1.analytics.invite;
 
+import com.codename1.analytics.Analytics;
 import com.codename1.io.Log;
 import com.codename1.io.Preferences;
 
@@ -83,10 +84,17 @@ public final class InstallSource {
                 return;
             }
             final InstallReferrerSource src = source;
+            // Analytics.resetClientId() while this read is pending must not see
+            // the old install's campaign recorded under the new id.
+            final String issuedFor = Analytics.clientId();
             SharedInstallReferrer.request(source, new InstallReferrerCallback() {
                 @Override
                 public void onReferrer(String rawReferrer, long referrerClickSeconds,
                         long installBeginSeconds) {
+                    if (!issuedFor.equals(Analytics.clientId())) {
+                        SharedInstallReferrer.clear();
+                        return;
+                    }
                     InstallSourceDimensions.record(rawReferrer, installBeginSeconds);
                     forgetOnceRecorded(src);
                 }

@@ -151,6 +151,11 @@ final class InstallSourceDimensions {
         return null;
     }
 
+    /// A query key as [#param] compares it: URL-decoded, trimmed, ASCII lower case.
+    static String decodeKey(String key) {
+        return asciiLower(decode(key).trim());
+    }
+
     private static String decode(String s) {
         try {
             return Util.decode(s, "UTF-8", true);

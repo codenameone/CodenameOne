@@ -48,6 +48,7 @@ class AndroidInstallReferrerRegistrationTest {
     @Test
     void bothShareOneSource() {
         String s = AndroidGradleBuilder.installReferrerRegistration(true, true);
+        assertTrue(s.indexOf("new com.codename1.impl.android.referrer.AndroidInstallReferrer()") >= 0, s);
         assertEquals(s.indexOf("new com.codename1"), s.lastIndexOf("new com.codename1"), s);
         assertTrue(s.contains("Invites.registerInstallReferrerSource(cn1Referrer)"), s);
         assertTrue(s.contains("InstallSource.recordFrom(cn1Referrer)"), s);

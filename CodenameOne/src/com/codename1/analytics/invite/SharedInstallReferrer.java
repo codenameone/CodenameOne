@@ -115,9 +115,10 @@ final class SharedInstallReferrer {
                         @Override
                         public void run() {
                             if (issued != generation) {
-                                // Cleared while in flight: the waiters were
-                                // the forgotten install's, drop them all.
-                                WAITING.clear();
+                                // Cleared while in flight. clear() already
+                                // dropped the forgotten install's waiters; any
+                                // waiter now in the list belongs to a newer
+                                // exchange and gets that exchange's answer.
                                 return;
                             }
                             String kept = reduce(rawReferrer);
@@ -145,7 +146,6 @@ final class SharedInstallReferrer {
                         @Override
                         public void run() {
                             if (issued != generation) {
-                                WAITING.clear();
                                 return;
                             }
                             for (InstallReferrerCallback c : drain()) {
@@ -181,6 +181,47 @@ final class SharedInstallReferrer {
         Preferences.delete(PREF_BEGIN);
     }
 
+    /// Invites has made its code durable. The invite pair is dropped from the
+    /// copy, and the rest is kept until the install-source dimensions are
+    /// written: the provider may register on a later launch, after the store's
+    /// one-shot flag is gone.
+    static void invitesDone() {
+        String raw = cached();
+        String rest = raw == null ? null : without(raw, "cn1_invite");
+        if (rest == null) {
+            clear();
+            return;
+        }
+        Map<String, Object> m = new HashMap<String, Object>();
+        m.put(PREF_RAW, rest);
+        m.put(PREF_INVITES_DONE, Boolean.TRUE);
+        Preferences.set(m);
+        releaseIfDone();
+    }
+
+    private static String without(String raw, String dropKey) {
+        StringBuilder b = new StringBuilder();
+        int start = 0;
+        int len = raw.length();
+        while (start < len) {
+            int amp = raw.indexOf('&', start);
+            if (amp < 0) {
+                amp = len;
+            }
+            int eq = raw.indexOf('=', start);
+            String key = eq > start && eq < amp
+                    ? InstallSourceDimensions.decodeKey(raw.substring(start, eq)) : "";
+            if (!dropKey.equals(key) && amp > start) {
+                if (b.length() > 0) {
+                    b.append('&');
+                }
+                b.append(raw.substring(start, amp));
+            }
+            start = amp + 1;
+        }
+        return b.length() == 0 ? null : b.toString();
+    }
+
     /// Drops the copy once both consumers are done with it: the install-source
     /// dimensions are written and Invites has read a referrer with no invite
     /// (or Invites is not in use). An invite code is Invites' to release, on ack.
@@ -207,7 +248,9 @@ final class SharedInstallReferrer {
             }
             int eq = raw.indexOf('=', start);
             if (eq > start && eq < amp) {
-                String key = raw.substring(start, eq);
+                // Decoded and trimmed as InstallSourceDimensions.param reads
+                // it, so utm%5Fsource is kept as well as utm_source.
+                String key = InstallSourceDimensions.decodeKey(raw.substring(start, eq));
                 for (String k : KEPT_KEYS) {
                     if (k.equalsIgnoreCase(key)) {
                         if (b.length() > 0) {

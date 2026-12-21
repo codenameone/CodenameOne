@@ -429,6 +429,16 @@ public final class StoreAso {
         }
     }
 
+    /// Refuses a base URL the sign-in token must not travel to. Callers run it before
+    /// resolving the token, so an insecure remote URL never starts a sign-in either.
+    ///
+    /// #### Parameters
+    ///
+    /// - `baseUrl`: the build cloud base URL, or null for the default
+    public static void checkBaseUrl(String baseUrl) throws BuildException {
+        requireSecure(base(baseUrl) + "/");
+    }
+
     private String call(String method, String url, String token, String body) throws BuildException {
         try {
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
