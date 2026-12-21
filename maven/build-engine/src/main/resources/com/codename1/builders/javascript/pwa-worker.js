@@ -81,6 +81,25 @@
                 url = shell;
             }
         }
+        // The build versions every bundle URL with ?v=<hash> (JavaScriptCacheBusting). Such a
+        // URL names one exact file, so it goes to the network (and the browser's HTTP cache)
+        // and this cache only answers offline. Answering it from this cache first
+        // would hand a newer page this bundle's older file under the newer file's URL -- the
+        // very mix of two builds the versioning exists to prevent.
+        if (url.searchParams.has('v') && Array.from(url.searchParams.keys()).length === 1) {
+            var plain = new URL(url.href);
+            plain.search = '';
+            if (!assets.has(plain.href)) return;
+            event.respondWith(fetch(event.request).catch(function (error) {
+                return caches.open(cacheName).then(function (cache) {
+                    return cache.match(plain.href);
+                }).then(function (response) {
+                    if (!response) throw error;
+                    return unredirected(response);
+                });
+            }));
+            return;
+        }
         if (!assets.has(url.href)) return;
         event.respondWith(caches.open(cacheName).then(function (cache) {
             return cache.match(url.href).then(function (response) {

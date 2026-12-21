@@ -116,9 +116,13 @@ final class JavaScriptPwa {
         File page = new File(app, "index.html");
         String html = read(page);
         if (!html.contains(HEAD)) html = html.replace("</head>", HEAD + "</head>");
-        if (!html.contains(SCRIPT)) html = html.replace("</body>", SCRIPT + "</body>");
+        // Matched without its closing quote: the cache-busting step below versions the src.
+        if (!html.contains("<script src=\"cn1-pwa.js")) html = html.replace("</body>", SCRIPT + "</body>");
         write(page, html);
         write(new File(app, "cn1-pwa.js"), resource("pwa.js"));
+        // Every script and stylesheet reference gets a content-hashed ?v= before the service
+        // worker's asset list and version are computed from the result.
+        JavaScriptCacheBusting.apply(app);
 
         // Preserve the port's push/message/notification handlers, replacing only UpUp's
         // TeaVM cache adapter. A rebuild replaces our generated section as well.

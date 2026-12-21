@@ -7935,9 +7935,25 @@
     installNativeTextInteractions();
     log('worker-mode');
     diag('BOOT', 'bridgeMode', 'worker');
+    // The build stamps a hash of the whole bundle on <html data-cn1-app-version>, and
+    // worker.js names its scripts with their own content hashes, so a new build is a new
+    // worker URL and the browser cannot start a cached worker.js of an older one. The page's
+    // query is passed on after it: the worker reads its switches (cn1TextLayer=0, ...) there.
     var workerUrl = 'worker.js';
-    if (global.location && global.location.search) {
-      workerUrl += String(global.location.search);
+    var bundleVersion = null;
+    try {
+      var versionDoc = global.document;
+      bundleVersion = versionDoc && versionDoc.documentElement
+          ? versionDoc.documentElement.getAttribute('data-cn1-app-version') : null;
+    } catch (versionErr) {
+      bundleVersion = null;
+    }
+    var workerQuery = global.location && global.location.search ? String(global.location.search).substring(1) : '';
+    if (bundleVersion) {
+      workerQuery = 'v=' + encodeURIComponent(bundleVersion) + (workerQuery ? '&' + workerQuery : '');
+    }
+    if (workerQuery) {
+      workerUrl += '?' + workerQuery;
     }
     var worker = new Worker(workerUrl);
     global.__parparWorker = worker;

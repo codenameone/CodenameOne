@@ -93,3 +93,21 @@ assert.equal(shellResponse.status, 200);
 assert.equal(shellResponse.headers.get('X-Cached'), scope+'index.html');
 assert.equal(await shellResponse.text(), 'shell of '+scope+'index.html');
 console.log('PASS: atomic precache, waiting updates, scope isolation, navigation queries, API exclusion and redirected shells');
+
+// A ?v=<hash> URL names one exact file of one build (JavaScriptCacheBusting). It must go to the
+// network first: this cache holds the build the worker was installed with, and a newer page
+// asking for its own translated_app_1.js?v=<new> would otherwise run against the old file.
+{
+    context.self.cn1Pwa.startUrl = './index.html';
+    vm.runInNewContext(source, context);
+    const fetched = [];
+    context.fetch = async request => { fetched.push(request.url); return {network:request.url}; };
+    assert.deepEqual(await cached(scope+'translated_app_1.js?v=abc123'), {network:scope+'translated_app_1.js?v=abc123'});
+    assert.deepEqual(fetched, [scope+'translated_app_1.js?v=abc123']);
+    context.fetch = async () => { throw new TypeError('offline'); };
+    assert.equal((await cached(scope+'translated_app_1.js?v=abc123')).cached, scope+'translated_app_1.js',
+        'offline, a versioned file falls back to the copy this bundle cached');
+    assert.equal(await cached(scope+'unknown.js?v=abc123'), null, 'a versioned URL outside the bundle is not intercepted');
+    assert.equal(await cached(scope+'worker.js?v=abc&cn1TextLayer=0'), null, 'other queries are not the bundle\'s');
+    context.fetch = async () => assert.fail('a cached resource should not require the network');
+}

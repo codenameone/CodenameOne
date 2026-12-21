@@ -13664,7 +13664,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
             return out;
         }
         final XMLHttpRequest req = XMLHttpRequest.create();
-        if (url.indexOf("assets/") == 0 && url.indexOf("?") == -1) {
+        // Every file of the bundle is fetched under the build's version, so the HTTP cache cannot
+        // pair this build's code with an older build's theme or resource. That covers the
+        // root-level theme.res and CN1Resource.res as well as assets/, and leaves alone anything
+        // that is not a plain relative path of the bundle (a scheme, an absolute path, a query).
+        if (url.length() > 0 && url.indexOf("?") == -1 && url.indexOf(':') == -1
+                && !url.startsWith("/") && !url.startsWith("#")) {
             url = url + "?v=" + getBuildVersion();
         }
         Uint8Array cachedBytes = assetByteCache.get(url);
