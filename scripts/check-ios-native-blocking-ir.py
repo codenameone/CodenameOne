@@ -240,6 +240,8 @@ class Analysis:
             if m:
                 self.by_sel.setdefault(m.group(2), []).append(n)
         self.unresolved = 0
+        self.blind = set()
+        self.too_deep = set()
         self._summary = {}
         self._holder_hazard = {}
 
@@ -254,11 +256,10 @@ class Analysis:
             exact = [c for c in cands if c.startswith(want + "[" + rc + " ")]
             if exact:
                 return exact
-        if 0 < len(cands) <= 3:
-            return cands
-        if cands:
+        if len(cands) > 3:
+            # over-approximate: an unknown receiver may be any implementer
             self.unresolved += 1
-        return []
+        return cands
 
     def primitive(self, ev):
         """Description when the event itself waits, else None."""
@@ -274,7 +275,7 @@ class Analysis:
         return None
 
     def java(self, ev):
-        if ev[0] == "call" and ev[1] not in self.fns and (JAVA_CALL.match(ev[1]) or ev[1] in self.helpers):
+        if ev[0] == "call" and (ev[1] in self.helpers or (ev[1] not in self.fns and JAVA_CALL.match(ev[1]))):
             return ev[1]
         if ev[0] == "call" and ev[1] in self.fns and JAVA_CALL.match(ev[1]) and not NATIVE_ENTRY.match(ev[1]):
             return ev[1]
@@ -343,13 +344,16 @@ class Analysis:
     def walk(self, entry):
         """Findings (kind, path, what) from one native entry."""
         out = []
-        seen = set()
+        seen = {}
 
         def go(fn, active, held, path, depth):
             sig = (fn, active, tuple(held))
-            if sig in seen or depth > 12:
+            if sig in seen:
+                return seen[sig]
+            if depth > 30:
+                self.too_deep.add(fn)
                 return active
-            seen.add(sig)
+            seen[sig] = active
             held = list(held)
             for ev in self.fns[fn]["events"]:
                 if ev[0] == "yield":
@@ -381,6 +385,9 @@ class Analysis:
                         if NATIVE_ENTRY.match(c):
                             continue
                         active = go(c, active, held, path + [fn], depth + 1)
+                    if ev[0] == "call" and ev[1].startswith("%"):
+                        self.blind.add((fn, "indirect call (function pointer / inline block)", active))
+            seen[sig] = active
             return active
 
         go(entry, True, [], [], 0)
@@ -475,7 +482,7 @@ def main():
         parse_module(p, fns, None, None)
     an = Analysis(fns, helpers)
     entries = sorted(n for n in fns if re.search(args.entry, n) and NATIVE_ENTRY.match(n))
-    if len(lls) < 50 or len(entries) < 500:
+    if len(lls) < 50 or (len(entries) < 500 and args.entry == ap.get_default('entry')):
         print("ERROR: %d modules / %d entries; the harness is broken" % (len(lls), len(entries)))
         return 2
     findings = {}
@@ -484,6 +491,11 @@ def main():
             findings.setdefault((kind, path[-1], what), path)
     for (kind, fn, what), path in sorted(findings.items()):
         print("%s: %s: %s\n    path: %s" % (kind, fns[fn]["file"] + ":" + fn, what, " -> ".join(path)))
+    for fn, what, active in sorted(an.blind):
+        if active:
+            print("BLIND (active): %s: %s" % (fn, what))
+    for fn in sorted(an.too_deep):
+        print("BLIND (depth): %s" % fn)
     print("%d modules, %d functions, %d entries, %d unresolved sends, %d findings"
           % (len(lls), len(fns), len(entries), an.unresolved, len(findings)))
     return 1 if findings else 0
