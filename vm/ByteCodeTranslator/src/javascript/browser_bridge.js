@@ -7341,6 +7341,18 @@
         if (fontUrl !== 'icon.png' && fontUrl.indexOf('assets/') !== 0) {
           fontUrl = 'assets/' + fontUrl;
         }
+        // A bundle file, so it is fetched under the build's version like every other one
+        // (data-cn1-app-version, stamped by the build's JavaScriptCacheBusting).
+        var fontVersion = null;
+        try {
+          fontVersion = global.document && global.document.documentElement
+              ? global.document.documentElement.getAttribute('data-cn1-app-version') : null;
+        } catch (fontVersionErr) {
+          fontVersion = null;
+        }
+        if (fontVersion && fontUrl.indexOf('?') < 0) {
+          fontUrl += '?v=' + encodeURIComponent(fontVersion);
+        }
       }
     }
     return new Promise(function(resolve) {

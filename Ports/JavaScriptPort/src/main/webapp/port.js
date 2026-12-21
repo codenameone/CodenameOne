@@ -3782,6 +3782,7 @@ function cn1WorkerFontFacePromise(fontName, rawPath, fontFormat) {
       if (url !== "icon.png" && url.indexOf("assets/") !== 0) {
         url = "assets/" + url;
       }
+      url = cn1BundleUrl(url);
     }
     // Cache the in-flight/settled load per (family,url) so repeated
     // createTrueTypeFont calls for the same font share one fetch and the
