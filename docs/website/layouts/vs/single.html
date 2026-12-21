@@ -12,6 +12,21 @@
     {{ partial "breadcrumbs.html" . }}
     <p class="cn1-eyebrow">{{ index hugo.Data.compare.categories $c.category }}</p>
     <h1>{{ .Title }}</h1>
+    {{- /* A web framework is compared with the Codename One that does the same job: a UI library
+           for pages (React, Angular) with the server-rendered HTML views, a way to run a whole
+           application in the browser (GWT, Vaadin, Blazor) with the JavaScript port. A PWA is not a
+           competitor at all but one of the targets that port builds. */ -}}
+    {{- with $c.cn1_web }}
+    <aside class="cn1-vs-webmode">
+      {{- if eq . "views" }}
+      <p><strong>Compared with Codename One's HTML views.</strong> {{ $c.name }} builds the pages of a web front end, so this page sets it against the Codename One feature for that job: <a href="/developer-guide/backend-views/">server-rendered HTML views</a>, HTML templates compiled into the Java or Python server, with htmx for partial updates. Codename One can also compile a whole app to run in the browser; that is the <a href="/developer-guide/working-with-javascript/">JavaScript port</a>, compared on the <a href="/vs/codename-one-vs-gwt/">GWT</a> and <a href="/vs/codename-one-vs-blazor/">Blazor</a> pages.</p>
+      {{- else if eq . "port" }}
+      <p><strong>Compared with Codename One's JavaScript port.</strong> {{ $c.name }} runs an application in the browser, so this page sets it against the Codename One feature for that job: the <a href="/developer-guide/working-with-javascript/">JavaScript port</a>, which compiles the whole app, UI toolkit included, to JavaScript and installs it as a progressive web app. For light pages rendered by the server, Codename One has <a href="/developer-guide/backend-views/">HTML views</a>, compared on the <a href="/vs/codename-one-vs-react/">React</a> page.</p>
+      {{- else if eq . "target" }}
+      <p><strong>A PWA is a Codename One target, not a competitor.</strong> Every Codename One <a href="/developer-guide/working-with-javascript/#pwa_deployment">web build is a progressive web app</a>: the build writes the manifest, the icons and a service worker that caches the app for offline use, and the browser installs it like any other PWA. This page compares writing a PWA by hand with web tooling against building one, along with the store apps, from a Codename One codebase.</p>
+      {{- end }}
+    </aside>
+    {{- end }}
     {{- with $c.abstract }}<div class="cn1-vs-abstract">{{ $.RenderString (dict "display" "block") . }}</div>{{ else }}<p>{{ $c.summary }}</p>{{ end }}
     {{- with $c.deep_dive }}<p class="cn1-vs-deep-dive">The long-form comparison, with screenshots and the full benchmark write-up: <a href="{{ .url }}">{{ .label }}</a>.</p>{{ end }}
     <div class="cn1-action-row">

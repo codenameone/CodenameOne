@@ -8,7 +8,42 @@ languages:
 website: https://helidon.io/docs/v4/#/
 summary: Java framework for developing microservices, with MP and SE programming models and GraalVM native image builds.
 blurb: Oracle's Java microservice framework. Codename One ships a native binary with no JVM, and the app that calls it.
-cells: {}
+cells:
+  lang.primary:
+    v: 'Java'
+    r: par
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Helidon CLI dev mode rebuilds and restarts on change; debug with any Java debugger; a native image is a separate GraalVM build'
+    r: par
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, TLS, WebSocket and gRPC; every request on a virtual thread'
+    r: par
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing, config, security, health, metrics and a database client; the MicroProfile edition adds CDI and JPA'
+    r: par
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Helidon serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/helidon-io/helidon
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Ahead of both Helidon builds in a small container, though not by much on writes. In one interleaved 128 MB run at 8 connections, Codename One served 165,731 GETs and 59,745 validated POSTs a second; Helidon SE on the JVM served 71,465 and 49,448, and as a GraalVM native image 57,339 and 33,520. By the median of six rounds Codename One led Helidon on the JVM by 1.4 times on POSTs and 2.2 times on GETs, and Helidon won individual rounds on both.

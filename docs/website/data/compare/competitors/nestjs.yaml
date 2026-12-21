@@ -36,6 +36,31 @@ cells:
     v: 44.3 MB app with node_modules, plus Node
     r: win
     src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'V8 generational garbage collector'
+    r: par
+    src: https://v8.dev/blog/trash-talk
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'nest start --watch recompiles and restarts on change; debug with the Node inspector'
+    r: par
+    src: https://docs.nestjs.com/first-steps
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1 through the Express or Fastify adapter; WebSocket and microservice transports (gRPC, MQTT, NATS)'
+    r: par
+    src: https://docs.nestjs.com/
+    at: 2026-12-21
+  backend.included:
+    v: 'Controllers, DI, modules, guards, validation pipes and scheduling; ORM through TypeORM, Prisma or MikroORM integrations'
+    r: par
+    src: https://docs.nestjs.com/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'Partial: TypeScript DTOs and types can be shared with a web or React Native client'
+    r: par
+    src: https://docs.nestjs.com/
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Works in 128 MB. In one run NestJS idled at 106.8 MB in a 128 MB container to Codename One's 28.8 MB. Its best cell was 407 lists of 100 a second on one connection, where Codename One served 6.3 times that by the median of per-round ratios.

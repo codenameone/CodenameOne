@@ -35,6 +35,31 @@ cells:
     r: win
     src: ev:embedded-json-service-2026
     at: 2026-12-16
+  perf.gc:
+    v: 'No garbage collector: memory is managed by Rust''s ownership and borrow rules, checked at compile time'
+    r: par
+    src: https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Every change is a Rust compile; debugging is with a native debugger (LLDB or GDB) on the compiled binary'
+    r: win
+    src: https://doc.rust-lang.org/book/ch01-03-hello-cargo.html
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1 and HTTP/2 on Hyper; TLS through a separate crate such as Rustls'
+    r: par
+    src: https://github.com/tokio-rs/axum
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing, extractors and middleware on Tower; database, sessions and auth are separate crates'
+    r: win
+    src: https://github.com/tokio-rs/axum
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Axum serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/tokio-rs/axum
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One

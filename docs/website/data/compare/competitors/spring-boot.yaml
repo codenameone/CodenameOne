@@ -25,6 +25,41 @@ cells:
     v: Native image 91.4 MB; JVM jar 20.6 MB plus a JDK
     r: win
     src: ev:orders-grid-2026-12
+  lang.primary:
+    v: 'Java; Kotlin supported'
+    r: par
+    src: https://docs.spring.io/spring-boot/reference/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://docs.spring.io/spring-boot/reference/
+    at: 2026-12-21
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'DevTools automatic restart and any Java debugger; native image is a separate GraalVM build'
+    r: par
+    src: https://docs.spring.io/spring-boot/reference/using/devtools.html
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS on Tomcat, Jetty, Undertow or Netty; virtual threads with a property'
+    r: par
+    src: https://docs.spring.io/spring-boot/reference/
+    at: 2026-12-21
+  backend.included:
+    v: 'MVC controllers, Spring Data ORM, DI, security, sessions and scheduling; migrations through Flyway or Liquibase'
+    r: par
+    src: https://docs.spring.io/spring-boot/reference/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Spring Boot serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/spring-projects/spring-boot
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Survives a small container. In one run in a 128 MB container Spring Boot on the JVM never came up, in 0 of 6 rounds. Its GraalVM native image did, and Codename One was ahead of it on all nine cells, by 3.1 to 6.3 times. At 8 connections the native image served 25.9k GETs, 14.5k POSTs and 2.2k lists of 100 a second; Codename One served 156k, 76k and 7.3k.

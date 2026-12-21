@@ -1,10 +1,12 @@
 name: Progressive web apps
 slug: pwa
+title: Progressive web apps, built with Codename One
 category: web
 license: 'None: open web standards, no licence fee'
 website: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
 summary: A progressive web app is a web application built with web platform technologies that can be installed on the
   device and can work offline.
+cn1_web: target
 cells:
   reach.android:
     v: 'Yes: Chrome on Android installs PWAs'
@@ -106,7 +108,7 @@ edge:
 blurb: Web app installed from the browser. Codename One builds store-installable iOS and Android apps with its own renderer;
   its Android list app measured a 2.0 MB APK and 27.2 MB idle.
 abstract: |-
-  A progressive web app is a web app the browser installs. Codename One builds store-installable iOS and Android apps with its own renderer compiled in. Its Android build of a list app measured a 2.0 MB APK, a 296 ms cold start and 27.2 MB idle.
+  What else comes from the same codebase? Codename One also builds store-installable iOS and Android apps with its own renderer compiled in; its Android build of a list app measured a 2.0 MB APK, a 296 ms cold start and 27.2 MB idle.
 
   A PWA is a client, and the server it reads from is a separate application. Codename One builds the apps for phones, desktops and the web and the server they call from one codebase, with shared entity classes.
 story:

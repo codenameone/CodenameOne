@@ -24,6 +24,41 @@ cells:
     v: 10.6 MB jar plus a JDK
     r: win
     src: ev:orders-grid-2026-12
+  lang.primary:
+    v: 'Java; Kotlin and Groovy supported'
+    r: par
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Continuous build mode restarts on change; debug with any Java debugger; native image is a separate GraalVM build'
+    r: par
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS on Netty; WebSocket and gRPC supported'
+    r: par
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  backend.included:
+    v: 'Compile-time DI, HTTP server, Micronaut Data (JDBC and JPA) with Flyway or Liquibase, security and scheduling'
+    r: par
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Micronaut serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/micronaut-projects/micronaut-core
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Ahead of both Micronaut builds in a small container. In one interleaved run in a 128 MB container, Codename One served 165,731 GETs, 59,745 validated POSTs and 9,227 lists of 100 a second at 8 connections; Micronaut's GraalVM native image served 31,807, 11,457 and 1,268, and Micronaut on the JVM 8,565, 2,146 and 433. By the median over six rounds Codename One was ahead of the native image on every cell, by 2.3 to 7.1 times.

@@ -8,7 +8,42 @@ languages:
 website: https://vertx.io/docs/vertx-core/java/
 summary: Toolkit for event-driven applications on the JVM, with handlers run on event-loop threads.
 blurb: Reactive JVM toolkit. Codename One serves plain blocking Java on virtual threads from a native binary.
-cells: {}
+cells:
+  lang.primary:
+    v: 'Java; Kotlin, Groovy and Scala supported'
+    r: par
+    src: https://vertx.io/docs/vertx-core/java/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://vertx.io/docs/vertx-core/java/
+    at: 2026-12-21
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Launcher redeploy mode reloads verticles on change; debug with any Java debugger; a native image is a separate GraalVM build'
+    r: par
+    src: https://vertx.io/docs/vertx-core/java/#_vert_x_launcher
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, TLS, WebSocket, TCP and UDP on event loops, not a thread per connection'
+    r: par
+    src: https://vertx.io/docs/vertx-core/java/
+    at: 2026-12-21
+  backend.included:
+    v: 'A toolkit: HTTP server, clients and event bus; web routing, ORM, DI and security are separate modules or libraries'
+    r: win
+    src: https://vertx.io/docs/vertx-core/java/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Vert.x serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/eclipse-vertx/vert.x
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Close to Vert.x, and behind it on one cell. In one interleaved 128 MB run Codename One served 165,731 GETs a second at 8 connections to Vert.x's 112,365, and 9,227 lists of 100 to its 4,150. On validated POSTs the two were level at 8 connections, and at 64 connections Vert.x was ahead, 74,152 a second to Codename One's 67,878.

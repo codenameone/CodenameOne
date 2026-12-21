@@ -7,6 +7,7 @@ languages:
 - Java
 website: https://www.gwtproject.org/
 summary: GWT is a development toolkit that compiles Java source code into JavaScript for browser-based applications.
+cn1_web: port
 cells:
   reach.windows:
     v: 'No: no desktop app target is named; the output runs in a browser'

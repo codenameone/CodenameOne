@@ -373,3 +373,6 @@ body.dark .cn1-vs-page, body.dark .cn1-vs-inline { --cn1-vs-cn1: #5b8af5; --cn1-
 .cn1-vs-features-legend { color: var(--cn1-muted); font-size: 14px; }
 .cn1-vs-inbox h3 { margin-top: 32px; }
 .cn1-vs-inbox > p { max-width: 760px; }
+
+.cn1-vs-webmode { max-width: 72ch; margin: 16px 0 8px; padding: 12px 16px; border-left: 3px solid var(--cn1-vs-cn1); background: color-mix(in srgb, var(--cn1-vs-cn1) 8%, transparent); border-radius: 0 6px 6px 0; }
+.cn1-vs-webmode p { margin: 0; }

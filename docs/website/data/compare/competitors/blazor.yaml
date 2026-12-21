@@ -9,6 +9,7 @@ languages:
 website: https://learn.microsoft.com/en-us/aspnet/core/blazor/
 summary: Blazor is a .NET web UI framework that runs C# components in the browser on WebAssembly or renders them on the
   server.
+cn1_web: port
 cells:
   reach.windows:
     v: 'Via Blazor Hybrid in WPF, Windows Forms or .NET MAUI'

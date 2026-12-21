@@ -7,6 +7,7 @@ languages:
 website: https://yew.rs
 summary: Yew is a Rust framework for web applications that run in the browser as WebAssembly, with a server renderer
   that outputs HTML.
+cn1_web: views
 cells:
   reach.watch:
     v: 'No: no watch target is listed'

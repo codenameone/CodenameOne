@@ -7,6 +7,7 @@ languages:
 website: https://book.leptos.dev
 summary: Leptos is a Rust web framework whose applications run in the browser as WebAssembly, with optional server-side
   rendering.
+cn1_web: views
 cells:
   reach.watch:
     v: 'No: no watch target is listed'

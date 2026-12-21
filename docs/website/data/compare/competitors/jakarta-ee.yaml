@@ -21,6 +21,31 @@ cells:
     r: win
     src: https://jakarta.ee/specifications/platform/
     at: 2026-12-16
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Deploy to a Jakarta EE runtime (WildFly, Payara, Open Liberty); redeploy on change and debug with any Java debugger'
+    r: par
+    src: https://jakarta.ee/specifications/platform/
+    at: 2026-12-21
+  backend.protocols:
+    v: 'Servlet, WebSocket and REST over HTTP; HTTP/2 and TLS are provided by the runtime'
+    r: par
+    src: https://jakarta.ee/specifications/platform/
+    at: 2026-12-21
+  backend.included:
+    v: 'Servlets, REST, CDI, JPA, validation, security, transactions and messaging'
+    r: par
+    src: https://jakarta.ee/specifications/platform/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Jakarta EE serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/jakartaee/platform
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Runs where an application server could not. In one interleaved 128 MB run, the orders service as a Jakarta EE 10 application on Open Liberty never answered a request in six rounds; Codename One started in 22 ms, idled at 31.0 MB and served 165,731 GETs a second at 8 connections.

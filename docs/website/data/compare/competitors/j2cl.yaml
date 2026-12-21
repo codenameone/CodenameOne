@@ -7,6 +7,7 @@ languages:
 - Java
 website: https://github.com/google/j2cl
 summary: J2CL is a Java-to-JavaScript transpiler from Google that emits Closure-style JavaScript.
+cn1_web: port
 cells:
   reach.windows:
     v: 'No: no desktop app target is named; the output runs in a browser'

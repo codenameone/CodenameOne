@@ -20,6 +20,31 @@ cells:
     r: win
     src: https://github.com/ktorio/ktor
     at: 2026-12-16
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Development mode auto-reloads on the JVM; debug with any JVM debugger; a native image is a separate GraalVM build'
+    r: par
+    src: https://ktor.io/docs/server-auto-reload.html
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, TLS and WebSocket on Netty, CIO, Jetty or Tomcat engines; coroutines per request'
+    r: par
+    src: https://ktor.io/docs/server-engines.html
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing and plugins for auth, sessions and content negotiation; ORM (Exposed) and DI are separate libraries'
+    r: win
+    src: https://ktor.io/docs/welcome.html
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'Partial: Kotlin Multiplatform modules can share models and validation with a Kotlin client'
+    r: par
+    src: https://github.com/ktorio/ktor
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Ahead of Ktor in a small container. In an interleaved 128 MB run at 8 connections, Codename One served 165,762 GETs and 62,605 validated POSTs a second. Ktor on the JVM served 1,353 and 697 and ran out of memory in every round; with its JIT stopped at the first tier it fit, never failed, and served 15,889 and 7,152.

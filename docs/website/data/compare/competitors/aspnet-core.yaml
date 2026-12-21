@@ -36,6 +36,31 @@ cells:
     v: 10.8 MB Native AOT binary
     r: par
     src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'Generational, concurrent .NET garbage collector'
+    r: par
+    src: https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/fundamentals
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'dotnet watch hot reload and the Visual Studio debugger'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/tutorials/dotnet-watch
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, HTTP/3 and TLS on Kestrel'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  backend.included:
+    v: 'MVC and minimal APIs, DI, Entity Framework Core ORM with migrations, Identity, sessions and hosted services'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'Partial: C# models can be shared with a Blazor or .NET MAUI client'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Ahead of Native AOT on all 9 cells. GET of a 2.4 KB order 23.1k, 253k and 295k requests a second at 1, 8 and 64

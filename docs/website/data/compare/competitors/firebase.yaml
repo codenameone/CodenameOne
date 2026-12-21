@@ -15,6 +15,36 @@ summary: Google hosted backend service with a document database, authentication,
   SDKs.
 blurb: Google's hosted backend. Codename One is a server you own and host anywhere, sharing code with its apps.
 cells:
+  backend.hosting:
+    v: 'Google runs it: a managed service inside a Google Cloud project, with no self-hosted edition'
+    r: par
+    src: https://firebase.google.com/docs/projects/learn-more
+    at: 2026-12-21
+  backend.data_model:
+    v: 'Document database: Cloud Firestore stores collections of JSON-like documents, with no joins or schema migrations'
+    r: par
+    src: https://firebase.google.com/docs/firestore/data-model
+    at: 2026-12-21
+  backend.auth:
+    v: 'Firebase Authentication for sign-in; access is enforced by Security Rules, a separate rules language'
+    r: par
+    src: https://firebase.google.com/docs/rules
+    at: 2026-12-21
+  backend.realtime:
+    v: 'Live snapshot listeners on documents and queries'
+    r: par
+    src: https://firebase.google.com/docs/firestore/query-data/listen
+    at: 2026-12-21
+  backend.cn1_client:
+    v: 'Yes: Codename One apps call Firestore, Storage, Auth, Remote Config, Analytics and FCM through the framework, with no plugin'
+    r: par
+    src: ev:doc-cloud-clients
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: data is shaped by documents and rules, not by classes shared with the app'
+    r: win
+    src: https://firebase.google.com/docs/firestore/data-model
+    at: 2026-12-21
   lang.primary:
     v: Kotlin and Java for Android; JavaScript for the web SDK
     r: par
@@ -22,6 +52,8 @@ cells:
     at: 2026-12-16
 strengths: []
 edge:
+- claim: Firebase from a Codename One app. The core framework has pure-Java clients for Cloud Firestore (documents, queries, batched writes, live listeners), Firebase Storage, Authentication and Remote Config, and providers for Firebase Analytics and FCM push, on every target.
+  src: ev:doc-cloud-clients
 - claim: Your own server. A Codename One backend is a 12.5 MB native binary you run on any Linux host or container; in the
     orders benchmark it idled at 34 MB and served 253k reads a second on two cores.
   src: ev:orders-grid-2026-12
@@ -42,6 +74,8 @@ edge:
     app that calls it.
   src: ev:doc-backend
 abstract: |-
+  You don't have to choose between them. Codename One's core framework ships pure-Java clients for Cloud Firestore, Firebase Storage, Authentication and Remote Config, and sends analytics and push through Firebase, so an iOS, Android, web or desktop app built with Codename One can use Firebase as its backend with no plugin. The rest of this page is about the other choice: running a backend of your own.
+
   Firebase is Google's hosted backend: a document database, authentication, hosting and functions, reached through client SDKs. Codename One is the other way to get a backend, a server you write and own, compiled to a 12.5 MB native binary that runs on any Linux host or container. This page compares the two approaches; there is no benchmark between a framework and a hosted service.
 
   A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Firebase gives your apps a backend to call; Codename One gives you the backend as your own code, and the apps too.

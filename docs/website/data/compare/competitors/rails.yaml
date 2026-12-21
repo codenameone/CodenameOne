@@ -20,6 +20,31 @@ cells:
     r: win
     src: https://guides.rubyonrails.org/getting_started.html
     at: 2026-12-16
+  perf.gc:
+    v: 'Ruby has a generational, incremental garbage collector'
+    r: par
+    src: https://github.com/rails/rails
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Development server reloads code on each request; debug with the debug gem'
+    r: par
+    src: https://guides.rubyonrails.org/getting_started.html
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1 through Puma; TLS and HTTP/2 come from a proxy in front'
+    r: win
+    src: https://guides.rubyonrails.org/getting_started.html
+    at: 2026-12-21
+  backend.included:
+    v: 'Active Record ORM with migrations, controllers, sessions, Active Job, mailers and WebSockets via Action Cable'
+    r: par
+    src: https://guides.rubyonrails.org/getting_started.html
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Rails serves the API; the client is a separate codebase'
+    r: win
+    src: https://guides.rubyonrails.org/getting_started.html
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One

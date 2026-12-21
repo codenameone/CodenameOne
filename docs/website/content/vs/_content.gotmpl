@@ -1,6 +1,6 @@
 {{/* One page per file in data/compare/competitors; see scripts/compare/README.md. */}}
 {{ range $slug, $c := hugo.Data.compare.competitors }}
-  {{ $title := printf "Codename One vs %s" $c.name }}
+  {{ $title := $c.title | default (printf "Codename One vs %s" $c.name) }}
   {{ $.AddPage (dict
       "path" (printf "codename-one-vs-%s" $slug)
       "kind" "page"

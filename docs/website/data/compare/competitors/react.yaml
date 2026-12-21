@@ -9,6 +9,7 @@ languages:
 website: https://react.dev
 summary: JavaScript library for building user interfaces from components; react-dom renders them in the browser DOM and
   on the server.
+cn1_web: views
 cells:
   reach.watch:
     v: 'No: no watch target is listed'

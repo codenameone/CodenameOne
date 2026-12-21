@@ -20,6 +20,31 @@ cells:
     r: par
     src: https://docs.djangoproject.com/en/stable/faq/install/
     at: 2026-12-16
+  perf.gc:
+    v: 'Reference counting with a cycle collector in CPython'
+    r: par
+    src: https://docs.python.org/3/library/gc.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'runserver reloads on every code change; debug with pdb or any Python debugger'
+    r: par
+    src: https://docs.djangoproject.com/en/stable/ref/django-admin/#runserver
+    at: 2026-12-21
+  backend.protocols:
+    v: 'WSGI and ASGI; HTTP and TLS come from the server in front (Gunicorn, Uvicorn)'
+    r: win
+    src: https://docs.djangoproject.com/en/stable/intro/overview/
+    at: 2026-12-21
+  backend.included:
+    v: 'ORM with migrations, auth, sessions, admin, templates and forms; scheduling and dependency injection are not included'
+    r: par
+    src: https://docs.djangoproject.com/en/stable/intro/overview/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Django serves the API; the client is a separate codebase'
+    r: win
+    src: https://docs.djangoproject.com/en/stable/intro/overview/
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One

@@ -9,6 +9,7 @@ languages:
 website: https://vaadin.com
 summary: Vaadin Flow is a Java framework that builds web UIs whose components run on the server and reach the browser
   as DOM updates.
+cn1_web: port
 cells:
   reach.windows:
     v: 'No: no desktop app target is named; the output runs in a browser'
@@ -117,7 +118,7 @@ edge:
 blurb: Java web UI kept on the server. Codename One's HTML views with htmx are stateless server-rendered pages, 22 KB
   and 192 ms to interactive on Slow 4G for a 1,000-row list, and the same Java also ships as native apps.
 abstract: |-
-  Vaadin lets a Java team build a web UI without writing JavaScript, by keeping the component tree on the server. Codename One's HTML views with htmx are also Java on the server, but they are stateless pages: no UI tree is held per user. On our own 1,000-row list app an HTML view measured 22 KB and 192 ms to interactive on Slow 4G.
+  Vaadin lets a Java team build a web UI without writing JavaScript, by keeping the component tree on the server and sending its changes to the browser. Codename One answers the same need with its JavaScript port: the whole app, UI toolkit included, compiled from Java to JavaScript and run in the browser as a progressive web app, with no UI state held on the server for each user. For light pages, Codename One also has stateless server-rendered HTML views with htmx, which measured 22 KB and 192 ms to interactive on Slow 4G for our 1,000-row list app.
 
   Vaadin's client is the browser. The same Codename One codebase also builds iOS, Android and desktop apps with its own renderer, and the server is compiled to a native binary that shares its entity classes with all of them.
 story:

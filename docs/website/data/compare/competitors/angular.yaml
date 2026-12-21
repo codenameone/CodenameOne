@@ -8,6 +8,7 @@ languages:
 - JavaScript
 website: https://angular.dev
 summary: TypeScript web framework for building browser applications, with server-side rendering and static site generation.
+cn1_web: views
 cells:
   reach.watch:
     v: 'No: no watch target is listed'

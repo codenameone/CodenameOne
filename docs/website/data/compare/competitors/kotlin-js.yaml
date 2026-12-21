@@ -8,6 +8,7 @@ languages:
 website: https://kotlinlang.org/docs/js-overview.html
 summary: Kotlin/JS transpiles Kotlin code and its standard library to JavaScript, and Kotlin/Wasm targets WebAssembly
   in browsers and Node.js.
+cn1_web: port
 cells:
   reach.windows:
     v: 'No: no desktop app target is named; the output runs in a browser'

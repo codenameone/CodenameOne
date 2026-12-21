@@ -41,6 +41,26 @@ cells:
     v: 5.2 MB binary
     r: loss
     src: ev:orders-grid-2026-12
+  backend.dev_loop:
+    v: 'go run recompiles in seconds; debug with Delve; the output is a native binary'
+    r: par
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS in the standard library; a goroutine per connection'
+    r: par
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-21
+  backend.included:
+    v: 'Server, path-pattern mux, TLS and an HTTP client; no ORM, DI or sessions (database/sql is only a driver interface)'
+    r: win
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: net/http serves the API; the client is a separate codebase'
+    r: win
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Faster on every request type. Codename One served more requests a second than Go net/http in all nine cells. GET of a

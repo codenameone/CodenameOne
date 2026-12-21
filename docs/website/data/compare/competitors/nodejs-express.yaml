@@ -35,6 +35,31 @@ cells:
     v: 10.4 MB app with node_modules, plus Node
     r: win
     src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'V8 generational garbage collector'
+    r: par
+    src: https://v8.dev/blog/trash-talk
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'node --watch restarts on change; debug with the Node inspector and Chrome DevTools'
+    r: par
+    src: https://nodejs.org/api/cli.html#--watch
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1 and TLS through the http and https modules'
+    r: win
+    src: https://expressjs.com/
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing and middleware only; ORM, sessions and validation come from npm packages'
+    r: win
+    src: https://expressjs.com/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'Partial: TypeScript types and validation code can be shared with a web or React Native client'
+    r: par
+    src: https://github.com/expressjs/express
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Works in 128 MB. In one run Express idled at 106 MB in a 128 MB container to Codename One's 28.8 MB. On one connection it served 613 lists of 100 a second and Codename One served 3.8 times that by the median of per-round ratios.

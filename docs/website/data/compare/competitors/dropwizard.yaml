@@ -19,6 +19,31 @@ cells:
     r: win
     src: https://www.dropwizard.io/en/stable/
     at: 2026-12-16
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Run the fat jar and restart on change; debug with any Java debugger; no built-in live reload'
+    r: win
+    src: https://www.dropwizard.io/en/stable/getting-started.html
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS through Jetty connectors'
+    r: par
+    src: https://www.dropwizard.io/en/stable/
+    at: 2026-12-21
+  backend.included:
+    v: 'Jetty, Jersey, Jackson, Hibernate, metrics, health checks and migrations; no DI container of its own beyond Jersey HK2'
+    r: par
+    src: https://www.dropwizard.io/en/stable/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Dropwizard serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/dropwizard/dropwizard
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Runs where Dropwizard could not. In an interleaved 128 MB run Dropwizard on the JVM ran out of memory in every round and never served the 64-connection cells; at 8 connections it served 506 GETs and 71 validated POSTs a second. With its JIT stopped at the first tier it served 17,487 and 9,225 but still failed for memory in every round. Codename One served 165,762 and 62,605 and never failed.

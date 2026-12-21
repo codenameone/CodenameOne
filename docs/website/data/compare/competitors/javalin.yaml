@@ -20,6 +20,31 @@ cells:
     r: win
     src: https://javalin.io/documentation
     at: 2026-12-16
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Plain JVM app: restart on change, debug with any Java debugger; no built-in live reload'
+    r: win
+    src: https://javalin.io/documentation
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, WebSocket and server-sent events on Jetty; TLS and HTTP/2 through the SSL plugin'
+    r: par
+    src: https://javalin.io/documentation
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing, handlers, validation, WebSocket and static files; ORM, DI and scheduling are separate libraries'
+    r: win
+    src: https://javalin.io/documentation
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Javalin serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/javalin/javalin
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Ahead of Javalin in a small container. In one interleaved 128 MB run at 8 connections, Codename One served 165,731 GETs, 59,745 validated POSTs and 9,227 lists of 100 a second; Javalin on the JVM idled at 98.1 MB and served 35,710, 29,202 and 385. At 64 connections Javalin ran out of memory.

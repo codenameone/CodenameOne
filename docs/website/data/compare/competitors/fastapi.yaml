@@ -35,6 +35,31 @@ cells:
     v: 38.8 MB app with site-packages, plus Python
     r: win
     src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'Reference counting with a cycle collector in CPython'
+    r: par
+    src: https://docs.python.org/3/library/gc.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'fastapi dev reloads on every change; debug with any Python debugger'
+    r: par
+    src: https://fastapi.tiangolo.com/fastapi-cli/
+    at: 2026-12-21
+  backend.protocols:
+    v: 'ASGI: HTTP and WebSocket; TLS and HTTP/2 come from the ASGI server (Uvicorn, Hypercorn)'
+    r: win
+    src: https://fastapi.tiangolo.com/
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing, Pydantic validation, dependency injection and OpenAPI docs; ORM, migrations and sessions are separate packages'
+    r: win
+    src: https://fastapi.tiangolo.com/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: FastAPI serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/fastapi/fastapi
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Three to twenty times FastAPI's rate. In one interleaved run Codename One was ahead on all nine cells, by 3.1 to 19.7 times. At 8 connections it served 156k GETs, 76k POSTs and 7.3k lists of 100 a second; FastAPI with one uvicorn worker served 12.7k, 10.0k and 382.

@@ -34,6 +34,31 @@ cells:
     v: 7.9 MB binary
     r: loss
     src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'Go''s concurrent mark-and-sweep garbage collector'
+    r: par
+    src: https://go.dev/doc/gc-guide
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'go run recompiles in seconds; debug with Delve; reload needs a third-party tool'
+    r: par
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS from the standard library''s net/http'
+    r: par
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing, middleware, validation and JSON binding; ORM and sessions are separate packages'
+    r: win
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Gin serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: About twice Gin's rate on every cell. In one interleaved run of both servers Codename One was ahead on all nine cells, by 1.6 to 2.5 times. At 8 connections it served 156k GETs, 76k validated POSTs and 7.3k lists of 100 a second to Gin's 58k, 37k and 2.3k.

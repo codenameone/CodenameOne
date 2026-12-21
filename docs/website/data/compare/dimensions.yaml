@@ -40,7 +40,7 @@ views:
   lowcode: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.server, reach.browser_ext, lang.primary, lang.python, dev.source, ui.model, perf.runtime, build.ios_without_mac, build.cloud, dev.ide, dev.ai, supply.deps]
   python: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.server, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, ui.stability, perf.startup, perf.memory, perf.compute, perf.runtime, build.ios_without_mac, supply.deps, dev.reload, dev.ai]
   game: [reach.windows, reach.macos, reach.linux, reach.ios, reach.android, reach.web, reach.watch, reach.tv, reach.console, reach.embedded, reach.embedded_windows, reach.server, reach.browser_ext, lang.primary, lang.python, ui.model, perf.app_size, perf.startup, perf.memory, perf.frame_tail, perf.gc, migrate.import, build.ios_without_mac, dev.reload, dev.ai]
-  backend: [lang.primary, lang.python, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, dev.ai]
+  backend: [lang.primary, lang.python, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.hosting, backend.data_model, backend.auth, backend.realtime, backend.cn1_client, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, dev.ai]
 
 dimensions:
   - {id: reach.ios, group: reach, label: iOS and iPadOS, cn1: {v: "Yes", src: "ev:doc-ios"}}
@@ -114,6 +114,11 @@ dimensions:
   - {id: backend.throughput, group: backend, label: Requests per second, cn1: {v: "GET of a 2.4 KB order 252,772 req/s, validated POST 94,094, list of 100 9,939, at 8 connections on two cores", src: "ev:orders-grid-2026-12"}}
   - {id: backend.image, group: backend, label: Deployable size, cn1: {v: "12.5 MB static binary, runtime included", src: "ev:orders-grid-2026-12"}}
   - {id: backend.shared_code, group: backend, label: Full stack in one language, cn1: {v: "Yes: the same entity and ORM classes run in the app and on the server", src: "ev:doc-backend"}}
+  - {id: backend.hosting, group: backend, label: Who runs the server, cn1: {v: "You do: a native binary on any Linux host or container, or on the JVM", src: "ev:doc-backend"}}
+  - {id: backend.data_model, group: backend, label: Data model, cn1: {v: "Relational: ORM entities with migrations and transactions, declared in Java", src: "ev:doc-backend"}}
+  - {id: backend.auth, group: backend, label: Sign-in and access rules, cn1: {v: "A security filter chain with passwords, JWT, API keys, OAuth and SAML sign-in, written as code in the server", src: "ev:doc-backend-security"}}
+  - {id: backend.realtime, group: backend, label: Live updates, cn1: {v: "WebSockets and server-sent events from the server's own controllers", src: "ev:doc-backend"}}
+  - {id: backend.cn1_client, group: backend, label: Use it from a Codename One app, cn1: {v: "Built in: pure-Java clients for Firebase (Firestore, Storage, Auth, Remote Config, Analytics, FCM push) and Supabase (database, Auth, Storage, Realtime) in the core framework", src: "ev:doc-cloud-clients"}}
 
   - {id: biz.license, group: biz, label: License, cn1: {v: "GPL v2 with Classpath Exception; free for commercial apps", src: "ev:license"}}
   - {id: biz.cost, group: biz, label: Cost to ship, cn1: {v: "Free, including native desktop builds; the hosted build cloud, which other frameworks do not offer, has a free tier and per-developer paid plans", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}

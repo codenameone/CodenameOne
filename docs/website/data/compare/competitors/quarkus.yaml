@@ -26,6 +26,41 @@ cells:
     v: Native image 65.0 MB; JVM app 19.3 MB plus a JDK
     r: win
     src: ev:orders-grid-2026-12
+  lang.primary:
+    v: 'Java; Kotlin and Scala supported'
+    r: par
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  perf.gc:
+    v: 'JVM garbage collector; native images use the Serial GC by default'
+    r: par
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Dev mode live reload with continuous testing and any Java debugger; native image is a separate GraalVM build'
+    r: par
+    src: https://quarkus.io/guides/maven-tooling
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, TLS, WebSocket and gRPC on a Vert.x event loop; virtual threads optional'
+    r: par
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  backend.included:
+    v: 'REST, CDI, Hibernate ORM with Panache, Flyway or Liquibase migrations, security and a scheduler'
+    r: par
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Quarkus serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/quarkusio/quarkus
+    at: 2026-12-21
 strengths: []
 edge:
 - claim: Faster than Quarkus native. In one run in a 128 MB container Codename One was ahead of Quarkus as a GraalVM native image on all nine cells, by 2.1 to 7.8 times. At 8 connections it served 156k GETs, 76k POSTs and 7.3k lists of 100 a second to Quarkus native's 50k, 23k and 2.4k. On the JVM Quarkus sat at 111.9 MB and ran out of memory in 12 cells.
