@@ -145,7 +145,10 @@ final class IdePython {
             return null;
         }
         Map<String, String> out = new LinkedHashMap<String, String>(java);
-        out.put(MAIN_PATH, launcher());
+        // A console cell is not an application: no lifecycle start(), which
+        // a replayed cell defining one would otherwise run, and print into
+        // the console, every time.
+        out.put(MAIN_PATH, launcher(project.getEntryModule() == null));
         return out;
     }
 
@@ -153,7 +156,7 @@ final class IdePython {
     /// modules; see `DeviceRuntimeService.runProgram`), then calls its
     /// `start()` when it defines one -- what an application's lifecycle class
     /// does, so a program written as an app runs here unchanged.
-    private static String launcher() {
+    private static String launcher(boolean callStart) {
         String pkg = PythonTranspiler.PACKAGE;
         return "package " + pkg + ";\n"
                 + "\n"
@@ -167,7 +170,7 @@ final class IdePython {
                 + "        if (status != 0) {\n"
                 + "            throw new RuntimeException(\"Python program exited with status \" + status);\n"
                 + "        }\n"
-                + "        PythonModules.callMain(\"start\");\n"
+                + (callStart ? "        PythonModules.callMain(\"start\");\n" : "")
                 + "    }\n"
                 + "}\n";
     }

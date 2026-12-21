@@ -3780,14 +3780,18 @@ final class Attr {
         if (sam == null) {
             return false;
         }
+        // A raw target's function type is the erasure of the generic one
+        // (JLS 9.9): `(List l) -> ...` fits a raw `Gen` whose method takes
+        // `List<String>`, so the parameter checks below compare erasures.
+        boolean raw = rf.tag == Type.Tag.CLASS && ((Type.ClassType) rf).isRaw();
         if (a instanceof Tree.MethodRef) {
-            return methodRefPotentiallyCompatible((Tree.MethodRef) a, sam, env);
+            return methodRefPotentiallyCompatible((Tree.MethodRef) a, sam, raw, env);
         }
         Tree.Lambda l = (Tree.Lambda) a;
         if (l.params.size() != sam.params.size()) {
             return false;
         }
-        if (l.explicitParams && !explicitParamsMatch(l, sam, env)) {
+        if (l.explicitParams && !explicitParamsMatch(l, sam, raw, env)) {
             return false;
         }
         boolean voidSam = sam.returnType.tag == Type.Tag.VOID;
@@ -3814,7 +3818,7 @@ final class Attr {
         return true;
     }
 
-    private boolean methodRefPotentiallyCompatible(Tree.MethodRef r, MethodSymbol sam, Env env) {
+    private boolean methodRefPotentiallyCompatible(Tree.MethodRef r, MethodSymbol sam, boolean raw, Env env) {
         if (r.name.equals("<init>")) {
             return true;
         }
@@ -3833,7 +3837,7 @@ final class Attr {
             return true;
         }
         List<MethodSymbol> candidates = collectMethods(site, r.name);
-        if (candidates.size() == 1 && !exactRefParamsMatch(candidates.get(0), sam, typeQualified)) {
+        if (candidates.size() == 1 && !exactRefParamsMatch(candidates.get(0), sam, raw, typeQualified)) {
             return false;
         }
         for (MethodSymbol m : candidates) {
@@ -3852,7 +3856,7 @@ final class Attr {
     /// `(Object a) -> ...` is not a candidate for `run(Object[] a)`. Only a
     /// parameter the interface declares without a type variable is compared;
     /// one that mentions a type variable needs inference and is left to it.
-    private boolean explicitParamsMatch(Tree.Lambda l, MethodSymbol sam, Env env) {
+    private boolean explicitParamsMatch(Tree.Lambda l, MethodSymbol sam, boolean raw, Env env) {
         compiler.quiet++;
         try {
             for (int i = 0; i < l.params.size(); i++) {
@@ -3864,6 +3868,9 @@ final class Attr {
                 if (mentionsTypeVar(declared)) {
                     continue;
                 }
+                if (raw) {
+                    declared = Types.erasure(declared);
+                }
                 Type lt = attribType(p.vartype, env);
                 if (lt == null || lt.isErroneous()) {
                     return true;
@@ -3872,8 +3879,11 @@ final class Attr {
                 // (JLS 15.27.3): equal erasures, and with type arguments
                 // (the interface's free of type variables here) equal
                 // arguments too -- (Box<Integer> x) is not a candidate for
-                // run(Box<String>). A raw type matches any parameterization.
+                // run(Box<String>). Nor is a raw (List l) one for
+                // run(List<String>): the types must be the same, and only a
+                // raw target (erased above) makes the raw form the right one.
                 if (!sameErasure(lt, declared)
+                        || isParameterized(declared) && !isParameterized(lt)
                         || (isParameterized(lt) || isParameterized(declared)) && !types.isSameType(lt, declared)) {
                     return false;
                 }
@@ -3890,7 +3900,7 @@ final class Attr {
     /// a static method, or a bound receiver, taking exactly the function
     /// type's parameters, none generic -- and every other shape is left as a
     /// candidate, which is what the arity check alone answered before.
-    private boolean exactRefParamsMatch(MethodSymbol m, MethodSymbol sam, boolean typeQualified) {
+    private boolean exactRefParamsMatch(MethodSymbol m, MethodSymbol sam, boolean raw, boolean typeQualified) {
         if (m.isVarargs() || !m.typeParams.isEmpty() || m.params.size() != sam.params.size()
                 || typeQualified && !m.isStatic()) {
             return true;
@@ -3900,6 +3910,9 @@ final class Attr {
             Type to = m.params.get(i);
             if (mentionsTypeVar(from) || mentionsTypeVar(to)) {
                 continue;
+            }
+            if (raw) {
+                from = Types.erasure(from);
             }
             // A parameterized type: the erasures must still convert (Box is
             // never a String, so that overload is out), but the type

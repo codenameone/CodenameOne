@@ -68,14 +68,29 @@ final class IdeRepl {
     /// mistake is reported in the cell's own lines.
     String program(String cell) {
         StringBuilder b = new StringBuilder();
+        // The helpers the console itself calls are captured before any cell
+        // runs, so a cell that rebinds print, repr or len changes its own
+        // code and not the echo. Output is muted through one forwarding
+        // stream that stays usable: a cell that did `from sys import stdout`
+        // during replay holds the forwarder, which writes again once the new
+        // cell starts.
         b.append("import sys as _cn1_sys\n")
-                .append("class _Cn1Mute:\n")
+                .append("_cn1_print = print\n")
+                .append("_cn1_repr = repr\n")
+                .append("_cn1_len = len\n")
+                .append("class _Cn1Out:\n")
+                .append("    def __init__(self, out):\n")
+                .append("        self.out = out\n")
+                .append("        self.muted = True\n")
                 .append("    def write(self, s):\n")
-                .append("        return len(s)\n")
+                .append("        if self.muted:\n")
+                .append("            return _cn1_len(s)\n")
+                .append("        return self.out.write(s)\n")
                 .append("    def flush(self):\n")
-                .append("        pass\n")
-                .append("_cn1_shown = _cn1_sys.stdout\n")
-                .append("_cn1_sys.stdout = _Cn1Mute()\n");
+                .append("        if not self.muted:\n")
+                .append("            self.out.flush()\n")
+                .append("_cn1_out = _Cn1Out(_cn1_sys.stdout)\n")
+                .append("_cn1_sys.stdout = _cn1_out\n");
         for (String c : accepted) {
             b.append(c);
             if (!c.endsWith("\n")) {
@@ -85,7 +100,7 @@ final class IdeRepl {
         // A replayed cell that raises skips this line; the runtime drops
         // that sys module when the next program starts (PyModule.resetAll),
         // so the mute never outlives the failed run.
-        b.append("_cn1_sys.stdout = _cn1_shown\n");
+        b.append("_cn1_out.muted = False\n");
         cellStart = lineCount(b) + 1;
         b.append(echoed(cell));
         return b.toString();
@@ -128,7 +143,7 @@ final class IdeRepl {
         boolean lineStart = head.length() == 0 || head.endsWith("\n");
         return head + (lineStart ? "" : "\n") + "_cn1_value = (" + expr + "\n)\n"
                 + "if _cn1_value is not None:\n"
-                + "    print(repr(_cn1_value))\n";
+                + "    _cn1_print(_cn1_repr(_cn1_value))\n";
     }
 
     /// `expr` without the `;` the parser allows after a last statement
