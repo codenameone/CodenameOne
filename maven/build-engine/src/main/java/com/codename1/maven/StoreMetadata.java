@@ -430,7 +430,7 @@ public final class StoreMetadata {
         return dirs;
     }
 
-    private HttpResult httpJson(String method, String url, String jwt, String body) throws BuildException {
+    HttpResult httpJson(String method, String url, String jwt, String body) throws BuildException {
         try {
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
             con.setRequestMethod(method);
@@ -621,7 +621,7 @@ public final class StoreMetadata {
         }
     }
 
-    private static final class HttpResult {
+    static final class HttpResult {
         final int code;
         final String body;
 

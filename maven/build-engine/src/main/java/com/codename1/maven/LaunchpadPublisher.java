@@ -1,0 +1,215 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.maven;
+
+import com.codename1.build.Log;
+import com.codename1.builders.BuildException;
+import java.io.File;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/// Launchpad as code: the launch site of an app kept in the project as
+/// `launchpad/site.json` and sent to the build cloud, which serves it at
+/// `/launch/<slug>`. The file holds `slug` and `spec` (the content the agent
+/// skill's launchpad reference describes), and optionally `betaProgramId`.
+///
+/// A push creates the site the first time and replaces its content after that,
+/// matched by slug. It stays a draft, opened through the preview link it prints,
+/// unless the push is asked to publish it. The Maven goal is
+/// `cn1:launchpad-publish`, the Gradle task `cn1LaunchpadPublish`.
+public final class LaunchpadPublisher {
+    /// The site file, relative to the Codename One project folder.
+    public static final String SITE_FILE = "launchpad" + File.separator + "site.json";
+
+    private static final String API = "/api/v2/console/launchpad";
+
+    private final Log log;
+    private final StoreMetadata http;
+
+    public LaunchpadPublisher(Log log) {
+        this.log = log;
+        this.http = new StoreMetadata(log);
+    }
+
+    /// Writes a starter `site.json` for an app; never overwrites one.
+    ///
+    /// @return true when the file was written
+    public boolean scaffold(File file, String slug, String title) throws BuildException {
+        if (file.exists()) {
+            return false;
+        }
+        JSONObject spec = new JSONObject();
+        spec.put("title", title);
+        spec.put("description", "One line on what " + title + " does for the person reading.");
+        spec.put("theme", "light");
+        spec.put("leaderboard", true);
+        spec.put("suggestions", true);
+        JSONArray blocks = new JSONArray();
+        blocks.put(block("hero", title, "Be the first to try it.", "Join the waitlist"));
+        blocks.put(block("waitlist", "Get early access", null, "Save my spot"));
+        blocks.put(block("rewards", "Invite friends, skip the line", null, null));
+        blocks.put(block("suggestions", "What should we build?", null, null));
+        spec.put("blocks", blocks);
+        JSONObject site = new JSONObject();
+        site.put("slug", slug);
+        site.put("spec", spec);
+        try {
+            File dir = file.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
+                throw new IOException("cannot create " + dir);
+            }
+            Files.write(file.toPath(), site.toString(2).getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new BuildException("Couldn't write " + file + ": " + e.getMessage(), e);
+        }
+        log.info("Wrote " + file + ". Edit the content, then run this again to preview it.");
+        return true;
+    }
+
+    private static JSONObject block(String kind, String heading, String body, String cta) {
+        JSONObject b = new JSONObject();
+        b.put("kind", kind);
+        b.put("heading", heading);
+        if (body != null) {
+            b.put("body", body);
+        }
+        if (cta != null) {
+            b.put("ctaLabel", cta);
+        }
+        return b;
+    }
+
+    /// Reads and checks the site file offline, before anyone is asked to sign in.
+    public static JSONObject read(File file) throws BuildException {
+        if (!file.isFile()) {
+            throw new BuildException("No launch site file at " + file);
+        }
+        JSONObject site;
+        try {
+            site = new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        } catch (IOException | JSONException e) {
+            throw new BuildException(file + " is not a JSON object: " + e.getMessage(), e);
+        }
+        if (site.optString("slug", "").trim().isEmpty() || site.optJSONObject("spec") == null) {
+            throw new BuildException(file + " needs a \"slug\" and a \"spec\" object.");
+        }
+        return site;
+    }
+
+    /// Creates or updates the site; with `live`, publishes it too.
+    ///
+    /// @param token a bearer token; see [StoreMetadata#resolveToken]
+    /// @param pkg the app's package, so the waitlist shows in its analytics; may be null
+    /// @return the site's preview (draft) or public URL
+    public String publish(String baseUrl, String token, File file, String pkg, boolean live) throws BuildException {
+        JSONObject site = read(file);
+        String base = baseUrl == null || baseUrl.trim().isEmpty() ? StoreMetadata.DEFAULT_BASE_URL
+                : baseUrl.trim().replaceAll("/+$", "");
+        String slug = site.getString("slug").trim();
+        JSONObject body = new JSONObject();
+        body.put("spec", site.getJSONObject("spec"));
+        if (pkg != null && !pkg.trim().isEmpty()) {
+            body.put("packageName", pkg.trim());
+        }
+        if (site.has("betaProgramId")) {
+            body.put("betaProgramId", site.get("betaProgramId"));
+        }
+        String id = find(base, token, slug);
+        StoreMetadata.HttpResult r;
+        if (id == null) {
+            body.put("slug", slug);
+            r = http.httpJson("POST", base + API + "/sites", token, body.toString());
+        } else {
+            r = http.httpJson("PUT", base + API + "/sites/" + enc(id), token, body.toString());
+        }
+        JSONObject saved = answer(r, id == null ? "create the site" : "update the site");
+        id = saved.getString("id");
+        log.info((r.code == 201 ? "Created " : "Updated ") + "/launch/" + slug + ".");
+        if (live && !"LIVE".equals(saved.optString("status"))) {
+            saved = answer(http.httpJson("POST", base + API + "/sites/" + enc(id) + "/status", token,
+                    "{\"status\":\"LIVE\"}"), "publish the site");
+            log.info("Published: the page is public now.");
+        }
+        String url = base + ("LIVE".equals(saved.optString("status")) ? saved.optString("url")
+                : saved.optString("previewUrl"));
+        log.info(("LIVE".equals(saved.optString("status")) ? "Live at " : "Draft preview (only you can see it): ")
+                + url);
+        return url;
+    }
+
+    /// An address for a title: lower-case ASCII letters, digits and single dashes.
+    public static String slugOf(String title) {
+        StringBuilder sb = new StringBuilder();
+        for (char c : title.toCharArray()) {
+            if (c >= 'A' && c <= 'Z') {
+                sb.append((char) (c + 32));
+            } else if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+                sb.append(c);
+            } else if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '-') {
+                sb.append('-');
+            }
+        }
+        String s = sb.toString().replaceAll("-+$", "");
+        return s.length() < 3 ? "my-app" : s.length() > 40 ? s.substring(0, 40) : s;
+    }
+
+    private String find(String base, String token, String slug) throws BuildException {
+        JSONArray sites = answer(http.httpJson("GET", base + API + "/sites", token, null), "list launch sites")
+                .optJSONArray("sites");
+        for (int i = 0; sites != null && i < sites.length(); i++) {
+            JSONObject s = sites.getJSONObject(i);
+            if (slug.equals(s.optString("slug"))) {
+                return s.getString("id");
+            }
+        }
+        return null;
+    }
+
+    private static JSONObject answer(StoreMetadata.HttpResult r, String what) throws BuildException {
+        JSONObject o;
+        try {
+            o = r.body == null || r.body.trim().isEmpty() ? new JSONObject() : new JSONObject(r.body);
+        } catch (JSONException e) {
+            o = new JSONObject();
+        }
+        if (r.code >= 400) {
+            String msg = o.optString("message", o.optString("error", ""));
+            throw new BuildException("Couldn't " + what + " (HTTP " + r.code + ")"
+                    + (msg.isEmpty() ? "" : ": " + msg));
+        }
+        return o;
+    }
+
+    private static String enc(String s) {
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

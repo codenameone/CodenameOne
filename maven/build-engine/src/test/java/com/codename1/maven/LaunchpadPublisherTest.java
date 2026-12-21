@@ -1,0 +1,151 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.maven;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.codename1.build.SystemStreamLog;
+import com.codename1.builders.BuildException;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class LaunchpadPublisherTest {
+    private HttpServer server;
+    private final List<String> requests = new ArrayList<String>();
+    private String base;
+    private String existing = "";
+
+    @BeforeEach
+    void start() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v2/console/launchpad/sites", ex -> {
+            String body = body(ex);
+            String path = ex.getRequestURI().getPath();
+            requests.add(ex.getRequestMethod() + " " + path + " " + body);
+            if ("GET".equals(ex.getRequestMethod())) {
+                reply(ex, 200, "{\"sites\":[" + existing + "]}");
+            } else if (path.endsWith("/status")) {
+                reply(ex, 200, "{\"id\":\"s1\",\"status\":\"LIVE\",\"url\":\"/launch/orbit\"}");
+            } else if ("POST".equals(ex.getRequestMethod())) {
+                reply(ex, 201, "{\"id\":\"s1\",\"status\":\"DRAFT\",\"previewUrl\":\"/launch/orbit?preview=s1\"}");
+            } else {
+                reply(ex, new JSONObject(body).getJSONObject("spec").has("bad") ? 400 : 200,
+                        new JSONObject(body).getJSONObject("spec").has("bad") ? "{\"message\":\"unknown block kind\"}"
+                                : "{\"id\":\"s1\",\"status\":\"DRAFT\",\"previewUrl\":\"/launch/orbit?preview=s1\"}");
+            }
+        });
+        server.start();
+        base = "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    @AfterEach
+    void stop() {
+        server.stop(0);
+    }
+
+    private static String body(HttpExchange ex) throws IOException {
+        try (InputStream in = ex.getRequestBody()) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > -1) {
+                bos.write(buf, 0, n);
+            }
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void reply(HttpExchange ex, int code, String json) throws IOException {
+        byte[] b = json.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "application/json");
+        ex.sendResponseHeaders(code, b.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(b);
+        }
+    }
+
+    @Test
+    void scaffoldsOnceThenCreatesThenUpdatesBySlug(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("launchpad/site.json").toFile();
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());
+        assertTrue(lp.scaffold(file, "orbit", "Orbit"));
+        assertFalse(lp.scaffold(file, "other", "Other"), "an existing file is never overwritten");
+
+        String url = lp.publish(base, "t", file, "com.example.orbit", false);
+        assertEquals(base + "/launch/orbit?preview=s1", url);
+        assertTrue(requests.get(1).startsWith("POST /api/v2/console/launchpad/sites "));
+        JSONObject created = new JSONObject(requests.get(1).substring(requests.get(1).indexOf('{')));
+        assertEquals("orbit", created.getString("slug"));
+        assertEquals("com.example.orbit", created.getString("packageName"));
+
+        requests.clear();
+        existing = "{\"id\":\"s1\",\"slug\":\"orbit\"}";
+        assertEquals(base + "/launch/orbit", lp.publish(base, "t", file, null, true));
+        assertTrue(requests.get(1).startsWith("PUT /api/v2/console/launchpad/sites/s1 "));
+        assertTrue(requests.get(2).startsWith("POST /api/v2/console/launchpad/sites/s1/status"));
+    }
+
+    @Test
+    void theServersRefusalIsTheMessage(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("site.json").toFile();
+        Files.write(file.toPath(), "{\"slug\":\"orbit\",\"spec\":{\"bad\":1}}".getBytes(StandardCharsets.UTF_8));
+        existing = "{\"id\":\"s1\",\"slug\":\"orbit\"}";
+        BuildException e = assertThrows(BuildException.class,
+                () -> new LaunchpadPublisher(new SystemStreamLog()).publish(base, "t", file, null, false));
+        assertTrue(e.getMessage().contains("unknown block kind"), e.getMessage());
+    }
+
+    @Test
+    void aFileWithoutSlugOrSpecFailsOffline(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("site.json").toFile();
+        Files.write(file.toPath(), "{\"spec\":{}}".getBytes(StandardCharsets.UTF_8));
+        assertThrows(BuildException.class, () -> LaunchpadPublisher.read(file));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void slugsFollowTheServersRule() {
+        assertEquals("my-habit-app", LaunchpadPublisher.slugOf("My Habit App!"));
+        assertEquals("my-app", LaunchpadPublisher.slugOf("X"));
+        assertTrue(LaunchpadPublisher.slugOf("A very long application name that keeps going on").length() <= 40);
+    }
+}

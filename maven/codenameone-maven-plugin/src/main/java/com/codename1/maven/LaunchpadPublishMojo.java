@@ -1,0 +1,80 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.maven;
+
+import com.codename1.builders.BuildException;
+import java.io.File;
+import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+
+/**
+ * Sends the app's launch site, {@code launchpad/site.json}, to the Codename One
+ * build cloud: a free waitlist page at {@code /launch/<slug>} with confirmed
+ * signups, referrals, A/B variants and ideas. The first run writes a starter
+ * file and stops; later runs create or update the site as a draft and print its
+ * preview link. {@code -Dlive=true} publishes it. See {@link LaunchpadPublisher};
+ * the Gradle twin is {@code cn1LaunchpadPublish}.
+ */
+@Mojo(name = "launchpad-publish", requiresProject = true)
+public class LaunchpadPublishMojo extends AbstractCN1Mojo {
+
+    /** Base URL of the Codename One build cloud. */
+    @Parameter(property = "baseUrl", defaultValue = StoreMetadata.DEFAULT_BASE_URL)
+    private String baseUrl;
+
+    /** Bearer token; falls back to the cached Codename One sign-in. */
+    @Parameter(property = "token")
+    private String token;
+
+    /** The site file; defaults to {@code <cn1-project>/launchpad/site.json}. */
+    @Parameter(property = "siteFile")
+    private File siteFile;
+
+    /** Publish the site, not just preview it. */
+    @Parameter(property = "live", defaultValue = "false")
+    private boolean live;
+
+    @Override
+    protected void executeImpl() throws MojoExecutionException, MojoFailureException {
+        if (!isCN1ProjectDir()) {
+            getLog().warn("Not a Codename One project directory; skipping launchpad-publish.");
+            return;
+        }
+        File file = siteFile != null ? siteFile : new File(getCN1ProjectDir(), LaunchpadPublisher.SITE_FILE);
+        String pkg = properties != null ? properties.getProperty("codename1.packageName") : null;
+        LaunchpadPublisher launchpad = new LaunchpadPublisher(MavenLog.of(getLog()));
+        try {
+            String title = properties != null ? properties.getProperty("codename1.displayName", "My app") : "My app";
+            if (launchpad.scaffold(file, LaunchpadPublisher.slugOf(title), title)) {
+                return;
+            }
+            LaunchpadPublisher.read(file);
+            StoreMetadata auth = new StoreMetadata(MavenLog.of(getLog()));
+            launchpad.publish(baseUrl, auth.resolveToken(token, baseUrl), file, pkg, live);
+        } catch (BuildException e) {
+            throw new MojoFailureException(e.getMessage(), e);
+        }
+    }
+}

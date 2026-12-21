@@ -15,7 +15,9 @@ What a site does:
 - **Referral queue-jumping.** Each subscriber gets a private status page with a
   referral link, share buttons (X, LinkedIn, WhatsApp, email), their place in
   line and reward tiers. A referral moves its referrer up `referralJump` places
-  once the friend confirms, never from the referrer's own network.
+  once the friend confirms. It never counts from the referrer's own network or
+  mailbox (`me+2@` and Gmail dot variants are the same address), only the first
+  one from any other network counts, and at most 10 count per day.
 - **Leaderboard, rewards, ideas and votes.** Visitors post ideas; nothing is public
   until the owner accepts it. One vote per visitor.
 - **A/B variants.** Up to four variants of title, description and blocks, with
@@ -46,7 +48,9 @@ What a site does:
    The site starts as a `DRAFT`; the answer has `previewUrl`.
 3. Open `previewUrl` and look at it, at phone width too. Add `&v=<key>` to see a
    variant. Change the spec with `PUT /api/v2/console/launchpad/sites/{id}` and
-   look again. Never report a page you have not looked at.
+   look again. Never report a page you have not looked at. The edit needs no
+   approval even on a `LIVE` site, so its copy changes in public at once: on a
+   live site, say what you changed.
 4. Publishing needs the developer's approval: `POST .../sites/{id}/status`
    with `{"status": "LIVE"}` returns `approvalRequired`. Explain what goes
    public and call `await_approval`.
@@ -85,8 +89,18 @@ What a site does:
 Block kinds: `hero`, `features`, `mock`, `waitlist`, `stats`, `rewards`,
 `leaderboard`, `suggestions`, `faq`, `quote`, `cta`. Themes: `light`, `dark`.
 Field kinds: `text`, `select`, `checkbox`; the names `email`, `ref`, `variant`,
-`firstName` and `platform` are reserved. A variant without `blocks` keeps the
+`firstName`, `platform`, `website`, `stamp`, `title` and `body` are reserved. A variant without `blocks` keeps the
 base page's blocks; the base page is variant `a`.
+
+### Keep it in the project
+
+For a launch the developer wants versioned with the app, write the site to
+`launchpad/site.json` in the Codename One project as
+`{"slug": "orbit", "spec": {...}}` (plus `betaProgramId` when linked) and run
+`mvn cn1:launchpad-publish` (`gradle cn1LaunchpadPublish`). The first run
+writes a starter file if none exists. Later runs create or update the site by
+slug, keep it a draft and print the preview link. `-Dlive=true` publishes it
+under the developer's own sign-in, so ask before adding it.
 
 ## Run the launch
 
@@ -96,7 +110,7 @@ base page's blocks; the base page is variant `a`.
 | A/B report | `GET .../sites/{id}/report` | no |
 | Ideas to review | `GET .../sites/{id}/suggestions` | no |
 | Accept, plan, finish, decline or hide an idea | `POST .../sites/{id}/suggestions/{sid}/status` `{"status":"OPEN"}` | no |
-| Publish, pause or close | `POST .../sites/{id}/status` | yes |
+| Publish (`LIVE`), take back to `DRAFT`, or close (`CLOSED`: the page answers "not found" and nobody can join) | `POST .../sites/{id}/status` | yes |
 | Export subscribers | `GET .../sites/{id}/signups.csv` | yes |
 | Import addresses | `POST .../sites/{id}/import` `{"emails":[...]}` | yes |
 | Webhook | `PUT .../sites/{id}/webhook` `{"url":"https://..."}`; the answer has the signing secret, shown once | yes |

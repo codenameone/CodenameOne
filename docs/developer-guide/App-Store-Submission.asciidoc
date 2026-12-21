@@ -249,6 +249,13 @@ and going live, inviting testers and exporting addresses all wait for your
 approval. The Codename One agent skill's `references/launchpad.md` is the
 walkthrough the agent follows.
 
+The site can also live in the project, next to the code it advertises.
+`mvn cn1:launchpad-publish` (`gradle cn1LaunchpadPublish`) writes a starter
+`launchpad/site.json` the first time. After that, each run creates or updates
+the site with that slug and prints its draft preview link. Add `-Dlive=true`
+(`-Plive=true`) to publish it. The console's *Launch sites* page shows the
+report, the ideas waiting for review, the export and the beta invites.
+
 === Metadata as code
 
 Release metadata -- the store listing text and screenshots -- can live in your
