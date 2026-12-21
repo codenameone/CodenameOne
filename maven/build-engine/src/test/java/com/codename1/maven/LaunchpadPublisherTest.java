@@ -146,6 +146,8 @@ class LaunchpadPublisherTest {
     void slugsFollowTheServersRule() {
         assertEquals("my-habit-app", LaunchpadPublisher.slugOf("My Habit App!"));
         assertEquals("my-app", LaunchpadPublisher.slugOf("X"));
-        assertTrue(LaunchpadPublisher.slugOf("A very long application name that keeps going on").length() <= 40);
+        String longOne = LaunchpadPublisher.slugOf("A very long application name that keeps going on");
+        assertTrue(longOne.length() <= 40 && !longOne.endsWith("-"), longOne);
+        assertFalse(LaunchpadPublisher.slugOf("Thirty nine characters exactly here ab c").endsWith("-"));
     }
 }

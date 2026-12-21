@@ -150,6 +150,12 @@ The project's `.mcp.json` connects you to the Codename One cloud MCP server
 `.agent-skills/codename-one/references/cloud-agent.md` in the project: connect,
 sign, build, fix from the build log, submit.
 
+Before there is a build to test, the user may want to test the idea: "a
+waitlist", "a launch page", "collect beta signups". That is Launchpad, a free
+hosted page with confirmed signups, referrals, A/B variants and the web build
+running on it, made through the same MCP server. Follow
+`.agent-skills/codename-one/references/launchpad.md`.
+
 What only the human can do -- ask for each once, exactly when it is needed,
 with the link:
 

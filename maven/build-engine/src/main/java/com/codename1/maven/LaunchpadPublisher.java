@@ -174,8 +174,13 @@ public final class LaunchpadPublisher {
                 sb.append('-');
             }
         }
-        String s = sb.toString().replaceAll("-+$", "");
-        return s.length() < 3 ? "my-app" : s.length() > 40 ? s.substring(0, 40) : s;
+        String s = sb.toString();
+        if (s.length() > 40) {
+            s = s.substring(0, 40);
+        }
+        // The server's rule: no dash at either end.
+        s = s.replaceAll("-+$", "");
+        return s.length() < 3 ? "my-app" : s;
     }
 
     private String find(String base, String token, String slug) throws BuildException {
