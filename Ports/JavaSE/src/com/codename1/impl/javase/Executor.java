@@ -622,6 +622,8 @@ public class Executor {
                             try {
                                 DocumentBuilderFactory factory
                                         = DocumentBuilderFactory.newInstance();
+                                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                                factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
                                 DocumentBuilder builder = factory.newDocumentBuilder();
                                 if (!messageBody.startsWith("<?xml")) {
                                     messageBody = "<?xml version=\"1.0\"?>" + messageBody;

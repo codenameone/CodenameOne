@@ -1400,6 +1400,8 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         if (!categoriesFile.exists()) {
             return new PushActionCategory[0];
         }
+        // the file is one this app wrote to its own private storage, not outside input,
+        // and Android's parser does not support the Xerces DOCTYPE feature, so it is not hardened
         javax.xml.parsers.DocumentBuilderFactory docFactory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
         javax.xml.parsers.DocumentBuilder docBuilder;
         try {
