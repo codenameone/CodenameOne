@@ -1736,7 +1736,12 @@ final class JavascriptBundleWriter {
                         || "translated_app.js".equals(name)
                         || "worker.js".equals(name)
                         || "sw.js".equals(name)
-                        || "browser_bridge.js".equals(name)) {
+                        || "browser_bridge.js".equals(name)
+                        // The OAuth popup's redirect page script. It runs on load and ends by
+                        // calling close(), which inside a worker terminates the worker: the VM
+                        // stopped silently after its first host call and the app sat on its
+                        // loading screen. It belongs to oauth-redirect.html alone.
+                        || "oauth-redirect.js".equals(name)) {
                     continue;
                 }
                 // translated_app_NN.js are class-definition chunks split off

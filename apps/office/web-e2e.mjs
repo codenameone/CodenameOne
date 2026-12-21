@@ -100,7 +100,7 @@ try {
   await dump('home-components.json');
 
   say('starting a document');
-  await click(await waitFor('a new document', stepSeconds, labelled(/^(Blank )?Document\b/)));
+  await click(await waitFor('a new document', stepSeconds, labelled(/^(New |Blank )?Document\b/)));
   await waitFor('the document editor', stepSeconds, labelled(/^Share$/));
   await page.waitForTimeout(1500);
   await dump('doc-components.json');
@@ -125,7 +125,7 @@ try {
     await click(home);
     await waitFor('the file list', stepSeconds, labelled(/^Open a file$/));
   }
-  await click(await waitFor('a new spreadsheet', stepSeconds, labelled(/^(Blank )?Spreadsheet\b/)));
+  await click(await waitFor('a new spreadsheet', stepSeconds, labelled(/^(New |Blank )?Spreadsheet\b/)));
   await waitFor('the spreadsheet editor', stepSeconds, labelled(/^Share$/));
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(out, '3-sheet.png') });

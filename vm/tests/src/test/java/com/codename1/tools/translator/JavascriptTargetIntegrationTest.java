@@ -233,6 +233,8 @@ class JavascriptTargetIntegrationTest {
                 "Worker bootstrap should load the runtime first");
         assertTrue(worker.contains("importScripts('port.js');"),
                 "Worker bootstrap should load JavaScriptPort native bindings");
+        assertTrue(!worker.contains("oauth-redirect.js"),
+                "The OAuth redirect page's script closes its global on load and must never run in the worker");
         assertTrue(worker.contains("__parparInstallNativeBindings"),
                 "Worker bootstrap should reapply runtime native bindings after translated app load");
         assertTrue(index.contains("browser_bridge.js") && index.contains("js/fontmetrics.js") && index.contains("codenameone-canvas"),
