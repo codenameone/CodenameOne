@@ -231,6 +231,7 @@ public @interface Mac {
     @Hint(name = "macos.provisioningProfile.developerID")
     String provisioningProfileDeveloperID() default "";
 
+
     /// macOS builds. `manual` (default) signs with the certificate identity hints
     /// below, verbatim. `automatic` lets Xcode resolve the certificate from the
     /// team and provisioning profile instead. Manual is the default because a

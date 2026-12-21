@@ -223,6 +223,12 @@ if [ -z "$PROJECT_DIR" ]; then
 fi
 bma_log "Found generated Mac native project at $PROJECT_DIR"
 
+# scripts/hellocodenameone carries a companion browser extension (HelloExtension); the build
+# must have embedded it. Other apps built by this script have none, so the check is scoped.
+if [ "$(basename "$APP_DIR")" = "hellocodenameone" ] && [ "$APP_MAIN_NAME" = "HelloCodenameOne" ] && [ -z "${CN1_SKIP_SAFARI_EXTENSION_CHECK:-}" ]; then
+  "$SCRIPT_DIR/check-safari-extension-output.sh" "$PROJECT_DIR" HelloCodenameOne
+fi
+
 # Surface the macOS artefacts (entitlements + ExportOptions plists +
 # Mac.appiconset) so they're visible in the CI upload. Keep them in
 # ARTIFACTS_DIR/macos-project/ to mirror the iOS pipeline's

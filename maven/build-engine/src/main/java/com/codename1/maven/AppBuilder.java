@@ -2262,39 +2262,9 @@ public class AppBuilder {
         // (development for device/debug builds, distribution for release), so debug/release
         // qualified keys are collapsed into the unqualified ones first.
         resolveAppExtensionBuildTypeQualifiers(cn1SettingsProps, buildTarget);
-        String appExtPrefix = "codename1.ios.appext.";
-        String appExtSuffix = ".provision";
-        for (String settingKey : new ArrayList<String>(cn1SettingsProps.stringPropertyNames())) {
-            if (!settingKey.startsWith(appExtPrefix) || !settingKey.endsWith(appExtSuffix)) {
-                continue;
-            }
-            String extName = settingKey.substring(appExtPrefix.length(), settingKey.length() - appExtSuffix.length());
-            if (extName.isEmpty()) {
-                continue;
-            }
-            String dataKey = "codename1.arg.ios.appext." + extName + ".provisioningData";
-            if (cn1SettingsProps.containsKey(dataKey)) {
-                continue;
-            }
-            String profilePath = cn1SettingsProps.getProperty(settingKey);
-            if (profilePath == null || profilePath.trim().isEmpty()) {
-                continue;
-            }
-            File profileFile = new File(profilePath.trim());
-            if (!profileFile.exists() || !profileFile.isFile()) {
-                getLog().warn("The app extension provisioning profile referenced by " + settingKey
-                        + " was not found at " + profileFile.getAbsolutePath() + ". Skipping it; the "
-                        + extName + " extension will not receive a provisioning profile for this build.");
-                continue;
-            }
-            try {
-                byte[] profileBytes = FileUtils.readFileToByteArray(profileFile);
-                cn1SettingsProps.setProperty(dataKey, java.util.Base64.getEncoder().encodeToString(profileBytes));
-            } catch (IOException ex) {
-                getLog().warn("Failed to read the app extension provisioning profile referenced by " + settingKey
-                        + " at " + profileFile.getAbsolutePath() + ". Skipping it: " + ex.getMessage());
-            }
-        }
+        encodeProfileSettings(cn1SettingsProps, "codename1.ios.appext.", "codename1.arg.ios.appext.",
+                ".provisioningData", "app extension");
+        encodeMacSafariExtensionProfiles(cn1SettingsProps);
 
         try (FileOutputStream fos = new FileOutputStream(codenameOneSettingsCopy)) {
             cn1SettingsProps.store(fos,"");
@@ -2957,7 +2927,53 @@ public class AppBuilder {
      * {@code macos.sourceOnly} so the builder stops once the Xcode project
      * exists.</p>
      */
+    /// The Safari web extension's Mac profiles, which the certificate wizard installs as local files
+    /// (`codename1.mac.safariExtension.<channel>.provision`), go to the build as the
+    /// `macos.safariExtensionProvisioningData.<channel>` hint, base64 -- the same way the iOS
+    /// extension profiles above travel. The builder installs the profile and signs the extension
+    /// target with it, so a cloud host needs nothing installed beforehand. A hint already set wins.
+    private void encodeMacSafariExtensionProfiles(Properties props) {
+        encodeProfileSettings(props, "codename1.mac.safariExtension.",
+                "codename1.arg.macos.safariExtensionProvisioningData.", "", "Safari extension");
+    }
+
+    /// Every `<settingPrefix><name>.provision` setting names a local profile file; its bytes go to
+    /// the build, base64, as `<dataPrefix><name><dataSuffix>`, since a cloud build has no folder
+    /// to read the file from. A data argument already set wins, and a missing file is skipped
+    /// with a warning: the build then reports the extension that has no profile.
+    private void encodeProfileSettings(Properties props, String settingPrefix, String dataPrefix,
+                                       String dataSuffix, String what) {
+        String suffix = ".provision";
+        for (String settingKey : new ArrayList<String>(props.stringPropertyNames())) {
+            if (!settingKey.startsWith(settingPrefix) || !settingKey.endsWith(suffix)) {
+                continue;
+            }
+            String name = settingKey.substring(settingPrefix.length(), settingKey.length() - suffix.length());
+            String dataKey = dataPrefix + name + dataSuffix;
+            String path = props.getProperty(settingKey);
+            if (name.isEmpty() || props.containsKey(dataKey) || path == null || path.trim().isEmpty()) {
+                continue;
+            }
+            File profileFile = new File(path.trim());
+            if (!profileFile.isFile()) {
+                getLog().warn("The " + what + " provisioning profile referenced by " + settingKey
+                        + " was not found at " + profileFile.getAbsolutePath() + ". Skipping it; " + name
+                        + " will not receive a provisioning profile for this build.");
+                continue;
+            }
+            try {
+                props.setProperty(dataKey, java.util.Base64.getEncoder().encodeToString(
+                        FileUtils.readFileToByteArray(profileFile)));
+            } catch (IOException ex) {
+                getLog().warn("Failed to read the " + what + " provisioning profile referenced by "
+                        + settingKey + " at " + profileFile.getAbsolutePath() + ". Skipping it: "
+                        + ex.getMessage());
+            }
+        }
+    }
+
     private void doMacOSNativeLocalBuild(File tmpProjectDir, Properties props, File distJar) throws BuildExecutionException {
+        encodeMacSafariExtensionProfiles(props);
         File codenameOneJar = getJar("com.codenameone", "codenameone-core");
         MacOSNativeBuilder e = new MacOSNativeBuilder();
         attachPorts(e);
@@ -3354,9 +3370,13 @@ public class AppBuilder {
                 }
                 throw new BuildExecutionException("JavaScript build failed");
             }
+            // Everything this build writes into the build directory; the stale-file sweep below
+            // must never remove one of them.
+            java.util.Set<String> written = new java.util.HashSet<String>();
             File outputZip = e.getJavaScriptOutputZip();
             if (outputZip != null && outputZip.isFile()) {
                 File copyTo = new File(buildDirectory() + File.separator + finalName() + ".zip");
+                written.add(copyTo.getName());
                 try {
                     FileUtils.copyFile(outputZip, copyTo);
                 } catch (IOException ex) {
@@ -3373,6 +3393,7 @@ public class AppBuilder {
                 String classifier = "war".equals(extension) ? "webapp-proxy" : "proxy-"
                         + r.getArg("javascript.proxy.target", "jakarta-servlet");
                 File copyTo = new File(buildDirectory(), name);
+                written.add(copyTo.getName());
                 try {
                     FileUtils.copyFile(deployable, copyTo);
                 } catch (IOException ex) {
@@ -3396,10 +3417,25 @@ public class AppBuilder {
                     if (stale.isFile() && stale.getName().endsWith("-js-symbols.txt") && !stale.delete()) {
                         getLog().warn("Could not delete stale JavaScript symbol map " + stale);
                     }
+                    // Likewise an extension zip from a build that still wrote one: this build's,
+                    // if any, is copied below, and an old one would be mistaken for it. Only a
+                    // zip that is an extension (a manifest.json at its root) and that this build
+                    // did not just write; a web bundle named ...-extension.zip is neither.
+                    if (stale.isFile() && stale.getName().endsWith("-extension.zip")
+                            && !written.contains(stale.getName()) && isBrowserExtensionZip(stale)
+                            && !stale.delete()) {
+                        getLog().warn("Could not delete stale browser extension " + stale);
+                    }
                 }
             }
             for (File artifact : e.getJavaScriptBuildArtifacts()) {
                 File copyTo = new File(buildDirectory(), artifact.getName());
+                if (written.contains(copyTo.getName())) {
+                    // finalName "notes-extension" names the web bundle notes-extension.zip, the
+                    // companion's own name; the companion steps aside rather than replace it.
+                    copyTo = new File(buildDirectory(), finalName() + "-browser-extension.zip");
+                }
+                written.add(copyTo.getName());
                 try {
                     if (artifact.isDirectory()) {
                         FileUtils.copyDirectory(artifact, copyTo);
@@ -3559,4 +3595,16 @@ public class AppBuilder {
 
     }
 
+
+    /**
+     * Whether {@code zip} is a browser extension package: a manifest.json and the extension's
+     * background.js at its root. A web bundle may carry a PWA manifest.json, never both.
+     */
+    private static boolean isBrowserExtensionZip(File zip) {
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip)) {
+            return z.getEntry("manifest.json") != null && z.getEntry("background.js") != null;
+        } catch (IOException ex) {
+            return false;
+        }
+    }
 }
