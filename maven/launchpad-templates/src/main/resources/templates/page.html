@@ -1,0 +1,105 @@
+<!-- cn1:model page com.codename1.launchpad.view.LaunchPage -->
+<!-- cn1:model leaderboard com.codename1.launchpad.view.Leaderboard -->
+<!-- cn1:model board com.codename1.launchpad.view.SuggestionBoard -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title th:text="${page.title}">Launch</title>
+<meta name="description" th:attr="content=${page.description}">
+<meta property="og:title" th:attr="content=${page.title}">
+<meta property="og:description" th:attr="content=${page.description}">
+<link rel="stylesheet" href="/l/assets/launchpad.css">
+<script src="/l/assets/htmx-2.0.11.min.js" defer></script>
+<script src="/l/assets/launchpad.js" defer></script>
+</head>
+<body th:class="${page.bodyClass}" th:attr="data-variant=${page.variant}">
+<main class="lp-main">
+<th:block th:each="block : ${page.blocks}">
+
+<section class="lp-block lp-hero" th:if="${block.kind == 'hero'}">
+  <p class="lp-badge" th:if="${page.launchDate != null}" th:text="${page.launchDate}">Coming soon</p>
+  <h1 th:text="${block.heading}">Your app</h1>
+  <p class="lp-lead" th:text="${block.body}">Tagline</p>
+  <a class="lp-button" href="#join" th:if="${block.ctaLabel != null}" th:text="${block.ctaLabel}">Join the waitlist</a>
+</section>
+
+<section class="lp-block lp-features" th:if="${block.kind == 'features'}">
+  <h2 th:if="${block.heading != null}" th:text="${block.heading}">Features</h2>
+  <div class="lp-grid">
+    <article class="lp-card" th:each="item : ${block.items}">
+      <h3 th:text="${item.title}">Feature</h3>
+      <p th:text="${item.body}">Description</p>
+    </article>
+  </div>
+</section>
+
+<section class="lp-block lp-mock" th:if="${block.kind == 'mock' and page.mock}">
+  <h2 th:if="${block.heading != null}" th:text="${block.heading}">Try it now</h2>
+  <p th:if="${block.body != null}" th:text="${block.body}">This is the real app, running in your browser.</p>
+  <div th:class="${block.frameClass}">
+    <iframe title="Live app preview" loading="lazy" sandbox="allow-scripts allow-same-origin allow-forms"
+            th:src="@{/l/{s}/mock/(s=${page.slug},v=${page.variant})}"></iframe>
+  </div>
+</section>
+
+<section class="lp-block lp-waitlist" id="join" th:if="${block.kind == 'waitlist'}">
+  <h2 th:if="${block.heading != null}" th:text="${block.heading}">Get early access</h2>
+  <p th:if="${block.body != null}" th:text="${block.body}">Join the beta.</p>
+  <div th:replace="~{partials :: waitlist}"></div>
+</section>
+
+<section class="lp-block lp-stats" th:if="${block.kind == 'stats' and page.waitingCount > 0}">
+  <p><strong th:text="${page.waitingCount}">0</strong> <span th:text="${block.body != null ? block.body : 'people are already waiting'}">people are already waiting</span></p>
+</section>
+
+<section class="lp-block lp-rewards" th:if="${block.kind == 'rewards'}">
+  <h2 th:text="${block.heading != null ? block.heading : 'Invite friends, move up, unlock rewards'}">Rewards</h2>
+  <ol class="lp-ladder">
+    <li th:each="tier : ${page.rewards}">
+      <span class="lp-count" th:text="${tier.referrals}">3</span>
+      <div><h3 th:text="${tier.title}">Reward</h3><p th:text="${tier.description}">Details</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="lp-block lp-leaders" th:if="${block.kind == 'leaderboard' and page.leaderboard}">
+  <h2 th:text="${block.heading != null ? block.heading : 'Top referrers'}">Top referrers</h2>
+  <div th:replace="~{partials :: leaderboard}"></div>
+</section>
+
+<section class="lp-block lp-suggest" th:if="${block.kind == 'suggestions' and page.suggestions}">
+  <h2 th:text="${block.heading != null ? block.heading : 'What should we build next?'}">Suggestions</h2>
+  <p th:if="${block.body != null}" th:text="${block.body}">Vote on ideas.</p>
+  <div th:replace="~{partials :: suggestions}"></div>
+</section>
+
+<section class="lp-block lp-faq" th:if="${block.kind == 'faq'}">
+  <h2 th:text="${block.heading != null ? block.heading : 'Questions'}">Questions</h2>
+  <details th:each="item : ${block.items}"><summary th:text="${item.title}">Q</summary><p th:text="${item.body}">A</p></details>
+</section>
+
+<section class="lp-block lp-quotes" th:if="${block.kind == 'quote'}">
+  <h2 th:if="${block.heading != null}" th:text="${block.heading}">What testers say</h2>
+  <div class="lp-grid">
+    <figure class="lp-card" th:each="item : ${block.items}">
+      <blockquote th:text="${item.body}">Quote</blockquote>
+      <figcaption><span th:text="${item.title}">Name</span> <small th:text="${item.detail}">Role</small></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="lp-block lp-cta" th:if="${block.kind == 'cta'}">
+  <h2 th:text="${block.heading}">Ready?</h2>
+  <p th:if="${block.body != null}" th:text="${block.body}">Body</p>
+  <a class="lp-button" href="#join" th:text="${block.ctaLabel != null ? block.ctaLabel : 'Join the waitlist'}">Join</a>
+</section>
+
+</th:block>
+</main>
+<footer class="lp-footer" th:if="${page.branding}">
+  <a href="https://www.codenameone.com/launchpad/" rel="noopener">Launch page built with Codename One</a>
+</footer>
+</body>
+</html>

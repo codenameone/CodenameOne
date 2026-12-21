@@ -1,0 +1,19 @@
+<!-- cn1:model page com.codename1.launchpad.view.LaunchPage -->
+<!-- cn1:model joined com.codename1.launchpad.view.SignupResult -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title th:text="${page.title}">Your place</title>
+<link rel="stylesheet" href="/l/assets/launchpad.css">
+<script src="/l/assets/launchpad.js" defer></script>
+</head>
+<body th:class="${page.bodyClass}">
+<main class="lp-main">
+<section class="lp-block lp-waitlist"><div th:replace="~{partials :: joined}"></div></section>
+<p class="lp-back"><a th:href="@{/l/{s}(s=${page.slug})}">Back to the launch page</a></p>
+</main>
+</body>
+</html>

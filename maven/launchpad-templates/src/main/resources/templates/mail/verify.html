@@ -1,0 +1,12 @@
+<!-- cn1:model mail com.codename1.launchpad.view.VerifyMail -->
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title th:text="${mail.siteTitle}">Confirm</title></head>
+<body style="font-family: -apple-system, Segoe UI, Roboto, sans-serif; color: #1f2430; max-width: 520px; margin: 0 auto; padding: 24px;">
+<h1 style="font-size: 22px;">Confirm your spot on the <span th:text="${mail.siteTitle}">app</span> waitlist</h1>
+<p>Click the button below to confirm your address. Your place in line and your referral link are waiting on the next page.</p>
+<p><a th:href="${mail.verifyUrl}" style="display: inline-block; background: #2f6fed; color: #fff; padding: 12px 20px; border-radius: 8px; text-decoration: none;">Confirm my email</a></p>
+<p style="font-size: 13px; color: #667;">If you did not sign up, ignore this mail and you will not hear from us again.
+<a th:href="${mail.unsubscribeUrl}">Unsubscribe</a></p>
+</body>
+</html>

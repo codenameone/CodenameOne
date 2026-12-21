@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!-- The renderers are the MVC compiler's output; a finding there is the
+         compiler's to fix, not this module's. -->
+    <Match>
+        <Package name="com.codename1.generated.mvc"/>
+    </Match>
+    <!-- The backend wiring, router, launcher and OpenAPI document the compiler
+         writes beside the preview controller. Generated, same reason. The
+         controller itself, LaunchpadPreview, stays analysed. -->
+    <Match>
+        <Or>
+            <Class name="~com\.codename1\.launchpad\.preview\.BackendWiring.*"/>
+            <Class name="~com\.codename1\.launchpad\.preview\.BackendApplication.*"/>
+            <Class name="~com\.codename1\.launchpad\.preview\.LaunchpadPreviewRouter.*"/>
+            <Class name="~com\.codename1\.launchpad\.preview\.Cn1OpenApiDocument.*"/>
+        </Or>
+    </Match>
+    <!-- null is the documented answer for "not an asset": a server maps it to 404,
+         and an empty array would be served as an empty 200 file. -->
+    <Match>
+        <Class name="com.codename1.launchpad.LaunchpadAssets"/>
+        <Method name="read"/>
+        <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+    </Match>
+</FindBugsFilter>
