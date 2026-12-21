@@ -69,7 +69,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.apache.commons.io.FileUtils;
 import org.w3c.dom.Document;
@@ -6530,6 +6529,11 @@ public class AndroidGradleBuilder extends Executor {
                         + "stays an ordinary @color/" + skipped + " resource and does not reach the generated "
                         + "theme. Only theme attribute names (colorPrimary, statusBarColor, ...) are applied.");
             }
+        } catch (org.xml.sax.SAXException e) {
+            // a colors.xml the parser rejects (a DOCTYPE, or malformed) fails the build
+            // rather than silently producing a theme without its colors
+            throw new IllegalStateException("colors.xml is not valid Android resource XML"
+                    + " (a DOCTYPE is not allowed): " + e.getMessage(), e);
         } catch (Exception e) {
             error("Failed to create DocumentBuilder", e);
         }
@@ -12057,9 +12061,13 @@ public class AndroidGradleBuilder extends Executor {
             return false;
         }
         try {
-            Document dom = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(valuesFile);
+            Document dom = SecureXml.newDocumentBuilder().parse(valuesFile);
             return declares(dom.getElementsByTagName("color"), name, null)
                     || declares(dom.getElementsByTagName("item"), name, "color");
+        } catch (org.xml.sax.SAXException e) {
+            // answering "not declared" would make the caller write a duplicate declaration
+            throw new IllegalStateException(valuesFile + " is not valid Android resource XML"
+                    + " (a DOCTYPE is not allowed): " + e.getMessage(), e);
         } catch (Exception e) {
             return false;
         }
@@ -12151,7 +12159,7 @@ public class AndroidGradleBuilder extends Executor {
             return new ThemeColors("", skipped);
         }
         StringBuilder colorsStr = new StringBuilder();
-        DocumentBuilder db = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        DocumentBuilder db = SecureXml.newDocumentBuilder();
         Document dom = db.parse(colorsFile);
         NodeList nl = dom.getElementsByTagName("color");
         for (int i = 0; i < nl.getLength(); i++) {

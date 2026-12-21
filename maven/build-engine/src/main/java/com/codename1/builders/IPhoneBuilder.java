@@ -38,7 +38,6 @@ import org.w3c.dom.NodeList;
 
 import javax.imageio.ImageIO;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.lang.reflect.Method;
@@ -2722,10 +2721,9 @@ public class IPhoneBuilder extends Executor {
         if (googleServicePlistFile.exists()) {
             googleServicePlist = new GoogleServicePlist();
             
-            DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
             Document doc;
             try {
-                DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
+                DocumentBuilder dBuilder = SecureXml.newPlistDocumentBuilder();
                 doc = dBuilder.parse(googleServicePlistFile);
             } catch (Exception ex) {
                 throw new BuildException("Failed to parse google services Plist File", ex);
