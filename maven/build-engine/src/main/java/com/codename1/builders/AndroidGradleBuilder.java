@@ -1728,6 +1728,47 @@ public class AndroidGradleBuilder extends Executor {
         return found;
     }
 
+    /// Folds a submitted library's use of the Codename One analytics provider
+    /// into the scanner's flags, for the reason [#foldInInviteLibraryUsage]
+    /// gives: the referrer sources and the dependency go together.
+    ///
+    /// An exact class reference, not the prefix match the package folds use:
+    /// CN1_ANALYTICS_PROVIDER names one class, and a substring match would
+    /// count a library's own CodenameOneAnalyticsProviderX as usage.
+    private java.util.Set<String> foldInAnalyticsLibraryUsage(java.io.File libsDir) {
+        java.util.Set<String> found = LibraryClassPrefixScan.classesReferenced(libsDir,
+                new String[] {CN1_ANALYTICS_PROVIDER});
+        if (!found.isEmpty()) {
+            debug("Codename One analytics usage found inside a submitted library");
+            usesCn1Analytics = true;
+        }
+        return found;
+    }
+
+    /// The generated registration of the Play Install Referrer source: one
+    /// instance, handed to Invites for the invite code and to `InstallSource`
+    /// for the install-source dimensions, which share its single read. The
+    /// analytics call is deferred with callSerially so it runs after the
+    /// application's start(), where the provider and consent are set.
+    static String installReferrerRegistration(boolean invites, boolean analytics) {
+        if (!invites && !analytics) {
+            return "";
+        }
+        String out = "            final com.codename1.analytics.invite.InstallReferrerSource cn1Referrer = new "
+                + "com.codename1.impl.android.referrer.AndroidInstallReferrer();\n";
+        if (invites) {
+            out += "            com.codename1.analytics.invite.Invites.registerInstallReferrerSource(cn1Referrer);\n";
+        }
+        if (analytics) {
+            out += "            Display.getInstance().callSerially(new Runnable() {\n"
+                    + "                public void run() {\n"
+                    + "                    com.codename1.analytics.invite.InstallSource.recordFrom(cn1Referrer);\n"
+                    + "                }\n"
+                    + "            });\n";
+        }
+        return out;
+    }
+
     /// Folds call and VPN usage found inside submitted libraries into the
     /// scanner's flags.
     ///
@@ -1760,6 +1801,22 @@ public class AndroidGradleBuilder extends Executor {
     /// Whether the app referenced the invite attribution API, and therefore
     /// needs the App Links filter that lets an invite link open it.
     private boolean usesInvites;
+
+    /// The first-party analytics provider, whose apps record the install source
+    /// from the Play Install Referrer. An exact class: the `Analytics` facade
+    /// beside it is referenced by nearly every app.
+    static final String CN1_ANALYTICS_PROVIDER = "com/codename1/analytics/CodenameOneAnalyticsProvider";
+
+    /// Whether the app referenced `CodenameOneAnalyticsProvider`, and therefore
+    /// reads the install referrer for the install-source dimensions.
+    private boolean usesCn1Analytics;
+
+    /// Whether the generated project keeps the Play Install Referrer source:
+    /// Invites reads it for the invite code, the analytics provider for the
+    /// install source, and they share one read.
+    private boolean usesInstallReferrer() {
+        return usesInvites || usesCn1Analytics;
+    }
 
     private boolean integrateMoPub = false;
 
@@ -3624,6 +3681,12 @@ public class AndroidGradleBuilder extends Executor {
                             || "com/codename1/components/InviteButton".equals(cls)) {
                         usesInvites = true;
                     }
+                    // The Codename One analytics provider records the install
+                    // source (the Play campaign) for every app that uses it,
+                    // so it needs the referrer source as much as Invites does.
+                    if (CN1_ANALYTICS_PROVIDER.equals(cls)) {
+                        usesCn1Analytics = true;
+                    }
                     if (cls.indexOf("com/codename1/nearby/ranging/") == 0) {
                         usesNearbyRanging = true;
                     }
@@ -3989,6 +4052,9 @@ public class AndroidGradleBuilder extends Executor {
         // referrer sources in the project with nothing to compile them against.
         for (String invitePrefix : foldInInviteLibraryUsage(libsDir)) {
             aiAcc.consume(invitePrefix);
+        }
+        for (String analyticsPrefix : foldInAnalyticsLibraryUsage(libsDir)) {
+            aiAcc.consume(analyticsPrefix);
         }
         // WebRTC, for the same reason: a library-only caller would otherwise
         // lose the impl package and the org.webrtc dependency together.
@@ -6042,11 +6108,12 @@ public class AndroidGradleBuilder extends Executor {
             }
         }
 
-        if (!usesInvites) {
+        if (!usesInstallReferrer()) {
             // The Play Install Referrer implementation compiles against
             // com.android.installreferrer, which is only on the classpath when
             // the catalog has added it. Deleting it here keeps an app that
-            // never invites anyone from carrying the dependency, and from
+            // neither invites anyone nor reports to the Codename One analytics
+            // provider from carrying the dependency, and from
             // declaring the BIND_GET_INSTALL_REFERRER_SERVICE permission the
             // aar's own manifest contributes.
             File referrerPackage = new File(srcDir, "com/codename1/impl/android/referrer");
@@ -7755,12 +7822,7 @@ public class AndroidGradleBuilder extends Executor {
                     + "        });\n"
                     + "    }\n\n";
         }
-        String inviteRegisterInstall = "";
-        if (usesInvites) {
-            inviteRegisterInstall = "            com.codename1.analytics.invite.Invites"
-                    + ".registerInstallReferrerSource(new "
-                    + "com.codename1.impl.android.referrer.AndroidInstallReferrer());\n";
-        }
+        String inviteRegisterInstall = installReferrerRegistration(usesInvites, usesCn1Analytics);
         inviteRegisterInstall += optionalPlayProviderRegistrations(usesPlatformPay, usesAppUpdates,
                 usesGoogleCast);
         inviteRegisterInstall += libraryProviderRegistrations(libraryProviders);

@@ -23,6 +23,7 @@ FirebaseAnalyticsProvider |  | com.codename1.analytics.FirebaseAnalyticsProvider
 GoogleAnalyticsProvider |  | com.codename1.analytics.GoogleAnalyticsProvider | A provider for Google Analytics 4 using the Measurement Protocol (v2). | 
 InstallReferrerCallback |  | com.codename1.analytics.invite.InstallReferrerCallback | Receives the answer from an InstallReferrerSource. | 
 InstallReferrerSource |  | com.codename1.analytics.invite.InstallReferrerSource | Reads the referrer the application store recorded when this application was installed. | 
+InstallSource |  | com.codename1.analytics.invite.InstallSource | Records where the app was installed from (the Play campaign, source and medium) as analytics dimensions, for every application that reports to the Codename One analytics provider -- not only the ones that use Invites. | 
 Invite |  | com.codename1.analytics.invite.Invite | An invite that has been minted and is ready to share. | 
 InviteAttribution |  | com.codename1.analytics.invite.InviteAttribution | The invite that caused this install or open. | 
 InviteListener |  | com.codename1.analytics.invite.InviteListener | Receives the invite that caused this install, if there was one. | 

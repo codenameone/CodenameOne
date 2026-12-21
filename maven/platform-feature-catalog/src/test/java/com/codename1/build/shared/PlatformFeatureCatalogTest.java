@@ -1001,9 +1001,15 @@ class PlatformFeatureCatalogTest {
         assertTrue(PlatformFeatureCatalog.matchesFor(
                 "com/codename1/analytics/AnalyticsEvent").isEmpty(),
                 "the analytics value types must buy nothing");
+        // The first-party provider records the install's Play campaign, so it
+        // buys the Play Install Referrer -- and nothing else, and no floor.
+        List<PlatformFeatureCatalog.Entry> provider = PlatformFeatureCatalog.matchesFor(
+                "com/codename1/analytics/CodenameOneAnalyticsProvider");
+        assertEquals(1, provider.size(), "the first-party provider reads the install referrer");
+        assertEquals(0, provider.get(0).androidMinimumSdk());
         assertTrue(PlatformFeatureCatalog.matchesFor(
-                "com/codename1/analytics/CodenameOneAnalyticsProvider").isEmpty(),
-                "the first-party provider must buy nothing");
+                "com/codename1/analytics/CodenameOneAnalyticsProviderX").isEmpty(),
+                "an exact-class key must not behave like a prefix");
     }
 
     @Test

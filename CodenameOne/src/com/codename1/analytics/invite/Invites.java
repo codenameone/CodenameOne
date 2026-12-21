@@ -328,10 +328,17 @@ public final class Invites {
     ///
     /// - `source`: the platform source, or null to remove it
     public static void registerInstallReferrerSource(InstallReferrerSource source) {
+        SharedInstallReferrer.resetWaiting();
         referrerSource = source;
         if (source != null) {
             ensureProvider();
         }
+    }
+
+    /// Whether Invites has an install-referrer source, so it owns the
+    /// referrer's one-shot flag and the shared copy. `InstallSource` reads it.
+    static boolean hasReferrerSource() {
+        return referrerSource != null;
     }
 
     /// Registers the platform hook that reads the invite code an iOS App Clip
@@ -2374,6 +2381,10 @@ public final class Invites {
     /// process never read, and there is no record to check a codeSource
     /// against.
     private static boolean discardAnyReferrer() {
+        // The shared copy goes with the attribution, whatever the source
+        // answers: a cached referrer would otherwise restore what a reset
+        // removed on the next read.
+        SharedInstallReferrer.clear();
         InstallReferrerSource source = referrerSource;
         if (source == null) {
             referrerAwaitingAck = false;
@@ -2450,6 +2461,10 @@ public final class Invites {
         }
         if (gone) {
             referrerAwaitingAck = false;
+            // The code is durable and the store will not be asked again. The
+            // campaign stays in the shared copy until analytics has recorded
+            // it; a reset still erases everything through clear().
+            SharedInstallReferrer.invitesDone();
         }
         referrerSurvived = !gone;
     }
@@ -2761,7 +2776,7 @@ public final class Invites {
             return;
         }
         InstallReferrerSource source = referrerSource;
-        if (source != null && safeSupported(source)) {
+        if (source != null && SharedInstallReferrer.isSupported(source)) {
             requestReferrer(source);
             return;
         }
@@ -2795,13 +2810,26 @@ public final class Invites {
         // back to a statistical guess.
         lookupIssuedAt = System.currentTimeMillis();
         try {
-            source.requestReferrer(new InstallReferrerCallback() {
+            // Through the shared reader, never the source directly: the
+            // install-source dimensions read the same referrer for every
+            // analytics app (InstallSource), and the source answers one
+            // exchange at a time.
+            SharedInstallReferrer.request(source, new InstallReferrerCallback() {
                 @Override
                 public void onReferrer(final String rawReferrer, final long clickSeconds,
                         final long beginSeconds) {
                     onEdt(new Runnable() {
                         @Override
                         public void run() {
+                            // Before the epoch guard: a superseded read still
+                            // carries THIS install's real referrer, and the
+                            // install-source dimensions are recorded once
+                            // regardless of whether an invite rides on it.
+                            // A reset is NOT a supersession: its clear()
+                            // bumps SharedInstallReferrer's generation, and a
+                            // read issued before it never reaches this
+                            // callback, so no pre-reset referrer is recorded.
+                            InstallSourceDimensions.record(rawReferrer, beginSeconds);
                             if (issued != lookupEpoch) {
                                 return;
                             }
@@ -2809,6 +2837,10 @@ public final class Invites {
                             if (code == null) {
                                 // The referrer was read and carries no invite.
                                 // That is an answer, not an outage.
+                                // Invites needs the copy no longer; it goes
+                                // once the dimensions are written too.
+                                Preferences.set(SharedInstallReferrer.PREF_INVITES_DONE, true);
+                                SharedInstallReferrer.releaseIfDone();
                                 fallBackToMatch(false);
                                 return;
                             }

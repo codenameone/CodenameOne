@@ -69,16 +69,33 @@ final class LibraryClassPrefixScan {
      * @return the prefixes that were found, never null
      */
     static Set<String> prefixesFound(File root, String[] prefixes) {
+        return scan(root, prefixes, false);
+    }
+
+    /// Returns the subset of `classNames` -- slash-separated internal names
+    /// of single classes -- that a library under `root` references EXACTLY.
+    ///
+    /// [#prefixesFound] matches a substring, which is right for a package
+    /// prefix but wrong for one class: `com/codename1/analytics/Foo` would
+    /// also match a library's own `com/codename1/analytics/FooX`. Here a
+    /// reference counts only as the bare internal name itself (a class
+    /// constant) or as the descriptor form `L<name>;` inside a type
+    /// descriptor.
+    static Set<String> classesReferenced(File root, String[] classNames) {
+        return scan(root, classNames, true);
+    }
+
+    private static Set<String> scan(File root, String[] prefixes, boolean exact) {
         Set<String> found = new HashSet<String>();
         if (root == null || !root.isDirectory() || prefixes == null
                 || prefixes.length == 0) {
             return found;
         }
-        scanTree(root, prefixes, found, 0);
+        scanTree(root, prefixes, exact, found, 0);
         return found;
     }
 
-    private static void scanTree(File dir, String[] prefixes, Set<String> found,
+    private static void scanTree(File dir, String[] prefixes, boolean exact, Set<String> found,
             int depth) {
         if (found.size() == prefixes.length) {
             // Everything asked about has been seen; nothing later can change
@@ -93,10 +110,10 @@ final class LibraryClassPrefixScan {
             File child = children[i];
             String name = child.getName().toLowerCase(Locale.ROOT);
             if (child.isDirectory()) {
-                scanTree(child, prefixes, found, depth);
+                scanTree(child, prefixes, exact, found, depth);
             } else if (name.endsWith(".jar") || name.endsWith(".aar")
                     || name.endsWith(".zip")) {
-                scanArchive(child, prefixes, found, depth);
+                scanArchive(child, prefixes, exact, found, depth);
             } else if (name.endsWith(".class")) {
                 // The same skip the archive branch makes: a loose tree can
                 // carry unpacked API definitions, and a definition's own
@@ -105,13 +122,13 @@ final class LibraryClassPrefixScan {
                 if (isFrameworkClass(child.getPath(), prefixes)) {
                     continue;
                 }
-                inspect(readAll(child), prefixes, found);
+                inspect(readAll(child), prefixes, exact, found);
             }
         }
     }
 
     private static void scanArchive(File archive, String[] prefixes,
-            Set<String> found, int depth) {
+            boolean exact, Set<String> found, int depth) {
         if (depth > MAX_DEPTH) {
             return;
         }
@@ -141,7 +158,7 @@ final class LibraryClassPrefixScan {
                         continue;
                     }
                     try {
-                        inspect(readAll(zip.getInputStream(entry)), prefixes,
+                        inspect(readAll(zip.getInputStream(entry)), prefixes, exact,
                                 found);
                     } catch (Throwable unreadable) {
                         // One bad entry says nothing about the next.
@@ -152,7 +169,7 @@ final class LibraryClassPrefixScan {
                     // classes.jar, so the entries that matter are one level in.
                     try {
                         inspectNested(readAll(zip.getInputStream(entry)),
-                                prefixes, found, depth + 1);
+                                prefixes, exact, found, depth + 1);
                     } catch (Throwable unreadable) {
                         continue;
                     }
@@ -175,7 +192,7 @@ final class LibraryClassPrefixScan {
     }
 
     private static void inspectNested(byte[] archiveBytes, String[] prefixes,
-            Set<String> found, int depth) {
+            boolean exact, Set<String> found, int depth) {
         if (archiveBytes == null || archiveBytes.length == 0
                 || depth > MAX_DEPTH) {
             return;
@@ -189,7 +206,7 @@ final class LibraryClassPrefixScan {
             } finally {
                 out.close();
             }
-            scanArchive(temp, prefixes, found, depth);
+            scanArchive(temp, prefixes, exact, found, depth);
         } catch (Throwable unreadable) {
             return;
         } finally {
@@ -200,7 +217,7 @@ final class LibraryClassPrefixScan {
     }
 
     private static void inspect(byte[] bytes, String[] prefixes,
-            Set<String> found) {
+            boolean exact, Set<String> found) {
         if (bytes == null || bytes.length == 0) {
             return;
         }
@@ -233,7 +250,8 @@ final class LibraryClassPrefixScan {
             }
             for (int i = 0; i < prefixes.length; i++) {
                 if (!found.contains(prefixes[i])
-                        && text.indexOf(prefixes[i]) >= 0) {
+                        && (exact ? rawExactMatch(text, prefixes[i])
+                                : text.indexOf(prefixes[i]) >= 0)) {
                     found.add(prefixes[i]);
                 }
             }
@@ -244,12 +262,47 @@ final class LibraryClassPrefixScan {
                 continue;
             }
             for (String reference : references) {
-                if (reference.indexOf(prefixes[i]) >= 0) {
+                if (exact ? exactReference(reference, prefixes[i])
+                        : reference.indexOf(prefixes[i]) >= 0) {
                     found.add(prefixes[i]);
                     break;
                 }
             }
         }
+    }
+
+    /// True when `reference` (a class constant or a type descriptor) names
+    /// exactly `className`: the bare internal name, or `L<name>;` anywhere
+    /// in a descriptor (which also covers arrays and method signatures).
+    static boolean exactReference(String reference, String className) {
+        return reference.equals(className)
+                || reference.indexOf("L" + className + ";") >= 0;
+    }
+
+    /// The exact test over raw bytes, for a class this cannot parse: an
+    /// occurrence counts only when the character after it cannot continue a
+    /// class name, so `com/x/Foo` does not match `com/x/FooX` or
+    /// `com/x/Foo$Inner`.
+    private static boolean rawExactMatch(String text, String className) {
+        int at = text.indexOf(className);
+        while (at >= 0) {
+            int end = at + className.length();
+            if (end >= text.length()) {
+                return true;
+            }
+            char next = text.charAt(end);
+            // ASCII only, never Character.isJavaIdentifierPart: that answers
+            // true for control bytes such as the constant-pool tag that
+            // follows a Utf8 entry, which would hide every real match.
+            boolean continues = next == '$' || next == '/' || next == '_'
+                    || (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z')
+                    || (next >= '0' && next <= '9');
+            if (!continues) {
+                return true;
+            }
+            at = text.indexOf(className, at + 1);
+        }
+        return false;
     }
 
     /// Every class name and type descriptor a class file refers to, or null

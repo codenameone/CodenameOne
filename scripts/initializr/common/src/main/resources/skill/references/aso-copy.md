@@ -97,3 +97,57 @@ java tools/ListingCopy.java --report     # just the per-field budget bars, for t
 
 Show the user every field per locale with its character count, fix all ERRORs,
 and explain any WARN you leave.
+
+## Track ranks and act on them
+
+Copy is a guess until you see where it ranks. The build cloud searches each store once a day
+for every term the app tracks and records the app's position and the top results. The app must
+be enrolled in analytics. The developer's plan sets how many keywords and competitors an app
+tracks, whether reviews are read, and how much history is kept (the pricing page lists them). A
+402 answer names the limit: tell the user, do not retry. Ranks come from public store search, so treat them as approximate.
+
+1. **Track** the 5-10 terms a user would type, not the brand:
+   `mvn cn1:aso-track -Dterms="habit tracker,streaks" -Dstore=apple -Dcountry=us`, and
+   `-Dcompetitors=<App Store id or Play package>` for the apps you compete with. From the
+   `codenameone-cloud` MCP server this is `POST /api/v2/aso/apps/{appId}/keywords`
+   (`cloud-agent.md`, "After release").
+2. **Wait** a week or two: one day's rank is noise.
+3. **Read** `mvn cn1:aso-report` (it writes `target/cn1-aso/insights.json`), or
+   `GET .../insights`. Opportunities are terms close to the first page, or in demand with weak
+   top results. Falling terms, terms whose demand rose or fell (`demandRising`,
+   `demandFalling`), competitor listing changes and the effect of the last push are there too.
+   Popularity is an estimate from 0 to 100 (how many apps answer the term); say so to the user.
+   A report looks like this:
+
+   ```
+   [INFO] ASO for com.example.habits, last 30 days, 2 keyword(s) tracked
+   [INFO] Moved up:
+   [INFO]   habit tracker (apple/us): #2 (up 26)
+   [INFO] Demand rising (estimated popularity, 0-100):
+   [INFO]   habit tracker (apple/us): 55 (+15)
+   ```
+
+   and one keyword in `insights.json` (and in `GET .../keywords`, which adds every day's point):
+
+   ```json
+   {"term": "habit tracker", "store": "apple", "country": "us", "rank": 2, "change": 26,
+    "difficulty": 42, "popularity": 55, "demandChange": 15,
+    "history": [{"day": 20807, "rank": 2, "difficulty": 42, "popularity": 55}]}
+   ```
+
+   `rank` is absent when the app is outside the results read; a day with no point is a day the
+   store could not be read. Neither is a fall in rank.
+4. **Propose** with `java tools/AsoAdvisor.java`. It prints, per store, which words of the
+   target terms (opportunities, falling terms, rising demand) the listing does not index yet. With `--write` it refits the Apple keyword field (dropping words
+   the name or subtitle already index). Words for a name, subtitle or description are prose: it
+   lists them and you write them, following the sections above.
+   It also reads the store funnel when the plan includes it and names each store's biggest leak.
+   Fix the stage that leaks, not the one you like editing: a leak at impressions is the words; a
+   leak from product page view to download is the first two or three screenshots and their
+   captions (`store/storyboard.json`, see `store-launch.md`), the subtitle and the first lines of
+   the description; a leak after the download (first open, day 1/7/30 retention, a goal) is not a
+   listing problem, so change the app's first run or the reason to come back instead.
+5. **Check and push:** `java tools/ListingCopy.java`, show the user the diff, then
+   `mvn cn1:metadata-push` with the next release. Change one field at a time, so the next
+   report can say what moved it. The report's before/after comparison is not a controlled
+   experiment.
