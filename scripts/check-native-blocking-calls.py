@@ -121,6 +121,12 @@ Known gaps:
   * wrapper names are matched by name across files, so a static helper
     shares its name with any other of the same spelling;
   * .h headers are not scanned in the runtime tree.
+
+Rules 5 and 6 (below) check the two kinds of reason that make a claim about
+OTHER code: "holders never wait" (every section of that lock, in every file)
+and "main thread / never runs Java" (not reachable from a native entry).
+scripts/check-ios-native-blocking-ir.py is the precise, interprocedural iOS
+check built on clang's IR.
 """
 
 import importlib.util
@@ -877,6 +883,233 @@ def derive_wrappers(sources, helpers=frozenset(), java_macros=frozenset()):
         names, classes, parks = n2, c2, p2
 
 
+
+# ---------------------------------------------------------------------------
+# Rules 5 and 6: an exemption's reason is checked, not trusted.
+#
+# `// cn1-blocking: X guards ...; holders never wait` on a lock claims that
+# every critical section of that lock is short and never waits. A Java thread
+# that contends for it waits UNPARKED (threadActive stays set), so one holder
+# that waits -- or enters Java, which can reach a safepoint and wait for the
+# collector, or allocate -- stalls the collector behind the contender. Rule 5
+# finds every section holding the same lock (same lock expression, across
+# files) and follows the calls it can resolve in the file: C functions, and
+# Objective-C messages by their first selector word.
+#
+# `// cn1-blocking: ... main thread / never runs Java ...` claims the call is
+# not reached from a Java thread. Rule 6 fails it when the function is a Java
+# native entry, or is called (in the same file, not through a deferred block)
+# from one.
+GUARD_REASON = re.compile(r'//\s*cn1-blocking:.*\b(?:guards?|monitor|holders?|critical section)\b', re.I)
+THREAD_REASON = re.compile(r'//\s*cn1-blocking:.*(?:\bmain thread|\bnever r[au]ns? Java|\bnative[- ]only'
+                           r'|\bnot a Java thread|\bonly (?:runs|reached) off a Java thread)', re.I)
+OBJC_METHOD = re.compile(r'^[ \t]*[-+]\s*\([^)]*\)\s*([A-Za-z_]\w*)', re.M)
+OBJC_SEND = re.compile(r'\[\s*(?:self|super|[A-Za-z_]\w*|\[[^\[\]]*\])\s+([A-Za-z_]\w*)\s*[:\]]')
+C_CALL = re.compile(r'(?<![\w.>])([A-Za-z_]\w*)\s*\(')
+# Waits UIKit / Metal / Foundation make on the caller's thread (rule 5 only;
+# rule 1 already has the dispatch / semaphore / condition / sleep family).
+UI_BLOCKING = re.compile(
+    r'\bwaitUntil(?:Completed|Scheduled)\b|\bnextDrawable\b|\[\s*CATransaction\s+flush\s*\]'
+    r'|\bwaitUntilDone\s*:\s*(?:YES|true)\b')
+
+
+def lock_section(body, m):
+    """(start, end) of the critical section the LOCKS match m opens in body."""
+    g = m.group(0)
+    if '@synchronized' in g:
+        b = body.find('{', m.end())
+        return m.end(), (matching_brace(body, b) if b >= 0 else len(body))
+    if any(k in g for k in ('lock_guard', 'scoped_lock', 'unique_lock', 'shared_lock')):
+        return m.end(), enclosing_end(body, m.start())
+    target = lock_target(body, m)
+    for u in UNLOCK.finditer(body, m.end()):
+        ut = lock_target(body, u)
+        if not target or not ut or ut == target:
+            return m.end(), u.start()
+    return m.end(), enclosing_end(body, m.start())
+
+
+def section_target(body, m):
+    """The lock expression, whitespace removed; `@synchronized(x)` keys on x."""
+    if '@synchronized' in m.group(0):
+        i, depth = m.end(), 1
+        while i < len(body) and depth:
+            depth += {'(': 1, ')': -1}.get(body[i], 0)
+            i += 1
+        return re.sub(r'\s+', '', body[m.end():i - 1])
+    return lock_target(body, m)
+
+
+def _file_index(code, fns):
+    """name -> [deferred-blanked body] for the C functions and Objective-C
+    methods (keyed by the first selector word) of one file."""
+    idx = {}
+    for name, s, e, _ in fns:
+        mh = None
+        for mm in OBJC_METHOD.finditer(code, max(0, s - 400), s):
+            mh = mm
+        if mh is not None and not re.search(r'[{};]', code[mh.end():s]):
+            key = mh.group(1)
+        elif name and c_function_head(code, s, name):
+            key = name
+        else:
+            continue
+        idx.setdefault(key, []).append(blank_deferred_bodies(code[s:e + 1]))
+    return idx
+
+
+SYNC_BLOCK_CALL = re.compile(r'(?:\bdispatch_(?:barrier_)?sync\w*|\bcn1RunSync\w*|\benumerate\w*|\bsort\w*'
+                             r'|\bindexOfObject\w*|\bfilter\w*)\s*[(:]\s*(?:[^;{}]*[,:]\s*)?$')
+
+
+def blank_section_blocks(text, all_blocks=False):
+    """text with every block literal / lambda body blanked unless it is handed
+    to a call that runs it before returning: a block given to NSNotificationCenter,
+    a completion handler or a timer runs later, after the lock is released."""
+    out = list(text)
+    for pat in (BLOCK_LITERAL, LAMBDA):
+        for m in pat.finditer(text):
+            b = m.end() - 1
+            e = matching_brace(text, b)
+            if e is None or e <= b or text[e + 1:e + 40].lstrip().startswith('('):
+                continue
+            if not all_blocks and SYNC_BLOCK_CALL.search(text[max(0, m.start() - 200):m.start()]):
+                continue
+            for i in range(b + 1, e):
+                if out[i] != '\n':
+                    out[i] = ' '
+    return ''.join(out)
+
+
+def _cond_wait_on(m, text, own_target):
+    """A condition wait on the held lock releases it while waiting."""
+    g = m.group(0)
+    if 'pthread_cond_' in g:
+        args = text[m.end():text.find(')', m.end())].split(',')
+        return len(args) > 1 and re.sub(r'[\s&()*]', '', args[1]) == own_target
+    if 'waitUntilDate' in g or g.strip().endswith(']') or 'wait' in g:
+        b = text.rfind('[', 0, m.start() + 1)
+        words = text[b + 1:m.end()].split() if b >= 0 else []
+        return bool(words) and words[0] == own_target
+    return False
+
+
+def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None):
+    """A description of the first thing in text that waits or enters Java.
+    lock_ok(target) says whether a nested lock is itself verified clean."""
+    helper_re, jmacro_re, wrap_re = pats
+    for pat in (BLOCKING, UI_BLOCKING):
+        for m in pat.finditer(text):
+            if not _cond_wait_on(m, text, own_target):
+                return 'blocks on `%s`' % m.group(0).strip(' (:]')
+    for m in LOCKS.finditer(text):
+        t = section_target(text, m)
+        if t != own_target and not (lock_ok is not None and lock_ok(t)):
+            return 'takes another lock `%s` whose holders are not verified' % m.group(0).strip(' (')
+    for pat in (JAVA_STATE_FIXED, helper_re, jmacro_re):
+        m = pat.search(text) if pat is not None else None
+        if m:
+            return 'enters Java `%s`' % m.group(0).strip(' (')
+    m = wrap_re.search(text) if wrap_re is not None else None
+    if m:
+        return 'calls blocking wrapper `%s`' % m.group(0).strip(' ({')
+    if depth >= 6:
+        return None
+    for c in [x.group(1) for x in OBJC_SEND.finditer(text)] + [x.group(1) for x in C_CALL.finditer(text)]:
+        if c in seen or c not in idx:
+            continue
+        seen.add(c)
+        for b in idx[c]:
+            h = _hazard(b, own_target, pats, idx, seen, depth + 1, lock_ok)
+            if h:
+                return '%s (via `%s`)' % (h, c)
+    return None
+
+
+def _entry_reachable(code, fns):
+    """name -> the Java native entry that reaches it in this file, not through a deferred block."""
+    bodies = {}
+    for name, s, e, _ in fns:
+        if name and ':' not in name and name not in NOT_WRAPPER_NAMES:
+            # every block is blanked: one handed to dispatch_sync / cn1RunSyncOnMainQueue
+            # runs on the queue it is sent to, which is what the claim is about
+            bodies.setdefault(name, []).append(blank_section_blocks(blank_deferred_bodies(code[s:e + 1]), True))
+    reach = {n: n for n in bodies if NATIVE_ENTRY.match(n)}
+    todo = list(reach)
+    while todo:
+        n = todo.pop()
+        for b in bodies[n]:
+            for m in C_CALL.finditer(b):
+                c = m.group(1)
+                if c in bodies and c not in reach:
+                    reach[c] = reach[n]
+                    todo.append(c)
+    return reach
+
+
+def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrappers=frozenset(),
+                      wrapper_classes=frozenset()):
+    """Rule 5 and rule 6 findings over {path: raw text}."""
+    jmacro_re = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, java_macros))) + r')\b') if java_macros else None
+    pats = (_name_re(helpers), jmacro_re, _name_re(wrappers, wrapper_classes))
+    sections = []  # (target, path, line, exempt, section text, file index)
+    findings = []
+    for path, raw in texts.items():
+        code = blank_preprocessor(blank(raw))
+        raw_lines = raw.split('\n')
+        fns = functions(code)
+        idx = None
+        reach = None
+        for name, start, end, cls in fns:
+            body = code[start:end + 1]
+            deferred = None
+            for m in list(LOCKS.finditer(body)) + list(BLOCKING.finditer(body)):
+                ln = line_of(code, start + m.start())
+                line = raw_lines[ln - 1] if ln <= len(raw_lines) else ''
+                if WRAPPER_REASON.search(line):
+                    continue
+                if LOCKS.match(body, m.start()):
+                    if idx is None:
+                        idx = _file_index(code, fns)
+                    s, e = lock_section(body, m)
+                    sections.append((section_target(body, m), path, ln, bool(GUARD_REASON.search(line)),
+                                     blank_section_blocks(blank_deferred_bodies(body[s:e])), idx))
+                if not THREAD_REASON.search(line) or GUARD_REASON.search(line):
+                    continue
+                if deferred is None:
+                    deferred = blank_deferred_bodies(body)
+                if deferred[m.start():m.end()] != body[m.start():m.end()]:
+                    continue  # inside a block that runs on another queue
+                if reach is None:
+                    reach = _entry_reachable(code, fns)
+                if name in reach:
+                    findings.append((path, ln, 6, '`%s` is excused as off the Java threads, but `%s` is'
+                                     ' reached from Java native entry `%s` without a dispatch to another queue'
+                                     % (m.group(0).strip(' ('), name, reach[name])))
+    exempt = {t for t, _, _, ex, _, _ in sections if ex and t}
+    verdict = {}
+
+    def lock_ok(t):
+        """A nested lock is fine when it is itself excused and every holder is clean."""
+        if t not in exempt:
+            return False
+        if t not in verdict:
+            verdict[t] = True  # assume clean while deciding (lock cycles)
+            verdict[t] = not any(_hazard(x[4], t, pats, x[5], set(), 0, lock_ok)
+                                 for x in sections if x[0] == t)
+        return verdict[t]
+
+    for t, path, ln, ex, text, idx in sections:
+        if t not in exempt:
+            continue
+        h = _hazard(text, t, pats, idx, set(), 0, lock_ok)
+        if h:
+            findings.append((path, ln, 5, 'lock `%s` is excused as "holders never wait", but this holder %s'
+                             ' while holding it; a Java thread contending for the lock waits unparked and'
+                             ' stalls the collector' % (t, h)))
+    return findings
+
+
 def tracked(dirs):
     out = subprocess.run(['git', '-C', ROOT, 'ls-files', '--'] + dirs,
                          check=True, capture_output=True, text=True).stdout.split('\n')
@@ -1066,6 +1299,41 @@ def self_test():
         if got:
             print('self-test FAILED: %s: %s' % (label, got))
             ok = False
+    # Rules 5/6: exemptions are verified against every holder of the same lock.
+    g = '// cn1-blocking: G guards the queue; holders never wait'
+    rule56 = [
+        ('rule 5: a holder of a "never wait" lock in another file blocks', 5, {
+            'a.m': '- (void)add:(id)o {\n @synchronized([C instance]) { %s\n  [q addObject:o];\n }\n}\n' % g,
+            'b.m': '- (void)drain {\n @synchronized([C instance]) { %s\n  [self flush];\n }\n}\n'
+                   '- (void)flush {\n dispatch_semaphore_wait(s, DISPATCH_TIME_FOREVER); // cn1-blocking: main thread only\n}\n' % g}),
+        ('rule 5: a holder enters Java', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n com_x_Y_cb__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 6: "main thread only" in a function a native entry calls', 6, {
+            'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
+                   'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n h();\n}\n'}),
+    ]
+    for label, rule, texts in rule56:
+        got = {f[2] for f in verify_exemptions(texts, helpers)}
+        if rule not in got:
+            print('self-test FAILED: %s produced rules %s' % (label, sorted(got)))
+            ok = False
+    passing = [
+        ('rule 5: every holder short; a block handed to an observer runs later', {
+            'a.m': '- (void)add:(id)o {\n @synchronized([C instance]) { %s\n  [q addObject:o];\n'
+                   '  [nc addObserverForName:n object:nil queue:nil usingBlock:^(NSNotification *x) {\n'
+                   '   com_x_Y_cb__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);\n  }];\n }\n}\n' % g,
+            'b.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n while (!d) { pthread_cond_wait(&c, &m); }\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 6: the main-thread claim holds when the entry dispatches async', {
+            'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
+                   'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n dispatch_async(q, ^{ h(); });\n}\n'}),
+    ]
+    for label, texts in passing:
+        got = verify_exemptions(texts, helpers)
+        if got:
+            print('self-test FAILED: %s: %s' % (label, got))
+            ok = False
     entry = 'static void gc(void) { usleep(1); }\nvoid java_lang_Thread_sleep___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG m) { usleep(m); }\n'
     got = check_text(entry, helpers=helpers, entry_only=True)
     if [f[1] for f in got] != [2]:
@@ -1104,6 +1372,9 @@ def main(argv):
         raw = texts[p] if p in texts else read(p)
         findings += check_text(raw, p, helpers, entry_only, stats, wnames, wclasses,
                                java_macros=jmacros, parking=parks, io_helpers=io_helpers)
+    # Rules 5/6 group lock sections across files, so they always read the whole scope.
+    findings += verify_exemptions({p: t for p, t in texts.items() if not p.startswith(RUNTIME_DIR)},
+                                  helpers, jmacros, wnames, wclasses)
     if not explicit and (len(files) < MIN_FILES or stats['blocking'] < MIN_BLOCKING
                          or stats['locks'] < MIN_LOCKS):
         print('ERROR: scanned %d files, %d blocking calls and %d locks, below the floor (%d / %d / %d);'
