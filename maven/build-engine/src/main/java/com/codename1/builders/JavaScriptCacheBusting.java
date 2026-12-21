@@ -83,8 +83,11 @@ final class JavaScriptCacheBusting {
     /// Versions every reference in `app`'s `index.html` and `worker.js`. Returns the bundle
     /// version written to `index.html`.
     static String apply(File app) throws IOException {
-        // Refuse a symbolic link before the first write: worker.js or index.html could otherwise
-        // be a link that sends the rewrite outside the bundle.
+        // Refuse a symbolic link before the first write: worker.js or index.html -- or the bundle
+        // directory itself -- could otherwise send the rewrite outside the bundle.
+        if (Files.isSymbolicLink(app.toPath())) {
+            throw new IOException("Symlink in browser bundle: " + app);
+        }
         collect(app, new ArrayList<File>());
         // worker.js first: the bundle version is computed over the files as they will be
         // served, so building the same bundle twice gives the same version.

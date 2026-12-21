@@ -115,3 +115,33 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(await cached(scope+'unknown.js?v=b1b1b1b1b1b1'), null, 'a versioned URL outside the bundle is not intercepted');
     context.fetch = async () => assert.fail('a cached resource should not require the network');
 }
+
+// With recorded hashes, install checks every file it caches against them: a host that replaced
+// the files between this worker's download and its install must not fill this build's cache with
+// the next build's bytes, which the ?v= branch above would then serve as this build's.
+{
+    const {createHash, webcrypto} = await import('node:crypto');
+    const hash = text => createHash('sha256').update(text).digest('hex').substring(0, 12);
+    const bodies = {'index.html': 'page', 'worker.js': 'worker', 'translated_app_1.js': 'chunk A', 'assets/font%20name.ttf': 'font'};
+    context.crypto = webcrypto;
+    context.self.cn1Pwa.files = {};
+    for (const [path, body] of Object.entries(bodies)) context.self.cn1Pwa.files[path] = hash(body);
+    let put = [];
+    const realOpen = context.caches.open;
+    context.caches.open = async name => ({put: async (url, response) => { put.push(url); }, match: async () => null});
+    const serve = override => async request => new Response(
+        (override && request.url.endsWith(override[0])) ? override[1] : bodies[request.url.substring(scope.length)]);
+    context.fetch = serve(null);
+    vm.runInNewContext(source, context);
+    await lifecycle('install');
+    assert.equal(put.length, Object.keys(bodies).length, 'files that match their hashes are cached');
+    put = [];
+    context.fetch = serve(['translated_app_1.js', 'chunk B']);
+    vm.runInNewContext(source, context);
+    await assert.rejects(lifecycle('install'), /does not match this build/, 'a replaced file fails the install');
+    assert.equal(put.length, 0, 'and nothing of it is cached');
+    context.caches.open = realOpen;
+    delete context.self.cn1Pwa.files;
+    context.fetch = async () => assert.fail('a cached resource should not require the network');
+    console.log('PASS: versioned requests and verified precache');
+}

@@ -54,11 +54,49 @@
             headers: response.headers
         });
     }
+    var scopeHref = new URL(self.registration.scope).href;
+    function hex12(buffer) {
+        var bytes = new Uint8Array(buffer), out = '';
+        for (var i = 0; i < 6; i++) out += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+        return out;
+    }
+    // The cache answers a ?v= request with these bytes (see fetch), so they must be the bytes
+    // this worker's build recorded. A host that replaced the files between this worker's
+    // download and its install would otherwise fill this build's cache with the next build's
+    // files: each file is checked against its recorded hash, and a mismatch fails the install
+    // (the browser retries with the next sw.js). Without recorded hashes (a build with no cache
+    // busting) nothing asks for a ?v= URL and the files are cached as they come.
+    function verified(url, response) {
+        var expected = (self.cn1Pwa.files || {})[url.substring(scopeHref.length)];
+        if (!expected) return Promise.resolve(response);
+        if (!response.ok) throw new Error('Precache failed for ' + url + ': ' + response.status);
+        return response.clone().arrayBuffer().then(function (body) {
+            return crypto.subtle.digest('SHA-256', body);
+        }).then(function (digest) {
+            if (hex12(digest) !== expected) {
+                throw new Error('Precache of ' + url + ' does not match this build');
+            }
+            return response;
+        });
+    }
     self.addEventListener('install', function (event) {
         event.waitUntil(caches.open(cacheName).then(function (cache) {
-            return cache.addAll(Array.from(assets).map(function (url) {
-                return new Request(url, {cache: 'reload'});
-            }));
+            if (!self.cn1Pwa.files) {
+                return cache.addAll(Array.from(assets).map(function (url) {
+                    return new Request(url, {cache: 'reload'});
+                }));
+            }
+            // Fetch and check everything before writing anything, so a failed install leaves
+            // no partial cache behind -- what addAll guarantees.
+            return Promise.all(Array.from(assets).map(function (url) {
+                return fetch(new Request(url, {cache: 'reload'})).then(function (response) {
+                    return verified(url, response);
+                }).then(function (response) { return [url, response]; });
+            })).then(function (entries) {
+                return Promise.all(entries.map(function (entry) {
+                    return cache.put(entry[0], entry[1]);
+                }));
+            });
         }));
     });
     self.addEventListener('activate', function (event) {
@@ -95,7 +133,7 @@
             plain.search = '';
             if (!assets.has(plain.href)) return;
             var requested = url.searchParams.get('v');
-            var path = plain.href.substring(new URL(self.registration.scope).href.length);
+            var path = plain.href.substring(scopeHref.length);
             var files = self.cn1Pwa.files || {};
             if (requested !== self.cn1Pwa.bundle && requested !== files[path]) return;
             event.respondWith(caches.open(cacheName).then(function (cache) {
