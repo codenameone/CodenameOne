@@ -181,6 +181,26 @@ public final class Ask {
         return "Apply";
     }
 
+    /// Shows a dialog of the caller's own controls with a primary and a Cancel button, and
+    /// waits for it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the dialog's title
+    /// - `body`: the controls
+    /// - `primary`: the button that applies them, named for what it does
+    ///
+    /// #### Returns
+    ///
+    /// true when the primary button was pressed; false when cancelled, and always false while
+    /// a test answers the prompts
+    public static boolean form(String title, Component body, String primary) {
+        if (answers != null) {
+            return false;
+        }
+        return prompt(title, body, primary, "Cancel", null);
+    }
+
     /// Shows a prompt over the window and waits for it: the body, then a secondary button
     /// and a filled primary one at the right. Enter in `field` answers the primary,
     /// Escape or a press outside answers the secondary.

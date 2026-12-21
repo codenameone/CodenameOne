@@ -408,6 +408,23 @@ public final class SyncedFolders {
     /// #### Returns
     ///
     /// the folder; [#FOLDER] when it belongs to no service
+    /// The service of a saved place key, such as a Dropbox folder's, for asking to
+    /// reconnect it by name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: a key from `Folder.getKey()`
+    ///
+    /// #### Returns
+    ///
+    /// the service, or null when the key names no synced folder
+    public static String serviceOfKey(String key) {
+        if (key == null || !key.startsWith(KEY_PREFIX) || key.length() == KEY_PREFIX.length()) {
+            return null;
+        }
+        return classify(key.substring(KEY_PREFIX.length())).getService();
+    }
+
     static Folder classify(String path) {
         String cs = "/Library/CloudStorage/";
         int at = path.indexOf(cs);

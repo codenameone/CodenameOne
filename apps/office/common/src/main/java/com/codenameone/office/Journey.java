@@ -290,6 +290,37 @@ final class Journey implements Runnable {
             });
         } else if ("reopen".equals(cmd)) {
             reopen();
+        } else if ("cmd".equals(cmd)) {
+            // a command as its button or menu item runs it: later on the EDT, so a dialog it
+            // opens stays up for the step's screenshot instead of blocking the runner
+            CN.callSerially(() -> {
+                CommandSet cmds = app.journeyCommands();
+                String why = cmds == null ? "no file open" : cmds.run(arg, null);
+                if (why != null) {
+                    obs("command", arg + ": " + why);
+                }
+            });
+            sleep(1500);
+        } else if ("appearance".equals(cmd)) {
+            edt(() -> {
+                com.codenameone.office.ui.Appearance.setMode("dark".equals(arg)
+                        ? com.codenameone.office.ui.Appearance.DARK : com.codenameone.office.ui.Appearance.LIGHT);
+            });
+            sleep(1000);
+        } else if ("invert".equals(cmd)) {
+            // the Dark page while dark setting, as its switch in Settings sets it
+            edt(() -> {
+                com.codenameone.office.ui.Appearance.setInvertEditing("on".equals(arg));
+                com.codename1.ui.Form f = CN.getCurrentForm();
+                if (f != null) {
+                    com.codenameone.office.ui.Appearance.decorate(f.getContentPane());
+                }
+            });
+            sleep(1000);
+        } else if ("tap".equals(cmd)) {
+            // a press and release at the middle of the shown component with this name
+            tap(arg);
+            sleep(1200);
         } else {
             edt(() -> {
                 problems.add("unknown step " + step);
@@ -604,6 +635,44 @@ final class Journey implements Runnable {
             reopenedTitle = app.journeyTitle();
             obs("reopenedTitle", reopenedTitle);
         });
+    }
+
+    private void tap(final String name) {
+        final int[] at = new int[2];
+        edt(() -> {
+            com.codename1.ui.Component c = find(CN.getCurrentForm(), name);
+            obs("tap." + name, String.valueOf(c != null));
+            if (c != null) {
+                at[0] = c.getAbsoluteX() + c.getWidth() / 2;
+                at[1] = c.getAbsoluteY() + c.getHeight() / 2;
+            }
+        });
+        if (at[0] == 0 && at[1] == 0) {
+            return;
+        }
+        CN.callSerially(() -> {
+            Display.getInstance().getCurrent().pointerPressed(at[0], at[1]);
+            Display.getInstance().getCurrent().pointerReleased(at[0], at[1]);
+        });
+    }
+
+    private static com.codename1.ui.Component find(com.codename1.ui.Container root, String name) {
+        if (root == null) {
+            return null;
+        }
+        for (int i = 0; i < root.getComponentCount(); i++) {
+            com.codename1.ui.Component c = root.getComponentAt(i);
+            if (name.equals(c.getName()) && c.isVisible()) {
+                return c;
+            }
+            if (c instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Component r = find((com.codename1.ui.Container) c, name);
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
     }
 
     private void command(final String id) {

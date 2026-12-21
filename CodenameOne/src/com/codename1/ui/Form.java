@@ -1349,12 +1349,8 @@ public class Form extends Container implements TopLevelContainer {
             super.paintGlassImpl(g);
             return;
         }
-        if (glassPane != null) {
-            int tx = g.getTranslateX();
-            int ty = g.getTranslateY();
-            g.translate(-tx, -ty);
-            glassPane.paint(g, getBounds());
-            g.translate(tx, ty);
+        if (!tint) {
+            paintGlassPaneOnly(g);
         }
         paintGlass(g);
         if (dragged != null && dragged.isDragAndDropInitialized()) {
@@ -5926,6 +5922,16 @@ public class Form extends Container implements TopLevelContainer {
         contentPane.setRTL(r);
     }
 
+    private void paintGlassPaneOnly(Graphics g) {
+        if (glassPane != null) {
+            int tx = g.getTranslateX();
+            int ty = g.getTranslateY();
+            g.translate(-tx, -ty);
+            glassPane.paint(g, getBounds());
+            g.translate(tx, ty);
+        }
+    }
+
     /// {@inheritDoc}
     @Override
     public void paint(Graphics g) {
@@ -5934,6 +5940,13 @@ public class Form extends Container implements TopLevelContainer {
         }
         super.paint(g);
         if (tint) {
+            // A tinted form is the one under a dialog, painted as that dialog's background
+            // through this method rather than paintComponent, so its glass pane was never
+            // painted while the dialog was up: whatever the pane draws over the content (an
+            // editor's recolouring, a caret overlay) vanished and came back when the dialog
+            // closed. It is painted here, before the tint, so the dialog dims what the form
+            // really looks like; paintGlassImpl skips it while tinted so it is not drawn twice.
+            paintGlassPaneOnly(g);
             g.setColor(tintColor);
             g.fillRect(0, 0, getWidth(), getHeight(), (byte) ((tintColor >> 24) & 0xff));
         }

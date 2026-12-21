@@ -625,10 +625,17 @@ static simd_float4x4 CN1MacOrtho(float left, float right, float bottom, float to
                                                                 iosurface:cn1PresentSurfaces[i]
                                                                     plane:0];
     }
-    if (cn1PresentSurfaces[0] != NULL) {
+    if (cn1PresentSurfaces[0] != NULL && self.layer.contents == nil) {
         // The first one, so there is something to show before a frame is drawn.
         // Every later frame re-points the layer at whichever surface it just
         // filled, which is also what marks the layer dirty.
+        //
+        // Only when the layer shows nothing yet. On a resize the layer still holds
+        // the last frame (Core Animation retains the surface it shows, so releasing
+        // ours above does not free it), and re-pointing it at a new surface nobody
+        // has drawn into blanked the whole window on every step of a live resize --
+        // the flicker. The old frame stays up, top-left placed, until the first
+        // frame at the new size replaces it.
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         self.layer.contents = (id)cn1PresentSurfaces[0];

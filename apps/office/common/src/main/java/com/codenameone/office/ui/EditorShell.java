@@ -258,8 +258,9 @@ public final class EditorShell {
         top.add(BorderLayout.EAST, east);
         topBar = top;
         if (!narrow) {
-            // centred on the window, not on what is left between the sides
-            ((BorderLayout) top.getLayout()).setCenterBehavior(BorderLayout.CENTER_BEHAVIOR_CENTER_ABSOLUTE);
+            // centred on the window while that leaves it clear of both sides, then slid into
+            // the room between them, and only then cut short
+            top.setLayout(new TitleLayout());
             top.add(BorderLayout.CENTER, titleBlock);
             Container brand = Branding.header();
             if (brand != null) {
@@ -528,6 +529,37 @@ public final class EditorShell {
         title.setAccessibilityText("Rename " + name);
         if (title.getParent() != null) {
             title.getParent().revalidateLater();
+        }
+    }
+
+    /// The top bar's layout: the title centred on the window as Pages centres it, unless that
+    /// puts it under the buttons of the wider side. Centred absolutely it ran under the
+    /// appearance buttons and was cut off there while the left side still had room.
+    static final class TitleLayout extends BorderLayout {
+        TitleLayout() {
+            setCenterBehavior(CENTER_BEHAVIOR_CENTER_ABSOLUTE);
+        }
+
+        @Override
+        public void layoutContainer(Container parent) {
+            super.layoutContainer(parent);
+            com.codename1.ui.Component title = getCenter();
+            if (title == null) {
+                return;
+            }
+            com.codename1.ui.Component w = getWest();
+            com.codename1.ui.Component e = getEast();
+            int left = parent.getStyle().getPaddingLeftNoRTL()
+                    + (w == null ? 0 : w.getX() + w.getWidth() + w.getStyle().getMarginRightNoRTL()
+                    - parent.getStyle().getPaddingLeftNoRTL());
+            int right = e == null ? parent.getLayoutWidth() - parent.getStyle().getPaddingRightNoRTL()
+                    : e.getX() - e.getStyle().getMarginLeftNoRTL();
+            int room = Math.max(0, right - left);
+            int want = Math.min(title.getPreferredW(), room);
+            int x = (parent.getLayoutWidth() - want) / 2;
+            x = Math.max(left, Math.min(x, right - want));
+            title.setX(x);
+            title.setWidth(want);
         }
     }
 }

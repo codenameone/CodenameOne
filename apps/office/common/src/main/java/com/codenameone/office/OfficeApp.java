@@ -310,6 +310,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         com.codenameone.office.storage.SyncedFolderProvider synced = syncedProvider(chosen);
         if (synced != null) {
             storage = synced;
+        } else if (com.codenameone.office.storage.SyncedFolders.needsGrant()
+                && com.codenameone.office.storage.SyncedFolders.serviceOfKey(chosen) != null) {
+            // the folder chosen last time is out of reach until it is picked again: say so
+            // and guide the pick, rather than show this Mac's files as if Dropbox were empty
+            final String service = com.codenameone.office.storage.SyncedFolders.serviceOfKey(chosen);
+            CN.callSerially(() -> com.codenameone.office.ui.ConnectDrive.showReconnect(service, this::useStorage));
         }
         if (SERVER.equals(chosen) && OfficeServer.isKnown()) {
             OfficeServer.restore(signedIn -> {
@@ -1130,6 +1136,32 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         m.menu("Window")
                 .system("Minimize", Command.DESKTOP_ROLE_MINIMIZE, 'm', AppMenus.CMD,
                         () -> Display.getInstance().minimizeApplication());
+    }
+
+    // every toolbar section in the menu bar: the rest of View and Insert in theirs, Review in
+    // its own menu as Word has it, Layout under Format and References under Insert, and any
+    // other section of an editor (Mailings, Design) under Tools. Contextual sections (a
+    // table's, a picture's) follow the selection and stay on the toolbar.
+    private static void sectionMenus(AppMenus m, CommandSet cmds) {
+        m.menu("View").rest(cmds, "View");
+        m.menu("Insert").rest(cmds, "Insert");
+        if (!cmds.groups("Layout").isEmpty()) {
+            m.menu("Format").submenu("Layout").rest(cmds, "Layout").end();
+        }
+        if (!cmds.groups("References").isEmpty()) {
+            m.menu("Insert").submenu("References").rest(cmds, "References").end();
+        }
+        if (!cmds.groups("Review").isEmpty()) {
+            m.menu("Review").rest(cmds, "Review");
+        }
+        for (String t : cmds.tabs()) {
+            if (cmds.isContextual(t) || cmds.groups(t).isEmpty() || "Home".equals(t) || "File".equals(t)
+                    || "Edit".equals(t) || "View".equals(t) || "Insert".equals(t) || "Layout".equals(t)
+                    || "References".equals(t) || "Review".equals(t) || "Tools".equals(t)) {
+                continue;
+            }
+            m.menu("Tools").submenu(t).rest(cmds, t).end();
+        }
     }
 
     private void viewMenu(AppMenus m, final OpenDoc doc) {
@@ -2506,6 +2538,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))
                 .command(cmds, "tools.autocorrect", "AutoCorrect...", (char) 0, 0)
                 .command(cmds, "tools.customizeKeyboard", "Customize Keyboard...", (char) 0, 0);
+        // after Tools, so what Tools lists by name is not listed again under Review
+        sectionMenus(m, cmds);
         windowMenu(m);
         helpMenu(m, strips.getCommands(), f, editor.getKind());
         m.install(f);

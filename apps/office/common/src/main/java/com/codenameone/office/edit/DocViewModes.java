@@ -191,8 +191,69 @@ final class DocViewModes {
         relayout();
     }
 
+    // the way back out while the toolbar is hidden: a button at the top right and Escape.
+    // Without them the immersive reader and focus could only be left from a menu nobody
+    // thought to look in
+    private Container exitPill;
+    private com.codename1.ui.events.ActionListener escape;
+    private com.codename1.ui.Form exitForm;
+
+    private void exitControls(boolean on) {
+        if (exitForm != null) {
+            if (exitPill != null) {
+                exitPill.remove();
+            }
+            exitForm.removeKeyListener(27, escape);
+            exitForm.revalidate();
+            exitForm = null;
+        }
+        if (!on || view.getComponentForm() == null) {
+            return;
+        }
+        final String what = immersive ? "Immersive reader" : "Focus";
+        final String lower = immersive ? "immersive reader" : "focus";
+        com.codename1.ui.Form f = view.getComponentForm();
+        com.codename1.ui.Button exit = new com.codename1.ui.Button("Exit " + lower, "RaisedButton");
+        FontImage.setMaterialIcon(exit, FontImage.MATERIAL_CLOSE_FULLSCREEN);
+        exit.setName("view.exitImmersive");
+        exit.setTooltip("Leave " + lower + " (Esc)");
+        exit.addActionListener(e -> leave());
+        // on a surface of its own, the tooltip's: a bare label over a dark page let the page
+        // show through uninverted, a white strip with grey text
+        com.codename1.ui.Label hintText = new com.codename1.ui.Label(
+                what + ": press Esc or this button to return to editing", "Tooltip");
+        Container hint = new Container(new BorderLayout(), "TooltipDialog");
+        hint.add(BorderLayout.CENTER, hintText);
+        exitPill = new Container(new BorderLayout());
+        exitPill.add(BorderLayout.NORTH, FlowLayoutRight.of(exit, hint));
+        Container layer = f.getLayeredPane(DocViewModes.class, true);
+        layer.setLayout(new BorderLayout());
+        layer.add(BorderLayout.NORTH, exitPill);
+        escape = e -> leave();
+        f.addKeyListener(27, escape);
+        exitForm = f;
+        f.revalidate();
+        // the sentence is for the first moments only; the button stays
+        final Container fading = hint;
+        com.codename1.ui.util.UITimer.timer(5000, false, f, () -> {
+            fading.remove();
+            if (exitPill != null && exitPill.getComponentForm() != null) {
+                exitPill.getComponentForm().revalidate();
+            }
+        });
+    }
+
+    private void leave() {
+        if (immersive) {
+            immersive(false);
+        } else if (focus) {
+            focus(false);
+        }
+    }
+
     private void focus(boolean on) {
         focus = on;
+        exitControls(on);
         if (chrome != null) {
             chrome.setHidden(on);
             chrome.setVisible(!on);
@@ -292,6 +353,18 @@ final class DocViewModes {
                     g.drawString(Integer.toString(n), x + 2, getY());
                 }
             }
+        }
+    }
+
+    // a row at the right edge: the hint, then the button
+    static final class FlowLayoutRight {
+        private FlowLayoutRight() {
+        }
+
+        static Container of(Component button, Component hint) {
+            Container row = new Container(new com.codename1.ui.layouts.FlowLayout(Component.RIGHT));
+            row.add(hint).add(button);
+            return row;
         }
     }
 }

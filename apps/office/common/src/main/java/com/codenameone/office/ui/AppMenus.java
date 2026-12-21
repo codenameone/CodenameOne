@@ -78,6 +78,8 @@ public final class AppMenus {
     }
 
     private final List<Item> items = new ArrayList<Item>();
+    // the commands already given an entry, so `rest` adds only what is still missing
+    private final java.util.Set<String> commandIds = new java.util.HashSet<String>();
     private final List<String> path = new ArrayList<String>();
     private boolean started;
 
@@ -235,6 +237,7 @@ public final class AppMenus {
         if (c == null) {
             return this;
         }
+        commandIds.add(id);
         if (c.isToggle()) {
             items.add(new Item(menuPath(), c.getLabel(), key, modifiers, () -> set.run(id, null), null,
                     c::isOn, null, false));
@@ -267,9 +270,42 @@ public final class AppMenus {
         if (c == null) {
             return this;
         }
+        commandIds.add(id);
         items.add(new Item(menuPath(), title, key, modifiers, () -> set.run(id, null), null,
                 c.isToggle() ? c::isOn : null, null, false));
         items.get(items.size() - 1).enabled = c::isEnabled;
+        return this;
+    }
+
+    /// Adds every command of a toolbar section that has no entry yet, a line between its
+    /// groups. What the editor offers only on its toolbar or side panel is then in the menu
+    /// bar too, where a Mac user looks for it first; View once held a third of the View
+    /// section and nothing reached Review at all.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the editor's commands
+    /// - `section`: the section, such as `View`
+    ///
+    /// #### Returns
+    ///
+    /// this
+    public AppMenus rest(com.codenameone.office.commands.CommandSet set, String section) {
+        boolean first = true;
+        for (List<com.codenameone.office.commands.OfficeCommand> group : set.groups(section)) {
+            boolean any = false;
+            for (com.codenameone.office.commands.OfficeCommand c : group) {
+                if (commandIds.contains(c.getId())) {
+                    continue;
+                }
+                if (!any && !first) {
+                    separator();
+                }
+                any = true;
+                first = false;
+                command(set, c.getId(), (char) 0, 0);
+            }
+        }
         return this;
     }
 

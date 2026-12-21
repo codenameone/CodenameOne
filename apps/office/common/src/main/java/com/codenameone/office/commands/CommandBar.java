@@ -406,6 +406,10 @@ public final class CommandBar extends Container {
             b = new com.codenameone.office.ui.KeyButton(c.getLabel(), "ToolLabel");
             if (c.getIcon() != 0) {
                 b.setMaterialIcon(c.getIcon(), 3.4f);
+                // its name goes where the other tools put theirs: under the icon while the row
+                // shows labels. Left beside the icon, Styles was the one tool that read sideways
+                menuButtons.add(b);
+                labelsShown = -1;
             }
             b.setTooltip(c.getLabel());
         } else {

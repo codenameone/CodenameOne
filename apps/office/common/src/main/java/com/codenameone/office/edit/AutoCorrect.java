@@ -43,13 +43,81 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
     static void register(CommandSet set, DocumentView view) {
         view.setTypingCorrector(new AutoCorrect());
         set.add(new OfficeCommand("tools.autocorrect", "Review", "Proofing", "AutoCorrect options",
-                FontImage.MATERIAL_SPELLCHECK, a -> {
-                    String v = Ask.value("AutoCorrect", "One replacement per line as typed=replacement;"
-                            + " a line \"capitalize off\" stops capitalising sentences", listText());
-                    if (v != null) {
-                        save(v);
-                    }
-                }).arg("typed=replacement to add, -typed to remove, or capitalize on/off", AutoCorrect::change));
+                FontImage.MATERIAL_SPELLCHECK, a -> edit()).arg("typed=replacement to add, -typed to remove, or capitalize on/off", AutoCorrect::change));
+    }
+
+    /// The options as Word and Pages show them: a switch for capitals, and a table of what is
+    /// replaced as you type, with fields to add an entry and a remove button on each. It once
+    /// asked for the whole list as `typed=replacement` lines in one text field, which read as
+    /// gibberish and could not show more than a line of it.
+    static void edit() {
+        final Map<String, String> m = list();
+        // a switch beside its label, as Settings shows an option: a toggle button drew as a
+        // white bar across the dark dialog
+        final com.codename1.components.Switch cap = new com.codename1.components.Switch();
+        cap.setValue(capitalize());
+        cap.setName("autocorrect.capitalize");
+        com.codename1.ui.Label capLabel = new com.codename1.ui.Label("Capitalize the first letter of sentences",
+                "DialogBody");
+        capLabel.setAlignment(com.codename1.ui.Component.LEFT);
+        final com.codename1.ui.Container rows = new com.codename1.ui.Container(
+                com.codename1.ui.layouts.BoxLayout.y());
+        rows.setScrollableY(true);
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            rows.removeAll();
+            for (final Map.Entry<String, String> e : m.entrySet()) {
+                com.codename1.ui.Label from = new com.codename1.ui.Label(e.getKey(), "DialogBody");
+                com.codename1.ui.Label to = new com.codename1.ui.Label(e.getValue(), "DialogBody");
+                from.setAlignment(com.codename1.ui.Component.LEFT);
+                to.setAlignment(com.codename1.ui.Component.LEFT);
+                com.codename1.ui.Button remove = new com.codename1.ui.Button("", "Tool");
+                FontImage.setMaterialIcon(remove, FontImage.MATERIAL_DELETE_OUTLINE);
+                remove.setAccessibilityText("Remove " + e.getKey());
+                remove.addActionListener(ev -> {
+                    m.remove(e.getKey());
+                    fill[0].run();
+                });
+                com.codename1.ui.Container row = new com.codename1.ui.Container(
+                        new com.codename1.ui.layouts.GridLayout(1, 2));
+                row.add(from).add(to);
+                rows.add(com.codename1.ui.layouts.BorderLayout.centerEastWest(row, remove, null));
+            }
+            rows.revalidateLater();
+        };
+        fill[0].run();
+        final com.codename1.ui.TextField typed = new com.codename1.ui.TextField("", "Replace", 10,
+                com.codename1.ui.TextArea.ANY);
+        final com.codename1.ui.TextField with = new com.codename1.ui.TextField("", "With", 10,
+                com.codename1.ui.TextArea.ANY);
+        com.codename1.ui.Button add = new com.codename1.ui.Button("Add", "Button");
+        add.addActionListener(ev -> {
+            String t = typed.getText().trim();
+            String w = with.getText().trim();
+            if (t.length() > 0 && w.length() > 0 && !isBreak(t.charAt(t.length() - 1))) {
+                m.put(t, w);
+                typed.setText("");
+                with.setText("");
+                fill[0].run();
+            }
+        });
+        com.codename1.ui.Container entry = new com.codename1.ui.Container(new com.codename1.ui.layouts.GridLayout(1, 2));
+        entry.add(typed).add(with);
+        com.codename1.ui.Container head = new com.codename1.ui.Container(new com.codename1.ui.layouts.GridLayout(1, 2));
+        head.add(new com.codename1.ui.Label("Replace", "MenuHeaderFirst")).add(new com.codename1.ui.Label("With", "MenuHeaderFirst"));
+        com.codename1.ui.Container body = com.codename1.ui.layouts.BoxLayout.encloseY(
+                com.codename1.ui.layouts.BorderLayout.centerEastWest(capLabel, cap, null),
+                new com.codename1.ui.Label("Replace text as you type", "MenuHeader"),
+                com.codename1.ui.layouts.BorderLayout.centerEastWest(entry, add, null), head);
+        com.codename1.ui.Container all = new com.codename1.ui.Container(new com.codename1.ui.layouts.BorderLayout());
+        all.add(com.codename1.ui.layouts.BorderLayout.NORTH, body);
+        all.add(com.codename1.ui.layouts.BorderLayout.CENTER, rows);
+        int h = com.codename1.ui.CN.getDisplayHeight() / 3;
+        rows.setPreferredH(Math.max(h, com.codename1.ui.CN.convertToPixels(30)));
+        if (Ask.form("AutoCorrect", all, "Save")) {
+            store(m);
+            Preferences.set(CAPITALIZE_KEY, cap.isValue());
+        }
     }
 
     static Map<String, String> list() {
@@ -71,17 +139,6 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
         return out;
     }
 
-    private static String listText() {
-        StringBuilder b = new StringBuilder();
-        for (Map.Entry<String, String> e : list().entrySet()) {
-            b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
-        }
-        if (!capitalize()) {
-            b.append("capitalize off\n");
-        }
-        return b.toString();
-    }
-
     private static void store(Map<String, String> m) {
         StringBuilder b = new StringBuilder();
         for (Map.Entry<String, String> e : m.entrySet()) {
@@ -95,28 +152,6 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
 
     static boolean capitalize() {
         return Preferences.get(CAPITALIZE_KEY, true);
-    }
-
-    private static void save(String text) {
-        Map<String, String> m = new LinkedHashMap<String, String>();
-        boolean cap = true;
-        int start = 0;
-        while (start <= text.length()) {
-            int nl = text.indexOf('\n', start);
-            String line = (nl < 0 ? text.substring(start) : text.substring(start, nl)).trim();
-            int eq = line.indexOf('=');
-            if (eq > 0) {
-                m.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
-            } else if ("capitalize off".equalsIgnoreCase(line)) {
-                cap = false;
-            }
-            if (nl < 0) {
-                break;
-            }
-            start = nl + 1;
-        }
-        store(m);
-        Preferences.set(CAPITALIZE_KEY, cap);
     }
 
     private static String change(String v) {

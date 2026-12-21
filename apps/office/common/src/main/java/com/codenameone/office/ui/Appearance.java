@@ -211,7 +211,95 @@ public final class Appearance {
             // inspector rows) are themed too; marked ones are skipped, so this
             // settles after one pass
             preInvertContent(editor, matrix);
+            overlays.clear();
+            Form f = editor.getComponentForm();
+            Container layer = f.getLayeredPane();
+            Container root = layer.getParent() != null ? layer.getParent() : layer;
+            collectOverlays(root, f, overlays);
+            // a dialog's layer is the form's own (Form.getFormLayeredPane), a child of the
+            // form rather than of the layered pane above
+            for (Component k : f) {
+                if (k != root && k instanceof Container
+                        && ((Container) k).getLayout() instanceof com.codename1.ui.layouts.LayeredLayout
+                        && !((Container) k).contains(editor)) {
+                    collectOverlays((Container) k, f, overlays);
+                }
+            }
+            active = hostsDialog(f) ? underTint(matrix, f.getTintColor()) : matrix;
             invertContent(editor, g);
+        }
+
+        // the matrix this paint recolours with: the inversion, or under a dialog's scrim the
+        // inversion composed with that scrim
+        private float[] active = matrix;
+
+        static boolean hostsDialog(Container c) {
+            for (Component k : c) {
+                if (k instanceof com.codename1.ui.Dialog && k.isVisible()) {
+                    return true;
+                }
+                if (k instanceof Container && hostsDialog((Container) k)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// The recolouring that turns a page already dimmed by a dialog's scrim into the
+        /// inverted page dimmed by it. A dialog shown on the form dims what is under it with
+        /// the form's tint before this pane runs, so inverting that dimmed page turned the
+        /// dark page light grey for as long as the dialog was up (AutoCorrect did it, and
+        /// every other dialog). The scrim is `p' = (1-a)p + a t`, so the wanted
+        /// `(1-a)(Mp + o) + a t` is `M p' - a M t + (1-a) o + a t`: the same linear part
+        /// with another offset.
+        ///
+        /// #### Parameters
+        ///
+        /// - `m`: the inversion, 12 floats, rows of r, g, b and offset
+        /// - `tint`: the scrim's ARGB tint
+        ///
+        /// #### Returns
+        ///
+        /// the composed matrix; `m` itself when the tint is transparent
+        static float[] underTint(float[] m, int tint) {
+            float a = ((tint >>> 24) & 0xff) / 255f;
+            if (a == 0f) {
+                return m;
+            }
+            float[] t = {((tint >> 16) & 0xff) / 255f, ((tint >> 8) & 0xff) / 255f, (tint & 0xff) / 255f};
+            float[] out = new float[12];
+            for (int row = 0; row < 12; row += 4) {
+                out[row] = m[row];
+                out[row + 1] = m[row + 1];
+                out[row + 2] = m[row + 2];
+                float mt = m[row] * t[0] + m[row + 1] * t[1] + m[row + 2] * t[2];
+                out[row + 3] = (1f - a) * m[row + 3] + a * t[row / 4] - a * mt;
+            }
+            return out;
+        }
+
+        // what floats over the page in the form's layers -- a popover, a menu, a hint -- is
+        // themed for the dark app already. Recoloured with the page beneath it, a dark menu
+        // came out white, so each one is cut out of the region recoloured. A layer as large
+        // as the form is only a holder (or a scrim) and is looked into, not cut out.
+        private final java.util.List<Rectangle> overlays = new java.util.ArrayList<Rectangle>();
+
+        static void collectOverlays(Container c, Form f, java.util.List<Rectangle> out) {
+            for (Component k : c) {
+                if (!k.isVisible() || k.getWidth() <= 0 || k.getHeight() <= 0) {
+                    continue;
+                }
+                boolean holder = k.getWidth() >= f.getWidth() * 9 / 10 && k.getHeight() >= f.getHeight() * 9 / 10;
+                // a container that paints nothing of its own (a row holding a button) is only
+                // its children; cut out whole, it left a band of the page unrecoloured
+                boolean bare = k.getStyle().getBgTransparency() == 0 && k.getStyle().getBorder() == null
+                        || k.getStyle().getBgTransparency() == 0 && k.getStyle().getBorder().isEmptyBorder();
+                if ((holder || bare) && k instanceof Container) {
+                    collectOverlays((Container) k, f, out);
+                } else if (!holder) {
+                    out.add(new Rectangle(k.getAbsoluteX(), k.getAbsoluteY(), k.getWidth(), k.getHeight()));
+                }
+            }
         }
 
         /// Recolours the content views under `c`: the page, slide and drawing
@@ -237,8 +325,37 @@ public final class Appearance {
             if (right <= x || bottom <= y) {
                 return;
             }
+            invertAround(c, g, x, y, right - x, bottom - y, 0);
+        }
+
+        // recolours the rectangle less every overlay from `from` on, splitting it around each
+        // overlay into the at most four bands beside it
+        private void invertAround(Component c, Graphics g, int x, int y, int w, int h, int from) {
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            for (int i = from; i < overlays.size(); i++) {
+                Rectangle o = overlays.get(i);
+                int ox = Math.max(x, o.getX());
+                int oy = Math.max(y, o.getY());
+                int or = Math.min(x + w, o.getX() + o.getWidth());
+                int ob = Math.min(y + h, o.getY() + o.getHeight());
+                if (or > ox && ob > oy) {
+                    invertAround(c, g, x, y, w, oy - y, i + 1);
+                    invertAround(c, g, x, ob, w, y + h - ob, i + 1);
+                    invertAround(c, g, x, oy, ox - x, ob - oy, i + 1);
+                    invertAround(c, g, or, oy, x + w - or, ob - oy, i + 1);
+                    return;
+                }
+            }
+            invertRect(c, g, x, y, w, h);
+        }
+
+        private void invertRect(Component c, Graphics g, int x, int y, int w, int h) {
+            int right = x + w;
+            int bottom = y + h;
             if (g.isColorMatrixRegionSupported()) {
-                g.colorMatrixRegion(x, y, right - x, bottom - y, matrix, null, 0, 1f);
+                g.colorMatrixRegion(x, y, right - x, bottom - y, active, null, 0, 1f);
                 return;
             }
             recolourBySoftware(g, c.getComponentForm(), x, y, right - x, bottom - y);
@@ -260,7 +377,7 @@ public final class Appearance {
                 painting = false;
             }
             int[] px = img.getRGB();
-            recolour(px, matrix);
+            recolour(px, active);
             g.drawImage(Image.createImage(px, w, h), x, y);
         }
     }

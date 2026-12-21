@@ -890,6 +890,32 @@ public final class ConnectDrive {
         c.present();
     }
 
+    /// Asks again for a folder the person used before and the app can no longer open: on a
+    /// sandboxed Mac a folder is reachable only once picked in the folder panel, so the first
+    /// sandboxed build found Dropbox gone where every earlier build had found it by itself.
+    /// The guide opens straight at that service's step, saying why, instead of the file list
+    /// silently falling back to this Mac's files.
+    ///
+    /// #### Parameters
+    ///
+    /// - `service`: the service of the folder, such as Dropbox
+    /// - `connected`: receives the folder's place key once the person opens it
+    public static void showReconnect(String service, final com.codename1.util.SuccessCallback<String> connected) {
+        final ConnectDrive[] self = new ConnectDrive[1];
+        ConnectDrive c = new ConnectDrive(null, () -> {
+            if (self[0].connectedKey != null) {
+                connected.onSucess(self[0].connectedKey);
+            }
+        });
+        self[0] = c;
+        c.previous = CN.getCurrentForm();
+        c.reconnecting = true;
+        c.choose(service);
+        c.present();
+    }
+
+    private boolean reconnecting;
+
     void services() {
         reset("Connect-services", CHOOSE_STEPS, 0, FontImage.MATERIAL_CREATE_NEW_FOLDER, "Connect a folder",
                 "Your cloud service's app keeps your files in a folder on this Mac. Choose the service and "
@@ -923,7 +949,9 @@ public final class ConnectDrive {
         }
         reset("Connect-choose", CHOOSE_STEPS, 1, FontImage.MATERIAL_FOLDER_OPEN,
                 any ? "Choose a folder" : "Choose your " + name + " folder",
-                "macOS asks you once which folder Quantum Office may use. " + where);
+                (reconnecting ? "Quantum Office needs your permission to open your " + name
+                        + " folder again. " : "")
+                        + "macOS asks you once which folder Quantum Office may use. " + where);
         buttons(secondary("Back", "Connect-back", this::services),
                 primary(any ? "Choose folder..." : "Choose " + name + " folder...", "Connect-choose-open",
                         () -> SyncedFolders.connect(service, f -> {
