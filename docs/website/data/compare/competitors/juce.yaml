@@ -27,8 +27,8 @@ cells:
     src: https://github.com/juce-framework/JUCE
     at: 2026-12-21
   reach.embedded_windows:
-    v: 'Yes: its Windows build runs on Windows IoT Enterprise, which runs standard Windows desktop apps'
-    r: par
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
     src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
     at: 2026-12-21
   reach.server:
