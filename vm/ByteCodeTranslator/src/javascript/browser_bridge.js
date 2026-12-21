@@ -7958,7 +7958,10 @@
     var bundleVersion = cn1BundleVersion();
     var workerQuery = global.location && global.location.search ? String(global.location.search).substring(1) : '';
     if (bundleVersion) {
-      workerQuery = 'v=' + encodeURIComponent(bundleVersion) + (workerQuery ? '&' + workerQuery : '');
+      // v= is what versions this URL; cn1bundle= tells port.js the page was really stamped
+      // (cn1BundleUrl), since the page's own query that follows may carry a v of its own.
+      var stamp = encodeURIComponent(bundleVersion);
+      workerQuery = 'v=' + stamp + '&cn1bundle=' + stamp + (workerQuery ? '&' + workerQuery : '');
     }
     if (workerQuery) {
       workerUrl += '?' + workerQuery;

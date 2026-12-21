@@ -47,6 +47,8 @@ final class JavaScriptPwa {
     private JavaScriptPwa() { }
 
     static void write(File app, BuildRequest request) throws IOException {
+        // Before the first write: a symbolic link in the bundle is refused, not written through.
+        collect(app, new ArrayList<File>());
         Map<String, Object> manifest = new LinkedHashMap<String, Object>();
         String name = request.getDisplayName();
         if (name == null || name.trim().isEmpty()) name = "Codename One App";
@@ -122,7 +124,7 @@ final class JavaScriptPwa {
         write(new File(app, "cn1-pwa.js"), resource("pwa.js"));
         // Every script and stylesheet reference gets a content-hashed ?v= before the service
         // worker's asset list and version are computed from the result.
-        JavaScriptCacheBusting.apply(app);
+        String bundleVersion = JavaScriptCacheBusting.apply(app);
 
         // Preserve the port's push/message/notification handlers, replacing only UpUp's
         // TeaVM cache adapter. A rebuild replaces our generated section as well.
@@ -136,6 +138,7 @@ final class JavaScriptPwa {
         collect(app, files);
         Collections.sort(files);
         List<String> urls = new ArrayList<String>();
+        Map<String, Object> fileVersions = new LinkedHashMap<String, Object>();
         MessageDigest digest;
         try { digest = MessageDigest.getInstance("SHA-256"); }
         catch (java.security.NoSuchAlgorithmException e) { throw new IOException(e); }
@@ -146,6 +149,7 @@ final class JavaScriptPwa {
             String path = app.toURI().relativize(file.toURI()).toASCIIString();
             if ("sw.js".equals(path)) continue;
             urls.add(path);
+            fileVersions.put(path, JavaScriptCacheBusting.fileHash(file));
             digest.update(path.getBytes(StandardCharsets.UTF_8));
             digest.update((byte) 0);
             try (InputStream in = new FileInputStream(file)) {
@@ -158,6 +162,10 @@ final class JavaScriptPwa {
         Map<String, Object> config = new LinkedHashMap<String, Object>();
         config.put("version", version.toString());
         config.put("assets", urls);
+        // The ?v= values this worker's cache holds the bytes of: each file's own hash, and the
+        // bundle's (what the port puts on its worker, fonts and resources).
+        config.put("bundle", bundleVersion);
+        config.put("files", fileVersions);
         config.put("startUrl", manifest.get("start_url"));
         write(worker, push + MARKER + "self.cn1Pwa = " + json(config) + ";\n" + cacheWorker);
     }

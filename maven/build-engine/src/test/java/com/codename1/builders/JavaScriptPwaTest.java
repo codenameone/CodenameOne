@@ -132,6 +132,14 @@ class JavaScriptPwaTest {
         assertTrue(worker.matches("(?s).*'translated_app\\.js\\?v=[0-9a-f]{12}'.*"), worker);
         assertTrue(worker.matches("(?s).*'translated_app_1\\.js\\?v=[0-9a-f]{12}'.*"), worker);
         assertTrue(html.matches("(?s).*<html data-cn1-app-version=\"[0-9a-f]{12}\".*"), html);
+        // The service worker knows which versions its cache holds, so an open page keeps its own
+        // build's files after the host replaced them.
+        java.util.regex.Matcher stamp = java.util.regex.Pattern.compile("data-cn1-app-version=\"([0-9a-f]{12})\"").matcher(html);
+        assertTrue(stamp.find());
+        assertTrue(first.matches("(?s).*\"bundle\":\\s*\"" + stamp.group(1) + "\".*"), first);
+        java.util.regex.Matcher chunk = java.util.regex.Pattern.compile("'translated_app_1\\.js\\?v=([0-9a-f]{12})'").matcher(worker);
+        assertTrue(chunk.find());
+        assertTrue(first.matches("(?s).*\"translated_app_1\\.js\":\\s*\"" + chunk.group(1) + "\".*"), first);
         JavaScriptPwa.write(app, request);
         assertEquals(first, read(new File(app, "sw.js")), "identical builds must not force another update");
         assertEquals(html, read(new File(app, "index.html")), "no duplicate manifest or registration tags");

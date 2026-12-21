@@ -94,22 +94,24 @@ assert.equal(shellResponse.headers.get('X-Cached'), scope+'index.html');
 assert.equal(await shellResponse.text(), 'shell of '+scope+'index.html');
 console.log('PASS: atomic precache, waiting updates, scope isolation, navigation queries, API exclusion and redirected shells');
 
-// A ?v=<hash> URL names one exact file of one build (JavaScriptCacheBusting). It must go to the
-// network first: this cache holds the build the worker was installed with, and a newer page
-// asking for its own translated_app_1.js?v=<new> would otherwise run against the old file.
+// A ?v=<hash> URL names exact bytes (JavaScriptCacheBusting). This worker's cache answers the
+// versions it holds -- its bundle's and each file's own -- so an open page keeps its build's files
+// after the host replaced them; any other version is another build's and is left to the network,
+// never answered with this cache's bytes.
 {
     context.self.cn1Pwa.startUrl = './index.html';
+    context.self.cn1Pwa.bundle = 'b1b1b1b1b1b1';
+    context.self.cn1Pwa.files = {'translated_app_1.js': 'f1f1f1f1f1f1'};
     vm.runInNewContext(source, context);
-    const fetched = [];
-    context.fetch = async request => { fetched.push(request.url); return {network:request.url}; };
-    assert.deepEqual(await cached(scope+'translated_app_1.js?v=abc123'), {network:scope+'translated_app_1.js?v=abc123'});
-    assert.deepEqual(fetched, [scope+'translated_app_1.js?v=abc123']);
-    context.fetch = async () => { throw new TypeError('offline'); };
-    assert.equal((await cached(scope+'translated_app_1.js?v=abc123')).cached, scope+'translated_app_1.js',
-        'offline, a versioned file falls back to the copy this bundle cached');
-    assert.equal(await cached(scope+'unknown.js?v=abc123'), null, 'a versioned URL outside the bundle is not intercepted');
-    context.fetch = async request => ({network:request.url});
-    assert.deepEqual(await cached(scope+'worker.js?v=abc&cn1TextLayer=0'), {network:scope+'worker.js?v=abc&cn1TextLayer=0'},
-        'the page query on the worker URL does not make it another file');
+    context.fetch = async () => assert.fail('a version this worker holds is answered from its cache');
+    assert.equal((await cached(scope+'translated_app_1.js?v=f1f1f1f1f1f1')).cached, scope+'translated_app_1.js',
+        'the file\'s own version is this cache\'s copy');
+    assert.equal((await cached(scope+'translated_app_1.js?v=b1b1b1b1b1b1')).cached, scope+'translated_app_1.js',
+        'the bundle\'s version is this cache\'s copy');
+    assert.equal((await cached(scope+'worker.js?v=b1b1b1b1b1b1&cn1bundle=b1b1b1b1b1b1&cn1TextLayer=0')).cached,
+        scope+'worker.js', 'the page query on the worker URL does not make it another file');
+    assert.equal(await cached(scope+'translated_app_1.js?v=0e0e0e0e0e0e'), null,
+        'another build\'s version is not this cache\'s to answer');
+    assert.equal(await cached(scope+'unknown.js?v=b1b1b1b1b1b1'), null, 'a versioned URL outside the bundle is not intercepted');
     context.fetch = async () => assert.fail('a cached resource should not require the network');
 }

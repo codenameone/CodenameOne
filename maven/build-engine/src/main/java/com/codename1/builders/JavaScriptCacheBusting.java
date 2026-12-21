@@ -83,6 +83,9 @@ final class JavaScriptCacheBusting {
     /// Versions every reference in `app`'s `index.html` and `worker.js`. Returns the bundle
     /// version written to `index.html`.
     static String apply(File app) throws IOException {
+        // Refuse a symbolic link before the first write: worker.js or index.html could otherwise
+        // be a link that sends the rewrite outside the bundle.
+        collect(app, new ArrayList<File>());
         // worker.js first: the bundle version is computed over the files as they will be
         // served, so building the same bundle twice gives the same version.
         File worker = new File(app, "worker.js");
@@ -173,9 +176,14 @@ final class JavaScriptCacheBusting {
         if (!file.isFile()) {
             return path;
         }
+        return path + "?v=" + fileHash(file);
+    }
+
+    /// The version a file's own URL carries: twelve hex digits of its SHA-256.
+    static String fileHash(File file) throws IOException {
         MessageDigest digest = sha256();
         update(digest, file);
-        return path + "?v=" + hex(digest.digest());
+        return hex(digest.digest());
     }
 
     /// The hash of every file in the bundle, by path and content. Two are left out: `index.html`,
@@ -198,12 +206,15 @@ final class JavaScriptCacheBusting {
         return hex(digest.digest());
     }
 
-    private static void collect(File dir, List<File> out) {
+    private static void collect(File dir, List<File> out) throws IOException {
         File[] children = dir.listFiles();
         if (children == null) {
             return;
         }
         for (File child : children) {
+            if (Files.isSymbolicLink(child.toPath())) {
+                throw new IOException("Symlink in browser bundle: " + child);
+            }
             if (child.isDirectory()) {
                 collect(child, out);
             } else if (child.isFile()) {

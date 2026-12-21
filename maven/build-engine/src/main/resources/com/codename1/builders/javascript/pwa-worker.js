@@ -81,23 +81,26 @@
                 url = shell;
             }
         }
-        // The build versions every bundle URL with ?v=<hash> (JavaScriptCacheBusting). Such a
-        // URL names one exact file, so it goes to the network (and the browser's HTTP cache)
-        // and this cache only answers offline. Answering it from this cache first
-        // would hand a newer page this bundle's older file under the newer file's URL -- the
-        // very mix of two builds the versioning exists to prevent.
+        // The build versions every bundle URL with ?v=<hash> (JavaScriptCacheBusting): a file's
+        // own hash, or the bundle's. Such a URL names exact bytes. When they are the bytes this
+        // worker cached -- the version is this bundle's, or this file's -- the cache answers,
+        // so a page of this build keeps getting this build's files even after the host replaced
+        // them with the next build's (a host serves the newest file whatever the query says).
+        // Any other version belongs to a build this worker does not hold: left to the network,
+        // never answered with this cache's older bytes under the newer file's URL.
         // The page's own switches ride along on the worker's URL (worker.js?v=..&cn1TextLayer=0),
-        // so any other parameters do not make it a different file.
+        // so other parameters do not make it a different file.
         if (url.searchParams.has('v')) {
             var plain = new URL(url.href);
             plain.search = '';
             if (!assets.has(plain.href)) return;
-            event.respondWith(fetch(event.request).catch(function (error) {
-                return caches.open(cacheName).then(function (cache) {
-                    return cache.match(plain.href);
-                }).then(function (response) {
-                    if (!response) throw error;
-                    return unredirected(response);
+            var requested = url.searchParams.get('v');
+            var path = plain.href.substring(new URL(self.registration.scope).href.length);
+            var files = self.cn1Pwa.files || {};
+            if (requested !== self.cn1Pwa.bundle && requested !== files[path]) return;
+            event.respondWith(caches.open(cacheName).then(function (cache) {
+                return cache.match(plain.href).then(function (response) {
+                    return response ? unredirected(response) : fetch(event.request);
                 });
             }));
             return;

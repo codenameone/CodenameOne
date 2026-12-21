@@ -3739,11 +3739,14 @@ bindCiFallback("NetworkManager.addErrorListener", [
 });
 
 // A script this worker loads on demand is versioned like the ones worker.js imports: the build
-// puts the bundle's version on the worker's own URL (worker.js?v=<hash>, from browser_bridge.js),
+// puts the bundle's version on the worker's own URL (worker.js?v=<hash>&cn1bundle=<hash>, from
+// browser_bridge.js),
 // and the same query goes on the lazy load so a cached copy from an older build is never used.
 function cn1BundleUrl(path) {
   try {
-    const match = /[?&]v=([^&#]*)/.exec(String(self.location && self.location.search || ""));
+    // cn1bundle, not v: the page's own query is forwarded on the same URL and may carry a v of
+    // its own, which must not switch versioning on for an unstamped page.
+    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(self.location && self.location.search || ""));
     return match && match[1] ? path + "?v=" + match[1] : path;
   } catch (e) {
     return path;
@@ -7347,7 +7350,7 @@ function cn1SqliteStartInit() {
       // the init timeout before the engine reports itself unavailable. The bundle keeps both
       // files together under js/, so that is where the payload is.
       cn1Sqlite = await cn1SqliteWithin(sqlite3InitModule({
-        locateFile: function(path) { return "js/" + path; }
+        locateFile: function(path) { return cn1BundleUrl("js/" + path); }
       }), CN1_SQLITE_INIT_TIMEOUT_MS, "loading the SQLite WebAssembly module");
     } catch (err) {
       console.warn("Codename One: the SQLite engine could not be loaded, so databases are "
