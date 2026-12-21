@@ -234,7 +234,8 @@ step to the rest of the platform:
 * *The app itself.* Point the site at the app's JavaScript build and the page
   runs it in a device frame, so visitors try the product before they join.
 * *Into the beta.* Link a beta program and invite the front of the confirmed
-  queue; each person is added to TestFlight or Google Play testing.
+  queue. iPhone testers are added to TestFlight. Android testers get the
+  Google Play opt-in link, so the program's testing track must accept them.
 * *Analytics, webhooks and export.* With the app's package name set, signups,
   confirmations and referrals arrive as events in the app's analytics. A webhook
   receives every confirmed signup, signed with HMAC-SHA256, and the whole list
@@ -252,11 +253,12 @@ walkthrough the agent follows.
 The site can also live in the project, next to the code it advertises.
 `mvn cn1:launchpad-publish` (`gradle cn1LaunchpadPublish`) writes a starter
 `launchpad/site.json` the first time. After that, each run creates or updates
-the site with that slug and prints its draft preview link. Add `-Dlive=true`
+the site with that slug and prints its preview link. Once a site is live, a
+run changes it in public. Add `-Dlive=true`
 (`-Plive=true`) to publish it. The console's *Launch sites* page shows the
 report, the ideas waiting for review, the export and the beta invites.
 
-==== Tutorial: customize a launch site
+==== Tutorial: Customize a launch site
 
 This walk-through builds the launch site of a planner app called Orbit, one
 change at a time. Each step is an edit to `launchpad/site.json` followed by
@@ -264,7 +266,7 @@ change at a time. Each step is an edit to `launchpad/site.json` followed by
 link. An agent makes the same edits through
 `PUT /api/v2/console/launchpad/sites/{id}`.
 
-===== Step 1: the smallest site
+===== Step 1: The smallest site
 
 A site needs a slug, a title and some blocks. A hero and a waitlist form are
 enough to start collecting addresses:
@@ -280,7 +282,7 @@ turned off with `"branding": false`.
 .The smallest launch site: a hero and a waitlist form
 image::img/launchpad-step1-minimal.png[A light launch page with a headline and an email form,scaledwidth=70%]
 
-===== Step 2: theme, accent and features
+===== Step 2: Theme, accent and features
 
 `theme` is one of `light`, `dark`, `midnight`, `paper` or `sunset`, and
 `accent` one of `blue`, `violet`, `green`, `orange`, `pink` or `teal`. A
@@ -294,10 +296,10 @@ include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.js
 .The dark theme with a teal accent and a features block
 image::img/launchpad-step2-theme.png[A dark launch page with three feature cards,scaledwidth=70%]
 
-===== Step 3: put the app on the page
+===== Step 3: Put the app on the page
 
 Build the app for the web (`mvn package -Dcodename1.platform=javascript`),
-deploy the result anywhere it is served over HTTPS, and set `mockUrl` to that
+deploy the result anywhere it's served over HTTPS, and set `mockUrl` to that
 address. A `mock` block shows it running in a phone frame (`"frame": "phone"`),
 and `launchDate` adds a badge above the headline:
 
@@ -312,7 +314,7 @@ Android compatibility demo, a Codename One web build.
 .A Codename One web build running inside the launch page
 image::img/launchpad-step3-live-app.png[A phone frame on the launch page running a Codename One app,scaledwidth=45%]
 
-===== Step 4: questions, rewards, a leaderboard and ideas
+===== Step 4: Questions, rewards, a leaderboard and ideas
 
 `fields` adds signup questions (`text`, `select` or `checkbox`), and every
 answer is a column in the CSV export. `rewards` are referral milestones. The
@@ -336,7 +338,7 @@ Every block adapts to a phone screen:
 .The same site at phone width
 image::img/launchpad-step4-phone.png[The launch site in a narrow phone layout,scaledwidth=30%]
 
-===== Step 5: test a second headline
+===== Step 5: Test a second headline
 
 A variant replaces the title, the description or the blocks for a share of the
 visitors. Here variant `b` gets half the traffic with a different hero:
@@ -353,10 +355,10 @@ cookie for it.
 .Variant b of the same site
 image::img/launchpad-step5-variant-b.png[The launch page with a different headline and button,scaledwidth=70%]
 
-===== Step 6: what a subscriber sees
+===== Step 6: What a subscriber sees
 
 The signup mail links to a confirmation page. Confirming takes a press of the
-button, so a mail scanner that opens the link does not sign anyone up:
+button, so a mail scanner that opens the link doesn't sign anyone up:
 
 .The confirmation page
 image::img/launchpad-step6-confirm.png[A page asking the visitor to confirm their email address,scaledwidth=50%]
@@ -367,9 +369,9 @@ their referral link, share buttons and the rewards they have reached:
 .A subscriber's page after two friends joined through their link
 image::img/launchpad-step6-status.png[Place in line with a referral link and an unlocked reward,scaledwidth=50%]
 
-===== Step 7: embed the form elsewhere
+===== Step 7: Embed the form elsewhere
 
-`/launch/orbit/embed` is the signup form alone. It is the one Launchpad page
+`/launch/orbit/embed` is the signup form alone. It's the one Launchpad page
 another site may show in an iframe:
 
 [source,html]
@@ -380,7 +382,7 @@ include::../demos/javascript/src/main/snippets/developer-guide/launchpad-tutoria
 .The embeddable form
 image::img/launchpad-step7-embed.png[The signup form with no other page content,scaledwidth=45%]
 
-===== Step 8: run it from the console
+===== Step 8: Run it from the console
 
 Publish with `mvn cn1:launchpad-publish -Dlive=true`, or from the *Launch
 sites* page of the console:

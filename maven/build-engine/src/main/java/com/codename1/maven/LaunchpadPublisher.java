@@ -39,8 +39,9 @@ import org.json.JSONObject;
 /// skill's launchpad reference describes), and optionally `betaProgramId`.
 ///
 /// A push creates the site the first time and replaces its content after that,
-/// matched by slug. It stays a draft, opened through the preview link it prints,
-/// unless the push is asked to publish it. The Maven goal is
+/// matched by slug. A new site stays a draft, opened through the preview link it
+/// prints, unless the push is asked to publish it; a site that is already live is
+/// updated in public. The Maven goal is
 /// `cn1:launchpad-publish`, the Gradle task `cn1LaunchpadPublish`.
 public final class LaunchpadPublisher {
     /// The site file, relative to the Codename One project folder.
@@ -115,21 +116,36 @@ public final class LaunchpadPublisher {
         } catch (IOException | JSONException e) {
             throw new BuildException(file + " is not a JSON object: " + e.getMessage(), e);
         }
-        if (site.optString("slug", "").trim().isEmpty() || site.optJSONObject("spec") == null) {
+        Object slug = site.opt("slug");
+        if (!(slug instanceof String) || ((String) slug).trim().isEmpty() || site.optJSONObject("spec") == null) {
             throw new BuildException(file + " needs a \"slug\" and a \"spec\" object.");
         }
         return site;
     }
 
+    /// The cloud's address without a trailing slash. The push sends a bearer token, so anything but
+    /// HTTPS is refused, except on the loopback interface where a local server runs.
+    public static String baseUrl(String baseUrl) throws BuildException {
+        String base = baseUrl == null || baseUrl.trim().isEmpty() ? StoreMetadata.DEFAULT_BASE_URL
+                : baseUrl.trim().replaceAll("/+$", "");
+        if (base.regionMatches(true, 0, "https://", 0, 8)
+                || base.matches("(?i)http://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?(/.*)?")) {
+            return base;
+        }
+        throw new BuildException("The base URL must use https:// (it carries your sign-in): " + base);
+    }
+
     /// Creates or updates the site; with `live`, publishes it too.
+    ///
+    /// Note that a run without `live` still changes a site that is already `LIVE`: its content is
+    /// replaced in public at once. That is how a live page gets a fix; the log says so.
     ///
     /// @param token a bearer token; see [StoreMetadata#resolveToken]
     /// @param pkg the app's package, so the waitlist shows in its analytics; may be null
     /// @return the site's preview (draft) or public URL
     public String publish(String baseUrl, String token, File file, String pkg, boolean live) throws BuildException {
         JSONObject site = read(file);
-        String base = baseUrl == null || baseUrl.trim().isEmpty() ? StoreMetadata.DEFAULT_BASE_URL
-                : baseUrl.trim().replaceAll("/+$", "");
+        String base = baseUrl(baseUrl);
         String slug = site.getString("slug").trim();
         JSONObject body = new JSONObject();
         body.put("spec", site.getJSONObject("spec"));
@@ -149,7 +165,8 @@ public final class LaunchpadPublisher {
         }
         JSONObject saved = answer(r, id == null ? "create the site" : "update the site");
         id = saved.getString("id");
-        log.info((r.code == 201 ? "Created " : "Updated ") + "/launch/" + slug + ".");
+        log.info((r.code == 201 ? "Created " : "Updated ") + "/launch/" + slug
+                + ("LIVE".equals(saved.optString("status")) ? ": the site is live, so the change is public now." : "."));
         if (live && !"LIVE".equals(saved.optString("status"))) {
             saved = answer(http.httpJson("POST", base + API + "/sites/" + enc(id) + "/status", token,
                     "{\"status\":\"LIVE\"}"), "publish the site");

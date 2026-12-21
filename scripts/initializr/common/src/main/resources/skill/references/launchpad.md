@@ -25,7 +25,8 @@ What a site does:
   variant. No cookie is set: a visitor always sees the same variant, and the
   page needs no consent banner.
 - **The live app on the page.** `mockUrl` points at the app's JavaScript build
-  (`mvn package -Dcodename1.platform=javascript` deploys one). The page shows it
+  (`mvn package -Dcodename1.platform=javascript` builds the bundle; host its
+output on any HTTPS address and use that address). The page shows it
   running in a device frame, so visitors try the product before they join.
 - **Straight into the beta.** Link a beta program (`betaProgramId`) and invite
   the front of the confirmed queue: each tester is enrolled in TestFlight or
@@ -101,8 +102,10 @@ For a launch the developer wants versioned with the app, write the site to
 `{"slug": "orbit", "spec": {...}}` (plus `betaProgramId` when linked) and run
 `mvn cn1:launchpad-publish` (`gradle cn1LaunchpadPublish`). The first run
 writes a starter file if none exists. Later runs create or update the site by
-slug, keep it a draft and print the preview link. `-Dlive=true` publishes it
-under the developer's own sign-in, so ask before adding it.
+slug and print the link. A new site stays a draft; a site that is already live
+changes in public at once, so say so before running it. `-Dlive=true`
+(`-Plive=true` for Gradle) publishes it under the developer's own sign-in, so ask
+before adding it.
 
 ## Run the launch
 

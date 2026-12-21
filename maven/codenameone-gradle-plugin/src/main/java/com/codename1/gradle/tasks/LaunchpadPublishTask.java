@@ -82,7 +82,7 @@ public abstract class LaunchpadPublishTask extends DefaultTask {
                 return;
             }
             LaunchpadPublisher.read(file);
-            String base = getBaseUrl().getOrElse(StoreMetadata.DEFAULT_BASE_URL);
+            String base = LaunchpadPublisher.baseUrl(getBaseUrl().getOrElse(StoreMetadata.DEFAULT_BASE_URL));
             launchpad.publish(base, new StoreMetadata(log).resolveToken(getToken().getOrNull(), base), file,
                     getPackageName().getOrNull(), getLive().getOrElse(false));
         } catch (BuildException e) {

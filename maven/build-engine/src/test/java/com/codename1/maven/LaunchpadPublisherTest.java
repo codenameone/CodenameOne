@@ -104,6 +104,22 @@ class LaunchpadPublisherTest {
     }
 
     @Test
+    void refusesToSendTheTokenOverPlainHttp() throws Exception {
+        assertThrows(BuildException.class, () -> LaunchpadPublisher.baseUrl("http://cloud.example.com"));
+        assertEquals("https://cloud.example.com", LaunchpadPublisher.baseUrl("https://cloud.example.com/"));
+        assertEquals("http://127.0.0.1:8080", LaunchpadPublisher.baseUrl("http://127.0.0.1:8080"));
+        assertEquals("http://localhost", LaunchpadPublisher.baseUrl("http://localhost"));
+    }
+
+    @Test
+    void slugMustBeAString() throws Exception {
+        File f = Files.createTempFile("site", ".json").toFile();
+        Files.write(f.toPath(), "{\"slug\":123,\"spec\":{}}".getBytes(StandardCharsets.UTF_8));
+        assertThrows(BuildException.class, () -> LaunchpadPublisher.read(f));
+        f.delete();
+    }
+
+    @Test
     void scaffoldsOnceThenCreatesThenUpdatesBySlug(@TempDir Path dir) throws Exception {
         File file = dir.resolve("launchpad/site.json").toFile();
         LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());

@@ -62,7 +62,7 @@ the agent.
 
 ```bash
 mvn cn1:launchpad-publish              # first run writes launchpad/site.json
-mvn cn1:launchpad-publish              # creates or updates the draft, prints the preview link
+mvn cn1:launchpad-publish              # creates or updates the site, prints its link
 mvn cn1:launchpad-publish -Dlive=true  # publishes it
 ```
 

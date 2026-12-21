@@ -33,8 +33,8 @@ import org.apache.maven.plugins.annotations.Parameter;
  * Sends the app's launch site, {@code launchpad/site.json}, to the Codename One
  * build cloud: a free waitlist page at {@code /launch/<slug>} with confirmed
  * signups, referrals, A/B variants and ideas. The first run writes a starter
- * file and stops; later runs create or update the site as a draft and print its
- * preview link. {@code -Dlive=true} publishes it. See {@link LaunchpadPublisher};
+ * file and stops; later runs create the site as a draft (or update it; a live site
+ * changes in public) and print its link. {@code -Dlive=true} publishes it. See {@link LaunchpadPublisher};
  * the Gradle twin is {@code cn1LaunchpadPublish}.
  */
 @Mojo(name = "launchpad-publish", requiresProject = true)
@@ -72,7 +72,8 @@ public class LaunchpadPublishMojo extends AbstractCN1Mojo {
             }
             LaunchpadPublisher.read(file);
             StoreMetadata auth = new StoreMetadata(MavenLog.of(getLog()));
-            launchpad.publish(baseUrl, auth.resolveToken(token, baseUrl), file, pkg, live);
+            String base = LaunchpadPublisher.baseUrl(baseUrl);
+            launchpad.publish(base, auth.resolveToken(token, base), file, pkg, live);
         } catch (BuildException e) {
             throw new MojoFailureException(e.getMessage(), e);
         }
