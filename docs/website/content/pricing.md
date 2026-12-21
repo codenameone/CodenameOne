@@ -66,6 +66,15 @@ A beta program gives your app a hosted signup page with no account, cookies or t
 
 See the [Developer Guide](/developer-guide/app-store-submission/#beta-testers) for the details.
 
+### What does search rank tracking include?
+The build cloud searches the App Store and Google Play once a day for the keywords you track and records where your app ranks, how the estimated demand for each term moves on the App Store (Google Play publishes nothing to estimate it from), and how hard the top results are to beat. You see it as charts in the build console, as a report from `mvn cn1:aso-report`, or through an agent. It needs a paid plan and the app enrolled in analytics; the plan sets the limits per app:
+
+- **Basic:** 10 keywords and 30 days of history, no competitors or reviews
+- **Pro:** 50 keywords, 5 competitors with their listing changes, the store reviews inbox with replies, the store funnel (impressions to downloads, first opens, retention and goals) with the biggest leak and conversion over time, and 180 days of history
+- **Enterprise:** 200 keywords, 20 competitors, reviews, the funnel with breakdowns by source, campaign, country, product page and device, stage targets, milestones with before and after, and 13 months of history
+
+See the [Developer Guide](/developer-guide/store-listing-assets/#search-rank-tracking) for the details.
+
 ### Can we run Codename One in a private cloud or on premises?
 Yes. The Corporate offering runs the Codename One build and services stack in a 100% private cloud hosted for you, or on premises, managed by your own team. Pricing starts at $25,000 USD annually and depends on the deployment. Use the site chat to discuss your requirements.
 

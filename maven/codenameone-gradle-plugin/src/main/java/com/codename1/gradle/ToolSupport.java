@@ -111,6 +111,29 @@ final class ToolSupport {
         });
     }
 
+    /// The App Store Optimization tasks, the twins of `cn1:aso-track` and `cn1:aso-report`.
+    private static void registerAso(Project project, ProjectLayout layout, String name, boolean track,
+                                    String description) {
+        project.getTasks().register(name, com.codename1.gradle.tasks.StoreAsoTask.class, t -> {
+            t.setGroup(AppSupport.GROUP);
+            t.setDescription(description);
+            t.getTrack().set(track);
+            t.getStore().set(project.getProviders().gradleProperty("store"));
+            t.getCountry().set(project.getProviders().gradleProperty("country"));
+            t.getTerms().set(project.getProviders().gradleProperty("terms"));
+            t.getCompetitors().set(project.getProviders().gradleProperty("competitors"));
+            t.getDays().set(project.getProviders().gradleProperty("days"));
+            t.getOutputFile().set(project.getLayout().getBuildDirectory().file("cn1-aso/insights.json")
+                    .map(f -> f.getAsFile()));
+            t.getPackageName().set(project.getProviders().gradleProperty("package")
+                    .orElse(project.provider(() -> AppSettings.read(layout.settingsFile())
+                            .getProperty("codename1.packageName"))));
+            t.getToken().set(project.getProviders().gradleProperty("token"));
+            t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl"));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
+    }
+
     static void register(Project project, ProjectLayout layout, SourceSet main, CodenameOneExtension ext,
                          Provider<Map<String, String>> userProperties) {
         // Evaluated when the task runs, after the build script has had its say
@@ -137,6 +160,10 @@ final class ToolSupport {
                 "Scaffolds cn1-metadata, the store listing text and screenshots (-Pstore, -Plocale).");
         registerMetadata(project, layout, "cn1MetadataPush", true,
                 "Sends cn1-metadata to the build cloud; the next store submission applies it.");
+        registerAso(project, layout, "cn1AsoTrack", true,
+                "Tracks store search keywords and competitors in the build cloud (-Pterms, -Pcompetitors).");
+        registerAso(project, layout, "cn1AsoReport", false,
+                "Prints the App Store Optimization report and writes build/cn1-aso/insights.json.");
         project.getTasks().register("cn1DeviceLogs", com.codename1.gradle.tasks.DeviceLogsTask.class, t -> {
             t.setGroup(AppSupport.GROUP);
             t.setDescription("Follows the log of the app's service on a device.");
