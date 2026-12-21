@@ -133,30 +133,46 @@ final class IdeRepl {
 
     /// `expr` without the `;` the parser allows after a last statement
     /// (`1;`), which inside the parentheses would not parse. A comment after
-    /// it is kept. The node has no end position, so this scans the last line
-    /// for a `;` outside any string, before any comment, with only blanks or
-    /// that comment after it: `["a;#b"]` keeps its semicolon.
+    /// it is kept. The node has no end position, so this scans `expr` from
+    /// its start, where no string is open, tracking strings (triple-quoted
+    /// ones across lines too) and comments: the `;` dropped is the last one
+    /// outside both with nothing but blanks and comments after it, so
+    /// `["a;#b"]` keeps its semicolon.
     static String withoutTrailingSemicolon(String expr) {
-        int lineStart = expr.lastIndexOf('\n', expr.length() - 2) + 1;
         int semi = -1;
-        char quote = 0;
-        for (int i = lineStart; i < expr.length(); i++) {
+        int n = expr.length();
+        int i = 0;
+        while (i < n) {
             char c = expr.charAt(i);
-            if (quote != 0) {
-                if (c == '\\') {
+            if (c == '#') {
+                while (i < n && expr.charAt(i) != '\n') {
                     i++;
-                } else if (c == quote) {
-                    quote = 0;
                 }
             } else if (c == '"' || c == '\'') {
-                quote = c;
                 semi = -1;
-            } else if (c == '#') {
-                break;
-            } else if (c == ';') {
-                semi = i;
-            } else if (c > ' ') {
-                semi = -1;
+                boolean triple = i + 2 < n && expr.charAt(i + 1) == c && expr.charAt(i + 2) == c;
+                i += triple ? 3 : 1;
+                while (i < n) {
+                    char d = expr.charAt(i);
+                    if (d == '\\') {
+                        i += 2;
+                    } else if (d == c && (!triple || i + 2 < n && expr.charAt(i + 1) == c
+                            && expr.charAt(i + 2) == c)) {
+                        i += triple ? 3 : 1;
+                        break;
+                    } else if (d == '\n' && !triple) {
+                        break;
+                    } else {
+                        i++;
+                    }
+                }
+            } else {
+                if (c == ';') {
+                    semi = i;
+                } else if (c > ' ') {
+                    semi = -1;
+                }
+                i++;
             }
         }
         return semi < 0 ? expr : expr.substring(0, semi) + " " + expr.substring(semi + 1);

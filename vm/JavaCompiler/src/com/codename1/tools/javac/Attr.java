@@ -3861,18 +3861,20 @@ final class Attr {
                     return true;
                 }
                 Type declared = sam.params.get(i);
-                // Only erasures are compared, so a parameterized type
-                // (Box<String> against Box<Integer>) is left to the full
-                // check too: comparing its erasure would pick one overload
-                // where the call is really ambiguous.
-                if (mentionsTypeVar(declared) || isParameterized(declared)) {
+                if (mentionsTypeVar(declared)) {
                     continue;
                 }
                 Type lt = attribType(p.vartype, env);
                 if (lt == null || lt.isErroneous()) {
                     return true;
                 }
-                if (!sameErasure(lt, declared)) {
+                // The lambda's parameter must be the function type's own
+                // (JLS 15.27.3): equal erasures, and with type arguments
+                // (the interface's free of type variables here) equal
+                // arguments too -- (Box<Integer> x) is not a candidate for
+                // run(Box<String>). A raw type matches any parameterization.
+                if (!sameErasure(lt, declared)
+                        || (isParameterized(lt) || isParameterized(declared)) && !types.isSameType(lt, declared)) {
                     return false;
                 }
             }
@@ -3896,10 +3898,25 @@ final class Attr {
         for (int i = 0; i < m.params.size(); i++) {
             Type from = sam.params.get(i);
             Type to = m.params.get(i);
-            // A parameterized type is left to the full check: isAssignable
-            // lets a type argument vary, where a parameter must match it
-            // exactly, so it could pick one overload of an ambiguous call.
-            if (mentionsTypeVar(from) || mentionsTypeVar(to) || isParameterized(from) || isParameterized(to)) {
+            if (mentionsTypeVar(from) || mentionsTypeVar(to)) {
+                continue;
+            }
+            // A parameterized type: the erasures must still convert (Box is
+            // never a String, so that overload is out), but the type
+            // arguments are left to the full check -- isAssignable lets one
+            // vary where a parameter must match it exactly, and would pick
+            // one overload of a call that is really ambiguous.
+            if (isParameterized(from) || isParameterized(to)) {
+                if (!types.isAssignable(Types.erasure(from), Types.erasure(to), true, null)) {
+                    return false;
+                }
+                // One generic class on both sides: its type arguments must be
+                // equal (List<String> is no List<Integer>). Across classes
+                // (List<String> to Collection<String>) the arguments are
+                // mapped through the hierarchy; that is the full check's.
+                if (sameErasure(from, to) && !types.isSameType(from, to)) {
+                    return false;
+                }
                 continue;
             }
             if (!types.isAssignable(from, to, true, null)) {
