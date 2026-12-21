@@ -149,7 +149,10 @@ final class JavaScriptPwa {
             String path = app.toURI().relativize(file.toURI()).toASCIIString();
             if ("sw.js".equals(path)) continue;
             urls.add(path);
-            fileVersions.put(path, JavaScriptCacheBusting.fileHash(file));
+            // index.html is never asked for under a ?v= (it is the shell, served by navigation),
+            // and hosts commonly rewrite HTML (analytics, e-mail obfuscation, CSP nonces): a hash
+            // for it would only stop the worker from ever installing on such a host.
+            if (!"index.html".equals(path)) fileVersions.put(path, JavaScriptCacheBusting.fileHash(file));
             digest.update(path.getBytes(StandardCharsets.UTF_8));
             digest.update((byte) 0);
             try (InputStream in = new FileInputStream(file)) {

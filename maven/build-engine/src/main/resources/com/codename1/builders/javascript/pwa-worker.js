@@ -67,9 +67,10 @@
     // (the browser retries with the next sw.js). Without recorded hashes (a build with no cache
     // busting) nothing asks for a ?v= URL and the files are cached as they come.
     function verified(url, response) {
-        var expected = (self.cn1Pwa.files || {})[url.substring(scopeHref.length)];
-        if (!expected) return Promise.resolve(response);
         if (!response.ok) throw new Error('Precache failed for ' + url + ': ' + response.status);
+        // A file with no recorded hash (index.html, the shell) is never served for a ?v= URL.
+        var expected = self.cn1Pwa.files[url.substring(scopeHref.length)];
+        if (!expected) return Promise.resolve(response);
         return response.clone().arrayBuffer().then(function (body) {
             return crypto.subtle.digest('SHA-256', body);
         }).then(function (digest) {
@@ -86,16 +87,15 @@
                     return new Request(url, {cache: 'reload'});
                 }));
             }
-            // Fetch and check everything before writing anything, so a failed install leaves
-            // no partial cache behind -- what addAll guarantees.
+            // Each file is written as soon as it checks out, so the bundle is never held in
+            // memory at once; on any failure this version's cache is deleted whole, which keeps
+            // the guarantee addAll gives -- a failed install leaves no partial cache behind.
             return Promise.all(Array.from(assets).map(function (url) {
                 return fetch(new Request(url, {cache: 'reload'})).then(function (response) {
                     return verified(url, response);
-                }).then(function (response) { return [url, response]; });
-            })).then(function (entries) {
-                return Promise.all(entries.map(function (entry) {
-                    return cache.put(entry[0], entry[1]);
-                }));
+                }).then(function (response) { return cache.put(url, response); });
+            })).catch(function (error) {
+                return caches.delete(cacheName).then(function () { throw error; });
             });
         }));
     });

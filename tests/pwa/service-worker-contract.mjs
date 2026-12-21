@@ -125,10 +125,13 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     const bodies = {'index.html': 'page', 'worker.js': 'worker', 'translated_app_1.js': 'chunk A', 'assets/font%20name.ttf': 'font'};
     context.crypto = webcrypto;
     context.self.cn1Pwa.files = {};
-    for (const [path, body] of Object.entries(bodies)) context.self.cn1Pwa.files[path] = hash(body);
+    // index.html carries no hash: it is the shell, never asked for under a ?v=, and hosts rewrite HTML.
+    for (const [path, body] of Object.entries(bodies)) if (path !== 'index.html') context.self.cn1Pwa.files[path] = hash(body);
     let put = [];
-    const realOpen = context.caches.open;
+    const dropped = [];
+    const realOpen = context.caches.open, realDelete = context.caches.delete;
     context.caches.open = async name => ({put: async (url, response) => { put.push(url); }, match: async () => null});
+    context.caches.delete = async name => { dropped.push(name); put = []; };
     const serve = override => async request => new Response(
         (override && request.url.endsWith(override[0])) ? override[1] : bodies[request.url.substring(scope.length)]);
     context.fetch = serve(null);
@@ -136,11 +139,18 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     await lifecycle('install');
     assert.equal(put.length, Object.keys(bodies).length, 'files that match their hashes are cached');
     put = [];
+    context.fetch = serve(['index.html', 'page<script>analytics()</script>']);
+    vm.runInNewContext(source, context);
+    await lifecycle('install');
+    assert.equal(put.length, Object.keys(bodies).length, 'a host that rewrites the HTML shell still installs');
+    put = [];
     context.fetch = serve(['translated_app_1.js', 'chunk B']);
     vm.runInNewContext(source, context);
     await assert.rejects(lifecycle('install'), /does not match this build/, 'a replaced file fails the install');
     assert.equal(put.length, 0, 'and nothing of it is cached');
+    assert.equal(dropped.length, 1, 'the failed version\'s cache is deleted whole');
     context.caches.open = realOpen;
+    context.caches.delete = realDelete;
     delete context.self.cn1Pwa.files;
     context.fetch = async () => assert.fail('a cached resource should not require the network');
     console.log('PASS: versioned requests and verified precache');
