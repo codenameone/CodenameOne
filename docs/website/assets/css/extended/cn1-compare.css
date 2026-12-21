@@ -371,4 +371,5 @@ body.dark .cn1-vs-page, body.dark .cn1-vs-inline { --cn1-vs-cn1: #5b8af5; --cn1-
 .cn1-vs-lv--built-in { font-weight: 700; }
 .cn1-vs-lv--none { color: var(--cn1-muted); }
 .cn1-vs-features-legend { color: var(--cn1-muted); font-size: 14px; }
-.cn1-vs-features h3 { margin-top: 32px; }
+.cn1-vs-inbox h3 { margin-top: 32px; }
+.cn1-vs-inbox > p { max-width: 760px; }

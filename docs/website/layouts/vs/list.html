@@ -10,11 +10,13 @@
     <p>Mobile, desktop, embedded, web, Python, game and server frameworks, each compared with Codename One on its own page. Every claim links its source, and every measurement links the script that produced it.</p>
   </header>
 
+  <div class="cn1-vs-index-top">
   <div class="cn1-vs-feature-links">
     <a href="/where-we-win/"><strong>What only Codename One ships</strong><span>136 UI components, 3D, surround sound, video editing, sensors, Bluetooth, card readers, LLMs, PDF, app attestation and more, built in. What the other frameworks leave to plugins and vendors.</span></a>
     <a href="/how-we-win/"><strong>How Codename One wins, and what it costs</strong><span>The design choices behind the numbers, and the measurements where they cost us.</span></a>
   </div>
   <p class="cn1-vs-legend-note"><span class="cn1-vs-measured" title="Benchmarked">Benchmarked</span> marks the {{ sub (len $measured) 1 }} frameworks we built the same app or service in and measured side by side with Codename One.</p>
+  </div>
 
 
   {{- range $cat := slice "mobile" "native" "desktop" "embedded" "web" "jvm-native" "backend" "python" "game" "lowcode" }}{{ $label := index $cats $cat }}
@@ -32,9 +34,5 @@
     {{- end }}
   {{- end }}
 
-  <section class="cn1-compare-detail" id="why-built-this-way">
-    <h2>Why Codename One is built this way</h2>
-    <ul>{{ range hugo.Data.compare.approaches.approaches }}<li><a href="/vs/why/{{ .id }}/">{{ .title }}</a>: {{ .question }}</li>{{ end }}</ul>
-  </section>
 </article>
 {{- end -}}

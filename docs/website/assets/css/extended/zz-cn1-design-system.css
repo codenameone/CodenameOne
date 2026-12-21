@@ -1831,3 +1831,5 @@ body.dark .cn1-footer-logo {
 .cn1-vs-feature-links span { color: var(--cn1-muted); }
 .cn1-vs-measured { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; vertical-align: middle; background: var(--cn1-accent); color: #fff; }
 .cn1-vs-legend-note { margin: 0 0 8px; color: var(--cn1-muted); }
+
+.cn1-vs-index-top { max-width: var(--cn1-shell); margin: 0 auto 24px; padding: 0 24px; }

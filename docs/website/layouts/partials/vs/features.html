@@ -8,11 +8,11 @@
 {{- with $cols }}
 {{- $one := eq (len .) 1 }}
 {{- $lv := $d.levels }}
-<section class="cn1-vs-features{{ if $one }} cn1-compare-detail cn1-vs-section{{ end }}" id="in-the-box">
+<section class="cn1-vs-inbox{{ if $one }} cn1-compare-detail cn1-vs-section{{ end }}" id="in-the-box">
   {{- if $one }}{{ $c := index $comps (index . 0) }}
   <h2>What ships in the box: Codename One and {{ $c.name }}</h2>
   {{- end }}
-  <p class="cn1-vs-features-legend">{{ $d.legend }} Checked {{ $d.checked }}.</p>
+  <p class="cn1-vs-features-legend">{{ $d.legend }}{{ if in $cols "react-native" }} {{ $d.legend_rn }}{{ end }} Checked {{ $d.checked }}.</p>
   <div class="cn1-compare-table-wrap"><table class="cn1-vs-features-table">
     <thead><tr><th scope="col">Capability</th><th scope="col">Codename One</th>{{ range . }}<th scope="col">{{ (index $comps .).name }}</th>{{ end }}</tr></thead>
     <tbody>
@@ -31,7 +31,7 @@
   </table></div>
   {{- $w := $d.widgets }}
   <h3>Built-in UI components</h3>
-  <p>Codename One: <strong>{{ $w.cn1.count }}</strong> component classes. {{ $w.cn1.note }}</p>
+  <p>{{ $w.cn1.note }}</p>
   <div class="cn1-compare-table-wrap"><table class="cn1-vs-features-table">
     <thead><tr><th scope="col">Framework</th><th scope="col">Built-in components</th><th scope="col">What is counted</th></tr></thead>
     <tbody>

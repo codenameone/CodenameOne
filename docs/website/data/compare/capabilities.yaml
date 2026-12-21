@@ -20,12 +20,12 @@ levels:
   none: {label: None, rank: 0}
 legend: >-
   "Built in" ships with the framework. "Official package" is published by the
-  framework's own vendor (for React Native we count Expo's SDK, which the React
-  Native docs recommend). "Platform APIs only" means the framework can call the
+  framework's own vendor. "Platform APIs only" means the framework can call the
   operating system's API, but you write that code once per platform. "Third-party
   only" means a community or vendor package. "None" means we found no package
   listed in the framework's own documentation or plugin index.
 columns: [flutter, react-native, dotnet-maui, avalonia, uno-platform, kotlin-multiplatform, qt, electron, tauri, ionic-capacitor]
+legend_rn: For React Native, "official package" counts Expo's SDK, which the React Native docs recommend.
 checked: 2026-12-20
 groups:
 - id: media
@@ -419,9 +419,9 @@ widgets:
     framework_total: 168
     path: CodenameOne/src/com/codename1/ui
     note: >-
-      136 public component classes in com.codename1.ui, its subpackages and
-      com.codename1.components; 168 across the whole framework, counting
-      components in other packages (maps, media, PDF, payments).
+      Codename One ships 136 UI components in its core, and 168 counting the
+      components in its maps, media, PDF and payments packages. The full list
+      is on the "What only Codename One ships" page.
     list: [Accordion, ActivityTimeline, Ads, AnimatedNumber, AudioRecorderComponent, AudioWaveform, AutoCompleteTextComponent, AutoCompleteTextField, Avatar, AvatarGroup, Banner, Breadcrumbs, BrowserComponent, Button, Calendar, Carousel, Chart, ChatBubble, ChatInput, ChatView, CheckBox, CheckBoxList, Chip, ChipInput, CircularProgress, CircularSlider, ClearableTextField, CodeEditor, CodeView, ColorPicker, ComboBox, ComponentGroup, Container, ContainerList, ConversationList, CountryPicker, CreditCardField, DataGrid, DateSpinner, DateSpinner3D, DateTimeSpinner, DateTimeSpinner3D, DefaultListCellRenderer, Dialog, DurationSpinner3D, EditField, EditorView, EmbeddedContainer, EmojiPicker, EmptyState, ExpandableText, FileTree, FloatingActionButton, FloatingHint, Form, Gantt, GenericSpinner, GraphPalette, GroupBox, HTMLComponent, IconMorph, ImageViewer, InfiniteProgress, InterFormContainer, InteractionDialog, InviteButton, KanbanBoard, Label, List, MailComposer, MailReader, MaterialDatePicker, MaterialTimePicker, MediaPlayer, MentionField, MenuBar, MultiButton, MultiList, NodeGraph, NumericSpinner, OnOffSwitch, OtpField, PageIndicator, Paginator, PeerComponent, PhoneNumberField, PhoneVerification, Picker, PickerComponent, Progress, RSSReader, RadioButton, RadioButtonList, RangeSlider, RatingBar, RichTextArea, RichTextComponent, RichView, ScaleImageButton, ScaleImageLabel, Scheduler, Separator, ShareButton, SideMenuBar, SignatureComponent, SlideToConfirm, Slider, SliderBridge, Sparkline, SpanButton, SpanLabel, SpanMultiButton, Spinner3D, SplitButton, SplitPane, StepFlow, Stepper, StickyHeaderContainer, SwipeDeck, SwipeableContainer, Switch, SwitchList, Table, Tabs, TextArea, TextComponent, TextComponentPassword, TextField, TimeSpinner, TimeSpinner3D, Toolbar, Tree, TypewriterLabel, WebBrowser, Window, ZoomContainer]
   others:
     flutter: {count: "about 45", what: Material 3 components (plus a Cupertino set and layout widgets), src: "https://docs.flutter.dev/ui/widgets/material"}
