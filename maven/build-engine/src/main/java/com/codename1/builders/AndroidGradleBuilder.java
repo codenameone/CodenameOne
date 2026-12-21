@@ -69,7 +69,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.apache.commons.io.FileUtils;
 import org.w3c.dom.Document;
@@ -11995,7 +11994,7 @@ public class AndroidGradleBuilder extends Executor {
             return false;
         }
         try {
-            Document dom = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(valuesFile);
+            Document dom = SecureXml.newDocumentBuilder().parse(valuesFile);
             return declares(dom.getElementsByTagName("color"), name, null)
                     || declares(dom.getElementsByTagName("item"), name, "color");
         } catch (Exception e) {
@@ -12089,7 +12088,7 @@ public class AndroidGradleBuilder extends Executor {
             return new ThemeColors("", skipped);
         }
         StringBuilder colorsStr = new StringBuilder();
-        DocumentBuilder db = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        DocumentBuilder db = SecureXml.newDocumentBuilder();
         Document dom = db.parse(colorsFile);
         NodeList nl = dom.getElementsByTagName("color");
         for (int i = 0; i < nl.getLength(); i++) {
