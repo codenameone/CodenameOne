@@ -187,6 +187,12 @@
     }
   };
 
+  // The companion browser extension's page script (js/cn1-extension-host.js) loads before
+  // this file, so it cannot register itself; take its handler here, before the worker exists.
+  if (global.cn1ExtensionHost && typeof global.cn1ExtensionHost.handle === 'function') {
+    hostBridge.register('__cn1_ext__', global.cn1ExtensionHost.handle);
+  }
+
   // ---- Native interface dispatch -------------------------------------------------
   // Codename One NativeInterface calls arrive here (on the MAIN thread) from the
   // worker via the generated <Iface>Impl -> NativeInterfaceBridge.call* host-hooks.

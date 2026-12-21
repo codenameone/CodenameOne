@@ -2648,6 +2648,30 @@ bindNative([
   return null;
 });
 
+// The companion browser extension (com.codename1.extension). Everything happens in
+// js/cn1-extension-host.js on the main thread, which talks to the extension's content
+// script; this only carries the operation across. ``next`` stays pending until the
+// extension sends something, which parks only the dedicated receiving thread. Without the
+// host (a page from an older bundle) every operation answers null, and the receiving
+// thread takes that as the signal to stop.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5ExtensionBridge_nativeCall_java_lang_String_java_lang_String_R_java_lang_String"
+], function*(op, body) {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return null;
+  }
+  let answer;
+  try {
+    answer = yield jvm.invokeHostNative("__cn1_ext__", [{
+      op: jvm.toNativeString(op),
+      body: body == null ? null : jvm.toNativeString(body)
+    }]);
+  } catch (err) {
+    return null;
+  }
+  return answer == null ? null : jvm.wrapJsResult(String(answer), "java_lang_String");
+});
+
 // Display.execute("javascript:...") -> HTML5Implementation.eval_(js). The
 // stock @JSBody body is a bare ``eval(js)``, which runs inside the WORKER:
 // there is no document there and ``window`` is the worker global, so any

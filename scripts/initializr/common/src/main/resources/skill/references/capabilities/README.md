@@ -47,6 +47,7 @@ JDK subset (`references/java-api-subset.md`).
 - `db.md` -- com.codename1.db: SQLite database access, with optional encryption at rest.
 - `desktop.md` -- com.codename1.desktop: Desktop integration with no mobile equivalent: the system tray icon (SystemTray), keyboard shortcuts (GlobalHotkeys) and native desktop notifications (DesktopNotifications).
 - `documents.md` -- com.codename1.documents: Exposes an app's documents to the system file browser -- the Files app on iOS and the storage picker on Android -- so its content is browsable, and openable by other apps, without the app being launched.
+- `extension.md` -- com.codename1.extension: Browser extensions for Codename One web applications.
 - `facebook.md` -- com.codename1.facebook: Legacy generic implementation of the Facebook API with simplified OAuth integration to allow social sharing.
 - `gaming.md` -- com.codename1.gaming: Game oriented APIs for Codename One.
 - `gpu.md` -- com.codename1.gpu: Low level GPU accelerated graphics API for Codename One.

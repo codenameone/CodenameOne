@@ -312,6 +312,11 @@ public abstract class Executor {
         this.logger = log;
     }
 
+    /// The log this build reports to, for a nested builder that should report to it too.
+    public Log getLogger() {
+        return logger;
+    }
+
     public static interface ClassScanner {
 
         public void usesClass(String cls);
@@ -378,6 +383,14 @@ public abstract class Executor {
 
         /** Reports that {@code cls} is public. */
         public default void declaresPublicType(String cls) {
+        }
+
+        /**
+         * Reports a method {@code cls} declares, by name and descriptor -- which
+         * page factories a browser extension's application class overrides, for
+         * one.
+         */
+        public default void declaresMethod(String cls, String name, String descriptor) {
         }
         /**
          * Reports that {@code cls} is a concrete class -- neither
@@ -2121,6 +2134,7 @@ public abstract class Executor {
 
                         @Override
                         public MethodVisitor visitMethod(int i, final String methodName, String string1, String string2, String[] strings) {
+                            scanner.declaresMethod(scannedName, methodName, string1);
                             // ACC_PUBLIC 0x0001. The generated bindings
                             // call `new Listener()` from another package,
                             // so anything less than a public no-argument

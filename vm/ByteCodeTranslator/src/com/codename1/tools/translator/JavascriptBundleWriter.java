@@ -285,13 +285,20 @@ final class JavascriptBundleWriter {
         // translated_app.js and carries the jvm.setMain(...) tail so that
         // call always runs after every class has been registered (writeWorker
         // imports translated_app.js last).
+        // A browser extension asks for smaller chunks (parparvm.js.chunkBytes): Mozilla's add-on
+        // validator refuses to parse any script over 5 MB and rejects the upload. Chunks are
+        // measured before minification, which only ever shrinks them.
+        int chunkMaxBytes = Integer.getInteger("parparvm.js.chunkBytes", CLASS_CHUNK_MAX_BYTES).intValue();
+        if (chunkMaxBytes < 64 * 1024) {
+            chunkMaxBytes = CLASS_CHUNK_MAX_BYTES;
+        }
         List<StringBuilder> chunks = new ArrayList<StringBuilder>();
         StringBuilder current = new StringBuilder();
         chunks.add(current);
         JavascriptMethodGenerator.resetAllocationFunctions();
         for (ByteCodeClass cls : sorted) {
             String code = cls.generateJavascriptCode(classes);
-            if (current.length() > 0 && current.length() + code.length() > CLASS_CHUNK_MAX_BYTES) {
+            if (current.length() > 0 && current.length() + code.length() > chunkMaxBytes) {
                 current = new StringBuilder();
                 chunks.add(current);
             }
@@ -330,6 +337,19 @@ final class JavascriptBundleWriter {
             // OutOfMemoryError (issue #5511).
             chunkStrings.add(chunks.get(i).toString());
             chunks.set(i, null);
+        }
+        // A reused output directory may hold leading chunks of an earlier translation with a
+        // different chunk limit; writeWorker imports every translated_app_<n>.js it finds, so
+        // the stale ones would load before this translation's main.
+        File[] previous = outputDirectory.listFiles();
+        if (previous != null) {
+            for (File f : previous) {
+                String n = f.getName();
+                if (n.startsWith("translated_app_") && n.endsWith(".js")
+                        && isDigits(n.substring(15, n.length() - 3)) && !f.delete()) {
+                    throw new IOException("Cannot delete the stale chunk " + f);
+                }
+            }
         }
         writeSymbolMap(outputDirectory, minifyGeneratedIdentifiers(chunkStrings));
         aliasHotCn1Identifiers(chunkStrings);
@@ -2623,5 +2643,20 @@ final class JavascriptBundleWriter {
             }
         }
         return tokens;
+    }
+
+    // A nonempty run of ASCII digits. Not String.matches: the translator translates itself, and
+    // ParparVM's java.lang.String has no regular expressions.
+    private static boolean isDigits(String s) {
+        if (s.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 }
