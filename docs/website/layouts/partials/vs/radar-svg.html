@@ -23,7 +23,7 @@
       {{- if lt (math.Sin $t) -0.3 }}{{ $ly = sub $ly (mul 13.0 (sub (len $lines) 1)) }}{{ else if lt (math.Sin $t) 0.3 }}{{ $ly = sub $ly (mul 6.5 (sub (len $lines) 1)) }}{{ end }}
     <text class="cn1-vs-radar__label" x="{{ printf "%.1f" $lx }}" y="{{ printf "%.1f" $ly }}" text-anchor="{{ $anchor }}">{{ range $li, $ln := $lines }}<tspan x="{{ printf "%.1f" $lx }}"{{ if $li }} dy="13"{{ end }}>{{ $ln }}</tspan>{{ end }}</text>
     {{- end }}
-    {{- range $who := slice "b" "a" }}{{ $pts := slice }}
+    {{- range $who := slice "a" "b" }}{{ $pts := slice }}
       {{- range $i, $a := $axes }}{{ $t := sub (div (mul 6.283185307 $i) $k) 1.570796327 }}{{ $v := math.Max 0.03 (index $a $who) }}{{ $pts = $pts | append (printf "%.1f,%.1f" (add $c (mul (mul $r $v) (math.Cos $t))) (add $c (mul (mul $r $v) (math.Sin $t)))) }}{{ end }}
     <polygon class="cn1-vs-radar__shape cn1-vs-radar__shape--{{ cond (eq $who "a") "cn1" "field" }}" points="{{ delimit $pts " " }}"/>
     {{- end }}

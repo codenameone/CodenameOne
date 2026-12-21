@@ -36,7 +36,7 @@ cells:
     src: https://capacitorjs.com/docs/ios
     at: 2026-12-21
   reach.browser_ext:
-    v: 'Partial: the web build runs in an extension page; Capacitor''s native plugins do not'
+    v: 'No: no browser-extension target; its web build can only be copied into an extension page by hand'
     r: win
     src: https://developer.chrome.com/docs/extensions/get-started
     at: 2026-12-21

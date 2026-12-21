@@ -11,14 +11,14 @@ blurb: Dart with its own renderer. Codename One measured an APK an eighth the si
   a cold start 2.6x faster on Android, in Java.
 cells:
   reach.watch:
-    v: 'No: no watch target is listed'
+    v: 'Community: the Android build runs on Wear OS with community packages such as wear; Apple Watch is not supported'
     r: win
-    src: https://docs.flutter.dev/reference/supported-platforms
+    src: https://pub.dev/packages/wear
     at: 2026-12-21
   reach.tv:
-    v: 'No: no TV target is listed'
+    v: 'Community: the Android build runs on Android TV with D-pad focus handling from community packages such as dpad; Apple TV is not supported'
     r: win
-    src: https://docs.flutter.dev/reference/supported-platforms
+    src: https://pub.dev/packages/dpad
     at: 2026-12-21
   reach.embedded:
     v: 'Third-party: embedders such as Sony''s flutter-embedded-linux and flutter-pi; not among Flutter''s supported platforms'
@@ -36,7 +36,7 @@ cells:
     src: https://dart.dev/server
     at: 2026-12-21
   reach.browser_ext:
-    v: 'Partial: flutter build web --csp targets CSP-restricted pages such as extension pages; there is no extension target'
+    v: 'No: no browser-extension target; its web build can only be copied into an extension page by hand'
     r: win
     src: https://docs.flutter.dev/platform-integration/web/building
     at: 2026-12-21

@@ -82,7 +82,7 @@ cells:
     src: https://unity.com/features/multiplatform
     at: 2026-12-16
   migrate.import:
-    v: Its own project format; Unity is the source of the import, not a target of it
+    v: 'No: Unity is the source of the import, not a target of it'
     r: par
     src: ev:doc-unity-interop
 strengths: []

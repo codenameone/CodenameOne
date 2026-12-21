@@ -359,7 +359,7 @@ body.dark .cn1-vs-page, body.dark .cn1-vs-inline { --cn1-vs-cn1: #5b8af5; --cn1-
 .cn1-vs-radar__label { font-size: 11px; fill: var(--secondary, #555); }
 .cn1-vs-radar__shape { stroke-width: 2; stroke-linejoin: round; }
 .cn1-vs-radar__shape--cn1 { fill: var(--cn1-vs-cn1); fill-opacity: 0.18; stroke: var(--cn1-vs-cn1); }
-.cn1-vs-radar__shape--field { fill: var(--cn1-vs-them); fill-opacity: 0.14; stroke: var(--cn1-vs-them); }
+.cn1-vs-radar__shape--field { fill: var(--cn1-vs-them); fill-opacity: 0.14; stroke: var(--cn1-vs-them); stroke-width: 2.5; stroke-dasharray: 6 4; }
 .cn1-vs-radar__hit { fill: transparent; }
 
 /* Capability matrix (layouts/partials/vs/features.html) */
