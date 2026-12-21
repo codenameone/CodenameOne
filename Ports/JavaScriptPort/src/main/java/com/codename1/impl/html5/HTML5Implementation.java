@@ -13672,12 +13672,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
             bundledAssetMissCache.add(url);
         }
 
-        if (isMediaResource(url)){
-            ArrayBufferInputStream out = new ArrayBufferInputStream(Uint8Array.create(0), null);
-            out.setSrc(url);
-            return out;
-        }
-        final XMLHttpRequest req = XMLHttpRequest.create();
+        // Before the media branch, so bundled audio and video are versioned too; whether it is
+        // media is decided on the plain name, since the test reads the extension.
+        boolean media = isMediaResource(url);
         // A packaged bundle stamps a hash of itself on <html data-cn1-app-version>
         // (JavaScriptCacheBusting), and every file of the bundle is then fetched under it, so the
         // HTTP cache cannot pair this build's code with an older build's theme or resource. That
@@ -13694,6 +13691,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 url = url + "?v=" + getBuildVersion();
             }
         }
+        if (media){
+            ArrayBufferInputStream out = new ArrayBufferInputStream(Uint8Array.create(0), null);
+            out.setSrc(url);
+            return out;
+        }
+        final XMLHttpRequest req = XMLHttpRequest.create();
         Uint8Array cachedBytes = assetByteCache.get(url);
         if (cachedBytes != null) {
             return new ArrayBufferInputStream(cachedBytes, "arraybuffer");
