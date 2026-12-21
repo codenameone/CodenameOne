@@ -256,6 +256,194 @@ the site with that slug and prints its draft preview link. Add `-Dlive=true`
 (`-Plive=true`) to publish it. The console's *Launch sites* page shows the
 report, the ideas waiting for review, the export and the beta invites.
 
+==== Tutorial: customize a launch site
+
+This walk-through builds the launch site of a planner app called Orbit, one
+change at a time. Each step is an edit to `launchpad/site.json` followed by
+`mvn cn1:launchpad-publish`, which updates the draft and prints its preview
+link. An agent makes the same edits through
+`PUT /api/v2/console/launchpad/sites/{id}`.
+
+===== Step 1: the smallest site
+
+A site needs a slug, a title and some blocks. A hero and a waitlist form are
+enough to start collecting addresses:
+
+[source,json]
+----
+{
+  "slug": "orbit",
+  "spec": {
+    "title": "Orbit",
+    "description": "A planner that plans back.",
+    "blocks": [
+      {"kind": "hero", "heading": "Your week, in orbit",
+       "body": "Tell Orbit what matters and it plans the rest.",
+       "ctaLabel": "Get early access"},
+      {"kind": "waitlist", "heading": "Join the waitlist", "ctaLabel": "Save my spot"}
+    ]
+  }
+}
+----
+
+The theme defaults to `light` and the accent to `blue`. The footer credit can be
+turned off with `"branding": false`.
+
+.The smallest launch site: a hero and a waitlist form
+image::img/launchpad-step1-minimal.png[A light launch page with a headline and an email form,scaledwidth=70%]
+
+===== Step 2: theme, accent and features
+
+`theme` is one of `light`, `dark`, `midnight`, `paper` or `sunset`, and
+`accent` one of `blue`, `violet`, `green`, `orange`, `pink` or `teal`. A
+`features` block lists items, each with a title and a body:
+
+[source,json]
+----
+"theme": "dark",
+"accent": "teal",
+"blocks": [
+  {"kind": "hero", "heading": "Your week, in orbit", "ctaLabel": "Get early access"},
+  {"kind": "features", "heading": "Why Orbit", "items": [
+    {"title": "Offline first", "body": "Works on a plane, syncs when you land."},
+    {"title": "Private", "body": "Your plans stay on your phone."},
+    {"title": "Plans back", "body": "Moves what slipped to the next free hour."}]},
+  {"kind": "waitlist", "heading": "Join the waitlist", "ctaLabel": "Save my spot"}
+]
+----
+
+.The dark theme with a teal accent and a features block
+image::img/launchpad-step2-theme.png[A dark launch page with three feature cards,scaledwidth=70%]
+
+===== Step 3: put the app on the page
+
+Build the app for the web (`mvn package -Dcodename1.platform=javascript`),
+deploy the result anywhere it is served over HTTPS, and set `mockUrl` to that
+address. A `mock` block shows it running in a phone frame (`"frame": "phone"`),
+and `launchDate` adds a badge above the headline:
+
+[source,json]
+----
+"mockUrl": "https://example.com/orbit/",
+"launchDate": "Spring 2027",
+"blocks": [
+  ...
+  {"kind": "mock", "heading": "Try it now",
+   "body": "This is the real app, running in your browser.", "frame": "phone"},
+  ...
+]
+----
+
+Visitors use the real app before they leave an address. The figure runs the
+Android compatibility demo, a Codename One web build.
+
+.A Codename One web build running inside the launch page
+image::img/launchpad-step3-live-app.png[A phone frame on the launch page running a Codename One app,scaledwidth=45%]
+
+===== Step 4: questions, rewards, a leaderboard and ideas
+
+`fields` adds signup questions (`text`, `select` or `checkbox`), and every
+answer is a column in the CSV export. `rewards` are referral milestones. The
+`rewards`, `leaderboard` and `suggestions` blocks show them on the page, and
+`faq` holds questions with answers:
+
+[source,json]
+----
+"leaderboard": true,
+"suggestions": true,
+"referralJump": 5,
+"fields": [{"name": "role", "label": "You are a", "kind": "select", "required": true,
+            "options": ["Student", "Founder", "Team lead"]}],
+"rewards": [{"referrals": 1, "title": "Skip the line", "description": "First beta wave."},
+            {"referrals": 3, "title": "Lifetime Pro", "description": "Every paid feature, for good."}],
+"blocks": [
+  ...
+  {"kind": "rewards", "heading": "Invite friends, skip the line"},
+  {"kind": "leaderboard", "heading": "Top referrers"},
+  {"kind": "suggestions", "heading": "What should we build next?"},
+  {"kind": "faq", "heading": "Questions", "items": [
+    {"title": "Is it free?", "body": "During the beta, yes."}]}
+]
+----
+
+Each confirmed referral moves the referrer up `referralJump` places. The
+leaderboard masks addresses. An idea appears only after you accept it in the
+console, and each visitor gets one vote.
+
+.Rewards, the leaderboard and accepted ideas after a few real signups
+image::img/launchpad-step4-community.png[Reward tiers above a referral leaderboard and an idea board with votes,scaledwidth=70%]
+
+Every block adapts to a phone screen:
+
+.The same site at phone width
+image::img/launchpad-step4-phone.png[The launch site in a narrow phone layout,scaledwidth=30%]
+
+===== Step 5: test a second headline
+
+A variant replaces the title, the description or the blocks for a share of the
+visitors. Here variant `b` gets half the traffic with a different hero:
+
+[source,json]
+----
+"variants": [{"key": "b", "weight": 1, "title": "Orbit: stop planning, start doing",
+              "blocks": [{"kind": "hero", "heading": "Stop planning. Start doing.",
+                          "body": "Orbit turns a messy week into a plan in one tap.",
+                          "ctaLabel": "Try it first"}, ...]}]
+----
+
+The base page is variant `a`. Add `&v=b` to the preview link to see the
+variant. A visitor sees the same variant on every visit, and the page sets no
+cookie for it.
+
+.Variant b of the same site
+image::img/launchpad-step5-variant-b.png[The launch page with a different headline and button,scaledwidth=70%]
+
+===== Step 6: what a subscriber sees
+
+The signup mail links to a confirmation page. Confirming takes a press of the
+button, so a mail scanner that opens the link does not sign anyone up:
+
+.The confirmation page
+image::img/launchpad-step6-confirm.png[A page asking the visitor to confirm their email address,scaledwidth=50%]
+
+After confirming, the subscriber gets a private page with their place in line,
+their referral link, share buttons and the rewards they have reached:
+
+.A subscriber's page after two friends joined through their link
+image::img/launchpad-step6-status.png[Place in line with a referral link and an unlocked reward,scaledwidth=50%]
+
+===== Step 7: embed the form elsewhere
+
+`/launch/orbit/embed` is the signup form alone. It is the one Launchpad page
+another site may show in an iframe:
+
+[source,html]
+----
+<iframe src="https://cloud.codenameone.com/launch/orbit/embed"
+        style="width:100%;height:420px;border:0"></iframe>
+----
+
+.The embeddable form
+image::img/launchpad-step7-embed.png[The signup form with no other page content,scaledwidth=45%]
+
+===== Step 8: run it from the console
+
+Publish with `mvn cn1:launchpad-publish -Dlive=true`, or from the *Launch
+sites* page of the console:
+
+.Launch sites in the console
+image::img/launchpad-console-sites.png[The console listing a launch site with a form to create another,scaledwidth=80%]
+
+*Manage* opens the site. From there you publish it or pause it, export the list,
+invite the front of the queue into a linked beta program, read the A/B report,
+accept or decline ideas and edit the content as JSON:
+
+.Managing a site: the A/B report, ideas and content
+image::img/launchpad-console-detail.png[The site page with action buttons an A/B table an idea queue and a JSON editor,scaledwidth=80%]
+
+Read the report only after a few hundred views per variant. To keep the
+winner, copy its content into the base spec and remove the variants.
+
 === Metadata as code
 
 Release metadata -- the store listing text and screenshots -- can live in your

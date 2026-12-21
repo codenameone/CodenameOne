@@ -87,7 +87,9 @@ What a site does:
 ```
 
 Block kinds: `hero`, `features`, `mock`, `waitlist`, `stats`, `rewards`,
-`leaderboard`, `suggestions`, `faq`, `quote`, `cta`. Themes: `light`, `dark`.
+`leaderboard`, `suggestions`, `faq`, `quote`, `cta`. Themes: `light`, `dark`,
+`midnight`, `paper`, `sunset`. Accents: `blue`, `violet`, `green`, `orange`,
+`pink`, `teal`.
 Field kinds: `text`, `select`, `checkbox`; the names `email`, `ref`, `variant`,
 `firstName`, `platform`, `website`, `stamp`, `title` and `body` are reserved. A variant without `blocks` keeps the
 base page's blocks; the base page is variant `a`.
