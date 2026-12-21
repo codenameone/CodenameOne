@@ -89,6 +89,10 @@ final class IdeRepl {
                 .append("    def flush(self):\n")
                 .append("        if not self.muted:\n")
                 .append("            self.out.flush()\n")
+                .append("    def isatty(self):\n")
+                .append("        return self.out.isatty()\n")
+                .append("    def fileno(self):\n")
+                .append("        return self.out.fileno()\n")
                 .append("_cn1_out = _Cn1Out(_cn1_sys.stdout)\n")
                 .append("_cn1_sys.stdout = _cn1_out\n");
         for (String c : accepted) {

@@ -3927,7 +3927,10 @@ final class Attr {
                 // equal (List<String> is no List<Integer>). Across classes
                 // (List<String> to Collection<String>) the arguments are
                 // mapped through the hierarchy; that is the full check's.
-                if (sameErasure(from, to) && !types.isSameType(from, to)) {
+                // A raw side converts unchecked (loose invocation); only two
+                // parameterizations of one class must agree exactly.
+                if (isParameterized(from) && isParameterized(to)
+                        && sameErasure(from, to) && !types.isSameType(from, to)) {
                     return false;
                 }
                 continue;
