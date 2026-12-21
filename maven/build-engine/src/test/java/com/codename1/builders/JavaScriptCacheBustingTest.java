@@ -141,6 +141,21 @@ class JavaScriptCacheBustingTest {
         }
     }
 
+    /// The port loads some scripts itself, on demand, after the worker has started. Those calls
+    /// are not in worker.js for the build to rewrite, so each must version its own URL.
+    @Test
+    void scriptsThePortLoadsOnDemandAreVersionedToo() throws Exception {
+        String port = new String(Files.readAllBytes(java.nio.file.Paths.get(
+                "../../Ports/JavaScriptPort/src/main/webapp/port.js")), StandardCharsets.UTF_8);
+        Matcher m = Pattern.compile("importScripts\\(([^)]*)\\)").matcher(port);
+        int calls = 0;
+        while (m.find()) {
+            calls++;
+            assertTrue(m.group(1).trim().startsWith("cn1BundleUrl("), "unversioned lazy load: " + m.group());
+        }
+        assertTrue(calls >= 2, "the port's on-demand loads were not found");
+    }
+
     private static List<String> unversioned(String text) {
         List<String> out = new ArrayList<String>();
         Matcher m = LOCAL_REF.matcher(text);

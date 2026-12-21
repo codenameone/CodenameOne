@@ -86,7 +86,9 @@
         // and this cache only answers offline. Answering it from this cache first
         // would hand a newer page this bundle's older file under the newer file's URL -- the
         // very mix of two builds the versioning exists to prevent.
-        if (url.searchParams.has('v') && Array.from(url.searchParams.keys()).length === 1) {
+        // The page's own switches ride along on the worker's URL (worker.js?v=..&cn1TextLayer=0),
+        // so any other parameters do not make it a different file.
+        if (url.searchParams.has('v')) {
             var plain = new URL(url.href);
             plain.search = '';
             if (!assets.has(plain.href)) return;

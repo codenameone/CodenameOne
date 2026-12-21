@@ -108,6 +108,8 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal((await cached(scope+'translated_app_1.js?v=abc123')).cached, scope+'translated_app_1.js',
         'offline, a versioned file falls back to the copy this bundle cached');
     assert.equal(await cached(scope+'unknown.js?v=abc123'), null, 'a versioned URL outside the bundle is not intercepted');
-    assert.equal(await cached(scope+'worker.js?v=abc&cn1TextLayer=0'), null, 'other queries are not the bundle\'s');
+    context.fetch = async request => ({network:request.url});
+    assert.deepEqual(await cached(scope+'worker.js?v=abc&cn1TextLayer=0'), {network:scope+'worker.js?v=abc&cn1TextLayer=0'},
+        'the page query on the worker URL does not make it another file');
     context.fetch = async () => assert.fail('a cached resource should not require the network');
 }

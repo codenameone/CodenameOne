@@ -3738,6 +3738,18 @@ bindCiFallback("NetworkManager.addErrorListener", [
   return null;
 });
 
+// A script this worker loads on demand is versioned like the ones worker.js imports: the build
+// puts the bundle's version on the worker's own URL (worker.js?v=<hash>, from browser_bridge.js),
+// and the same query goes on the lazy load so a cached copy from an older build is never used.
+function cn1BundleUrl(path) {
+  try {
+    const match = /[?&]v=([^&#]*)/.exec(String(self.location && self.location.search || ""));
+    return match && match[1] ? path + "?v=" + match[1] : path;
+  } catch (e) {
+    return path;
+  }
+}
+
 // Load a TTF into the WORKER's own FontFaceSet (self.fonts) and return a promise
 // that resolves once it is added. The worker-side OffscreenCanvas that
 // HTML5Graphics.stringWidthOffscreen() measures against has its OWN font set,
@@ -7327,7 +7339,7 @@ function cn1SqliteStartInit() {
     // unavailable in the ordinary way.
     try {
       // Classic worker, so importScripts is the load mechanism and is synchronous.
-      importScripts("js/sqlite3mc.js");
+      importScripts(cn1BundleUrl("js/sqlite3mc.js"));
       // locateFile is not optional here. importScripts does not change the worker's base URL, so
       // the loader resolves its .wasm against the worker script's directory rather than its own
       // and fetches /sqlite3.wasm from the site root - a 404, and then a fifteen second wait for
@@ -8257,7 +8269,7 @@ function cn1CryptoGpuOpen() {
         return false;
       }
       if (typeof CN1_CRYPTO_GPU_WGSL === "undefined") {
-        importScripts("js/cn1_crypto_gpu.js");
+        importScripts(cn1BundleUrl("js/cn1_crypto_gpu.js"));
       }
       const adapter = await gpu.requestAdapter();
       if (!adapter) {
