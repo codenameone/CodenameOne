@@ -1775,15 +1775,16 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertTrue(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "A", "com.acme.a", maven)
                 .stepsCanBeEmailed(), "an empty Java app's steps can be emailed");
         assertFalse(complete.cloudBuild, "a complete app runs locally first");
-        // ...and every complete app's README gives the same commands first. Each is
-        // generated at its own gate, so the Python editions are read back too while
-        // the pinned release is still below theirs.
+        // ...and every complete app's README gives the same commands first. One the
+        // pinned release offers is generated at that release, as users get it; the
+        // rest (the Python editions, today) at their own gate, so they are read too.
         for (Template t : Template.values()) {
             if (!t.isFullStack()) {
                 continue;
             }
             GeneratorModel model = GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "A", "com.acme.a",
-                    maven.forFullStack(), GeneratorModel.templateSince(t));
+                    maven.forFullStack(), GeneratorModel.isTemplateOffered(t) ? GeneratorModel.cn1PluginVersion()
+                            : GeneratorModel.templateSince(t));
             String readme;
             try {
                 readme = getText(model.collectProjectEntries(), "README.md");

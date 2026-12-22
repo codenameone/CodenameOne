@@ -1,14 +1,14 @@
 ---
 title: "Python Demos"
-description: "The Codename One full-stack templates, written in Python: eleven apps, most with a Python server, to run in the simulator and build for iOS, Android, desktop and the web."
+description: "The Codename One full-stack templates, written in Python: eleven apps, each with a Python server, to run in the simulator and build for iOS, Android, desktop and the web."
 track: "python"
 ---
 
-The Codename One templates, written in Python: each is an app and its server. Where a template has a server
-written in Python it is full-stack, a Python app and a Flask or FastAPI server; the rules both halves run (a game's
-simulation, a ledger's invariants) stay in the template's shared Java module, so the contract between the two is
-checked by the compiler. Create any of them from the [Initializr](/initializr/) (choose
-Python as the language, then a complete app), or from a terminal:
+The Codename One templates, written in Python: each is full-stack, a Python app and a Flask or FastAPI server.
+The rules both halves run (a game's simulation, a ledger's invariants) stay in the template's shared Java module,
+so the contract between the two is checked by the compiler. Create any of them from the [Initializr](/initializr/)
+(choose Python as the language, then a complete app; the cards are enabled from the release that publishes the
+Python runtime), or from a terminal:
 
 ```bash
 cn1 new --list-templates
@@ -16,7 +16,7 @@ cn1 new mygame --template ledge
 ```
 
 Each project holds an app and its server, started separately. From the project directory, `./run.sh` runs the
-app in the simulator. A template with a Python server keeps it in `python-backend`: run `cd python-backend`
+app in the simulator. The Python server is in `python-backend`: run `cd python-backend`
 and then `cn1 run`, which serves it on `http://localhost:8080`, and `python -m pytest -q` there runs its tests
 (`pip install -e ".[test]"` first). `./run-server.sh` starts the template's Java server instead, which is the
 one the app is built and tested against. [The Python getting-started guide](/python/getting-started/) covers
@@ -124,10 +124,10 @@ An AI language tutor with pronunciation scoring, community courses, live classes
 
 ## Plaza: social network {#plaza}
 
-A social network an admin configures as a microblog, friends feed, pin board or forum. The app is Python; its CDN-friendly server is the Java template’s.
+A social network an admin configures as a microblog, friends feed, pin board or forum. The app is Python, and so is its server: Flask, with the live socket on FastAPI.
 
-*Python app + the template’s Java server.*
+*Full-stack: Python app + Flask/FastAPI server.*
 
 ![Plaza microblog feed with a level bar, a live notice and a photo post, from the Java edition](/developer-guide/img/plaza-feed-latest.png)
 
-[The Java edition of Plaza](/developer-guide/plaza-users-guide/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/plaza/python)
+[The Java edition of Plaza](/developer-guide/plaza-users-guide/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/plaza/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/plaza/python-backend)

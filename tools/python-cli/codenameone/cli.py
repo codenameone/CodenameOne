@@ -168,7 +168,9 @@ def _new_full_stack(args, target, package):
     print("  ./run.sh             # the app, in the simulator, in a second terminal (.\\run.bat on Windows)")
     if os.path.isdir(os.path.join(target, "python-backend")):
         print("")
-        print("  python-backend/ is the same server written in Python; see its PORTING.md.")
+        porting = os.path.isfile(os.path.join(target, "python-backend", "PORTING.md"))
+        print("  python-backend/ is the same server written in Python"
+              + ("; see its PORTING.md." if porting else "."))
     return 0
 
 
