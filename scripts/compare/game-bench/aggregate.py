@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """aggregate.py runs.jsonl results.json RESULTS.md : medians over rounds, ratios to Codename One."""
 import json, statistics, sys
+from decimal import Decimal, ROUND_HALF_UP
+def fmt(v, d):
+    # Halves round up, as the hand-written lead and notes do: a median of two runs is often exactly .5, and '%.0f' would
+    # round 9434.5 down and 2087.5 up (it rounds half to even), so the tables and the prose would disagree.
+    return str(Decimal(repr(v)).quantize(Decimal(1).scaleb(-d), rounding=ROUND_HALF_UP))
 rows, meta = [], {}
 for l in open(sys.argv[1]):
     d = json.loads(l)
@@ -27,7 +32,7 @@ def g(f, n, k):
     return out['median'].get(f, {}).get(str(n), {}).get(k, {}).get('median')
 def cell(f, n, k, d=2, scale=1.0):
     v = g(f, n, k)
-    return '-' if v is None else ('%.*f' % (d, v * scale))
+    return '-' if v is None else fmt(v * scale, d)
 def ratio(r):
     return ('%.2fx' if r < 0.1 else '%.1fx') % r
 def table(title, k, d=2, scale=1.0):
@@ -50,7 +55,7 @@ for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval
 md.append('### Start, size, code\n\n| | ' + ' | '.join(fws) + ' |\n|---|' + '---|' * len(fws))
 md.append('| First run of round, N=1000, page cache drop requested (ms) | ' + ' | '.join(str(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
 md.append('| Warm start to first frame (ms, N=5000 runs) | ' + ' | '.join(str(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
-md.append('| Distributable (MB, unpacked) | ' + ' | '.join('%.1f' % (out['sizes'][f]['unpacked_bytes'] / 1048576.0) for f in fws) + ' |')
+md.append('| Distributable (MB, unpacked) | ' + ' | '.join(fmt(out['sizes'][f]['unpacked_bytes'] / 1048576.0, 1) for f in fws) + ' |')
 md.append('| App code (non-blank lines) | ' + ' | '.join(str(out['sizes'][f]['loc']) for f in fws) + ' |')
 if 'libgdx' in fws:
     md.append('\n### libGDX JVM GC (median per run)\n\n| N | collections | GC ms | frames over 16.7 ms with a collection since the previous frame |\n|---|---|---|---|')

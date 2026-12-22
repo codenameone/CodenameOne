@@ -9,7 +9,7 @@ website: https://bevy.org
 summary: Open-source game engine written in Rust, built as a set of Rust crates on an entity-component-system architecture,
   with web builds compiled to WebAssembly.
 blurb: Rust game engine built on an entity component system. On one 2D benchmark Codename One used a third to a fifth of
-  Bevy's memory, under a fifth of its disk, and had the quicker median simulation step; Bevy had the steadier step.
+  Bevy's memory, under a fifth of its disk, and had the quicker median simulation step on a busy host; Bevy had the steadier step.
 cells:
   reach.embedded:
     v: 'No: no embedded Linux target that runs without a desktop is listed'
@@ -97,9 +97,9 @@ cells:
     src: ev:game-bench-2026-12
   perf.game_step:
     v: 0.095, 0.35 and 2.26 ms at 1,000, 5,000 and 20,000 entities, against Codename One's 0.03, 0.19 and 1.40 ms (2D game
-      benchmark, native Linux build, arm64, software GL, loaded host). Close at 20,000 on a less loaded host, where Bevy was
-      quicker in one round of four
-    r: win
+      benchmark, native Linux build, arm64, software GL, loaded host). On quieter hosts Bevy was quicker at 20,000 in one round
+      of four, and an earlier run measured it at 1.10 ms there, below every Codename One median so far
+    r: par
     src: ev:game-bench-2026-12
   perf.frame_tail:
     v: 16, 24 and 84 ms at 1,000, 5,000 and 20,000 entities, against Codename One's 83, 155 and 149 ms (uncapped 2D game
@@ -117,9 +117,9 @@ edge:
   src: ev:game-bench-2026-12
 - claim: Size. 7.1 MB unpacked against Bevy's 40.0 MB.
   src: ev:game-bench-2026-12
-- claim: A quicker simulation step. The median step was 0.03, 0.19 and 1.40 ms at 1k, 5k and 20k entities for Codename One,
-    and 0.095, 0.35 and 2.26 ms for Bevy. Codename One was quicker in every round, narrowly in the most loaded one, 2.35
-    against 2.44 ms at 20k.
+- claim: A quicker simulation step on a busy host. The median step was 0.03, 0.19 and 1.40 ms at 1k, 5k and 20k entities for
+    Codename One, and 0.095, 0.35 and 2.26 ms for Bevy, on a loaded host. Codename One was quicker in every round there,
+    narrowly in the most loaded one, 2.35 against 2.44 ms at 20k. On a quieter host Bevy may be the quicker at 20k (below).
   src: ev:game-bench-2026-12
 - claim: Java with a garbage collector instead of Rust ownership and lifetimes, and still a native executable with no VM
     to install.
@@ -128,7 +128,7 @@ edge:
     as phones, desktop and the web.
   src: ev:doc-wearables
 abstract: |-
-  Bevy is a game engine written in Rust, built as a set of crates around an entity component system. We ran the same 2D benchmark on both. Codename One used 37 to 43 MB of memory against Bevy's 128 to 203 MB, under a fifth of its disk, 7.1 MB against 40.0 MB, and its median simulation step was the quicker in every round. Bevy had the steadier step and the quicker start.
+  Bevy is a game engine written in Rust, built as a set of crates around an entity component system. We ran the same 2D benchmark on both. Codename One used 37 to 43 MB of memory against Bevy's 128 to 203 MB, under a fifth of its disk, 7.1 MB against 40.0 MB, and its median simulation step was the quicker in every round of a run on a busy host. Bevy had the steadier step and the quicker start.
 
   The engine is half of the argument. Codename One is an application framework with a game layer: the same Java, Kotlin or Python project builds the game's menus, its store screens and its server, for phones, the web, desktops, watches, TV and embedded Linux.
 story:
@@ -140,9 +140,9 @@ story:
 
       The benchmark is one 2D workload: rectangles bouncing in a 1280x800 world with grid collision, 1,000 to 20,000 of them, every engine set to run uncapped, on arm64 Linux with software GL. Bevy's frames were still paced by presenting through software GL, so the step times are the comparable figures, not its frame rate. The VM was shared with CI runners and loaded, and each figure is the median of four interleaved rounds. Codename One ran as a native Linux build with ordinary 2D drawing.
     charts: [game-start-size]
-  - title: A quicker step, a longer tail
+  - title: A quicker step on a busy host, a longer tail
     body: |-
-      Codename One's median simulation step was the quicker one at every size: 0.03 ms at 1,000 entities against Bevy's 0.095, 0.19 against 0.35 at 5,000, and 1.40 against 2.26 at 20,000. It was quicker in every round, narrowly in the most loaded one, 2.35 against 2.44 ms at 20,000. At 20,000 the margin depends on the host's load: in a second series, with Codename One at its default frame pacing and the host less busy, Bevy was the quicker in one round of four, 1.29 against 1.30 ms. Neither allocates in the step: the Rust version never heap-allocates the per-entity vector, and Codename One's translator turns it into a local variable.
+      Codename One's median simulation step was the quicker one at every size: 0.03 ms at 1,000 entities against Bevy's 0.095, 0.19 against 0.35 at 5,000, and 1.40 against 2.26 at 20,000. It was quicker in every round, narrowly in the most loaded one, 2.35 against 2.44 ms at 20,000. At 20,000 the margin depends on the host's load: in a second series, with Codename One at its default frame pacing and the host less busy, Bevy was the quicker in one round of four, 1.29 against 1.30 ms. An earlier run on a quieter host measured Bevy at 0.175 ms at 5,000 and 1.10 ms at 20,000: level with Codename One at 5,000, and below every Codename One median at 20,000 so far, 1.20 ms at the lowest. So on a quiet host Bevy may well have the quicker step at 20,000; no single interleaved run has compared the two there. Neither allocates in the step: the Rust version never heap-allocates the per-entity vector, and Codename One's translator turns it into a local variable.
 
       **Bevy has the steadier step.** Its slowest step in a minute was 16, 24 and 84 ms at 1,000, 5,000 and 20,000 entities, against Codename One's 83, 155 and 149 ms, and its step p99 at 20,000 was 21.4 ms against 61.9 ms. The cause is not Codename One's collector, which stopped the step for 2 ms in total in a 20 s run at 20,000 entities. The Codename One arm paints in software on the thread that runs the step, so with the frame rate uncapped that thread never idles. On the same host, a plain C loop with no runtime that never idles also had a long step tail, so the host makes one by itself; how much of Codename One's tail that accounts for was not separated. Bevy hands drawing to the GL driver's worker threads and waits for them: over 20 s at 20,000 entities its main thread ran 3.7 s of CPU, against 18.9 s for Codename One's. An uncapped Codename One game on this port carries that tail.
 
@@ -159,4 +159,4 @@ story:
 
       Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
 
-      If your team writes Rust and wants an entity component system, or the steadier step and quicker start it had here, Bevy is a strong choice. If you want a small, lean game with a quicker simulation step, in a language most developers already know, inside an app with screens and a server, pick Codename One.
+      If your team writes Rust and wants an entity component system, or the steadier step and quicker start it had here, Bevy is a strong choice. If you want a small, lean game in a language most developers already know, inside an app with screens and a server, pick Codename One.

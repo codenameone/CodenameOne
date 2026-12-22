@@ -2,7 +2,7 @@
 
 N rectangles (1k, 5k, 20k) bounce in a 1280x800 world; each step builds one small `Vec` per entity
 and counts AABB overlaps through a uniform grid. 60 s per run, 4 interleaved rounds, medians.
-Every arm is set to run uncapped. Bevy is still paced by wgpu presenting through software GL: its median frame at 1k was 23 to
+Every arm is set to run uncapped. Bevy is still paced by wgpu presenting through software GL: its median frame at 1k was 24 to
 58 ms while its step took about 0.1 ms, so its frame counts measure that path more than the engine. Arms:
 
 - Codename One: native Linux build, ParparVM, clang 19 without LTO. `Display.setNoSleep(true)` turns off its frame-rate lock.
@@ -18,26 +18,33 @@ ParparVM's translator turns the step's `new Vec(...)` into a C struct local (sca
 nothing. HotSpot's escape analysis can do the same for libGDX; Rust never heap-allocates it; .NET allocates it.
 
 Load average inside the podman VM at the start of each round (1 minute): 8.64, 7.05, 9.41, 16.48. The VM also hosts seven
-self-hosted GitHub Actions runner containers and another session's containers, none of them stopped. The Mac that runs the VM was
+self-hosted GitHub Actions runner containers and other containers, none of them stopped. The Mac that runs the VM was
 busy with other build work too, which the VM's load average does not count. So this is a loaded 12 vCPU machine on a loaded host.
 Read the ratios below as this host under this load, not as engine constants; how much they move with load is below. Not run:
 MonoGame, Unity (excluded).
 
 ## Where Codename One wins
 
-- **Median simulation step, at every N and in every round.**
+- **Median simulation step, at every N and in every round of this series.**
   - 1k: 0.03 ms (0.05 in round 4). libGDX, Godot C# and Bevy ran 0.07 to 0.12 ms.
   - 5k: 0.19 ms (0.31 in round 4), against libGDX 0.30-0.52, Godot C# 0.35-0.49 and Bevy 0.31-0.38.
   - 20k: 1.39 to 1.40 ms (2.35 in round 4), against libGDX 2.64-4.11, Godot C# 2.51-4.71 and Bevy 1.89-2.86. Round 4 was close:
     2.35 against Bevy's 2.44.
   - How far ahead moves with the host's load, and the margin narrows when the host is quieter; see the notes. In a second series,
     with Codename One at its default pacing and less load, Bevy's 20k median was the lower in one round of four.
-  - The translator changes in this branch did most of this. With the same compiler, in an interleaved A/B on the same host, the
-    previous translator's step was 0.35, 0.90 and 5.33 ms at 1k, 5k and 20k, and this branch's 0.05, 0.305 and 2.245 ms. The
-    previously published series, at 0.63 and 2.50 ms (5k, 20k), behind all three engines, also used gcc 12 instead of clang 19.
+  - On a quiet host the engines may be level or ahead. The previously published series ran on a quieter VM (load 3 to 4), and
+    every engine's median step there was about half of what it is here: Bevy 0.05, 0.175 and 1.10 ms at 1k, 5k and 20k, libGDX
+    0.035, 0.19 and 1.63 ms, Godot C# 0.035, 0.19 and 1.575 ms. Codename One's 20k median was 1.20 to 1.40 ms in seven of the
+    eight rounds of the two series here, so it did not move with load the same way. Bevy's 1.10 ms is below all of them, and at
+    5k all three engines were level with Codename One. Those are two different series and builds; no one interleaved series has
+    measured the arms on a quiet host.
+  - The translator changes behind this series did most of the step's gain. With the same compiler, in an interleaved A/B on the
+    same host, the previous translator's step was 0.35, 0.90 and 5.33 ms at 1k, 5k and 20k, and the new one's 0.05, 0.305 and
+    2.245 ms. The previously published series, at 0.63 and 2.50 ms (5k, 20k), behind all three engines, also used gcc 12 instead
+    of clang 19.
 - **Step p99 at 1k:** 0.46 ms, the lowest in every round. libGDX 2.55, Godot C# 1.02, Bevy 1.35.
-- **Frames.** Codename One rendered the most frames at every N: 47,409, 9,434 and 2,073 in the minute at 1k, 5k and 20k.
-  - libGDX rendered 7,578, 4,894 and 1,628, Godot C# 4,151, 2,382 and 1,138, and Bevy 1,410, 1,072 and 788 (paced by its
+- **Frames.** Codename One rendered the most frames at every N: 47,409, 9,435 and 2,073 in the minute at 1k, 5k and 20k.
+  - libGDX rendered 7,578, 4,895 and 1,628, Godot C# 4,151, 2,382 and 1,139, and Bevy 1,410, 1,073 and 788 (paced by its
     presentation, see above).
   - It had the most in every round at 1k and 5k, and in 3 of 4 rounds at 20k: in round 1 libGDX rendered 2,258 to its 2,117.
   - Median frame interval: 0.56, 2.62 and 12.39 ms, the lowest at every N. libGDX ran 3.90, 8.48 and 26.91 ms.
@@ -78,7 +85,7 @@ MonoGame, Unity (excluded).
     Mac at a load average of 60 to 69. So it shows the host makes such a tail by itself, not how much of Codename One's tail
     comes from the host.
   - A Codename One game run uncapped on this port carries the tail. Moving the port's painting off the step's thread is what would
-    change it, and this branch does not.
+    change it, and that has not been done.
   - At the default frame-rate lock, in a separate 4x60 series, the 20k p99 was 23.3 ms and the slowest step 168 ms. See the notes.
 - **Start.**
   - Cold start, the first run of each round at N=1000 after a host page cache drop: Bevy 1547 ms median, Codename One 2088 ms.

@@ -10,7 +10,7 @@ languages:
 website: https://godotengine.org
 summary: Open-source 2D and 3D game engine with its own editor, scene system and the GDScript language, exporting to desktop,
   Android, iOS and the web.
-blurb: 2D and 3D engine with its own editor and GDScript. On one 2D benchmark Codename One used about a quarter of Godot's
+blurb: 2D and 3D engine with its own editor and GDScript. On one 2D benchmark Codename One used a sixth to a quarter of Godot's
   memory and had a quicker median simulation step than Godot's C# and GDScript, though C# had the steadier step.
 cells:
   reach.embedded:
@@ -101,7 +101,8 @@ cells:
     src: ev:game-bench-2026-12
   perf.game_step:
     v: 'GDScript 4.64, 18.5 and 95.6 ms and C# 0.105, 0.41 and 3.21 ms at 1,000, 5,000 and 20,000 entities, against Codename
-      One''s 0.03, 0.19 and 1.40 ms (2D game benchmark, native Linux build, arm64, software GL)'
+      One''s 0.03, 0.19 and 1.40 ms (2D game benchmark, native Linux build, arm64, software GL, loaded host). An earlier run on
+      a quieter host measured C# at 0.035, 0.19 and 1.575 ms: level at 1,000 and 5,000, still behind at 20,000'
     r: win
     src: ev:game-bench-2026-12
   perf.frame_tail:
@@ -131,7 +132,7 @@ edge:
     as phones, desktop and the web.
   src: ev:doc-wearables
 abstract: |-
-  Godot is a 2D and 3D game engine with its own editor, a scene system, the GDScript language and C# through its .NET build. We ran the same 2D benchmark on Codename One and on Godot in both languages. Codename One held 37 to 43 MB of memory where Godot used 172 to 239 MB, reached its first frame cold in 2,088 ms against 5,929 ms (C#) and 9,032 ms (GDScript), and its median simulation step was the quicker in every round, against C#, and 68 to 155 times quicker than GDScript. Godot's C# had the steadier step: its slowest at 20,000 entities was 84 ms against Codename One's 149 ms.
+  Godot is a 2D and 3D game engine with its own editor, a scene system, the GDScript language and C# through its .NET build. We ran the same 2D benchmark on Codename One and on Godot in both languages. Codename One held 37 to 43 MB of memory where Godot used 172 to 239 MB, reached its first frame cold in 2,088 ms against 5,929 ms (C#) and 9,032 ms (GDScript), and its median simulation step was the quicker in every round of a run on a busy host, against C#, and 68 to 155 times quicker than GDScript. Godot's C# had the steadier step: its slowest at 20,000 entities was 84 ms against Codename One's 149 ms.
 
   The engine comparison is only half the case. Around its game layer Codename One is an application framework, so one Java, Kotlin or Python project produces the menus, the store screens and the server along with the game, and builds for phones, the web, desktops, watches, TV and embedded Linux.
 story:
@@ -147,7 +148,7 @@ story:
     body: |-
       The C# version is the GDScript version line for line, with the per-entity vector a class, so every step allocates for the .NET garbage collector. Codename One's translator turns the same allocation into a local variable, so its step allocates nothing.
 
-      Codename One's median step was the quickest at every size and in every round: 0.03 ms at 1,000 entities, 0.19 ms at 5,000 and 1.40 ms at 20,000. Godot's C# took 0.105, 0.41 and 3.21 ms. How far ahead moved with the load on a busy host: C#'s median at 20,000 entities ranged from 2.51 to 4.71 ms between rounds. GDScript took 4.64, 18.5 and 95.6 ms, so at 20,000 entities its median step alone was over the 16.7 ms a 60 Hz display allows.
+      Codename One's median step was the quickest at every size and in every round: 0.03 ms at 1,000 entities, 0.19 ms at 5,000 and 1.40 ms at 20,000. Godot's C# took 0.105, 0.41 and 3.21 ms. How far ahead moved with the load on a busy host: C#'s median at 20,000 entities ranged from 2.51 to 4.71 ms between rounds, and in an earlier run on a quieter host it was 1.575 ms, against Codename One's 1.20 to 1.40 ms in its quieter rounds; there C# was level with Codename One at 1,000 and 5,000 entities (0.035 and 0.19 ms). GDScript took 4.64, 18.5 and 95.6 ms, so at 5,000 and 20,000 entities its median step alone was over the 16.7 ms a 60 Hz display allows.
 
       **Godot's C# has the steadier step.** Its slowest step in a minute was 58 ms at 5,000 entities and 84 ms at 20,000, against Codename One's 155 and 149 ms, and its step p99 at 20,000 was 15.0 ms against 61.9 ms. The cause is not Codename One's collector, which stopped the step for 2 ms in total in a 20 s run at 20,000 entities. The Codename One arm paints in software on the thread that runs the step, so with the frame rate uncapped that thread never idles. On the same host, a plain C loop with no runtime that never idles also had a long step tail, so the host makes one by itself; how much of Codename One's tail that accounts for was not separated. Godot's step thread waits on the GL driver for part of every frame: over 20 s at 20,000 entities the C# build's ran 11.4 s of CPU, against 18.9 s for Codename One's. An uncapped Codename One game on this port carries that tail.
 

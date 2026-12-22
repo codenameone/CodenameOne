@@ -1,4 +1,4 @@
-# tail-probes/run.sh, first session: the Codename One arm uncapped (threads, gc) and Bevy (threads), and the
+# tail-probes/run.sh, first batch: the Codename One arm uncapped (threads, gc) and Bevy (threads), and the
 # no-runtime control interleaved. 'host load' is the Mac's load average before each probe; the 'load' line
 # inside a probe is the podman VM's. Compiler output from the gc builds is left out.
 ### tail-probes/run.sh threads /w/cn1build/BenchGame 20000

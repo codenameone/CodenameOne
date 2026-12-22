@@ -12,11 +12,11 @@ ROUNDS=${1:-5}; DUR=${2:-60}
 ENGINE=$(command -v podman || command -v docker)
 ROOT=$(cd "$HERE/../../.." && pwd)
 # Re-translate when anything the translation reads is newer than the dist: the translator (which
-# carries the C runtime), core, the Linux port, JavaAPI or the game. Reusing a stale dist measures the
+# carries the C runtime), core, the Linux port, JavaAPI, the game or build-cn1.sh. Reusing a stale dist measures the
 # old generated C and runtime without a word.
 if [ ! -f "$HERE/build/out/dist/CMakeLists.txt" ] || [ -n "$(find "$ROOT/vm/ByteCodeTranslator/target/ByteCodeTranslator-1.0-SNAPSHOT.jar" \
         "$ROOT/vm/JavaAPI/target/JavaAPI-1.0-SNAPSHOT.jar" "$ROOT/maven/core/target/classes" "$ROOT/maven/linux/target/classes" \
-        "$HERE/cn1/BenchGame.java" -type f -newer "$HERE/build/out/dist/CMakeLists.txt" 2>/dev/null | head -1)" ]; then
+        "$HERE/cn1/BenchGame.java" "$HERE/build-cn1.sh" -type f -newer "$HERE/build/out/dist/CMakeLists.txt" 2>/dev/null | head -1)" ]; then
     "$HERE/build-cn1.sh"
 fi
 "$ENGINE" build --platform linux/arm64 --build-arg HOSTDIST="$HERE/build/out/dist" -t cn1-game-bench -f "$HERE/Containerfile" "$HERE"

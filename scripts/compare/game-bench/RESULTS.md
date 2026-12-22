@@ -2,7 +2,7 @@
 
 N rectangles (1k, 5k, 20k) bounce in a 1280x800 world; each step builds one small `Vec` per entity
 and counts AABB overlaps through a uniform grid. 60 s per run, 4 interleaved rounds, medians.
-Every arm is set to run uncapped. Bevy is still paced by wgpu presenting through software GL: its median frame at 1k was 23 to
+Every arm is set to run uncapped. Bevy is still paced by wgpu presenting through software GL: its median frame at 1k was 24 to
 58 ms while its step took about 0.1 ms, so its frame counts measure that path more than the engine. Arms:
 
 - Codename One: native Linux build, ParparVM, clang 19 without LTO. `Display.setNoSleep(true)` turns off its frame-rate lock.
@@ -18,26 +18,33 @@ ParparVM's translator turns the step's `new Vec(...)` into a C struct local (sca
 nothing. HotSpot's escape analysis can do the same for libGDX; Rust never heap-allocates it; .NET allocates it.
 
 Load average inside the podman VM at the start of each round (1 minute): 8.64, 7.05, 9.41, 16.48. The VM also hosts seven
-self-hosted GitHub Actions runner containers and another session's containers, none of them stopped. The Mac that runs the VM was
+self-hosted GitHub Actions runner containers and other containers, none of them stopped. The Mac that runs the VM was
 busy with other build work too, which the VM's load average does not count. So this is a loaded 12 vCPU machine on a loaded host.
 Read the ratios below as this host under this load, not as engine constants; how much they move with load is below. Not run:
 MonoGame, Unity (excluded).
 
 ## Where Codename One wins
 
-- **Median simulation step, at every N and in every round.**
+- **Median simulation step, at every N and in every round of this series.**
   - 1k: 0.03 ms (0.05 in round 4). libGDX, Godot C# and Bevy ran 0.07 to 0.12 ms.
   - 5k: 0.19 ms (0.31 in round 4), against libGDX 0.30-0.52, Godot C# 0.35-0.49 and Bevy 0.31-0.38.
   - 20k: 1.39 to 1.40 ms (2.35 in round 4), against libGDX 2.64-4.11, Godot C# 2.51-4.71 and Bevy 1.89-2.86. Round 4 was close:
     2.35 against Bevy's 2.44.
   - How far ahead moves with the host's load, and the margin narrows when the host is quieter; see the notes. In a second series,
     with Codename One at its default pacing and less load, Bevy's 20k median was the lower in one round of four.
-  - The translator changes in this branch did most of this. With the same compiler, in an interleaved A/B on the same host, the
-    previous translator's step was 0.35, 0.90 and 5.33 ms at 1k, 5k and 20k, and this branch's 0.05, 0.305 and 2.245 ms. The
-    previously published series, at 0.63 and 2.50 ms (5k, 20k), behind all three engines, also used gcc 12 instead of clang 19.
+  - On a quiet host the engines may be level or ahead. The previously published series ran on a quieter VM (load 3 to 4), and
+    every engine's median step there was about half of what it is here: Bevy 0.05, 0.175 and 1.10 ms at 1k, 5k and 20k, libGDX
+    0.035, 0.19 and 1.63 ms, Godot C# 0.035, 0.19 and 1.575 ms. Codename One's 20k median was 1.20 to 1.40 ms in seven of the
+    eight rounds of the two series here, so it did not move with load the same way. Bevy's 1.10 ms is below all of them, and at
+    5k all three engines were level with Codename One. Those are two different series and builds; no one interleaved series has
+    measured the arms on a quiet host.
+  - The translator changes behind this series did most of the step's gain. With the same compiler, in an interleaved A/B on the
+    same host, the previous translator's step was 0.35, 0.90 and 5.33 ms at 1k, 5k and 20k, and the new one's 0.05, 0.305 and
+    2.245 ms. The previously published series, at 0.63 and 2.50 ms (5k, 20k), behind all three engines, also used gcc 12 instead
+    of clang 19.
 - **Step p99 at 1k:** 0.46 ms, the lowest in every round. libGDX 2.55, Godot C# 1.02, Bevy 1.35.
-- **Frames.** Codename One rendered the most frames at every N: 47,409, 9,434 and 2,073 in the minute at 1k, 5k and 20k.
-  - libGDX rendered 7,578, 4,894 and 1,628, Godot C# 4,151, 2,382 and 1,138, and Bevy 1,410, 1,072 and 788 (paced by its
+- **Frames.** Codename One rendered the most frames at every N: 47,409, 9,435 and 2,073 in the minute at 1k, 5k and 20k.
+  - libGDX rendered 7,578, 4,895 and 1,628, Godot C# 4,151, 2,382 and 1,139, and Bevy 1,410, 1,073 and 788 (paced by its
     presentation, see above).
   - It had the most in every round at 1k and 5k, and in 3 of 4 rounds at 20k: in round 1 libGDX rendered 2,258 to its 2,117.
   - Median frame interval: 0.56, 2.62 and 12.39 ms, the lowest at every N. libGDX ran 3.90, 8.48 and 26.91 ms.
@@ -78,7 +85,7 @@ MonoGame, Unity (excluded).
     Mac at a load average of 60 to 69. So it shows the host makes such a tail by itself, not how much of Codename One's tail
     comes from the host.
   - A Codename One game run uncapped on this port carries the tail. Moving the port's painting off the step's thread is what would
-    change it, and this branch does not.
+    change it, and that has not been done.
   - At the default frame-rate lock, in a separate 4x60 series, the 20k p99 was 23.3 ms and the slowest step 168 ms. See the notes.
 - **Start.**
   - Cold start, the first run of each round at N=1000 after a host page cache drop: Bevy 1547 ms median, Codename One 2088 ms.
@@ -109,9 +116,9 @@ worse one in every table except frames rendered.
 
 | N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
 |---|---|---|---|---|---|---|---|---|---|
-| 1000 | 13.13 | 71.25 | 95.13 | 77.38 | 219.93 | 5.4x | 7.2x | 5.9x | 16.7x |
-| 5000 | 71.31 | 73.45 | 136.48 | 138.59 | 256.26 | 1.0x | 1.9x | 1.9x | 3.6x |
-| 20000 | 171.12 | 205.44 | 510.40 | 160.07 | 250.81 | 1.2x | 3.0x | 0.9x | 1.5x |
+| 1000 | 13.14 | 71.25 | 95.13 | 77.38 | 219.93 | 5.4x | 7.2x | 5.9x | 16.7x |
+| 5000 | 71.32 | 73.46 | 136.48 | 138.59 | 256.26 | 1.0x | 1.9x | 1.9x | 3.6x |
+| 20000 | 171.13 | 205.45 | 510.41 | 160.08 | 250.82 | 1.2x | 3.0x | 0.9x | 1.5x |
 
 ### Frame interval max (ms)
 
@@ -126,7 +133,7 @@ worse one in every table except frames rendered.
 | N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
 |---|---|---|---|---|---|---|---|---|---|
 | 1000 | 0.56 | 3.90 | 15.85 | 10.61 | 33.16 | 7.0x | 28.3x | 18.9x | 59.2x |
-| 5000 | 2.62 | 8.48 | 34.81 | 16.41 | 42.73 | 3.2x | 13.3x | 6.3x | 16.3x |
+| 5000 | 2.62 | 8.48 | 34.82 | 16.42 | 42.73 | 3.2x | 13.3x | 6.3x | 16.3x |
 | 20000 | 12.39 | 26.91 | 163.93 | 44.72 | 63.72 | 2.2x | 13.2x | 3.6x | 5.1x |
 
 ### Frames over 16.7 ms (count in the run)
@@ -134,16 +141,16 @@ worse one in every table except frames rendered.
 | N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
 |---|---|---|---|---|---|---|---|---|---|
 | 1000 | 366 | 668 | 1127 | 846 | 1342 | 1.8x | 3.1x | 2.3x | 3.7x |
-| 5000 | 688 | 747 | 1416 | 1154 | 1066 | 1.1x | 2.1x | 1.7x | 1.6x |
-| 20000 | 813 | 1420 | 318 | 1138 | 786 | 1.7x | 0.4x | 1.4x | 1.0x |
+| 5000 | 688 | 747 | 1417 | 1155 | 1067 | 1.1x | 2.1x | 1.7x | 1.6x |
+| 20000 | 813 | 1420 | 318 | 1139 | 787 | 1.7x | 0.4x | 1.4x | 1.0x |
 
 ### Frames rendered in the run
 
 | N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
 |---|---|---|---|---|---|---|---|---|---|
 | 1000 | 47409 | 7578 | 2814 | 4151 | 1410 | 0.2x | 0.06x | 0.09x | 0.03x |
-| 5000 | 9434 | 4894 | 1416 | 2382 | 1072 | 0.5x | 0.2x | 0.3x | 0.1x |
-| 20000 | 2073 | 1628 | 318 | 1138 | 788 | 0.8x | 0.2x | 0.5x | 0.4x |
+| 5000 | 9435 | 4895 | 1417 | 2382 | 1073 | 0.5x | 0.2x | 0.3x | 0.1x |
+| 20000 | 2073 | 1628 | 318 | 1139 | 788 | 0.8x | 0.2x | 0.5x | 0.4x |
 
 ### Simulation step p50 (ms, in-app)
 
@@ -173,9 +180,9 @@ worse one in every table except frames rendered.
 
 | N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
 |---|---|---|---|---|---|---|---|---|---|
-| 1000 | 22 | 8 | 44 | 0 | 0 | 0.4x | 2.0x | 0.02x | 0.02x |
-| 5000 | 42 | 12 | 556 | 2 | 2 | 0.3x | 13.2x | 0.06x | 0.04x |
-| 20000 | 90 | 30 | 318 | 12 | 13 | 0.3x | 3.5x | 0.1x | 0.1x |
+| 1000 | 22 | 8 | 44 | 1 | 1 | 0.4x | 2.0x | 0.02x | 0.02x |
+| 5000 | 42 | 12 | 556 | 3 | 2 | 0.3x | 13.2x | 0.06x | 0.04x |
+| 20000 | 91 | 30 | 319 | 13 | 13 | 0.3x | 3.5x | 0.1x | 0.1x |
 
 ### PSS mid-run (MB)
 
@@ -206,18 +213,18 @@ worse one in every table except frames rendered.
 
 | N | collections | GC ms | frames over 16.7 ms with a collection since the previous frame |
 |---|---|---|---|
-| 1000 | 2 | 22 | 0 |
+| 1000 | 2 | 23 | 0 |
 | 5000 | 2 | 22 | 0 |
-| 20000 | 0 | 2 | 0 |
+| 20000 | 1 | 2 | 0 |
 
 Errors: 0 runs.
 ## Notes and limits
 
 - **Host.** Apple silicon Mac running a podman machine (12 vCPU, 48 GiB): arm64 Debian bookworm, Xvfb 1280x800, Mesa llvmpipe
-  (software GL). The VM is shared with seven self-hosted GitHub Actions runner containers, two databases and another session's
+  (software GL). The VM is shared with seven self-hosted GitHub Actions runner containers, two databases and another
   container, and none of them were stopped. The Mac itself was also running other build work. The VM's load average does not count
   that, and it is the load the step times move with.
-  - Even the ratios move with load. Across the eight rounds of this branch's two series (this one and the paced one below), the
+  - Even the ratios move with load. Across the eight rounds of the two series here (this one and the paced one below), the
     Codename One median step at 20k stayed within 1.20 to 1.40 ms in seven, and was 2.35 ms in the eighth. Over the same rounds
     the engines' 20k medians moved by 1.9x to 2.3x (libGDX 2.18 to 4.11 ms, Godot C# 2.05 to 4.71 ms, Bevy 1.29 to 2.86 ms). On
     a quieter round the gap narrows: in round 2 of the paced series Bevy's 20k median, 1.29 ms, was below Codename One's 1.30 ms.
@@ -233,13 +240,13 @@ Errors: 0 runs.
 
   The previously published series ran Codename One at that default pacing, about 16 ms a frame. `BENCH_CAPPED=1` reproduces it,
   and only the Codename One arm reads it.
-- **This branch at the default pacing.** A 4x60 series of this branch, with only Codename One paced, ran at round loads of 7.91,
-  6.03, 5.57 and 9.68. It is not the published one, and its numbers are not ratios against the tables above. Its runs are in
-  `data/runs-paced.jsonl`.
+- **The same build at the default pacing.** A 4x60 series of the same build, with only Codename One paced, ran at round loads of
+  7.91, 6.03, 5.57 and 9.68. It is not the published one, and its numbers are not ratios against the tables above. Its runs are
+  in `data/runs-paced.jsonl`.
   - Median step: 0.030, 0.180 and 1.255 ms at 1k, 5k and 20k.
   - Step p99: 0.33, 1.42 and 23.3 ms. Slowest step: 12.7, 11.9 and 168 ms.
   - Steps over 16.7 ms at 20k: 10.9 per 1000.
-  - PSS 36.7 to 37.3 MB.
+  - PSS 36.7 to 37.3 MB (medians).
   - Frames in the minute: 2,760 at 20k, against libGDX's 2,578. At 1k and 5k libGDX rendered 7.0x and 2.7x more, because the
     paced arm drew at most one frame every 16 ms or so.
 - **Frame interval** is the time between consecutive frame callbacks of the arm's own loop. It includes drawing, which software
@@ -251,18 +258,18 @@ Errors: 0 runs.
     no Sprite scene and no GPU batching.
   - A `GameView` result needs that fixed first.
 - **Toolchain.** The Codename One arm is compiled and translated by this checkout (`build-cn1.sh`: core, the Linux port and the
-  translator from `maven/*/target` and `vm/ByteCodeTranslator`). `run.sh` re-translates whenever the translator, JavaAPI, core, the
-  Linux port or the game is newer than the last translation. The C is built in the image by clang 19 with ThinLTO off, standing
-  in for the zig cc (LLVM 19, no LTO) the Linux builder ships with; see the Containerfile.
+  translator from `maven/*/target` and `vm/ByteCodeTranslator`). `run.sh` re-translates whenever the translator, JavaAPI, core,
+  the Linux port, the game or `build-cn1.sh` is newer than the last translation. The C is built in the image by clang 19 with
+  ThinLTO off, standing in for the zig cc (LLVM 19, no LTO) the Linux builder ships with; see the Containerfile.
   - The previously published series built this arm with the image's default compiler, gcc 12, and the previous translator. Its
-    Codename One step, 0.63 and 2.50 ms at 5k and 20k, therefore mixes both changes with this one.
+    Codename One step, 0.63 and 2.50 ms at 5k and 20k, therefore mixes the compiler change with the translator's.
   - The translator alone, same compiler: the game was translated twice, against the same core, port and JavaAPI, once by the
-    translator at this branch's merge base and once by this branch's, then both were built in this image with clang 19 and run
-    interleaved, uncapped, for 4 rounds of 30 s. The Mac's load average was 20 to 114 during the runs, far above the series'.
-    Median step at 1k, 5k and 20k: 0.35, 0.90 and 5.33 ms with the previous translator, 0.05, 0.305 and 2.245 ms with this one.
-    This branch was lower in every round at every N. Every run is in `data/translator-ab.txt`.
+    translator as of commit 6919a519a7 and once by the one this series used, then both were built in this image with clang 19
+    and run interleaved, uncapped, for 4 rounds of 30 s. The Mac's load average was 20 to 114 during the runs, far above the
+    series'. Median step at 1k, 5k and 20k: 0.35, 0.90 and 5.33 ms with the previous translator, 0.05, 0.305 and 2.245 ms with
+    the new one. The new one was lower in every round at every N. Every run is in `data/translator-ab.txt`.
 - **Cold start.** The first run of each round is the cold one. The page cache is dropped from the host through
-  `podman machine ssh`, because the container's own write is refused, and bench.py now waits for every drop to be acknowledged.
+  `podman machine ssh`, because the container's own write is refused, and bench.py waits for every drop to be acknowledged.
   The previous series waited only for the first, so its cold starts (205 to 971 ms) cannot be compared with these.
 - **Memory** is sampled 20 s after the first frame, for the whole process tree: PSS and RSS from smaps_rollup.
 - **libGDX GC attribution.** A frame over 16.7 ms counts as GC-attributed when the JVM collection count changed since the previous
@@ -274,7 +281,7 @@ Errors: 0 runs.
     The slowest steps were 39 and 98 ms anyway.
   - At the default pacing, 20k for 60 s: 2 collections, 10 ms of stall in total, the largest single stop 4.0 ms. The step p99
     and slowest step were 12.4 and 67 ms in that same run.
-- **The probes ran after the series, in two sessions**, with the Mac at a load average of 39 to 82. Their output is in
+- **The probes ran after the series, in two batches**, with the Mac at a load average of 39 to 82. Their output is in
   `data/tail-probes-1.txt` (the arm uncapped, Bevy and the control) and `data/tail-probes-2.txt` (the arm at its default pacing,
   libGDX and Godot C#).
 - **A thread that never idles gets a long tail on this host, runtime or not.** `tail-probes/step-control.c` is the step's

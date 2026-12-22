@@ -1,4 +1,4 @@
-# tail-probes/run.sh, second session: the Codename One arm at Display's default frame-rate lock
+# tail-probes/run.sh, second batch: the Codename One arm at Display's default frame-rate lock
 # (BENCH_CAPPED=1: threads, gc), then libGDX and Godot C# (threads; both always run uncapped). 'host load' is
 # the Mac's load average before each probe; the 'load' line inside a probe is the podman VM's.
 ### BENCH_CAPPED=1 tail-probes/run.sh threads /w/cn1build/BenchGame 20000
