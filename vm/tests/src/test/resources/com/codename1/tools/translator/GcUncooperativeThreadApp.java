@@ -370,11 +370,13 @@ public class GcUncooperativeThreadApp {
         // thread waited for a chunk of allocations during that call; HASHCALLMS the
         // longest single call. BASESTALL is the same measurement with a sleeper in place
         // of the hasher. The gate compares the three, so it is relative to this machine.
-        System.out.println("HASHPHASE");
         byte[] png = new byte[hashBytes];
         for (int i = 0; i < hashBytes; i++) {
             png[i] = (byte) (i * 131 + (i >>> 9));
         }
+        // After the fill, not before it: the fill is a loop on this thread, and a forced
+        // stop landing in it must not count as the hash phase's in either arm.
+        System.out.println("HASHPHASE");
         Node[] hashLive = new Node[64];
         windowsDone = 0;
         Thread hasher = new Thread(new Hasher(png));
