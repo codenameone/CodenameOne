@@ -1031,8 +1031,9 @@ COND_HEAD = re.compile(r'\s*(?:(?:case\b.*?[^:]|default|[A-Za-z_]\w*)\s*:(?!:)\s
 
 FOR_HEAD = re.compile(r'\bfor\s*$')
 # What precedes the `{` of a statement's body; any other block is an operand.
-STMT_BLOCK_WORD = re.compile(r'(?:\b(?:else|do|try)|@try|@finally|@autoreleasepool)\s*$')
-STMT_COND_WORD = re.compile(r'(?:\b(?:if|while|for|switch|catch)|@synchronized|@catch)\s*$')
+STMT_BLOCK_WORD = re.compile(r'(?:\b(?:else|do|try|__try|__finally)|@try|@finally|@autoreleasepool)\s*$')
+# Words that put an expression, not a statement's body, after a parenthesized group.
+OPERAND_WORDS = ('return', 'sizeof')
 
 
 def _block_open(body, close):
@@ -1050,8 +1051,12 @@ def _operand_block(body, open_):
     """Whether the block opened at open_ is an operand -- a block literal (`^{`,
     `^(int a) {`), a lambda (`[&]{`, `](int a) {`), a compound literal or initializer
     (`(T){0}`, `= {`), `i{0}` -- rather than a statement's body (`if (c) {`, `else {`,
-    `do {`, a bare block after `;`). Decided by what precedes the brace, because what
-    follows a statement's body can be anything a statement starts with: `*p = 0`, `--n`."""
+    `do {`, a bare block after `;`, `FOREACH(x) {`). Decided by what precedes the brace,
+    because what follows a statement's body can be anything a statement starts with:
+    `*p = 0`, `--n`. After a parenthesized group, a name before it makes the block a
+    statement's body -- `if`, `catch`, `@synchronized`, `if constexpr`, a loop macro --
+    since no expression puts a block literal after a call; `^(int a) {`, `](int a) {`
+    and `= (T){0}` have none, and `^ BOOL (id o) {` names a block's return type."""
     k = open_ - 1
     while k >= 0 and body[k].isspace():
         k -= 1
@@ -1064,7 +1069,18 @@ def _operand_block(body, open_):
             if depth == 0:
                 break
             o -= 1
-        return o < 0 or not STMT_COND_WORD.search(body, max(0, o - 20), o)
+        w = o - 1
+        while w >= 0 and body[w].isspace():
+            w -= 1
+        e = w + 1
+        while w >= 0 and (body[w].isalnum() or body[w] in '_@'):
+            w -= 1
+        word = body[w + 1:e]
+        if o < 0 or not word or word[0].isdigit() or word in OPERAND_WORDS:
+            return True
+        while w >= 0 and body[w].isspace():
+            w -= 1
+        return w >= 0 and body[w] == '^'
     return not STMT_BLOCK_WORD.search(body, max(0, k - 20), k + 1)
 
 
@@ -1783,6 +1799,21 @@ def self_test():
         ('rule 5: a block in a for header does not hide its increment', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (b = ^{ x(); }; i < n; pthread_mutex_unlock(&m)) {\n'
                    '  y();\n }\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: the body of a loop macro is a statement, not an operand hiding the next if', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n TAILQ_FOREACH(e, &h, l) {\n  b();\n }\n'
+                   ' if (c) pthread_mutex_unlock(&m);\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an MSVC __finally body is a statement, not an operand hiding the next if', 5, {
+            'a.mm': 'void f(void) {\n pthread_mutex_lock(&m); %s\n __try {\n  b();\n } __finally {\n  d();\n }\n'
+                    ' if (c) pthread_mutex_unlock(&m);\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block literal with a return type does not hide the && before it', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo(^ BOOL (id o) { return YES; },'
+                   ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a lambda with parameters does not hide the && before it', 5, {
+            'a.mm': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo([&](int a) { y(a); },'
+                    ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a compound literal does not hide the if whose body it is in', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (c) v = (P){0}.x, pthread_mutex_unlock(&m);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
         ('rule 5: an unlock in a for loop increment does not end the section', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (i = 0; i < n; pthread_mutex_unlock(&m)) {\n'
                    '  x();\n }\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
@@ -1849,6 +1880,10 @@ def self_test():
                    ' *p = pthread_mutex_unlock(&m15);\n usleep(5);\n'
                    ' pthread_mutex_lock(&m16); %s\n [o a:c ? x : y b:pthread_mutex_unlock(&m16)];\n usleep(5);\n}\n'
                    % (g.replace('G guards', 'G15 guards'), g.replace('G guards', 'G16 guards')),
+            # A loop macro that is an if's body is the whole of it: the unlock after it
+            # always runs.
+            'm.m': 'void f(void) {\n pthread_mutex_lock(&m17); %s\n if (c) FOREACH(x) {\n  b();\n }\n'
+                   ' pthread_mutex_unlock(&m17);\n usleep(5);\n}\n' % g.replace('G guards', 'G17 guards'),
             # A cast's operand is the lock; the cast is not part of its name.
             'k.mm': 'void f(void) {\n static_cast<std::mutex&>(mtx14).lock(); %s\n x();\n mtx14.unlock();\n'
                     ' usleep(5);\n}\n' % g.replace('G guards', 'G14 guards')}),
