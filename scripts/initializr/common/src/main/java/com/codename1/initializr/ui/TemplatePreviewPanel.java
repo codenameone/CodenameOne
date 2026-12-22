@@ -42,6 +42,7 @@ import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.LookAndFeel;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.util.MutableResource;
 import com.codename1.ui.util.Resources;
@@ -106,6 +107,20 @@ public class TemplatePreviewPanel {
     }
 
     private Form createBarebonesPreviewForm(ProjectOptions options) {
+        // The direction is the look and feel's, global, and a bundle sets it only when
+        // it names one (@rtl): after a Hebrew preview, the English and Python previews
+        // and the page's own components came out right to left. A component reads it
+        // when it is made, so the preview is built under it and nothing else is.
+        LookAndFeel laf = UIManager.getInstance().getLookAndFeel();
+        laf.setRTL(false);
+        try {
+            return buildPreviewForm(options);
+        } finally {
+            laf.setRTL(false);
+        }
+    }
+
+    private Form buildPreviewForm(ProjectOptions options) {
         restoreThemeDefaults();
         if (template == Template.PYTHON) {
             return createPythonPreviewForm(options);

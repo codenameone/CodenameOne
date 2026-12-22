@@ -573,9 +573,10 @@ public class Initializr extends Lifecycle {
             return;
         }
         Form form = startingPoints.getComponentForm();
+        // The card holds focus, not its title: the title is the card's lead component,
+        // which makes the card focusable and everything inside it not.
         Component focused = form == null ? null : form.getFocused();
-        boolean hadFocus = focused != null && focused.getParent() != null
-                && "InitializrCardTitle".equals(stripDark(focused.getUIID()));
+        Object focusedCard = focused != null && cards.contains(focused) ? focused.getClientProperty(CARD_TEMPLATE) : null;
         startingPoints.removeAll();
         cards.clear();
         cardColumns = cardColumns();
@@ -601,18 +602,23 @@ public class Initializr extends Lifecycle {
         if (darkMode) {
             applyTheme(startingPoints, true);
         }
-        if (hadFocus) {
-            // A resize rebuilds the cards; keep a keyboard user on the chosen one.
-            for (Container card : cards) {
-                if (card.getClientProperty(CARD_TEMPLATE) == selected && card.getLeadComponent() != null) {
-                    card.getLeadComponent().requestFocus();
-                }
-            }
+        Container again = focusedCard == null ? null : cardOf(focusedCard);
+        if (again != null && again.isFocusable()) {
+            // A resize or a change of language rebuilds the cards; a keyboard user stays
+            // on the same one. setFocused, not requestFocus: the new card has no place
+            // until the form lays out again, and requestFocus would scroll to the top.
+            form.setFocused(again);
         }
     }
 
-    private static String stripDark(String uiid) {
-        return uiid != null && uiid.endsWith("Dark") ? uiid.substring(0, uiid.length() - 4) : uiid;
+    /// The card shown for `template`, or null when the current language lists none.
+    Container cardOf(Object template) {
+        for (Container card : cards) {
+            if (card.getClientProperty(CARD_TEMPLATE) == template) {
+                return card;
+            }
+        }
+        return null;
     }
 
     private void addCardGrid(String label, Template[] bases) {

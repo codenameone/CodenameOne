@@ -838,6 +838,10 @@ public class GeneratorModel {
             // would show a login screen with no server behind it. Only the Maven
             // app-and-server download has both launchers; the page always asks
             // for that one (ProjectOptions.forFullStack).
+            // The server starts on its development profile, whose MCP tools take no
+            // token. That needs no warning here: with a tokenless MCP endpoint the
+            // backend listens on 127.0.0.1 only, and refuses to start on any other
+            // address (Backend.Builder.startWith in vm/backend).
             return new NextSteps(new String[] {extract, open,
                     "Start the server from a terminal in that folder, then the app from a second one:"},
                     "./run-server.sh\n./run.sh", ".\\run-server.bat\n.\\run.bat", false);

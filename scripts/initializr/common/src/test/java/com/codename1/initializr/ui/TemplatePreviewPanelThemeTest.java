@@ -51,7 +51,30 @@ public class TemplatePreviewPanelThemeTest extends AbstractTest {
         validateRepeatedCustomCssEditsDoNotBreakToggles();
         validateRecoveryAfterInvalidIntermediateCss();
         validatePythonPreviewIsMainPy();
+        validateRightToLeftStaysInItsPreview();
         return true;
+    }
+
+    /// A right-to-left preview language mirrors that preview and nothing else: not the
+    /// English or Python preview after it, and not the page's own components.
+    private void validateRightToLeftStaysInItsPreview() {
+        TemplatePreviewPanel panel = new TemplatePreviewPanel(Template.BAREBONES);
+        panel.setOptions(inLanguage(ProjectOptions.PreviewLanguage.HEBREW));
+        assertTrue(panel.getLastLiveFormForTesting().getContentPane().isRTL(), "a Hebrew preview is right to left");
+        assertFalse(new Label("page").isRTL(), "the page itself stays left to right after a Hebrew preview");
+
+        panel.setOptions(inLanguage(ProjectOptions.PreviewLanguage.ENGLISH));
+        assertFalse(panel.getLastLiveFormForTesting().getContentPane().isRTL(), "English after Hebrew is left to right");
+
+        panel.setOptions(inLanguage(ProjectOptions.PreviewLanguage.ARABIC));
+        panel.setTemplate(Template.PYTHON);
+        assertFalse(panel.getLastLiveFormForTesting().getContentPane().isRTL(),
+                "the Python preview, which is English only, is left to right after Arabic");
+    }
+
+    private static ProjectOptions inLanguage(ProjectOptions.PreviewLanguage language) {
+        return new ProjectOptions(ProjectOptions.ThemeMode.LIGHT, ProjectOptions.Accent.DEFAULT, true, true,
+                language, ProjectOptions.JavaVersion.JAVA_17);
     }
 
     /// The empty Python app previews its own main.py, not the Java app's form. The preview is

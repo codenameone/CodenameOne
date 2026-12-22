@@ -16,9 +16,12 @@ cn1 new mygame --template ledge
 
 Each project holds an app and its server, started separately. From the project directory, `./run.sh` runs the
 app in the simulator. The Python server is in `python-backend`: run `cd python-backend`
-and then `cn1 run`, which serves it on `http://localhost:8080`, and `python -m pytest -q` there runs its tests
-(`pip install -e ".[test]"` first). `./run-server.sh` starts the template's Java server instead, which is the
-one the app is built and tested against. [The Python getting-started guide](/python/getting-started/) covers
+and then `cn1 run`, which serves it on `http://localhost:8080`. `./run-server.sh` starts the template's Java
+server instead, which is the one the app is built and tested against. The Python server's tests start the
+template's Java classes on a JVM built from the Codename One repository, so they run from a checkout of it.
+Each template's Python implementor's guide lists the steps, as [Plaza's does](/python/developer-guide/plaza-implementors-guide/#_tests),
+and [Testing a Python server](/python/developer-guide/python-backend-testing/) explains the setup.
+[The Python getting-started guide](/python/getting-started/) covers
 `cn1 run` and `cn1 build` for each target.
 
 ## Ledge: a full-stack platformer {#ledge}

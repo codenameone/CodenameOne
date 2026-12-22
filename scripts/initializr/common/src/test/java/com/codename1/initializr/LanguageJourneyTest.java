@@ -31,6 +31,7 @@ import com.codename1.ui.Button;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
+import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
 
@@ -50,6 +51,17 @@ public class LanguageJourneyTest extends AbstractTest {
         Initializr app = new Initializr();
         app.runApp();
         assertEqual(Template.BAREBONES, app.selectedTemplate(), "a new page starts from the empty Java app");
+
+        // A resize rebuilds the cards. A keyboard user on one -- not the chosen one --
+        // stays on it; the card itself holds focus, since its title is its lead.
+        Form page = Initializr.lastBuiltForm;
+        Container before = app.cardOf(Template.WAYLINE);
+        page.setFocused(before);
+        assertTrue(page.getFocused() == before, "the card itself takes focus");
+        app.rebuildStartingPoints();
+        Container after = app.cardOf(Template.WAYLINE);
+        assertTrue(after != null && after != before, "the cards were rebuilt");
+        assertTrue(page.getFocused() == after, "focus moves to the rebuilt card");
 
         app.chooseLanguage(Initializr.KOTLIN);
         assertEqual(Template.KOTLIN, app.selectedTemplate(), "Kotlin starts from its empty app");
