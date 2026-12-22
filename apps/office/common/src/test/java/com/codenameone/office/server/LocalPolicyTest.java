@@ -23,7 +23,9 @@
 package com.codenameone.office.server;
 
 import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Preferences;
 import com.codename1.testing.junit.CodenameOneTest;
+import com.codenameone.office.UserInput;
 import com.codenameone.office.api.PolicyDto;
 import com.codenameone.office.script.MacroSigning;
 
@@ -68,6 +70,31 @@ public class LocalPolicyTest {
         assertNotNull(tampered.getNote());
         String[] other = MacroSigning.generateKeyPair();
         assertNull(LocalPolicy.read(file, LocalPolicy.sign(other[1], file), org[0]).getPolicy());
+    }
+
+    /// Connecting to a server reset the policy for the server's to replace, which switched the
+    /// installed file's off: a launch connects to the default server unasked, so an organization's
+    /// rules lasted until the first network answer. Only a server's own policy goes with it.
+    @Test
+    public void anInstalledPolicyOutlastsConnectingToAServer() {
+        String[] org = MacroSigning.generateKeyPair();
+        byte[] file = "{\"orgName\":\"Acme\",\"macros\":\"disabled\",\"ai\":\"none\"}"
+                .getBytes(StandardCharsets.UTF_8);
+        final PolicyDto installed = LocalPolicy.read(file, LocalPolicy.sign(org[1], file), org[0]).getPolicy();
+        assertNotNull(installed);
+        final String[] refusal = new String[1];
+        UserInput.onEdt(() -> {
+            OrgPolicy.set(installed);
+            // nothing listens there: what matters is what connecting does before any answer
+            Preferences.set("office.server.api", "http://127.0.0.1:9");
+            try {
+                OfficeServer.restore(signedIn -> { });
+                refusal[0] = OrgPolicy.macroRefusal(false);
+            } finally {
+                Preferences.delete("office.server.api");
+            }
+        });
+        assertEquals("Your organization has turned macros off.", refusal[0]);
     }
 
     @Test

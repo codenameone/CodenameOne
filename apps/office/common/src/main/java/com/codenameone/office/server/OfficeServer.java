@@ -168,6 +168,8 @@ public final class OfficeServer {
     private static final String WS_KEY = "office.server.ws";
     private static final String NAME_KEY = "office.server.name";
     private static final String USER_KEY = "office.server.user";
+    // the server's own name for the signed-in account (`/api/me`), which is what the app shows
+    private static final String ACCOUNT_KEY = "office.server.account";
 
     /// Reports a failure.
     public interface Failed {
@@ -194,6 +196,9 @@ public final class OfficeServer {
     private static PolicyApi policy;
     private static PrivacyApi privacyApi;
     private static boolean admin;
+    private static Runnable onRefused;
+    // whether the policy in force is a server's (EDT only); else it is the installed file's
+    private static boolean serverPolicy;
     private static WorkflowApi workflows;
 
     private OfficeServer() {
@@ -325,6 +330,8 @@ public final class OfficeServer {
                 .setTokenStore(store)
                 .setStoreKey(storeKey(base));
         authorizer = new OidcRequestAuthorizer(client);
+        // the refresh token was refused too: this device is signed out, and says so
+        authorizer.addSignInRequiredListener((a, reason) -> sessionEnded());
         authorizer.install(base + "/api");
         documents = RestClients.create(DocumentApi.class, base);
         account = RestClients.create(AccountApi.class, base);
@@ -336,7 +343,14 @@ public final class OfficeServer {
         policy = RestClients.create(PolicyApi.class, base);
         privacyApi = RestClients.create(PrivacyApi.class, base);
         workflows = RestClients.create(WorkflowApi.class, base);
-        OrgPolicy.set(null);
+        if (serverPolicy) {
+            // the last server's rules go with it; the installed policy file is the baseline
+            // again. Without a server's policy in force that file's is, and stays: connecting
+            // (which a launch does to the default server unasked) once switched it off
+            serverPolicy = false;
+            OrgPolicy.set(null);
+            LocalPolicy.applyInstalled();
+        }
         OrgPolicy.setPrivacy(null);
         OrgPolicy.setClassRoster(null);
         admin = false;
@@ -357,7 +371,10 @@ public final class OfficeServer {
         }
         policy.policy(resp -> {
             if (resp != null && resp.getResponseCode() == 200 && resp.getResponseData() != null) {
-                CN.callSerially(() -> OrgPolicy.set(resp.getResponseData()));
+                CN.callSerially(() -> {
+                    serverPolicy = true;
+                    OrgPolicy.set(resp.getResponseData());
+                });
             }
         });
         // the privacy policy as it applies to this account (student or staff), so the
@@ -418,6 +435,126 @@ public final class OfficeServer {
     /// the account, or `null` when nobody signed in with a password on this device
     public static String user() {
         return Preferences.get(USER_KEY, (String) null);
+    }
+
+    /// Who this device is signed in to the server as, the way the server names the account:
+    /// what the app shows wherever it says who you are. An organization's sign-in names the
+    /// account only through the server, so the name is asked of it after every sign-in.
+    ///
+    /// #### Returns
+    ///
+    /// the account, or `null` when this device is not signed in
+    public static String accountName() {
+        if (!isSignedIn()) {
+            return null;
+        }
+        String a = Preferences.get(ACCOUNT_KEY, (String) null);
+        return a != null ? a : user();
+    }
+
+    // asks the server who signed in, then carries on whatever it answers: the name is what the
+    // app shows, and a sign-in that worked is not undone by a profile that did not load
+    private static void fetchAccount(final Runnable then) {
+        AccountApi a = account;
+        if (a == null) {
+            then.run();
+            return;
+        }
+        a.me(resp -> {
+            com.codenameone.office.api.UserDto u = resp == null || resp.getResponseCode() != 200
+                    ? null : resp.getResponseData();
+            if (u != null && u.username() != null && u.username().trim().length() > 0) {
+                Preferences.set(ACCOUNT_KEY, u.username().trim());
+            }
+            then.run();
+        });
+    }
+
+    /// Opens an account on the server and signs this device in to it, in the app: the server
+    /// applies its own rules (who may register, how long a password must be) and its words for
+    /// a refusal are passed on as they are.
+    ///
+    /// #### Parameters
+    ///
+    /// - `email`: the e-mail address the account is for
+    /// - `password`: its password
+    /// - `done`: called on the EDT once the account exists and this device is signed in
+    /// - `failed`: called on the EDT otherwise, with the server's reason
+    public static void register(final String email, final String password, final Runnable done,
+            final Failed failed) {
+        final String server = base;
+        if (server == null) {
+            failed.failed(0, "Could not reach the server. Check your connection.");
+            return;
+        }
+        final Step reg = new Step("POST", server + "/api/account/register");
+        reg.setContentType("application/json");
+        reg.setRequestBody("{\"email\":\"" + jsonText(email.trim()) + "\",\"password\":\""
+                + jsonText(password) + "\"}");
+        reg.send(() -> {
+            if (reg.status >= 200 && reg.status < 300) {
+                signIn(email, password, done, failed);
+                return;
+            }
+            String why = reg.text();
+            failed.failed(reg.status, reg.status == 0 ? "Could not reach the server. Check your connection."
+                    : reg.status == 429 ? "Too many tries. Wait a minute and try again."
+                    : why.length() > 0 && why.length() < 300 && why.charAt(0) != '<' && why.charAt(0) != '{'
+                    ? why : "The server did not open the account (" + reg.status + ").");
+        });
+    }
+
+    // a string inside a JSON string literal
+    private static String jsonText(String s) {
+        StringBuilder b = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') {
+                b.append('\\').append(c);
+            } else if (c < 0x20) {
+                String hex = Integer.toHexString(c);
+                b.append("\\u");
+                for (int k = hex.length(); k < 4; k++) {
+                    b.append('0');
+                }
+                b.append(hex);
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /// What runs when the server refuses this device's sign-in (it expired, was revoked, or the
+    /// server no longer accepts it): the app then shows itself signed out and offers the
+    /// sign-in, instead of failing every request with the old account still on show.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: called on the EDT, after the tokens are forgotten
+    public static void setOnRefused(Runnable r) {
+        onRefused = r;
+    }
+
+    /// Reports an answer of 401 to a request this device sent signed in. The authorizer has
+    /// already tried its refresh token by then; when that failed it ended the session itself,
+    /// and this does nothing. A server that refuses even a renewed token has stopped accepting
+    /// this device, which is then signed out the same way. Safe to call from any thread.
+    public static void refused() {
+        CN.callSerially(() -> {
+            if (isSignedIn()) {
+                sessionEnded();
+            }
+        });
+    }
+
+    // the server no longer accepts this device's sign-in: forget it, then tell the app once
+    private static void sessionEnded() {
+        signOut();
+        Runnable r = onRefused;
+        if (r != null) {
+            r.run();
+        }
     }
 
     /// The server's name as it describes itself.
@@ -540,7 +677,7 @@ public final class OfficeServer {
             }
             // a first-time sign-in has no policy yet: fetch it now, not on the next launch
             refreshPolicy();
-            done.run();
+            fetchAccount(done);
         }).except(err -> failed.failed(0, "Signing in did not finish. Try again."));
     }
 
@@ -565,16 +702,6 @@ public final class OfficeServer {
             v = claims.get("email");
         }
         return v instanceof String && ((String) v).trim().length() > 0 ? asciiLower(((String) v).trim()) : null;
-    }
-
-    /// The server's page for creating an account, which applies the server's
-    /// registration rules (open, by invitation, or only for some e-mail domains).
-    ///
-    /// #### Returns
-    ///
-    /// the address
-    public static String registerUrl() {
-        return base + "/register";
     }
 
     /// `path` on the current server, as a full address.
@@ -654,7 +781,7 @@ public final class OfficeServer {
                     end.send(() -> { });
                     // a first-time sign-in has no policy yet: fetch it now
                     refreshPolicy();
-                    done.run();
+                    fetchAccount(done);
                 });
             });
         });
@@ -663,9 +790,11 @@ public final class OfficeServer {
     /// Forgets the tokens for the current server.
     public static void signOut() {
         Preferences.delete(USER_KEY);
+        Preferences.delete(ACCOUNT_KEY);
         if (authorizer != null) {
             authorizer.signOut();
         }
+        serverPolicy = false;
         OrgPolicy.set(null);
         // back to the install's own signed policy file, when it has one
         LocalPolicy.applyInstalled();
@@ -724,6 +853,14 @@ public final class OfficeServer {
         void send(Runnable next) {
             then = next;
             NetworkManager.getInstance().addToQueue(this);
+        }
+
+        String text() {
+            try {
+                return body == null ? "" : new String(body, "UTF-8").trim();
+            } catch (java.io.UnsupportedEncodingException e) {
+                return "";
+            }
         }
 
         Map<String, Object> json() {

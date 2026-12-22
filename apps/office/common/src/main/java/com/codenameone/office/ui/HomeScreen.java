@@ -100,6 +100,21 @@ public final class HomeScreen {
         /// Lists the place being shown again, after listing it failed.
         default void retry() {
         }
+
+        /// Who this device is signed in to its server as: shown at the top of the places, so
+        /// a person can always tell whether their files sync and others see them work.
+        ///
+        /// #### Returns
+        ///
+        /// the account, or `null` when not signed in
+        default String signedInAs() {
+            return null;
+        }
+
+        /// The account row was chosen: signed out it signs in or opens an account, signed in
+        /// it shows the account and the way to sign out.
+        default void account() {
+        }
     }
 
     /// One place in the sidebar.
@@ -347,6 +362,7 @@ public final class HomeScreen {
         brand.add(mark);
         brand.add(Shell.label("Quantum Office", "Brand"));
         topPart.add(brand);
+        topPart.add(accountRow(host));
         Button openFile = Shell.button("Open a file", FontImage.MATERIAL_FOLDER_OPEN, "NewButton",
                 e -> host.openFile());
         openFile.setTooltip("Open or import a Word, Excel, PowerPoint or other file");
@@ -382,6 +398,22 @@ public final class HomeScreen {
         }
         side.setPreferredW(Shell.mm(44));
         return side;
+    }
+
+    // Who you are, always in view. Working on this device needs no account; keeping files in
+    // sync and editing together does, so signed out the row says how to get one, and signed in
+    // it names the account the server knows this device by.
+    static Button accountRow(final Host host) {
+        String who = host.signedInAs();
+        Button b = Shell.button(who == null ? "Sign in or create account" : who,
+                FontImage.MATERIAL_ACCOUNT_CIRCLE, "NavItem", e -> host.account());
+        b.setName("home.account");
+        String says = who == null
+                ? "Sign in or create an account to sync your files and edit with others"
+                : "Signed in as " + who + ". Account and sign out";
+        b.setAccessibilityText(says);
+        b.setTooltip(says);
+        return b;
     }
 
     private static Component templateCard(PartKind k, final Runnable action) {

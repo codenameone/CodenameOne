@@ -107,15 +107,16 @@ public class DefaultServerJourneyTest {
         UserInput.onEdt(() -> assertFalse(CN.getCurrentForm() instanceof Dialog,
                 "an unreachable default server must not interrupt anyone"));
 
-        // the default server answering: connected without being asked, and named Server
+        // the default server answering: connected without being asked, and named Server, with
+        // what it takes to reach it said as the clouds say it: nobody is signed in yet
         forget();
         ASKED.clear();
         launch("http://127.0.0.1:" + fake.getAddress().getPort());
         long until = System.currentTimeMillis() + 10000;
-        while (!"Server".equals(placeText()) && System.currentTimeMillis() < until) {
+        while (!"Server (sign in)".equals(placeText()) && System.currentTimeMillis() < until) {
             Thread.sleep(100);
         }
-        assertEquals("Server", placeText(), "the default server is a place of its own");
+        assertEquals("Server (sign in)", placeText(), "the default server is a place of its own");
         assertTrue(ASKED.contains("/.well-known/cn1-office"), "the app asked the default server: " + ASKED);
 
         // choosing it asks only for the sign-in, not for a server's address

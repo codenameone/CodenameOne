@@ -288,6 +288,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         com.codenameone.office.ui.CloudOnboarding.setDriveOpener(this::useStorage);
         // signed out, or the account deleted: back to the files on this device
         com.codenameone.office.server.AccountUi.setAfterLeaving(() -> useStorage("local"));
+        // the server stopped accepting this device's sign-in: say so and offer it again
+        OfficeServer.setOnRefused(this::signInEnded);
         // prompts open over the editor like the menus do, in the app's own look, rather
         // than as separate desktop windows styled apart from everything else
         Dialog.setDefaultNativeWindowMode(false);
@@ -327,6 +329,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     showFiles();
                 }
             }, (status, message) -> {
+            });
+        }
+        if (!SERVER.equals(chosen) && OfficeServer.isKnown()) {
+            // files kept elsewhere, and a sign-in kept from last time: picked up, so the
+            // places say who this device is signed in as and the server's files open at once
+            OfficeServer.restore(signedIn -> {
+                if (signedIn.booleanValue() && homeForm != null && CN.getCurrentForm() == homeForm) { //NOPMD CompareObjectsWithEquals
+                    showFiles();
+                }
             });
         }
         if (SERVER.equals(chosen) && OfficeServer.isKnown()) {
@@ -456,6 +467,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     void signInToServer() {
+        signInToServer(null);
+    }
+
+    // `after` runs once signed in, in place of opening the server's files: a sign-in that ended
+    // under an open document carries on where it was
+    private void signInToServer(final Runnable after) {
         com.codename1.ui.TextField email = new com.codename1.ui.TextField("", "E-mail");
         com.codename1.ui.TextField password = new com.codename1.ui.TextField("", "Password",
                 20, com.codename1.ui.TextArea.PASSWORD);
@@ -475,16 +492,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (other[0] != null) {
             picked = other[0];
         }
-        Runnable done = () -> {
-            storage = new ServerStorageProvider();
-            com.codename1.io.Preferences.set("office.storage", SERVER);
-            setUpDevice();
-            showFiles();
-        };
+        Runnable done = signedIn(after);
         // the server's words are already written for a person; the dialog adds the way back
         OfficeServer.Failed failed = (status, message) -> {
             if (Trouble.show("Cannot sign in", message, null, "Try again")) {
-                signInToServer();
+                signInToServer(after);
             }
         };
         if (picked == signIn) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
@@ -492,8 +504,120 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         } else if (picked == browser) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
             OfficeServer.signInWithBrowser(done, failed);
         } else if (picked == register) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            // the server applies its registration rules there; then sign in here
-            CN.execute(OfficeServer.registerUrl());
+            createAccount(email.getText(), after);
+        }
+    }
+
+    private Runnable signedIn(final Runnable after) {
+        return () -> {
+            if (after == null) {
+                storage = new ServerStorageProvider();
+                com.codename1.io.Preferences.set("office.storage", SERVER);
+                setUpDevice();
+                showFiles();
+            } else {
+                setUpDevice();
+                after.run();
+            }
+        };
+    }
+
+    // An account opened here, not on a web page the person then has to come back from: the
+    // server applies its own rules (who may register, how long a password must be) and its
+    // reason for a refusal is shown as it wrote it. The new account is then signed in.
+    private void createAccount(String email, final Runnable after) {
+        final com.codename1.ui.TextField mail = new com.codename1.ui.TextField(email == null ? "" : email,
+                "E-mail");
+        mail.setConstraint(com.codename1.ui.TextArea.EMAILADDR);
+        final com.codename1.ui.TextField password = new com.codename1.ui.TextField("", "Password",
+                20, com.codename1.ui.TextArea.PASSWORD);
+        final com.codename1.ui.TextField again = new com.codename1.ui.TextField("", "Password again",
+                20, com.codename1.ui.TextArea.PASSWORD);
+        mail.setName("account.email");
+        password.setName("account.password");
+        again.setName("account.again");
+        Command create = new Command("Create account");
+        String server = OfficeServer.name();
+        Command picked = Dialog.show(server == null ? "Create an account" : "Create an account on " + server,
+                BoxLayout.encloseY(new com.codename1.components.SpanLabel(
+                        "Your files on the server sync to every device you sign in on, and people you"
+                        + " share with see you as you edit together.", "DialogBody"), mail, password, again),
+                create, new Command("Cancel"));
+        if (picked != create) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            return;
+        }
+        String typed = mail.getText().trim();
+        String problem = typed.indexOf('@') < 1 ? "Enter the e-mail address the account is for."
+                : password.getText().length() == 0 ? "Choose a password."
+                : !password.getText().equals(again.getText()) ? "The two passwords are not the same."
+                : null;
+        if (problem != null) {
+            if (Trouble.show("Cannot create the account", problem, null, "Try again")) {
+                createAccount(typed, after);
+            }
+            return;
+        }
+        OfficeServer.register(typed, password.getText(), signedIn(after), (status, message) -> {
+            if (Trouble.show("Cannot create the account", message, null, "Try again")) {
+                createAccount(typed, after);
+            }
+        });
+    }
+
+    // The account row at the top of the places. Signed out it is the way in (a sign-in this
+    // device kept is picked up before a password is asked for); signed in it says who you are
+    // on which server, and is where you sign out.
+    private void accountChosen() {
+        if (!OfficeServer.isSignedIn()) {
+            useStorage(SERVER);
+            return;
+        }
+        String server = OfficeServer.name();
+        final Command[] other = new Command[1];
+        Command files = new Command("Open your server files");
+        Command out = new Command("Sign out");
+        com.codename1.ui.Container body = BoxLayout.encloseY(new com.codename1.components.SpanLabel(
+                "Signed in to " + (server == null ? "your server" : server) + ". Your files there sync to"
+                + " every device you sign in on, and people you share with see you as you edit.",
+                "DialogBody"));
+        if (!(storage instanceof ServerStorageProvider)) {
+            body.add(otherWay(files, other));
+        }
+        Command picked = Dialog.show(OfficeServer.accountName(), body, out, new Command("Close"));
+        if (other[0] != null) {
+            picked = other[0];
+        }
+        if (picked == files) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            useStorage(SERVER);
+        } else if (picked == out) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            com.codenameone.office.server.AccountUi.signOut();
+        }
+    }
+
+    // the server refused this device's sign-in (it expired or was revoked): the app shows itself
+    // signed out and offers the sign-in, rather than failing every save with the account on show
+    private void signInEnded() {
+        String server = OfficeServer.name();
+        final OpenDoc d = openDoc;
+        final boolean onServer = storage instanceof ServerStorageProvider;
+        boolean again = com.codenameone.office.commands.Ask.confirm(
+                "Signed out of " + (server == null ? "the server" : server),
+                "The server no longer accepts this device's sign-in. Sign in again to keep your files"
+                + " in sync and edit with others.", "Sign in");
+        if (again) {
+            // an open document stays open; a list of files elsewhere stays where it was
+            signInToServer(d != null ? () -> { } : onServer ? null : this::showHomeAgain);
+        } else if (d == null && onServer) {
+            useStorage("local");
+        } else {
+            showHomeAgain();
+        }
+    }
+
+    // the places again, when they are on show: the account row says who is signed in
+    private void showHomeAgain() {
+        if (homeForm != null && CN.getCurrentForm() == homeForm) { //NOPMD CompareObjectsWithEquals
+            showFiles();
         }
     }
 
@@ -751,12 +875,23 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         return name.trim();
     }
 
+    private static void afterSideMenu(Form f, Runnable r) {
+        com.codename1.ui.Toolbar tb = f.getToolbar();
+        if (tb != null && tb.isSideMenuShowing()) {
+            tb.closeSideMenu(r);
+        } else {
+            r.run();
+        }
+    }
+
     /// Shows the file list.
     void showFiles() {
         Form f = new Form("Quantum Office", new BorderLayout());
         List<HomeScreen.Place> places = new ArrayList<HomeScreen.Place>();
         places.add(new HomeScreen.Place("local", "This device", FontImage.MATERIAL_LAPTOP_MAC));
-        places.add(new HomeScreen.Place(SERVER, serverPlaceName(), FontImage.MATERIAL_DNS));
+        // signed out, the server says what it takes to reach it, as the clouds do
+        places.add(new HomeScreen.Place(SERVER, OfficeServer.isKnown() && !OfficeServer.isSignedIn()
+                ? serverPlaceName() + " (sign in)" : serverPlaceName(), FontImage.MATERIAL_DNS));
         // always offered, configured or not: hidden until a deployment set a client id, the
         // clouds were a feature nobody could find; an unconfigured one says how to set it up
         places.addAll(com.codenameone.office.ui.CloudLocations.places(
@@ -799,7 +934,19 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
             @Override
             public void useStorage(String k) {
-                OfficeApp.this.useStorage(k);
+                // a narrow window picks the place in the side menu: it closes before a sign-in
+                // or a guide opens, not left open behind it
+                afterSideMenu(f, () -> OfficeApp.this.useStorage(k));
+            }
+
+            @Override
+            public String signedInAs() {
+                return OfficeServer.accountName();
+            }
+
+            @Override
+            public void account() {
+                afterSideMenu(f, OfficeApp.this::accountChosen);
             }
 
             @Override

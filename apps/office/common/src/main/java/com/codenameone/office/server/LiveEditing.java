@@ -212,6 +212,11 @@ public final class LiveEditing implements RelayTransport.Listener {
             avatar.getAllStyles().setBgColor(color);
             avatar.getAllStyles().setBgTransparency(255);
             avatar.getAllStyles().setFgColor(0xffffff);
+            // an initial on a colour says nothing to a screen reader, and a person cannot tell
+            // their own other device from someone else with the same initial
+            String who = describe(e.getKey(), OfficeServer.user(), OfficeServer.accountName());
+            avatar.setAccessibilityText(who);
+            avatar.setTooltip(who);
             people.add(avatar);
             remotes.add(new Presence.Remote(e.getKey(), color, e.getValue()));
         }
@@ -228,6 +233,25 @@ public final class LiveEditing implements RelayTransport.Listener {
             h = h * 31 + user.charAt(i);
         }
         return COLORS[(h & 0x7fffffff) % COLORS.length];
+    }
+
+    /// What an avatar says: who is editing, or that it is the person themselves on another
+    /// device (the relay names every connection by its account).
+    ///
+    /// #### Parameters
+    ///
+    /// - `peer`: the account the relay named
+    /// - `user`: this device's account as it signed in, or null
+    /// - `account`: this device's account as the server names it, or null
+    ///
+    /// #### Returns
+    ///
+    /// the words for the avatar
+    static String describe(String peer, String user, String account) {
+        if (peer.equalsIgnoreCase(user) || peer.equalsIgnoreCase(account)) {
+            return "You, on another device";
+        }
+        return peer + " is editing";
     }
 
     private static String initial(String user) {

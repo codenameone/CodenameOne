@@ -571,6 +571,10 @@ public final class RelayTransport implements CollabSession.Transport {
             OfficeServer.documents().ticket(documentId, resp -> CN.callSerially(() -> {
                 int code = resp == null ? 0 : resp.getResponseCode();
                 if (code == 401 || code == 403) {
+                    if (code == 401) {
+                        // the ticket request itself was refused: the sign-in is gone
+                        OfficeServer.refused();
+                    }
                     relay.closed(gen, code == 401 ? NOT_SIGNED_IN : NO_ACCESS);
                 } else if (code != 200 || resp.getResponseData() == null) {
                     relay.failed(gen);

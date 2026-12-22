@@ -30,6 +30,7 @@ import com.codename1.backend.test.LocalServerPort;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.relay.DocTickets;
+import com.codenameone.office.server.relay.RelayHub;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -52,6 +53,8 @@ class RelaySocketTest {
     private Documents documents;
     @Autowired
     private Accounts accounts;
+    @Autowired
+    private RelayHub hub;
 
     private int opcode;
     private byte[] payload;
@@ -152,6 +155,65 @@ class RelaySocketTest {
             a.close();
             b.close();
         }
+    }
+
+    /// One person on two devices is one person to the others: closing the document on one
+    /// device is not leaving it. The others were told they had left, and lost the cursor and
+    /// avatar of somebody still editing.
+    @Test
+    void aPersonLeavesWhenTheirLastDeviceDoes() throws Exception {
+        String alice = Http.account(accounts, "alice-two");
+        String bob = Http.account(accounts, "bob-two");
+        String id = documents.create(alice, "Two devices", "").id();
+        documents.share(alice, id, bob, Documents.EDITOR);
+        int before = hub.connections();
+        Tcp phone = join(alice, id, "owner");
+        Tcp laptop = null;
+        Tcp b = null;
+        try {
+            readFrame(phone);
+            assertEquals(SYNCED, text());
+            readFrame(phone);
+            assertEquals("{\"type\":\"peers\",\"users\":[]}", text());
+            laptop = join(alice, id, "owner");
+            readFrame(laptop);
+            assertEquals(SYNCED, text());
+            readFrame(laptop);
+            assertTrue(text().startsWith("{\"type\":\"peers\""), text());
+            b = join(bob, id, "editor");
+            readFrame(b);
+            assertEquals(SYNCED, text());
+            readFrame(b);
+            assertTrue(text().startsWith("{\"type\":\"peers\""), text());
+
+            phone.close();
+            phone = null;
+            // the hub tells the others under the same lock it drops the connection in, so
+            // once it is down to two anything it had to say has been sent
+            waitForConnections(before + 2);
+            writeText(b, "{\"type\":\"ping\"}");
+            readFrame(b);
+            assertEquals("{\"type\":\"pong\"}", text(), "alice is still here on her laptop");
+
+            laptop.close();
+            laptop = null;
+            readFrame(b);
+            assertEquals("{\"type\":\"leave\",\"user\":\"" + alice + "\"}", text());
+        } finally {
+            for (Tcp t : new Tcp[] {phone, laptop, b}) {
+                if (t != null) {
+                    t.close();
+                }
+            }
+        }
+    }
+
+    private void waitForConnections(int n) throws InterruptedException {
+        long until = System.currentTimeMillis() + 10000;
+        while (hub.connections() != n && System.currentTimeMillis() < until) {
+            Thread.sleep(20);
+        }
+        assertEquals(n, hub.connections(), "the closed connection is gone");
     }
 
     /// Access that changes without the hub being told, as it does when it came

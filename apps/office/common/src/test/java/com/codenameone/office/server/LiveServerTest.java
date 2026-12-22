@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -58,6 +59,9 @@ public class LiveServerTest {
         waitFor(done, 1, failure);
         assertNull(failure[0], failure[0]);
         assertTrue(OfficeServer.isSignedIn(), "signed in");
+        final String[] who = new String[1];
+        UserInput.onEdt(() -> who[0] = OfficeServer.accountName());
+        assertEquals("alice@office.example", who[0], "the app shows who the server says signed in");
 
         final byte[] content = ("live sync " + System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8);
         final Object[] out = new Object[3];
@@ -80,6 +84,46 @@ public class LiveServerTest {
         }
         assertTrue(listed, "and is in the file list");
         UserInput.onEdt(OfficeServer::signOut);
+    }
+
+    /// An account opened in the app, rather than on a web page the person then has to come
+    /// back from: it is signed in at once and named, and the server's reason for refusing a
+    /// second one is what the person reads.
+    @Test
+    public void anAccountOpenedInTheAppIsSignedIn() throws Exception {
+        String live = System.getProperty("office.liveServer");
+        Assumptions.assumeTrue(live != null && live.length() > 0, "no live server named");
+        final String origin = "default".equals(live) ? OfficeServer.DEFAULT_SERVER : live;
+        final String[] failure = new String[1];
+        final boolean[] done = new boolean[3];
+        UserInput.onEdt(() -> OfficeServer.connect(origin, () -> done[0] = true,
+                (status, message) -> failure[0] = "connect " + status + ": " + message));
+        waitFor(done, 0, failure);
+        assertNull(failure[0], failure[0]);
+        final String email = "new-" + System.currentTimeMillis() + "@office.example";
+        UserInput.onEdt(() -> OfficeServer.register(email, "a long enough password", () -> done[1] = true,
+                (status, message) -> failure[0] = "register " + status + ": " + message));
+        waitFor(done, 1, failure);
+        assertNull(failure[0], failure[0]);
+        final Object[] state = new Object[2];
+        UserInput.onEdt(() -> {
+            state[0] = Boolean.valueOf(OfficeServer.isSignedIn());
+            state[1] = OfficeServer.accountName();
+        });
+        assertEquals(Boolean.TRUE, state[0], "the new account is signed in");
+        assertEquals(email, state[1], "and named");
+
+        UserInput.onEdt(OfficeServer::signOut);
+        final String[] refused = new String[1];
+        UserInput.onEdt(() -> OfficeServer.register(email, "a long enough password", () -> done[2] = true,
+                (status, message) -> {
+                    refused[0] = message;
+                    done[2] = true;
+                }));
+        waitFor(done, 2, failure);
+        assertEquals("That e-mail already has an account", refused[0]);
+        UserInput.onEdt(() -> state[1] = OfficeServer.accountName());
+        assertNull(state[1], "signed out, nobody is named");
     }
 
     private static void waitFor(boolean[] done, int i, String[] failure) throws InterruptedException {

@@ -296,7 +296,8 @@ public class RelayHub {
                     // the scheduled fold and the next read fold it anyway
                     System.err.println("Could not fold " + peer.documentId + ": " + e); //NOPMD SystemPrintln - no logger in the backend
                 }
-            } else if (peer.joined) {
+            } else if (peer.joined && !stillHere(open, peer.username)) {
+                // a person on two devices is one person to the others: they leave with the last
                 send(new ArrayList<WebSocketSession>(open),
                         "{\"type\":\"leave\",\"user\":\"" + escape(peer.username) + "\"}");
             }
@@ -351,6 +352,16 @@ public class RelayHub {
         for (WebSocketSession session : closing) {
             session.close(4403, "access");
         }
+    }
+
+    private static boolean stillHere(List<WebSocketSession> open, String username) {
+        for (WebSocketSession session : open) {
+            Object o = session.getAttachment();
+            if (o instanceof Peer && ((Peer) o).joined && ((Peer) o).username.equals(username)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<WebSocketSession> others(String documentId, WebSocketSession from) {

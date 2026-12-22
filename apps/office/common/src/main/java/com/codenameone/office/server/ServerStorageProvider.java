@@ -974,6 +974,11 @@ public final class ServerStorageProvider implements StorageProvider {
         call.run(api, resp -> r.complete(resp));
         Response<T> resp = r.get();
         int code = resp == null ? 0 : resp.getResponseCode();
+        if (code == 401) {
+            // the sign-in this device holds is no longer accepted (expired, revoked, or issued
+            // by a server that has since been reset): the app shows itself signed out
+            OfficeServer.refused();
+        }
         if (code < 200 || code >= 300) {
             throw new IOException(code == 0 ? "Could not reach the server"
                     : code == 401 ? "Sign in to the server again"
