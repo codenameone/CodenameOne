@@ -56,6 +56,7 @@ class LaunchpadPublisherTest {
     private String existing = "";
     private String putStatus = "DRAFT";
     private String htmlAnswer;
+    private boolean refusePublish;
 
     @BeforeEach
     void start() throws IOException {
@@ -74,6 +75,8 @@ class LaunchpadPublisherTest {
                 }
             } else if ("GET".equals(ex.getRequestMethod())) {
                 reply(ex, 200, "{\"sites\":[" + existing + "]}");
+            } else if (path.endsWith("/status") && refusePublish) {
+                reply(ex, 403, "{\"message\":\"Confirm your email address before a site goes live.\"}");
             } else if (path.endsWith("/status")) {
                 reply(ex, 200, "{\"id\":\"s1\",\"status\":\"LIVE\",\"url\":\"/launch/orbit\"}");
             } else if ("POST".equals(ex.getRequestMethod())) {
@@ -221,6 +224,24 @@ class LaunchpadPublisherTest {
     }
 
     @Test
+    void aRefusedPublishStillLeavesTheLinkToTheDraftItSaved(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("launchpad/site.json").toFile();
+        final List<String> lines = new ArrayList<String>();
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog() {
+            @Override
+            public void info(CharSequence content) {
+                lines.add(content.toString());
+            }
+        });
+        lp.scaffold(file, "orbit", "Orbit");
+        refusePublish = true;
+        BuildException e = assertThrows(BuildException.class, () -> lp.publish(base, "t", file, null, true));
+        assertTrue(e.getMessage().contains("Confirm your email address"), e.getMessage());
+        assertTrue(lines.toString().contains(base + "/launch/orbit?preview=s1"),
+                "the site was created as a draft; the run must say where it is: " + lines);
+    }
+
+    @Test
     void theServersRefusalIsTheMessage(@TempDir Path dir) throws Exception {
         File file = dir.resolve("site.json").toFile();
         Files.write(file.toPath(), "{\"slug\":\"orbit\",\"spec\":{\"bad\":1}}".getBytes(StandardCharsets.UTF_8));
@@ -262,6 +283,8 @@ class LaunchpadPublisherTest {
         assertEquals("my-app", LaunchpadPublisher.slugOf("X"));
         String longOne = LaunchpadPublisher.slugOf("A very long application name that keeps going on");
         assertTrue(longOne.length() <= 40 && !longOne.endsWith("-"), longOne);
-        assertFalse(LaunchpadPublisher.slugOf("Thirty nine characters exactly here ab c").endsWith("-"));
+        // The 41st character is a space: cut at 40, the slug would end on the dash it became.
+        String atTheCut = LaunchpadPublisher.slugOf("Thirty nine characters exactly here abc d");
+        assertEquals("thirty-nine-characters-exactly-here-abc", atTheCut);
     }
 }

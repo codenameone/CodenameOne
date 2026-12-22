@@ -211,6 +211,12 @@ public final class LaunchpadPublisher {
         log.info((r.code == 201 ? "Created " : "Updated ") + "/launch/" + slug
                 + ("LIVE".equals(saved.optString("status")) ? ": the site is live, so the change is public now." : "."));
         if (live && !"LIVE".equals(saved.optString("status"))) {
+            if ("DRAFT".equals(saved.optString("status")) && !saved.optString("previewUrl").isEmpty()) {
+                // Printed before publishing: when going live is refused (an unconfirmed account, the
+                // content screen), the build fails here, and the draft it saved must not be one
+                // the developer has no link to.
+                log.info("Draft preview: " + base + saved.optString("previewUrl"));
+            }
             saved = answer(http.httpJson("POST", base + API + "/sites/" + enc(id) + "/status", token,
                     "{\"status\":\"LIVE\"}"), "publish the site");
             log.info("Published: the page is public now.");

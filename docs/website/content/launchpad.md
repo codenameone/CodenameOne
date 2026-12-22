@@ -26,7 +26,7 @@ phone frame, and visitors try it before they join.
   place in line, a referral link, share buttons and reward tiers. A friend who
   confirms moves the referrer up. Signups from the referrer's own network or
   mailbox aliases don't count.
-- **A leaderboard and rewards.** Top referrers are shown with masked names, and
+- **A leaderboard and rewards.** Top referrers are shown with masked addresses, and
   reward tiers ("3 friends: skip the line") are listed on each subscriber's page.
 - **A/B variants.** Up to four variants of the headline, description and
   blocks beside the base page, with weights. The report shows views, signups, confirmed signups and
