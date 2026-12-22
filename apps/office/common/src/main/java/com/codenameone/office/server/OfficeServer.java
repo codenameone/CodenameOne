@@ -84,13 +84,57 @@ public final class OfficeServer {
         return s;
     }
 
+    /// The server the app is connected to without anyone choosing one; Connect to Server
+    /// remains for any other. In a browser it is the server the page came from: an Office
+    /// server serves the web app itself, and a page on any other host finds no server there
+    /// and changes nothing. Elsewhere it is the server the build names as
+    /// `office.hostedServer`, and otherwise [#DEFAULT_SERVER].
+    ///
+    /// #### Returns
+    ///
+    /// the server's address
+    public static String defaultServer() {
+        com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        String platform = d.getPlatformName();
+        if ("HTML5".equals(platform)) {
+            String origin = d.getProperty("browser.window.location.origin", null);
+            if (isHttp(origin)) {
+                return origin.trim();
+            }
+        }
+        String named = d.getProperty(HOSTED_PROPERTY, null);
+        String s = isHttp(named) ? named.trim() : DEFAULT_SERVER;
+        return "and".equals(platform) ? onAndroid(s) : s;
+    }
+
+    private static boolean isHttp(String s) {
+        if (s == null) {
+            return false;
+        }
+        String t = s.trim();
+        return t.regionMatches(true, 0, "http://", 0, 7) || t.regionMatches(true, 0, "https://", 0, 8);
+    }
+
+    // localhost on Android is the phone itself, which never runs a server; the computer an
+    // emulator runs on is 10.0.2.2 from inside it, and a real phone reaches neither
+    static String onAndroid(String address) {
+        String[] local = {"://localhost", "://127.0.0.1"};
+        for (String l : local) {
+            int at = address.indexOf(l);
+            if (at > 0) {
+                return address.substring(0, at) + "://10.0.2.2" + address.substring(at + l.length());
+            }
+        }
+        return address;
+    }
+
     /// The client the server registers for the app.
     public static final String CLIENT_ID = "office-app";
     /// The redirect the server's app-kit accepts from a native client.
     public static final String REDIRECT_URI = "http://127.0.0.1/callback";
-    /// The server Connect to Server offers first: Codename One's cloud server. Production will
-    /// be `https://qc.codenameone.com`; until it is up this is the development server, run
-    /// with `CN1_PROFILE=dev backend/server.sh run` on its default port.
+    /// The server the app connects to by itself ([#defaultServer]): Codename One's cloud
+    /// server. Production will be `https://qc.codenameone.com`; until it is up this is the
+    /// development server, run with `CN1_PROFILE=dev backend/server.sh run` on its default port.
     public static final String DEFAULT_SERVER = "http://localhost:8080";
     /// The application property that names a hosted server offered on first run.
     public static final String HOSTED_PROPERTY = "office.hostedServer";

@@ -317,6 +317,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             final String service = com.codenameone.office.storage.SyncedFolders.serviceOfKey(chosen);
             CN.callSerially(() -> com.codenameone.office.ui.ConnectDrive.showReconnect(service, this::useStorage));
         }
+        if (!OfficeServer.isKnown()) {
+            // the app is connected to its default server without anyone choosing it (the
+            // server that served the page, the one the build names, or the default), and is
+            // offered as Server among the places; Connect to Server remains for any other.
+            // Nothing answering there leaves the app as it was, with nothing to dismiss
+            OfficeServer.connect(OfficeServer.defaultServer(), () -> {
+                if (homeForm != null && CN.getCurrentForm() == homeForm) { //NOPMD CompareObjectsWithEquals
+                    showFiles();
+                }
+            }, (status, message) -> {
+            });
+        }
         if (SERVER.equals(chosen) && OfficeServer.isKnown()) {
             OfficeServer.restore(signedIn -> {
                 if (signedIn.booleanValue()) {
@@ -397,6 +409,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     private static final String SERVER = "server";
+    // the file list as last shown, refreshed when the default server answers while it is up
+    private Form homeForm;
 
     // a desktop window big enough for a page and its tools; a window the person made
     // bigger stays as it is, and devices have no window to size
@@ -543,6 +557,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 storage = new ServerStorageProvider();
                 com.codename1.io.Preferences.set("office.storage", SERVER);
                 showFiles();
+            } else if (OfficeServer.isKnown()) {
+                // a server the app is already connected to (its default one, or one chosen
+                // before) asks only for the sign-in, after picking up any tokens it kept
+                OfficeServer.restore(signedIn -> {
+                    if (signedIn.booleanValue()) {
+                        storage = new ServerStorageProvider();
+                        com.codename1.io.Preferences.set("office.storage", SERVER);
+                        showFiles();
+                    } else {
+                        signInToServer();
+                    }
+                });
             } else {
                 connectToServer();
             }
@@ -707,13 +733,26 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
     }
 
+    // the server among the places: by the name it gives itself, or just Server when that is
+    // the product's own name (a place called Quantum Office in Quantum Office says nothing);
+    // Connect to server only while there is none, not even the default one
+    static String serverPlaceName() {
+        if (!OfficeServer.isKnown()) {
+            return "Connect to server";
+        }
+        String name = OfficeServer.name();
+        if (name == null || name.trim().length() == 0 || "Quantum Office".equals(name.trim())) {
+            return "Server";
+        }
+        return name.trim();
+    }
+
     /// Shows the file list.
     void showFiles() {
         Form f = new Form("Quantum Office", new BorderLayout());
         List<HomeScreen.Place> places = new ArrayList<HomeScreen.Place>();
         places.add(new HomeScreen.Place("local", "This device", FontImage.MATERIAL_LAPTOP_MAC));
-        places.add(new HomeScreen.Place(SERVER, OfficeServer.isSignedIn() ? String.valueOf(OfficeServer.name())
-                : "Connect to server", FontImage.MATERIAL_DNS));
+        places.add(new HomeScreen.Place(SERVER, serverPlaceName(), FontImage.MATERIAL_DNS));
         // always offered, configured or not: hidden until a deployment set a client id, the
         // clouds were a feature nobody could find; an unconfigured one says how to set it up
         places.addAll(com.codenameone.office.ui.CloudLocations.places(
@@ -815,6 +854,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 CN.callSerially(this::showFiles);
             }
         });
+        homeForm = f;
         f.show();
     }
 
