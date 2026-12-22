@@ -68,6 +68,26 @@ final class BuildHintsDesktop {
                 .platform("javascript")
                 .doc("Legacy alias for the PWA short name. `javascript.manifest.short_name` takes precedence."));
 
+        h.add(new Hint("javascript.preload")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Comma-separated bundle files the app fetches while it starts, such as its fonts "
+                        + "(`assets/Inter-Regular.ttf`) or `theme.res`, for `index.html` to preload. They then "
+                        + "download alongside the app's scripts instead of after them. The scripts the app's "
+                        + "worker imports are always preloaded. A path that is not a file of the bundle "
+                        + "fails the build."));
+
+        h.add(new Hint("javascript.pwa.precacheExclude")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Comma-separated patterns of bundle files the offline cache leaves out, such as "
+                        + "`assets/*.zip`. Once the app has started, its service worker downloads every file "
+                        + "of the bundle so it can run offline; large files the app opens only on demand "
+                        + "can be left to the network instead. `*` matches within one folder and `**` "
+                        + "across folders. An excluded file is not available offline."));
+
         h.add(new Hint("javascript.orientation")
                 .group(HintGroup.JAVASCRIPT)
                 .type(HintType.STRING)

@@ -148,6 +148,68 @@ class JavaScriptPwaTest {
         assertNotEquals(first, read(new File(app, "sw.js")), "resource-only changes must invalidate the cache");
     }
 
+    @Test void preloadsWhatStartupFetchesAndLeavesExcludedFilesToTheNetwork() throws Exception {
+        File app = bundle();
+        Files.createDirectories(app.toPath().resolve("assets/deep"));
+        put(app.toPath().resolve("assets/sample.zip"), "zip");
+        put(app.toPath().resolve("assets/deep/other.zip"), "zip");
+        BuildRequest request = request();
+        request.putArgument("javascript.preload", "assets/theme.res, assets/font with spaces.ttf");
+        request.putArgument("javascript.pwa.precacheExclude", "assets/*.zip, assets/font with *");
+        JavaScriptPwa.write(app, request);
+        String html = read(new File(app, "index.html"));
+        String worker = read(new File(app, "worker.js"));
+        // The worker's scripts, under the very URLs it imports, so its importScripts finds them
+        // in the HTTP cache instead of starting the downloads after the page's scripts ran.
+        List<String> imports = JavaScriptCacheBusting.importedScripts(worker);
+        assertEquals(2, imports.size(), worker);
+        for (String script : imports) {
+            assertTrue(html.contains("<link rel=\"preload\" href=\"" + script + "\" as=\"script\">"), html);
+        }
+        // The named files under the bundle version, which is what the port appends to them.
+        java.util.regex.Matcher stamp = java.util.regex.Pattern.compile("data-cn1-app-version=\"([0-9a-f]{12})\"").matcher(html);
+        assertTrue(stamp.find());
+        String themeLink = "<link rel=\"preload\" href=\"assets/theme.res?v=" + stamp.group(1) + "\" as=\"fetch\" crossorigin>";
+        assertTrue(html.contains(themeLink), html);
+        assertTrue(html.indexOf(themeLink) < html.indexOf("</head>"), html);
+        String sw = read(new File(app, "sw.js"));
+        assertFalse(sw.contains("sample.zip"), "an excluded file is not precached");
+        assertFalse(sw.contains("font%20with%20spaces.ttf"), "a hint names a file as it is, not URL-encoded");
+        assertTrue(sw.contains("assets/deep/other.zip"), "* stays within its folder");
+        assertTrue(sw.contains("assets/theme.res"));
+        // A rebuild after a change replaces the preloads; it never keeps the previous version's.
+        put(new File(app, "assets/theme.res").toPath(), "theme-v2");
+        JavaScriptPwa.write(app, request);
+        String again = read(new File(app, "index.html"));
+        assertFalse(again.contains(themeLink), again);
+        assertEquals(count(html, "rel=\"preload\""), count(again, "rel=\"preload\""), again);
+    }
+
+    @Test void aPreloadThatIsNotInTheBundleFailsTheBuild() throws Exception {
+        File app = bundle();
+        BuildRequest request = request();
+        request.putArgument("javascript.preload", "assets/missing.ttf");
+        IOException failure = assertThrows(IOException.class, () -> JavaScriptPwa.write(app, request));
+        assertTrue(failure.getMessage().contains("assets/missing.ttf"), failure.getMessage());
+    }
+
+    @Test void precacheExclusionGlobs() {
+        assertTrue(JavaScriptPwa.glob("assets/*.zip").matcher("assets/a.zip").matches());
+        assertFalse(JavaScriptPwa.glob("assets/*.zip").matcher("assets/deep/a.zip").matches());
+        assertFalse(JavaScriptPwa.glob("assets/*.zip").matcher("assets/aXzip").matches(), "a dot is literal");
+        assertTrue(JavaScriptPwa.glob("**/*.zip").matcher("a.zip").matches());
+        assertTrue(JavaScriptPwa.glob("**/*.zip").matcher("assets/deep/a.zip").matches());
+        assertTrue(JavaScriptPwa.glob("assets/**").matcher("assets/deep/a.zip").matches());
+        assertTrue(JavaScriptPwa.glob("assets/?.zip").matcher("assets/a.zip").matches());
+        assertEquals(Arrays.asList("a", "b c"), JavaScriptPwa.list(" a, ,b c ,"));
+    }
+
+    private static int count(String text, String part) {
+        int n = 0;
+        for (int i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) n++;
+        return n;
+    }
+
     @Test void proxyDisabledAndPackagedBuildsBothContainPwa() throws Exception {
         File app = bundle();
         BuildRequest request = request();

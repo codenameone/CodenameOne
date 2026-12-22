@@ -30,10 +30,12 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 
 /** Finalizes a browser bundle after resource relocation and proxy URL injection.
@@ -126,7 +128,11 @@ final class JavaScriptPwa {
         write(new File(app, "cn1-pwa.js"), resource("pwa.js"));
         // Every script and stylesheet reference gets a content-hashed ?v= before the service
         // worker's asset list and version are computed from the result.
-        String bundleVersion = JavaScriptCacheBusting.apply(app);
+        String bundleVersion = JavaScriptCacheBusting.apply(app, list(request.getArg("javascript.preload", "")));
+        List<Pattern> excluded = new ArrayList<Pattern>();
+        for (String glob : list(request.getArg("javascript.pwa.precacheExclude", ""))) {
+            excluded.add(glob(glob));
+        }
 
         // Preserve the port's push/message/notification handlers, replacing only UpUp's
         // TeaVM cache adapter. A rebuild replaces our generated section as well.
@@ -150,6 +156,9 @@ final class JavaScriptPwa {
         for (File file : files) {
             String path = app.toURI().relativize(file.toURI()).toASCIIString();
             if ("sw.js".equals(path)) continue;
+            // An excluded file is left to the network: the worker never downloads it, and its
+            // fetch handler passes requests for anything outside `assets` straight through.
+            if (matchesAny(excluded, path)) continue;
             urls.add(path);
             // index.html is never asked for under a ?v= (it is the shell, served by navigation),
             // and hosts commonly rewrite HTML (analytics, e-mail obfuscation, CSP nonces): a hash
@@ -173,6 +182,54 @@ final class JavaScriptPwa {
         config.put("files", fileVersions);
         config.put("startUrl", manifest.get("start_url"));
         write(worker, push + MARKER + "self.cn1Pwa = " + json(config) + ";\n" + cacheWorker);
+    }
+
+    /// The non-empty entries of a comma-separated hint.
+    static List<String> list(String hint) {
+        List<String> out = new ArrayList<String>();
+        if (hint == null) return out;
+        for (String item : hint.split(",")) {
+            if (!item.trim().isEmpty()) out.add(item.trim());
+        }
+        return out;
+    }
+
+    /// A bundle-relative glob: `*` and `?` stay within one folder, `**` spans folders.
+    static Pattern glob(String glob) {
+        StringBuilder re = new StringBuilder();
+        for (int i = 0; i < glob.length(); i++) {
+            char c = glob.charAt(i);
+            if (c == '*' && i + 1 < glob.length() && glob.charAt(i + 1) == '*') {
+                i++;
+                if (i + 1 < glob.length() && glob.charAt(i + 1) == '/') {
+                    i++;
+                    re.append("(?:.*/)?");
+                } else {
+                    re.append(".*");
+                }
+            } else if (c == '*') {
+                re.append("[^/]*");
+            } else if (c == '?') {
+                re.append("[^/]");
+            } else {
+                re.append(Pattern.quote(String.valueOf(c)));
+            }
+        }
+        return Pattern.compile(re.toString());
+    }
+
+    private static boolean matchesAny(List<Pattern> patterns, String path) {
+        // The bundle's paths are URL-encoded (a space is %20); a hint names the file as it is.
+        String plain;
+        try {
+            plain = URLDecoder.decode(path.replace("+", "%2B"), "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            plain = path;
+        }
+        for (Pattern p : patterns) {
+            if (p.matcher(plain).matches()) return true;
+        }
+        return false;
     }
 
     private static Object manifestValue(String field, String value) throws IOException {

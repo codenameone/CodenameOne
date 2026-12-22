@@ -60,7 +60,14 @@ import java.util.regex.Pattern;
 /// user opens. Hosts serve it so that it is revalidated (`no-cache`), and the PWA service
 /// worker refreshes it with its own versioned cache.
 ///
-/// The rewrite is idempotent: a reference that already carries a query is left alone.
+/// `index.html` also preloads what the application needs before it can paint: the scripts its
+/// worker imports, which the browser would otherwise only discover after the page's own
+/// scripts ran and started the worker, and whatever the build names in `javascript.preload`
+/// (fonts and resource files the port fetches while it starts). They then download alongside
+/// the page instead of one after another.
+///
+/// The rewrite is idempotent: a reference that already carries a query is left alone, and the
+/// preloads are written anew each time.
 /// Keep the BuildDaemon copy identical apart from its package.
 final class JavaScriptCacheBusting {
     static final String VERSION_ATTRIBUTE = "data-cn1-app-version";
@@ -77,12 +84,23 @@ final class JavaScriptCacheBusting {
     private static final Pattern HTML_TAG = Pattern.compile("<html\\b[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern VERSION_ATTR = Pattern.compile(
             "\\b" + VERSION_ATTRIBUTE + "\\s*=\\s*(['\"])[^'\"]*\\1", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HEAD_END = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
+    /// A preload this step wrote: dropped and written again on every run, so a rebuild never
+    /// keeps one naming the previous build's version.
+    private static final Pattern GENERATED_PRELOAD = Pattern.compile(
+            "<link rel=\"preload\" href=\"[^\"]*\\?v=[0-9a-f]{12}\" as=\"(?:script\"|fetch\" crossorigin)>\n");
 
     private JavaScriptCacheBusting() { }
 
     /// Versions every reference in `app`'s `index.html` and `worker.js`. Returns the bundle
     /// version written to `index.html`.
     static String apply(File app) throws IOException {
+        return apply(app, Collections.<String>emptyList());
+    }
+
+    /// As [#apply(File)], also preloading `fetched`: bundle paths, relative to `app`, that the
+    /// running application fetches under the bundle version while it starts.
+    static String apply(File app, List<String> fetched) throws IOException {
         // Refuse a symbolic link before the first write: worker.js or index.html -- or the bundle
         // directory itself -- could otherwise send the rewrite outside the bundle.
         if (Files.isSymbolicLink(app.toPath())) {
@@ -92,8 +110,11 @@ final class JavaScriptCacheBusting {
         // worker.js first: the bundle version is computed over the files as they will be
         // served, so building the same bundle twice gives the same version.
         File worker = new File(app, "worker.js");
+        List<String> imports = new ArrayList<String>();
         if (worker.isFile()) {
-            write(worker, versionImports(app, read(worker)));
+            String js = versionImports(app, read(worker));
+            write(worker, js);
+            imports = importedScripts(js);
         }
         String version = bundleVersion(app);
         File page = new File(app, "index.html");
@@ -102,9 +123,68 @@ final class JavaScriptCacheBusting {
             html = versionScripts(app, html);
             html = versionStylesheets(app, html);
             html = stampVersion(html, version);
+            html = preload(app, html, imports, fetched, version);
             write(page, html);
         }
         return version;
+    }
+
+    /// The versioned scripts of this bundle that `worker` (already rewritten) imports, in order.
+    static List<String> importedScripts(String worker) {
+        List<String> out = new ArrayList<String>();
+        Matcher m = IMPORT_SCRIPTS.matcher(worker);
+        while (m.find()) {
+            Matcher q = QUOTED.matcher(m.group(1));
+            while (q.find()) {
+                String path = q.group(2);
+                // Only what versioned() rewrote: a file of this bundle, under its own hash.
+                if (path.indexOf("?v=") > 0 && path.indexOf(':') < 0 && !path.startsWith("/")) {
+                    out.add(path);
+                }
+            }
+        }
+        return out;
+    }
+
+    /// Adds a `<link rel="preload">` to `html`'s head for each worker import (as a script, the
+    /// URL the worker asks for) and each `fetched` path (as a fetch, under the bundle version,
+    /// the URL the port asks for). A worker reads the HTTP cache the page filled, so its import
+    /// finds the script already downloaded. A `fetched` path that is not a file of the bundle
+    /// fails the build: a misspelled hint would otherwise preload nothing, silently.
+    static String preload(File app, String html, List<String> imports, List<String> fetched, String version)
+            throws IOException {
+        html = GENERATED_PRELOAD.matcher(html).replaceAll("");
+        Matcher head = HEAD_END.matcher(html);
+        if (!head.find()) {
+            return html;
+        }
+        StringBuilder links = new StringBuilder();
+        for (String script : imports) {
+            appendPreload(html, links, script, "as=\"script\"");
+        }
+        for (String path : fetched) {
+            String p = path.trim();
+            if (p.isEmpty()) {
+                continue;
+            }
+            if (p.indexOf('?') >= 0 || p.indexOf('#') >= 0 || p.indexOf(':') >= 0 || p.startsWith("/")
+                    || p.indexOf("..") >= 0 || !new File(app, p).isFile()) {
+                throw new IOException("javascript.preload names " + p + ", which is not a file of the bundle");
+            }
+            appendPreload(html, links, p + "?v=" + version, "as=\"fetch\" crossorigin");
+        }
+        if (links.length() == 0) {
+            return html;
+        }
+        return html.substring(0, head.start()) + links + html.substring(head.start());
+    }
+
+    private static void appendPreload(String html, StringBuilder links, String href, String as) {
+        String attr = "href=\"" + href + "\"";
+        if (html.contains("rel=\"preload\" " + attr) || links.indexOf(attr) >= 0) {
+            return;
+        }
+        links.append("<link rel=\"preload\" ").append(attr).append(' ').append(as).append(">\n");
     }
 
     static String versionImports(File app, String js) throws IOException {
