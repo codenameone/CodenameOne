@@ -128,4 +128,21 @@ class ProofingTest extends UITestBase {
         assertEquals(Arrays.asList("xx_TEST"), SpellChecker.getBundledLanguages());
         assertNull(SpellChecker.forLanguage("zz_NONE"));
     }
+
+    /// A device names its language without a region (L10NManager.getLanguage() is "en" on
+    /// Android, iOS and in a browser) and a build bundles regional dictionaries ("en_US"), so
+    /// asking for the device's language found nothing and no misspelling was ever marked.
+    @Test
+    void aLanguageWithoutItsRegionFindsTheBundledDictionaryOfThatLanguage() {
+        SpellChecker bare = SpellChecker.forLanguage("xx");
+        assertNotNull(bare, "the device's bare language reads the regional dictionary the build added");
+        assertTrue(bare.isCorrect("hellos"));
+        assertFalse(bare.isCorrect("helo"));
+        SpellChecker otherRegion = SpellChecker.forLanguage("xx-OTHER");
+        assertNotNull(otherRegion, "another region of the language reads it too, rather than nothing");
+        assertTrue(otherRegion.isCorrect("hellos"));
+        assertNull(SpellChecker.forLanguage("zz"), "a language with no dictionary still has none");
+        assertNull(SpellChecker.forLanguage("x"), "a prefix of a language is not that language");
+        assertNull(SpellChecker.forLanguage(""));
+    }
 }
