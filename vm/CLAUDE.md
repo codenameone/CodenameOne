@@ -279,7 +279,11 @@ alternates phases for the verifier and gauntlet. Each of these was measured to b
   resume goes through `cn1GcTryResumeActive` (raise, seq_cst fence,
   re-read the block, step back down if raised) and the collector fences
   (`CN1_GC_BLOCK_FENCE`) between raising the block and reading `threadActive`. A new
-  resume site that stores `threadActive = JAVA_TRUE` directly reopens it.
+  resume site that stores `threadActive = JAVA_TRUE` directly reopens it, and so does
+  putting a saved flag back (`threadActive = active`): that variable store is how the
+  StringBuilder lock's park (`cn1BuilderLock`) escaped the sweep, and its gate needs
+  `CN1_GC_FAULT=builderwindow` because a resume that only follows a release never meets
+  the next block inside a timed window.
   Verifier builds check the invariant itself rather than its damage: a thread the cycle
   took as parked must not have resumed by the time it is released
   (`cn1GcVerifyHeldThreadsStayedHeld`, "HELD THREAD RAN"). The escape only becomes a

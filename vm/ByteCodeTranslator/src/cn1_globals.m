@@ -235,13 +235,40 @@ static int cn1GcFaultShouldFreeLive(JAVA_OBJECT o, int m) {
 int cn1GcFaultStaleBump = 0;
 int cn1GcFaultResume = 0;
 long cn1GcFaultResumeCaught = 0;
+// CN1_GC_FAULT=builderwindow is resumewindow plus a hold at the StringBuilder lock's park
+// (cn1BuilderLock). That resume only ever follows a release, so a timed window opens
+// exactly when the collector has just finished and closes long before its next block --
+// measured 0 blocks in 80 windows at 300us. The hold keeps the thread inactive until the
+// next block is raised, then lets the window run, so the collector reads it parked while
+// it is about to go active. Counts: active parks at that site, holds that met a block,
+// and handshakes that stepped back down there (verifier builds only).
+int cn1GcFaultBuilderHold = 0;
+long cn1GcFaultBuilderParks = 0;
+long cn1GcFaultBuilderReblocked = 0;
+long cn1GcFaultBuilderSteppedDown = 0;
 static int cn1GcFaultResumeUs = 300;
 void cn1GcFaultResumeWait(void) {
     usleep((JAVA_INT)cn1GcFaultResumeUs);
 }
+static void cn1GcFaultBuilderHoldWindow(struct ThreadLocalData* ts) {
+    if(!__atomic_load_n(&cn1GcFaultBuilderHold, __ATOMIC_RELAXED)) {
+        return;
+    }
+    for(int i = 0 ; i < 4000 ; i++) {
+        if(__atomic_load_n(&ts->threadBlockedByGC, __ATOMIC_SEQ_CST)) {
+            __atomic_fetch_add(&cn1GcFaultBuilderReblocked, 1, __ATOMIC_RELAXED);
+            return;
+        }
+        usleep(500);
+    }
+}
 static void cn1GcFaultResumeReport(void) {
     fprintf(stderr, "[GC-FAULT] resume handshake caught %ld block(s) raised inside the window\n",
             __atomic_load_n(&cn1GcFaultResumeCaught, __ATOMIC_RELAXED));
+    fprintf(stderr, "[GC-FAULT] builder-lock parks=%ld reblocked=%ld steppeddown=%ld\n",
+            __atomic_load_n(&cn1GcFaultBuilderParks, __ATOMIC_RELAXED),
+            __atomic_load_n(&cn1GcFaultBuilderReblocked, __ATOMIC_RELAXED),
+            __atomic_load_n(&cn1GcFaultBuilderSteppedDown, __ATOMIC_RELAXED));
     fflush(stderr);
 }
 long cn1GcFaultDropEvery = CN1_GC_FAULT_DROPMARK_EVERY;
@@ -281,10 +308,15 @@ static void cn1GcFaultInit(void) {
     } else if(strcmp(f, "stalebump") == 0) {
         cn1GcFaultStaleBump = 1;
         fprintf(stderr, "[GC-FAULT] verifier reads owned pages' bump short\n");
-    } else if(strcmp(f, "resumewindow") == 0 || strcmp(f, "resumeescape") == 0) {
+    } else if(strcmp(f, "resumewindow") == 0 || strcmp(f, "resumeescape") == 0
+              || strcmp(f, "builderwindow") == 0) {
         { const char* e = getenv("CN1_GC_FAULT_RESUME_US");
           if(e != 0 && atoi(e) > 0) { cn1GcFaultResumeUs = atoi(e); } }
         JAVA_BOOLEAN escape = strcmp(f, "resumeescape") == 0;
+        if(strcmp(f, "builderwindow") == 0) {
+            cn1GcFaultBuilderHold = 1;
+            fprintf(stderr, "[GC-FAULT] builder-lock resumes held until the next block\n");
+        }
         atexit(cn1GcFaultResumeReport);
         fprintf(stderr, "[GC-FAULT] every resume window widened by %dus%s\n", cn1GcFaultResumeUs,
                 escape ? ", re-check skipped (the pre-handshake protocol)" : ", handshake intact");
@@ -3965,12 +3997,53 @@ static JAVA_LONG* cn1BuilderLock(CODENAME_ONE_THREAD_STATE, JAVA_LONG* lock, JAV
         if(owner == 0 && __atomic_compare_exchange_n(lock, &owner, self, 0,
                 __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return lock;
         // Remain scannable while waiting; never let a stopped owner strand the GC.
+        //
+        // A thread that was active goes active again through the handshake
+        // (cn1GcTryResumeActive), like every other resume site. This one used to
+        // restore the saved flag with a plain store -- `threadActive = active` -- which
+        // is the pre-handshake `wait; threadActive = TRUE` whenever `active` was TRUE: a
+        // collector raising the block after the wait and reading FALSE before the store
+        // held this thread as parked while it went on to take the lock and run Java. The
+        // sweep that installed the handshake looked for stores of JAVA_TRUE and missed
+        // this one, which stores a variable. A thread that was already inactive (a
+        // native callback's state) stays inactive, as stored above.
+        // CN1_GC_FAULT_BUILDER_PLAIN_RESUME (verifier builds only) reinstates the plain
+        // store, so GcHeapIntegrityIntegrationTest can prove it still catches it.
         if(threadStateData->threadBlockedByGC) {
             JAVA_BOOLEAN active = threadStateData->threadActive;
             CN1_GC_PARK_CAPTURE(threadStateData);
             __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
+#if defined(CN1_GC_VERIFY) && defined(CN1_GC_FAULT_BUILDER_PLAIN_RESUME)
             CN1_GC_WAIT_UNBLOCKED(threadStateData);
+            if(active) {
+                __atomic_fetch_add(&cn1GcFaultBuilderParks, 1, __ATOMIC_RELAXED);
+                cn1GcFaultBuilderHoldWindow(threadStateData);
+                if(__atomic_load_n(&cn1GcFaultResume, __ATOMIC_RELAXED) != 0) {
+                    cn1GcFaultResumeWait();
+                }
+            }
             threadStateData->threadActive = active;
+            if(active) {
+                __atomic_fetch_add(&threadStateData->gcVerifyResumes, 1, __ATOMIC_SEQ_CST);
+            }
+#else
+            if(active) {
+#ifdef CN1_GC_VERIFY
+                // CN1_GC_RESUME_ACTIVE, with the fault's hold and this site's counts.
+                __atomic_fetch_add(&cn1GcFaultBuilderParks, 1, __ATOMIC_RELAXED);
+                CN1_GC_WAIT_UNBLOCKED(threadStateData);
+                cn1GcFaultBuilderHoldWindow(threadStateData);
+                while(!cn1GcTryResumeActive(threadStateData)) {
+                    __atomic_fetch_add(&cn1GcFaultBuilderSteppedDown, 1, __ATOMIC_RELAXED);
+                    CN1_GC_WAIT_UNBLOCKED(threadStateData);
+                }
+#else
+                CN1_GC_RESUME_ACTIVE(threadStateData);
+#endif
+            } else {
+                CN1_GC_WAIT_UNBLOCKED(threadStateData);
+            }
+#endif
             CN1_GC_PARK_RELEASE(threadStateData);
         }
         cn1GcHandshakeBackoff(&spins);
