@@ -811,6 +811,16 @@ public class GeneratorModel {
                     "pip install codenameone\ncn1 run", "pip install codenameone\ncn1 run", false);
         }
         String open = openInIdeStep(gradle);
+        if (template.isFullStack()) {
+            // A complete app is run the way its README's Getting Started says: the
+            // server, then the app against it. A cloud build of the client alone
+            // would show a login screen with no server behind it.
+            // Checked before Gradle: ProjectOptions.forFullStack makes every
+            // complete app a Maven project, so there is no Gradle form of it.
+            return new NextSteps(new String[] {extract, open,
+                    "Start the server from a terminal in that folder, then the app from a second one:"},
+                    "./run-server.sh\n./run.sh", "run-server.bat\nrun.bat", false);
+        }
         if (backendOnly) {
             return new NextSteps(new String[] {extract, open, "Start the server from a terminal in that folder:"},
                     gradle ? "./gradlew runBackend" : "./mvnw cn1:backend",

@@ -58,6 +58,16 @@ public final class DesktopRenderMain {
                 Initializr app = new Initializr();
                 app.init(null);
                 app.runApp();
+                // Optional journey: -Dlang=0|1|2 switches the language, then
+                // -Dtemplate=NAME picks that starting point, as a click would.
+                String lang = System.getProperty("lang");
+                if (lang != null) {
+                    app.chooseLanguage(Integer.parseInt(lang));
+                }
+                String template = System.getProperty("template");
+                if (template != null) {
+                    app.selectTemplate(com.codename1.initializr.model.Template.valueOf(template));
+                }
             }
         });
         Display.getInstance().callSeriallyAndWait(new Runnable() {
@@ -74,7 +84,7 @@ public final class DesktopRenderMain {
                     Image shot = Image.createImage(realW, capH, 0xffffffff);
                     f.paintComponent(shot.getGraphics(), true);
                     ImageIO io = ImageIO.getImageIO();
-                    File out = new File("target/mockup-compare/initializr-desktop-" + (dark ? "dark" : "light") + ".png");
+                    File out = new File("target/mockup-compare/initializr-desktop-" + (dark ? "dark" : "light") + System.getProperty("tag", "") + ".png");
                     out.getParentFile().mkdirs();
                     try (OutputStream os = new FileOutputStream(out)) {
                         io.save(shot, os, ImageIO.FORMAT_PNG, 1);

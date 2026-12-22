@@ -1,0 +1,82 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.initializr;
+
+import com.codename1.initializr.model.GeneratorModel;
+import com.codename1.initializr.model.Template;
+import com.codename1.testing.AbstractTest;
+import com.codename1.ui.Display;
+
+/// The language and starting-point journey: switching languages keeps the chosen
+/// complete app where the new language has it, and every complete app has a
+/// title and a description to show on its card.
+public class LanguageJourneyTest extends AbstractTest {
+
+    @Override
+    public boolean shouldExecuteOnEDT() {
+        return true;
+    }
+
+    @Override
+    public boolean runTest() throws Exception {
+        Display.getInstance().setDarkMode(Boolean.FALSE);
+        Initializr app = new Initializr();
+        app.runApp();
+        assertEqual(Template.BAREBONES, app.selectedTemplate(), "a new page starts from the empty Java app");
+
+        app.chooseLanguage(Initializr.KOTLIN);
+        assertEqual(Template.KOTLIN, app.selectedTemplate(), "Kotlin starts from its empty app");
+
+        app.chooseLanguage(Initializr.PYTHON);
+        assertEqual(Template.PYTHON, app.selectedTemplate(), "Python starts from its empty app");
+
+        app.chooseLanguage(Initializr.JAVA);
+        app.selectTemplate(Template.BASTION);
+        app.chooseLanguage(Initializr.PYTHON);
+        Template edition = Initializr.pythonEdition(Template.BASTION);
+        assertEqual(GeneratorModel.isTemplateOffered(edition) ? edition : Template.PYTHON, app.selectedTemplate(),
+                "Python keeps the banking app when the release can build its Python edition");
+        app.chooseLanguage(Initializr.JAVA);
+        assertEqual(GeneratorModel.isTemplateOffered(edition) ? Template.BASTION : Template.BAREBONES,
+                app.selectedTemplate(), "and Java maps the edition back to the Java app");
+
+        app.chooseLanguage(Initializr.JAVA);
+        app.selectTemplate(Template.WAYLINE);
+        app.chooseLanguage(Initializr.PYTHON);
+        assertEqual(Template.PYTHON, app.selectedTemplate(), "an app with no Python edition falls back to empty");
+
+        for (Template t : Template.values()) {
+            if (t.isFullStack()) {
+                assertTrue(Initializr.templateDescription(t).length() > 0, t + " has a description");
+                assertTrue(Initializr.summaryLine(t, com.codename1.initializr.model.IDE.INTELLIJ,
+                        com.codename1.initializr.model.ProjectOptions.defaults().forFullStack())
+                        .indexOf(Initializr.templateTitle(t)) >= 0, t + " is named in the summary");
+                assertTrue(Initializr.buildNote(t).indexOf("run-server") >= 0, t + " says how to run it");
+            }
+            if (t.isPythonEdition()) {
+                assertTrue(Initializr.buildNote(t).indexOf("python-backend") >= 0, t + " names its Python server");
+            }
+        }
+        return true;
+    }
+}

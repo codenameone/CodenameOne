@@ -83,26 +83,61 @@ public class Initializr extends Lifecycle {
     private static final String[] THEMEABLE = {
             "InitializrForm", "InitializrRoot", "InitializrColumn", "InitializrTopbar", "InitializrSecondaryButton",
             "InitializrWordmark", "InitializrHero", "InitializrHeroTitle", "InitializrHeroSubtitle",
-            "InitializrPill", "InitializrPillDot", "InitializrPillText",
             "InitializrPanel", "InitializrPanelHeader", "InitializrPanelTitle",
-            "InitializrPanelSubtitle", "InitializrPanelChevron", "InitializrPanelBody",
-            "InitializrSectionTitle", "InitializrFieldLabel", "InitializrField", "InitializrFieldHint",
+            "InitializrPanelChevron", "InitializrPanelBody", "InitializrStepNumber",
+            "InitializrFieldLabel", "InitializrField", "InitializrFieldHint",
             "InitializrChoicesGrid", "InitializrChoice", "InitializrSummary", "InitializrTip",
             "InitializrValidationError", "InitializrHelpButton", "InitializrGenerateBar",
             "InitializrGenerateInfo", "InitializrPrimaryButton", "InitializrPreviewWrap",
             "InitializrPreviewTitle", "InitializrLiveDot", "InitializrCard", "InitializrPreviewHolder",
-            "InitializrSummaryText", "InitializrPhoneStage", "InitializrLiveFrame", "InitializrStep"
+            "InitializrSummaryText", "InitializrPhoneStage", "InitializrLiveFrame", "InitializrStep",
+            "InitializrAside", "InitializrTemplateCard", "InitializrTemplateCardSelected",
+            "InitializrTemplateCardDisabled", "InitializrCardIcon", "InitializrCardTitle", "InitializrCardText",
+            "InitializrCardTitleMuted", "InitializrCardTextMuted"
     };
 
     /** The post-download "next steps" panel at the top of the column, or null
      *  when it is not showing. Held so a second download replaces it. */
     private Container nextStepsPanel;
 
+    /// The languages a project can be written in. Each offers its own starting
+    /// points: Java every complete app, Python the ones with a Python edition, and
+    /// Kotlin the empty app only.
+    static final int JAVA = 0;
+    static final int KOTLIN = 1;
+    static final int PYTHON = 2;
+    private static final String[] LANGUAGES = {"Java", "Kotlin", "Python"};
+
+    private int language = JAVA;
+    private Template selected = Template.BAREBONES;
+
+    /// The starting points of the current language, rebuilt when it changes.
+    private Container startingPoints;
+
+    /// One card per starting point on show; the template is its client property.
+    private final java.util.List<Container> cards = new java.util.ArrayList<Container>();
+
+    /// Whether the page has room for the preview beside the form.
+    private boolean wide;
+
+    /// The columns the card grids were last built with, so a resize that changes
+    /// them rebuilds the cards even when the page stays wide or narrow.
+    private int cardColumns;
+
+    /// The Java, Kotlin and Python toggles, kept in step with [#chooseLanguage(int)].
+    private final RadioButton[] languageButtons = new RadioButton[LANGUAGES.length];
+
+    private static final String CARD_TEMPLATE = "initializr.template";
+    private static final String CARD_ENABLED = "initializr.enabled";
+
     @Override
     public void runApp() {
         setProperty("platformHint.javascript.beforeUnloadMessage", null);
         Boolean systemDarkMode = Display.getInstance().isDarkMode();
         darkMode = systemDarkMode != null && systemDarkMode.booleanValue();
+        language = JAVA;
+        selected = Template.BAREBONES;
+        cards.clear();
 
         final Form form = new Form("", new BorderLayout());
         form.setUIID("InitializrForm");
@@ -117,7 +152,6 @@ public class Initializr extends Lifecycle {
         final TextField packageField = new TextField("com.example.myapp", "Package Name");
         final Label appNameError = new Label("");
         final Label packageError = new Label("");
-        final Template[] selectedTemplate = new Template[]{Template.BAREBONES};
         final IDE[] selectedIde = new IDE[]{IDE.INTELLIJ};
         final boolean[] includeLocalizationBundles = new boolean[]{false};
         final ProjectOptions.PreviewLanguage[] previewLanguage = new ProjectOptions.PreviewLanguage[]{ProjectOptions.PreviewLanguage.ENGLISH};
@@ -128,142 +162,142 @@ public class Initializr extends Lifecycle {
         // The colour scheme of a full-stack template: {0xRRGGBB, or -1 for its own}.
         final int[] brandColor = new int[]{-1};
         final boolean[] roundedCorners = new boolean[]{true};
-        // The panels a full-stack template settles for itself, {build, localization,
-        // java}, and the one only it has, {look}; filled in below, read by refresh.
-        final Container[] fixedByTemplate = new Container[3];
-        // The IDE panel, and the "Open in browser" button: neither applies to Python.
-        final Component[] idePanelHolder = new Component[2];
-        final Container[] lookPanelHolder = new Container[1];
         final Label lookIcon = new Label();
         // {Java 17, Java 8}: the build panel disables Java 8 while Gradle is selected.
         final RadioButton[] javaButtons = new RadioButton[2];
-        final SpanLabel summaryLabel = new SpanLabel();
-        final TemplatePreviewPanel previewPanel = new TemplatePreviewPanel(selectedTemplate[0]);
-
-        // Mutable subtitle labels so panel headers reflect the current selection.
-        final Label ideSubtitle = panelSubtitle(ideLabel(IDE.INTELLIJ));
-        final Label localeSubtitle = panelSubtitle("No bundles");
-        final Label javaSubtitle = panelSubtitle(ProjectOptions.JavaVersion.JAVA_17.label);
-        final Label buildSubtitle = panelSubtitle(ProjectOptions.BuildTool.MAVEN.label);
-        final Label lookSubtitle = panelSubtitle(SCHEME_LABELS[0]);
+        final TemplatePreviewPanel previewPanel = new TemplatePreviewPanel(selected);
+        final Label previewTitle = new Label("Live preview");
+        final SpanLabel languageNote = tip("");
+        final SpanLabel buildNote = tip("");
 
         appNameField.setUIID("InitializrField");
         packageField.setUIID("InitializrField");
         appNameError.setUIID("InitializrValidationError");
         packageError.setUIID("InitializrValidationError");
-        appNameError.setHidden(true);
-        appNameError.setVisible(false);
-        packageError.setHidden(true);
-        packageError.setVisible(false);
-        summaryLabel.setUIID("InitializrSummary");
-        summaryLabel.setTextUIID("InitializrSummaryText");
+        show(appNameError, false);
+        show(packageError, false);
 
-        final Label bundleInfo = new Label("Bundle: MyAppName.zip");
+        // Wraps rather than truncating: on a phone it is the only line saying
+        // what Generate produces.
+        final SpanLabel bundleInfo = new SpanLabel("MyAppName.zip");
         bundleInfo.setUIID("InitializrGenerateInfo");
+        bundleInfo.setTextUIID("InitializrGenerateInfo");
+
+        // Built below, shown or hidden by refresh as the starting point allows.
+        final Container[] blocks = new Container[5];
+        final int bIde = 0;
+        final int bBuild = 1;
+        final int bJava = 2;
+        final int bLocale = 3;
+        final int bLook = 4;
+
+        // Zero install: open the same app in the browser IDE, where it runs at once
+        // and can be sent to the cloud. The IDE creates it from its own template
+        // with this name, package, kind and build tool (or reopens the project it
+        // already has with this package). It creates Java and Kotlin projects only.
+        final Button browserButton = new Button("Open in browser");
+        browserButton.setUIID("InitializrSecondaryButton");
+        FontImage.setMaterialIcon(browserButton, FontImage.MATERIAL_OPEN_IN_BROWSER);
+        browserButton.putClientProperty(MATERIAL_ICON, Character.valueOf(FontImage.MATERIAL_OPEN_IN_BROWSER));
 
         final Runnable refresh = new Runnable() {
             public void run() {
+                Template template = selected;
                 ProjectOptions options = currentOptions(includeLocalizationBundles, previewLanguage, javaVersion)
                         .withBuild(buildTool[0], projectType[0])
                         .withPlatformModules(allPlatformModules[0]);
-                boolean fullStack = selectedTemplate[0].isFullStack();
-                // A Python project is cn1 new's: no build tool, Java level, IDE
-                // import or bundles to choose, so those panels go with it.
-                boolean python = selectedTemplate[0].isPython();
+                boolean fullStack = template.isFullStack();
+                // The empty Python app is cn1 new's: no build tool, Java level, IDE
+                // import or bundles to choose. A Python edition of a complete app is
+                // a Maven project like its Java twin, so it keeps the IDE.
+                boolean emptyPython = template.isPython();
                 if (fullStack) {
                     options = options.forFullStack().withScheme(brandColor[0], roundedCorners[0]);
                 }
-                // The browser IDE creates Java and Kotlin projects only.
-                if (idePanelHolder[1] != null) {
-                    idePanelHolder[1].setHidden(python);
-                    idePanelHolder[1].setVisible(!python);
-                }
-                if (idePanelHolder[0] != null) {
-                    idePanelHolder[0].setHidden(python);
-                    idePanelHolder[0].setVisible(!python);
-                }
                 // A full-stack template is one build, one project type and one Java
-                // level, so those panels have nothing to ask; it has a look instead.
+                // level, so those blocks have nothing to ask; it has a look instead.
                 boolean buildChoices = GeneratorModel.isGradleOffered() || GeneratorModel.isMavenLayoutChoiceOffered();
-                for (int i = 0; i < fixedByTemplate.length; i++) {
-                    if (fixedByTemplate[i] != null) {
-                        boolean shown = !fullStack && !python && (i != 0 || buildChoices);
-                        fixedByTemplate[i].setHidden(!shown);
-                        fixedByTemplate[i].setVisible(shown);
-                    }
-                }
-                if (lookPanelHolder[0] != null) {
-                    boolean look = fullStack && selectedTemplate[0].hasColorScheme();
-                    lookPanelHolder[0].setHidden(!look);
-                    lookPanelHolder[0].setVisible(look);
-                }
-                lookSubtitle.setText(schemeLabel(brandColor[0])
-                        + (roundedCorners[0] ? "" : " . Square corners"));
+                show(blocks[bIde], !emptyPython);
+                show(blocks[bBuild], !fullStack && !emptyPython && buildChoices);
+                show(blocks[bJava], !fullStack && !emptyPython);
+                show(blocks[bLocale], !fullStack && !emptyPython);
+                show(blocks[bLook], fullStack && template.hasColorScheme());
+                // The browser IDE would open a Java project for either kind of Python.
+                show(browserButton, !emptyPython && !template.isPythonEdition());
+                String note = buildNote(template);
+                buildNote.setText(note);
+                show(buildNote, note.length() > 0);
+                languageNote.setText(languageNote(language));
+
                 if (ownScheme[0] != null) {
-                    ownScheme[0].setIcon(swatch(GeneratorModel.brandOf(selectedTemplate[0])));
+                    ownScheme[0].setIcon(swatch(GeneratorModel.brandOf(template)));
                 }
                 lookIcon.setIcon(AppIcon.create(appNameField.getText(),
-                        schemeColor(brandColor[0], selectedTemplate[0]),
-                        convertToPixels(12)));
-                previewPanel.setTemplate(selectedTemplate[0]);
+                        schemeColor(brandColor[0], template), convertToPixels(12)));
+                previewPanel.setTemplate(template);
                 previewPanel.setOptions(options);
-
-                ideSubtitle.setText(ideLabel(selectedIde[0]));
-                localeSubtitle.setText(includeLocalizationBundles[0]
-                        ? "Bundles . " + previewLanguage[0].label
-                        : "No bundles");
-                javaSubtitle.setText(javaVersion[0].label);
-                buildSubtitle.setText(buildTool[0] == ProjectOptions.BuildTool.GRADLE
-                        || GeneratorModel.isMavenLayoutChoiceOffered()
-                        ? buildTool[0].label + " . " + projectType[0].label
-                        : buildTool[0].label);
+                previewTitle.setText(fullStack ? "Preview: " + templateTitle(template) : "Live preview");
 
                 String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
-                bundleInfo.setText("Bundle: " + (appName.length() == 0 ? "App" : appName) + ".zip");
-
-                summaryLabel.setText(createSummary(
-                        appNameField.getText(), packageField.getText(),
-                        selectedTemplate[0], selectedIde[0], options));
+                bundleInfo.setText((appName.length() == 0 ? "App" : appName) + ".zip: "
+                        + summaryLine(template, selectedIde[0], options));
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 form.revalidate();
             }
         };
+        uiRefresh = refresh;
 
-        // ----- left column -----
-        Container hero = createHero();
-        Container essentials = createEssentialsPanel(appNameField, packageField, appNameError, packageError,
-                createLanguageSelector(selectedTemplate, refresh));
-        Container idePanel = makePanel("IDE", ideSubtitle, true, false,
-                createIdeSelectorPanel(selectedIde, refresh), form);
-        Container localePanel = makePanel("Localization", localeSubtitle, true, false,
-                createLocalizationPanel(includeLocalizationBundles, previewLanguage, refresh), form);
-        Container javaPanel = makePanel("Java Version", javaSubtitle, true, false,
-                createJavaOptionsPanel(javaVersion, javaButtons, refresh), form);
-        Container buildPanel = makePanel("Build Tool", buildSubtitle, true, false,
-                createBuildToolPanel(buildTool, projectType, allPlatformModules, javaVersion, javaButtons, refresh),
-                form);
-        Container lookPanel = makePanel("Look", lookSubtitle, true, true,
-                createLookPanel(brandColor, roundedCorners, lookIcon, refresh), form);
-        idePanelHolder[0] = idePanel;
-        fixedByTemplate[0] = buildPanel;
-        fixedByTemplate[1] = localePanel;
-        fixedByTemplate[2] = javaPanel;
-        lookPanelHolder[0] = lookPanel;
-        Container settingsPanel = makePanel("Current Settings", panelSubtitle("Generated artifacts"), true, true,
-                BoxLayout.encloseY(summaryLabel), form);
+        // ----- the form, one numbered step per card -----
+        Container languageGrid = new Container(new GridLayout(1, LANGUAGES.length));
+        languageGrid.setUIID("InitializrChoicesGrid");
+        ButtonGroup languageGroup = new ButtonGroup();
+        for (int i = 0; i < LANGUAGES.length; i++) {
+            final int lang = i;
+            final RadioButton button = choice(LANGUAGES[i]);
+            languageButtons[i] = button;
+            languageGroup.add(button);
+            languageGrid.add(button);
+            button.setSelected(i == language);
+            button.addActionListener(evt -> {
+                if (button.isSelected() && lang != language) {
+                    chooseLanguage(lang);
+                }
+            });
+        }
+        Container languageStep = step(1, "Language", BoxLayout.encloseY(languageGrid, languageNote));
 
-        // ----- live preview (stacked at the end of the single column) -----
-        Container previewWrap = createPreviewWrap(previewPanel);
+        startingPoints = new Container(BoxLayout.y());
+        Container startStep = step(2, "Start from", startingPoints);
 
-        // Gradle is offered once the plugin is published at the version the
-        // generated projects use, and the Maven project types once that plugin can
-        // build them; with neither, the Maven default stands alone.
-        // Which of these panels show is refresh's to say: it depends on the template.
-        Container column = BoxLayout.encloseY(hero, essentials, lookPanel, idePanel, buildPanel, localePanel,
-                javaPanel, settingsPanel, previewWrap);
+        Container fields = new Container(BoxLayout.y());
+        fields.add(labeledFieldWithHelp("Main class", appNameField, "Main Class",
+                "This is your app's entry point class. It is used in generated source files and build "
+                        + "configuration. Changing it later requires renaming code and updating references."));
+        fields.add(appNameError);
+        fields.add(labeledFieldWithHelp("Package", packageField, "Package Name",
+                "Use reverse-domain format, e.g. com.yourcompany.myapp. This namespace should be globally "
+                        + "unique. Unique package identifiers are critical for app store submissions because "
+                        + "they distinguish your app from others and prevent install/update conflicts."));
+        fields.add(packageError);
+        blocks[bLook] = createLookPanel(brandColor, roundedCorners, lookIcon, refresh);
+        fields.add(blocks[bLook]);
+        Container projectStep = step(3, "Project", fields);
+
+        blocks[bIde] = labeledField("IDE", createIdeSelectorPanel(selectedIde, refresh));
+        blocks[bBuild] = labeledField("Build tool",
+                createBuildToolPanel(buildTool, projectType, allPlatformModules, javaVersion, javaButtons, refresh));
+        blocks[bJava] = labeledField("Java version", createJavaOptionsPanel(javaVersion, javaButtons, refresh));
+        blocks[bLocale] = labeledField("Localization",
+                createLocalizationPanel(includeLocalizationBundles, previewLanguage, refresh));
+        Container buildStep = step(4, "Build",
+                BoxLayout.encloseY(buildNote, blocks[bIde], blocks[bBuild], blocks[bJava], blocks[bLocale]));
+
+        final Container column = BoxLayout.encloseY(createIntro(), languageStep, startStep, projectStep, buildStep);
         column.setUIID("InitializrColumn");
         column.setScrollableY(true);
         column.setScrollVisible(true);
+
+        final Container preview = createPreviewWrap(previewPanel, previewTitle);
 
         // ----- generate bar -----
         final Button generateButton = new Button("Generate Project");
@@ -286,27 +320,17 @@ public class Initializr extends Lifecycle {
             String packageName = packageField.getText() == null ? "" : packageField.getText().trim();
             ProjectOptions options = downloadOptions(includeLocalizationBundles, previewLanguage, javaVersion)
                     .withBuild(buildTool[0], projectType[0])
-                        .withPlatformModules(allPlatformModules[0]);
-            if (selectedTemplate[0].isFullStack()) {
+                    .withPlatformModules(allPlatformModules[0]);
+            if (selected.isFullStack()) {
                 options = options.forFullStack().withScheme(brandColor[0], roundedCorners[0])
-                        .withIcon(AppIcon.png(appName, schemeColor(brandColor[0], selectedTemplate[0])));
+                        .withIcon(AppIcon.png(appName, schemeColor(brandColor[0], selected)));
             }
-            GeneratorModel model = GeneratorModel.create(selectedIde[0], selectedTemplate[0], appName, packageName,
+            GeneratorModel model = GeneratorModel.create(selectedIde[0], selected, appName, packageName,
                     options);
             if (model.generate()) {
                 showNextSteps(form, column, model);
             }
         });
-
-        // Zero install: open the same app in the browser IDE, where it runs at once
-        // and can be sent to the cloud. The IDE creates it from its own template
-        // with this name, package, kind and build tool (or reopens the project it
-        // already has with this package).
-        final Button browserButton = new Button("Open in browser");
-        idePanelHolder[1] = browserButton;
-        browserButton.setUIID("InitializrSecondaryButton");
-        FontImage.setMaterialIcon(browserButton, FontImage.MATERIAL_OPEN_IN_BROWSER);
-        browserButton.putClientProperty(MATERIAL_ICON, Character.valueOf(FontImage.MATERIAL_OPEN_IN_BROWSER));
         browserButton.addActionListener(e -> {
             if (!validateInputs(appNameField, packageField)) {
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
@@ -316,25 +340,61 @@ public class Initializr extends Lifecycle {
             }
             String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
             String packageName = packageField.getText() == null ? "" : packageField.getText().trim();
-            Display.getInstance().execute(browserIdeUrl(appName, packageName, selectedTemplate[0], projectType[0], buildTool[0]));
+            Display.getInstance().execute(browserIdeUrl(appName, packageName, selected, projectType[0], buildTool[0]));
         });
 
-        Container generateBar = new Container(new BorderLayout());
+        final Container generateBar = new Container(new BorderLayout());
         generateBar.setUIID("InitializrGenerateBar");
-        generateBar.add(BorderLayout.CENTER, bundleInfo);
-        generateBar.add(BorderLayout.EAST, FlowLayout.encloseRight(browserButton, generateButton));
+        final Container actions = FlowLayout.encloseRight(browserButton, generateButton);
 
-        Container body = new Container(new BorderLayout());
+        final Container body = new Container(new BorderLayout());
         body.add(BorderLayout.CENTER, column);
         body.setUIID("InitializrRoot");
         body.setScrollableY(false);
         form.getContentPane().setScrollableY(false);
-
         form.add(BorderLayout.CENTER, body);
         form.add(BorderLayout.SOUTH, generateBar);
+
+        final Container aside = new Container(BoxLayout.y());
+        aside.setUIID("InitializrAside");
+        aside.setScrollableY(true);
+
+        // Wide: the preview stays beside the form while it scrolls, and the bar
+        // says what the download holds. Narrow: the preview closes the column and
+        // the bar is the two buttons alone, which never wrap onto a second row.
+        final Runnable arrange = () -> {
+            wide = isWideLayout();
+            preview.remove();
+            aside.remove();
+            generateBar.removeAll();
+            actions.remove();
+            if (wide) {
+                aside.add(preview);
+                body.add(BorderLayout.EAST, aside);
+                generateBar.add(BorderLayout.CENTER, bundleInfo);
+                generateBar.add(BorderLayout.EAST, actions);
+            } else {
+                column.add(preview);
+                // The summary sits above the buttons, so a phone still says what
+                // Generate produces.
+                generateBar.add(BorderLayout.NORTH, bundleInfo);
+                generateBar.add(BorderLayout.CENTER, actions);
+            }
+            rebuildStartingPoints();
+        };
+        arrange.run();
+        form.addSizeChangedListener(e -> {
+            if (isWideLayout() != wide) {
+                arrange.run();
+                form.revalidate();
+            } else if (cardColumns() != cardColumns) {
+                rebuildStartingPoints();
+                form.revalidate();
+            }
+        });
+
         appNameField.addDataChangedListener((type, index) -> refresh.run());
         packageField.addDataChangedListener((type, index) -> refresh.run());
-        uiRefresh = refresh;
         refresh.run();
         if (darkMode) {
             applyTheme(form, true);
@@ -348,6 +408,317 @@ public class Initializr extends Lifecycle {
                 GeneratorModel.cleanupGeneratedZips();
             }
         }, "initializr-storage-cleanup").start();
+    }
+
+    /// Two columns of cards once there is room for them.
+    private static int cardColumns() {
+        return Display.getInstance().getDisplayWidth() >= convertToPixels(120) ? 2 : 1;
+    }
+
+    /// Whether the page is wide enough to put the preview beside the form.
+    private static boolean isWideLayout() {
+        return Display.getInstance().getDisplayWidth() >= convertToPixels(200);
+    }
+
+    private static void show(Component c, boolean shown) {
+        if (c != null) {
+            c.setHidden(!shown);
+            c.setVisible(shown);
+        }
+    }
+
+    private SpanLabel tip(String text) {
+        SpanLabel tip = new SpanLabel(text);
+        tip.setUIID("InitializrTip");
+        tip.setTextUIID("InitializrTip");
+        return tip;
+    }
+
+    /// What choosing a language means, said under the three buttons.
+    static String languageNote(int language) {
+        if (language == KOTLIN) {
+            return "Kotlin and Java compile side by side in one project. The complete apps are written "
+                    + "in Java or Python, so Kotlin starts from the empty app.";
+        }
+        if (language == PYTHON) {
+            return "Python is translated to Java when you build, so it runs on iOS, Android, desktop and "
+                    + "the web. The complete apps also come with their server written in Python.";
+        }
+        return "One Java codebase for iOS, Android, desktop and the web.";
+    }
+
+    /// What the build step says instead of the choices a starting point settles itself.
+    static String buildNote(Template template) {
+        if (template.isPython()) {
+            return "Built and run with the cn1 command (pip install codenameone): there is no IDE, build tool "
+                    + "or Java version to choose.";
+        }
+        if (template.isPythonEdition()) {
+            return "A Maven project on Java 17. The app is Python, in common/src/main/python. Start the "
+                    + "server with run-server, then the app with run; run-server starts the Java server in "
+                    + "backend/, and python-backend/ is the same server in Python, to run instead.";
+        }
+        if (template.isFullStack()) {
+            return "A Maven project on Java 17: the app, its server and the module they share, with demo "
+                    + "accounts. Start the server with run-server, then the app with run.";
+        }
+        return "";
+    }
+
+    /// The download in one line, for the generate bar.
+    static String summaryLine(Template template, IDE ide, ProjectOptions options) {
+        if (template.isPython()) {
+            return "empty Python app, built with cn1";
+        }
+        String start = template.isFullStack()
+                ? templateTitle(template) + " app and server, " + (template.isPythonEdition() ? "Python" : "Java")
+                : "empty " + (template.IS_KOTLIN ? "Kotlin" : "Java") + " app";
+        String build = options.buildTool.label;
+        // The project type is named only when it is not the plain app.
+        if (!template.isFullStack() && options.projectType != ProjectOptions.ProjectType.APP) {
+            build += " (" + toLowerCaseAscii(options.projectType.label) + ")";
+        } else if (!template.isFullStack() && !options.isGradle() && options.allPlatformModules) {
+            build += " (all platform modules)";
+        }
+        return start + ", " + build + ", " + ideLabel(ide)
+                + (template.isFullStack() ? "" : ", " + options.javaVersion.label)
+                + (options.includeLocalizationBundles && !template.isFullStack() ? ", resource bundles" : "");
+    }
+
+    /// Lower-cases ASCII letters only; String.toLowerCase is locale sensitive.
+    private static String toLowerCaseAscii(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return sb.toString();
+    }
+
+    /// Switches the language, keeping the chosen complete app where the new
+    /// language has it: Java and Python editions of one app map onto each other.
+    void chooseLanguage(int lang) {
+        language = lang;
+        if (languageButtons[lang] != null && !languageButtons[lang].isSelected()) {
+            languageButtons[lang].setSelected(true);
+        }
+        if (lang == KOTLIN) {
+            selected = Template.KOTLIN;
+        } else if (lang == PYTHON) {
+            Template edition = selected.isFullStack() ? pythonEdition(selected.base()) : null;
+            selected = edition != null && GeneratorModel.isTemplateOffered(edition) ? edition : Template.PYTHON;
+        } else {
+            selected = selected.isFullStack() ? selected.base() : Template.BAREBONES;
+        }
+        rebuildStartingPoints();
+        if (uiRefresh != null) {
+            uiRefresh.run();
+        }
+    }
+
+    /// The Python edition of a complete app, or null when it has none.
+    static Template pythonEdition(Template base) {
+        for (Template t : Template.values()) {
+            if (t.isPythonEdition() && t.base() == base) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /// Whether the release the Initializr generates against can build any Python edition.
+    static boolean pythonAppsOffered() {
+        for (Template t : Template.values()) {
+            if (t.isPythonEdition() && GeneratorModel.isTemplateOffered(t)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The complete apps, in the order they are listed. Games are listed apart.
+    private static final Template[] APPS = {Template.WAYLINE, Template.SAVOR, Template.BAZAAR, Template.PARLEY,
+        Template.BASTION, Template.REEL, Template.PULSE, Template.SLATE, Template.FIELDLINE, Template.LINGO,
+        Template.PLAZA};
+    private static final Template[] GAMES = {Template.SKIRMISH, Template.DASH, Template.SPLAT, Template.PAPERCUT,
+        Template.LEDGE, Template.TELLS};
+
+    /// Rebuilds the starting points the current language offers: the empty app,
+    /// then the complete apps and the games. A Python edition the release cannot
+    /// build yet is shown greyed out, so the choice is visible before it exists.
+    void rebuildStartingPoints() {
+        if (startingPoints == null) {
+            return;
+        }
+        Form form = startingPoints.getComponentForm();
+        Component focused = form == null ? null : form.getFocused();
+        boolean hadFocus = focused != null && focused.getParent() != null
+                && "InitializrCardTitle".equals(stripDark(focused.getUIID()));
+        startingPoints.removeAll();
+        cards.clear();
+        cardColumns = cardColumns();
+        Template empty = language == KOTLIN ? Template.KOTLIN : language == PYTHON ? Template.PYTHON
+                : Template.BAREBONES;
+        startingPoints.add(templateCard(empty, "Empty app", emptyDescription(language), true));
+        if (language != KOTLIN) {
+            addCardGrid("Complete apps, each with its server", APPS);
+            addCardGrid("Games, each with its server", GAMES);
+        }
+        restyleCards();
+        if (darkMode) {
+            applyTheme(startingPoints, true);
+        }
+        if (hadFocus) {
+            // A resize rebuilds the cards; keep a keyboard user on the chosen one.
+            for (Container card : cards) {
+                if (card.getClientProperty(CARD_TEMPLATE) == selected && card.getLeadComponent() != null) {
+                    card.getLeadComponent().requestFocus();
+                }
+            }
+        }
+    }
+
+    private static String stripDark(String uiid) {
+        return uiid != null && uiid.endsWith("Dark") ? uiid.substring(0, uiid.length() - 4) : uiid;
+    }
+
+    private void addCardGrid(String label, Template[] bases) {
+        int columns = cardColumns();
+        java.util.List<Container> shown = new java.util.ArrayList<Container>();
+        for (Template base : bases) {
+            if (language == PYTHON) {
+                Template edition = pythonEdition(base);
+                if (edition != null) {
+                    shown.add(templateCard(edition, templateTitle(edition), templateDescription(edition),
+                            GeneratorModel.isTemplateOffered(edition)));
+                }
+            } else if (GeneratorModel.isTemplateOffered(base)) {
+                shown.add(templateCard(base, templateTitle(base), templateDescription(base), true));
+            }
+        }
+        if (shown.isEmpty()) {
+            return;
+        }
+        if (language == PYTHON && !pythonAppsOffered()) {
+            // Shown so the choice is visible before it exists; said once, here.
+            label += " (the Python editions arrive with the next Codename One release)";
+        }
+        Container grid = new Container(new GridLayout((shown.size() + columns - 1) / columns, columns));
+        grid.setUIID("InitializrChoicesGrid");
+        for (Container card : shown) {
+            grid.add(card);
+        }
+        startingPoints.add(labeledField(label, grid));
+    }
+
+    private static String emptyDescription(int language) {
+        return language == PYTHON ? "A main.py and a pyproject.toml, run with the cn1 command."
+                : language == KOTLIN ? "A Kotlin app with a form, a theme and a test, ready to build."
+                : "A Java app with a form, a theme and a test, ready to build.";
+    }
+
+    /// What a complete app holds, in a line under its name.
+    static String templateDescription(Template edition) {
+        Template t = edition.base();
+        return t == Template.WAYLINE ? "Rider, driver and admin modes, with dispatch and live maps."
+                : t == Template.SAVOR ? "Customer, courier, restaurant and admin modes."
+                : t == Template.BAZAAR ? "A storefront, a merchant back office with a point of sale, and admin."
+                : t == Template.PARLEY ? "End-to-end encrypted chats, groups, media and calls."
+                : t == Template.BASTION ? "A ledger, transfers, cards and an exchange, with an admin mode."
+                : t == Template.REEL ? "A catalog, a player, a creator studio and moderation."
+                : t == Template.PULSE ? "Members, trainers, the front desk and the owner."
+                : t == Template.SLATE ? "Clients, providers, the front desk and the owner."
+                : t == Template.FIELDLINE ? "Technicians and dispatch, with a scheduling engine."
+                : t == Template.LINGO ? "Courses for learners, and creators who run live classes."
+                : t == Template.PLAZA ? "A microblog, a feed, a pin board or a forum, as the admin sets it up."
+                : t == Template.SKIRMISH ? "Real-time card battles whose rules the server also runs."
+                : t == Template.DASH ? "A track editor, leaderboards and live races."
+                : t == Template.SPLAT ? "First-person team paintball, with parties, crews and replays."
+                : t == Template.PAPERCUT ? "A twin-stick arena shooter with daily seeds and a shop."
+                : t == Template.LEDGE ? "A level editor, solver-proven levels, ghosts and leaderboards."
+                : t == Template.TELLS ? "Texas Hold'em with friends at a 3D table, and a poker face trainer."
+                : "";
+    }
+
+    /// A starting point: its icon, name and what it holds. The whole card is the
+    /// button. A disabled one says why it cannot be chosen yet.
+    private Container templateCard(final Template template, String title, String description, boolean enabled) {
+        Label icon = new Label();
+        icon.setUIID("InitializrCardIcon");
+        int color = !enabled ? 0xB8C0D0 : template.isFullStack() ? GeneratorModel.brandOf(template) : 0x2F6BFF;
+        String letter = template.isFullStack() ? title : LANGUAGES[language];
+        icon.setIcon(AppIcon.create(letter, color, convertToPixels(7)));
+        Button name = new Button(title);
+        name.setUIID("InitializrCardTitle");
+        SpanLabel text = new SpanLabel(description);
+        // An app that cannot be chosen yet is drawn muted, title and all.
+        String muted = enabled ? "" : "Muted";
+        name.setUIID("InitializrCardTitle" + muted);
+        text.setUIID("InitializrCardText" + muted);
+        text.setTextUIID("InitializrCardText" + muted);
+        Container card = new Container(new BorderLayout());
+        card.add(BorderLayout.WEST, icon);
+        card.add(BorderLayout.CENTER, BoxLayout.encloseY(name, text));
+        card.putClientProperty(CARD_TEMPLATE, template);
+        card.putClientProperty(CARD_ENABLED, Boolean.valueOf(enabled));
+        if (enabled) {
+            card.setLeadComponent(name);
+            name.addActionListener(e -> selectTemplate(template));
+        } else {
+            name.setEnabled(false);
+        }
+        cards.add(card);
+        return card;
+    }
+
+    void selectTemplate(Template template) {
+        int lang = template.isPython() || template.isPythonEdition() ? PYTHON : template.IS_KOTLIN ? KOTLIN : JAVA;
+        if (lang != language) {
+            language = lang;
+            if (languageButtons[lang] != null) {
+                languageButtons[lang].setSelected(true);
+            }
+            selected = template;
+            rebuildStartingPoints();
+        }
+        selected = template;
+        restyleCards();
+        if (uiRefresh != null) {
+            uiRefresh.run();
+        }
+    }
+
+    /// The template the page would generate now.
+    Template selectedTemplate() {
+        return selected;
+    }
+
+    /// Paints the chosen card as chosen. The cards are not toggle buttons, so the
+    /// page says which one is chosen itself, in the current light or dark style.
+    private void restyleCards() {
+        for (Container card : cards) {
+            Object t = card.getClientProperty(CARD_TEMPLATE);
+            boolean enabled = Boolean.TRUE.equals(card.getClientProperty(CARD_ENABLED));
+            String uiid = t == selected ? "InitializrTemplateCardSelected"
+                    : enabled ? "InitializrTemplateCard" : "InitializrTemplateCardDisabled";
+            card.setUIID(darkMode ? uiid + "Dark" : uiid);
+        }
+    }
+
+    private Container step(int number, String title, Component body) {
+        Label num = new Label(String.valueOf(number));
+        num.setUIID("InitializrStepNumber");
+        Label titleLabel = new Label(title);
+        titleLabel.setUIID("InitializrPanelTitle");
+        Container header = new Container(new BorderLayout());
+        header.setUIID("InitializrPanelHeader");
+        header.add(BorderLayout.CENTER, BoxLayout.encloseX(num, titleLabel));
+        Container bodyWrap = new Container(new BorderLayout());
+        bodyWrap.setUIID("InitializrPanelBody");
+        bodyWrap.add(BorderLayout.CENTER, body);
+        Container panel = BoxLayout.encloseY(header, bodyWrap);
+        panel.setUIID("InitializrPanel");
+        return panel;
     }
 
     // Options that drive the LIVE PREVIEW only. The preview mock-up reflects the
@@ -384,69 +755,17 @@ public class Initializr extends Lifecycle {
 
     // ---------- builders ----------
 
-    private Container createHero() {
-        SpanLabel title = new SpanLabel("Scaffold a project in seconds");
+    private Container createIntro() {
+        SpanLabel title = new SpanLabel("Start a new Codename One project");
         title.setUIID("InitializrHeroTitle");
         title.setTextUIID("InitializrHeroTitle");
-        SpanLabel subtitle = new SpanLabel("Generate a ready-to-build Codename One application "
-                + "- pick your IDE and options. We'll wire up the project for you.");
+        SpanLabel subtitle = new SpanLabel("Pick a language and a starting point. The download is a complete "
+                + "project that builds for iOS, Android, desktop and the web.");
         subtitle.setUIID("InitializrHeroSubtitle");
         subtitle.setTextUIID("InitializrHeroSubtitle");
-
-        Container text = BoxLayout.encloseY(title, subtitle);
-
-        // Clean status dot: a circle glyph on its own transparent-background
-        // label, in a mid-accent that reads on both pill backgrounds (so a
-        // light/dark toggle does not need to recolour it).
-        Label pillDot = new Label("");
-        pillDot.setUIID("InitializrPillDot");
-        FontImage.setMaterialIcon(pillDot, FontImage.MATERIAL_FIBER_MANUAL_RECORD, 1.7f);
-        Label pillText = new Label("READY");
-        pillText.setUIID("InitializrPillText");
-        Container pill = new Container(new com.codename1.ui.layouts.FlowLayout(Component.LEFT, Component.CENTER));
-        pill.setUIID("InitializrPill");
-        pill.add(pillDot).add(pillText);
-
-        Container pillHolder = new Container(new BorderLayout());
-        pillHolder.add(BorderLayout.NORTH, FlowRight(pill));
-
-        Container card = new Container(new BorderLayout());
+        Container card = BoxLayout.encloseY(title, subtitle);
         card.setUIID("InitializrHero");
-        card.add(BorderLayout.CENTER, text);
-        card.add(BorderLayout.EAST, pillHolder);
         return card;
-    }
-
-    private Container createEssentialsPanel(TextField appNameField, TextField packageField,
-                                            Label appNameError, Label packageError, Container languageSelector) {
-        Label title = new Label("Essentials");
-        title.setUIID("InitializrPanelTitle");
-        Label subtitle = panelSubtitle("Class, package, language");
-        Container header = new Container(new BorderLayout());
-        header.setUIID("InitializrPanelHeader");
-        header.add(BorderLayout.CENTER, BoxLayout.encloseX(title, subtitle));
-
-        Container fields = new Container(BoxLayout.y());
-        fields.add(labeledFieldWithHelp("Main Class", appNameField, "Main Class",
-                "This is your app's entry point class. It is used in generated source files and build "
-                        + "configuration. Changing it later requires renaming code and updating references."));
-        fields.add(appNameError);
-        fields.add(labeledFieldWithHelp("Package", packageField, "Package Name",
-                "Use reverse-domain format, e.g. com.yourcompany.myapp. This namespace should be globally "
-                        + "unique. Unique package identifiers are critical for app store submissions because "
-                        + "they distinguish your app from others and prevent install/update conflicts."));
-        fields.add(packageError);
-        // The selector labels its own groups when it offers the complete apps.
-        fields.add(GeneratorModel.isTemplateOffered(Template.WAYLINE) ? languageSelector
-                : labeledField("Language", languageSelector));
-
-        Container bodyWrap = new Container(new BorderLayout());
-        bodyWrap.setUIID("InitializrPanelBody");
-        bodyWrap.add(BorderLayout.CENTER, fields);
-
-        Container panel = BoxLayout.encloseY(header, bodyWrap);
-        panel.setUIID("InitializrPanel");
-        return panel;
     }
 
     /// One of the page's toggle choices, which paints as chosen while it has focus.
@@ -468,82 +787,6 @@ public class Initializr extends Lifecycle {
         button.setToggle(true);
         button.setUIID("InitializrChoice");
         return button;
-    }
-
-    /// What the project starts as: an empty app in Java or in Kotlin, or -- once the
-    /// plugin the Initializr generates against can build it -- one of the complete
-    /// apps with its server. Two groups, so the list says what each choice is in a
-    /// word or two instead of six bars that all ended in "with its server, Java".
-    private Container createLanguageSelector(Template[] selectedTemplate, Runnable onSelectionChanged) {
-        ButtonGroup group = new ButtonGroup();
-        Container empty = new Container(new GridLayout(1, 3));
-        empty.setUIID("InitializrChoicesGrid");
-        addTemplateChoice(empty, group, Template.BAREBONES, "Java", selectedTemplate, onSelectionChanged);
-        addTemplateChoice(empty, group, Template.KOTLIN, "Kotlin", selectedTemplate, onSelectionChanged);
-        addTemplateChoice(empty, group, Template.PYTHON, "Python", selectedTemplate, onSelectionChanged);
-        if (!GeneratorModel.isTemplateOffered(Template.WAYLINE)) {
-            return empty;
-        }
-        Template[] apps = {Template.WAYLINE, Template.SAVOR, Template.BAZAAR, Template.SKIRMISH, Template.DASH, Template.SPLAT, Template.PAPERCUT, Template.LEDGE, Template.TELLS, Template.PARLEY,
-            Template.BASTION, Template.REEL, Template.PULSE,
-            Template.SLATE, Template.FIELDLINE, Template.LINGO, Template.PLAZA};
-        int offered = 0;
-        for (Template app : apps) {
-            if (GeneratorModel.isTemplateOffered(app)) {
-                offered++;
-            }
-        }
-        Container complete = new Container(new GridLayout((offered + 1) / 2, 2));
-        complete.setUIID("InitializrChoicesGrid");
-        for (Template app : apps) {
-            if (!GeneratorModel.isTemplateOffered(app)) {
-                continue;
-            }
-            addTemplateChoice(complete, group, app, templateTitle(app), selectedTemplate, onSelectionChanged);
-        }
-        Template[] pythonApps = {Template.LEDGE_PYTHON, Template.SKIRMISH_PYTHON, Template.DASH_PYTHON,
-            Template.PAPERCUT_PYTHON, Template.TELLS_PYTHON, Template.PARLEY_PYTHON, Template.BASTION_PYTHON,
-            Template.SLATE_PYTHON, Template.FIELDLINE_PYTHON, Template.LINGO_PYTHON, Template.PLAZA_PYTHON};
-        int pythonOffered = 0;
-        for (Template app : pythonApps) {
-            if (GeneratorModel.isTemplateOffered(app)) {
-                pythonOffered++;
-            }
-        }
-        Container python = new Container(new GridLayout(Math.max(1, (pythonOffered + 1) / 2), 2));
-        python.setUIID("InitializrChoicesGrid");
-        for (Template app : pythonApps) {
-            if (GeneratorModel.isTemplateOffered(app)) {
-                addTemplateChoice(python, group, app, templateTitle(app), selectedTemplate, onSelectionChanged);
-            }
-        }
-        SpanLabel hint = new SpanLabel("A complete app is the app, its server and the API module they share, "
-                + "with demo accounts. Start the server with run-server, then the app with run.");
-        hint.setUIID("InitializrTip");
-        hint.setTextUIID("InitializrTip");
-        if (pythonOffered == 0) {
-            return BoxLayout.encloseY(labeledField("Empty app", empty),
-                    labeledField("Complete app with its server (Java)", complete), hint);
-        }
-        return BoxLayout.encloseY(labeledField("Empty app", empty),
-                labeledField("Complete app with its server (Java)", complete),
-                labeledField("Complete app with its server (Python)", python), hint);
-    }
-
-    private void addTemplateChoice(Container parent, ButtonGroup group, final Template template, String label,
-                                   Template[] selectedTemplate, Runnable onSelectionChanged) {
-        RadioButton button = choice(label);
-        group.add(button);
-        parent.add(button);
-        if (template == selectedTemplate[0]) {
-            button.setSelected(true);
-        }
-        button.addActionListener(evt -> {
-            if (button.isSelected()) {
-                selectedTemplate[0] = template;
-                onSelectionChanged.run();
-            }
-        });
     }
 
     /// What a full-stack template is, in a few words.
@@ -696,7 +939,7 @@ public class Initializr extends Lifecycle {
 
     private Container createJavaOptionsPanel(ProjectOptions.JavaVersion[] javaVersion, RadioButton[] buttons,
                                              Runnable onSelectionChanged) {
-        Container selector = new Container(new GridLayout(2, 1));
+        Container selector = new Container(new GridLayout(1, 2));
         selector.setUIID("InitializrChoicesGrid");
         ButtonGroup group = new ButtonGroup();
         String[] labels = {"Java 17 (Recommended)", "Java 8"};
@@ -830,11 +1073,10 @@ public class Initializr extends Lifecycle {
         return BoxLayout.encloseY(tools, typeSection, modulesSection, hint);
     }
 
-    private Container createPreviewWrap(TemplatePreviewPanel previewPanel) {
+    private Container createPreviewWrap(TemplatePreviewPanel previewPanel, Label title) {
         Label dot = new Label("");
         dot.setUIID("InitializrLiveDot");
         FontImage.setMaterialIcon(dot, FontImage.MATERIAL_FIBER_MANUAL_RECORD, 2f);
-        Label title = new Label("Live preview");
         title.setUIID("InitializrPreviewTitle");
         Container head = BoxLayout.encloseX(dot, title);
 
@@ -843,7 +1085,7 @@ public class Initializr extends Lifecycle {
         Component preview = previewPanel.getComponent();
         preview.setPreferredW(convertToPixels(60f));
         preview.setPreferredH(convertToPixels(120f));
-        Container phoneStage = new Container(new com.codename1.ui.layouts.FlowLayout(Component.CENTER));
+        Container phoneStage = new Container(new FlowLayout(Component.CENTER));
         phoneStage.setUIID("InitializrPhoneStage");
         phoneStage.add(preview);
 
@@ -1036,63 +1278,6 @@ public class Initializr extends Lifecycle {
 
     // ---------- panel helper ----------
 
-    private Container makePanel(String title, Label subtitle, boolean collapsible,
-                                boolean initiallyOpen, Component body, Form form) {
-        Label titleLabel = new Label(title);
-        titleLabel.setUIID("InitializrPanelTitle");
-
-        Container header = new Container(new BorderLayout());
-        header.setUIID("InitializrPanelHeader");
-        header.add(BorderLayout.CENTER, BoxLayout.encloseX(titleLabel, subtitle));
-
-        final Container bodyWrap = new Container(new BorderLayout());
-        bodyWrap.setUIID("InitializrPanelBody");
-        bodyWrap.add(BorderLayout.CENTER, body);
-
-        if (collapsible) {
-            final Button chevron = new Button();
-            chevron.setUIID("InitializrPanelChevron");
-            setChevron(chevron, initiallyOpen);
-            header.add(BorderLayout.EAST, chevron);
-            bodyWrap.setVisible(initiallyOpen);
-            bodyWrap.setHidden(!initiallyOpen);
-            ActionListener toggle = e -> {
-                boolean nowOpen = !bodyWrap.isVisible();
-                bodyWrap.setVisible(nowOpen);
-                bodyWrap.setHidden(!nowOpen);
-                setChevron(chevron, nowOpen);
-                Form f = bodyWrap.getComponentForm();
-                if (f != null) {
-                    f.revalidate();
-                }
-            };
-            chevron.addActionListener(toggle);
-            header.setLeadComponent(chevron);
-        }
-
-        Container panel = BoxLayout.encloseY(header, bodyWrap);
-        panel.setUIID("InitializrPanel");
-        return panel;
-    }
-
-    private void setChevron(Button chevron, boolean open) {
-        FontImage.setMaterialIcon(chevron, open
-                ? FontImage.MATERIAL_KEYBOARD_ARROW_DOWN
-                : FontImage.MATERIAL_CHEVRON_RIGHT, 3.4f);
-    }
-
-    private Label panelSubtitle(String text) {
-        Label l = new Label("- " + text);
-        l.setUIID("InitializrPanelSubtitle");
-        return l;
-    }
-
-    private Container FlowRight(Component c) {
-        Container row = new Container(new com.codename1.ui.layouts.FlowLayout(Component.RIGHT));
-        row.add(c);
-        return row;
-    }
-
     private Container labeledField(String label, Component input) {
         Label l = new Label(label);
         l.setUIID("InitializrFieldLabel");
@@ -1261,32 +1446,6 @@ public class Initializr extends Lifecycle {
     }
 
     // ---------- summary + validation ----------
-
-    private String createSummary(String appName, String packageName, Template template, IDE ide, ProjectOptions options) {
-        String safeApp = appName == null ? "" : appName.trim();
-        String safePackage = packageName == null ? "" : packageName.trim();
-        if (template.isPython()) {
-            return "App      " + safeApp + "\n"
-                    + "Package  " + safePackage + "\n"
-                    + "Language Python\n"
-                    + "Build    cn1 (pyproject.toml)";
-        }
-        return "App      " + safeApp + "\n"
-                + "Package  " + safePackage + "\n"
-                + (template.isFullStack() ? "Template " + templateTitle(template) + " and its server\n" : "")
-                + "Language " + (template.IS_KOTLIN ? "Kotlin" : "Java") + "\n"
-                + "IDE      " + ideLabel(ide) + "\n"
-                + "Build    " + options.buildTool.label
-                + (options.isGradle() || GeneratorModel.isMavenLayoutChoiceOffered()
-                        ? " (" + options.projectType.label
-                                + (!options.isGradle() && options.allPlatformModules
-                                        && !options.projectType.hasNoClient()
-                                        ? ", all modules" : "") + ")"
-                        : "") + "\n"
-                + "Java     " + options.javaVersion.label + "\n"
-                + "Bundles  " + (options.includeLocalizationBundles ? "Included" : "None") + "\n"
-                + "Preview  " + options.previewLanguage.label;
-    }
 
     private boolean validateInputs(TextField appNameField, TextField packageField) {
         String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();

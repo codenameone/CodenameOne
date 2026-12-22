@@ -8,7 +8,7 @@ The Codename One templates, written in Python: each is an app and its server. Wh
 written in Python it is full-stack, a Python app and a Flask or FastAPI server; the rules both halves run (a game's
 simulation, a ledger's invariants) stay in the template's shared Java module, so the contract between the two is
 checked by the compiler. Create any of them from the [Initializr](/initializr/) (choose
-"Complete app with its server (Python)"), or from a terminal:
+Python as the language, then a complete app), or from a terminal:
 
 ```bash
 cn1 new --list-templates

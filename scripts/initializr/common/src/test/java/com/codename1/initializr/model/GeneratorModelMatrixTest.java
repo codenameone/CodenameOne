@@ -1763,6 +1763,12 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 gradleOptions(ProjectOptions.ProjectType.APP)).nextSteps();
         assertEqual("./gradlew buildJavascript", gradle.unixCommands, "Gradle's first cloud build");
         assertTrue(gradle.cloudBuild, "Gradle app builds in the cloud");
+        // A complete app starts its server, then the app, as its README says.
+        GeneratorModel.NextSteps complete = GeneratorModel.create(IDE.INTELLIJ, Template.WAYLINE, "A", "com.acme.a",
+                maven).nextSteps();
+        assertEqual("./run-server.sh\n./run.sh", complete.unixCommands, "a complete app runs its server first");
+        assertEqual("run-server.bat\nrun.bat", complete.windowsCommands, "and the same on Windows");
+        assertFalse(complete.cloudBuild, "a complete app runs locally first");
         GeneratorModel.NextSteps backend = GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "A", "com.acme.a",
                 gradleOptions(ProjectOptions.ProjectType.BACKEND_ONLY)).nextSteps();
         assertFalse(backend.cloudBuild, "A backend-only project has no cloud build, so no account line");
