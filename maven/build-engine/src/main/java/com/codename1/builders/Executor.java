@@ -4865,7 +4865,24 @@ public abstract class Executor {
      * plugin) invoke this instead of {@code build} directly, so hardening reaches every path.
      */
     public boolean runBuild(File sourceZip, BuildRequest request) throws BuildException {
-        return build(hardenSourceJar(sourceZip, request), request);
+        // The local builds (AppBuilder, both build plugins) enter here, the cloud builder through
+        // buildNoException; both have to add the spell checking dictionaries. This path did not,
+        // so a locally built app carried none, SpellChecker.forLanguage found no dictionary and
+        // no platform checker, and spell checking while typing was silently off.
+        File hardened = hardenSourceJar(sourceZip, request);
+        File withDictionaries;
+        try {
+            withDictionaries = SpellcheckDictionaries.inject(this, hardened, request);
+        } catch (IOException err) {
+            throw new BuildException("Could not add the spell checking dictionaries: " + err, err);
+        }
+        try {
+            return build(withDictionaries, request);
+        } finally {
+            if (withDictionaries != hardened && !withDictionaries.delete()) {
+                withDictionaries.deleteOnExit();
+            }
+        }
     }
 
     /**
