@@ -26,8 +26,9 @@ What a site does:
   page needs no consent banner.
 - **The live app on the page.** `mockUrl` points at the app's JavaScript build
   (`mvn package -Dcodename1.platform=javascript` builds the bundle; host its
-output on any HTTPS address and use that address). The page shows it
-  running in a device frame, so visitors try the product before they join.
+output on any HTTPS address except `cloud.codenameone.com` and use that
+  address). The page shows it running in a device frame, so visitors try the
+  product before they join.
 - **Straight into the beta.** Link a beta program (`betaProgramId`) and invite
   the front of the confirmed queue: an iPhone tester is added to the
   program's TestFlight group, and an Android tester is mailed its Google Play
@@ -138,12 +139,15 @@ before adding it.
 Launchpad is free, so it guards against being used for spam or phishing:
 
 - Content and the `mockUrl` host are screened when saved; a refusal is a 400.
-- Every page has a "Report this page" link. Codename One staff review
-  reports. Before they have, enough reports take down a page that has fewer
+  A `mockUrl` on `cloud.codenameone.com` is refused too: the frame lets the app
+  run its scripts, so it must come from an address of its own.
+- Every page has a "Report this page" link, a draft's preview included.
+  Codename One staff review reports. Before they have, enough reports take down a page that has fewer
   than 100 confirmed signups and that staff have not marked trusted. A site
   taken down shows `"status": "SUSPENDED"` with `suspendedReason`. Its page
-  answers 410, and the owner can't publish it again: tell the developer to
-  contact support.
+  answers 410, and the owner can't publish or delete it: tell the developer to
+  contact support. Staff who reinstate a site put it back to `DRAFT`, to be
+  published again.
 - Confirmation mail has daily caps per recipient, per site and per
   organization. A site whose mail is almost never confirmed stops sending.
   A visitor refused this way reads "try again later". Don't import a bought

@@ -271,10 +271,12 @@ Launchpad is free, so it guards against being used for spam or phishing:
 
 * Content and the address of the live app are screened when a site is
   saved, and only an account with a confirmed email address can publish one.
-* Every page links to a report form. Codename One staff review the reports,
-  and enough of them take down a page with fewer than 100 confirmed
-  signups until staff have looked. A page taken down answers "410 Gone",
-  and its owner can't publish it again without asking support.
+  The live app can't be served from `cloud.codenameone.com` itself: the
+  frame lets it run its scripts, so it needs an address of its own.
+* Every page, a draft's preview included, links to a report form. Codename
+  One staff review the reports, and enough of them take down a page with
+  fewer than 100 confirmed signups until staff have looked. A page taken down answers "410 Gone",
+  and its owner can't publish or delete it without asking support.
 * Confirmation mail has daily limits per recipient, per site and per
   organization. A site whose mail is almost never confirmed stops sending.
   A visitor turned away by a limit reads "try again later".
@@ -323,9 +325,10 @@ image::img/launchpad-step2-theme.png[A dark launch page with three feature cards
 ===== Step 3: Put the app on the page
 
 Build the app for the web (`mvn package -Dcodename1.platform=javascript`),
-deploy the result anywhere it's served over HTTPS, and set `mockUrl` to that
-address. A `mock` block shows it running in a phone frame (`"frame": "phone"`),
-and `launchDate` adds a badge above the headline:
+deploy the result anywhere it's served over HTTPS (other than
+`cloud.codenameone.com`), and set `mockUrl` to that address. A `mock` block
+shows it running in a phone frame (`"frame": "phone"`), and `launchDate` adds
+a badge above the headline:
 
 [source,json]
 ----
