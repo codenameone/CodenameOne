@@ -31,6 +31,7 @@ import com.codename1.ui.layouts.BorderLayout;
 
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -69,9 +70,11 @@ class DocumentViewTouchSelectionTest extends UITestBase {
         v.getComponentForm().paintComponent(canvas.getGraphics(), true);
     }
 
+    // the middle of the caret at a position, on the screen (rectForPosition answers in
+    // screen coordinates already)
     private static int[] at(DocumentView v, String id, int k) {
         int[] r = v.rectForPosition(new TextPosition(id, k));
-        return new int[] {v.getAbsoluteX() + r[0], v.getAbsoluteY() + r[1] + r[3] / 2};
+        return new int[] {r[0], r[1] + r[3] / 2};
     }
 
     @FormTest
@@ -85,6 +88,41 @@ class DocumentViewTouchSelectionTest extends UITestBase {
         // a finger's long press selects the word and shows the handles; a mouse held still
         // only places the caret, as it would on any desktop
         assertNull(v.getSelection(), "no word selected under a held mouse button");
+    }
+
+    private static String selected(DocumentView v) {
+        TextPosition[] sel = v.getSelection();
+        if (sel == null) {
+            return null;
+        }
+        String t = v.getModel().findParagraph(sel[0].paragraphId).text.plainText();
+        return sel[0].paragraphId.equals(sel[1].paragraphId) ? t.substring(sel[0].offset, sel[1].offset)
+                : sel[0] + ".." + sel[1];
+    }
+
+    /// A long press selected from the start of the word to the finger: the surface hands the
+    /// press point straight back as a move, and every move re-selected from the word's start,
+    /// so a press in the middle of "quick" selected "qu" on every device.
+    @FormTest
+    void aLongPressSelectsTheWholeWordAndADragExtendsItByWords() {
+        DocumentView v = show(false);
+        Form f = v.getComponentForm();
+        // "the quick brown fox 1 jumps over the lazy dog": the press lands inside "quick"
+        int[] p = at(v, "p1", 6);
+        f.pointerPressed(p[0], p[1]);
+        f.longPointerPress(p[0], p[1]);
+        assertEquals("quick", selected(v), "the press selects the word it lands in");
+        int[] jitter = at(v, "p1", 7);
+        f.pointerDragged(new int[] {jitter[0]}, new int[] {jitter[1]});
+        assertEquals("quick", selected(v), "a finger moving inside the word keeps all of it");
+        int[] later = at(v, "p1", 17);
+        f.pointerDragged(new int[] {later[0]}, new int[] {later[1]});
+        assertEquals("quick brown fox", selected(v), "a drag past the word extends to whole words");
+        int[] earlier = at(v, "p1", 1);
+        f.pointerDragged(new int[] {earlier[0]}, new int[] {earlier[1]});
+        assertEquals("the quick", selected(v), "a drag back past its start keeps the word and takes the earlier one");
+        f.pointerReleased(earlier[0], earlier[1]);
+        assertEquals("the quick", selected(v));
     }
 
     @FormTest

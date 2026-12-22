@@ -145,6 +145,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private int[] block;
 
     private boolean blockDrag;
+    // the word a long press selected, while the finger that pressed it is still down: a move
+    // keeps that word and extends from it a whole word at a time
+    private TextPosition[] pressedWord;
     // what the next typed text gets when formatting was chosen with nothing selected
     private RichText.StyleMapper pending;
     private TextPosition pendingAt;
@@ -624,6 +627,27 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// - `value`: the position, or null to remove the caret
     public void setCaret(TextPosition value) {
         setSelection(value, value);
+    }
+
+    /// Whether a selection made by touch shows the Copy, Cut, Paste and Select All toolbar
+    /// beside its handles; on by default. An application that floats its own bar over the
+    /// selection turns it off so the two do not cover each other. The handles stay.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: false to show the handles alone
+    public void setTouchToolbarEnabled(boolean value) {
+        touchChrome.setToolbarEnabled(value);
+        repaint();
+    }
+
+    /// See `setTouchToolbarEnabled`.
+    ///
+    /// #### Returns
+    ///
+    /// true when a touch selection shows the toolbar
+    public boolean isTouchToolbarEnabled() {
+        return touchChrome.isToolbarEnabled();
     }
 
     /// Selects the text between two positions; equal positions place the caret.
@@ -2510,12 +2534,20 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     private void selectWord(TextPosition p) {
+        TextPosition[] w = wordAt(p);
+        if (w != null) {
+            setSelection(w[0], w[1]);
+        }
+    }
+
+    // the start and end of the word around a position, both the position itself between words
+    private TextPosition[] wordAt(TextPosition p) {
         Paragraph para = model.findParagraph(p.paragraphId);
         if (para == null) {
-            return;
+            return null;
         }
         String t = para.text.plainText();
-        int a = Math.min(p.offset, t.length());
+        int a = Math.max(0, Math.min(p.offset, t.length()));
         int b = a;
         while (a > 0 && WordCharacters.isWordCharacter(t.charAt(a - 1))) {
             a--;
@@ -2523,11 +2555,17 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         while (b < t.length() && WordCharacters.isWordCharacter(t.charAt(b))) {
             b++;
         }
-        setSelection(new TextPosition(p.paragraphId, a), new TextPosition(p.paragraphId, b));
+        return new TextPosition[] {new TextPosition(p.paragraphId, a), new TextPosition(p.paragraphId, b)};
+    }
+
+    // whether a comes strictly before b in the document
+    private boolean before(TextPosition a, TextPosition b) {
+        return !a.equals(b) && model.order(a, b)[0] == a; //NOPMD CompareObjectsWithEquals - order hands back its own arguments
     }
 
     @Override
     protected boolean editStarted(int x, int y, EditTrigger trigger) {
+        pressedWord = null;
         if (inkListener != null) {
             inkPoints = null;
             inkAdd(x, y);
@@ -2597,6 +2635,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         if (trigger == EditTrigger.LONG_PRESS) {
             selectWord(p);
+            pressedWord = getSelection();
         } else {
             setCaret(p);
         }
@@ -2633,7 +2672,21 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return;
         }
         TextPosition p = positionAt(x, y);
-        if (p != null && anchor != null) {
+        if (p != null && pressedWord != null) {
+            // the surface hands the press point back as a move at once, and a finger never
+            // holds still: selecting from the anchor to the finger cut the pressed word at it
+            TextPosition[] w = wordAt(p);
+            if (w == null) {
+                return;
+            }
+            if (before(p, pressedWord[0])) {
+                setSelection(pressedWord[1], w[0]);
+            } else if (before(pressedWord[1], p)) {
+                setSelection(pressedWord[0], w[1]);
+            } else {
+                setSelection(pressedWord[0], pressedWord[1]);
+            }
+        } else if (p != null && anchor != null) {
             setSelection(anchor, p);
         }
     }
@@ -2642,6 +2695,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     protected void editEnded(boolean committed) {
         blockDrag = false;
         shapeDrag = false;
+        pressedWord = null;
         if (inkListener != null) {
             inkFinish(committed);
             return;

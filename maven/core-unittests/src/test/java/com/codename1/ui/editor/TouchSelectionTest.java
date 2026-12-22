@@ -91,6 +91,28 @@ class TouchSelectionTest extends UITestBase {
         assertFalse(t.isShown());
     }
 
+    /// An application that floats its own bar over a selection turns the toolbar off: the
+    /// handles stay, and a press where the toolbar would be runs nothing. Office's format bar
+    /// sat over this toolbar on a phone, each covering the other.
+    @Test
+    void withTheToolbarOffOnlyTheHandlesShowAndRespond() {
+        editable = true;
+        TouchSelection t = chrome();
+        Component c = owner();
+        t.setShown(true);
+        paint(t, c);
+        int[] copy = t.buttonBounds(0);
+        assertNotNull(copy);
+        t.setToolbarEnabled(false);
+        assertFalse(t.isToolbarEnabled());
+        paint(t, c);
+        assertNull(t.buttonBounds(0), "no toolbar is painted");
+        assertEquals(TouchSelection.START_HANDLE, t.press(c, 40, 95));
+        assertEquals(TouchSelection.END_HANDLE, t.press(c, 120, 125));
+        assertEquals(TouchSelection.MISSED, t.press(c, copy[0] + 2, copy[1] + 2));
+        assertTrue(actions.isEmpty(), "a press where the toolbar was runs nothing: " + actions);
+    }
+
     @Test
     void readOnlyOffersCopyAndSelectAllAndAMissDismisses() {
         editable = false;
