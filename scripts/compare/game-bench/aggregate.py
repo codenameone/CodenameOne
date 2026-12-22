@@ -53,8 +53,10 @@ for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval
                     ('PSS mid-run (MB)', 'pss_kb', 1, 1 / 1024.0), ('RSS mid-run (MB)', 'rss_kb', 1, 1 / 1024.0)]:
     md.append(table(t, k, d, sc))
 md.append('### Start, size, code\n\n| | ' + ' | '.join(fws) + ' |\n|---|' + '---|' * len(fws))
-md.append('| First run of round, N=1000, page cache drop requested (ms) | ' + ' | '.join(str(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
-md.append('| Warm start to first frame (ms, N=5000 runs) | ' + ' | '.join(str(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
+def ms(v):
+    return '-' if v is None else fmt(v, 0)
+md.append('| First run of round, N=1000, after a page cache drop (ms) | ' + ' | '.join(ms(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
+md.append('| Warm start to first frame (ms, N=5000 runs) | ' + ' | '.join(ms(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
 md.append('| Distributable (MB, unpacked) | ' + ' | '.join(fmt(out['sizes'][f]['unpacked_bytes'] / 1048576.0, 1) for f in fws) + ' |')
 md.append('| App code (non-blank lines) | ' + ' | '.join(str(out['sizes'][f]['loc']) for f in fws) + ' |')
 if 'libgdx' in fws:

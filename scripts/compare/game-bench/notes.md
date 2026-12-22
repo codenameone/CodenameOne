@@ -3,11 +3,14 @@
 - **Host.** Apple silicon Mac running a podman machine (12 vCPU, 48 GiB): arm64 Debian bookworm, Xvfb 1280x800, Mesa llvmpipe
   (software GL). The VM is shared with seven self-hosted GitHub Actions runner containers, two databases and another
   container, and none of them were stopped. The Mac itself was also running other build work. The VM's load average does not count
-  that, and it is the load the step times move with.
-  - Even the ratios move with load. Across the eight rounds of the two series here (this one and the paced one below), the
-    Codename One median step at 20k stayed within 1.20 to 1.40 ms in seven, and was 2.35 ms in the eighth. Over the same rounds
-    the engines' 20k medians moved by 1.9x to 2.3x (libGDX 2.18 to 4.11 ms, Godot C# 2.05 to 4.71 ms, Bevy 1.29 to 2.86 ms). On
-    a quieter round the gap narrows: in round 2 of the paced series Bevy's 20k median, 1.29 ms, was below Codename One's 1.30 ms.
+  that.
+  - The ratios move between rounds and runs. Across the eight rounds of the two series here (this one and the paced one below),
+    the Codename One median step at 20k was 1.20 to 1.40 ms in seven and 2.35 ms in the eighth, 1.96x from lowest to highest.
+    Over the same rounds the engines' 20k medians spanned 1.9x to 2.3x (libGDX 2.18 to 4.11 ms, Godot C# 2.05 to 4.71 ms, Bevy
+    1.29 to 2.86 ms). The spread did not follow the VM's recorded load: in round 2 of the paced series (load 6.03) Bevy's 20k
+    median, 1.29 ms, was below Codename One's 1.30 ms, and in round 3 (load 5.57, its quietest) it was 1.60 against 1.23. The
+    tail probes, run later with the Mac at a load average of 39 to 82, measured Codename One's 20k step at 2.23 to 2.31 ms,
+    Bevy's at 2.53, Godot C#'s at 3.63 and libGDX's at 4.09.
   - Render-limited numbers are suspect under software GL, so the in-app simulation step time is reported separately.
   - Every arm measures the step the same way: a monotonic clock around the step, 10 microsecond histogram buckets, p50 and p99
     from the histogram, max exact.
@@ -20,14 +23,16 @@
 
   The previously published series ran Codename One at that default pacing, about 16 ms a frame. `BENCH_CAPPED=1` reproduces it,
   and only the Codename One arm reads it.
-- **The same build at the default pacing.** A 4x60 series of the same build, with only Codename One paced, ran at round loads of
-  7.91, 6.03, 5.57 and 9.68. It is not the published one, and its numbers are not ratios against the tables above. Its runs are
-  in `data/runs-paced.jsonl`.
+- **An earlier build at the default pacing.** A 4x60 series run before `BENCH_CAPPED` existed, so Codename One kept Display's
+  default frame-rate lock while every engine ran uncapped. Its game source is this one without the four lines of that switch
+  (151 non-blank lines against 155), translated by the translator as it stood then. It ran at round loads of 7.91, 6.03, 5.57
+  and 9.68. It is not the published one, and its numbers are not ratios against the tables above. Its runs are in
+  `data/runs-paced.jsonl`.
   - Median step: 0.030, 0.180 and 1.255 ms at 1k, 5k and 20k.
   - Step p99: 0.33, 1.42 and 23.3 ms. Slowest step: 12.7, 11.9 and 168 ms.
   - Steps over 16.7 ms at 20k: 10.9 per 1000.
   - PSS 36.7 to 37.3 MB (medians).
-  - Frames in the minute: 2,760 at 20k, against libGDX's 2,578. At 1k and 5k libGDX rendered 7.0x and 2.7x more, because the
+  - Frames in the minute: 2,761 at 20k, against libGDX's 2,578. At 1k and 5k libGDX rendered 7.0x and 2.7x more, because the
     paced arm drew at most one frame every 16 ms or so.
 - **Frame interval** is the time between consecutive frame callbacks of the arm's own loop. It includes drawing, which software
   GL dominates; the step columns are the comparable ones.
@@ -38,16 +43,18 @@
     no Sprite scene and no GPU batching.
   - A `GameView` result needs that fixed first.
 - **Toolchain.** The Codename One arm is compiled and translated by this checkout (`build-cn1.sh`: core, the Linux port and the
-  translator from `maven/*/target` and `vm/ByteCodeTranslator`). `run.sh` re-translates whenever the translator, JavaAPI, core,
-  the Linux port, the game or `build-cn1.sh` is newer than the last translation. The C is built in the image by clang 19 with
-  ThinLTO off, standing in for the zig cc (LLVM 19, no LTO) the Linux builder ships with; see the Containerfile.
+  translator from `maven/*/target` and `vm/ByteCodeTranslator`). `run.sh` re-translates whenever the translator or its sources,
+  JavaAPI, core, the Linux port or its C natives, the game, `build-cn1.sh` or `translate.sh` is newer than the last translation.
+  The C is built in the image by clang 19 with ThinLTO off, standing in for the zig cc (LLVM 19, no LTO) the Linux builder ships
+  with; see the Containerfile.
   - The previously published series built this arm with the image's default compiler, gcc 12, and the previous translator. Its
     Codename One step, 0.63 and 2.50 ms at 5k and 20k, therefore mixes the compiler change with the translator's.
   - The translator alone, same compiler: the game was translated twice, against the same core, port and JavaAPI, once by the
     translator as of commit 6919a519a7 and once by the one this series used, then both were built in this image with clang 19
-    and run interleaved, uncapped, for 4 rounds of 30 s. The Mac's load average was 20 to 114 during the runs, far above the
-    series'. Median step at 1k, 5k and 20k: 0.35, 0.90 and 5.33 ms with the previous translator, 0.05, 0.305 and 2.245 ms with
-    the new one. The new one was lower in every round at every N. Every run is in `data/translator-ab.txt`.
+    and run interleaved, uncapped, for 4 rounds of 30 s. The Mac's load average was 20 to 114 during the runs, and the A/B's
+    absolute numbers are higher than the series'. Median step at 1k, 5k and 20k: 0.35, 0.90 and 5.33 ms with the previous
+    translator, 0.05, 0.305 and 2.245 ms with the new one. The new one was lower in every round at every N. Every run is in
+    `data/translator-ab.txt`.
 - **Cold start.** The first run of each round is the cold one. The page cache is dropped from the host through
   `podman machine ssh`, because the container's own write is refused, and bench.py waits for every drop to be acknowledged.
   The previous series waited only for the first, so its cold starts (205 to 971 ms) cannot be compared with these.
@@ -99,7 +106,7 @@
   build of the C# assembly. `bench.csproj` compiles that build with `Optimize=true`. Its `gc_count` is `GC.CollectionCount(0)`,
   gen0 collections.
 - **Not measured:**
-  - MonoGame (skipped by the brief's "if cheap") and Unity (excluded).
+  - MonoGame (not built for this run) and Unity (excluded).
   - A real GPU, and Windows or macOS builds.
   - JVM flags other than the defaults.
   - Installers.

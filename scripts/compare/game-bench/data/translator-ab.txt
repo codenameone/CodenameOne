@@ -1,4 +1,4 @@
-# Translator A/B: the game translated by the merge base's translator (base) and by this branch's (branch),
+# Translator A/B: the game translated by the translator as of commit 6919a519a7 (base) and by the one the series used (branch),
 # against the same core, Linux port and JavaAPI, built with clang 19 in the bench image, run interleaved and
 # uncapped for 30 s per run. hostload is the Mac's 1-minute load average, vmload the podman VM's.
 round=1 n=1000 v=base hostload=74.54 RESULT {"n":1000,"frames":20003,"secs":30.003633375,"f_p50":1.1,"f_p99":9.67,"f_max":118.216284,"f_over":91,"s_p50":0.35,"s_p99":2.55,"s_max":58.481201,"s_over":16,"pairs":32} vmload 7.12 

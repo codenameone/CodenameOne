@@ -20,7 +20,7 @@ nothing. HotSpot's escape analysis can do the same for libGDX; Rust never heap-a
 Load average inside the podman VM at the start of each round (1 minute): 8.64, 7.05, 9.41, 16.48. The VM also hosts seven
 self-hosted GitHub Actions runner containers and other containers, none of them stopped. The Mac that runs the VM was
 busy with other build work too, which the VM's load average does not count. So this is a loaded 12 vCPU machine on a loaded host.
-Read the ratios below as this host under this load, not as engine constants; how much they move with load is below. Not run:
+Read the ratios below as this host under this load, not as engine constants; how much they varied is below. Not run:
 MonoGame, Unity (excluded).
 
 ## Where Codename One wins
@@ -30,14 +30,14 @@ MonoGame, Unity (excluded).
   - 5k: 0.19 ms (0.31 in round 4), against libGDX 0.30-0.52, Godot C# 0.35-0.49 and Bevy 0.31-0.38.
   - 20k: 1.39 to 1.40 ms (2.35 in round 4), against libGDX 2.64-4.11, Godot C# 2.51-4.71 and Bevy 1.89-2.86. Round 4 was close:
     2.35 against Bevy's 2.44.
-  - How far ahead moves with the host's load, and the margin narrows when the host is quieter; see the notes. In a second series,
-    with Codename One at its default pacing and less load, Bevy's 20k median was the lower in one round of four.
+  - The margin varied between rounds and runs, and not in step with the VM's recorded load; see the notes. In a second series,
+    of an earlier build with Codename One at its default pacing, Bevy's 20k median was the lower in one round of four.
   - On a quiet host the engines may be level or ahead. The previously published series ran on a quieter VM (load 3 to 4), and
-    every engine's median step there was about half of what it is here: Bevy 0.05, 0.175 and 1.10 ms at 1k, 5k and 20k, libGDX
+    the engines' median steps there were a third to a half of these: Bevy 0.05, 0.175 and 1.10 ms at 1k, 5k and 20k, libGDX
     0.035, 0.19 and 1.63 ms, Godot C# 0.035, 0.19 and 1.575 ms. Codename One's 20k median was 1.20 to 1.40 ms in seven of the
-    eight rounds of the two series here, so it did not move with load the same way. Bevy's 1.10 ms is below all of them, and at
-    5k all three engines were level with Codename One. Those are two different series and builds; no one interleaved series has
-    measured the arms on a quiet host.
+    eight rounds of the two series here, and 2.35 ms in the eighth. Bevy's 1.10 ms is below all of them, and at 5k all three
+    engines were level with Codename One. Those are different series and builds; no one interleaved series has measured the arms
+    on a quiet host.
   - The translator changes behind this series did most of the step's gain. With the same compiler, in an interleaved A/B on the
     same host, the previous translator's step was 0.35, 0.90 and 5.33 ms at 1k, 5k and 20k, and the new one's 0.05, 0.305 and
     2.245 ms. The previously published series, at 0.63 and 2.50 ms (5k, 20k), behind all three engines, also used gcc 12 instead
