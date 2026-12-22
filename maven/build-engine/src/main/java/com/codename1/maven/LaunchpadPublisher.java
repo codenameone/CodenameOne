@@ -28,7 +28,9 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -89,7 +91,12 @@ public final class LaunchpadPublisher {
             if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
                 throw new IOException("cannot create " + dir);
             }
-            Files.write(file.toPath(), site.toString(2).getBytes(StandardCharsets.UTF_8));
+            // CREATE_NEW: a run that wrote the file after the exists() check above keeps its file,
+            // edits included, and this one reports it as already there.
+            Files.write(file.toPath(), site.toString(2).getBytes(StandardCharsets.UTF_8),
+                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        } catch (FileAlreadyExistsException e) {
+            return false;
         } catch (IOException e) {
             throw new BuildException("Couldn't write " + file + ": " + e.getMessage(), e);
         }

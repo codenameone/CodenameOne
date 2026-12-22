@@ -124,6 +124,23 @@ class LaunchpadPublisherTest {
     }
 
     @Test
+    void aStarterFileAnotherRunWroteAfterTheCheckIsKept(@TempDir Path dir) throws Exception {
+        Path path = dir.resolve("site.json");
+        Files.write(path, "{\"mine\":true}".getBytes(StandardCharsets.UTF_8));
+        // The other run writes its file between this run's exists() check and its write.
+        File late = new File(path.toString()) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean exists() {
+                return false;
+            }
+        };
+        assertFalse(new LaunchpadPublisher(new SystemStreamLog()).scaffold(late, "orbit", "Orbit"));
+        assertEquals("{\"mine\":true}", new String(Files.readAllBytes(path), StandardCharsets.UTF_8));
+    }
+
+    @Test
     void scaffoldsOnceThenCreatesThenUpdatesBySlug(@TempDir Path dir) throws Exception {
         File file = dir.resolve("launchpad/site.json").toFile();
         LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());
