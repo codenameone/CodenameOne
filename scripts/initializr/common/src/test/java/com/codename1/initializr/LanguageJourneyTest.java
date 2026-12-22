@@ -110,6 +110,10 @@ public class LanguageJourneyTest extends AbstractTest {
                 "a valid name clears the reason");
         assertTrue(Initializr.isReservedWord("int") && !Initializr.isReservedWord("Int"),
                 "only the exact word is reserved");
+        mainClass.setText("record");
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "reserved word such as record"),
+                "a name Java refuses for a type is refused for the main class");
+        mainClass.setText("MyAppName");
         return true;
     }
 

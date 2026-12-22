@@ -212,12 +212,13 @@ class JavaScriptPwaTest {
     @Test void anExclusionCannotTakeWhatTheAppStartsWith() throws Exception {
         // One pattern per kind of file the app cannot start offline without, each of which
         // matches nothing else: a script of the page's own, one in a folder, its stylesheet,
-        // a worker import (named with a space, which the bundle's paths URL-encode) and a
-        // file the build prefetches.
+        // a stylesheet whose name the page writes as an entity, a worker import (named with a
+        // space, which the bundle's paths URL-encode) and a file the build prefetches.
         String[][] cases = {
             {"browser_*.js", "browser_bridge.js"},
             {"js/**", "js/fontmetrics.js"},
-            {"*.css", "style.css"},
+            {"style.*", "style.css"},
+            {"a&*", "a&b.css"},
             {"my *", "my app.js"},
             {"assets/*.res", "assets/theme.res"},
         };
@@ -227,9 +228,11 @@ class JavaScriptPwaTest {
             put(app.toPath().resolve("browser_bridge.js"), "bridge");
             put(app.toPath().resolve("js/fontmetrics.js"), "metrics");
             put(app.toPath().resolve("style.css"), "body{}");
+            put(app.toPath().resolve("a&b.css"), "p{}");
             put(app.toPath().resolve("my app.js"), "self.mine = 1;");
             put(app.toPath().resolve("index.html"), "<!doctype html><html><head><title>App</title>"
-                    + "<link rel=\"stylesheet\" href=\"./style.css\"><script src=\"js/fontmetrics.js\"></script>"
+                    + "<link rel=\"stylesheet\" href=\"./style.css\"><link rel=\"stylesheet\" href=\"a&amp;b.css\">"
+                    + "<script src=\"js/fontmetrics.js\"></script>"
                     + "</head><body><script src=\"browser_bridge.js\"></script></body></html>");
             put(app.toPath().resolve("worker.js"), "importScripts('translated_app.js', './my app.js');");
             BuildRequest request = request();
@@ -269,7 +272,9 @@ class JavaScriptPwaTest {
         assertThrows(IOException.class, () -> JavaScriptCacheBusting.apply(app, missing));
         Files.delete(app.toPath().resolve("index.html"));
         assertThrows(IOException.class, () -> JavaScriptCacheBusting.apply(app, missing));
-        // On a file system that ignores case this file exists; on the host it is a 404.
+        // On a file system that ignores case (a Mac or Windows developer's) this file exists, and
+        // only the exact-name check refuses it; on the host it would be a 404. The fixture is
+        // written again first, since the page was deleted above.
         bundle();
         IOException failure = assertThrows(IOException.class, () -> JavaScriptCacheBusting.apply(app,
                 java.util.Collections.singletonList("assets/THEME.res")));

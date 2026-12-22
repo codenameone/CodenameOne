@@ -249,7 +249,7 @@ final class JavaScriptCacheBusting {
     }
 
     private static void addLocal(List<String> out, String ref) {
-        String path = ref.trim();
+        String path = unescapeAttribute(ref.trim());
         int end = path.length();
         for (char stop : new char[] {'?', '#'}) {
             int at = path.indexOf(stop);
@@ -291,6 +291,46 @@ final class JavaScriptCacheBusting {
             }
         }
         return out.toString();
+    }
+
+    /// The text of an HTML attribute as the browser reads it: `a&amp;b.css` names `a&b.css`.
+    private static String unescapeAttribute(String value) {
+        if (value.indexOf('&') < 0) {
+            return value;
+        }
+        StringBuilder out = new StringBuilder(value.length());
+        int i = 0;
+        while (i < value.length()) {
+            char c = value.charAt(i);
+            int end = c == '&' ? value.indexOf(';', i) : -1;
+            String decoded = end > i ? entity(value.substring(i + 1, end)) : null;
+            if (decoded == null) {
+                out.append(c);
+                i++;
+            } else {
+                out.append(decoded);
+                i = end + 1;
+            }
+        }
+        return out.toString();
+    }
+
+    private static String entity(String name) {
+        if ("amp".equals(name)) return "&";
+        if ("quot".equals(name)) return "\"";
+        if ("apos".equals(name)) return "'";
+        if ("lt".equals(name)) return "<";
+        if ("gt".equals(name)) return ">";
+        if (name.length() > 1 && name.charAt(0) == '#') {
+            try {
+                boolean hex = name.charAt(1) == 'x' || name.charAt(1) == 'X';
+                int code = hex ? Integer.parseInt(name.substring(2), 16) : Integer.parseInt(name.substring(1));
+                return code > 0 && code <= Character.MAX_CODE_POINT ? new String(Character.toChars(code)) : null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     static String versionImports(File app, String js) throws IOException {

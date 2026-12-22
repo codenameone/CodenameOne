@@ -1488,7 +1488,7 @@ public class Initializr extends Lifecycle {
 
         String appNameMessage = isValidClassName(appName) || appName.length() == 0
                 ? ""
-                : isReservedWord(appName)
+                : isReservedWord(appName) || isRestrictedTypeName(appName)
                 ? "Main class cannot be a Java reserved word such as " + appName + "."
                 : "Main class must start with a letter and use only letters and digits.";
         String packageMessage = isValidPackageName(packageName) || packageName.length() == 0
@@ -1518,7 +1518,19 @@ public class Initializr extends Lifecycle {
                 return false;
             }
         }
-        return !isReservedWord(value);
+        return !isReservedWord(value) && !isRestrictedTypeName(value);
+    }
+
+    /// Names Java 10 and later refuse for a type, though a package may use them.
+    private static final String[] RESTRICTED_TYPE_NAMES = {"var", "yield", "record", "sealed", "permits"};
+
+    static boolean isRestrictedTypeName(String value) {
+        for (String word : RESTRICTED_TYPE_NAMES) {
+            if (word.equals(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// The Java keywords and literals: a class or package named after one does not compile,
