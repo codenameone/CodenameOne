@@ -60,6 +60,9 @@ extern void com_codename1_impl_ios_IOSImplementation_applicationWillEnterForegro
 extern BOOL isAppSuspended;
 
 static void cn1WatchSignalHandler(int sig) {
+    // Resume a translator-parked loop before building the exception, as
+    // CodenameOne_GLAppDelegate's SignalHandler does (the comment there says why).
+    CN1_LOOP_UNPARK_IF_PARKED(getThreadLocalData());
     if (sig == SIGSEGV || sig == SIGBUS) {
         throwException(getThreadLocalData(), __NEW_INSTANCE_java_lang_NullPointerException(getThreadLocalData()));
     } else {

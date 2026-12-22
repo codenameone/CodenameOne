@@ -72,6 +72,13 @@ Rules:
      getaddrinfo, writeToFile:, WriteSample, ->Finalize ... -- unless the
      lock and the I/O both run parked. Reported on the lock line; a
      `cn1-blocking` reason cannot excuse it ("holders never wait" is false).
+  7. a signal handler -- a function passed to signal() or set as sa_sigaction /
+     sa_handler -- that builds a Java object (__NEW_INSTANCE_*) calls
+     CN1_LOOP_UNPARK_IF_PARKED first. The translator parks loops that cannot
+     allocate (LoopParking, CN1_LOOP_PARK), and a null dereference inside one
+     faults onto a thread the collector holds as stopped; building the
+     exception there runs its class initializer and allocates. Read in text
+     order within the handler, so an unpark on another branch is trusted.
 `// cn1-blocking: <reason>` on the line excuses rule 1 only. Rule 2 is excused
 only by `// cn1-parking-helper: <reason>`, for a helper whose whole job is to
 yield or resume for its caller. Rule 3 is never excusable.
@@ -1535,6 +1542,38 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
     return findings
 
 
+# Rule 7: a fault handler resumes a parked loop before it builds a Java exception.
+# Every runtime throw path already does (THROW_NULL_POINTER_EXCEPTION,
+# cn1ThrowNullPointerHere, throwException itself), but a port's own handler builds the
+# exception BEFORE throwException can resume, and on iOS and Linux the port's handler is
+# the one installed last, replacing the runtime's cn1FaultHandler.
+SIGNAL_INSTALL = re.compile(r'\bsignal\s*\(\s*SIG[A-Z0-9]+\s*,\s*&?\s*([A-Za-z_]\w*)\s*\)'
+                            r'|\bsa_(?:sigaction|handler)\s*=\s*&?\s*([A-Za-z_]\w*)\s*;')
+JAVA_OBJECT_NEW = re.compile(r'\b__NEW_INSTANCE_\w+\s*\(')
+LOOP_UNPARK = re.compile(r'\bCN1_LOOP_UNPARK_IF_PARKED\s*\(|\bcn1LoopResumeSlow\s*\(')
+
+
+def fault_handler_findings(raw, path='<text>'):
+    """Rule 7 for one file: a signal handler that builds a Java object before it resumes."""
+    if SIGNAL_INSTALL.search(raw) is None:
+        return []   # blanking only removes text, so a file with no install in it raw has none
+    code = blank_preprocessor(blank(raw))
+    handlers = {m.group(1) or m.group(2) for m in SIGNAL_INSTALL.finditer(code)} - {'SIG_DFL', 'SIG_IGN'}
+    out = []
+    for name, s, e, _ in (functions(code) if handlers else ()):
+        if name not in handlers:
+            continue
+        body = code[s:e]
+        m = JAVA_OBJECT_NEW.search(body)
+        u = LOOP_UNPARK.search(body)
+        if m is not None and (u is None or u.start() > m.start()):
+            out.append((path, line_of(code, s + m.start()), 7,
+                        'signal handler %s builds a Java object before CN1_LOOP_UNPARK_IF_PARKED: a fault inside'
+                        ' a parked loop would run its class initializer and allocate while the collector holds'
+                        ' the thread as stopped' % name))
+    return out
+
+
 def tracked(dirs):
     out = subprocess.run(['git', '-C', ROOT, 'ls-files', '--'] + dirs,
                          check=True, capture_output=True, text=True).stdout.split('\n')
@@ -1935,6 +1974,32 @@ def self_test():
         if got:
             print('self-test FAILED: %s: %s' % (label, got))
             ok = False
+    npe = 'throwException(getThreadLocalData(), __NEW_INSTANCE_java_lang_NullPointerException(getThreadLocalData()));'
+    unpark = 'CN1_LOOP_UNPARK_IF_PARKED(getThreadLocalData());'
+    rule7 = [
+        ('rule 7: a signal() handler builds the exception while parked', True,
+         'static void h(int sig) { %s }\nstatic void i(void) { signal(SIGSEGV, h); }\n' % npe),
+        ('rule 7: a sigaction handler, installed before it is defined', True,
+         'static void i(void) { struct sigaction sa; sa.sa_sigaction = h; }\n'
+         'static void h(int s, siginfo_t* si, void* c) { %s }\n' % npe),
+        ('rule 7: the unpark comes after the construction', True,
+         'static void h(int sig) { JAVA_OBJECT e = __NEW_INSTANCE_java_lang_RuntimeException(getThreadLocalData()); %s'
+         ' throwException(getThreadLocalData(), e); }\nvoid i(void) { signal(SIGBUS, &h); }\n' % unpark),
+        ('rule 7: unparks first', False,
+         'static void h(int sig) { if (main()) { return; } %s %s }\nvoid i(void) { signal(SIGSEGV, h); }\n'
+         % (unpark, npe)),
+        ('rule 7: a handler that builds nothing', False,
+         'static void h(int sig) { signal(sig, SIG_DFL); raise(sig); }\nvoid i(void) { signal(SIGSEGV, h); }\n'),
+        ('rule 7: an exception built outside any handler', False,
+         'static void h(int sig) { abort(); }\nvoid j(void) { %s }\nvoid i(void) { signal(SIGABRT, h); }\n' % npe),
+        ('rule 7: an install in a comment or a #define does not count', False,
+         '// signal(SIGSEGV, h);\n#define X signal(SIGSEGV, h)\nstatic void h(int sig) { %s }\n' % npe),
+    ]
+    for label, want, src in rule7:
+        got = fault_handler_findings(src)
+        if bool(got) != want or any(f[2] != 7 for f in got):
+            print('self-test FAILED: %s: %s' % (label, got))
+            ok = False
     entry = 'static void gc(void) { usleep(1); }\nvoid java_lang_Thread_sleep___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG m) { usleep(m); }\n'
     got = check_text(entry, helpers=helpers, entry_only=True)
     if [f[1] for f in got] != [2]:
@@ -1973,6 +2038,7 @@ def main(argv):
         raw = texts[p] if p in texts else read(p)
         findings += check_text(raw, p, helpers, entry_only, stats, wnames, wclasses,
                                java_macros=jmacros, parking=parks, io_helpers=io_helpers)
+        findings += fault_handler_findings(raw, p)
     # Rules 5/6 group lock sections across files, so they always read the whole scope.
     findings += verify_exemptions({p: t for p, t in texts.items() if not p.startswith(RUNTIME_DIR)},
                                   helpers, jmacros, wnames, wclasses)
