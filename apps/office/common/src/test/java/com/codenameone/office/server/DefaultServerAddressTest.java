@@ -25,6 +25,8 @@ package com.codenameone.office.server;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The address the app connects to by itself, as an Android emulator has to reach it.
 public class DefaultServerAddressTest {
@@ -35,5 +37,21 @@ public class DefaultServerAddressTest {
         assertEquals("http://10.0.2.2:8080", OfficeServer.onAndroid("http://localhost:8080"));
         assertEquals("http://10.0.2.2:9/x", OfficeServer.onAndroid("http://127.0.0.1:9/x"));
         assertEquals("https://qc.codenameone.com", OfficeServer.onAndroid("https://qc.codenameone.com"));
+    }
+
+    /// In a browser the page the server served is already on that server, so Connect to Server
+    /// is not offered there; a page from anywhere else, or a server on another host, still is.
+    @Test
+    public void aPageIsServedByTheServerAtItsOrigin() {
+        assertTrue(OfficeServer.servedFrom("http://localhost:8090", "http://localhost:8090"));
+        assertTrue(OfficeServer.servedFrom("http://localhost:8090", "http://localhost:8090/"));
+        assertTrue(OfficeServer.servedFrom("https://Office.Example.com/api", "https://office.example.com"));
+        assertFalse(OfficeServer.servedFrom("http://localhost:8090", "http://localhost:8080"));
+        assertFalse(OfficeServer.servedFrom("http://localhost:80901", "http://localhost:8090"),
+                "a longer port is another server");
+        assertFalse(OfficeServer.servedFrom("https://office.example.com", "https://example.com"));
+        assertFalse(OfficeServer.servedFrom(null, "http://localhost:8090"), "no server connected");
+        assertFalse(OfficeServer.servedFrom("http://localhost:8090", null), "not a page");
+        assertFalse(OfficeServer.servedFrom("http://localhost:8090", "file://"), "a page from no server");
     }
 }

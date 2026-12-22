@@ -650,9 +650,13 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         Command google = new Command("Google Drive");
         Command onedrive = new Command("OneDrive");
         Command server = new Command("Quantum Office server");
+        Command cancel = new Command("Cancel");
+        // a page the server served is already on it, so the server is not another place to add
+        Command[] offered = OfficeServer.servesThisPage() ? new Command[]{google, onedrive, cancel}
+                : new Command[]{google, onedrive, server, cancel};
         Command picked = Dialog.show("Add Account", "Open and save files in another place. "
                 + "Google Drive works through its Drive for desktop folder; OneDrive holds Office 365 files.",
-                google, onedrive, server, new Command("Cancel"));
+                offered);
         if (picked == google) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
             useStorage(com.codenameone.office.ui.CloudLocations.GOOGLE);
         } else if (picked == onedrive) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
@@ -1138,7 +1142,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     .command(set, "file.info", "Get Info", doc.editor.getKind() == PartKind.DOCUMENT ? (char) 0 : 'i',
                             AppMenus.CMD | (doc.editor.getKind() == PartKind.DOCUMENT ? 0 : AppMenus.ALT));
         } else {
-            m.item("Connect to Server...", this::connectToServer);
+            if (!OfficeServer.servesThisPage()) {
+                // a page the server served is already on it: there is no other to connect to
+                m.item("Connect to Server...", this::connectToServer);
+            }
             m.item("Connect Google Drive...", () -> useStorage(com.codenameone.office.ui.CloudLocations.GOOGLE));
             m.item("Connect OneDrive...", () -> useStorage(com.codenameone.office.ui.CloudLocations.MICROSOFT));
         }

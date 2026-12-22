@@ -107,6 +107,30 @@ public final class OfficeServer {
         return "and".equals(platform) ? onAndroid(s) : s;
     }
 
+    /// Whether the app is a page the server it is connected to served. There the server is
+    /// simply where the app came from, so Connect to Server means nothing and is not offered;
+    /// a page from any other host still offers it.
+    ///
+    /// #### Returns
+    ///
+    /// true in a browser whose page came from the connected server
+    public static boolean servesThisPage() {
+        com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        return "HTML5".equals(d.getPlatformName()) && servedFrom(Preferences.get(API_KEY, (String) null),
+                d.getProperty("browser.window.location.origin", null));
+    }
+
+    // the server's API lives at the page's origin, or under a path of it
+    static boolean servedFrom(String apiUrl, String pageOrigin) {
+        if (apiUrl == null || !isHttp(pageOrigin)) {
+            return false;
+        }
+        String o = origin(pageOrigin);
+        int n = o.length();
+        return apiUrl.length() >= n && apiUrl.regionMatches(true, 0, o, 0, n)
+                && (apiUrl.length() == n || apiUrl.charAt(n) == '/');
+    }
+
     private static boolean isHttp(String s) {
         if (s == null) {
             return false;
