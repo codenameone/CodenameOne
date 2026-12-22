@@ -543,12 +543,12 @@ public final class EditorShell {
         @Override
         public void layoutContainer(Container parent) {
             super.layoutContainer(parent);
-            com.codename1.ui.Component title = getCenter();
+            Component title = getCenter();
             if (title == null) {
                 return;
             }
-            com.codename1.ui.Component w = getWest();
-            com.codename1.ui.Component e = getEast();
+            Component w = getWest();
+            Component e = getEast();
             int left = parent.getStyle().getPaddingLeftNoRTL()
                     + (w == null ? 0 : w.getX() + w.getWidth() + w.getStyle().getMarginRightNoRTL()
                     - parent.getStyle().getPaddingLeftNoRTL());

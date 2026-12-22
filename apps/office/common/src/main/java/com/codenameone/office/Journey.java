@@ -46,6 +46,7 @@ import com.codenameone.office.edit.EditorTools;
 import com.codenameone.office.edit.PartEditor;
 import com.codenameone.office.edit.Presenting;
 import com.codenameone.office.edit.ToolStrips;
+import com.codenameone.office.ui.Appearance;
 import com.codenameone.office.ui.EditorShell;
 import java.io.IOException;
 import java.io.InputStream;
@@ -303,17 +304,17 @@ final class Journey implements Runnable {
             sleep(1500);
         } else if ("appearance".equals(cmd)) {
             edt(() -> {
-                com.codenameone.office.ui.Appearance.setMode("dark".equals(arg)
-                        ? com.codenameone.office.ui.Appearance.DARK : com.codenameone.office.ui.Appearance.LIGHT);
+                Appearance.setMode("dark".equals(arg)
+                        ? Appearance.DARK : Appearance.LIGHT);
             });
             sleep(1000);
         } else if ("invert".equals(cmd)) {
             // the Dark page while dark setting, as its switch in Settings sets it
             edt(() -> {
-                com.codenameone.office.ui.Appearance.setInvertEditing("on".equals(arg));
-                com.codename1.ui.Form f = CN.getCurrentForm();
+                Appearance.setInvertEditing("on".equals(arg));
+                Form f = CN.getCurrentForm();
                 if (f != null) {
-                    com.codenameone.office.ui.Appearance.decorate(f.getContentPane());
+                    Appearance.decorate(f.getContentPane());
                 }
             });
             sleep(1000);
@@ -640,7 +641,7 @@ final class Journey implements Runnable {
     private void tap(final String name) {
         final int[] at = new int[2];
         edt(() -> {
-            com.codename1.ui.Component c = find(CN.getCurrentForm(), name);
+            Component c = find(CN.getCurrentForm(), name);
             obs("tap." + name, String.valueOf(c != null));
             if (c != null) {
                 at[0] = c.getAbsoluteX() + c.getWidth() / 2;
@@ -656,17 +657,17 @@ final class Journey implements Runnable {
         });
     }
 
-    private static com.codename1.ui.Component find(com.codename1.ui.Container root, String name) {
+    private static Component find(Container root, String name) {
         if (root == null) {
             return null;
         }
         for (int i = 0; i < root.getComponentCount(); i++) {
-            com.codename1.ui.Component c = root.getComponentAt(i);
+            Component c = root.getComponentAt(i);
             if (name.equals(c.getName()) && c.isVisible()) {
                 return c;
             }
-            if (c instanceof com.codename1.ui.Container) {
-                com.codename1.ui.Component r = find((com.codename1.ui.Container) c, name);
+            if (c instanceof Container) {
+                Component r = find((Container) c, name);
                 if (r != null) {
                     return r;
                 }

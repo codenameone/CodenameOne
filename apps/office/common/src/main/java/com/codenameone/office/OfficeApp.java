@@ -502,7 +502,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         final Button b = new Button(way.getCommandName(), "DialogButton");
         b.addActionListener(e -> {
             answer[0] = way;
-            com.codename1.ui.Form f = b.getComponentForm();
+            Form f = b.getComponentForm();
             if (f instanceof Dialog) {
                 ((Dialog) f).dispose();
             }

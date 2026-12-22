@@ -219,7 +219,7 @@ public final class Appearance {
             // a dialog's layer is the form's own (Form.getFormLayeredPane), a child of the
             // form rather than of the layered pane above
             for (Component k : f) {
-                if (k != root && k instanceof Container
+                if (k != root && k instanceof Container //NOPMD CompareObjectsWithEquals - skip the root itself, by identity
                         && ((Container) k).getLayout() instanceof com.codename1.ui.layouts.LayeredLayout
                         && !((Container) k).contains(editor)) {
                     collectOverlays((Container) k, f, overlays);

@@ -775,7 +775,7 @@ public final class ServerStorageProvider implements StorageProvider {
     ///
     /// true when that number was confirmed
     public static boolean isVerified(String user, String number) {
-        return number != null && number.equals(com.codename1.io.Preferences.get(verifiedKey(user), ""));
+        return number != null && number.equals(Preferences.get(verifiedKey(user), ""));
     }
 
     /// Records that the person compared `number` with `user`.
@@ -785,7 +785,7 @@ public final class ServerStorageProvider implements StorageProvider {
     /// - `user`: the person
     /// - `number`: the safety number they confirmed
     public static void setVerified(String user, String number) {
-        com.codename1.io.Preferences.set(verifiedKey(user), number);
+        Preferences.set(verifiedKey(user), number);
     }
 
     /// Whether `user`'s keys differ from those this device pinned.
