@@ -1030,8 +1030,9 @@ COND_HEAD = re.compile(r'\s*(?:(?:case\b.*?[^:]|default|[A-Za-z_]\w*)\s*:(?!:)\s
 
 
 FOR_HEAD = re.compile(r'\bfor\s*$')
-# What can follow a block literal or lambda body that is an operand, not a statement.
-EXPR_CONT = re.compile(r'\s*[,?:&|+\-*/%<>=!^]')
+# What precedes the `{` of a statement's body; any other block is an operand.
+STMT_BLOCK_WORD = re.compile(r'(?:\b(?:else|do|try)|@try|@finally|@autoreleasepool)\s*$')
+STMT_COND_WORD = re.compile(r'(?:\b(?:if|while|for|switch|catch)|@synchronized|@catch)\s*$')
 
 
 def _block_open(body, close):
@@ -1045,13 +1046,35 @@ def _block_open(body, close):
     return 0
 
 
+def _operand_block(body, open_):
+    """Whether the block opened at open_ is an operand -- a block literal (`^{`,
+    `^(int a) {`), a lambda (`[&]{`, `](int a) {`), a compound literal or initializer
+    (`(T){0}`, `= {`), `i{0}` -- rather than a statement's body (`if (c) {`, `else {`,
+    `do {`, a bare block after `;`). Decided by what precedes the brace, because what
+    follows a statement's body can be anything a statement starts with: `*p = 0`, `--n`."""
+    k = open_ - 1
+    while k >= 0 and body[k].isspace():
+        k -= 1
+    if k < 0 or body[k] in ';{}:':
+        return False
+    if body[k] == ')':
+        depth, o = 0, k
+        while o >= 0:
+            depth += {')': 1, '(': -1}.get(body[o], 0)
+            if depth == 0:
+                break
+            o -= 1
+        return o < 0 or not STMT_COND_WORD.search(body, max(0, o - 20), o)
+    return not STMT_BLOCK_WORD.search(body, max(0, k - 20), k + 1)
+
+
 def _statement_begin(body, pos):
     """Where the statement holding pos begins: after the brace that opens its block or
     closes the one before, else after the `;` before it. A `;` inside parentheses
     separates a for header's clauses, which the scan learns only on reaching the `(`;
     a header has two, so a third at one level means the first ended a statement. A block
     literal or lambda body that is an operand (`x && f(^{ a; }, unlock(&m))`) is part of
-    the statement, not where it begins."""
+    the statement, not where it begins, and so is one inside a for header."""
     depth = low = 0
     semis = []
     j = pos - 1
@@ -1064,9 +1087,12 @@ def _statement_begin(body, pos):
             if depth < low:
                 low, semis = depth, []
         elif depth == low:
-            if c == '}' and EXPR_CONT.match(body, j + 1):
-                j = _block_open(body, j)
-            elif c in '{}':
+            if c == '}':
+                o = _block_open(body, j)
+                if not _operand_block(body, o):
+                    return j + 1
+                j = o
+            elif c == '{':
                 return j + 1
             elif c == ';':
                 semis.append(j)
@@ -1113,6 +1139,10 @@ def _conditional(body, pos):
             if lv[1]:
                 lv[1] -= 1
                 lv[2] = True
+            else:
+                # A colon closing no `?` ends the expression before it: an ObjC selector
+                # part (`[o a:c ? x : y b:unlock(&m)]`), a label, a range-for.
+                lv[0] = lv[2] = False
         elif body.startswith('&&', i) or body.startswith('||', i):
             lv[0] = True
             i += 1
@@ -1747,6 +1777,12 @@ def self_test():
         ('rule 5: a block argument does not hide the && that guards an unlock', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo(^{ y(); }, pthread_mutex_unlock(&m));\n'
                    ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block argument does not hide the if whose body is the message', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (c) [o a:^{ x(); } b:pthread_mutex_unlock(&m)];\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block in a for header does not hide its increment', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (b = ^{ x(); }; i < n; pthread_mutex_unlock(&m)) {\n'
+                   '  y();\n }\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
         ('rule 5: an unlock in a for loop increment does not end the section', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (i = 0; i < n; pthread_mutex_unlock(&m)) {\n'
                    '  x();\n }\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
@@ -1807,6 +1843,12 @@ def self_test():
                    '  [UIView animateWithDuration:0.3 animations:^{\n   x();\n  }\n  completion:^(BOOL f) {\n   y();\n'
                    '  }];\n  usleep(5);\n  return;\n }\n pthread_mutex_unlock(&m13);\n}\n'
                    % (g.replace('G guards', 'G12 guards'), g.replace('G guards', 'G13 guards')),
+            # A statement after an if's body starts its own statement, however it starts; a
+            # selector part ends the ternary in the argument before it.
+            'l.m': 'void f(void) {\n pthread_mutex_lock(&m15); %s\n if (y) {\n  a();\n }\n'
+                   ' *p = pthread_mutex_unlock(&m15);\n usleep(5);\n'
+                   ' pthread_mutex_lock(&m16); %s\n [o a:c ? x : y b:pthread_mutex_unlock(&m16)];\n usleep(5);\n}\n'
+                   % (g.replace('G guards', 'G15 guards'), g.replace('G guards', 'G16 guards')),
             # A cast's operand is the lock; the cast is not part of its name.
             'k.mm': 'void f(void) {\n static_cast<std::mutex&>(mtx14).lock(); %s\n x();\n mtx14.unlock();\n'
                     ' usleep(5);\n}\n' % g.replace('G guards', 'G14 guards')}),
