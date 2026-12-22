@@ -23,6 +23,9 @@
 
 package com.codename1.impl.android;
 
+import android.text.Editable;
+import android.text.Selection;
+import android.text.SpannableStringBuilder;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.BaseInputConnection;
@@ -45,6 +48,11 @@ class CN1TextInputConnection extends BaseInputConnection {
     // state lives in the client on the EDT); -1 when no composition is being mirrored
     private int mirrorComposeStart = -1;
     private int mirrorComposeEnd = -1;
+    // what BaseInputConnection edits for the calls this class does not override; see getEditable
+    private final MirrorEditable editable = new MirrorEditable();
+    // set while the mirror is refreshed from the client, whose own edits are not forwarded back.
+    // Kept here so the mirror adds no state to SpannableStringBuilder, whose equals compares text
+    private boolean syncing;
 
     CN1TextInputConnection(View targetView, TextInputClient client) {
         super(targetView, true);
@@ -289,6 +297,145 @@ class CN1TextInputConnection extends BaseInputConnection {
             }
         });
         return true;
+    }
+
+    /// The client's text and selection, for every call `BaseInputConnection` answers itself.
+    /// Its default is a private buffer that starts empty and that nothing reads: Gboard picks a
+    /// suggestion and autocorrects a word with `replaceText` (API 34), which edited that buffer,
+    /// so tapping "Hello" under a misspelled "Helo" left the word as it was, and the method read
+    /// the field as empty for `getSurroundingText` (API 31). Those signatures name classes newer
+    /// than the platform this port compiles against, so they are reached through this rather than
+    /// overridden: an edit made here goes on to the client.
+    @Override
+    public Editable getEditable() {
+        editable.sync(state());
+        return editable;
+    }
+
+    @Override
+    public boolean setSelection(int start, int end) {
+        forwardSelection(start, end);
+        return true;
+    }
+
+    @Override
+    public boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) {
+        TextInputState cur = state();
+        String t = cur.getText();
+        int selStart = clamp(cur.getSelectionStart(), t);
+        int selEnd = Math.max(selStart, clamp(cur.getSelectionEnd(), t));
+        int before = 0;
+        for (int i = 0; i < beforeLength && selStart - before > 0; i++) {
+            int at = selStart - before;
+            before += at >= 2 && Character.isLowSurrogate(t.charAt(at - 1))
+                    && Character.isHighSurrogate(t.charAt(at - 2)) ? 2 : 1;
+        }
+        int after = 0;
+        for (int i = 0; i < afterLength && selEnd + after < t.length(); i++) {
+            int at = selEnd + after;
+            after += at + 1 < t.length() && Character.isHighSurrogate(t.charAt(at))
+                    && Character.isLowSurrogate(t.charAt(at + 1)) ? 2 : 1;
+        }
+        return deleteSurroundingText(before, after);
+    }
+
+    @Override
+    public boolean performContextMenuAction(int id) {
+        // the state's text is the client's editing context (a paragraph, in a document), so
+        // selecting all of it is the client's call, as Ctrl-A is
+        final int command = id == android.R.id.selectAll ? TextInputClient.KEY_SELECT_ALL
+                : id == android.R.id.cut ? TextInputClient.KEY_CUT
+                : id == android.R.id.copy ? TextInputClient.KEY_COPY
+                : id == android.R.id.paste ? TextInputClient.KEY_PASTE : 0;
+        if (command == 0) {
+            return false;
+        }
+        post(new Runnable() {
+            public void run() {
+                client.onKeyCommand(command, 0);
+            }
+        });
+        return true;
+    }
+
+    private static int clamp(int offset, String text) {
+        return Math.max(0, Math.min(text.length(), offset));
+    }
+
+    // an edit made to the mirror. The framework's own replaceText ends the composition first,
+    // so the client's ends too
+    private void forwardReplace(final int start, final int end, final String text) {
+        final int seq = mirrorReplace(start, end, text, false);
+        post(new Runnable() {
+            public void run() {
+                AndroidImplementation.markPendingApplied(seq);
+                client.finishComposing();
+                client.replaceRange(start, end, text);
+            }
+        });
+    }
+
+    private void forwardSelection(int start, int end) {
+        TextInputState cur = state();
+        String t = cur.getText();
+        final int a = clamp(start, t);
+        final int b = clamp(end, t);
+        if (a == cur.getSelectionStart() && b == cur.getSelectionEnd()) {
+            return;
+        }
+        final int seq = AndroidImplementation.setPendingInputState(new TextInputState(t, a, b));
+        post(new Runnable() {
+            public void run() {
+                AndroidImplementation.markPendingApplied(seq);
+                client.setSelectionRange(a, b);
+            }
+        });
+    }
+
+    /// Holds a copy of the client's state, refreshed whenever the framework asks for it; a
+    /// replacement or a selection the framework makes in it is forwarded. Its own refresh, and
+    /// the selection the builder moves along with an edit, are not.
+    private final class MirrorEditable extends SpannableStringBuilder {
+        void sync(TextInputState s) {
+            String t = s.getText();
+            int a = clamp(s.getSelectionStart(), t);
+            int b = clamp(s.getSelectionEnd(), t);
+            if (t.contentEquals(this) && a == Selection.getSelectionStart(this)
+                    && b == Selection.getSelectionEnd(this)) {
+                return;
+            }
+            syncing = true;
+            try {
+                clearSpans();
+                replace(0, length(), t);
+                // no composing spans: the replaceText that edits this removes them first, and
+                // the reads want the text and the selection
+                Selection.setSelection(this, a, b);
+            } finally {
+                syncing = false;
+            }
+        }
+
+        @Override
+        public SpannableStringBuilder replace(int start, int end, CharSequence tb, int tbstart, int tbend) {
+            if (syncing) {
+                return super.replace(start, end, tb, tbstart, tbend);
+            }
+            forwardReplace(start, end, tb.subSequence(tbstart, tbend).toString());
+            super.replace(start, end, tb, tbstart, tbend);
+            // where the edit left the caret the framework placed before it
+            forwardSelection(Selection.getSelectionStart(this), Selection.getSelectionEnd(this));
+            return this;
+        }
+
+        @Override
+        public void setSpan(Object what, int start, int end, int flags) {
+            super.setSpan(what, start, end, flags);
+            // Selection.setSelection sets the start, then the end
+            if (!syncing && what == Selection.SELECTION_END) {
+                forwardSelection(Selection.getSelectionStart(this), start);
+            }
+        }
     }
 
     @Override
