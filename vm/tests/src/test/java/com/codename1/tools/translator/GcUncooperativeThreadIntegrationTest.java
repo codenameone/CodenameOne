@@ -260,9 +260,9 @@ class GcUncooperativeThreadIntegrationTest {
         // only when its process-wide count of forced stops reaches a power of two, so one
         // stray stop shows only if it lands on one. Both arms therefore depend on where the
         // spin phase leaves that count, which is measured at 4 to 7: an unparked hasher's
-        // dozen or more stops then always cross 8 (part 3 holds that), and part 3 would fail,
-        // not pass, if the spin phase ever left it high enough for a dozen to fit between
-        // two powers of two (16 to 19 before the phase, or higher).
+        // dozen or more stops then always cross 8 (part 3 holds that). Part 3 would fail, not
+        // pass, if the spin phase ever left the count where the hash phase's stops reach no
+        // power of two -- for exactly twelve, 16 to 19, 32 to 51, 64 to 115 and so on.
         assertFalse(parked.forcedInPhase,
                 "The collector force-stopped a thread during the hash phase, so the hash"
                         + " loop was not parked. Output: " + tail(fixed.output));

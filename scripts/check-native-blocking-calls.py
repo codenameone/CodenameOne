@@ -406,7 +406,8 @@ def _member_receiver(code, m):
     # name, so `A::mtx` and `B::mtx` stay two locks. A bracket group is part of the receiver
     # only when an operator follows it (`get().lock()`, `a[i].mu`, `((T*)p)->lock()`): one
     # followed by a name is a cast or a condition, as in `(void)mtx.lock()` or
-    # `if (c) mtx.lock()`, and not part of the lock.
+    # `if (c) mtx.lock()`, and not part of the lock. Template arguments are part of a name
+    # followed by `::` or a call (`Box<A>::get()`, `get<A>()`), so two instantiations differ.
     i = len(code[:end].rstrip())
     while i > 0:
         c = code[i - 1]
@@ -414,6 +415,14 @@ def _member_receiver(code, m):
             i -= 1
         elif c == '.' or (c in '>:' and i > 1 and code[i - 2] == ('-' if c == '>' else ':')):
             i = len(code[:i - (1 if c == '.' else 2)].rstrip())
+        elif c == '>' and (code[i:].lstrip()[:2] == '::' or code[i:].lstrip()[:1] == '('):
+            depth, j = 0, i - 1
+            while j >= 0:
+                depth += {'>': 1, '<': -1}.get(code[j], 0)
+                if depth == 0:
+                    break
+                j -= 1
+            i = max(j, 0)
         elif c in ')]' and code[i:].lstrip()[:1] in ('.', '-', '['):
             depth, j = 0, i - 1
             while j >= 0:
@@ -435,7 +444,7 @@ def lock_target(code, m):
     t = m.group(0)
     recv = _member_receiver(code, m)
     if recv is not None:
-        return re.sub(r'[\s&()*]', '', recv)
+        return _lock_key(recv)
     if t.rstrip().endswith('('):
         depth, i = 1, m.end()
         while i < len(code) and depth:
@@ -460,7 +469,13 @@ def lock_target(code, m):
         b = code.rfind('[', 0, m.start() + 1)
         words = code[b + 1:m.end()].split() if b >= 0 else []
         arg = words[0] if len(words) > 1 else ''
-    return re.sub(r'[\s&()*]', '', arg)
+    return _lock_key(arg)
+
+
+def _lock_key(expr):
+    """A lock expression as a key: no spacing, address-of, casts' parens or derefs, and no
+    `this->` or leading `::`, which name the same member or global as the bare name."""
+    return re.sub(r'^(?:this(?:->|\.)|::)+', '', re.sub(r'[\s&()*]', '', expr))
 
 
 CONTAINER_HEAD = re.compile(r'(?:\bextern\s*|\bnamespace(?:\s+[\w:]+)?\s*)$')
@@ -977,7 +992,8 @@ def lock_section(body, m):
     (from, to) span of body from that unlock to the exit statement that ends its
     branch, which does not.
     An unlock call whose lock cannot be read (`cn1ScreenUnlocked()`) never ends a
-    section whose lock can."""
+    section whose lock can, and a conditional one (`if (y) unlock(&m);`) neither ends it
+    nor opens an early exit: the lock may still be held after it."""
     g = m.group(0)
     if '@synchronized' in g:
         b = body.find('{', m.end())
@@ -990,6 +1006,8 @@ def lock_section(body, m):
         ut = lock_target(body, u)
         if target and ut != target:
             continue
+        if _conditional(body, u.start()):
+            continue
         if body.count('{', m.end(), u.start()) > body.count('}', m.end(), u.start()):
             early.append((u.start(), _early_exit_end(body, u.end(), enclosing_end(body, u.start()))))
             continue
@@ -997,7 +1015,45 @@ def lock_section(body, m):
     return m.end(), enclosing_end(body, m.start()), early
 
 
-TAIL_END = re.compile(EXIT.pattern + r'|\bcase\b|\bdefault\s*:')
+TAIL_END = re.compile(EXIT.pattern + r'|\bcase\b|\bdefault\s*:|\b[A-Za-z_]\w*\s*:(?!:)')
+COND_HEAD = re.compile(r'\s*(?:(?:case\b.*?[^:]|default|[A-Za-z_]\w*)\s*:(?!:)\s*)*(?:(if|while|for|switch)\s*\(|else\b)')
+
+
+def _conditional(body, pos):
+    """Whether the statement holding pos runs only on a condition: the body of an
+    `if`/`else`/`while`/`for` with no braces of its own, or behind `?`, `&&` or `||`. Not
+    the condition itself: `if (pthread_mutex_unlock(&m) != 0)` always unlocks."""
+    depth, j = 0, pos - 1
+    while j >= 0:
+        c = body[j]
+        if c in ')]':
+            depth += 1
+        elif c in '([':
+            depth -= 1
+        elif depth <= 0 and c in ';{}':
+            break
+        j -= 1
+    head = body[j + 1:pos]
+    k = COND_HEAD.match(head)
+    if k:
+        if not k.group(1):
+            return True
+        # Past the condition's closing paren (the body), or still inside it.
+        depth = 0
+        for c in head[k.end() - 1:]:
+            depth += {'(': 1, ')': -1}.get(c, 0)
+            if depth == 0:
+                return True
+        return False
+    depth = 0
+    for i, c in enumerate(head):
+        if c in '([':
+            depth += 1
+        elif c in ')]':
+            depth -= 1
+        elif depth == 0 and (c == '?' or head.startswith('&&', i) or head.startswith('||', i)):
+            return True
+    return False
 
 
 def _statement_start(body, pos):
@@ -1011,8 +1067,9 @@ def _statement_start(body, pos):
 
 def _early_exit_end(body, pos, limit):
     """Where the tail of an early exit that unlocked at pos ends: after the first exit
-    statement at the unlock's own depth (`return`, `goto`, `break`...), or at the next `case`
-    or `default` label there, whichever comes first, else at limit, the end of its block.
+    statement at the unlock's own depth (`return`, `goto`, `break`...), or at the next label
+    there (`case`, `default`, a goto target), whichever comes first, else at limit, the end
+    of its block. A label can be reached with the lock held.
     Not simply the block: in a switch that block holds every later `case`, which still holds
     the lock when it is entered directly, fallen into or not. Only an exit that is a
     statement of its own counts: a conditional `if (x) return;` is not where the branch
@@ -1571,6 +1628,19 @@ def self_test():
         ('rule 5: a scoped C++ member unlock ends only its own lock', 5, {
             'a.mm': 'void f(void) {\n v[i] = 1;\n A::mtx.lock(); %s\n B::mtx.unlock();\n usleep(5);\n'
                     ' A::mtx.unlock();\n}\n' % g}),
+        ('rule 5: an unlock that is the body of an if does not open an early exit', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (e) {\n  if (y) pthread_mutex_unlock(&m);\n'
+                   '  usleep(5);\n }\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock that is the body of an if does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (y) pthread_mutex_unlock(&m);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a goto target after an early exit is reached holding the lock', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (a) goto held;\n if (e) {\n'
+                   '  pthread_mutex_unlock(&m);\n  if (x) return;\n held:\n  usleep(5);\n  return;\n }\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: two template instantiations hold two locks', 5, {
+            'a.mm': 'void f(void) {\n v[i] = 1;\n Box<A>::get().mu.lock(); %s\n Box<B>::get().mu.unlock();\n'
+                    ' usleep(5);\n Box<A>::get().mu.unlock();\n}\n' % g}),
         ('rule 5: a port holder calls a runtime function that waits', 5, {
             PORT_DIRS[0] + '/a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n rt();\n'
                                    ' pthread_mutex_unlock(&m);\n}\n' % g,
@@ -1615,7 +1685,12 @@ def self_test():
                     ' pthread_mutex_lock(&m9); %s\n if (e) {\n  pthread_mutex_unlock(&m9);\n'
                     '  if (y) return;\n  usleep(5);\n  return;\n }\n x();\n pthread_mutex_unlock(&m9);\n}\n'
                     % (g.replace('G guards', 'G7 guards'), g.replace('G guards', 'G8 guards'),
-                       g.replace('G guards', 'G9 guards'))}),
+                       g.replace('G guards', 'G9 guards')),
+            # `this->` names the bare member; an unlock in a condition always runs.
+            'i.mm': 'void f(void) {\n v[i] = 1;\n this->mtx10.lock(); %s\n x();\n mtx10.unlock();\n usleep(5);\n'
+                    ' pthread_mutex_lock(&m11); %s\n if (pthread_mutex_unlock(&m11) != 0) {\n  x();\n }\n'
+                    ' usleep(5);\n}\n'
+                    % (g.replace('G guards', 'G10 guards'), g.replace('G guards', 'G11 guards'))}),
         ('rule 6: the main-thread claim holds when the entry dispatches async', {
             'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n dispatch_async(q, ^{ h(); });\n}\n'}),
