@@ -387,6 +387,32 @@ def enclosing_start(code, pos):
     return 0
 
 
+CASTS = ('static_cast', 'dynamic_cast', 'reinterpret_cast', 'const_cast')
+
+
+def _template_open(code, close):
+    """Offset of the `<` opening the template argument list whose `>` is at close, or None
+    when that `>` closes no such list: a comparison or shift (`x > y`, `a >> b`), anything
+    with an operator or a statement boundary in it, or a cast, whose parenthesized operand
+    is the object (`static_cast<std::mutex&>(mtx)` is `mtx`), not part of a name."""
+    depth, j = 0, close
+    while j >= 0:
+        c = code[j]
+        if c == '>':
+            depth += 1
+        elif c == '<':
+            depth -= 1
+            if depth == 0:
+                break
+        elif not (c.isalnum() or c in '_:,*& \t\n'):
+            return None
+        j -= 1
+    name = re.search(r'([A-Za-z_]\w*)\s*$', code[max(j - 200, 0):max(j, 0)])
+    if j < 0 or not name or name.group(1) in CASTS:
+        return None
+    return j
+
+
 def _member_receiver(code, m):
     """The object of a C++ member call `mtx.lock()` / `p->unlock()` a LOCKS/UNLOCK match is
     part of, or None when the match is not one. Only a call with no arguments is: in
@@ -416,13 +442,10 @@ def _member_receiver(code, m):
         elif c == '.' or (c in '>:' and i > 1 and code[i - 2] == ('-' if c == '>' else ':')):
             i = len(code[:i - (1 if c == '.' else 2)].rstrip())
         elif c == '>' and (code[i:].lstrip()[:2] == '::' or code[i:].lstrip()[:1] == '('):
-            depth, j = 0, i - 1
-            while j >= 0:
-                depth += {'>': 1, '<': -1}.get(code[j], 0)
-                if depth == 0:
-                    break
-                j -= 1
-            i = max(j, 0)
+            j = _template_open(code, i - 1)
+            if j is None:
+                break
+            i = j
         elif c in ')]' and code[i:].lstrip()[:1] in ('.', '-', '['):
             depth, j = 0, i - 1
             while j >= 0:
@@ -780,28 +803,15 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
             found_parking.discard(name)
 
         # Rule 4: blocking I/O inside a lock's critical section that is not parked.
+        # The section is rule 5's (lock_section): it ends at this lock's own unconditional
+        # unlock, and an early exit's tail, which has released it, is not part of it.
         for m in locks:
             lp = m.start()
-            if '@synchronized' in m.group(0) or 'lock_guard' in m.group(0) or 'scoped_lock' in m.group(0) \
-                    or 'unique_lock' in m.group(0) or 'shared_lock' in m.group(0):
-                if '@synchronized' in m.group(0):
-                    b = body.find('{', m.end())
-                    sec_end = matching_brace(body, b) if b >= 0 else len(body)
-                else:
-                    sec_end = enclosing_end(body, lp)
-            else:
-                # the unlock of THIS lock: with a and b nested, unlock(b) ends b's section only
-                target = lock_target(body, m)
-                sec_end = None
-                for u in UNLOCK.finditer(body, m.end()):
-                    ut = lock_target(body, u)
-                    if not target or not ut or ut == target:
-                        sec_end = u.start()
-                        break
-                if sec_end is None:
-                    sec_end = enclosing_end(body, lp)
+            _, sec_end, early = lock_section(body, m)
             for io in sorted(ios, key=lambda x: x.start()):
                 if not m.end() <= io.start() < sec_end:
+                    continue
+                if any(a <= io.start() < z for a, z in early):
                     continue
                 # parking judged on the I/O's own path, not by source-text span
                 if parked_at.get(lp) and parked_at.get(io.start()):
@@ -1020,9 +1030,13 @@ COND_HEAD = re.compile(r'\s*(?:(?:case\b.*?[^:]|default|[A-Za-z_]\w*)\s*:(?!:)\s
 
 
 def _conditional(body, pos):
-    """Whether the statement holding pos runs only on a condition: the body of an
-    `if`/`else`/`while`/`for` with no braces of its own, or behind `?`, `&&` or `||`. Not
-    the condition itself: `if (pthread_mutex_unlock(&m) != 0)` always unlocks."""
+    """Whether the code at pos runs only on a condition: the body of an `if`/`else`/`while`/
+    `for` with no braces of its own, an operand behind `&&`, `||` or `?` at any level of
+    the expression holding it (`if (x && unlock(&m) == 0)`, `f(c ? unlock(&m) : 0)`), or a
+    `for` loop's increment. Not a condition itself, `if (pthread_mutex_unlock(&m) != 0)`,
+    and not an operand after a comma: `v = a ? b : c, unlock(&m);` always unlocks."""
+    # Back to the brace that opens the region, not to a `;`: one inside parentheses
+    # separates a for header's clauses and does not end the statement.
     depth, j = 0, pos - 1
     while j >= 0:
         c = body[j]
@@ -1030,28 +1044,41 @@ def _conditional(body, pos):
             depth += 1
         elif c in '([':
             depth -= 1
-        elif depth <= 0 and c in ';{}':
+        elif depth <= 0 and c in '{}':
             break
         j -= 1
-    head = body[j + 1:pos]
-    k = COND_HEAD.match(head)
-    if k:
-        if not k.group(1):
-            return True
-        # Past the condition's closing paren (the body), or still inside it.
-        depth = 0
-        for c in head[k.end() - 1:]:
-            depth += {'(': 1, ')': -1}.get(c, 0)
-            if depth == 0:
-                return True
-        return False
-    depth = 0
-    for i, c in enumerate(head):
+    start = j + 1
+    # One entry per group still open at pos: [guarded, `;` count, is a for header].
+    levels = [[False, 0, False]]
+    for i in range(j + 1, pos):
+        c = body[i]
         if c in '([':
-            depth += 1
+            levels.append([False, 0, c == '(' and re.search(r'\bfor\s*$', body[start:i]) is not None])
         elif c in ')]':
-            depth -= 1
-        elif depth == 0 and (c == '?' or head.startswith('&&', i) or head.startswith('||', i)):
+            if len(levels) > 1:
+                levels.pop()
+        elif c == ';':
+            if len(levels) == 1:
+                start = i + 1
+            levels[-1][0] = False
+            levels[-1][1] += 1
+        elif c == ',':
+            levels[-1][0] = False
+        elif c == '?' or body.startswith('&&', i) or body.startswith('||', i):
+            levels[-1][0] = True
+    if any(g for g, _, _ in levels) or any(f and n >= 2 for _, n, f in levels):
+        return True
+    head = body[start:pos]
+    k = COND_HEAD.match(head)
+    if not k:
+        return False
+    if not k.group(1):
+        return True
+    # Past the condition's closing paren is the body; inside it, the guards above decided.
+    depth = 0
+    for c in head[k.end() - 1:]:
+        depth += {'(': 1, ')': -1}.get(c, 0)
+        if depth == 0:
             return True
     return False
 
@@ -1080,6 +1107,10 @@ def _early_exit_end(body, pos, limit):
         if not _statement_start(body, x.start()):
             continue
         if not EXIT.match(body, x.start()):
+            # `completion:` after a block argument (`animations:^{ ... }\n completion:`)
+            # starts a line after a brace like a label does, but sits inside the message.
+            if any(body.count(o, pos, x.start()) > body.count(z, pos, x.start()) for o, z in ('[]', '()')):
+                continue
             return x.start()
         semi = body.find(';', x.end(), limit)
         return semi + 1 if semi >= 0 else limit
@@ -1469,6 +1500,12 @@ SELF_TEST = [
     ('rule 4: an AddressBook save under an unparked lock', 4,
      'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
      ' ABAddressBookSave(book, &err); pthread_mutex_unlock(&m); }'),
+    ('rule 4: an unlock that is the body of an if does not end the section', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' if (y) pthread_mutex_unlock(&m);\n send(s, b, n, 0); pthread_mutex_unlock(&m); }'),
+    ('rule 4: an early-exit unlock does not end the section', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' if (e) { pthread_mutex_unlock(&m); return; }\n send(s, b, n, 0); pthread_mutex_unlock(&m); }'),
     ('rule 4: unlock after the resume', 4,
      'void f(void) { CN1_YIELD_THREAD; pthread_mutex_lock(&m); CN1_RESUME_THREAD; fwrite(b, 1, n, fp); pthread_mutex_unlock(&m); }'),
     ('rule 2: a parking function called through a macro alias while yielded', 2,
@@ -1509,6 +1546,9 @@ SELF_TEST = [
      'void f(void) { std::lock_guard<std::mutex> g(m); }'),
 ]
 SELF_TEST_PASS = [
+    ('I/O in an early exit that has unlocked',
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' if (e) { pthread_mutex_unlock(&m); send(s, b, n, 0); return; }\n n++; pthread_mutex_unlock(&m); }\n'),
     ('timedlock keyed on its lock argument, not the timeout',
      'void f(void) { pthread_mutex_timedlock(&m, &dl); // cn1-blocking: holders never wait\n'
      ' n++; pthread_mutex_unlock(&m); send(s, b, n, 0); }\n'),
@@ -1641,6 +1681,15 @@ def self_test():
         ('rule 5: two template instantiations hold two locks', 5, {
             'a.mm': 'void f(void) {\n v[i] = 1;\n Box<A>::get().mu.lock(); %s\n Box<B>::get().mu.unlock();\n'
                     ' usleep(5);\n Box<A>::get().mu.unlock();\n}\n' % g}),
+        ('rule 5: an unlock behind && in a condition does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (x && pthread_mutex_unlock(&m) == 0) {\n  y();\n }\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock behind ? in an argument does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n (void)(c ? pthread_mutex_unlock(&m) : 0);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock in a for loop increment does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (i = 0; i < n; pthread_mutex_unlock(&m)) {\n'
+                   '  x();\n }\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
         ('rule 5: a port holder calls a runtime function that waits', 5, {
             PORT_DIRS[0] + '/a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n rt();\n'
                                    ' pthread_mutex_unlock(&m);\n}\n' % g,
@@ -1690,7 +1739,17 @@ def self_test():
             'i.mm': 'void f(void) {\n v[i] = 1;\n this->mtx10.lock(); %s\n x();\n mtx10.unlock();\n usleep(5);\n'
                     ' pthread_mutex_lock(&m11); %s\n if (pthread_mutex_unlock(&m11) != 0) {\n  x();\n }\n'
                     ' usleep(5);\n}\n'
-                    % (g.replace('G guards', 'G10 guards'), g.replace('G guards', 'G11 guards'))}),
+                    % (g.replace('G guards', 'G10 guards'), g.replace('G guards', 'G11 guards')),
+            # A comma ends what a `?` guards; a selector part after a block argument is no
+            # label, so the early exit's tail runs to its return.
+            'j.m': 'void f(void) {\n pthread_mutex_lock(&m12); %s\n v = a ? b : c, pthread_mutex_unlock(&m12);\n'
+                   ' usleep(5);\n pthread_mutex_lock(&m13); %s\n if (e) {\n  pthread_mutex_unlock(&m13);\n'
+                   '  [UIView animateWithDuration:0.3 animations:^{\n   x();\n  }\n  completion:^(BOOL f) {\n   y();\n'
+                   '  }];\n  usleep(5);\n  return;\n }\n pthread_mutex_unlock(&m13);\n}\n'
+                   % (g.replace('G guards', 'G12 guards'), g.replace('G guards', 'G13 guards')),
+            # A cast's operand is the lock; the cast is not part of its name.
+            'k.mm': 'void f(void) {\n static_cast<std::mutex&>(mtx14).lock(); %s\n x();\n mtx14.unlock();\n'
+                    ' usleep(5);\n}\n' % g.replace('G guards', 'G14 guards')}),
         ('rule 6: the main-thread claim holds when the entry dispatches async', {
             'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n dispatch_async(q, ^{ h(); });\n}\n'}),
