@@ -229,8 +229,9 @@ Errors: 0 runs.
     Over the same rounds the engines' 20k medians spanned 1.9x to 2.3x (libGDX 2.18 to 4.11 ms, Godot C# 2.05 to 4.71 ms, Bevy
     1.29 to 2.86 ms). The spread did not follow the VM's recorded load: in round 2 of the paced series (load 6.03) Bevy's 20k
     median, 1.29 ms, was below Codename One's 1.30 ms, and in round 3 (load 5.57, its quietest) it was 1.60 against 1.23. The
-    tail probes, run later with the Mac at a load average of 39 to 82, measured Codename One's 20k step at 2.23 to 2.31 ms,
-    Bevy's at 2.53, Godot C#'s at 3.63 and libGDX's at 4.09.
+    tail probes, run later with the Mac at a load average of 39 to 82, measured Codename One's 20k step at 2.27 ms uncapped
+    against Bevy's 2.53 in the first batch, and at 2.31 ms at the default pacing against Godot C#'s 3.63 and libGDX's 4.09 in the
+    second.
   - Render-limited numbers are suspect under software GL, so the in-app simulation step time is reported separately.
   - Every arm measures the step the same way: a monotonic clock around the step, 10 microsecond histogram buckets, p50 and p99
     from the histogram, max exact.
