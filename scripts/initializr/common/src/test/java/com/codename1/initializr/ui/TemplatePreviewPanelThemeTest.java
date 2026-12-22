@@ -62,9 +62,16 @@ public class TemplatePreviewPanelThemeTest extends AbstractTest {
         panel.setOptions(inLanguage(ProjectOptions.PreviewLanguage.HEBREW));
         assertTrue(panel.getLastLiveFormForTesting().getContentPane().isRTL(), "a Hebrew preview is right to left");
         assertFalse(new Label("page").isRTL(), "the page itself stays left to right after a Hebrew preview");
+        // Its button's dialog opens later, once the direction is the page's again.
+        assertTrue(panel.previewDialogBody("x").isRTL(), "a Hebrew preview's dialog is right to left");
+        assertFalse("Welcome to Codename One".equals(panel.previewDialogBody("Welcome to Codename One").getText()),
+                "a Hebrew preview's dialog is in Hebrew");
 
         panel.setOptions(inLanguage(ProjectOptions.PreviewLanguage.ENGLISH));
         assertFalse(panel.getLastLiveFormForTesting().getContentPane().isRTL(), "English after Hebrew is left to right");
+        assertFalse(panel.previewDialogBody("x").isRTL(), "English after Hebrew has a left to right dialog");
+        assertEqual("Welcome to Codename One", panel.previewDialogBody("Welcome to Codename One").getText(),
+                "English after Hebrew has an English dialog");
 
         panel.setOptions(inLanguage(ProjectOptions.PreviewLanguage.ARABIC));
         panel.setTemplate(Template.PYTHON);

@@ -305,6 +305,13 @@ public final class JavaScriptSemanticOverlay {
         return ta.isEditable() && ta.isEnabled() && !HTML5Implementation.isPhoneOrTablet_();
     }
 
+    /// Forgets which element holds DOM focus, so the next update gives the framework's focused
+    /// node its element again. Called when a native picker's list closes: the list took DOM
+    /// focus, and removing it from the page left focus nowhere the overlay knows of.
+    void focusReleased() {
+        focusedNodeId = -1;
+    }
+
     /**
      * Removes every element from the overlay and drops the retained state.
      */

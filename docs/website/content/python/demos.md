@@ -15,12 +15,12 @@ cn1 new mygame --template ledge
 ```
 
 Each project holds an app and its server, started separately. From the project directory, `./run.sh` runs the
-app in the simulator. The Python server is in `python-backend`: run `cd python-backend`
-and then `cn1 run`, which serves it on `http://localhost:8080`. `./run-server.sh` starts the template's Java
-server instead, which is the one the app is built and tested against. The Python server's tests start the
-template's Java classes on a JVM built from the Codename One repository, so they run from a checkout of it.
-Each template's Python implementor's guide lists the steps, as [Plaza's does](/python/developer-guide/plaza-implementors-guide/#_tests),
-and [Testing a Python server](/python/developer-guide/python-backend-testing/) explains the setup.
+app in the simulator against the server `./run-server.sh` starts: the template's Java server, which is the one
+the app is built and tested against. The Python server is in `python-backend`. It imports Java classes from the
+template's shared module or the app kit, so it's built, run and tested from a checkout of the Codename One
+repository, where those classes are built. Each template's Python implementor's guide lists the steps, as
+[Plaza's does](/python/developer-guide/plaza-implementors-guide/#_running_the_python_edition), and
+[Testing a Python server](/python/developer-guide/python-backend-testing/) explains the test setup.
 [The Python getting-started guide](/python/getting-started/) covers
 `cn1 run` and `cn1 build` for each target.
 

@@ -916,6 +916,19 @@ public class GeneratorModel {
     /// localization, generated README/.gitignore/skills) into an ordered map of
     /// path -> bytes. This is the I/O phase, kept separate from the zip assembly.
     Map<String, byte[]> collectProjectEntries() throws IOException {
+        mainClassClash = null;
+        Map<String, byte[]> entries = collectEntries();
+        if (mainClassClash != null) {
+            throw new IOException(mainClassClash);
+        }
+        return entries;
+    }
+
+    /// A clash [#refuseClashingMainClass(String, String, String)] found in the main class's
+    /// own file, held until every file was read in case another names the clash better.
+    private String mainClassClash;
+
+    private Map<String, byte[]> collectEntries() throws IOException {
         if (template.isPython()) {
             return collectPythonProjectEntries();
         }
@@ -1634,17 +1647,24 @@ public class GeneratorModel {
     }
 
     private void copyEntryToMap(String sourceName, byte[] sourceData, Map<String, byte[]> mergedEntries, ZipEntryType zipType) throws IOException {
+        copyEntryToMap(sourceName, sourceData, mergedEntries, zipType, true);
+    }
+
+    /// `fromTemplate` is false for a file the generator writes itself, which may already
+    /// carry the new main class's name and is never checked for a clash with it.
+    private void copyEntryToMap(String sourceName, byte[] sourceData, Map<String, byte[]> mergedEntries, ZipEntryType zipType,
+                                boolean fromTemplate) throws IOException {
         String targetName = mapTargetPath(sourceName, zipType);
         if (targetName == null) {
             return;
         }
-        byte[] targetData = applyDataReplacements(targetName, sourceData);
+        byte[] targetData = applyDataReplacements(fromTemplate ? sourceName : null, targetName, sourceData);
         mergedEntries.put(targetName, targetData);
     }
 
     private void copySingleTextEntryToMap(String targetPath, String content, Map<String, byte[]> mergedEntries, ZipEntryType zipType) throws IOException {
         byte[] sourceData = content.getBytes("UTF-8");
-        copyEntryToMap(targetPath, sourceData, mergedEntries, zipType);
+        copyEntryToMap(targetPath, sourceData, mergedEntries, zipType, false);
     }
 
     /// Where an entry lands in the generated project, or null to leave it out.
@@ -1812,12 +1832,78 @@ public class GeneratorModel {
                 || "AGENTS.md".equals(targetPath);
     }
 
+    /// Refuses a main class named after something the template's code already names: `Form`
+    /// beside `import com.codename1.ui.*`, `Prefs` beside the template's own `Prefs`. Renamed,
+    /// the main class would clash with it, and the project would fail its first build. Only a
+    /// file that sees the main class can clash: one in its package, one that imports its
+    /// package on demand, one that names it. Of these, one that does not name it is spared
+    /// when it brings the name in with an import of its own, which shadows the package's
+    /// class. `content` is the template's, read before the rename, so the check holds for
+    /// every template with no list of names to keep.
+    ///
+    /// A clash in the main class's own file is reported last: the file of the template's that
+    /// declares the name, when there is one, is what to read ("Wayline already has a Prefs").
+    private void refuseClashingMainClass(String sourceName, String targetPath, String content) throws IOException {
+        if ("MyAppName".equals(appName) || template.SOURCE_MAIN_CLASS.equals(appName)
+                || content.indexOf(appName) < 0) {
+            return;
+        }
+        // The cheap tests first: this runs over every source of a template, in a browser.
+        boolean seesPackage = inMainClassPackage(targetPath)
+                || content.indexOf("import com.example.myapp.*") >= 0
+                || content.indexOf("import " + template.SOURCE_PACKAGE + ".*") >= 0;
+        boolean namesMainClass = ProjectNames.usesName(content, "MyAppName")
+                || ProjectNames.usesName(content, template.SOURCE_MAIN_CLASS);
+        if ((!seesPackage && !namesMainClass) || !ProjectNames.usesName(content, appName)
+                || (!namesMainClass && ProjectNames.importsName(content, appName))) {
+            return;
+        }
+        String file = sourceName.substring(sourceName.lastIndexOf('/') + 1);
+        int dot = file.lastIndexOf('.');
+        String type = dot < 0 ? file : file.substring(0, dot);
+        if ("MyAppName".equals(type) || template.SOURCE_MAIN_CLASS.equals(type)) {
+            if (mainClassClash == null) {
+                mainClassClash = "Main class cannot be " + appName + ": the template's main class already uses "
+                        + appName + " for something else. Choose another name.";
+            }
+            return;
+        }
+        throw new IOException("Main class cannot be " + appName + ": the template already uses " + appName
+                + ", in " + targetPath + ". Choose another name.");
+    }
+
+    /// Whether `targetPath` is a source of the main class's own package, on the application's
+    /// class path: its module, main or test, or the `shared` module that module depends on. The
+    /// server is compiled apart from the application, so its classes in the same package
+    /// never meet the main class.
+    private boolean inMainClassPackage(String targetPath) {
+        String dir = targetPath.substring(0, targetPath.lastIndexOf('/') + 1);
+        String packagePath = packageName.replace('.', '/') + "/";
+        String[] roots = {appDir() + "src/main/java/", appDir() + "src/test/java/", appDir() + "src/main/kotlin/",
+                appDir() + "src/test/kotlin/", "shared/src/main/java/"};
+        for (String root : roots) {
+            if (dir.equals(root + packagePath)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private byte[] applyDataReplacements(String targetPath, byte[] sourceData) throws IOException {
+        return applyDataReplacements(null, targetPath, sourceData);
+    }
+
+    /// `sourceName` is the entry's name in the template, or null for a file the generator
+    /// writes itself: only the template's sources are checked for a clash with the main class.
+    private byte[] applyDataReplacements(String sourceName, String targetPath, byte[] sourceData) throws IOException {
         if (!isTextFile(targetPath)) {
             return sourceData;
         }
 
         String content = StringUtil.newString(sourceData);
+        if (sourceName != null && (targetPath.endsWith(".java") || targetPath.endsWith(".kt"))) {
+            refuseClashingMainClass(sourceName, targetPath, content);
+        }
         if (template.SETTINGS != null && (appDir() + "codenameone_settings.properties").equals(targetPath)) {
             // Ahead of the replacements below, which the template's hints get too.
             content = (content.endsWith("\n") ? content : content + "\n") + readResourceToString(template.SETTINGS);

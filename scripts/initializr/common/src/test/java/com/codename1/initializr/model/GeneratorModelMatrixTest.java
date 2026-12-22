@@ -136,6 +136,7 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         validateVersionGate();
         validateMavenProjectTypeBeforeTheGate();
         validateMavenRefusals();
+        validateMainClassClashes();
         validateFullStackTemplate();
         validateReelGate();
         validateSplatGate();
@@ -705,6 +706,45 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             missing = expected.getMessage();
         }
         assertNotNull(missing, "A stylesheet without the variables must fail the generation, not drop the choice");
+    }
+
+    /// A main class named after something the template's code already names fails the first
+    /// build, so the generator refuses it; a name the code does not use is fine, even one
+    /// that a package the code imports on demand also has.
+    private void validateMainClassClashes() throws Exception {
+        ProjectOptions defaults = ProjectOptions.defaults();
+        assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "Form", "com.acme.clash", defaults),
+                "Main class cannot be Form", "the main class makes a com.codename1.ui.Form");
+        assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "Lifecycle", "com.acme.clash", defaults),
+                "Main class cannot be Lifecycle", "the main class imports and extends Lifecycle");
+        assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.KOTLIN, "Form", "com.acme.clash", defaults),
+                "Main class cannot be Form", "the Kotlin main class imports Form");
+        ProjectOptions fullStack = mavenOptions(ProjectOptions.ProjectType.APP_WITH_BACKEND, false);
+        assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.WAYLINE, "Prefs", "com.acme.clash",
+                        fullStack, WAYLINE_VERSION),
+                "in common/src/main/java/com/acme/clash/Prefs.java", "Prefs is a class of Wayline's own package");
+        assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.WAYLINE, "Account", "com.acme.clash",
+                        fullStack, WAYLINE_VERSION),
+                "uses Account for something else. Choose", "Wayline's main class names an Account of its own");
+        // The server's SecurityConfig, in the main class's package, takes a Config; the server is
+        // compiled apart from the application, so the two never meet.
+        assertNotNull(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.WAYLINE, "Config", "com.acme.clash",
+                fullStack, WAYLINE_VERSION).collectProjectEntries(), "a name only the server uses is free");
+        assertNotNull(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "Calendar", "com.acme.clash", defaults)
+                .collectProjectEntries(), "com.codename1.ui has a Calendar, but the main class never names it");
+
+        assertTrue(ProjectNames.usesName("import com.codename1.io.Log;\nclass A {}", "Log"), "an import brings Log in");
+        assertFalse(ProjectNames.usesName("import com.codename1.io.Log.Level;\n", "Log"), "an import of Log's member");
+        assertTrue(ProjectNames.usesName("import a.B as Log\n", "Log"), "a Kotlin import's alias");
+        assertFalse(ProjectNames.usesName("import a.Log as B\n", "Log"), "a Kotlin import's aliased name");
+        assertFalse(ProjectNames.usesName("// Log\n/* Log */ String s = \"Log\"; char c = '\\'';", "Log"),
+                "comments and literals");
+        assertFalse(ProjectNames.usesName("String t = \"\"\"\n  Log\n\"\"\";", "Log"), "a text block");
+        assertFalse(ProjectNames.usesName("x = java.util.Log.get(); y = a . Log;", "Log"), "a name after a dot");
+        assertFalse(ProjectNames.usesName("package com.Log.app;", "Log"), "the package declaration");
+        assertFalse(ProjectNames.usesName("LogView v = new XLog();", "Log"), "part of a longer name");
+        assertTrue(ProjectNames.usesName("@Override void a() {}", "Override"), "an annotation");
+        assertTrue(ProjectNames.usesName("String s = \"a\"; Log.p(s);", "Log"), "a name after a literal");
     }
 
     private void assertRefused(GeneratorModel model, String expectedReason, String message) {

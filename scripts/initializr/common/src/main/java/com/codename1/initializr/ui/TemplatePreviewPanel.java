@@ -39,6 +39,7 @@ import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.InterFormContainer;
 import com.codename1.ui.Label;
+import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -106,6 +107,9 @@ public class TemplatePreviewPanel {
         }
     }
 
+    /// Whether the preview last built is right to left: its language's bundle says so.
+    private boolean previewRtl;
+
     private Form createBarebonesPreviewForm(ProjectOptions options) {
         // The direction is the look and feel's, global, and a bundle sets it only when
         // it names one (@rtl): after a Hebrew preview, the English and Python previews
@@ -114,10 +118,32 @@ public class TemplatePreviewPanel {
         LookAndFeel laf = UIManager.getInstance().getLookAndFeel();
         laf.setRTL(false);
         try {
-            return buildPreviewForm(options);
+            Form form = buildPreviewForm(options);
+            previewRtl = laf.isRTL();
+            return form;
         } finally {
             laf.setRTL(false);
         }
+    }
+
+    /// The body of the preview's dialog, as `Dialog.show(title, text, "OK", null)` makes it --
+    /// translated by the preview's bundle, which stays installed until the next preview -- but
+    /// laid out in the preview's direction. The dialog opens when the preview's button is
+    /// pressed, after the direction was put back; holding the global flag while a modal
+    /// dialog is open would mirror whatever the page builds meanwhile. The title and the one
+    /// button are centred, so the direction changes nothing about them.
+    TextArea previewDialogBody(String text) {
+        TextArea body = new TextArea(UIManager.getInstance().localize(text, text), 3, 30);
+        body.setUIID("DialogBody");
+        body.setEditable(false);
+        body.setRTL(previewRtl);
+        return body;
+    }
+
+    private void showPreviewDialog(String title, String text) {
+        Command ok = new Command("OK");
+        Dialog.show(title, previewDialogBody(text), ok, new Command[] {ok}, Dialog.getDefaultDialogType(),
+                null, 0, null);
     }
 
     private Form buildPreviewForm(ProjectOptions options) {
@@ -130,7 +156,7 @@ public class TemplatePreviewPanel {
         Button helloButton = new Button("Hello World");
         helloButton.setName("previewHelloButton");
         helloButton.setUIID("Button");
-        helloButton.addActionListener(e -> Dialog.show("Hello Codename One", "Welcome to Codename One", "OK", null));
+        helloButton.addActionListener(e -> showPreviewDialog("Hello Codename One", "Welcome to Codename One"));
         form.add(helloButton);
         // Decorative hamburger on the left of the title bar -- it mimics a side
         // menu in the preview mockup but intentionally does nothing.
