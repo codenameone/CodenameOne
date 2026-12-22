@@ -65,6 +65,11 @@ public class InPlaceEditViewNativeImpl {
                             Display.getInstance().callSerially(() -> InPlaceEditViewTest.onError(stop));
                             return;
                         }
+                        String back = backClosingEditorProblem(androidImpl, ta);
+                        if (back != null) {
+                            Display.getInstance().callSerially(() -> InPlaceEditViewTest.onError(back));
+                            return;
+                        }
                         for (int i = 0; i < 50; i++) {
                             // Start editing
                             callOnEdtAndWait(() -> InPlaceEditView.edit(androidImpl, ta, ta.getConstraint()));
@@ -161,6 +166,67 @@ public class InPlaceEditViewNativeImpl {
             return null;
         } finally {
             callOnEdtAndWait(() -> Display.getInstance().setProperty("showVkb", null));
+        }
+    }
+
+    /// Back over an edited field closes the editor, and that is all it does. Android 16 hands
+    /// the same press to the activity's back callback too, between its DOWN and its UP, and the
+    /// callback ran the form's back command unless the key path had claimed the press: the
+    /// editor did not, so one Back over a search field closed the keyboard and then left the
+    /// app. The DOWN goes to the editor the way the window delivers it, before the input
+    /// method, and the activity's back entry point -- the one the callback runs -- fires before
+    /// the UP.
+    ///
+    /// @return why the check failed, or null when the press only closed the editor
+    private static String backClosingEditorProblem(final AndroidImplementation impl, final TextArea ta)
+            throws Throwable {
+        final android.app.Activity activity = AndroidNativeUtil.getActivity();
+        if (activity == null) {
+            return "no activity to send the back press to";
+        }
+        final Form form = ta.getComponentForm();
+        final com.codename1.ui.Command[] previous = new com.codename1.ui.Command[1];
+        final boolean[] ran = new boolean[1];
+        callOnEdtAndWait(() -> {
+            previous[0] = form.getBackCommand();
+            form.setBackCommand(com.codename1.ui.Command.create("Back", null, e -> ran[0] = true));
+        });
+        try {
+            callOnEdtAndWait(() -> InPlaceEditView.edit(impl, ta, ta.getConstraint()));
+            Thread.sleep(1500);
+            final String[] problem = new String[1];
+            final java.util.concurrent.CountDownLatch pressed = new java.util.concurrent.CountDownLatch(1);
+            activity.runOnUiThread(() -> {
+                try {
+                    android.view.View focused = activity.getCurrentFocus();
+                    if (!(focused instanceof android.widget.EditText)) {
+                        problem[0] = "editing did not focus a native editor: " + focused;
+                        return;
+                    }
+                    android.view.View decor = activity.getWindow().getDecorView();
+                    long t = android.os.SystemClock.uptimeMillis();
+                    decor.dispatchKeyEventPreIme(new android.view.KeyEvent(t, t,
+                            android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK, 0));
+                    activity.onBackPressed();
+                    decor.dispatchKeyEventPreIme(new android.view.KeyEvent(t, t + 50,
+                            android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK, 0));
+                } finally {
+                    pressed.countDown();
+                }
+            });
+            if (!pressed.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                return "the UI thread did not deliver the back press";
+            }
+            if (problem[0] != null) {
+                return problem[0];
+            }
+            // the callback's press and release reach the form through the EDT
+            Thread.sleep(1000);
+            final boolean[] backRan = new boolean[1];
+            callOnEdtAndWait(() -> backRan[0] = ran[0]);
+            return backRan[0] ? "one Back that closed the native editor also ran the form's back command" : null;
+        } finally {
+            callOnEdtAndWait(() -> form.setBackCommand(previous[0]));
         }
     }
 

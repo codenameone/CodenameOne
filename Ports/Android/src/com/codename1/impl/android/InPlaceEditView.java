@@ -2445,6 +2445,16 @@ public class InPlaceEditView extends FrameLayout{
         @Override
         public boolean onKeyPreIme(int keyCode, KeyEvent event) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
+                // This press closes the editor and is spent on that. Android 16 also hands
+                // the same press to the activity's back callback, between its DOWN and its
+                // UP, and the callback stands down only for a gesture the key path has
+                // claimed -- unclaimed, it ran the form's back command too, so one Back
+                // over a search field closed the keyboard AND left the app.
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    PredictiveBackBridge.keyEventBackStarted();
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    PredictiveBackBridge.keyEventBackFinished();
+                }
                 endEditing(InPlaceEditView.REASON_SYSTEM_KEY, false, true, 0);
                 return true;
             }
