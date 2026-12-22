@@ -389,8 +389,11 @@ def enclosing_start(code, pos):
 
 def _member_receiver(code, m):
     """The object of a C++ member call `mtx.lock()` / `p->unlock()` a LOCKS/UNLOCK match is
-    part of, or None when the match is not a member call."""
+    part of, or None when the match is not one. Only a call with no arguments is: in
+    `ops->unlock(&m)` the argument names the lock, and lock_target keys on it."""
     t = m.group(0)
+    if t.rstrip().endswith('(') and not code[m.end():].lstrip().startswith(')'):
+        return None
     k = len(t) - len(t.lstrip())
     if t[k:k + 1] in ('.', '-'):
         end = m.start() + k
@@ -399,14 +402,19 @@ def _member_receiver(code, m):
         if not (head.endswith('.') or head.endswith('->')) or head.endswith('...'):
             return None
         end = len(head) - (1 if head.endswith('.') else 2)
-    i = end
+    # Spacing is free around every operator (`mtx .lock()`, `p -> q`), and `::` is part of a
+    # name, so `A::mtx` and `B::mtx` stay two locks. A bracket group is part of the receiver
+    # only when an operator follows it (`get().lock()`, `a[i].mu`, `((T*)p)->lock()`): one
+    # followed by a name is a cast or a condition, as in `(void)mtx.lock()` or
+    # `if (c) mtx.lock()`, and not part of the lock.
+    i = len(code[:end].rstrip())
     while i > 0:
         c = code[i - 1]
-        if c.isalnum() or c in '_.':
+        if c.isalnum() or c == '_':
             i -= 1
-        elif c == '>' and i > 1 and code[i - 2] == '-':
-            i -= 2
-        elif c in ')]':
+        elif c == '.' or (c in '>:' and i > 1 and code[i - 2] == ('-' if c == '>' else ':')):
+            i = len(code[:i - (1 if c == '.' else 2)].rstrip())
+        elif c in ')]' and code[i:].lstrip()[:1] in ('.', '-', '['):
             depth, j = 0, i - 1
             while j >= 0:
                 depth += {')': 1, ']': 1, '(': -1, '[': -1}.get(code[j], 0)
@@ -414,7 +422,7 @@ def _member_receiver(code, m):
                     break
                 j -= 1
             i = max(j, 0)
-        elif c.isspace() and code[:i].rstrip()[-1:] in ('.', '>') and code[:i].rstrip()[-2:] != '>>':
+        elif c.isspace() and re.search(r'(?:[^.]\.|->|::)$', code[:i].rstrip()):
             i = len(code[:i].rstrip())
         else:
             break
@@ -989,14 +997,33 @@ def lock_section(body, m):
     return m.end(), enclosing_end(body, m.start()), early
 
 
+TAIL_END = re.compile(EXIT.pattern + r'|\bcase\b|\bdefault\s*:')
+
+
+def _statement_start(body, pos):
+    """Whether the token at pos begins a statement: after `;`, a brace, or a label's colon
+    (not `::`). `if (x) return;`, `else break;` and `for (;;) break;` do not."""
+    j = pos - 1
+    while j >= 0 and body[j].isspace():
+        j -= 1
+    return j < 0 or body[j] in ';{}' or (body[j] == ':' and (j == 0 or body[j - 1] != ':'))
+
+
 def _early_exit_end(body, pos, limit):
-    """Where the tail of an early exit that unlocked at pos ends: after the exit statement at
-    the unlock's own depth (`return`, `goto`, `break`...), else at limit, the end of its block.
+    """Where the tail of an early exit that unlocked at pos ends: after the first exit
+    statement at the unlock's own depth (`return`, `goto`, `break`...), or at the next `case`
+    or `default` label there, whichever comes first, else at limit, the end of its block.
     Not simply the block: in a switch that block holds every later `case`, which still holds
-    the lock."""
-    for x in EXIT.finditer(body, pos, limit):
+    the lock when it is entered directly, fallen into or not. Only an exit that is a
+    statement of its own counts: a conditional `if (x) return;` is not where the branch
+    ends."""
+    for x in TAIL_END.finditer(body, pos, limit):
         if body.count('{', pos, x.start()) != body.count('}', pos, x.start()):
             continue
+        if not _statement_start(body, x.start()):
+            continue
+        if not EXIT.match(body, x.start()):
+            return x.start()
         semi = body.find(';', x.end(), limit)
         return semi + 1 if semi >= 0 else limit
     return limit
@@ -1099,7 +1126,9 @@ def _cond_wait_on(m, text, own_target, sync=False):
 # a copy, on the collector thread with no local mark buffer, where the push takes no lock
 # (gcMarkWorklistPush); a parallel worker or an assisting mutator flushes its buffer under
 # gcMarkWorklistMutex, whose holders only copy entries and broadcast. Only the name and the
-# thread-state argument are excused: anything else in the call is still checked. The IR gate
+# thread-state argument are excused: anything else in the call is still checked, a call made
+# inside it or a `threadStateData->field` read alike, as it would be anywhere under a lock. Excusing
+# the whole call would hide whatever its other arguments call. The IR gate
 # excuses the collector the same way (COLLECTOR_ENTRIES in check-ios-native-blocking-ir.py).
 COLLECTOR_CALLS = re.compile(r'\bgcMarkObject\s*\(')
 
@@ -1532,6 +1561,16 @@ def self_test():
         ('rule 5: a C++ member unlock ends only its own lock', 5, {
             'a.mm': 'void f(void) {\n v[i] = 1;\n mtx.lock(); %s\n other.unlock();\n usleep(5);\n'
                     ' mtx.unlock();\n}\n' % g}),
+        ('rule 5: a case that unlocks and falls through does not release the next case', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n switch (k) {\n'
+                   '  case 1: pthread_mutex_unlock(&m);\n  case 2: usleep(5); break;\n }\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a spaced C++ member unlock ends only its own lock', 5, {
+            'a.mm': 'void f(void) {\n v[i] = 1;\n mtx .lock(); %s\n other .unlock();\n usleep(5);\n'
+                    ' mtx .unlock();\n}\n' % g}),
+        ('rule 5: a scoped C++ member unlock ends only its own lock', 5, {
+            'a.mm': 'void f(void) {\n v[i] = 1;\n A::mtx.lock(); %s\n B::mtx.unlock();\n usleep(5);\n'
+                    ' A::mtx.unlock();\n}\n' % g}),
         ('rule 5: a port holder calls a runtime function that waits', 5, {
             PORT_DIRS[0] + '/a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n rt();\n'
                                    ' pthread_mutex_unlock(&m);\n}\n' % g,
@@ -1568,7 +1607,15 @@ def self_test():
                     % (g.replace('G guards', 'G4 guards'), g.replace('G guards', 'G5 guards')),
             'g.m': 'void f(void) {\n pthread_mutex_lock(&m6); %s\n switch (k) {\n'
                    '  case 1: pthread_mutex_unlock(&m6); usleep(5); return;\n  case 2: x(); break;\n }\n'
-                   ' pthread_mutex_unlock(&m6);\n}\n' % g.replace('G guards', 'G6 guards')}),
+                   ' pthread_mutex_unlock(&m6);\n}\n' % g.replace('G guards', 'G6 guards'),
+            # A cast before a member lock, an unlock through an object that names its lock
+            # as an argument, and a conditional return inside an early exit.
+            'h.mm': 'void f(void) {\n v[i] = 1;\n (void)mtx7.lock(); %s\n x();\n mtx7.unlock();\n usleep(5);\n'
+                    ' pthread_mutex_lock(&m8); %s\n x();\n ops->unlock(&m8);\n usleep(5);\n'
+                    ' pthread_mutex_lock(&m9); %s\n if (e) {\n  pthread_mutex_unlock(&m9);\n'
+                    '  if (y) return;\n  usleep(5);\n  return;\n }\n x();\n pthread_mutex_unlock(&m9);\n}\n'
+                    % (g.replace('G guards', 'G7 guards'), g.replace('G guards', 'G8 guards'),
+                       g.replace('G guards', 'G9 guards'))}),
         ('rule 6: the main-thread claim holds when the entry dispatches async', {
             'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n dispatch_async(q, ^{ h(); });\n}\n'}),
