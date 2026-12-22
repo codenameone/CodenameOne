@@ -986,10 +986,12 @@ external*, and one reached while active fails the run: classify it as blocking
 or not, with the reason, after reading whether it can wait. File and socket
 I/O, DNS, `sqlite3_step` and friends count as blocking. A real run also fails
 below parse floors (entries, yields, resumes, locks, sends), so a broken regex
-cannot pass as a clean port. Objective-C sends are **not** fail closed (some 870
-distinct SDK selectors are sent while active; the run prints the count): one waits
-only when `SDK_BLOCKING_SELECTORS`/`SDK_BLOCKING_FAMILIES` names it, so add a new
-waiting SDK call there. Indirect calls reached while active are a ratchet,
+cannot pass as a clean port. Objective-C sends to the SDK fail closed too, by
+selector name: a wait when `SDK_BLOCKING_SELECTORS`/`SDK_BLOCKING_FAMILIES` names
+it, not one when `SDK_NONBLOCKING_SELECTORS` does, and the ~870 left unclassified
+when this was made fail closed are a ratchet
+(`scripts/native-blocking-ir-fixtures/sdk-selector-baseline.txt`): a selector in
+none of them, or a baseline row no longer sent, fails the run. Indirect calls reached while active are a ratchet,
 `BLIND_BASELINE`, and an `EXEMPT` row on a helper is bound to the callers reviewed
 with it (`EXEMPT_CALLERS`): a new site or caller fails until reviewed.
 It needs the iOS SDK and a generated project, so it runs in `scripts-ios.yml`

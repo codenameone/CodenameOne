@@ -23,8 +23,14 @@
 
 #import "CN1WatchConnectivity.h"
 #if !TARGET_OS_WATCH
-// CN1_YIELD_THREAD_IF_ATTACHED around enqueueComplicationUserInfo's durability wait (phone only).
+// CN1_YIELD_THREAD_IF_ATTACHED around enqueueComplicationUserInfo's durability wait (phone only),
+// and CN1_PARKED around the inbox file calls.
 #include "cn1_globals.h"
+#endif
+#ifndef CN1_PARKED
+// A watch slice built without the VM's runtime header: the inbox helpers, shared with the
+// phone where they park, run their file calls unparked, as they did before.
+#define CN1_PARKED(...) do { __VA_ARGS__; } while (0)
 #endif
 
 #if defined(CN1_USE_WATCHCONNECTIVITY) && !TARGET_OS_TV && !TARGET_OS_MACCATALYST
@@ -154,8 +160,8 @@ static NSString *cn1WearableInboxDir(void) {
                                                         NSUserDomainMask, YES);
     NSString *base = dirs.count > 0 ? dirs[0] : NSTemporaryDirectory();
     NSString *dir = [base stringByAppendingPathComponent:@"cn1-wearable-inbox"];
-    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES
-                                               attributes:nil error:NULL];
+    CN1_PARKED([[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES
+                                                          attributes:nil error:NULL]);
     return dir;
 }
 
@@ -263,7 +269,9 @@ static void cn1WearableRetryUnstashed(void) {
             continue;
         }
         NSString *full = [cn1WearableInboxDir() stringByAppendingPathComponent:name];
-        if (![blob writeToFile:full atomically:YES]) {
+        BOOL wrote = NO;
+        CN1_PARKED(wrote = [blob writeToFile:full atomically:YES]);
+        if (!wrote) {
             continue;
         }
         // Re-checked AFTER the write, under the lock, because the EDT can confirm this very token
@@ -281,7 +289,7 @@ static void cn1WearableRetryUnstashed(void) {
         }
         [lock unlock];
         if (!stillPending) {
-            [[NSFileManager defaultManager] removeItemAtPath:full error:NULL];
+            CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:full error:NULL]);
         }
     }
 }
@@ -425,15 +433,17 @@ static void cn1WearableDrainInbox(void) {
     // allows it. Those entries are already in flight, so the pass below leaves them alone.
     cn1WearableRetryUnstashed();
     NSString *dir = cn1WearableInboxDir();
-    NSArray<NSString *> *names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir
-                                                                                     error:NULL];
+    // Each file call below is parked by itself, never the loop: between them the drain hands
+    // entries to the runtime (cn1_wearable_deliverDataChangedTracked), which is Java.
+    NSArray<NSString *> *names = nil;
+    CN1_PARKED(names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]);
     for (NSString *name in names) {
         NSString *full = [dir stringByAppendingPathComponent:name];
         if ([name hasSuffix:@".done"]) {
             // Legacy marker: entries are now retired by cn1_wearable_confirmInbox once the EDT has
             // consumed them, so nothing writes these any more. An app updated across that change
             // can still find one parked here, and it was already delivered.
-            [[NSFileManager defaultManager] removeItemAtPath:full error:NULL];
+            CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:full error:NULL]);
             continue;
         }
         if (cn1WearableWasConsumed(name)) {
@@ -441,8 +451,9 @@ static void cn1WearableDrainInbox(void) {
             // survive a restart, so without this durable record the file looked new again and the
             // one-shot transfer was delivered a second time. Retry the delete instead; the record
             // goes with it.
-            if ([[NSFileManager defaultManager] removeItemAtPath:full error:NULL]
-                    || ![[NSFileManager defaultManager] fileExistsAtPath:full]) {
+            BOOL removed = NO;
+            CN1_PARKED(removed = [[NSFileManager defaultManager] removeItemAtPath:full error:NULL]);
+            if (removed || ![[NSFileManager defaultManager] fileExistsAtPath:full]) {
                 cn1WearableForgetConsumed(name);
                 cn1WearableClearInFlight(name);
             }
@@ -453,7 +464,8 @@ static void cn1WearableDrainInbox(void) {
             // Replaying it now would deliver one one-shot transfer twice.
             continue;
         }
-        NSData *blob = [NSData dataWithContentsOfFile:full];
+        NSData *blob = nil;
+        CN1_PARKED(blob = [NSData dataWithContentsOfFile:full]);
         if (blob != nil) {
             NSSet *classes = [NSSet setWithObjects:[NSDictionary class], [NSString class],
                                                     [NSData class], nil];
@@ -474,7 +486,7 @@ static void cn1WearableDrainInbox(void) {
         }
         // Unreadable or malformed: nothing to deliver and replaying it forever helps nobody.
         cn1WearableClearInFlight(name);
-        [[NSFileManager defaultManager] removeItemAtPath:full error:NULL];
+        CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:full error:NULL]);
     }
 }
 
@@ -547,7 +559,7 @@ void cn1_wearable_confirmInbox(const char *inboxToken) {
     }
     NSString *full = [cn1WearableInboxDir() stringByAppendingPathComponent:name];
     NSFileManager *files = [NSFileManager defaultManager];
-    [files removeItemAtPath:full error:NULL];
+    CN1_PARKED([files removeItemAtPath:full error:NULL]);
     // An entry whose durable write never succeeded is held in memory under this same token; the
     // app has it now, so it stops being retried.
     NSLock *unstashedLock = cn1WearableInFlightLock();
@@ -1690,10 +1702,12 @@ static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
     NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:
             [NSString stringWithFormat:@"cn1-wearable-%@", [[NSUUID UUID] UUIDString]]];
     NSError *dirErr = nil;
-    if (![[NSFileManager defaultManager] createDirectoryAtPath:dir
-                                  withIntermediateDirectories:YES
-                                                   attributes:nil
-                                                        error:&dirErr]) {
+    BOOL staged = NO;
+    CN1_PARKED(staged = [[NSFileManager defaultManager] createDirectoryAtPath:dir
+                                                  withIntermediateDirectories:YES
+                                                                   attributes:nil
+                                                                        error:&dirErr]);
+    if (!staged) {
         NSLog(@"[cn1.wearable] could not stage a transfer directory: %@",
               dirErr.localizedDescription);
         return;
@@ -1710,12 +1724,14 @@ static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
     NSString *file = [dir stringByAppendingPathComponent:safeName];
     if (![[file stringByDeletingLastPathComponent] isEqualToString:dir]) {
         NSLog(@"[cn1.wearable] refusing a transfer name that escapes its staging directory: %@", name);
-        [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+        CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:dir error:nil]);
         return;
     }
-    if (![contents writeToFile:file atomically:YES]) {
+    BOOL wrote = NO;
+    CN1_PARKED(wrote = [contents writeToFile:file atomically:YES]);
+    if (!wrote) {
         NSLog(@"[cn1.wearable] could not stage %@ for transfer", file);
-        [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+        CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:dir error:nil]);
         return;
     }
     [s transferFile:[NSURL fileURLWithPath:file]

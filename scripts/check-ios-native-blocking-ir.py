@@ -97,11 +97,13 @@ Known limits -- each one passes code it cannot judge, so each is stated here:
     the IR a hand-written `if (x)` around a yield is the same branch on a loaded
     value around the same store, so it cannot be told apart without flagging
     every _IF_ATTACHED; review such code by hand.
-  * Objective-C messages to the SDK do not fail closed the way C externals do.
-    About 870 distinct SDK selectors (no port method answers them) are sent
-    while active, too many to classify one by one; a selector is a wait only
-    when SDK_BLOCKING_SELECTORS or SDK_BLOCKING_FAMILIES names it. The count is
-    printed on every run.
+  * Objective-C messages to the SDK are classified by selector name, whatever
+    the receiver: a wait when SDK_BLOCKING_SELECTORS or SDK_BLOCKING_FAMILIES
+    names it, not one when SDK_NONBLOCKING_SELECTORS does. About 870 distinct
+    SDK selectors (no port method answers them) were sent while active when
+    this was made fail closed, too many to classify at once, so they are a
+    ratchet (SDK_SELECTOR_BASELINE): a selector in none of the three fails the
+    run, and so does a baseline row no longer sent unclassified while active.
   * A callee is taken to return in the state it was entered in, unless it is
     listed in PARKS_ON_RETURN: read straight-line, a yield on a path its caller
     never takes (getThreadLocalData's attach path, a lock's contended spin)
@@ -358,6 +360,22 @@ SDK_BLOCKING_FAMILIES = (
     ("prefix", "coordinateWritingItemAt", "NSFileCoordinator: waits for every other presenter of the file"),
     ("prefix", "waitUntil", "waits for another thread, the GPU or a date"),
 )
+# SDK selectors read and judged never to wait, whatever the receiver: selector -> reason.
+# Moving a selector here from the baseline file is how the ratchet shrinks.
+SDK_NONBLOCKING_SELECTORS = {
+}
+# The unclassified SDK selectors sent while active when the ratchet was set, one per
+# line. Never add to it: classify a new selector in SDK_BLOCKING_SELECTORS or
+# SDK_NONBLOCKING_SELECTORS instead. A row no longer reached fails as stale.
+SDK_SELECTOR_BASELINE_FILE = os.path.join(REPO_ROOT, "scripts", "native-blocking-ir-fixtures",
+                                          "sdk-selector-baseline.txt")
+
+
+def load_selector_baseline(path=SDK_SELECTOR_BASELINE_FILE):
+    with open(path) as fh:
+        return frozenset(l.strip() for l in fh if l.strip() and not l.startswith("#"))
+
+
 LOCK_SELECTORS = {"lock", "lockBeforeDate:", "lockWhenCondition:"}
 UNLOCK_SELECTORS = {"unlock", "unlockWithCondition:"}
 # A YES (i8 1) last argument makes these wait for the other thread.
@@ -442,7 +460,6 @@ ENCLAVE = ("in-process software key (generated with kSecAttrIsPermanent NO, or i
 WIFI = "Wi-Fi daemon IPC: local and bounded; waits for no application thread"
 REACH = "address-based reachability (no name lookup): a local routing query, bounded"
 
-PENDING = "PENDING: parked in the follow-up commit"
 
 # Reviewed findings that are not hazards, per (rule, function where it is
 # reported, text the finding must contain: the primitive, lock or callee). A new
@@ -478,53 +495,12 @@ EXEMPT = {
     ("E", "cn1CreateThreadLocalData", "cn1ComputeNativeStackLimit"):
         "the attach path of getThreadLocalData / cn1SpawnVirtualThread: the new thread is not yet in "
         "allThreads, so no collector scans it, and the helper only measures the native stack",
-    # Rule A findings that appeared when SDK messages that wait were classified
-    # (SDK_BLOCKING_SELECTORS). Each native is to be parked; delete its row then.
-    ('A', '-[CN1Camera closeSession]', 'stopRunning'): PENDING,
-    ('A', '-[CN1Camera openWithCameraId:previewW:previewH:captureAudio:]', 'startRunning'): PENDING,
-    ('A', '-[CN1Camera pauseSession]', 'stopRunning'): PENDING,
-    ('A', '-[CN1Camera resumeSession]', 'startRunning'): PENDING,
-    ('A', '-[CN1WatchConnectivity transferFile:name:contents:]', 'createDirectoryAtPath:withIntermediateDirectories:attributes:error:'): PENDING,
-    ('A', '-[CN1WatchConnectivity transferFile:name:contents:]', 'removeItemAtPath:error:'): PENDING,
-    ('A', '-[CN1WatchConnectivity transferFile:name:contents:]', 'writeToFile:atomically:'): PENDING,
-    ('A', '-[NetworkConnectionImpl setBody:]', 'contentsAtPath:'): PENDING,
-    ('A', 'cn1FrameAt', 'copyCGImageAtTime:actualTime:error:'): PENDING,
-    ('A', 'cn1ScanFilesystem', 'removeItemAtPath:error:'): PENDING,
-    ('A', 'cn1ScanFilesystem', 'writeToFile:atomically:encoding:error:'): PENDING,
-    ('A', 'cn1TrimDroppedFileCopies', 'removeItemAtPath:error:'): PENDING,
-    ('A', 'cn1WearableDrainInbox', 'contentsOfDirectoryAtPath:error:'): PENDING,
-    ('A', 'cn1WearableDrainInbox', 'removeItemAtPath:error:'): PENDING,
-    ('A', 'cn1WearableDrainInbox', 'dataWithContentsOfFile:'): PENDING,
-    ('A', 'cn1WearableInboxDir', 'createDirectoryAtPath:withIntermediateDirectories:attributes:error:'): PENDING,
-    ('A', 'cn1WearableRetryUnstashed', 'removeItemAtPath:error:'): PENDING,
-    ('A', 'cn1WearableRetryUnstashed', 'writeToFile:atomically:'): PENDING,
-    ('A', 'cn1WriterOpen', 'removeItemAtPath:error:'): PENDING,
-    ('A', 'cn1_crash_protection_consume_pending', 'removeItemAtPath:error:'): PENDING,
-    ('A', 'cn1_crash_protection_consume_pending', 'stringWithContentsOfFile:encoding:error:'): PENDING,
-    ('A', 'cn1_wearable_confirmInbox', 'removeItemAtPath:error:'): PENDING,
-    ('A', 'com_codename1_impl_ios_IOSNative_audioOutOpen___int_int_R_long', 'setActive:error:'): PENDING,
-    ('A', 'com_codename1_impl_ios_IOSNative_audioOutStart___long', 'startAndReturnError:'): PENDING,
-    ('A', 'com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_String', 'copyItemAtURL:toURL:error:'): PENDING,
-    ('A', 'com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_String', 'moveItemAtURL:toURL:error:'): PENDING,
-    ('A', 'com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_String', 'removeItemAtURL:error:'): PENDING,
-    ('A', 'com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_String', 'replaceItemAtURL:withItemAtURL:backupItemName:options:resultingItemURL:error:'): PENDING,
-    ('A', 'com_codename1_impl_ios_IOSNative_nearbySendPayload___int_java_lang_String_int_int_byte_1ARRAY_java_lang_String', 'attributesOfItemAtPath:error:'): PENDING,
-    ('A', 'java_io_File_createNewFileImpl___java_lang_String_R_boolean', 'createFileAtPath:contents:attributes:'): PENDING,
-    ('A', 'java_io_File_deleteImpl___java_lang_String_R_boolean', 'removeItemAtPath:error:'): PENDING,
-    ('A', 'java_io_File_lastModifiedImpl___java_lang_String_R_long', 'attributesOfItemAtPath:error:'): PENDING,
-    ('A', 'java_io_File_lengthImpl___java_lang_String_R_long', 'attributesOfItemAtPath:error:'): PENDING,
-    ('A', 'java_io_File_listImpl___java_lang_String_R_java_lang_String_1ARRAY', 'contentsOfDirectoryAtPath:error:'): PENDING,
-    ('A', 'java_io_File_mkdirImpl___java_lang_String_R_boolean', 'createDirectoryAtPath:withIntermediateDirectories:attributes:error:'): PENDING,
-    ('A', 'java_io_File_renameToImpl___java_lang_String_java_lang_String_R_boolean', 'moveItemAtPath:toPath:error:'): PENDING,
-    ('A', 'java_io_File_setReadOnlyImpl___java_lang_String_R_boolean', 'setAttributes:ofItemAtPath:error:'): PENDING,
-    ('A', 'java_io_File_setWritableImpl___java_lang_String_boolean_R_boolean', 'setAttributes:ofItemAtPath:error:'): PENDING,
-    ('A', 'loadResourceFile', 'dataWithContentsOfFile:'): PENDING,
 }
 
 # EXEMPT rows whose function is a helper excuse it for the callers reviewed with
 # the row, not for any future one: function -> its direct callers at review time.
 # A new caller, or a listed one that no longer calls it, fails the run; so does a
-# helper row with no entry here (PENDING rows aside). cn1GcHandshakeBackoff has no
+# helper row with no entry here. cn1GcHandshakeBackoff has no
 # row of its own: it is listed because every call of cn1GcHandshakeSleep is a call
 # of it, so its callers are the spins the cn1GcHandshakeSleep reason is about.
 EXEMPT_CALLERS = {
@@ -1358,7 +1334,7 @@ def caller_drift(an, exempt, table):
                     callers.setdefault(c, set()).add(g)
     an.unresolved = unresolved
     out = []
-    need = {r[1] for r, why in exempt.items() if not NATIVE_ENTRY.match(r[1]) and not why.startswith("PENDING")}
+    need = {r[1] for r in exempt if not NATIVE_ENTRY.match(r[1])}
     for fn in sorted(need - set(table)):
         out.append("UNBOUND EXEMPTION: the EXEMPT row on helper %s has no EXEMPT_CALLERS entry; review its "
                    "callers and list them: %s" % (fn, sorted(callers.get(fn, ()))))
@@ -1370,6 +1346,14 @@ def caller_drift(an, exempt, table):
         for c in sorted(set(want) - got):
             out.append("STALE CALLER: %s no longer calls %s; remove it from EXEMPT_CALLERS" % (c, fn))
     return out
+
+
+def selector_drift(an, baseline, nonblocking):
+    """(unclassified SDK selectors sent while active that the baseline lacks, stale baseline rows).
+
+    an.sdk_sends already leaves out every send judged a wait (rule A) or main-thread-only."""
+    got = set(an.sdk_sends) - set(nonblocking)
+    return sorted(got - set(baseline)), sorted(set(baseline) - got)
 
 
 def blind_drift(an, table):
@@ -1406,6 +1390,11 @@ SELF_TEST_EXEMPT = {
     ("A", "com_codename1_Fix_waitDone__", "dispatch_sync"): "other wait: excuses nothing",
     ("A", "com_codename1_Fix_gone__", "usleep"): "stale",
 }
+# The fixtures' other unclassified SDK selectors sent while active: the selector
+# ratchet must report systemUptime (com_codename1_Fix_unlistedSelector__) as new
+# and a row for a selector nothing sends as stale.
+SELF_TEST_SELECTOR_BASELINE = frozenset({"enumerateObjectsUsingBlock:", "imageNamed:", "isMainThread",
+                                         "performSelectorOnMainThread:withObject:waitUntilDone:", "redColor"})
 SELF_TEST_BASELINE = {
     ("com_codename1_Fix_uikitDirect__", "+[UIApplication sharedApplication]"): "matches",
     ("com_codename1_Fix_uikitDirect__", "+[UIDevice currentDevice]"): "stale",
@@ -1443,12 +1432,16 @@ def self_test(helpers):
             or not any(k == "A" and fn == "com_codename1_Fix_waitDone__" for k, fn, _w, _p in real):
         print("SELF-TEST FAIL: exemption matching: used %s, stale %s" % (sorted(used), stale))
         ok = False
+    new_sel, stale_sel = selector_drift(an, SELF_TEST_SELECTOR_BASELINE | {"cn1FixGoneSelector"},
+                                        {"cn1FixClassified": "fixture"})
+    if new_sel != ["systemUptime"] or stale_sel != ["cn1FixGoneSelector"]:
+        print("SELF-TEST FAIL: SDK selector ratchet: new %s, stale %s" % (new_sel, stale_sel))
+        ok = False
     new_blind, stale_blind = blind_drift(an, {"com_codename1_Fix_gone__": "stale"})
     if new_blind != ["com_codename1_Fix_blindCall__"] or stale_blind != ["com_codename1_Fix_gone__"]:
         print("SELF-TEST FAIL: BLIND ratchet: new %s, stale %s" % (new_blind, stale_blind))
         ok = False
-    drift = caller_drift(an, {("B", "holderWaits", "x"): "reviewed", ("E", "fixMakeResult", "x"): "reviewed",
-                              ("A", "fixParkedWork", "x"): PENDING},
+    drift = caller_drift(an, {("B", "holderWaits", "x"): "reviewed", ("E", "fixMakeResult", "x"): "reviewed"},
                          {"holderWaits": ("com_codename1_Fix_holder__",),
                           "quietHolder": ("com_codename1_Fix_gone__",)})
     want_drift = ["UNBOUND EXEMPTION: the EXEMPT row on helper fixMakeResult",
@@ -1512,15 +1505,26 @@ def main():
     for row in stale:
         print("STALE EXEMPTION: %s no longer reported; remove it from EXEMPT / UI_BASELINE" % (row,))
     new_blind, stale_blind = blind_drift(an, BLIND_BASELINE)
+    new_sel, stale_sel = selector_drift(an, load_selector_baseline(), SDK_NONBLOCKING_SELECTORS)
     drift = caller_drift(an, EXEMPT, EXEMPT_CALLERS)
     if args.entry != ap.get_default("entry"):
         stale_blind = []
+        stale_sel = []
         drift = [d for d in drift if not d.startswith("STALE")]
     for fn in new_blind:
         print("BLIND (active): %s: an indirect call this tool cannot follow, reached while the Java thread "
               "is active; read what it calls and add it to BLIND_BASELINE with the reason" % fn)
     for fn in stale_blind:
         print("STALE BLIND_BASELINE row: %s has no indirect call reached while active; remove it" % fn)
+    for sel in new_sel:
+        fn, rc = an.sdk_sends[sel]
+        print("SDK SELECTOR (active): %s, first sent by %s%s: no table classifies it. Read what it does "
+              "and add it to SDK_BLOCKING_SELECTORS if it can wait (on I/O, another thread, a process or "
+              "a server), else to SDK_NONBLOCKING_SELECTORS, with the reason either way"
+              % (sel, fn, " to " + rc if rc else ""))
+    for sel in stale_sel:
+        print("STALE SDK SELECTOR: %s is no longer sent unclassified while active (gone, or now "
+              "classified); remove it from %s" % (sel, os.path.relpath(SDK_SELECTOR_BASELINE_FILE, REPO_ROOT)))
     for d in drift:
         print(d)
     for fn in sorted(an.too_deep):
@@ -1533,11 +1537,10 @@ def main():
               "does and classify it: BLOCKING_FUNCS if it can wait (on I/O, another thread, a process "
               "or a server), else KNOWN_EXTERNALS, with a comment giving the reason either way"
               % (len(an.unknown), UNKNOWN_EXTERNAL_MAX))
-    print("%d unresolved sends, %d findings, %d exempted or baselined (%d pending), %d unknown externals, "
-          "%d blind sites baselined, %d distinct SDK selectors sent while active (not fail closed)"
-          % (an.unresolved, len(real), len(used), sum(1 for r in used if EXEMPT.get(r) == PENDING),
-             len(an.unknown), len(BLIND_BASELINE) - len(stale_blind), len(an.sdk_sends)))
-    return 1 if (real or stale or too_many or new_blind or stale_blind or drift) else 0
+    print("%d unresolved sends, %d findings, %d exempted or baselined, %d unknown externals, "
+          "%d blind sites baselined, %d distinct unclassified SDK selectors sent while active (%d new)"
+          % (an.unresolved, len(real), len(used), len(an.unknown), len(BLIND_BASELINE) - len(stale_blind), len(set(an.sdk_sends) - set(SDK_NONBLOCKING_SELECTORS)), len(new_sel)))
+    return 1 if (real or stale or too_many or new_blind or stale_blind or new_sel or stale_sel or drift) else 0
 
 
 if __name__ == "__main__":

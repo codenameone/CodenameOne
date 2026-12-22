@@ -3639,6 +3639,31 @@ extern struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void);
  * undoes what its own yield did. */
 #define CN1_YIELD_THREAD_IF_ATTACHED(v) struct ThreadLocalData* v = cn1ThreadLocalDataIfAttached(); if(v != 0 && !v->threadActive) { v = 0; } if(v != 0) { CN1_YIELD_THREAD_TS(v); }
 #define CN1_RESUME_THREAD_IF_ATTACHED(v) if(v != 0) { CN1_RESUME_THREAD_TS(v); }
+/*
+ * Runs one blocking statement parked: a file system call, an EventKit or PassKit store call, a
+ * SQLite call, a capture or audio session start or stop, a media read. For every port native. Each can wait -- on the disk, on another process, on another connection holding
+ * the database (an application may set PRAGMA busy_timeout, after which sqlite3_step sleeps, and
+ * two threads can share one connection's mutex) -- and a collection waits for every ACTIVE Java
+ * thread, so an unparked wait here stalls every thread that allocates.
+ *
+ * Between the yield and the resume nothing may touch Java: no Java object field, no allocation
+ * (fromNSString, newString, __NEW_ anything), no call into Java, no throw. Convert arguments to
+ * NS/C values before and build Java results after; scripts/check-ios-native-blocking-ir.py
+ * (rule E) holds it. Never put a return, POOL_END or @synchronized inside: the resume would be
+ * skipped, or a lock held across the park.
+ *
+ * Variadic, so a statement with commas (a message with several arguments) passes whole.
+ * CN1_PARKED finds the thread itself, for helpers with no thread state; _IF_ATTACHED leaves a
+ * thread that is not a Java thread, or one an enclosing region already parked, alone.
+ * CN1_PARKED_TS takes the native's own threadStateData, for the SQLite natives, where the
+ * thread-local lookup costs about as much as stepping a statement of one row.
+ */
+#define CN1_PARKED(...) do { CN1_YIELD_THREAD_IF_ATTACHED(cn1ParkedTs); __VA_ARGS__; CN1_RESUME_THREAD_IF_ATTACHED(cn1ParkedTs); } while (0)
+#define CN1_PARKED_TS(ts, ...) do { struct ThreadLocalData* cn1ParkedTs = (ts); \
+        if (cn1ParkedTs != 0 && !cn1ParkedTs->threadActive) { cn1ParkedTs = 0; } \
+        if (cn1ParkedTs != 0) { CN1_YIELD_THREAD_TS(cn1ParkedTs); } \
+        __VA_ARGS__; \
+        if (cn1ParkedTs != 0) { CN1_RESUME_THREAD_TS(cn1ParkedTs); } } while (0)
 
 
 extern struct ThreadLocalData* getThreadLocalData();

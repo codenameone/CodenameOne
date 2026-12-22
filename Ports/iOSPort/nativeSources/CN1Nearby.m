@@ -3129,9 +3129,10 @@ void com_codename1_impl_ios_IOSNative_nearbySendPayload___int_java_lang_String_i
             // and no total contradicted every progress update before it --
             // so a listener that finalises its display from the terminal
             // event recorded a finished file as having transferred nothing.
-            NSNumber *fileSize = [[[NSFileManager defaultManager]
-                    attributesOfItemAtPath:p error:NULL]
-                    objectForKey:NSFileSize];
+            NSDictionary *fileAttrs = nil;
+            CN1_PARKED_TS(threadStateData, fileAttrs = [[NSFileManager defaultManager]
+                    attributesOfItemAtPath:p error:NULL]);
+            NSNumber *fileSize = [fileAttrs objectForKey:NSFileSize];
             JAVA_LONG fileBytes = fileSize == nil
                     ? -1 : (JAVA_LONG)[fileSize longLongValue];
             NSUInteger started = 0;

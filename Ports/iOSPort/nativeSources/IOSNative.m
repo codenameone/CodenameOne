@@ -74,32 +74,6 @@
 #import "METALView.h"
 #endif
 
-/*
- * Runs one blocking statement parked: a file system call, an EventKit or PassKit store call, a
- * SQLite call. Each can wait -- on the disk, on another process, on another connection holding
- * the database (an application may set PRAGMA busy_timeout, after which sqlite3_step sleeps, and
- * two threads can share one connection's mutex) -- and a collection waits for every ACTIVE Java
- * thread, so an unparked wait here stalls every thread that allocates.
- *
- * Between the yield and the resume nothing may touch Java: no Java object field, no allocation
- * (fromNSString, newString, __NEW_ anything), no call into Java, no throw. Convert arguments to
- * NS/C values before and build Java results after; scripts/check-ios-native-blocking-ir.py
- * (rule E) holds it. Never put a return, POOL_END or @synchronized inside: the resume would be
- * skipped, or a lock held across the park.
- *
- * Variadic, so a statement with commas (a message with several arguments) passes whole.
- * CN1_PARKED finds the thread itself, for helpers with no thread state; _IF_ATTACHED leaves a
- * thread that is not a Java thread, or one an enclosing region already parked, alone.
- * CN1_PARKED_TS takes the native's own threadStateData, for the SQLite natives, where the
- * thread-local lookup costs about as much as stepping a statement of one row.
- */
-#define CN1_PARKED(...) do { CN1_YIELD_THREAD_IF_ATTACHED(cn1ParkedTs); __VA_ARGS__; CN1_RESUME_THREAD_IF_ATTACHED(cn1ParkedTs); } while (0)
-#define CN1_PARKED_TS(ts, ...) do { struct ThreadLocalData* cn1ParkedTs = (ts); \
-        if (cn1ParkedTs != 0 && !cn1ParkedTs->threadActive) { cn1ParkedTs = 0; } \
-        if (cn1ParkedTs != 0) { CN1_YIELD_THREAD_TS(cn1ParkedTs); } \
-        __VA_ARGS__; \
-        if (cn1ParkedTs != 0) { CN1_RESUME_THREAD_TS(cn1ParkedTs); } } while (0)
-
 /// Holds the idle-sleep assertion between lockScreen and unlockScreen.
 #if TARGET_OS_OSX
 static id<NSObject> cn1MacIdleActivity = nil;

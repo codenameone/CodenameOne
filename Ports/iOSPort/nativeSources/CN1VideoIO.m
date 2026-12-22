@@ -154,7 +154,8 @@ static JAVA_LONG cn1FrameAt(CN1VideoReaderState* st, JAVA_LONG ms) {
     POOL_BEGIN();
     CMTime t = CMTimeMake(ms, 1000);
     NSError* err = nil;
-    CGImageRef img = [st->generator copyCGImageAtTime:t actualTime:NULL error:&err];
+    CGImageRef img = NULL;
+    CN1_PARKED(img = [st->generator copyCGImageAtTime:t actualTime:NULL error:&err]);
     if (img == NULL) {
         POOL_END();
         return 0;
@@ -242,7 +243,7 @@ static JAVA_LONG cn1WriterOpen(NSString* path, int width, int height, float fps,
         int bitRate, int gop, JAVA_BOOLEAN hasAudio, int sampleRate, int channels, int audioBitRate) {
     POOL_BEGIN();
     NSString* clean = cn1StripFilePrefix(path);
-    [[NSFileManager defaultManager] removeItemAtPath:clean error:nil];
+    CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:clean error:nil]);
     NSURL* url = [NSURL fileURLWithPath:clean];
     NSError* err = nil;
     AVAssetWriter* writer = [[AVAssetWriter alloc] initWithURL:url fileType:AVFileTypeMPEG4 error:&err];

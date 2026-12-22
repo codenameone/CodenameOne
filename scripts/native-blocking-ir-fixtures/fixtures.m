@@ -205,3 +205,5 @@ void com_codename1_Fix_asyncBlock__(void) {
 }
 // BLIND: a function pointer called while active (BLIND_BASELINE ratchet)
 void com_codename1_Fix_blindCall__(void (*f)(void)) { f(); }
+// SELECTOR: an SDK message no table classifies, sent while active (selector ratchet)
+void com_codename1_Fix_unlistedSelector__(NSProcessInfo* p) { [p systemUptime]; }

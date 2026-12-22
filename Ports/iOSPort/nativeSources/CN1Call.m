@@ -2600,9 +2600,11 @@ void com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_Str
             @"cn1calldirectory.tsv.new"];
     NSFileManager *files = [NSFileManager defaultManager];
     NSError *error = nil;
-    [files removeItemAtURL:staging error:nil];
-    [files copyItemAtURL:[NSURL fileURLWithPath:src] toURL:staging
-                   error:&error];
+    // The file calls are parked (each its own region); cn1clAck, which calls
+    // into Java, runs only after the resume.
+    CN1_PARKED_TS(threadStateData, [files removeItemAtURL:staging error:nil]);
+    CN1_PARKED_TS(threadStateData, [files copyItemAtURL:[NSURL fileURLWithPath:src] toURL:staging
+                                                  error:&error]);
     if (error != nil) {
         cn1clAck(requestId, NO, CN1_CALL_ERR_DIRECTORY_FAILED,
                 [error localizedDescription]);
@@ -2613,15 +2615,15 @@ void com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_Str
     // there yet.
     if ([files fileExistsAtPath:[dest path]]) {
         error = nil;
-        [files replaceItemAtURL:dest withItemAtURL:staging
-                 backupItemName:nil options:0 resultingItemURL:nil
-                          error:&error];
+        CN1_PARKED_TS(threadStateData, [files replaceItemAtURL:dest withItemAtURL:staging
+                                                backupItemName:nil options:0 resultingItemURL:nil
+                                                         error:&error]);
     } else {
         error = nil;
-        [files moveItemAtURL:staging toURL:dest error:&error];
+        CN1_PARKED_TS(threadStateData, [files moveItemAtURL:staging toURL:dest error:&error]);
     }
     if (error != nil) {
-        [files removeItemAtURL:staging error:nil];
+        CN1_PARKED_TS(threadStateData, [files removeItemAtURL:staging error:nil]);
         cn1clAck(requestId, NO, CN1_CALL_ERR_DIRECTORY_FAILED,
                 [error localizedDescription]);
         return;

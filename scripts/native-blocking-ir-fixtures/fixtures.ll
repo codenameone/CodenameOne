@@ -1,4 +1,4 @@
-; fixtures.m sha256: 3666fcf053976b7d53691761882168c0f50dad5f81345aed8b5c468fd5d5fd4c ir sha256: 41ee6b03009e89c39e797aa570621f4b9deeec52c7b7c6b69440beceb09f6404
+; fixtures.m sha256: 8ae3a6bf4aedd4e5128603c401696fabe0d2b3db8db4693cb263617b19ffa79f ir sha256: 0959cf267f312d4c7eda13a761118ee08d9a9c6bd9fecafd91fba5ad6df85a02
 ; ModuleID = 'fixtures.m'
 source_filename = "fixtures.m"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
@@ -862,6 +862,17 @@ define void @com_codename1_Fix_blindCall__(ptr noundef %0) #1 {
 }
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_unlistedSelector__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  %4 = call double @"objc_msgSend$systemUptime"(ptr noundef %3, ptr noundef undef)
+  ret void
+}
+
+declare ptr @"objc_msgSend$systemUptime"(ptr, ptr, ...)
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
 define internal ptr @fixMakeResult(ptr noundef %0) #1 {
   %2 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8
@@ -914,4 +925,4 @@ attributes #11 = { nounwind willreturn memory(read) }
 !19 = distinct !{!19, !13}
 !20 = distinct !{!20, !13}
 !21 = distinct !{!21, !13}
-!22 = !{i64 2151979693}
+!22 = !{i64 2151979861}

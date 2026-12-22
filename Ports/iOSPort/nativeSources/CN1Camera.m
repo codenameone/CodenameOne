@@ -262,7 +262,10 @@ extern JAVA_OBJECT nsDataToByteArr(NSData *data);
     }
 
     [self.session commitConfiguration];
-    [self.session startRunning];
+    // Parked: startRunning blocks until the capture hardware is up. Nothing in
+    // it calls back into Java on this thread (CN1Camera observes no session
+    // notification), so only the send itself is inside.
+    CN1_PARKED([self.session startRunning]);
 #if !TARGET_OS_OSX && !TARGET_OS_TV
     // After startRunning: the session may settle activeFormat as it starts,
     // and a format change resets videoZoomFactor to 1.0 (the ultra-wide lens).
@@ -359,11 +362,11 @@ extern JAVA_OBJECT nsDataToByteArr(NSData *data);
     return v;
 }
 
-- (void)pauseSession   { if (self.session.isRunning)  [self.session stopRunning]; }
-- (void)resumeSession  { if (!self.session.isRunning) [self.session startRunning]; }
+- (void)pauseSession   { if (self.session.isRunning)  CN1_PARKED([self.session stopRunning]); }
+- (void)resumeSession  { if (!self.session.isRunning) CN1_PARKED([self.session startRunning]); }
 
 - (void)closeSession {
-    if (self.session.isRunning) [self.session stopRunning];
+    if (self.session.isRunning) CN1_PARKED([self.session stopRunning]);
     if (self.input) [self.session removeInput:self.input];
     if (self.videoDataOutput) [self.session removeOutput:self.videoDataOutput];
     if (self.photoOutput) [self.session removeOutput:self.photoOutput];
