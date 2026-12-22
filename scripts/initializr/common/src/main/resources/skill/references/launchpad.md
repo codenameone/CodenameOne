@@ -54,7 +54,13 @@ output on any HTTPS address and use that address). The page shows it
    live site, say what you changed.
 4. Publishing needs the developer's approval: `POST .../sites/{id}/status`
    with `{"status": "LIVE"}` returns `approvalRequired`. Explain what goes
-   public and call `await_approval`.
+   public and call `await_approval`. It also needs an account whose email
+   address is confirmed; a 403 saying so means the developer must confirm it
+   first.
+
+A live site without variants is cached at the edge, so an edit reaches its
+visitors within about a minute. The preview link shows it at once. A site
+with variants is never cached at the edge.
 
 ```json
 {
@@ -117,10 +123,31 @@ before adding it.
 | Accept, plan, finish, decline or hide an idea | `POST .../sites/{id}/suggestions/{sid}/status` `{"status":"OPEN"}` | no |
 | Publish (`LIVE`), take back to `DRAFT`, or close (`CLOSED`: the page answers "not found" and nobody can join) | `POST .../sites/{id}/status` | yes |
 | Export subscribers | `GET .../sites/{id}/signups.csv` | yes |
+| Look up subscribers | `GET .../sites/{id}/signups?q=<email>` or `?after=<seq>&limit=50` | yes |
+| Remove a subscriber | `DELETE .../sites/{id}/signups/{sid}` | yes |
+| Block a subscriber's address, or `"domain": true` for its whole domain | `POST .../sites/{id}/signups/{sid}/block` | yes |
 | Import addresses | `POST .../sites/{id}/import` `{"emails":[...]}` | yes |
 | Webhook | `PUT .../sites/{id}/webhook` `{"url":"https://..."}`; the answer has the signing secret, shown once | yes |
 | Invite the next testers | `POST .../sites/{id}/beta-invites` `{"count":20}` | yes |
 | Delete | `DELETE .../sites/{id}` | yes |
+
+## Abuse rules
+
+Launchpad is free, so it guards against being used for spam or phishing:
+
+- Content and the `mockUrl` host are screened when saved; a refusal is a 400.
+- Every page has a "Report this page" link. Codename One staff review
+  reports, and enough reports take down a page with few confirmed signups
+  until they do. A site
+  taken down shows `"status": "SUSPENDED"` with `suspendedReason`. Its page
+  answers 410, and the owner can't publish it again: tell the developer to
+  contact support.
+- Confirmation mail has daily caps per recipient, per site and per
+  organization. A site whose mail is almost never confirmed stops sending.
+  A visitor refused this way reads "try again later". Don't import a bought
+  or scraped list.
+- A block covers every launch site and beta program of the organization. A
+  blocked address that signs up again is told it worked and is never mailed.
 
 For an A/B test, read the report after a few hundred views per variant at the
 least. With fewer, say the result is directional. Keep the winner by copying its

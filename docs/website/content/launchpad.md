@@ -40,6 +40,12 @@ phone frame, and visitors try it before they join.
   events in your app's analytics, a signed webhook receives each confirmed
   signup, and the list exports as CSV with every custom answer.
 - **Embed.** The form alone can sit in an iframe on your own site.
+- **Fast everywhere.** A live page is served from Cloudflare's edge, and
+  an edit reaches visitors within about a minute.
+
+Launchpad is free, so it is guarded against abuse. Every page has a "Report
+this page" link, confirmation mail has daily limits, and you can remove or
+block any subscriber, or a whole domain.
 
 ## Build one in minutes with an agent
 

@@ -258,6 +258,31 @@ run changes it in public. Add `-Dlive=true`
 (`-Plive=true`) to publish it. The console's *Launch sites* page shows the
 report, the ideas waiting for review, the export and the beta invites.
 
+==== Speed and abuse rules
+
+A live site without variants is the same page for every visitor, so
+Cloudflare's edge serves it, and an edit reaches visitors within about a
+minute. The preview link always shows the latest content. A site with
+variants is never cached at the edge, because each visitor gets their own
+version. Nothing in this changes for the visitor: the page still sets no
+cookie.
+
+Launchpad is free, so it guards against being used for spam or phishing:
+
+* Content and the address of the live app are screened when a site is
+  saved, and only an account with a confirmed email address can publish one.
+* Every page links to a report form. Codename One staff review the reports,
+  and enough of them take down a page with few confirmed signups until staff
+  have looked. A page
+  taken down answers "410 Gone", and its owner can't publish it again without
+  asking support.
+* Confirmation mail has daily limits per recipient, per site and per
+  organization. A site whose mail is almost never confirmed stops sending.
+  A visitor turned away by a limit reads "try again later".
+* You can remove any subscriber, or block an address or a whole domain. A
+  block covers every launch site and beta program of the organization. A
+  blocked address that signs up again is told it worked and never gets a mail.
+
 ==== Tutorial: Customize a launch site
 
 This walk-through builds the launch site of a planner app called Orbit, one
@@ -277,7 +302,7 @@ include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.js
 ----
 
 The theme defaults to `light` and the accent to `blue`. The footer credit can be
-turned off with `"branding": false`.
+turned off with `"branding": false`; the footer's "Report this page" link stays.
 
 .The smallest launch site: a hero and a waitlist form
 image::img/launchpad-step1-minimal.png[A light launch page with a headline and an email form,scaledwidth=70%]
