@@ -67,7 +67,8 @@ public final class LaunchpadPublisher {
 
     /// Writes a starter `site.json` for an app; never overwrites one.
     ///
-    /// @return true when the file was written
+    /// @return true when this run should stop and let the developer edit the file: it wrote the
+    ///     starter, or another run wrote one between the check and the write
     public boolean scaffold(File file, String slug, String title) throws BuildException {
         if (file.exists()) {
             return false;
@@ -97,7 +98,11 @@ public final class LaunchpadPublisher {
             Files.write(file.toPath(), site.toString(2).getBytes(StandardCharsets.UTF_8),
                     StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         } catch (FileAlreadyExistsException e) {
-            return false;
+            // Another run (the IDE and a terminal, say) wrote it a moment ago. Publishing it from here
+            // would create a draft out of starter text nobody has edited yet.
+            log.info(file + " was written a moment ago by another run. Edit the content, then run this"
+                    + " again to preview it.");
+            return true;
         } catch (IOException e) {
             throw new BuildException("Couldn't write " + file + ": " + e.getMessage(), e);
         }
@@ -198,7 +203,11 @@ public final class LaunchpadPublisher {
             r = http.httpJson("PUT", base + API + "/sites/" + enc(id), token, body.toString());
         }
         JSONObject saved = answer(r, id == null ? "create the site" : "update the site");
-        id = saved.getString("id");
+        id = saved.optString("id", "");
+        if (id.isEmpty()) {
+            throw new BuildException("The build cloud saved the site but did not say which one it is"
+                    + " (HTTP " + r.code + "); check that " + base + " is the Codename One build cloud.");
+        }
         log.info((r.code == 201 ? "Created " : "Updated ") + "/launch/" + slug
                 + ("LIVE".equals(saved.optString("status")) ? ": the site is live, so the change is public now." : "."));
         if (live && !"LIVE".equals(saved.optString("status"))) {
@@ -213,7 +222,8 @@ public final class LaunchpadPublisher {
             log.info("Live at " + url);
         } else if ("DRAFT".equals(status)) {
             url = base + saved.optString("previewUrl");
-            log.info("Draft preview (only you can see it): " + url);
+            // Not private: the preview key is the site's id, so anyone holding the link can open it.
+            log.info("Draft preview (not listed or indexed; anyone with this link can open it): " + url);
         } else {
             // A closed site shows visitors no page, and its preview key opens only a draft, so there
             // is no link to print that works.
@@ -256,8 +266,14 @@ public final class LaunchpadPublisher {
     }
 
     private JSONObject find(String base, String token, String slug) throws BuildException {
-        JSONArray sites = answer(http.httpJson("GET", base + API + "/sites", token, null), "list launch sites")
-                .optJSONArray("sites");
+        JSONObject listing = answer(http.httpJson("GET", base + API + "/sites", token, null), "list launch sites");
+        JSONArray sites = listing.optJSONArray("sites");
+        if (sites == null) {
+            // Read as "no sites", this would try to create one and report a misleading 409 for a slug
+            // the developer already owns.
+            throw new BuildException("The answer to listing launch sites has no site list; check that "
+                    + base + " is the Codename One build cloud.");
+        }
         for (int i = 0; sites != null && i < sites.length(); i++) {
             JSONObject s = sites.getJSONObject(i);
             if (slug.equals(s.optString("slug"))) {
@@ -272,6 +288,13 @@ public final class LaunchpadPublisher {
         try {
             o = r.body == null || r.body.trim().isEmpty() ? new JSONObject() : new JSONObject(r.body);
         } catch (JSONException e) {
+            if (r.code < 400) {
+                // A success that is not JSON is some other server (a website, a proxy, a sign-in page a
+                // redirect led to), never a save: reading it as an empty answer threw an unchecked
+                // JSONException further on, past the goal's error handling.
+                throw new BuildException("Couldn't " + what + ": HTTP " + r.code + " came back without"
+                        + " the build cloud's JSON answer. Check -DbaseUrl (-PbaseUrl for Gradle).", e);
+            }
             o = new JSONObject();
         }
         if (r.code >= 400) {

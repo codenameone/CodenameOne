@@ -352,7 +352,7 @@ class IntentsTest {
     }
 
     @Test
-    void invocationsArrivingBeforeTheDispatcherAreQueuedAndDrainedInOrder() {
+    void invocationsArrivingBeforeTheDispatcherAreQueuedAndAllAnswered() {
         // Filled from the invocation threads, read on this one.
         final List<String> results = Collections.synchronizedList(new ArrayList<String>());
         IntentCompletion collect = new IntentCompletion() {

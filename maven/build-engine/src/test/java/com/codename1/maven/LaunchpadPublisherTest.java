@@ -55,6 +55,7 @@ class LaunchpadPublisherTest {
     private String base;
     private String existing = "";
     private String putStatus = "DRAFT";
+    private String htmlAnswer;
 
     @BeforeEach
     void start() throws IOException {
@@ -64,7 +65,14 @@ class LaunchpadPublisherTest {
             String path = ex.getRequestURI().getPath();
             requests.add(ex.getRequestMethod() + " " + path + " " + body);
             auth.add(ex.getRequestHeaders().getFirst("Authorization"));
-            if ("GET".equals(ex.getRequestMethod())) {
+            if (htmlAnswer != null) {
+                byte[] b = htmlAnswer.getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "text/html");
+                ex.sendResponseHeaders(200, b.length);
+                try (OutputStream os = ex.getResponseBody()) {
+                    os.write(b);
+                }
+            } else if ("GET".equals(ex.getRequestMethod())) {
                 reply(ex, 200, "{\"sites\":[" + existing + "]}");
             } else if (path.endsWith("/status")) {
                 reply(ex, 200, "{\"id\":\"s1\",\"status\":\"LIVE\",\"url\":\"/launch/orbit\"}");
@@ -136,8 +144,21 @@ class LaunchpadPublisherTest {
                 return false;
             }
         };
-        assertFalse(new LaunchpadPublisher(new SystemStreamLog()).scaffold(late, "orbit", "Orbit"));
+        // True: this run stops too, so it never publishes a starter nobody has edited yet.
+        assertTrue(new LaunchpadPublisher(new SystemStreamLog()).scaffold(late, "orbit", "Orbit"));
         assertEquals("{\"mine\":true}", new String(Files.readAllBytes(path), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aSuccessThatIsNotTheBuildCloudsAnswerFailsAsABuildError(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("site.json").toFile();
+        Files.write(file.toPath(), "{\"slug\":\"orbit\",\"spec\":{}}".getBytes(StandardCharsets.UTF_8));
+        // A -DbaseUrl pointing at a website, or a proxy's sign-in page: 200, and HTML.
+        htmlAnswer = "<html><body>Sign in</body></html>";
+        BuildException e = assertThrows(BuildException.class,
+                () -> new LaunchpadPublisher(new SystemStreamLog()).publish(base, "t", file, null, false));
+        assertTrue(e.getMessage().contains("baseUrl"), e.getMessage());
+        assertEquals(1, requests.size(), "nothing is created from a listing that was not one: " + requests);
     }
 
     @Test
