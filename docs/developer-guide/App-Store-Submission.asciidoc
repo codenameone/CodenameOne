@@ -276,10 +276,10 @@ Launchpad is free, so it guards against being used for spam or phishing:
 * Every page, a draft's preview included, links to a report form. Codename
   One staff review the reports, and enough of them take down a page with
   fewer than 100 confirmed signups until staff have looked. A page taken
-  down answers with HTTP status 410 Gone, and without asking support its
-  owner can't publish it, delete it, export its subscribers or invite
-  them to the beta. A page with reports waiting for review can be closed
-  but not deleted.
+  down answers with HTTP status 410 Gone and stays as it was until support
+  has reviewed it: its owner can't edit, publish or delete it, export its
+  subscribers or invite them to the beta. A page with reports waiting for
+  review can be closed but not deleted.
 * Confirmation mail has daily limits per recipient, per site and per
   organization. A site whose mail is seldom confirmed stops sending. A
   visitor turned away by a limit is asked to try again later.

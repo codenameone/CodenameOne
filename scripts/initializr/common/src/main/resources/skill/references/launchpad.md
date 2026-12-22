@@ -145,8 +145,9 @@ Launchpad is free, so it guards against being used for spam or phishing:
   Codename One staff review reports. Before they have, enough reports take down a page that has fewer
   than 100 confirmed signups and that staff have not marked trusted. A site
   taken down shows `"status": "SUSPENDED"` with `suspendedReason`. Its page
-  answers 410, and the owner can't publish, delete, export, import into or
-  invite from it: tell the developer to contact support. Staff who reinstate
+  answers 410 and stays as staff found it: the owner can't edit, publish,
+  delete, export, import into or invite from it, and the API refuses each
+  with a 409. Tell the developer to contact support. Staff who reinstate
   a site put it back to `DRAFT`, to be published again. A site with reports
   waiting for review can be closed (`"status": "CLOSED"`) but not deleted.
 - Confirmation mail has daily caps per recipient, per site and per
