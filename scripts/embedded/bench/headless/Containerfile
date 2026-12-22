@@ -29,7 +29,12 @@ RUN cd /bench/rust && cargo build --release -q
 COPY spring /bench/spring
 RUN cd /bench/spring && mvn -q -B package -DskipTests
 # Quarkus 4 wants Maven 3.9 or newer; Debian's is older.
-RUN mkdir -p /opt/maven && curl -sSL https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz | tar xz -C /opt/maven --strip-components=1
+# From Maven Central, not archive.apache.org: the archive throttles CI runners
+# and failed this build on master. Retried, and fetched to a file so a
+# truncated download fails the step instead of feeding tar a partial stream.
+RUN mkdir -p /opt/maven && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 \
+      -o /tmp/maven.tar.gz https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.tar.gz \
+    && tar xzf /tmp/maven.tar.gz -C /opt/maven --strip-components=1 && rm /tmp/maven.tar.gz
 COPY quarkus /bench/quarkus
 RUN cd /bench/quarkus && /opt/maven/bin/mvn -q -B package -DskipTests
 RUN cd /bench/quarkus && GRAALVM_HOME=/opt/mandrel JAVA_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B package -DskipTests -Dnative -Dquarkus.native.enabled=true -Dquarkus.native.container-build=false
