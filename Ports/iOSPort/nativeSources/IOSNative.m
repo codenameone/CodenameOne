@@ -11045,6 +11045,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createContact___java_lang_String_ja
     
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
+        POOL_END();
         return JAVA_NULL;
     }
     CFErrorRef  error = nil;
@@ -11061,6 +11062,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createContact___java_lang_String_ja
         ABMutableMultiValueRef emailVal = ABMultiValueCreateMutable(kABMultiStringPropertyType);
         ABMultiValueAddValueAndLabel(emailVal, (BRIDGE_CAST CFStringRef)toNSString(CN1_THREAD_STATE_PASS_ARG email), CFSTR("email"), NULL);
         ABRecordSetValue(person, kABPersonEmailProperty, emailVal, &error);
+        CFRelease(emailVal);
         throwError(error);
     }
     
@@ -11076,6 +11078,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createContact___java_lang_String_ja
             ABMultiValueAddValueAndLabel(phoneVal, (BRIDGE_CAST CFStringRef)toNSString(CN1_THREAD_STATE_PASS_ARG cellPhone), kABPersonPhoneMobileLabel, NULL);
         }
         ABRecordSetValue(person, kABPersonPhoneProperty, phoneVal, &error);
+        CFRelease(phoneVal);
         throwError(error);
     }
     cn1_parkedABAddRecord(addressBook, person, &error);
@@ -11083,6 +11086,9 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createContact___java_lang_String_ja
     cn1_parkedABSave(addressBook, &error);
     throwError(error);
     JAVA_OBJECT o = fromNSString(CN1_THREAD_STATE_PASS_ARG [NSString stringWithFormat:@"%i", ABRecordGetRecordID(person)]);
+    // ABPersonCreate and ABMultiValueCreateMutable follow the Create rule; the record and the
+    // values set on it are retained by the address book.
+    CFRelease(person);
     POOL_END();
     return o;
 #else
@@ -11095,14 +11101,19 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_deleteContact___int(CN1_THREAD_STA
     POOL_BEGIN();
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
+        POOL_END();
         return 0;
     }
     ABRecordRef ref = cn1_parkedABGetPerson(addressBook, i);
-    if(ref != nil) {
-        cn1_parkedABRemoveRecord(addressBook, ref, nil);
+    // A removal only changes this address book object; it reaches the contacts store when the
+    // book is saved. Without the save the contact stayed on the device, and the removal was
+    // written only if some later createContact happened to save the same shared book.
+    JAVA_BOOLEAN removed = JAVA_FALSE;
+    if(ref != nil && cn1_parkedABRemoveRecord(addressBook, ref, nil)) {
+        removed = cn1_parkedABSave(addressBook, nil) ? JAVA_TRUE : JAVA_FALSE;
     }
     POOL_END();
-    return ref != nil;
+    return removed;
 #else
     return JAVA_FALSE;
 #endif
@@ -11114,22 +11125,32 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getContactCount___boolean(CN1_THREAD_S
     POOL_BEGIN();
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
+        POOL_END();
         return 0;
     }
     CFIndex nPeople = cn1_parkedABPersonCount(addressBook);
-    
+
     if(includeNumbers) {
         CFArrayRef allPeople = cn1_parkedABCopyAllPeople(addressBook);
         int responseCount = 0;
-        for(int iter = 0 ; iter < nPeople ; iter++) {
+        // Walk the array that was copied, not the count asked for separately: the store can
+        // change between the two calls, and reading past the copy's end is undefined.
+        CFIndex copied = allPeople == NULL ? 0 : CFArrayGetCount(allPeople);
+        for(CFIndex iter = 0 ; iter < copied ; iter++) {
             ABRecordRef ref = CFArrayGetValueAtIndex(allPeople, iter);
             ABMultiValueRef numbers = ABRecordCopyValue(ref, kABPersonPhoneProperty);
-            
-            if(numbers != nil && ABMultiValueGetCount(numbers) > 0) {
-                responseCount++;
+
+            if(numbers != nil) {
+                if(ABMultiValueGetCount(numbers) > 0) {
+                    responseCount++;
+                }
+                CFRelease(numbers);
             }
         }
-        
+        if(allPeople != NULL) {
+            CFRelease(allPeople);
+        }
+
         POOL_END();
         return responseCount;
     }
@@ -11203,9 +11224,14 @@ void com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean(CN1_
 #endif
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
+        POOL_END();
         return;
     }
     CFArrayRef allPeople = cn1_parkedABCopyAllPeople(addressBook);
+    if(allPeople == NULL) {
+        POOL_END();
+        return;
+    }
     CFMutableArrayRef peopleMutable = CFArrayCreateMutableCopy(
         kCFAllocatorDefault,
         CFArrayGetCount(allPeople),
@@ -11222,27 +11248,36 @@ void com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean(CN1_
 
     CFRelease(allPeople);
     allPeople = peopleMutable;
-    
+
+    // The Java side sized intArray from getContactCount, an earlier call; the store can gain or
+    // lose contacts in between. Both loops are therefore bounded by the array we were given AND
+    // by the copy we walk. Unbounded, a contact added in that window wrote past the end of a Java
+    // int[] (heap corruption), and one removed read past the end of the CFArray.
+    CFIndex copied = CFArrayGetCount(allPeople);
     if(includeNumbers) {
-        CFIndex nPeople = cn1_parkedABPersonCount(addressBook);
         int responseCount = 0;
-        for(int iter = 0 ; iter < nPeople ; iter++) {
+        for(CFIndex iter = 0 ; iter < copied && responseCount < size ; iter++) {
             ABRecordRef ref = CFArrayGetValueAtIndex(allPeople, iter);
             ABMultiValueRef numbers = ABRecordCopyValue(ref, kABPersonPhoneProperty);
-            
-            if(numbers != nil && ABMultiValueGetCount(numbers) > 0) {
-                data[responseCount] = ABRecordGetRecordID(ref);
-                responseCount++;
+
+            if(numbers != nil) {
+                if(ABMultiValueGetCount(numbers) > 0) {
+                    data[responseCount] = ABRecordGetRecordID(ref);
+                    responseCount++;
+                }
+                CFRelease(numbers);
             }
         }
-        
+
+        CFRelease(allPeople);
         POOL_END();
         return;
     }
-    for(int iter = 0 ; iter < size ; iter++) {
+    for(CFIndex iter = 0 ; iter < size && iter < copied ; iter++) {
         ABRecordRef ref = CFArrayGetValueAtIndex(allPeople, iter);
         data[iter] = ABRecordGetRecordID(ref);
     }
+    CFRelease(allPeople);
     POOL_END();
 #endif
 }
@@ -11366,8 +11401,13 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPersonPhotoImage___long(CN1_THR
     ABRecordRef i = (ABRecordRef)peer;
     GLUIImage* g = nil;
     if(cn1_parkedABHasImageData(i)){
-        CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)cn1_parkedABCopyImageData(i)];
+        // A Copy function: the image retains what it needs, and the data is ours to release.
+        CFDataRef imageData = cn1_parkedABCopyImageData(i);
+        CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)imageData];
         g = [[GLUIImage alloc] initWithImage:img];
+        if(imageData != NULL) {
+            CFRelease(imageData);
+        }
     }
     POOL_END();
     return (JAVA_LONG)((BRIDGE_CAST void*)g);
@@ -11556,8 +11596,13 @@ void com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codenam
     if(includesPicture) {
         GLUIImage* g = nil;
         if(cn1_parkedABHasImageData(i)){
-            CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)cn1_parkedABCopyThumbnailData(i)];
+            // A Copy function: the image retains what it needs, and the data is ours to release.
+            CFDataRef thumbnailData = cn1_parkedABCopyThumbnailData(i);
+            CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)thumbnailData];
             g = [[GLUIImage alloc] initWithImage:img];
+            if(thumbnailData != NULL) {
+                CFRelease(thumbnailData);
+            }
 #ifndef NEW_CODENAME_ONE_VM
             com_codename1_impl_ios_IOSImplementation_NativeImage* nativeImage = (com_codename1_impl_ios_IOSImplementation_NativeImage*)__NEW_com_codename1_impl_ios_IOSImplementation_NativeImage();
             (*nativeImage).fields.com_codename1_impl_ios_IOSImplementation_NativeImage.peer_ = g;
