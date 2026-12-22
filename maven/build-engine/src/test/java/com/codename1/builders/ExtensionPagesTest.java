@@ -115,7 +115,34 @@ class ExtensionPagesTest {
                 + "<script src=\"up.js?v=0123456789AB\"></script>"
                 + "<img src=\"a.png?v=" + png + "\"><div data-src=\"a.js?v=" + a + "\"></div>"
                 + "<link rel=\"icon\" href=\"a.png?v=" + png + "\">"
-                + "<script src=\"a.js?v=" + a + "&w=3\"></script><script src=\"a.js?v=" + a + "'></script>";
+                + "<script src=\"a.js?v=" + a + "&w=3\"></script><script src=\"a.js?v=" + a + "'></script>"
+                // Not a reference: an attribute whose name only ends like one, on the tags the
+                // versioning reads. A word boundary also matches after the hyphen.
+                + "<script data-src=\"a.js?v=" + a + "\"></script>"
+                + "<link rel=\"stylesheet\" data-href=\"b.css?v=" + b + "\">"
+                + "<link data-rel=\"stylesheet\" href=\"b.css?v=" + b + "\">"
+                // Not the whole query: the tail of an author's own query or fragment.
+                + "<link rel=\"stylesheet\" href=\"b.css?next=?v=" + b + "\">"
+                + "<link rel=\"stylesheet\" href=\"b.css#?v=" + b + "\">";
         assertEquals(keep, ExtensionPages.unversion(keep, app));
+    }
+
+    /// The reference is versioned, whatever stands before it in its tag.
+    @Test
+    void aDataAttributeIsNotTheReference(@TempDir File app) throws Exception {
+        write(app, "a.js", "// a\n");
+        write(app, "b.css", "b {}\n");
+        String js = "?v=" + JavaScriptCacheBusting.fileHash(new File(app, "a.js"));
+        String css = "?v=" + JavaScriptCacheBusting.fileHash(new File(app, "b.css"));
+        assertEquals("<script data-src=\"a.js\" src=\"a.js" + js + "\"></script>",
+                JavaScriptCacheBusting.versionScripts(app, "<script data-src=\"a.js\" src=\"a.js\"></script>"));
+        assertEquals("<link data-href=\"b.css\" rel=\"stylesheet\" href=\"b.css" + css + "\">",
+                JavaScriptCacheBusting.versionStylesheets(app,
+                        "<link data-href=\"b.css\" rel=\"stylesheet\" href=\"b.css\">"));
+        assertEquals("<link data-rel=\"stylesheet\" href=\"b.css\">",
+                JavaScriptCacheBusting.versionStylesheets(app, "<link data-rel=\"stylesheet\" href=\"b.css\">"));
+        // No space before the name is still the attribute: a browser reads it so.
+        assertEquals("<script id=\"x\"src=\"a.js" + js + "\"></script>",
+                JavaScriptCacheBusting.versionScripts(app, "<script id=\"x\"src=\"a.js\"></script>"));
     }
 }

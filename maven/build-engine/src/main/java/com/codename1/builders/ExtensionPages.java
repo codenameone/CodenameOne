@@ -129,6 +129,10 @@ final class ExtensionPages {
      * and only when it is the hash of the very file in {@code app} the reference names. An
      * author's own query keeps its URL as written, even one that happens to look like a version;
      * so do an image, a {@code data-src} and a non-stylesheet link.</p>
+     *
+     * <p>The page is matched as text, so a reference quoted inside a script's body or another
+     * attribute's value is read like a real one. That is deliberate: with the hash it has to
+     * carry it names the very file in this package, and the plain name loads the same one.</p>
      */
     static String unversion(String html, File app) throws IOException {
         return JavaScriptCacheBusting.unversionScriptsAndStylesheets(app, html);

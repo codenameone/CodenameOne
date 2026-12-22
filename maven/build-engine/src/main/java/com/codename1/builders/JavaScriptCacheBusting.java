@@ -67,13 +67,15 @@ final class JavaScriptCacheBusting {
 
     private static final Pattern IMPORT_SCRIPTS = Pattern.compile("importScripts\\(([^)]*)\\)");
     private static final Pattern QUOTED = Pattern.compile("(['\"])([^'\"]*)\\1");
+    // The lookbehinds keep `data-src`, `data-rel` and `data-href` out: a word boundary alone also
+    // matches after the hyphen, and the first match in a tag is the one that gets the version.
     private static final Pattern SCRIPT_SRC = Pattern.compile(
-            "(<script\\b[^>]*?\\bsrc\\s*=\\s*)(['\"])([^'\"]*)\\2", Pattern.CASE_INSENSITIVE);
+            "(<script\\b[^>]*?(?<![-\\w])src\\s*=\\s*)(['\"])([^'\"]*)\\2", Pattern.CASE_INSENSITIVE);
     private static final Pattern LINK_TAG = Pattern.compile("<link\\b[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern STYLESHEET = Pattern.compile(
-            "\\brel\\s*=\\s*(['\"])\\s*stylesheet\\s*\\1", Pattern.CASE_INSENSITIVE);
+            "(?<![-\\w])rel\\s*=\\s*(['\"])\\s*stylesheet\\s*\\1", Pattern.CASE_INSENSITIVE);
     private static final Pattern HREF = Pattern.compile(
-            "(\\bhref\\s*=\\s*)(['\"])([^'\"]*)\\2", Pattern.CASE_INSENSITIVE);
+            "((?<![-\\w])href\\s*=\\s*)(['\"])([^'\"]*)\\2", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_TAG = Pattern.compile("<html\\b[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern VERSION_ATTR = Pattern.compile(
             "\\b" + VERSION_ATTRIBUTE + "\\s*=\\s*(['\"])[^'\"]*\\1", Pattern.CASE_INSENSITIVE);
