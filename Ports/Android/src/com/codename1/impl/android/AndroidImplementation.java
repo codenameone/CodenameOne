@@ -2644,6 +2644,8 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         // after KEYBOARD_SETTLE_MS, whichever comes first, and once. Both run on the EDT.
         final boolean[] finished = new boolean[1];
         final ActionListener[] resized = new ActionListener[1];
+        // setTimeout starts a Timer, and with it a thread, per call: cancelled once called back
+        final java.util.Timer[] settle = new java.util.Timer[1];
         final Runnable finish = new Runnable() {
             @Override
             public void run() {
@@ -2651,6 +2653,9 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                     return;
                 }
                 finished[0] = true;
+                if (settle[0] != null) {
+                    settle[0].cancel();
+                }
                 if (f != null) {
                     f.removeSizeChangedListener(resized[0]);
                 }
@@ -2667,7 +2672,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             f.addSizeChangedListener(resized[0]);
         }
         stopEditing(true);
-        CN.setTimeout(KEYBOARD_SETTLE_MS, finish);
+        settle[0] = CN.setTimeout(KEYBOARD_SETTLE_MS, finish);
     }
 
     /**
