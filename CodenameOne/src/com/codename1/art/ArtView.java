@@ -153,9 +153,28 @@ public class ArtView extends Component implements ArtListener {
     // a node per visible element where it is drawn, back to front as it is painted, text by
     // what it says and the rest by its name or by what it is, with whether it is selected.
     // Activating one selects it, as a tap does; a locked one is read and cannot be picked.
+    // A phrase a screen reader says, in the application's language: the English is its key, as
+    // core's other spoken labels are, and {0}, {1} stand for the values, replaced in one pass so
+    // a value that itself holds "{1}" is left as it is.
+    private static String say(String english, String... values) {
+        String t = UIManager.getInstance().localize(english, english);
+        StringBuilder b = new StringBuilder(t.length() + 16);
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            int v = c == '{' && i + 2 < t.length() && t.charAt(i + 2) == '}' ? t.charAt(i + 1) - '0' : -1;
+            if (v >= 0 && v < values.length) {
+                b.append(values[v]);
+                i += 2;
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
     private void initSemantics() {
         // what the whole view is called, until the application names it with setAccessibilityText
-        setAccessibilityText("Drawing");
+        setAccessibilityText(say("Drawing"));
         getSemantics().setRole(AccessibilityRole.GENERIC).setChildProvider(new AccessibilityChildProvider() {
             @Override
             public List<AccessibilityNode> getAccessibilityChildren(Component host) {
@@ -193,10 +212,10 @@ public class ArtView extends Component implements ArtListener {
         AccessibilityNode n = new AccessibilityNode(key);
         if (c instanceof TextNode) {
             String text = ((TextNode) c).getText().trim();
-            n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text.length() > 0 ? text : "Empty text");
+            n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text.length() > 0 ? text : say("Empty text"));
         } else {
             n.setRole(AccessibilityRole.IMAGE).setLabel(name.length() > 0 ? name
-                    : c instanceof RasterNode ? "Picture" : "Shape");
+                    : c instanceof RasterNode ? say("Picture") : say("Shape"));
         }
         n.setSortKey(index).setSelected(Boolean.valueOf(model.isSelected(c)))
                 .setBounds(new Rectangle((int) Math.floor(b[0]), (int) Math.floor(b[1]),

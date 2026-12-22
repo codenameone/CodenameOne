@@ -131,6 +131,7 @@ public class SlideView extends Container {
         this.model = model;
         setUIIDFinal("SlideView");
         notes = new DocumentView(new DocumentModel(new Document()));
+        notes.setAccessibilityText(say("Speaker notes"));
         notes.setFitWidth(true);
         notes.setPreferredH(Display.getInstance().convertToPixels(22));
         notes.getModel().addDocumentListener(new DocumentListener() {
@@ -618,6 +619,9 @@ public class SlideView extends Container {
             this.frame = frame;
             DocumentModel dm = new DocumentModel(new Document(frame.blocks, null, null, 1));
             view = new DocumentView(dm);
+            Slide on = currentSlide();
+            SlideElement edited = on == null ? null : on.find(id);
+            view.setAccessibilityText(edited != null && isTitle(edited) ? say("Slide title") : say("Slide text"));
             view.setChromeless(true);
             view.getAllStyles().setBgTransparency(0);
             view.getAllStyles().setPadding(0, 0, 0, 0);
@@ -956,6 +960,25 @@ public class SlideView extends Container {
         return out;
     }
 
+    // A phrase a screen reader says, in the application's language: the English is its key, as
+    // core's other spoken labels are, and {0}, {1} stand for the values, replaced in one pass so
+    // a value that itself holds "{1}" is left as it is.
+    private static String say(String english, String... values) {
+        String t = UIManager.getInstance().localize(english, english);
+        StringBuilder b = new StringBuilder(t.length() + 16);
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            int v = c == '{' && i + 2 < t.length() && t.charAt(i + 2) == '}' ? t.charAt(i + 1) - '0' : -1;
+            if (v >= 0 && v < values.length) {
+                b.append(values[v]);
+                i += 2;
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
     // ------------------------------------------------------------ screen readers
 
     // A screen reader cannot read a painted slide. The slide being edited is read as "Slide 2
@@ -978,19 +1001,19 @@ public class SlideView extends Container {
 
     // "Slide 2 of 5: Results", what a slide is called in the editor, the strip and the sorter
     private String slideName(int index) {
-        StringBuilder b = new StringBuilder("Slide ").append(index + 1).append(" of ").append(getSlideCount());
+        String number = String.valueOf(index + 1);
+        String count = String.valueOf(getSlideCount());
         Slide s = model.getSlide(index);
+        String title = "";
         for (SlideElement e : s.elements) {
-            String t = isTitle(e) ? e.plainText().trim() : "";
-            if (t.length() > 0) {
-                b.append(": ").append(t);
+            title = isTitle(e) ? e.plainText().trim() : "";
+            if (title.length() > 0) {
                 break;
             }
         }
-        if (s.hidden) {
-            b.append(", hidden");
-        }
-        return b.toString();
+        String name = title.length() > 0 ? say("Slide {0} of {1}: {2}", number, count, title)
+                : say("Slide {0} of {1}", number, count);
+        return s.hidden ? say("{0}, hidden", name) : name;
     }
 
     private static boolean isTitle(SlideElement e) {
@@ -1046,14 +1069,14 @@ public class SlideView extends Container {
         AccessibilityNode n = new AccessibilityNode("el" + e.id);
         if (isTitle(e)) {
             n.setRole(AccessibilityRole.HEADING).setHeadingLevel(1)
-                    .setLabel(text.length() > 0 ? text : "Empty title");
+                    .setLabel(text.length() > 0 ? text : say("Empty title"));
         } else if (e instanceof PictureElement) {
             n.setRole(AccessibilityRole.IMAGE).setLabel(text.length() > 0 ? text
-                    : ((PictureElement) e).isMedia() ? "Movie" : "Picture");
+                    : ((PictureElement) e).isMedia() ? say("Movie") : say("Picture"));
         } else if (e instanceof ChartElement) {
-            n.setRole(AccessibilityRole.IMAGE).setLabel(text.length() > 0 ? "Chart: " + text : "Chart");
+            n.setRole(AccessibilityRole.IMAGE).setLabel(text.length() > 0 ? say("Chart: {0}", text) : say("Chart"));
         } else if (e instanceof TableElement) {
-            n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text.length() > 0 ? "Table: " + text : "Table");
+            n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text.length() > 0 ? say("Table: {0}", text) : say("Table"));
         } else if (text.length() > 0) {
             n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text);
         } else {
@@ -1081,15 +1104,15 @@ public class SlideView extends Container {
     // an element with no text: by the name it was given, or by what it is
     private static String unnamedElement(SlideElement e) {
         if (e instanceof ShapeElement && ((ShapeElement) e).placeholder != null) {
-            return "Empty placeholder";
+            return say("Empty placeholder");
         }
         if (e.name != null && e.name.trim().length() > 0) {
             return e.name.trim();
         }
         if (e instanceof ShapeElement && ((ShapeElement) e).isLine()) {
-            return "Line";
+            return say("Line");
         }
-        return e instanceof GroupElement ? "Group" : "Shape";
+        return e instanceof GroupElement ? say("Group") : say("Shape");
     }
 
     // moves to the next (1) or the previous (-1) slide, and says which it is now
@@ -1117,7 +1140,16 @@ public class SlideView extends Container {
         return to == from ? -1 : to;
     }
 
-    // a node for a slide of a strip, `index` of `count`, at a place in the strip
+    // how many slides a strip holds, set while its tree is built and only when it changed: a
+    // change of semantics asks for another build
+    private static void stripSize(Component strip, int count) {
+        AccessibilityCollectionInfo was = strip.getSemantics().getCollectionInfo();
+        if (was == null || was.getRowCount() != count) {
+            strip.getSemantics().setCollectionInfo(new AccessibilityCollectionInfo(count, 1));
+        }
+    }
+
+    // a node for slide `index` of a strip, at its place in the strip
     private AccessibilityNode slideNode(String prefix, final int index, Rectangle bounds, final boolean edit) {
         return new AccessibilityNode(prefix + index).setRole(AccessibilityRole.LIST_ITEM)
                 .setLabel(slideName(index)).setSelected(Boolean.valueOf(index == slide))
@@ -1176,7 +1208,7 @@ public class SlideView extends Container {
             if (own != null) {
                 return own;
             }
-            return getSlideCount() == 0 ? "No slides" : slideName(slide);
+            return getSlideCount() == 0 ? say("No slides") : slideName(slide);
         }
 
         private float handleRadius() {
@@ -1639,7 +1671,7 @@ public class SlideView extends Container {
             // focusable so a click on a thumbnail leaves the arrow keys moving through the
             // slides, as a slide list does
             setFocusable(true);
-            setAccessibilityText("Slides");
+            setAccessibilityText(say("Slides"));
             getSemantics().setRole(AccessibilityRole.LIST).setChildProvider(new AccessibilityChildProvider() {
                 @Override
                 public List<AccessibilityNode> getAccessibilityChildren(Component host) {
@@ -1668,7 +1700,7 @@ public class SlideView extends Container {
         private List<AccessibilityNode> thumbNodes() {
             List<AccessibilityNode> out = new ArrayList<AccessibilityNode>();
             int n = getSlideCount();
-            getSemantics().setCollectionInfo(new AccessibilityCollectionInfo(n, 1));
+            stripSize(this, n);
             int tw = thumbWidth();
             int th = thumbHeight();
             for (int i = 0; i < n; i++) {
@@ -1857,7 +1889,7 @@ public class SlideView extends Container {
             // Component starts with it off, and a drag over it then scrolled nothing
             setSmoothScrolling(UIManager.getInstance().getLookAndFeel().isDefaultSmoothScrolling());
             setFocusable(true);
-            setAccessibilityText("Slide sorter");
+            setAccessibilityText(say("Slide sorter"));
             getSemantics().setRole(AccessibilityRole.LIST).setChildProvider(new AccessibilityChildProvider() {
                 @Override
                 public List<AccessibilityNode> getAccessibilityChildren(Component host) {
@@ -1886,7 +1918,7 @@ public class SlideView extends Container {
         private List<AccessibilityNode> sorterNodes() {
             List<AccessibilityNode> out = new ArrayList<AccessibilityNode>();
             int n = getSlideCount();
-            getSemantics().setCollectionInfo(new AccessibilityCollectionInfo(n, 1));
+            stripSize(this, n);
             if (!sorterShown) {
                 return out;
             }

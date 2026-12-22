@@ -216,6 +216,33 @@ class AccessibilitySemanticsTest extends UITestBase {
     /// port to use its secure-field role -- which is what stops the screen
     /// reader echoing characters as they are typed.
     @FormTest
+    void anEmptyFieldSaysItsNameIsAPlaceholder() {
+        Form form = form();
+        TextField search = place(form, new TextField("", "Search files", 30, TextField.ANY), 10, 10, 200, 35);
+        TextField secret = place(form, new TextField("hunter2", "Password", 30, TextField.PASSWORD), 10, 50, 200, 35);
+
+        AccessibilityNodeSnapshot empty = find(AccessibilityInspector.snapshot(form), search);
+        assertEquals("Search files", empty.getLabel(), "an empty field is named by its hint");
+        assertEquals("Search files", empty.getHint(),
+                "and says the name is its placeholder, which a port presents as its own field does");
+
+        search.setText("budget");
+        AccessibilityNodeSnapshot typed = find(AccessibilityInspector.snapshot(form), search);
+        assertEquals("budget", typed.getLabel());
+        assertNull(typed.getHint(), "typed text is not a placeholder");
+
+        AccessibilityNodeSnapshot hidden = find(AccessibilityInspector.snapshot(form), secret);
+        assertEquals("Password", hidden.getLabel(), "a secret field is named by its hint");
+        assertNull(hidden.getHint(), "but it is not empty, so the name is not shown as a placeholder");
+        assertEquals(Boolean.TRUE, hidden.getObscured());
+
+        search.setText("");
+        search.setAccessibilityText("Find");
+        assertNull(find(AccessibilityInspector.snapshot(form), search).getHint(),
+                "a name the application gave is not the placeholder");
+    }
+
+    @FormTest
     void aPasswordFieldNeverPublishesItsContentsAsItsLabel() {
         Form form = form();
         TextField secret = place(form, new TextField("hunter2"), 10, 10, 200, 35);

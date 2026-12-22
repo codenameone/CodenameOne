@@ -114,16 +114,19 @@ class ArtViewAccessibilityTest extends UITestBase {
         DisplayTest.flushEdt();
         assertSame(logo, model.getSelected(), "the logo is selected");
         assertEquals(Boolean.TRUE, node(tree(), "Logo").getSelected(), "and read as selected");
+        assertEquals(l.getId(), node(tree(), "Logo").getId(), "it is the same node, so focus stays on it");
     }
 
     @FormTest
     void anUndoneElementLeavesTheTree() {
         shown();
         assertNotNull(node(tree(), "Frame"));
+        long before = node(tree(), "Logo").getId();
         model.undo();
         DisplayTest.flushEdt();
         assertNull(node(tree(), "Frame"), "what is no longer drawn is no longer read");
         AccessibilityNodeSnapshot l = node(tree(), "Logo");
+        assertEquals(before, l.getId(), "an element still there keeps its node when another goes");
         assertTrue(AccessibilityManager.getInstance().performAction(l.getId(), AccessibilityAction.ACTIVATE, null),
                 "an element that is still there can still be picked after the undo");
         DisplayTest.flushEdt();

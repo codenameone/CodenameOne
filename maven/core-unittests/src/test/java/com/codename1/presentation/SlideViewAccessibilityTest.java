@@ -32,6 +32,10 @@ import com.codename1.ui.accessibility.AccessibilityNodeSnapshot;
 import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.accessibility.AccessibilityTreeSnapshot;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.plaf.UIManager;
+
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -113,9 +117,12 @@ class SlideViewAccessibilityTest extends UITestBase {
     @FormTest
     void activatingSelectsAndActivatingAgainEdits() {
         SlideView v = shown();
+        long star = node(tree(), "Star").getId();
         perform("Star", AccessibilityAction.ACTIVATE);
         assertEquals("e2", v.getSelection(), "the star is selected");
         assertEquals(Boolean.TRUE, node(tree(), "Star").getSelected(), "and read as selected");
+        assertEquals(star, node(tree(), "Star").getId(),
+                "it is the same node, so a screen reader's focus stays on it for the second activation");
         perform("Quarterly review", AccessibilityAction.ACTIVATE);
         assertEquals("e1", v.getSelection());
         assertNull(v.getTextEditor(), "one activation only selects");
@@ -140,6 +147,23 @@ class SlideViewAccessibilityTest extends UITestBase {
         assertTrue(table, "and the table, with what is in it");
         perform("Slide 2 of 3: Numbers", AccessibilityAction.SCROLL_BACKWARD);
         assertEquals(0, v.getSlideIndex());
+    }
+
+    @FormTest
+    void whatIsSaidIsInTheApplicationsLanguage() {
+        Map<String, String> fr = new HashMap<String, String>();
+        fr.put("Slide {0} of {1}: {2}", "Diapositive {0} sur {1} : {2}");
+        fr.put("{0}, hidden", "{0}, masquee");
+        UIManager.getInstance().setBundle(fr);
+        try {
+            shown();
+            AccessibilityTreeSnapshot t = tree();
+            assertNotNull(editing(t, "Diapositive 1 sur 3 : Quarterly review"), t.toJson());
+            assertNotNull(node(t, "Slide 3 of 3, masquee"),
+                    "each part is translated by itself, and an untranslated one stays English: " + t.toJson());
+        } finally {
+            UIManager.getInstance().setBundle(null);
+        }
     }
 
     @FormTest

@@ -42,6 +42,7 @@ import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.TextPosition;
 import com.codename1.wordprocessing.TextStyle;
+import com.codenameone.office.edit.ChartGrid;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ui.OfficeScreensTest;
@@ -111,6 +112,27 @@ public class ScreenReaderJourneyTest {
             read |= n.getLabel() != null && n.getLabel().startsWith("Budget approved for the next quarter");
         }
         assertTrue(read, "what was typed is read: " + tree.toJson());
+    }
+
+    @Test
+    public void aSheetIsReadCellByCell() {
+        open(PartKind.SHEET, "Budget");
+        final ChartGrid g = UserInput.byType(ChartGrid.class);
+        assertNotNull(g, "the sheet editor is shown");
+        // through the model, as an edit from another device arrives
+        UserInput.onEdt(() -> g.getSheet().setCellValue(2, 1, "Revenue 4200"));
+        UserInput.settle();
+        AccessibilityTreeSnapshot tree = tree();
+        AccessibilityNodeSnapshot cell = null;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (n.getRole() == AccessibilityRole.CELL && n.getLabel() != null && n.getLabel().endsWith("Revenue 4200")) {
+                cell = n;
+            }
+        }
+        assertNotNull(cell, "the cell is read by what is in it: " + tree.toJson());
+        assertNotNull(cell.getCollectionItemInfo(), "and says where it is");
+        assertTrue(cell.getCollectionItemInfo().getColumnIndex() == 1,
+                "in its column: " + cell.getLabel() + " at " + cell.getCollectionItemInfo().getColumnIndex());
     }
 
     @Test

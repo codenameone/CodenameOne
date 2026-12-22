@@ -283,6 +283,25 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     // list item or text, and a node per picture, read by its alternative text, all in reading
     // order. Activating one puts the caret at its start and, when the view is editable, opens
     // the keyboard there, which is what a tap does. The view itself scrolls a screen at a time.
+    // A phrase a screen reader says, in the application's language: the English is its key, as
+    // core's other spoken labels are, and {0}, {1} stand for the values, replaced in one pass so
+    // a value that itself holds "{1}" is left as it is.
+    private static String say(String english, String... values) {
+        String t = UIManager.getInstance().localize(english, english);
+        StringBuilder b = new StringBuilder(t.length() + 16);
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            int v = c == '{' && i + 2 < t.length() && t.charAt(i + 2) == '}' ? t.charAt(i + 1) - '0' : -1;
+            if (v >= 0 && v < values.length) {
+                b.append(values[v]);
+                i += 2;
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
     private void initSemantics() {
         AccessibilityNode root = getSemantics();
         root.setRole(AccessibilityRole.GENERIC).setChildProvider(new AccessibilityChildProvider() {
@@ -292,7 +311,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
         });
         // what the whole view is called, until the application names it with setAccessibilityText
-        setAccessibilityText("Document");
+        setAccessibilityText(say("Document"));
         root.addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
                 new AccessibilityAction.Handler() {
                     @Override
@@ -378,7 +397,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                     String alt = it.picture == null ? null : it.picture.description;
                     order.add(new AccessibilityNode("pic" + it.paragraphId + ":" + it.start)
                             .setRole(AccessibilityRole.IMAGE)
-                            .setLabel(alt == null || alt.trim().length() == 0 ? "Picture" : alt.trim())
+                            .setLabel(alt == null || alt.trim().length() == 0 ? say("Picture") : alt.trim())
                             .setBounds(new Rectangle(b[0], b[1], b[2], b[3])));
                     continue;
                 }

@@ -1116,6 +1116,14 @@ public final class AccessibilityManager {
         if (builder.obscured == null) {
             builder.obscured = Boolean.valueOf((text.getConstraint() & TextArea.PASSWORD) != 0);
         }
+        // An empty field is named by its hint (Component.getAccessibilityText), and a port has to
+        // know that the name is a placeholder and not typed text to present it as its own field
+        // does: the hint says so, and only while the field is empty.
+        String placeholder = text.getHint();
+        if (builder.hint == null && isEmpty(text.getText()) && !isEmpty(placeholder)
+                && placeholder.equals(builder.label)) {
+            builder.hint = placeholder;
+        }
     }
 
     private boolean shouldExpose(Component component, AccessibilityNode config, BuildNode node) {

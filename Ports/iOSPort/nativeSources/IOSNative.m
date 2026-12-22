@@ -20567,6 +20567,11 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
             element.cn1Actions = CN1JSONValue(node, @"actions");
             element.accessibilityLabel = CN1JSONValue(node, @"label");
             NSString *hint = CN1JSONValue(node, @"hint");
+            // an empty field is named by its placeholder and also has it as its hint; VoiceOver
+            // would read it twice, where a UITextField reads its placeholder once
+            if (hint != nil && [hint isEqualToString:element.accessibilityLabel]) {
+                hint = nil;
+            }
             NSString *error = CN1JSONValue(node, @"error");
             element.accessibilityHint = error == nil ? hint : hint == nil ? error : [NSString stringWithFormat:@"%@. %@", hint, error];
             element.accessibilityValue = CN1AccessibilityValueForNode(node);

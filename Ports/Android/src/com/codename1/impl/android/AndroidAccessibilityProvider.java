@@ -167,7 +167,14 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         String label = node.getLabel();
         if (usesText(node.getRole())) info.setText(label);
         else info.setContentDescription(label);
-        if (Build.VERSION.SDK_INT >= 26 && node.getHint() != null) info.setHintText(node.getHint());
+        if (Build.VERSION.SDK_INT >= 26 && node.getHint() != null) {
+            info.setHintText(node.getHint());
+            // An empty field is named by its hint. An EditText reports that hint as its text and
+            // says it is showing the hint, so TalkBack reads it as a placeholder, not as typed text.
+            boolean field = node.getRole() == AccessibilityRole.TEXT_FIELD || node.getRole() == AccessibilityRole.SEARCH_FIELD;
+            info.setShowingHintText(field && node.getHint().equals(label));
+        }
+        info.setPassword(Boolean.TRUE.equals(node.getObscured()));
         if (Build.VERSION.SDK_INT >= 19 && node.getRoleDescription() != null) {
             info.getExtras().putCharSequence(ROLE_DESCRIPTION_KEY, node.getRoleDescription());
         }
