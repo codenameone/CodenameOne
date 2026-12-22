@@ -1029,6 +1029,19 @@ TAIL_END = re.compile(EXIT.pattern + r'|\bcase\b|\bdefault\s*:|\b[A-Za-z_]\w*\s*
 COND_HEAD = re.compile(r'\s*(?:(?:case\b.*?[^:]|default|[A-Za-z_]\w*)\s*:(?!:)\s*)*(?:(if|while|for|switch)\s*\(|else\b)')
 
 
+# _operand_block, _statement_begin and _conditional decide whether an unlock always runs,
+# and they do it by scanning text, not by parsing C, C++ or Objective-C. They have known
+# limits, and the two directions of failure differ:
+# - Failing closed (a conditional verdict for an unlock that always runs) keeps a section
+#   open too long. That shows up as a finding on the full-tree run, so it cannot pass
+#   unnoticed.
+# - Failing open (an unconditional verdict for a guarded unlock) ends a section early, and
+#   nothing reports it. The known cases are block and lambda spellings this tree does not
+#   use: a specifier or return type outside the words below, or a block operand reached
+#   through a macro. The self-tests pin the spellings the tree does use.
+# On iOS, scripts/check-ios-native-blocking-ir.py reads the compiled IR and is
+# authoritative. This gate is the fast, every-port first line, and when the two disagree
+# the IR gate is right.
 FOR_HEAD = re.compile(r'\bfor\s*$')
 # What precedes the `{` of a statement's body; any other block is an operand.
 STMT_BLOCK_WORD = re.compile(r'(?:\b(?:else|do|try|__try|__finally)|@try|@finally|@autoreleasepool)\s*$')
