@@ -1029,44 +1029,95 @@ TAIL_END = re.compile(EXIT.pattern + r'|\bcase\b|\bdefault\s*:|\b[A-Za-z_]\w*\s*
 COND_HEAD = re.compile(r'\s*(?:(?:case\b.*?[^:]|default|[A-Za-z_]\w*)\s*:(?!:)\s*)*(?:(if|while|for|switch)\s*\(|else\b)')
 
 
-def _conditional(body, pos):
-    """Whether the code at pos runs only on a condition: the body of an `if`/`else`/`while`/
-    `for` with no braces of its own, an operand behind `&&`, `||` or `?` at any level of
-    the expression holding it (`if (x && unlock(&m) == 0)`, `f(c ? unlock(&m) : 0)`), or a
-    `for` loop's increment. Not a condition itself, `if (pthread_mutex_unlock(&m) != 0)`,
-    and not an operand after a comma: `v = a ? b : c, unlock(&m);` always unlocks."""
-    # Back to the brace that opens the region, not to a `;`: one inside parentheses
-    # separates a for header's clauses and does not end the statement.
-    depth, j = 0, pos - 1
+FOR_HEAD = re.compile(r'\bfor\s*$')
+# What can follow a block literal or lambda body that is an operand, not a statement.
+EXPR_CONT = re.compile(r'\s*[,?:&|+\-*/%<>=!^]')
+
+
+def _block_open(body, close):
+    """Offset of the `{` that the `}` at close matches."""
+    depth, j = 0, close
+    while j >= 0:
+        depth += {'}': 1, '{': -1}.get(body[j], 0)
+        if depth == 0:
+            return j
+        j -= 1
+    return 0
+
+
+def _statement_begin(body, pos):
+    """Where the statement holding pos begins: after the brace that opens its block or
+    closes the one before, else after the `;` before it. A `;` inside parentheses
+    separates a for header's clauses, which the scan learns only on reaching the `(`;
+    a header has two, so a third at one level means the first ended a statement. A block
+    literal or lambda body that is an operand (`x && f(^{ a; }, unlock(&m))`) is part of
+    the statement, not where it begins."""
+    depth = low = 0
+    semis = []
+    j = pos - 1
     while j >= 0:
         c = body[j]
         if c in ')]':
             depth += 1
         elif c in '([':
             depth -= 1
-        elif depth <= 0 and c in '{}':
-            break
+            if depth < low:
+                low, semis = depth, []
+        elif depth == low:
+            if c == '}' and EXPR_CONT.match(body, j + 1):
+                j = _block_open(body, j)
+            elif c in '{}':
+                return j + 1
+            elif c == ';':
+                semis.append(j)
+                if len(semis) == 3:
+                    return semis[0] + 1
         j -= 1
-    start = j + 1
-    # One entry per group still open at pos: [guarded, `;` count, is a for header].
-    levels = [[False, 0, False]]
-    for i in range(j + 1, pos):
+    return 0
+
+
+def _conditional(body, pos):
+    """Whether the code at pos runs only on a condition: the body of an `if`/`else`/`while`/
+    `for` with no braces of its own, an operand behind `&&`, `||` or `?` at any level of
+    the expression holding it (`if (x && unlock(&m) == 0)`, `f(c ? unlock(&m) : 0)`,
+    `c ? a, unlock(&m) : 0`), or a `for` loop's increment. Not a condition itself,
+    `if (pthread_mutex_unlock(&m) != 0)`, and not an operand after a comma that ends the
+    guard: `v = a ? b : c, unlock(&m);` always unlocks."""
+    start = _statement_begin(body, pos)
+    # One entry per group still open at pos:
+    # [behind && or ||, `?` still open, behind a closed `?:`, `;` count, is a for header].
+    levels = [[False, 0, False, 0, False]]
+    i = start
+    while i < pos:
         c = body[i]
-        if c in '([':
-            levels.append([False, 0, c == '(' and re.search(r'\bfor\s*$', body[start:i]) is not None])
+        lv = levels[-1]
+        if c == '{':
+            i = min(matching_brace(body, i), pos)
+        elif c in '([':
+            levels.append([False, 0, False, 0,
+                           c == '(' and FOR_HEAD.search(body, max(start, i - 40), i) is not None])
         elif c in ')]':
             if len(levels) > 1:
                 levels.pop()
         elif c == ';':
             if len(levels) == 1:
                 start = i + 1
-            levels[-1][0] = False
-            levels[-1][1] += 1
+            lv[0], lv[1], lv[2] = False, 0, False
+            lv[3] += 1
         elif c == ',':
-            levels[-1][0] = False
-        elif c == '?' or body.startswith('&&', i) or body.startswith('||', i):
-            levels[-1][0] = True
-    if any(g for g, _, _ in levels) or any(f and n >= 2 for _, n, f in levels):
+            # A comma inside an open `?`'s middle operand is still guarded by it.
+            lv[0] = lv[2] = False
+        elif c == '?':
+            lv[1] += 1
+        elif c == ':' and body[i + 1:i + 2] != ':' and body[i - 1:i] != ':':
+            if lv[1]:
+                lv[1] -= 1
+                lv[2] = True
+        elif body.startswith('&&', i) or body.startswith('||', i):
+            lv[0] = True
+            i += 1
+        i += 1
+    if any(a or q or k for a, q, k, _, _ in levels) or any(f and n >= 2 for _, _, _, n, f in levels):
         return True
     head = body[start:pos]
     k = COND_HEAD.match(head)
@@ -1686,6 +1737,15 @@ def self_test():
                    ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
         ('rule 5: an unlock behind ? in an argument does not end the section', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n (void)(c ? pthread_mutex_unlock(&m) : 0);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock in a ternary else operand does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n (void)(c ? 0 : pthread_mutex_unlock(&m));\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock after a comma in a ternary middle operand does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n v = c ? a, pthread_mutex_unlock(&m) : 0;\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block argument does not hide the && that guards an unlock', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo(^{ y(); }, pthread_mutex_unlock(&m));\n'
                    ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
         ('rule 5: an unlock in a for loop increment does not end the section', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (i = 0; i < n; pthread_mutex_unlock(&m)) {\n'
