@@ -1359,6 +1359,22 @@ public final class InterpRuntime {
                 // its constructor is package-private and every creation site
                 // wraps it in InterpThrowable, which the catch above handles
                 // -- so no cancelCaughtOnce update is needed here.
+                //
+                // Except when Stop is pending. The interpreter's own Java
+                // stack can overflow under deep interpreted recursion (a CI
+                // thread stack is smaller than a desktop one), and building
+                // the cancellation itself -- the stack snapshot -- can be what
+                // overflows. Offered to the program, that real
+                // StackOverflowError is caught by a `catch (StackOverflowError)`
+                // that recurses again, and Stop is lost every time it fires
+                // near the edge, which is where an exponential recursion spends
+                // its calls. So while a cancel is pending nothing the host
+                // raised reaches a typed handler: it becomes the cancellation,
+                // with an empty trace, which needs no stack to build. One frame
+                // up there is more room, and the cancel propagates normally.
+                if (cancelRequested) {
+                    throw new InterpThrowable(new InterpCancelled("stopped by request"), new String[0]);
+                }
                 int handler = findHandler(m, insn, hostThrown, false);
                 if (handler < 0) {
                     throw hostThrown;
