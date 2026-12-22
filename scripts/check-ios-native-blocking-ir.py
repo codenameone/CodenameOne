@@ -173,7 +173,8 @@ EXEMPT = {
         "itself (cn1BuilderLock, the pacing and park loops), so the collector is never stranded",
     ("B", "cn1GcGenBlockDeferFree"):
         "cn1GcBlockRsetMutex is collector-internal: its other holder is the collector marking "
-        "(cn1GcMark* are the collector's own C, not Java), which never waits for a mutator",
+        "(cn1GcMark* are the collector's own C, not Java). Helpers are not walked, so that the "
+        "marker never waits for a mutator under it is a reviewed claim, not one this tool proves",
     ("C", "cn1GcBlockRsetScan"):
         "the collector thread marking under its own remembered-set mutex; cn1GcMark* is C, not Java",
     ("C", "cn1CreateThreadLocalData"):
