@@ -29,6 +29,8 @@ import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.impl.android.InPlaceEditView;
 import com.codename1.impl.android.AndroidImplementation;
+import com.codename1.impl.android.AndroidNativeUtil;
+import com.codename1.impl.android.CodenameOneSurface;
 import com.codenameone.examples.hellocodenameone.tests.InPlaceEditViewTest;
 
 public class InPlaceEditViewNativeImpl {
@@ -53,6 +55,11 @@ public class InPlaceEditViewNativeImpl {
 
                 new Thread(() -> {
                     try {
+                        String highlight = focusHighlightProblem();
+                        if (highlight != null) {
+                            Display.getInstance().callSerially(() -> InPlaceEditViewTest.onError(highlight));
+                            return;
+                        }
                         for (int i = 0; i < 50; i++) {
                             // Start editing
                             callOnEdtAndWait(() -> InPlaceEditView.edit(androidImpl, ta, ta.getConstraint()));
@@ -88,6 +95,58 @@ public class InPlaceEditViewNativeImpl {
                 Display.getInstance().callSerially(() -> InPlaceEditViewTest.onError(t.toString()));
             }
         });
+    }
+
+    /// Closing an edit with Enter takes the window out of touch mode -- Enter is a navigation
+    /// key -- and hands focus to the Codename One view. Android 8 and later lays its default
+    /// focus highlight, the theme's 12% black, over a focused view that has no focus state of
+    /// its own while the window is out of touch mode, so the whole application went grey
+    /// until something else took the focus. The view has to have that highlight off.
+    ///
+    /// @return why the check failed, or null when the highlight is off or the platform has none
+    private static String focusHighlightProblem() throws InterruptedException {
+        if (android.os.Build.VERSION.SDK_INT < 26) {
+            return null;
+        }
+        final android.app.Activity activity = AndroidNativeUtil.getActivity();
+        if (activity == null) {
+            return "no activity to find the Codename One view in";
+        }
+        final String[] problem = new String[1];
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        activity.runOnUiThread(() -> {
+            try {
+                android.view.View view = findSurface(activity.getWindow().getDecorView());
+                if (view == null) {
+                    problem[0] = "no Codename One view in the window";
+                } else if (view.getDefaultFocusHighlightEnabled()) {
+                    problem[0] = view.getClass().getName() + " draws Android's default focus highlight: "
+                            + "Enter closing a text field greys the whole application";
+                }
+            } finally {
+                done.countDown();
+            }
+        });
+        if (!done.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+            return "the UI thread did not answer the focus highlight check";
+        }
+        return problem[0];
+    }
+
+    private static android.view.View findSurface(android.view.View view) {
+        if (view instanceof CodenameOneSurface) {
+            return view;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                android.view.View found = findSurface(group.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static void callOnEdtAndWait(Runnable action) throws Throwable {

@@ -59,6 +59,7 @@ public class CodenameOneView {
     private final Rect safeArea = new Rect();
 
     private static final int VERSION_CODE_P = 28;
+    private static final int VERSION_CODE_O = 26;
     private static final int VERSION_CODE_M = 23;
 
     public CodenameOneView(Activity activity, View androidView, AndroidImplementation implementation, boolean drawing) {
@@ -73,6 +74,14 @@ public class CodenameOneView {
         androidView.setEnabled(true);
         androidView.setClickable(true);
         androidView.setLongClickable(false);
+        if (Build.VERSION.SDK_INT >= VERSION_CODE_O) {
+            // Codename One paints its own focus. Left on, Android 8 and later lays the theme's
+            // highlight colour (colorControlHighlight, 12% black) over a focused view that has
+            // no focus state of its own whenever the window is out of touch mode. Enter is a
+            // navigation key that takes it out, and closing a text field with it hands focus
+            // to this view, so the whole application went grey until the focus moved.
+            androidView.setDefaultFocusHighlightEnabled(false);
+        }
         
         /**
          * tell the system that we do our own caching and it does not need to
