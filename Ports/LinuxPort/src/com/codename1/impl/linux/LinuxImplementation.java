@@ -38,6 +38,7 @@ import com.codename1.ui.geom.PathIterator;
 import com.codename1.ui.geom.Shape;
 import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.accessibility.AccessibilityNodeSnapshot;
+import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.accessibility.AccessibilityTreeSnapshot;
 import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
@@ -1385,7 +1386,7 @@ public class LinuxImplementation extends CodenameOneImplementation {
                     | (Boolean.TRUE.equals(node.getExpanded()) ? 64 : 0)
                     | (Boolean.TRUE.equals(node.getInvalid()) ? 128 : 0);
             com.codename1.ui.geom.Rectangle b = node.getBounds();
-            LinuxNative.accessibilityNode(node.getId(), node.getParentId(), node.getRole().name(), node.getLabel(),
+            LinuxNative.accessibilityNode(node.getId(), node.getParentId(), node.getRole().name(), accessibilityName(node),
                     joinDescription(node), node.getValue(), b.getX(), b.getY(), b.getWidth(), b.getHeight(), flags);
             for (AccessibilityAction action : node.getActions()) {
                 if (action.isEnabled()) {
@@ -1442,6 +1443,21 @@ public class LinuxImplementation extends CodenameOneImplementation {
             this.nodeId = nodeId;
             this.actionId = actionId;
         }
+    }
+
+    // An entry holds a field's value as its text and a scale a range's, but no other widget
+    // here has a value: what a labelled block of text says, or a picker's choice, is read with
+    // the name, "Summary, Sales doubled", or it would not be read at all.
+    private static String accessibilityName(AccessibilityNodeSnapshot node) {
+        String label = node.getLabel();
+        String value = node.getValue();
+        AccessibilityRole role = node.getRole();
+        if (value == null || value.length() == 0 || node.getRange() != null
+                || role == AccessibilityRole.TEXT_FIELD || role == AccessibilityRole.SEARCH_FIELD
+                || role == AccessibilityRole.SLIDER || role == AccessibilityRole.PROGRESS_BAR) {
+            return label;
+        }
+        return label == null || label.length() == 0 ? value : label + ", " + value;
     }
 
     private String joinDescription(AccessibilityNodeSnapshot node) {

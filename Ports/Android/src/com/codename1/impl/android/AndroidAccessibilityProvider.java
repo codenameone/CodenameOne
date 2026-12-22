@@ -175,9 +175,11 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
             if (Build.VERSION.SDK_INT >= 26) info.setHintText(node.getHint() != null ? node.getHint() : label);
             else if (label != null && label.length() > 0) info.setContentDescription(label + ", " + value);
         } else {
-            if (usesText(node.getRole())) info.setText(label);
-            else info.setContentDescription(!hasValue ? label : label == null || label.length() == 0 ? value
-                    : label + ", " + value);
+            // a value beside a name -- what a labelled block of text says, a picker's choice --
+            // is read with it, "Summary, Sales doubled"
+            String spoken = !hasValue ? label : label == null || label.length() == 0 ? value : label + ", " + value;
+            if (usesText(node.getRole())) info.setText(spoken);
+            else info.setContentDescription(spoken);
             if (Build.VERSION.SDK_INT >= 26 && node.getHint() != null) {
                 info.setHintText(node.getHint());
                 // An empty field is named by its hint. An EditText reports that hint as its text

@@ -236,6 +236,13 @@ public class ScreenReaderJourneyTest {
             if (control && blank(n.getLabel()) && blank(n.getValue())) {
                 wrong.add(screen + ": a " + n.getRole() + " with no name: " + what(n));
             }
+            // A control with no area is one a device does not report at all: the home screen's
+            // cards were buttons of no height, out of TalkBack's reach, while every check here
+            // was green.
+            if (control && n.getComponent() != null && !(n.getComponent() instanceof Form)
+                    && (n.getBounds() == null || n.getBounds().getWidth() <= 0 || n.getBounds().getHeight() <= 0)) {
+                wrong.add(screen + ": a " + n.getRole() + " with no area: " + what(n));
+            }
         }
     }
 

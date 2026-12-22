@@ -747,6 +747,16 @@ public final class AccessibilityManager {
         if (grouping == AccessibilityGrouping.EXCLUDE_SUBTREE) {
             return;
         }
+        if (component instanceof Container && grouping == AccessibilityGrouping.AUTO
+                && !config.hasExplicitConfiguration()) {
+            Container owner = (Container) component;
+            Component lead = owner.getLeadComponent();
+            if (lead != null && lead != component && owner.getLeadParent() == owner //NOPMD CompareObjectsWithEquals
+                    && isInside(lead, owner)) {
+                resolveLeadHierarchy(owner, lead, destination);
+                return;
+            }
+        }
 
         BuildNode node = buildComponentNode(component, config);
         List<BuildNode> children = new ArrayList<BuildNode>();
@@ -758,7 +768,10 @@ public final class AccessibilityManager {
         }
         if (grouping != AccessibilityGrouping.LEAF) {
             addVirtualChildren(component, config, "custom", children);
-            if (component instanceof com.codename1.ui.List) {
+            // A closed picker shows one choice and is adjusted through the others; its items as
+            // children were swiped through one by one after it, and are list items with no list
+            // over them on the web.
+            if (component instanceof com.codename1.ui.List && !(component instanceof com.codename1.ui.ComboBox)) {
                 addListChildren((com.codename1.ui.List) component, children);
             }
         }
@@ -787,6 +800,85 @@ public final class AccessibilityManager {
         } else {
             destination.addAll(children);
         }
+    }
+
+    // A container with a lead component is one control: a touch anywhere on it goes to the
+    // lead, so a screen reader is given one node, the lead's role, state and actions over the
+    // whole container, named by the lead or else by the text in it -- "New Document, Quantum
+    // Docs, Reports and notes", or a MultiButton's lines. Exposed piece by piece, the text could
+    // not be activated and the lead was an unnamed button of no size (an empty lead, a
+    // MultiButton's emblem), which Android does not report at all. A part that blocks the lead
+    // keeps its own events, and so its own node.
+    private void resolveLeadHierarchy(Container owner, Component lead, List<BuildNode> destination) {
+        BuildNode node = buildComponentNode(lead, lead.getSemantics());
+        node.builder.bounds = componentBounds(owner);
+        List<BuildNode> folded = new ArrayList<BuildNode>();
+        List<BuildNode> independent = new ArrayList<BuildNode>();
+        foldLeadChildren(owner, lead, folded, independent);
+        sortInReadingOrder(folded);
+        String text = collectLabels(folded);
+        if (isEmpty(node.builder.label)) {
+            node.builder.label = text;
+        } else if (!isEmpty(text) && !text.equals(node.builder.label)) {
+            node.builder.description = join(node.builder.description, text);
+        }
+        node.children.addAll(independent);
+        destination.add(node);
+    }
+
+    private void foldLeadChildren(Container parent, Component lead, List<BuildNode> folded,
+                                  List<BuildNode> independent) {
+        for (int i = 0; i < parent.getComponentCount(); i++) {
+            Component child = parent.getComponentAt(i);
+            if (!child.isVisible() || child.isHidden(true)) {
+                continue;
+            }
+            if (child instanceof Container && ((Container) child).isBlockLead()) {
+                resolveComponent(child, independent);
+            } else if (child instanceof Container
+                    && (child == lead || !child.getSemantics().hasExplicitConfiguration())) { //NOPMD CompareObjectsWithEquals
+                foldLeadChildren((Container) child, lead, folded, independent);
+            } else if (child != lead) { //NOPMD CompareObjectsWithEquals
+                resolveComponent(child, folded);
+            }
+        }
+    }
+
+    // Top to bottom, then left to right: the order the text is seen in, which is not the order
+    // a component keeps its parts in (a MultiButton holds its second line first).
+    private static void sortInReadingOrder(List<BuildNode> nodes) {
+        for (int i = 1; i < nodes.size(); i++) {
+            BuildNode moving = nodes.get(i);
+            int j = i - 1;
+            while (j >= 0 && readsAfter(nodes.get(j), moving)) {
+                nodes.set(j + 1, nodes.get(j));
+                j--;
+            }
+            nodes.set(j + 1, moving);
+        }
+    }
+
+    private static boolean readsAfter(BuildNode a, BuildNode b) {
+        Rectangle ra = a.builder.bounds;
+        Rectangle rb = b.builder.bounds;
+        if (ra == null || rb == null) {
+            return false;
+        }
+        if (ra.getY() != rb.getY()) {
+            return ra.getY() > rb.getY();
+        }
+        return ra.getX() > rb.getX();
+    }
+
+    private static boolean isInside(Component component, Container ancestor) {
+        Container parent = component.getParent();
+        while (parent != null) {
+            if (parent == ancestor) { //NOPMD CompareObjectsWithEquals
+                return true;
+            }
+            parent = parent.getParent();
+        }
+        return false;
     }
 
     private BuildNode buildComponentNode(final Component component, AccessibilityNode config) {
@@ -1014,7 +1106,9 @@ public final class AccessibilityManager {
             return AccessibilityRole.TEXT_FIELD;
         }
         if (component instanceof TextArea) {
-            return AccessibilityRole.TEXT_FIELD;
+            // A text area no one can type into is text to read -- every SpanLabel is one -- and
+            // was announced as an edit box. A read-only TextField is still a field.
+            return ((TextArea) component).isEditable() ? AccessibilityRole.TEXT_FIELD : AccessibilityRole.STATIC_TEXT;
         }
         if (component instanceof com.codename1.ui.ComboBox) {
             // a closed picker showing one choice, not a list of them
