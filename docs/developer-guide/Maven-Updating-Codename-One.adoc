@@ -21,7 +21,7 @@ Or you can use the `run.sh/run.bat` script to run this goal as follows:
 include::../demos/common/src/main/snippets/developer-guide/maven-updating-codename-one.sh[tag=maven-updating-codename-one-bash-002,indent=0]
 ----
 
-NOTE: Use `run.bat update` instead on Windows
+NOTE: Use `.\run.bat update` instead on Windows
 
 [discrete]
 === IntelliJ

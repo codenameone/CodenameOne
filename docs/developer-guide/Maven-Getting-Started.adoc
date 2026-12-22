@@ -161,7 +161,7 @@ After building the project, try running it to make sure that the migration worke
 include::../demos/common/src/main/snippets/developer-guide/maven-getting-started.sh[tag=maven-getting-started-bash-005,indent=0]
 ----
 
-NOTE: On Windows it would be `run.bat` instead of `run.sh`.
+NOTE: On Windows, run `.\run.bat` instead of `./run.sh`.
 
 If All goes well, your app should open in the Codename One simulator.
 

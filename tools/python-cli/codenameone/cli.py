@@ -164,7 +164,7 @@ def _new_full_stack(args, target, package):
     print("")
     shown = os.path.relpath(target)
     print("  cd %s" % (target if shown.startswith("..") else shown))
-    print("  ./run-server.sh      # the server (run-server.bat on Windows)")
+    print("  ./run-server.sh      # the server (.\\run-server.bat on Windows)")
     print("  ./run.sh             # the app, in the simulator, in a second terminal")
     if os.path.isdir(os.path.join(target, "python-backend")):
         print("")
