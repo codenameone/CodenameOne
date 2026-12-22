@@ -99,6 +99,11 @@ final class ThisFieldHoist {
                     if (bf == null || !bf.isFinal()) {
                         continue;
                     }
+                    // A constructor's write is taken to be to `this` without checking the
+                    // receiver. The JVM would also let a constructor write the final field of
+                    // ANOTHER instance of its class, but no source this translator is fed can
+                    // produce that: javac and kotlinc reject it, and the C# and Python
+                    // transpilers emit no final instance fields at all (only static ones).
                     if (!m.isConstructor() || !bf.getClsName().equals(cls.getClsName())) {
                         bf.markWrittenOutsideConstructor();
                     }
@@ -190,7 +195,9 @@ final class ThisFieldHoist {
     /// in `decl`, when the body indexes it at all.
     private static String cacheArrayHeader(String body, StringBuilder decl, String local) {
         String rewritten = rewriteArrayAccess(body, local);
-        if (rewritten == body) {
+        // equals, not identity: whether String.replace returns its receiver when nothing
+        // matched is up to the class library, and the translator also runs on ParparVM's.
+        if (rewritten.equals(body)) {
             return body;
         }
         decl.append("    JAVA_INT ").append(local).append("_len = ").append(local)
