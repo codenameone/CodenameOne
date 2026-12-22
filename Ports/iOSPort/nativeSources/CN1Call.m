@@ -2605,6 +2605,7 @@ void com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_Str
     CN1_PARKED_TS(threadStateData, [files removeItemAtURL:staging error:nil]);
     CN1_PARKED_TS(threadStateData, [files copyItemAtURL:[NSURL fileURLWithPath:src] toURL:staging
                                                   error:&error]);
+    CN1_KEEP_ALIVE(filePath); // src is filePath's cached peer, read inside the park
     if (error != nil) {
         cn1clAck(requestId, NO, CN1_CALL_ERR_DIRECTORY_FAILED,
                 [error localizedDescription]);

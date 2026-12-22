@@ -3826,6 +3826,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createNSData___java_lang_String(CN1_T
     }
     NSData* d = nil;
     CN1_PARKED(d = [NSData dataWithContentsOfFile:ns]);
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [d retain];
 #endif
@@ -3889,6 +3890,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_writeToFile___byte_1ARRAY_java_lang_St
     NSData* d = [NSData dataWithBytes:data length:length];
     NSError *error = nil;
     CN1_PARKED([d writeToFile:ns options:NSAtomicWrite error:&error]);
+    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error writeToFile: %@ for the file %@", [error localizedDescription], ns);
         POOL_END();
@@ -3920,6 +3922,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_appendToFile___byte_1ARRAY_java_lang_S
         [outputFile writeData:d];
         [outputFile synchronizeFile];
     });
+    CN1_KEEP_ALIVE(path);
     POOL_END();
     return 0;
 }
@@ -3934,6 +3937,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getFileSize___java_lang_String(CN1_THR
     NSError *error = nil;
     NSDictionary *attrs = nil;
     CN1_PARKED(attrs = [man attributesOfItemAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error getFileSize: %@ for the file %@", [error localizedDescription], ns);
     }
@@ -3956,6 +3960,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_getFileLastModified___java_lang_Strin
     NSError *error = nil;
     NSDictionary *attrs = nil;
     CN1_PARKED(attrs = [man attributesOfItemAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error getFileLastModified: %@ for the file %@", [error localizedDescription], ns);
     }
@@ -3978,6 +3983,7 @@ void com_codename1_impl_ios_IOSNative_readFile___java_lang_String_byte_1ARRAY(CN
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     NSData* d = nil;
     CN1_PARKED(d = [NSData dataWithContentsOfFile:ns]);
+    CN1_KEEP_ALIVE(path);
 #ifndef NEW_CODENAME_ONE_VM
     org_xmlvm_runtime_XMLVMArray* byteArray = n1;
     JAVA_ARRAY_BYTE* data = (JAVA_ARRAY_BYTE*)byteArray->fields.org_xmlvm_runtime_XMLVMArray.array_;
@@ -4024,6 +4030,7 @@ void com_codename1_impl_ios_IOSNative_deleteFile___java_lang_String(CN1_THREAD_S
     }
     NSError *error = nil;
     CN1_PARKED([fm removeItemAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(file);
     if(error != nil) {
         CN1Log(@"Error in deleteFile: %@ for the file %@", [error localizedDescription], ns);
     }
@@ -4039,6 +4046,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_fileExists___java_lang_String(CN1_
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG file);
     JAVA_BOOLEAN b = JAVA_FALSE;
     CN1_PARKED(b = [fm fileExistsAtPath:ns]);
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -4053,6 +4061,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDirectory___java_lang_String(CN1
     BOOL b = NO;
     BOOL* isDir = (&b);
     CN1_PARKED([fm fileExistsAtPath:ns isDirectory:isDir]);
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -4067,6 +4076,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_fileCountInDir___java_lang_String(CN1_
     NSError *error = nil;
     NSArray* nsArr = nil;
     CN1_PARKED(nsArr = [fm contentsOfDirectoryAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(dir);
     if(error != nil) {
         CN1Log(@"Error in fileCountInDir: %@", [error localizedDescription]);
     }
@@ -4085,6 +4095,7 @@ void com_codename1_impl_ios_IOSNative_listFilesInDir___java_lang_String_java_lan
     NSError *error = nil;
     NSArray* nsArr = nil;
     CN1_PARKED(nsArr = [fm contentsOfDirectoryAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(dir);
     if(error != nil) {
         CN1Log(@"Error in listing files: %@", [error localizedDescription]);
     }
@@ -4123,6 +4134,7 @@ void com_codename1_impl_ios_IOSNative_createDirectory___java_lang_String(CN1_THR
     BOOL made = NO;
     CN1_PARKED(made = [fm createDirectoryAtPath:ns withIntermediateDirectories:YES
                         attributes:nil error:&mkdirError]);
+    CN1_KEEP_ALIVE(dir);
     if (!made) {
         CN1Log(@"Failed to create directory %@: %@", ns, mkdirError);
     }
@@ -4145,6 +4157,7 @@ void com_codename1_impl_ios_IOSNative_moveFile___java_lang_String_java_lang_Stri
     }
     NSError *error = nil;
     CN1_PARKED([fm moveItemAtPath:nsSrc toPath:nsDst error:&error]);
+    CN1_KEEP_ALIVE(dest); CN1_KEEP_ALIVE(src);
     if(error != nil) {
         CN1Log(@"Error in moving file: %@", [error localizedDescription]);
     }
@@ -4340,6 +4353,7 @@ void com_codename1_impl_ios_IOSNative_setBody___long_java_lang_String(CN1_THREAD
     POOL_BEGIN();
     NetworkConnectionImpl* impl = (BRIDGE_CAST NetworkConnectionImpl*)((void *)peer);
     [impl setBody: toNSString(CN1_THREAD_STATE_PASS_ARG file)];
+    CN1_KEEP_ALIVE(file); // setBody: parks on file's cached peer when it has no file: prefix
     POOL_END();
 }
 
@@ -13972,6 +13986,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlDbExists___java_lang_String(CN1
     NSString* nsPath = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     BOOL fileExists = NO;
     CN1_PARKED(fileExists = [[NSFileManager defaultManager] fileExistsAtPath:nsPath]);
+    CN1_KEEP_ALIVE(path);
     POOL_END();
     return fileExists;
 }
@@ -13989,6 +14004,7 @@ void com_codename1_impl_ios_IOSNative_sqlDbDelete___java_lang_String(CN1_THREAD_
         NSError* err = nil;
         BOOL removed = NO;
         CN1_PARKED(removed = [files removeItemAtPath:nsPath error:&err]);
+        CN1_KEEP_ALIVE(path);
         if (!removed) {
             NSString* failure = [NSString stringWithFormat:@"The database %@ could not be "
                     "deleted: %@", nsPath, err != nil ? [err localizedDescription] : @"unknown error"];
@@ -14104,6 +14120,7 @@ static JAVA_LONG cn1SqlOpen(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path, JAVA_OB
                 db != NULL ? sqlite3_errmsg(db) : "unknown SQLite error"];
         if (db != NULL) {
             CN1_PARKED_TS(threadStateData, sqlite3_close_v2(db));
+            CN1_KEEP_ALIVE(path);
         }
         cn1ThrowSqlMessage(CN1_THREAD_STATE_PASS_ARG [failure UTF8String]);
         POOL_END();
@@ -15580,6 +15597,7 @@ void com_codename1_impl_ios_IOSNative_registerBundledFont___java_lang_String(CN1
                             stringByAppendingPathComponent:f];
         BOOL present = NO;
         CN1_PARKED(present = [[NSFileManager defaultManager] fileExistsAtPath:path]);
+        CN1_KEEP_ALIVE(fileName);
         @synchronized (done) { // cn1-blocking: done guards the registered font set; holder registers a bundled font (CoreText, no wait), never waits
             if (![done containsObject:f]) {
                 [done addObject:f];
@@ -18973,6 +18991,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createNSFileHandle___java_lang_String
     //NSData* d = [NSData dataWithContentsOfFile:ns];
     NSFileHandle* fh = nil;
     CN1_PARKED(fh = [NSFileHandle fileHandleForReadingAtPath:ns]);
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [fh retain];
 #endif
@@ -23080,6 +23099,9 @@ void com_codename1_impl_ios_IOSNative_intentsCompleteInvocation___java_lang_Stri
             ((void (*)(id, SEL, NSString *, NSString *, NSString *))objc_msgSend)((id)bridge,
                     NSSelectorFromString(@"completeInvocation:resultJson:imagesDir:"),
                     t, json, imagesDir);
+            // t and json are the Strings' cached peers, and the staging above parks: the
+            // owners stay reachable until the bridge has taken both.
+            CN1_KEEP_ALIVE(token); CN1_KEEP_ALIVE(resultJson);
         }
         POOL_END();
     }
@@ -23872,6 +23894,8 @@ void com_codename1_impl_ios_IOSNative_wearableTransferFile___java_lang_String_ja
     [[CN1WatchConnectivity shared] transferFile:p
                                            name:n
                                        contents:cn1WearableToNSData(CN1_THREAD_STATE_PASS_ARG contents)];
+    // transferFile: parks, then reads both peers again.
+    CN1_KEEP_ALIVE(path); CN1_KEEP_ALIVE(name);
     POOL_END();
 }
 

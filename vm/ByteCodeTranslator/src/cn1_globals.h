@@ -3681,6 +3681,20 @@ extern struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void);
         __VA_ARGS__; \
         if (cn1ParkedTs != 0) { CN1_RESUME_THREAD_TS(cn1ParkedTs); } } while (0)
 
+/* Keeps a Java object reachable up to this point; place it after the last CN1_PARKED of a
+ * native that hands a native peer of that object to the parked call. toNSString returns the
+ * String's own cached NSString, owned by the String alone and released when the String's
+ * slot is reclaimed. The collector scans a parked thread from its capture, and a parameter
+ * the optimizer no longer needs is in no register or stack slot by then -- so without this
+ * the String can be swept, and its peer freed, while Foundation is still reading it. A fresh
+ * peer is safe anyway (the native's pool holds it); a cached one is not. Emits no
+ * instruction; the memory clobber keeps it from being moved above the call. */
+#if defined(__GNUC__) || defined(__clang__)
+#define CN1_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj) : "memory")
+#else
+#define CN1_KEEP_ALIVE(obj) do { volatile JAVA_OBJECT cn1KeepAliveSlot = (obj); (void)cn1KeepAliveSlot; } while (0)
+#endif
+
 
 extern struct ThreadLocalData* getThreadLocalData();
 

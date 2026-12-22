@@ -36,6 +36,7 @@ import com.codename1.tools.translator.bytecodes.VarOp;
 import com.codename1.tools.translator.classfile.Label;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.codename1.tools.translator.classfile.Opcodes;
@@ -87,7 +88,12 @@ final class LoopParking {
         final int end;
         final int id;
         final boolean fallsThrough;
-        final Map<String, String> exits = new HashMap<String, String>();
+        // Insertion order, which is the ascending instruction scan: the trampolines are
+        // emitted by walking this map, and a HashMap walks in table order, which the JDK's
+        // chained map and JavaAPI's open-addressed one do not share -- the self-hosted
+        // translator would then emit a multi-exit loop's trampolines in another order and
+        // fail verify-selfhost's byte-identical comparison.
+        final Map<String, String> exits = new LinkedHashMap<String, String>();
         // CN1_LOOP_KEEP(ref); for every reference local the loop reads, emitted at
         // every exit. Filled when the region's entry is emitted.
         String keep = "";

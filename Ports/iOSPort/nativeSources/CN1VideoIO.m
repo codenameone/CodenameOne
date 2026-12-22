@@ -528,10 +528,16 @@ void com_codename1_impl_ios_IOSNative_videoReaderClose___long(CN1_THREAD_STATE_M
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_videoWriterOpen___java_lang_String_int_int_float_boolean_int_int_boolean_int_int_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_OBJECT path, JAVA_INT width, JAVA_INT height, JAVA_FLOAT fps, JAVA_BOOLEAN hevc, JAVA_INT bitRate, JAVA_INT gop, JAVA_BOOLEAN hasAudio, JAVA_INT sampleRate, JAVA_INT channels, JAVA_INT audioBitRate) {
-    return cn1WriterOpen(toNSString(CN1_THREAD_STATE_PASS_ARG path), width, height, fps, hevc, bitRate, gop, hasAudio, sampleRate, channels, audioBitRate);
+    // cn1WriterOpen parks on the String's peer; a tail call would leave path dead.
+    JAVA_LONG r = cn1WriterOpen(toNSString(CN1_THREAD_STATE_PASS_ARG path), width, height, fps, hevc, bitRate, gop, hasAudio, sampleRate, channels, audioBitRate);
+    CN1_KEEP_ALIVE(path);
+    return r;
 }
 JAVA_LONG com_codename1_impl_ios_IOSNative_videoWriterOpen___java_lang_String_int_int_float_boolean_int_int_boolean_int_int_int_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_OBJECT path, JAVA_INT width, JAVA_INT height, JAVA_FLOAT fps, JAVA_BOOLEAN hevc, JAVA_INT bitRate, JAVA_INT gop, JAVA_BOOLEAN hasAudio, JAVA_INT sampleRate, JAVA_INT channels, JAVA_INT audioBitRate) {
-    return cn1WriterOpen(toNSString(CN1_THREAD_STATE_PASS_ARG path), width, height, fps, hevc, bitRate, gop, hasAudio, sampleRate, channels, audioBitRate);
+    // cn1WriterOpen parks on the String's peer; a tail call would leave path dead.
+    JAVA_LONG r = cn1WriterOpen(toNSString(CN1_THREAD_STATE_PASS_ARG path), width, height, fps, hevc, bitRate, gop, hasAudio, sampleRate, channels, audioBitRate);
+    CN1_KEEP_ALIVE(path);
+    return r;
 }
 
 void com_codename1_impl_ios_IOSNative_videoWriterAddFrame___long_byte_1ARRAY_int_int_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_LONG peer, JAVA_OBJECT rgba, JAVA_INT w, JAVA_INT h, JAVA_LONG ptsMs) {

@@ -3132,6 +3132,7 @@ void com_codename1_impl_ios_IOSNative_nearbySendPayload___int_java_lang_String_i
             NSDictionary *fileAttrs = nil;
             CN1_PARKED_TS(threadStateData, fileAttrs = [[NSFileManager defaultManager]
                     attributesOfItemAtPath:p error:NULL]);
+            CN1_KEEP_ALIVE(path); // p can be path's cached peer, read inside the park
             NSNumber *fileSize = [fileAttrs objectForKey:NSFileSize];
             JAVA_LONG fileBytes = fileSize == nil
                     ? -1 : (JAVA_LONG)[fileSize longLongValue];
