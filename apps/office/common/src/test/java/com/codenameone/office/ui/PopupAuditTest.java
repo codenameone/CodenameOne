@@ -66,6 +66,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// frame, room between the edge and the content, and no text cut short.
 @CodenameOneTest
 public class PopupAuditTest {
+    // how long a popup may take to come up before the audit says none did
+    private static final long POPUP_WAIT_MS = 15000;
     private static int savedMode;
 
     @BeforeAll
@@ -329,6 +331,24 @@ public class PopupAuditTest {
             all(before, had);
         });
         CN.callSerially(show);
+        // Waits for the popup to be up rather than for a fixed time: usage help reads a
+        // bundled capture and renders its page before it opens, and on a loaded machine that
+        // ran past a fixed 900ms, so the check found no popup that was still on its way. A
+        // toast is not looked for -- whether one is found is not what its check is about.
+        long deadline = System.currentTimeMillis() + POPUP_WAIT_MS;
+        while (!name.startsWith("toast-") && System.currentTimeMillis() < deadline) {
+            final boolean[] up = new boolean[1];
+            CN.callSeriallyAndWait(() -> {
+                Form cur = Display.getInstance().getCurrent();
+                up[0] = cur instanceof Dialog && cur != before
+                        || cur == before && !added(cur, had).isEmpty();
+            });
+            if (up[0]) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+        // the opening transition runs on after the popup is in place
         Thread.sleep(900);
         CN.callSeriallyAndWait(() -> {
             Form cur = Display.getInstance().getCurrent();
