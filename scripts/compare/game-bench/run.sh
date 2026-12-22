@@ -14,8 +14,12 @@ ROOT=$(cd "$HERE/../../.." && pwd)
 # The translator jar carries the C runtime (cn1_globals.h and friends), and translate.sh puts it ahead of the
 # sources, so a source edit the jar does not have yet would be translated with the old runtime: refuse instead.
 BCT_JAR="$ROOT/vm/ByteCodeTranslator/target/ByteCodeTranslator-1.0-SNAPSHOT.jar"
-if [ ! -f "$BCT_JAR" ] || [ -n "$(find "$ROOT/vm/ByteCodeTranslator/src" -type f -newer "$BCT_JAR" 2>/dev/null | head -1)" ]; then
-    echo "run.sh: vm/ByteCodeTranslator/src is newer than $BCT_JAR; rebuild the translator first (scripts/embedded/README.md)" >&2
+if [ ! -f "$BCT_JAR" ]; then
+    echo "run.sh: no translator jar at $BCT_JAR; build it: mvn -f vm/ByteCodeTranslator/pom.xml -DskipTests package" >&2
+    exit 1
+fi
+if [ -n "$(find "$ROOT/vm/ByteCodeTranslator/src" -type f -newer "$BCT_JAR" 2>/dev/null | head -1)" ]; then
+    echo "run.sh: vm/ByteCodeTranslator/src is newer than $BCT_JAR; rebuild it: mvn -f vm/ByteCodeTranslator/pom.xml -DskipTests package" >&2
     exit 1
 fi
 # Re-translate when anything the translation reads is newer than the dist: the translator, core, the Linux port
