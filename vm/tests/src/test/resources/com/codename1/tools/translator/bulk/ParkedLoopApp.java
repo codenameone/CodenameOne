@@ -146,6 +146,17 @@ public class ParkedLoopApp {
         return s;
     }
 
+    /// Parked, and it has no exit: the index check is the only way out. The array must
+    /// still be kept live (CN1_LOOP_KEEP on the back-edge), since there is no exit to
+    /// keep it at.
+    static int sumToEnd(int[] a) {
+        int s = 0;
+        int i = 0;
+        for (;;) {
+            s += a[i++];
+        }
+    }
+
     public static void fixtureMain(String[] args) throws Exception {
         byte[] b = new byte[100];
         for (int i = 0; i < b.length; i++) {
@@ -170,6 +181,11 @@ public class ParkedLoopApp {
         }
         System.out.println("sumOrMinusOne=" + sumOrMinusOne(a, 50) + "," + sumOrMinusOne(a, 51));
         System.out.println("indexOf=" + indexOf(a, 17) + "," + indexOf(a, 99));
+        try {
+            System.out.println("sumToEnd=" + sumToEnd(a));
+        } catch (ArrayIndexOutOfBoundsException e) {
+            System.out.println("sumToEnd ran off the end " + new StringBuilder("ok").append(a.length));
+        }
         System.out.println("nested=" + nested(a, 40) + "," + nested(a, 1000));
         try {
             sumNull(null, 3);

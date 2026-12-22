@@ -950,6 +950,12 @@ a branch that does not leave, fails a call to a function that parks with the
 plain pair from inside a region, and fails a lock whose critical section does
 blocking I/O (`send`, `SSL_read`, `fwrite`, `writeToFile:` ...) outside a
 region -- no reason excuses that; park the acquirers or move the I/O out.
+A "holders never wait" reason is checked as well: every holder of that lock
+expression in the same port, followed through the calls the gate can resolve,
+must not wait, do blocking I/O, enter Java or take an unverified lock. A reason
+saying the holder does block ("parked above; the holder blocks in send") is not
+that claim, and "a non-blocking descriptor" excuses socket and TLS calls only
+in a file that sets `O_NONBLOCK` or `FIONBIO`.
 
 `scripts/check-native-blocking-calls.py` (`source-gates.yml`) enforces it over
 the port natives, `vm/backend/native` and the runtime's native entry points.
@@ -992,7 +998,8 @@ it, not one when `SDK_NONBLOCKING_SELECTORS` does, and the ~870 left unclassifie
 when this was made fail closed are a ratchet
 (`scripts/native-blocking-ir-fixtures/sdk-selector-baseline.txt`): a selector in
 none of them, or a baseline row no longer sent, fails the run. Indirect calls reached while active are a ratchet,
-`BLIND_BASELINE`, and an `EXEMPT` row on a helper is bound to the callers reviewed
+`BLIND_BASELINE`, counted per function so a second site in a reviewed one fails too,
+and an `EXEMPT` row on a helper is bound to the callers reviewed
 with it (`EXEMPT_CALLERS`): a new site or caller fails until reviewed.
 It needs the iOS SDK and a generated project, so it runs in `scripts-ios.yml`
 right after the project is built; its `--self-test` (committed IR fixtures, no

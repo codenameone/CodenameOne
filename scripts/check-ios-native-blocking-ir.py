@@ -524,38 +524,41 @@ EXEMPT_CALLERS = {
 }
 
 # Indirect calls reached while active (function -> what is called). They cannot be
-# followed, so this is a RATCHET like UI_BASELINE: a new site fails the run until it
-# is reviewed and listed, and a row whose site is gone fails as stale.
+# followed, so this is a RATCHET like UI_BASELINE: function -> (sites, reason), the
+# number of indirect-call sites in it reached while active. A new site fails the run
+# until it is reviewed and counted, in a listed function too, and a row whose count
+# is higher than the run finds fails as stale (see blind_drift).
 _JAVA_FP = "translated Java through a class-metadata function pointer: judged on the Java side"
 _BLOCK = "calls a block it was handed or stored; the block's body is its own function, not linked to this call"
 _SDK_BLOCK = "calls a completion handler the SDK handed the app; its body is Apple's"
 BLIND_BASELINE = {
-    "-[CN1NearbyCompanion whenActive:]": _BLOCK,
-    "-[CN1NearbyTransport forgetInvitations]": "answers pending MultipeerConnectivity invitation handlers: " + _SDK_BLOCK,
-    "-[CN1WatchConnectivity sendReply:payload:]": "answers a WatchConnectivity reply handler: " + _SDK_BLOCK,
-    "cn1btAsync": _BLOCK, "cn1btSync": _BLOCK, "cn1hkAsync": _BLOCK,
-    "cn1clReplayQueuedActions": "runs action blocks CN1Call.m queued earlier: " + _BLOCK,
-    "com_codename1_impl_ios_IOSNative_callRequestPermissions___int_int": "calls its own local `answer` block: " + _BLOCK,
-    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultFailed__": "UIKit's background-fetch handler: " + _SDK_BLOCK,
-    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultNewData__": "UIKit's background-fetch handler: " + _SDK_BLOCK,
-    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultNoData__": "UIKit's background-fetch handler: " + _SDK_BLOCK,
-    "com_codename1_impl_ios_IOSNative_nativePathConsumerClose___long": "PathConsumer callback struct (function pointers)",
+    "-[CN1NearbyCompanion whenActive:]": (1, _BLOCK),
+    "-[CN1NearbyTransport forgetInvitations]": (1, "answers pending MultipeerConnectivity invitation handlers: " + _SDK_BLOCK),
+    "-[CN1WatchConnectivity sendReply:payload:]": (1, "answers a WatchConnectivity reply handler: " + _SDK_BLOCK),
+    "cn1btAsync": (1, _BLOCK), "cn1btSync": (1, _BLOCK), "cn1hkAsync": (1, _BLOCK),
+    "cn1clReplayQueuedActions": (1, "runs action blocks CN1Call.m queued earlier: " + _BLOCK),
+    "com_codename1_impl_ios_IOSNative_callRequestPermissions___int_int": (1, "calls its own local `answer` block: " + _BLOCK),
+    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultFailed__": (1, "UIKit's background-fetch handler: " + _SDK_BLOCK),
+    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultNewData__": (1, "UIKit's background-fetch handler: " + _SDK_BLOCK),
+    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultNoData__": (1, "UIKit's background-fetch handler: " + _SDK_BLOCK),
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerClose___long": (1, "PathConsumer callback struct (function pointers)"),
     "com_codename1_impl_ios_IOSNative_nativePathConsumerCurveTo___long_float_float_float_float_float_float":
-        "PathConsumer callback struct (function pointers)",
-    "com_codename1_impl_ios_IOSNative_nativePathConsumerDone___long": "PathConsumer callback struct (function pointers)",
-    "com_codename1_impl_ios_IOSNative_nativePathConsumerLineTo___long_float_float": "PathConsumer callback struct (function pointers)",
-    "com_codename1_impl_ios_IOSNative_nativePathConsumerMoveTo___long_float_float": "PathConsumer callback struct (function pointers)",
+        (1, "PathConsumer callback struct (function pointers)"),
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerDone___long": (1, "PathConsumer callback struct (function pointers)"),
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerLineTo___long_float_float": (1, "PathConsumer callback struct (function pointers)"),
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerMoveTo___long_float_float": (1, "PathConsumer callback struct (function pointers)"),
     "com_codename1_impl_ios_IOSNative_nativePathConsumerQuadTo___long_float_float_float_float":
-        "PathConsumer callback struct (function pointers)",
+        (1, "PathConsumer callback struct (function pointers)"),
     "com_codename1_impl_ios_IOSNative_nearbyAcceptConnection___int_java_lang_String":
-        "answers a MultipeerConnectivity invitation handler: " + _SDK_BLOCK,
+        (2, "answers a MultipeerConnectivity invitation handler, NO when busy and YES otherwise: " + _SDK_BLOCK),
     "com_codename1_impl_ios_IOSNative_nearbyRejectConnection___java_lang_String":
-        "answers a MultipeerConnectivity invitation handler: " + _SDK_BLOCK,
-    "com_codename1_impl_ios_InterpIOSNative_initializeClassById___int": _JAVA_FP,
-    "java_lang_Class_newInstanceImpl___R_java_lang_Object": _JAVA_FP,
-    "java_lang_Enum_valueOf___java_lang_Class_java_lang_String_R_java_lang_Enum": _JAVA_FP,
+        (1, "answers a MultipeerConnectivity invitation handler: " + _SDK_BLOCK),
+    "com_codename1_impl_ios_InterpIOSNative_initializeClassById___int": (1, _JAVA_FP),
+    "java_lang_Class_newInstanceImpl___R_java_lang_Object": (1, _JAVA_FP),
+    "java_lang_Enum_valueOf___java_lang_Class_java_lang_String_R_java_lang_Enum": (1, _JAVA_FP),
     "java_lang_Object_wait___long_int":
-        "cn1VirtualThreadNapHook, the virtual-thread scheduler's nap (cn1_virtual_thread.c), for a virtual thread",
+        (2, "cn1VirtualThreadNapHook, the virtual-thread scheduler's nap (cn1_virtual_thread.c), for a virtual "
+            "thread: the timed wait, and the naps while it takes the monitor back"),
 }
 
 # Rule D debt that predates the rule: (function, API) -> triage. A RATCHET, not
@@ -1090,18 +1093,23 @@ class Analysis:
     def holder_hazard(self, fn, key):
         """(path, what) when fn, holding `key`, waits / locks / enters Java.
 
-        Everything the held region calls is read, each function once (`seen` is what
-        ends a recursive call), however deep: there is no depth limit, so None means
-        every function the region can reach was read and none waits. A limit here
-        once returned None past depth 8 -- the answer of a clean holder -- and a
-        contender behind a deep wait passed. run_calls keeps the walk off the Python
-        stack, so a long chain needs no limit either."""
+        Everything the held region calls is read, each function once per kind of walk
+        (`seen` is what ends a recursive call), however deep: there is no depth limit,
+        so None means every function the region can reach was read and none waits. A
+        limit here once returned None past depth 8 -- the answer of a clean holder --
+        and a contender behind a deep wait passed. run_calls keeps the walk off the
+        Python stack, so a long chain needs no limit either.
+
+        `seen` is keyed by (name, top), not by name: the top walk reads only fn's held
+        region, so a call back into fn from inside it has to read the whole body. Keyed
+        by name, a holder that recursed under its lock into an arm that waits outside it
+        passed as clean."""
         seen = set()
 
         def visit(name, top):
-            if name in seen:
+            if (name, top) in seen:
                 return None
-            seen.add(name)
+            seen.add((name, top))
             held = 0
             for ev in self.fns[name]["events"]:
                 if top:
@@ -1167,7 +1175,7 @@ class Analysis:
                 return seen[sig]
             seen[sig] = active
             held = list(held)
-            for ev in self.fns[fn]["events"]:
+            for site, ev in enumerate(self.fns[fn]["events"]):
                 if ev[0] == "yield":
                     active = False
                     continue
@@ -1218,7 +1226,9 @@ class Analysis:
                         # after the call look parked, and rules A and B blind to it.
                         active = active if (active and not after and c not in PARKS_ON_RETURN) else after
                     if ev[0] == "call" and ev[1].startswith("%"):
-                        self.blind.add((fn, "indirect call (function pointer / inline block)", active))
+                        # Keyed by the call's place in fn, so each site is counted once
+                        # however many states reach it (see blind_drift).
+                        self.blind.add((fn, site, active))
                     elif ev[0] == "call" and active and self.unknown_external(ev[1]):
                         self.unknown.setdefault(ev[1], fn)
             seen[sig] = active
@@ -1324,6 +1334,7 @@ SELF_TEST_EXPECT = {
     ("B", "com_codename1_Fix_deepHolder__"),         # the holder's wait 40 calls down
     ("C", "fixRecursiveLock"),                       # recursive relocking ends, still judged
     ("B", "fixRecursiveLock"),
+    ("B", "fixRecursiveHolderWaits"),                # its own zero arm waits, reached under the lock
     ("A", "com_codename1_Fix_fileExists__"),         # fileExistsAtPath: is a file-system wait
 }
 
@@ -1423,9 +1434,22 @@ def selector_drift(an, baseline, nonblocking):
 
 
 def blind_drift(an, table):
-    """(indirect-call sites reached while active that the table lacks, stale rows)."""
-    got = {fn for fn, _w, active in an.blind if active}
-    return sorted(got - set(table)), sorted(set(table) - got)
+    """(rows the run outgrew, rows it no longer needs), each a sorted list of
+    (function, indirect-call sites reached while active, the row's count or 0).
+
+    A row is function -> (sites, reason), and the count is what makes it per site:
+    keyed by function alone, a second indirect call added to a reviewed function was
+    excused by the row written for the first. A run with more sites than the row says
+    fails until the new one is read; fewer fails as stale, so the count stays exact."""
+    got = {}
+    for fn, site, active in an.blind:
+        if active:
+            got.setdefault(fn, set()).add(site)
+    grew = sorted((fn, len(s), table[fn][0] if fn in table else 0)
+                  for fn, s in got.items() if fn not in table or len(s) > table[fn][0])
+    shrank = sorted((fn, len(got.get(fn, ())), row[0])
+                    for fn, row in table.items() if len(got.get(fn, ())) < row[0])
+    return grew, shrank
 
 
 def judge(findings, exempt, baseline):
@@ -1503,9 +1527,16 @@ def self_test(helpers):
     if new_sel != ["systemUptime"] or stale_sel != ["cn1FixGoneSelector"]:
         print("SELF-TEST FAIL: SDK selector ratchet: new %s, stale %s" % (new_sel, stale_sel))
         ok = False
-    new_blind, stale_blind = blind_drift(an, {"com_codename1_Fix_gone__": "stale"})
-    if new_blind != ["com_codename1_Fix_blindCall__"] or stale_blind != ["com_codename1_Fix_gone__"]:
+    new_blind, stale_blind = blind_drift(an, {"com_codename1_Fix_gone__": (1, "stale"),
+                                              "com_codename1_Fix_blindTwice__": (1, "reviewed one site")})
+    if new_blind != [("com_codename1_Fix_blindCall__", 1, 0), ("com_codename1_Fix_blindTwice__", 2, 1)] \
+            or stale_blind != [("com_codename1_Fix_gone__", 0, 1)]:
         print("SELF-TEST FAIL: BLIND ratchet: new %s, stale %s" % (new_blind, stale_blind))
+        ok = False
+    new_blind, stale_blind = blind_drift(an, {"com_codename1_Fix_blindCall__": (1, "reviewed"),
+                                              "com_codename1_Fix_blindTwice__": (3, "one site went")})
+    if new_blind or stale_blind != [("com_codename1_Fix_blindTwice__", 2, 3)]:
+        print("SELF-TEST FAIL: BLIND count: new %s, stale %s" % (new_blind, stale_blind))
         ok = False
     drift = caller_drift(an, {("B", "holderWaits", "x"): "reviewed", ("E", "fixMakeResult", "x"): "reviewed"},
                          {"holderWaits": ("com_codename1_Fix_holder__",),
@@ -1577,11 +1608,13 @@ def main():
         stale_blind = []
         stale_sel = []
         drift = [d for d in drift if not d.startswith("STALE")]
-    for fn in new_blind:
-        print("BLIND (active): %s: an indirect call this tool cannot follow, reached while the Java thread "
-              "is active; read what it calls and add it to BLIND_BASELINE with the reason" % fn)
-    for fn in stale_blind:
-        print("STALE BLIND_BASELINE row: %s has no indirect call reached while active; remove it" % fn)
+    for fn, n, want in new_blind:
+        print("BLIND (active): %s: %d indirect call site(s) this tool cannot follow, reached while the "
+              "Java thread is active, and BLIND_BASELINE reviewed %d; read what the new one calls and "
+              "set the row to %d with the reason" % (fn, n, want, n))
+    for fn, n, want in stale_blind:
+        print("STALE BLIND_BASELINE row: %s has %d indirect call site(s) reached while active, the row "
+              "says %d; %s" % (fn, n, want, "remove it" if n == 0 else "lower it to %d" % n))
     for sel in new_sel:
         fn, rc = an.sdk_sends[sel]
         print("SDK SELECTOR (active): %s, first sent by %s%s: no table classifies it. Read what it does "
@@ -1603,7 +1636,7 @@ def main():
               % (len(an.unknown), UNKNOWN_EXTERNAL_MAX))
     print("%d unresolved sends, %d findings, %d exempted or baselined, %d unknown externals, "
           "%d blind sites baselined, %d distinct unclassified SDK selectors sent while active (%d new)"
-          % (an.unresolved, len(real), len(used), len(an.unknown), len(BLIND_BASELINE) - len(stale_blind), len(set(an.sdk_sends) - set(SDK_NONBLOCKING_SELECTORS)), len(new_sel)))
+          % (an.unresolved, len(real), len(used), len(an.unknown), sum(row[0] for row in BLIND_BASELINE.values()), len(set(an.sdk_sends) - set(SDK_NONBLOCKING_SELECTORS)), len(new_sel)))
     return 1 if (real or stale or too_many or new_blind or stale_blind or new_sel or stale_sel or drift) else 0
 
 

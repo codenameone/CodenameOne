@@ -980,15 +980,31 @@ def derive_wrappers(sources, helpers=frozenset(), java_macros=frozenset()):
 # that contends for it waits UNPARKED (threadActive stays set), so one holder
 # that waits -- or enters Java, which can reach a safepoint and wait for the
 # collector, or allocate -- stalls the collector behind the contender. Rule 5
-# finds every section holding the same lock (same lock expression, across
-# files) and follows the calls it can resolve in the file: C functions, and
-# Objective-C messages by their first selector word.
+# finds every section holding the same lock (same lock expression, across the
+# files of one port) and follows the calls it can resolve in the file: C
+# functions, and Objective-C messages by their first selector word.
 #
 # `// cn1-blocking: ... main thread / never runs Java ...` claims the call is
 # not reached from a Java thread. Rule 6 fails it when the function is a Java
 # native entry, or is called (in the same file, not through a deferred block)
 # from one.
 GUARD_REASON = re.compile(r'//\s*cn1-blocking:.*\b(?:guards?|monitor|holders?|critical section)\b', re.I)
+# A reason that says the holder DOES wait ("parked above; the holder blocks in send") is
+# why the acquirer parks, the opposite of a "never wait" claim, and is not read as one.
+HOLDER_WAITS = re.compile(r'\bholders?\s+(?:may\s+|can\s+)?(?:block|blocks|stat|stats)\b', re.I)
+# A "never wait" claim that rests on the descriptor: the socket is in non-blocking mode,
+# so a send/recv or an SSL call under the lock returns at once instead of waiting for the
+# peer. Believed only in a file that puts descriptors in that mode (NONBLOCKING_MODE);
+# file I/O under such a lock is still a wait.
+NONBLOCKING_CLAIM = re.compile(r'\bnon-?blocking\s+(?:fd|descriptor|socket)s?\b', re.I)
+NONBLOCKING_MODE = re.compile(r'\bO_NONBLOCK\b|\bFIONBIO\b')
+SOCKET_IO = re.compile(r'(?:send|sendto|recv|recvfrom|connect|accept|SSL_read|SSL_write|SSL_connect'
+                       r'|SSL_do_handshake)\s*\($')
+
+
+def guard_claim(line):
+    """True when a `// cn1-blocking:` reason claims a lock's holders never wait."""
+    return bool(GUARD_REASON.search(line)) and not HOLDER_WAITS.search(line)
 THREAD_REASON = re.compile(r'//\s*cn1-blocking:.*(?:\bmain thread|\bnever r[au]ns? Java|\bnative[- ]only'
                            r'|\bnot a Java thread|\bonly (?:runs|reached) off a Java thread)', re.I)
 OBJC_METHOD = re.compile(r'^[ \t]*[-+]\s*\([^)]*\)\s*([A-Za-z_]\w*)', re.M)
@@ -1383,14 +1399,20 @@ def _blank_call_heads(text, pat):
     return ''.join(out)
 
 
-def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None, sync=False):
+def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None, sync=False, nonblocking=False):
     """A description of the first thing in text that waits or enters Java.
     lock_ok(target) says whether a nested lock is itself verified clean; sync,
-    whether the held lock is @synchronized (see _cond_wait_on)."""
+    whether the held lock is @synchronized (see _cond_wait_on); nonblocking, whether
+    the lock's claim rests on a non-blocking descriptor (NONBLOCKING_CLAIM)."""
     helper_re, jmacro_re, wrap_re = pats
     text = _blank_call_heads(text, COLLECTOR_CALLS)
-    for pat in (BLOCKING, UI_BLOCKING, STORE_IO):
+    # BLOCKING_IO, not STORE_IO alone (it includes it): a socket read or a file write
+    # is as much a wait for a "never wait" holder as a keychain query, and rule 4
+    # already counts all of it as blocking I/O inside a section.
+    for pat in (BLOCKING, UI_BLOCKING, BLOCKING_IO):
         for m in pat.finditer(text):
+            if nonblocking and pat is BLOCKING_IO and SOCKET_IO.match(m.group(0)):
+                continue
             if not _cond_wait_on(m, text, own_target, sync):
                 return 'blocks on `%s`' % m.group(0).strip(' (:]')
     for m in LOCKS.finditer(text):
@@ -1411,7 +1433,7 @@ def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None, sync=False):
             continue
         seen.add(c)
         for b in idx[c]:
-            h = _hazard(b, own_target, pats, idx, seen, depth + 1, lock_ok, sync)
+            h = _hazard(b, own_target, pats, idx, seen, depth + 1, lock_ok, sync, nonblocking)
             if h:
                 return '%s (via `%s`)' % (h, c)
     return None
@@ -1476,7 +1498,8 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
     only to follow a holder into a function defined there; its own sections are not checked."""
     jmacro_re = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, java_macros))) + r')\b') if java_macros else None
     pats = (_name_re(helpers), jmacro_re, _name_re(wrappers, wrapper_classes))
-    sections = []  # (target, path, line, exempt, section text, file index, @synchronized)
+    # (target, path, line, exempt, section text, file index, @synchronized, tree, non-blocking claim)
+    sections = []
     findings = []
     parsed = {path: (blank_preprocessor(blank(raw)), raw.split('\n')) for path, raw in texts.items()}
     parsed = {path: (code, lines, functions(code)) for path, (code, lines) in parsed.items()}
@@ -1517,10 +1540,12 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
                         idx = {k: list(v) for k, v in tree_index[tree].items()}
                         for k, v in _file_index(code, fns, ('objc',)).items():
                             idx.setdefault(k, []).extend(v)
-                    sections.append((section_target(body, m), path, ln, bool(GUARD_REASON.search(line)),
+                    sections.append((section_target(body, m), path, ln, guard_claim(line),
                                      blank_section_blocks(blank_deferred_bodies(section_text(body, m))), idx,
-                                     '@synchronized' in m.group(0)))
-                if not THREAD_REASON.search(line) or GUARD_REASON.search(line):
+                                     '@synchronized' in m.group(0), _tree(path),
+                                     guard_claim(line) and bool(NONBLOCKING_CLAIM.search(line))
+                                     and bool(NONBLOCKING_MODE.search(code))))
+                if not THREAD_REASON.search(line) or guard_claim(line):
                     continue
                 if deferred is None:
                     deferred = blank_deferred_bodies(body)
@@ -1542,23 +1567,39 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
                     findings.append((path, ln, 6, '`%s` is excused as off the Java threads, but `%s` is'
                                      ' reached from Java native entry `%s` without a dispatch to another queue'
                                      % (m.group(0).strip(' ('), name, reach[name])))
-    exempt = {x[0] for x in sections if x[3] and x[0]}
+    # One lock is one expression within one port: the ports are separate programs, so
+    # `s->lock` in the Linux camera and in the Windows one are two locks, and a claim made
+    # for one is not a claim about the other. (The runtime's own sections are not judged
+    # here, see exemption_findings, so no lock is shared with it.)
+    def holders(t, tree):
+        return [x for x in sections if x[0] == t and x[7] == tree]
+
+    def exempt(t, tree):
+        return bool(t) and any(x[3] for x in holders(t, tree))
+
+    def nonblocking(t, tree):
+        return any(x[8] for x in holders(t, tree))
+
     verdict = {}
 
-    def lock_ok(t):
-        """A nested lock is fine when it is itself excused and every holder is clean."""
-        if t not in exempt:
-            return False
-        if t not in verdict:
-            verdict[t] = True  # assume clean while deciding (lock cycles)
-            verdict[t] = not any(_hazard(x[4], t, pats, x[5], set(), 0, lock_ok, x[6])
-                                 for x in sections if x[0] == t)
-        return verdict[t]
+    def lock_ok_in(tree):
+        def lock_ok(t):
+            """A nested lock is fine when it is itself excused and every holder is clean."""
+            if not exempt(t, tree):
+                return False
+            if (tree, t) not in verdict:
+                verdict[(tree, t)] = True  # assume clean while deciding (lock cycles)
+                nb = nonblocking(t, tree)
+                verdict[(tree, t)] = not any(
+                    _hazard(x[4], t, pats, x[5], set(), 0, lock_ok_in(x[7]), x[6], nb)
+                    for x in holders(t, tree))
+            return verdict[(tree, t)]
+        return lock_ok
 
-    for t, path, ln, ex, text, idx, sync in sections:
-        if t not in exempt:
+    for t, path, ln, ex, text, idx, sync, tree, _nb in sections:
+        if not exempt(t, tree):
             continue
-        h = _hazard(text, t, pats, idx, set(), 0, lock_ok, sync)
+        h = _hazard(text, t, pats, idx, set(), 0, lock_ok_in(tree), sync, nonblocking(t, tree))
         if h:
             findings.append((path, ln, 5, 'lock `%s` is excused as "holders never wait", but this holder %s'
                              ' while holding it; a Java thread contending for the lock waits unparked and'
@@ -1811,6 +1852,7 @@ def self_test():
             ok = False
     # Rules 5/6: exemptions are verified against every holder of the same lock.
     g = '// cn1-blocking: G guards the queue; holders never wait'
+    nb = '// cn1-blocking: m serialises SSL calls; holders make one call on a non-blocking descriptor'
     rule56 = [
         ('rule 5: a holder of a "never wait" lock in another file blocks', 5, {
             'a.m': '- (void)add:(id)o {\n @synchronized([C instance]) { %s\n  [q addObject:o];\n }\n}\n' % g,
@@ -1827,6 +1869,15 @@ def self_test():
         ('rule 5: a holder of a "never wait" lock reads the keychain', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n SecItemCopyMatching(q, &r);\n'
                    ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a holder of a "never wait" lock reads a socket', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n recv(s, b, n, 0);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a non-blocking descriptor does not excuse file I/O', 5, {
+            'a.c': 'void f(void) {\n fcntl(fd, F_SETFL, O_NONBLOCK);\n pthread_mutex_lock(&m); %s\n'
+                   ' fwrite(b, 1, n, fp);\n pthread_mutex_unlock(&m);\n}\n' % nb}),
+        ('rule 5: a non-blocking claim in a file that never sets the mode', 5, {
+            'a.c': 'void f(void) {\n pthread_mutex_lock(&m); %s\n SSL_read(ssl, b, n);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % nb}),
         ('rule 5: an early-exit unlock does not end the section', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (e) { pthread_mutex_unlock(&m); return; }\n'
                    ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
@@ -1945,6 +1996,20 @@ def self_test():
             print('self-test FAILED: %s produced rules %s' % (label, sorted(got)))
             ok = False
     passing = [
+        ('rule 5: a lock of the same name in another port is another lock', {
+            PORT_DIRS[2] + '/a.c': 'void f(void) {\n pthread_mutex_lock(&s->lock); %s\n s->n++;\n'
+                                   ' pthread_mutex_unlock(&s->lock);\n}\n' % g,
+            PORT_DIRS[1] + '/b.c': 'void h(void) {\n CN1_YIELD_THREAD;\n EnterCriticalSection(&s->lock);\n'
+                                   ' fwrite(b, 1, n, fp);\n LeaveCriticalSection(&s->lock);\n CN1_RESUME_THREAD;\n}\n'}),
+        ('rule 5: a reason that says the holder blocks is not a never-wait claim', {
+            'a.c': 'void f(void) {\n CN1_YIELD_THREAD;\n'
+                   ' pthread_mutex_lock(&w); // cn1-blocking: parked above; the holder blocks in send\n'
+                   ' send(s, b, n, 0);\n pthread_mutex_unlock(&w);\n CN1_RESUME_THREAD;\n}\n'}),
+        ('rule 5: SSL calls on a non-blocking descriptor do not wait', {
+            'a.c': 'void f(void) {\n fcntl(fd, F_SETFL, O_NONBLOCK);\n pthread_mutex_lock(&m); %s\n'
+                   ' SSL_read(ssl, b, n);\n pthread_mutex_unlock(&m);\n}\n'
+                   'void h(void) {\n CN1_YIELD_THREAD;\n pthread_mutex_lock(&m);\n SSL_write(ssl, b, n);\n'
+                   ' pthread_mutex_unlock(&m);\n CN1_RESUME_THREAD;\n}\n' % nb}),
         ('rule 5: a condition wait is not followed into the runtime pthread emulation', {
             PORT_DIRS[0] + '/a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n pthread_cond_wait(&c, &m);\n'
                                    ' pthread_mutex_unlock(&m);\n}\n' % g,

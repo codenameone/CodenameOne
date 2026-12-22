@@ -559,6 +559,13 @@ final class LoopParking {
         if (!r.exits.isEmpty() && jumpTarget(x) != null) {
             text = redirect(r, text);
         }
+        if (i == r.end && r.exits.isEmpty() && !r.fallsThrough && r.keep.length() > 0) {
+            // No exit and no fall-through: the loop leaves only by a throw (an index or a
+            // null check inside it), so there is no exit for keepAlive's uses. Use the
+            // locals on the back-edge instead, which every iteration passes. It still emits
+            // no instruction; it only keeps each object pointer in a register.
+            b.append("    ").append(r.keep).append('\n');
+        }
         b.append(resumeBeforeReturn(text, r.keep));
         if (i == r.end) {
             if (r.fallsThrough) {

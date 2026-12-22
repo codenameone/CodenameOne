@@ -103,6 +103,16 @@ if ! command -v xcrun >/dev/null 2>&1; then
   ri_log "xcrun not found" >&2
   exit 3
 fi
+# simctl itself, for every call whose pid is killed later (the log streams that
+# ri_stop_stream ends, the log show ri_bounded caps). On the runner `xcrun` has
+# been seen to spawn simctl as a CHILD (scripts/ci/boot-ios-simulator.sh), so
+# killing the xcrun pid left simctl running and still writing to the file the
+# script reads next.
+SIMCTL="$(xcrun -f simctl 2>/dev/null || true)"
+if [ -z "$SIMCTL" ] || [ ! -x "$SIMCTL" ]; then
+  ri_log "xcrun could not resolve simctl" >&2
+  exit 3
+fi
 
 JAVA17_BIN="$JAVA17_HOME/bin/java"
 
@@ -946,20 +956,20 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
     xcrun simctl terminate "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
     xcrun simctl uninstall "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
 
-    xcrun simctl spawn "$SIM_DEVICE_ID" \
+    "$SIMCTL" spawn "$SIM_DEVICE_ID" \
       log stream --style compact --level debug \
       --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' \
       > "$TEST_LOG" 2>&1 &
     LOG_STREAM_PID=$!
-    xcrun simctl spawn "$SIM_DEVICE_ID" \
+    "$SIMCTL" spawn "$SIM_DEVICE_ID" \
       log stream --style compact \
       --predicate 'processImagePath CONTAINS "'"$APP_PROC_NAME"'"' \
       > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
     APP_CONSOLE_PID=$!
   else
-    xcrun simctl spawn booted log stream --style compact --level debug --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' > "$TEST_LOG" 2>&1 &
+    "$SIMCTL" spawn booted log stream --style compact --level debug --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' > "$TEST_LOG" 2>&1 &
     LOG_STREAM_PID=$!
-    xcrun simctl spawn booted log stream --style compact --predicate 'processImagePath CONTAINS "'"$APP_PROC_NAME"'"' > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
+    "$SIMCTL" spawn booted log stream --style compact --predicate 'processImagePath CONTAINS "'"$APP_PROC_NAME"'"' > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
     APP_CONSOLE_PID=$!
   fi
   sleep 2
@@ -1208,7 +1218,7 @@ ri_stop_stream "$APP_CONSOLE_PID"
 APP_CONSOLE_PID=0
 
 FALLBACK_LOG="$ARTIFACTS_DIR/device-runner-fallback.log"
-ri_bounded 300 "log show (fallback log)" "$FALLBACK_LOG" xcrun simctl spawn "$SIM_DEVICE_ID" \
+ri_bounded 300 "log show (fallback log)" "$FALLBACK_LOG" "$SIMCTL" spawn "$SIM_DEVICE_ID" \
   log show --style syslog --start "$RUN_LOG_START" \
   --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' || true
 ri_log "Artifacts so far: $(du -sh "$ARTIFACTS_DIR" 2>/dev/null | cut -f1); device log $(du -h "$TEST_LOG" 2>/dev/null | cut -f1)"

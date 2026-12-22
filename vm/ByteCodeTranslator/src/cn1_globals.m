@@ -45,6 +45,9 @@
 #include <errno.h>
 #include <sys/time.h>  // gettimeofday: the deadline of cn1GcWaitUnblockedSlow's timed wait
 #endif
+#if defined(__APPLE__) || defined(__linux__)
+#include <poll.h>      // poll: cn1GcWriteStderrNoWait never waits on a full stderr
+#endif
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #include <mach/task_info.h>
@@ -17451,6 +17454,30 @@ static void cn1GcScanParkedVirtualThreads(CODENAME_ONE_THREAD_STATE) {
 
 // Signal stops of real-time threads, which should stay 0; see the report below.
 static long cn1GcRtSignalStops = 0;
+// 1 while the last report found stderr full and dropped its line, so the next stop
+// reports whatever the power-of-two rule says.
+static int cn1GcRtSignalReportDropped = 0;
+
+// One diagnostic line to stderr that never waits for the reader: the collector writes
+// it, and a collector blocked on a pipe nobody drains holds every thread waiting on it.
+// A line that does not fit is dropped and 0 returned. poll answers writable only with
+// at least PIPE_BUF free on a pipe (512 bytes on Apple, a page on Linux), and the line
+// is shorter, so the write cannot wait unless another writer fills the pipe in between.
+static int cn1GcWriteStderrNoWait(const char* line, int len) {
+#if defined(__APPLE__) || defined(__linux__)
+    struct pollfd p;
+    p.fd = 2;
+    p.events = POLLOUT;
+    p.revents = 0;
+    if(poll(&p, 1, 0) != 1 || (p.revents & POLLOUT) == 0) {
+        return 0;
+    }
+    return write(2, line, (size_t)len) == (ssize_t)len ? 1 : 0;
+#else
+    fputs(line, stderr);
+    return 1;
+#endif
+}
 
 // Scan ONE thread's native C stack [sp, base) + its register snapshot, marking every
 // resolved live object. threadStateData = the GC thread; t = the thread being scanned.
@@ -17538,21 +17565,8 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
 #ifndef CN1_DISABLE_BIBOP
     cn1GcAdoptReserve(16384);
 #endif
-    if(t->realtimeThread) {
-        // Never expected. A real-time thread parks only with a capture (CN1_RT_PARK, the
-        // native-call yield), and CN1_LOOP_PARK leaves its loops active, so reaching here
-        // means a capture-less park of a thread whose period this freeze breaks. Reported
-        // rather than refused, because the roots are needed either way; embedded-linux.yml's
-        // RtCheck step fails on this line. Printed before the stop: fprintf may lock.
-        long n = __atomic_add_fetch(&cn1GcRtSignalStops, 1, __ATOMIC_RELAXED);
-        if((n & (n - 1)) == 0) {
-#if defined(__OBJC__)
-            NSLog(@"[GC] signal-stopped real-time thread %d (%ld so far)", (int)t->threadId, n);
-#else
-            fprintf(stderr, "[GC] signal-stopped real-time thread %d (%ld so far)\n", (int)t->threadId, n);
-#endif
-        }
-    }
+    // Read before the stop: what the thread was when it was frozen, not after it ran on.
+    JAVA_BOOLEAN realtime = t->realtimeThread;
     char* sp = cn1GcSignalStopOne(t);
     if(sp == 0) {
         // A valid cooperative capture still covers the roots. Without one the
@@ -17600,6 +17614,25 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
     }
     cn1GcSignalReleaseOne(t);
     atomic_fetch_sub_explicit(&cn1GcFreezeHeld, 1, memory_order_relaxed);
+    if(realtime) {
+        // Never expected. A real-time thread parks only with a capture (CN1_RT_PARK, the
+        // native-call yield), and CN1_LOOP_PARK leaves its loops active, so reaching here
+        // means a capture-less park of a thread whose period this freeze broke. Reported
+        // rather than refused, because the roots are needed either way; embedded-linux.yml's
+        // RtCheck step fails on this line. Counted only once the stop succeeded, and
+        // printed only after the release, so the thread is never held frozen while the
+        // collector formats or writes.
+        long n = __atomic_add_fetch(&cn1GcRtSignalStops, 1, __ATOMIC_RELAXED);
+        if((n & (n - 1)) == 0 || __atomic_load_n(&cn1GcRtSignalReportDropped, __ATOMIC_RELAXED)) {
+            char line[96];
+            int len = snprintf(line, sizeof(line), "[GC] signal-stopped real-time thread %d (%ld so far)\n",
+                               (int)t->threadId, n);
+            if(len > 0 && len < (int)sizeof(line)) {
+                __atomic_store_n(&cn1GcRtSignalReportDropped,
+                                 cn1GcWriteStderrNoWait(line, len) ? 0 : 1, __ATOMIC_RELAXED);
+            }
+        }
+    }
 }
 
 // Scan the GC thread's OWN native stack (a root could be live only in a GC-thread C

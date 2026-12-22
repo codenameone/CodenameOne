@@ -1,4 +1,4 @@
-; fixtures.m sha256: 8b862a47a1aa7b2a0d5d2ab0f7696f73ae9d0a23c454b75af3926fa2e5db2c61 ir sha256: f85da5a5c38914d3c948e65d6adbcf4d00d9c66011c5516569779940cafaa888
+; fixtures.m sha256: 038addc5f9cb5dc314f1fae1784503ee28d46771f3d81ea887b8fba7ed95816e ir sha256: c78ae0d120461db2691a15bc2edd594f99de6f0fd5f285fc10f42157c6ae4b2d
 ; ModuleID = 'fixtures.m'
 source_filename = "fixtures.m"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
@@ -81,6 +81,7 @@ target triple = "arm64-apple-ios15.0.0"
 @_unnamed_cfstring_.13 = private global %struct.__NSConstantString_tag { ptr @__CFConstantStringClassReference, i32 1992, ptr @.str.12, i64 2 }, section "__DATA,__cfstring", align 8 #0
 @_dispatch_main_q = external global %struct.dispatch_queue_s, align 1
 @recMutex = internal global %struct._opaque_pthread_mutex_t zeroinitializer, align 8
+@recWaitMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
 @"OBJC_LABEL_CLASS_$" = private global [3 x ptr] [ptr @"OBJC_CLASS_$_FixView", ptr @"OBJC_CLASS_$_FixBase", ptr @"OBJC_CLASS_$_FixSub"], section "__DATA,__objc_classlist,regular,no_dead_strip", align 8
 @llvm.compiler.used = appending global [19 x ptr] [ptr @OBJC_CLASS_NAME_, ptr @OBJC_METH_VAR_NAME_, ptr @OBJC_METH_VAR_TYPE_, ptr @"_OBJC_$_INSTANCE_METHODS_FixView", ptr @"OBJC_CLASSLIST_REFERENCES_$_", ptr @"OBJC_CLASSLIST_REFERENCES_$_.1", ptr @"OBJC_CLASSLIST_REFERENCES_$_.2", ptr @"OBJC_CLASSLIST_REFERENCES_$_.3", ptr @OBJC_CLASS_NAME_.5, ptr @OBJC_METH_VAR_NAME_.6, ptr @"_OBJC_$_INSTANCE_METHODS_FixBase", ptr @"OBJC_CLASSLIST_SUP_REFS_$_", ptr @OBJC_SELECTOR_REFERENCES_, ptr @OBJC_CLASS_NAME_.7, ptr @"_OBJC_$_INSTANCE_METHODS_FixSub", ptr @OBJC_METH_VAR_NAME_.8, ptr @OBJC_SELECTOR_REFERENCES_.9, ptr @OBJC_LAYOUT_BITMAP_, ptr @"OBJC_LABEL_CLASS_$"], section "llvm.metadata"
 
@@ -867,6 +868,19 @@ define void @com_codename1_Fix_blindCall__(ptr noundef %0) #1 {
 }
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_blindTwice__(ptr noundef %0, ptr noundef %1) #1 {
+  %3 = alloca ptr, align 8
+  %4 = alloca ptr, align 8
+  store ptr %0, ptr %3, align 8
+  store ptr %1, ptr %4, align 8
+  %5 = load ptr, ptr %3, align 8
+  call void %5()
+  %6 = load ptr, ptr %4, align 8
+  call void %6()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
 define void @com_codename1_Fix_unlistedSelector__(ptr noundef %0) #1 {
   %2 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8
@@ -1042,6 +1056,59 @@ define internal void @fixRecursiveLock(ptr noundef %0, i32 noundef %1) #1 {
 
 14:                                               ; preds = %12, %8
   %15 = call i32 @pthread_mutex_unlock(ptr noundef @recMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_recursiveHolderWaits__() #1 {
+  call void @fixRecursiveHolderWaits(i32 noundef 2)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixRecursiveHolderWaits(i32 noundef %0) #1 {
+  %2 = alloca i32, align 4
+  %3 = alloca ptr, align 8
+  %4 = alloca i32, align 4
+  store i32 %0, ptr %2, align 4
+  %5 = load i32, ptr %2, align 4
+  %6 = icmp eq i32 %5, 0
+  br i1 %6, label %7, label %21
+
+7:                                                ; preds = %1
+  %8 = call ptr @getThreadLocalData()
+  store ptr %8, ptr %3, align 8
+  %9 = load ptr, ptr %3, align 8
+  %10 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %9, i32 0, i32 2
+  store i32 0, ptr %4, align 4
+  %11 = load i32, ptr %4, align 4
+  store atomic i32 %11, ptr %10 release, align 4
+  %12 = load ptr, ptr @sem, align 8
+  %13 = call i64 @dispatch_semaphore_wait(ptr noundef %12, i64 noundef -1) #10
+  br label %14
+
+14:                                               ; preds = %19, %7
+  %15 = load ptr, ptr %3, align 8
+  %16 = call i32 @cn1GcTryResumeActive(ptr noundef %15)
+  %17 = icmp ne i32 %16, 0
+  %18 = xor i1 %17, true
+  br i1 %18, label %19, label %20
+
+19:                                               ; preds = %14
+  br label %14, !llvm.loop !24
+
+20:                                               ; preds = %14
+  br label %26
+
+21:                                               ; preds = %1
+  %22 = call i32 @pthread_mutex_lock(ptr noundef @recWaitMutex)
+  %23 = load i32, ptr %2, align 4
+  %24 = sub nsw i32 %23, 1
+  call void @fixRecursiveHolderWaits(i32 noundef %24)
+  %25 = call i32 @pthread_mutex_unlock(ptr noundef @recWaitMutex)
+  br label %26
+
+26:                                               ; preds = %21, %20
   ret void
 }
 
@@ -1349,5 +1416,6 @@ attributes #11 = { nounwind willreturn memory(read) }
 !19 = distinct !{!19, !13}
 !20 = distinct !{!20, !13}
 !21 = distinct !{!21, !13}
-!22 = !{i64 2151982972}
+!22 = !{i64 2151983916}
 !23 = distinct !{!23, !13}
+!24 = distinct !{!24, !13}

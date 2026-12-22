@@ -287,6 +287,7 @@ final class BulkGeneratedCodeChecks {
             // both sources are ALOADs inside the loop and keeps both locals.
             {"ParkedLoopApp_pickHash___", "true"},
             {"ParkedLoopApp_pickLength___", "true"},
+            {"ParkedLoopApp_sumToEnd___", "true"},
             {"ParkedLoopApp_allocating___", "false"},
             {"ParkedLoopApp_walk___", "false"},
         };
@@ -311,7 +312,10 @@ final class BulkGeneratedCodeChecks {
                 failures.add("ParkedLoopApp.c: " + e[0] + (parked ? " was" : " was not")
                         + " bracketed with CN1_LOOP_PARK");
             }
-            if (parked && !body.contains("CN1_LOOP_RESUME")) {
+            // sumToEnd has no exit: it leaves only by the index check's throw, which
+            // resumes in the throw helper (CN1_LOOP_UNPARK_IF_PARKED). The run is built
+            // with CN1_LOOP_PARK_VERIFY, so a throw that left it parked would abort.
+            if (parked && !body.contains("CN1_LOOP_RESUME") && !e[0].contains("sumToEnd")) {
                 failures.add("ParkedLoopApp.c: " + e[0] + " parks but never resumes");
             }
             // An implicit exception in a parked loop must resume before constructing the
@@ -322,6 +326,10 @@ final class BulkGeneratedCodeChecks {
             }
             // Both ternary arms are temporaries only this frame holds: each needs its
             // own CN1_LOOP_KEEP, or clang may hold just a pointer into its data.
+            // No exit to keep the array at: the keep must be on the back-edge.
+            if (parked && e[0].contains("sumToEnd") && !body.contains("CN1_LOOP_KEEP(")) {
+                failures.add("ParkedLoopApp.c: sumToEnd parks with no exit and keeps nothing live");
+            }
             if (parked && e[0].contains("pickHash")) {
                 java.util.Set<String> kept = new java.util.HashSet<>();
                 for (int k = 0; (k = body.indexOf("CN1_LOOP_KEEP(", k)) >= 0; k++) {

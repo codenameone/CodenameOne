@@ -205,6 +205,8 @@ void com_codename1_Fix_asyncBlock__(void) {
 }
 // BLIND: a function pointer called while active (BLIND_BASELINE ratchet)
 void com_codename1_Fix_blindCall__(void (*f)(void)) { f(); }
+// BLIND twice: the ratchet counts sites, so a row reviewed for one does not cover two
+void com_codename1_Fix_blindTwice__(void (*f)(void), void (*g)(void)) { f(); g(); }
 // SELECTOR: an SDK message no table classifies, sent while active (selector ratchet)
 void com_codename1_Fix_unlistedSelector__(NSProcessInfo* p) { [p systemUptime]; }
 // A: a wait in a switch case of a function with a main-thread guard. The cases are
@@ -258,6 +260,23 @@ static void fixRecursiveLock(void* t, int n) {
     pthread_mutex_unlock(&recMutex);
 }
 void com_codename1_Fix_recursiveLock__(void* t) { fixRecursiveLock(t, 3); }
+// B: the wait is in the holder's own zero arm, outside its lock, and reached by recursing
+// while the lock is held. The holder walk once ended on the name, so the call back into
+// itself read as walked although the first pass had skipped all but the held region
+static pthread_mutex_t recWaitMutex = PTHREAD_MUTEX_INITIALIZER;
+static void fixRecursiveHolderWaits(int n) {
+    if (n == 0) {
+        struct ThreadLocalData* t = getThreadLocalData();
+        YIELD(t);
+        dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+        RESUME(t);
+        return;
+    }
+    pthread_mutex_lock(&recWaitMutex);
+    fixRecursiveHolderWaits(n - 1);
+    pthread_mutex_unlock(&recWaitMutex);
+}
+void com_codename1_Fix_recursiveHolderWaits__(void) { fixRecursiveHolderWaits(2); }
 // A: NSFileManager's existence tests stat(2) the path
 void com_codename1_Fix_fileExists__(NSFileManager* m) {
     BOOL dir;
