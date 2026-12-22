@@ -17565,6 +17565,9 @@ static void cn1GcSelfCheckThreadStack(struct ThreadLocalData* t, int stackSize) 
 static _Atomic long long cn1RtMemoryLimitBytes;
 static void cn1RtAccount(int size);
 JAVA_OBJECT codenameOneGcMalloc(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent) {
+    // A translator-parked loop never allocates itself; an implicit exception it raises
+    // (null, divide) allocates here, and must resume the thread first (CN1_LOOP_PARK).
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
     // Real-time admission, ahead of everything: a steady-state real-time cycle reaches
     // here for EVERY allocation (cn1RtFreeze took its fast path away), and a thread over
     // the memory limit is refused before it can wait for a collection. Both are one
@@ -22690,7 +22693,16 @@ static void cn1ReportUncaughtException(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT ex
     exit(1);
 }
 
+#ifdef CN1_GC_CAN_FORCE_STOP
+// Out of line so CN1_LOOP_UNPARK_IF_PARKED can sit in inline helpers declared before
+// the resume macro's dependencies; reached only from an exception in a parked loop.
+void cn1LoopResumeSlow(struct ThreadLocalData* ts) {
+    CN1_LOOP_RESUME(ts);
+}
+#endif
+
 void throwException(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT exceptionArg) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
     // A pending stack-iterator offer belongs to a frame that this throw may unwind, and
     // an offer outliving its frame would hand a later allocation a pointer into dead
     // stack. The offer is cheap to re-make and worthless to keep, so drop it here rather
@@ -22811,6 +22823,8 @@ static void cn1MaybeTraceAioobe(int index) {
 }
 
 void throwArrayIndexOutOfBoundsException(CODENAME_ONE_THREAD_STATE, int index) {
+    // Resume a translator-parked loop before anything below runs Java or allocates.
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
     cn1MaybeTraceAioobe(index);
     JAVA_OBJECT arrayIndexOutOfBoundsException = __NEW_java_lang_ArrayIndexOutOfBoundsException(threadStateData);
     java_lang_ArrayIndexOutOfBoundsException___INIT_____int(threadStateData, arrayIndexOutOfBoundsException, index);

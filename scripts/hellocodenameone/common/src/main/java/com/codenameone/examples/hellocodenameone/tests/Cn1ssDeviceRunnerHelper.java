@@ -325,25 +325,9 @@ interface Cn1ssDeviceRunnerHelper {
     static String fnv1a64Hex(byte[] bytes) {
         long h = 0xcbf29ce484222325L;
         long prime = 0x100000001b3L;
-        // ParparVM polls no safepoint on a loop back-edge, so a collection that starts
-        // while this per-byte loop runs over a multi-MB PNG on the EDT waits for it (up to
-        // the 250ms forced-stop escalation, and indefinitely where that is unavailable),
-        // and every allocating thread waits with it. Under CI load that stall repeated on
-        // every screenshot. Hash in chunks and yield between them: Thread.yield is
-        // Thread.sleep(1) on ParparVM, which parks the thread, so a collection runs
-        // between chunks. GcUncooperativeThreadApp in vm/tests holds a verbatim copy
-        // of this method and gates the stall; keep them identical.
-        final int chunk = 1024 * 1024;
-        int n = bytes.length;
-        for (int start = 0; start < n; start += chunk) {
-            int end = Math.min(n, start + chunk);
-            for (int i = start; i < end; i++) {
-                h ^= bytes[i] & 0xff;
-                h *= prime;
-            }
-            if (end < n) {
-                Thread.yield();
-            }
+        for (int i = 0; i < bytes.length; i++) {
+            h ^= bytes[i] & 0xff;
+            h *= prime;
         }
         StringBuilder sb = new StringBuilder(16);
         for (int i = 60; i >= 0; i -= 4) {

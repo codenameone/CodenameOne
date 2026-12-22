@@ -1,0 +1,489 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.translator;
+
+import com.codename1.tools.translator.bytecodes.ArrayLoadExpression;
+import com.codename1.tools.translator.bytecodes.BasicInstruction;
+import com.codename1.tools.translator.bytecodes.Field;
+import com.codename1.tools.translator.bytecodes.IInc;
+import com.codename1.tools.translator.bytecodes.Instruction;
+import com.codename1.tools.translator.bytecodes.Jump;
+import com.codename1.tools.translator.bytecodes.LabelInstruction;
+import com.codename1.tools.translator.bytecodes.LineNumber;
+import com.codename1.tools.translator.bytecodes.SwitchInstruction;
+import com.codename1.tools.translator.bytecodes.TryCatch;
+import com.codename1.tools.translator.bytecodes.VarOp;
+import com.codename1.tools.translator.classfile.Label;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import com.codename1.tools.translator.classfile.Opcodes;
+
+/**
+ * Finds loops that may run with the thread parked for the collector (CN1_LOOP_PARK in
+ * cn1_globals.h) and emits the park/resume bracket around them.
+ *
+ * ParparVM polls no safepoint on a loop back-edge, so a loop that allocates nothing
+ * holds every collection until it returns. A loop that cannot change what the
+ * collector sees needs no safepoint at all: it is parked once on entry and resumed on
+ * every exit, which costs nothing per iteration. The rules are conservative -- an
+ * instruction this class does not recognise disqualifies the loop:
+ * <ul>
+ * <li>only frameless methods: their frame lives on the C stack, which the collector
+ *     signal-stops and scans at one instant; a framed method's loop writes the
+ *     threadObjectStack the collector reads precisely while the loop runs;</li>
+ * <li>no allocation, no invoke, no monitor, no athrow, no switch, no checkcast or
+ *     instanceof, no string or class constant;</li>
+ * <li>no static field access (it may run a class initializer);</li>
+ * <li>no reference store (putfield of a reference, aastore, astore) and no reference
+ *     loaded from the heap (getfield of a reference, aaload): the collector may have
+ *     scanned this thread's stack already, so a reference first seen after that
+ *     would be one it never marks;</li>
+ * <li>a single entry -- fall-through into the loop's first instruction, or the one
+ *     goto immediately before it -- and no exception handler or partial try range
+ *     inside it.</li>
+ * </ul>
+ * Only the outermost qualifying loop of a nest is bracketed. Exits are a resume
+ * before every return, a trampoline (resume, then goto) for every branch leaving the
+ * loop, and a resume on fall-through past its end; an implicit exception resumes in
+ * the runtime's throw helpers.
+ *
+ * {@code -Dparparvm.parkLoops=false} (or {@code PARPARVM_PARKLOOPS=false}) turns it
+ * off; it exists for the A/B measurement, not as a runtime switch.
+ */
+final class LoopParking {
+    static boolean enabled() {
+        return !"false".equalsIgnoreCase(Util.getProperty("parparvm.parkLoops", "true"));
+    }
+
+    private static boolean debug() {
+        return "true".equalsIgnoreCase(Util.getProperty("parparvm.parkLoops.debug", "false"));
+    }
+
+    /** One bracketed loop: instructions [entry, end], the park emitted before entry. */
+    static final class Region {
+        final int entry;
+        final int end;
+        final int id;
+        final boolean fallsThrough;
+        final Map<String, String> exits = new HashMap<String, String>();
+
+        Region(int entry, int end, int id, boolean fallsThrough) {
+            this.entry = entry;
+            this.end = end;
+            this.id = id;
+            this.fallsThrough = fallsThrough;
+        }
+
+        String trampoline(String labelName) {
+            return "cn1lp_" + id + "_" + labelName;
+        }
+    }
+
+    private LoopParking() {
+    }
+
+    /** The regions to bracket, or an empty list. */
+    static List<Region> find(BytecodeMethod method, List<Instruction> ins) {
+        List<Region> out = new ArrayList<Region>();
+        if (!enabled() || !method.isFrameless()) {
+            return out;
+        }
+        Map<Label, Integer> labelAt = new HashMap<Label, Integer>();
+        for (int i = 0; i < ins.size(); i++) {
+            if (ins.get(i) instanceof LabelInstruction) {
+                labelAt.put(((LabelInstruction) ins.get(i)).getLabel(), i);
+            }
+        }
+        // Candidate loops: a jump back to an earlier label. Largest first, so the
+        // outermost qualifying loop of a nest wins and the ones inside it are skipped.
+        List<int[]> candidates = new ArrayList<int[]>();
+        for (int j = 0; j < ins.size(); j++) {
+            Label t = jumpTarget(ins.get(j));
+            if (t != null && labelAt.containsKey(t) && labelAt.get(t) < j) {
+                candidates.add(new int[]{labelAt.get(t), j});
+            }
+        }
+        for (int a = 1; a < candidates.size(); a++) {
+            for (int k = a; k > 0; k--) {
+                int[] p = candidates.get(k - 1);
+                int[] q = candidates.get(k);
+                if (q[1] - q[0] > p[1] - p[0]) {
+                    candidates.set(k - 1, q);
+                    candidates.set(k, p);
+                }
+            }
+        }
+        int id = 0;
+        for (int[] c : candidates) {
+            int start = c[0];
+            int end = c[1];
+            boolean overlaps = false;
+            for (Region r : out) {
+                if (!(end < r.entry || start > r.end)) {
+                    overlaps = true;
+                }
+            }
+            if (overlaps) {
+                continue;
+            }
+            Region r = qualify(method, ins, labelAt, start, end, id);
+            if (r != null) {
+                out.add(r);
+                id++;
+            }
+        }
+        return out;
+    }
+
+    private static Region qualify(BytecodeMethod method, List<Instruction> ins, Map<Label, Integer> labelAt,
+                                  int start, int end, int id) {
+        String why = null;
+        for (int i = start; i <= end && why == null; i++) {
+            why = disqualifier(ins.get(i));
+        }
+        // Entry: the park goes before `entry`; nothing may enter the loop around it.
+        int entry = start;
+        int before = start - 1;
+        while (before >= 0 && (ins.get(before) instanceof LineNumber)) {
+            before--;
+        }
+        if (before >= 0 && ins.get(before) instanceof Jump && ins.get(before).getOpcode() == Opcodes.GOTO) {
+            Integer t = labelAt.get(((Jump) ins.get(before)).getLabel());
+            if (t != null && t > start && t <= end) {
+                entry = before;
+            }
+        }
+        for (int i = 0; i < ins.size() && why == null; i++) {
+            if (i >= entry && i <= end) {
+                continue;
+            }
+            Instruction x = ins.get(i);
+            if (x instanceof SwitchInstruction) {
+                SwitchInstruction s = (SwitchInstruction) x;
+                if (inside(labelAt, s.getDefaultLabel(), entry, end)) {
+                    why = "switch enters";
+                }
+                for (Label l : s.getLabels()) {
+                    if (inside(labelAt, l, entry, end)) {
+                        why = "switch enters";
+                    }
+                }
+            } else if (x instanceof TryCatch) {
+                TryCatch tc = (TryCatch) x;
+                Integer s = labelAt.get(tc.getStart());
+                Integer e = labelAt.get(tc.getEnd());
+                Integer h = labelAt.get(tc.getHandler());
+                if (s == null || e == null || h == null) {
+                    why = "try range unresolved";
+                } else if (h >= entry && h <= end) {
+                    why = "handler inside";
+                } else if (!(e <= entry || s >= end || (s <= entry && e >= end))) {
+                    why = "partial try range";
+                }
+            } else {
+                Label t = jumpTarget(x);
+                if (t != null && inside(labelAt, t, entry, end)) {
+                    why = "second entry";
+                }
+            }
+        }
+        if (why == null) {
+            boolean fallsThrough = !(ins.get(end) instanceof Jump && ins.get(end).getOpcode() == Opcodes.GOTO);
+            Region r = new Region(entry, end, id, fallsThrough);
+            for (int i = entry; i <= end; i++) {
+                Label t = jumpTarget(ins.get(i));
+                if (t != null && !inside(labelAt, t, entry, end)) {
+                    r.exits.put(LabelInstruction.labelName(t), null);
+                }
+            }
+            if (debug()) {
+                System.out.println("[parkLoops] PARK " + method.getClsName() + "." + method.getMethodName()
+                        + " [" + entry + "," + end + "] exits=" + r.exits.keySet() + " ft=" + fallsThrough);
+            }
+            return r;
+        }
+        if (debug()) {
+            System.out.println("[parkLoops] skip " + method.getClsName() + "." + method.getMethodName()
+                    + " [" + start + "," + end + "]: " + why);
+        }
+        return null;
+    }
+
+    private static boolean inside(Map<Label, Integer> labelAt, Label l, int from, int to) {
+        Integer i = labelAt.get(l);
+        return i != null && i >= from && i <= to;
+    }
+
+    static Label jumpTarget(Instruction x) {
+        if (x instanceof Jump) {
+            return ((Jump) x).getLabel();
+        }
+        if (x instanceof com.codename1.tools.translator.bytecodes.CustomJump) {
+            return ((com.codename1.tools.translator.bytecodes.CustomJump) x).getLabel();
+        }
+        return null;
+    }
+
+    /** Null when the instruction may run parked, else why not. */
+    static String disqualifier(Instruction x) {
+        if (x instanceof LabelInstruction || x instanceof LineNumber || x instanceof IInc) {
+            return null;
+        }
+        if (x instanceof TryCatch) {
+            return "try range inside";
+        }
+        if (x instanceof Jump) {
+            return x.getOpcode() == Opcodes.JSR ? "jsr" : null;
+        }
+        if (x instanceof VarOp) {
+            switch (x.getOpcode()) {
+                case Opcodes.ILOAD: case Opcodes.LLOAD: case Opcodes.FLOAD: case Opcodes.DLOAD:
+                case Opcodes.ALOAD:
+                case Opcodes.ISTORE: case Opcodes.LSTORE: case Opcodes.FSTORE: case Opcodes.DSTORE:
+                    return null;
+                default:
+                    return "varop " + x.getOpcode();
+            }
+        }
+        if (x instanceof Field) {
+            Field f = (Field) x;
+            if (f.getOpcode() != Opcodes.GETFIELD && f.getOpcode() != Opcodes.PUTFIELD) {
+                return "static field";
+            }
+            return f.isObject() ? "reference field" : null;
+        }
+        if (x instanceof ArrayLoadExpression) {
+            ArrayLoadExpression a = (ArrayLoadExpression) x;
+            if (a.isObject()) {
+                return "reference array load";
+            }
+            String w = disqualifier(a.getTargetArrayInstruction());
+            if (w == null) {
+                w = disqualifier(a.getIndexInstruction());
+            }
+            return w == null ? disqualifier(a.getLoadInstruction()) : w;
+        }
+        if (x instanceof com.codename1.tools.translator.bytecodes.CustomJump) {
+            return safeCode(((com.codename1.tools.translator.bytecodes.CustomJump) x).getCustomCompareCode());
+        }
+        if (x instanceof com.codename1.tools.translator.bytecodes.CustomIntruction) {
+            com.codename1.tools.translator.bytecodes.CustomIntruction c =
+                    (com.codename1.tools.translator.bytecodes.CustomIntruction) x;
+            String w = safeCode(c.getCode());
+            return w == null ? safeCode(c.getComplexCode()) : w;
+        }
+        if (x != null && x.getClass() == BasicInstruction.class) {
+            return basicOpcode(x.getOpcode()) ? null : "opcode " + x.getOpcode();
+        }
+        return "unrecognised " + (x == null ? "null" : x.getClass().getSimpleName());
+    }
+
+    // Generated C that only reads locals, constants and primitive array/field data.
+    // A call is an identifier followed by "("; only these are allowed. (No
+    // java.util.regex: the translator must stay translatable against vm/JavaAPI.)
+    private static final java.util.Set<String> SAFE_CALLS = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "JAVA_INT", "JAVA_LONG", "JAVA_BYTE", "JAVA_SHORT", "JAVA_CHAR", "JAVA_FLOAT", "JAVA_DOUBLE",
+            "JAVA_BOOLEAN", "JAVA_ARRAY", "JAVA_ARRAY_BYTE", "JAVA_ARRAY_INT", "JAVA_ARRAY_LONG",
+            "JAVA_ARRAY_CHAR", "JAVA_ARRAY_SHORT", "JAVA_ARRAY_FLOAT", "JAVA_ARRAY_DOUBLE",
+            "JAVA_ARRAY_BOOLEAN", "CN1_ARRAY_ELEMENT_BYTE", "CN1_ARRAY_ELEMENT_INT",
+            "CN1_ARRAY_ELEMENT_LONG", "CN1_ARRAY_ELEMENT_CHAR", "CN1_ARRAY_ELEMENT_SHORT",
+            "CN1_ARRAY_ELEMENT_FLOAT", "CN1_ARRAY_ELEMENT_DOUBLE", "CN1_ARRAY_ELEMENT_BOOLEAN",
+            "CHECK_ARRAY_ACCESS", "CHECK_ARRAY_BOUNDS", "CN1_ARRAY_LENGTH", "cn1IntDiv", "cn1IntRem",
+            "cn1LongDiv", "cn1LongRem", "BC_IDIV", "BC_IREM", "BC_LDIV", "BC_LREM", "sizeof",
+            "if", "while", "for", "return", "cn1CheckArrayLength", "cn1ArrayLength"));
+
+    static String safeCode(String code) {
+        if (code == null) {
+            return null;
+        }
+        int n = code.length();
+        for (int i = 0; i < n; i++) {
+            if (code.charAt(i) != '(') {
+                continue;
+            }
+            int e = i;
+            while (e > 0 && code.charAt(e - 1) == ' ') {
+                e--;
+            }
+            int b = e;
+            while (b > 0 && isIdent(code.charAt(b - 1))) {
+                b--;
+            }
+            if (b < e && !Character.isDigit(code.charAt(b)) && !safeCall(code.substring(b, e))) {
+                return "call " + code.substring(b, e);
+            }
+        }
+        return null;
+    }
+
+    // Pure expression macros of cn1_globals.h: BC_*_EXPR arithmetic, primitive
+    // element access and the saturating narrowings. Never an OBJECT element.
+    private static boolean safeCall(String name) {
+        if (SAFE_CALLS.contains(name)) {
+            return true;
+        }
+        if (name.indexOf("OBJECT") >= 0) {
+            return false;
+        }
+        return (name.startsWith("BC_") && name.endsWith("_EXPR"))
+                || name.startsWith("CN1_ARRAY_ELEMENT_") || name.equals("CN1_ARRAY_DATA")
+                || name.startsWith("cn1Saturate");
+    }
+
+    private static boolean isIdent(char c) {
+        return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    }
+
+    private static boolean basicOpcode(int op) {
+        switch (op) {
+            case Opcodes.NOP: case Opcodes.ACONST_NULL:
+            case Opcodes.ICONST_M1: case Opcodes.ICONST_0: case Opcodes.ICONST_1: case Opcodes.ICONST_2:
+            case Opcodes.ICONST_3: case Opcodes.ICONST_4: case Opcodes.ICONST_5:
+            case Opcodes.LCONST_0: case Opcodes.LCONST_1: case Opcodes.FCONST_0: case Opcodes.FCONST_1:
+            case Opcodes.FCONST_2: case Opcodes.DCONST_0: case Opcodes.DCONST_1:
+            case Opcodes.BIPUSH: case Opcodes.SIPUSH:
+            case Opcodes.IALOAD: case Opcodes.LALOAD: case Opcodes.FALOAD: case Opcodes.DALOAD:
+            case Opcodes.BALOAD: case Opcodes.CALOAD: case Opcodes.SALOAD:
+            case Opcodes.IASTORE: case Opcodes.LASTORE: case Opcodes.FASTORE: case Opcodes.DASTORE:
+            case Opcodes.BASTORE: case Opcodes.CASTORE: case Opcodes.SASTORE:
+            case Opcodes.POP: case Opcodes.POP2: case Opcodes.DUP: case Opcodes.DUP_X1: case Opcodes.DUP_X2:
+            case Opcodes.DUP2: case Opcodes.DUP2_X1: case Opcodes.DUP2_X2: case Opcodes.SWAP:
+            case Opcodes.IADD: case Opcodes.LADD: case Opcodes.FADD: case Opcodes.DADD:
+            case Opcodes.ISUB: case Opcodes.LSUB: case Opcodes.FSUB: case Opcodes.DSUB:
+            case Opcodes.IMUL: case Opcodes.LMUL: case Opcodes.FMUL: case Opcodes.DMUL:
+            case Opcodes.IDIV: case Opcodes.LDIV: case Opcodes.FDIV: case Opcodes.DDIV:
+            case Opcodes.IREM: case Opcodes.LREM: case Opcodes.FREM: case Opcodes.DREM:
+            case Opcodes.INEG: case Opcodes.LNEG: case Opcodes.FNEG: case Opcodes.DNEG:
+            case Opcodes.ISHL: case Opcodes.LSHL: case Opcodes.ISHR: case Opcodes.LSHR:
+            case Opcodes.IUSHR: case Opcodes.LUSHR: case Opcodes.IAND: case Opcodes.LAND:
+            case Opcodes.IOR: case Opcodes.LOR: case Opcodes.IXOR: case Opcodes.LXOR:
+            case Opcodes.I2L: case Opcodes.I2F: case Opcodes.I2D: case Opcodes.L2I: case Opcodes.L2F:
+            case Opcodes.L2D: case Opcodes.F2I: case Opcodes.F2L: case Opcodes.F2D: case Opcodes.D2I:
+            case Opcodes.D2L: case Opcodes.D2F: case Opcodes.I2B: case Opcodes.I2C: case Opcodes.I2S:
+            case Opcodes.LCMP: case Opcodes.FCMPL: case Opcodes.FCMPG: case Opcodes.DCMPL: case Opcodes.DCMPG:
+            case Opcodes.ARRAYLENGTH:
+            case Opcodes.IRETURN: case Opcodes.LRETURN: case Opcodes.FRETURN: case Opcodes.DRETURN:
+            case Opcodes.ARETURN: case Opcodes.RETURN:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static boolean isReturn(Instruction x) {
+        int op = x.getOpcode();
+        return op >= Opcodes.IRETURN && op <= Opcodes.RETURN;
+    }
+
+    /** Points every exit label the emitted jump names at the region's trampoline. */
+    static String redirect(Region r, String emitted) {
+        StringBuilder sb = new StringBuilder();
+        int i = 0;
+        int n = emitted.length();
+        while (i < n) {
+            int k = emitted.indexOf("label_", i);
+            if (k < 0 || (k > 0 && isIdent(emitted.charAt(k - 1)))) {
+                if (k < 0) {
+                    sb.append(emitted, i, n);
+                    break;
+                }
+                sb.append(emitted, i, k + 6);
+                i = k + 6;
+                continue;
+            }
+            int e = k + 6;
+            while (e < n && isIdent(emitted.charAt(e))) {
+                e++;
+            }
+            String name = emitted.substring(k + 6, e);
+            sb.append(emitted, i, k);
+            sb.append(r.exits.containsKey(name) ? r.trampoline(name) : "label_" + name);
+            i = e;
+        }
+        return sb.toString();
+    }
+
+    static String resumeBeforeReturn(String text) {
+        StringBuilder sb = new StringBuilder();
+        int i = 0;
+        while (true) {
+            int k = text.indexOf("return", i);
+            if (k < 0) {
+                sb.append(text, i, text.length());
+                return sb.toString();
+            }
+            int e = k + 6;
+            boolean word = (k == 0 || !isIdent(text.charAt(k - 1))) && (e >= text.length() || !isIdent(text.charAt(e)));
+            sb.append(text, i, k);
+            if (word) {
+                sb.append("for(CN1_LOOP_RESUME_EXPR(threadStateData);;) ");
+            }
+            sb.append("return");
+            i = e;
+        }
+    }
+
+    /** Emits instruction i of the method, with the park bracket around regions. */
+    static void emit(List<Region> regions, List<Instruction> ins, int i, StringBuilder b) {
+        Region r = null;
+        for (Region x : regions) {
+            if (i >= x.entry && i <= x.end) {
+                r = x;
+            }
+        }
+        Instruction x = ins.get(i);
+        if (r == null) {
+            x.appendInstruction(b, ins);
+            return;
+        }
+        if (i == r.entry) {
+            b.append("    CN1_LOOP_PARK(threadStateData); /* parked loop ").append(r.id).append(" */\n");
+        }
+        // Render, then point exit branches at the trampolines and resume before every
+        // return. A return is found in the TEXT, because the optimizer fuses some into
+        // other instructions ("if(...) return ...;"); `for(resume;;) return v;` is one
+        // statement, so it stays correct under an unbraced if.
+        StringBuilder tmp = new StringBuilder();
+        x.appendInstruction(tmp, ins);
+        String text = tmp.toString();
+        if (!r.exits.isEmpty() && jumpTarget(x) != null) {
+            text = redirect(r, text);
+        }
+        b.append(resumeBeforeReturn(text));
+        if (i == r.end) {
+            if (r.fallsThrough) {
+                b.append("    CN1_LOOP_RESUME(threadStateData);\n");
+            }
+            if (!r.exits.isEmpty()) {
+                b.append("    goto cn1lp_").append(r.id).append("_done;\n");
+                for (String l : r.exits.keySet()) {
+                    b.append(r.trampoline(l)).append(": CN1_LOOP_RESUME(threadStateData); goto label_")
+                            .append(l).append(";\n");
+                }
+                b.append("cn1lp_").append(r.id).append("_done: ;\n");
+            }
+        }
+    }
+}

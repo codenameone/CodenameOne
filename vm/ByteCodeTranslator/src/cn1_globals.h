@@ -2341,6 +2341,11 @@ struct ThreadLocalData {
     //                          inside such a window, and the per-cycle reset is what
     //                          that path was proven with.
     volatile JAVA_BOOLEAN gcParkStable;
+    // Set while the thread runs a translator-parked loop (CN1_LOOP_PARK): a loop the
+    // translator proved allocates nothing, calls nothing, locks nothing and loads no
+    // reference from the heap, so it may run with threadActive=FALSE and the collector
+    // never waits for it. Owned by the thread itself; see CN1_LOOP_PARK.
+    JAVA_BOOLEAN cn1LoopParked;
     // signal-stop capture (async-signal-safe: handler only stores + spins).
     // GENERATION HANDSHAKE: request/stopped/release carry a per-thread generation
     // number (monotonic, GC-thread owned counter gcSigStopGen) instead of booleans,
@@ -3545,6 +3550,49 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
    holding this thread; see there for why a plain store of threadActive is not enough. */
 #define CN1_RESUME_THREAD_TS(ts) do { struct ThreadLocalData* __cn1rts = (ts); CN1_STALL_T0(__cn1rt0); do { while (__cn1rts->threadBlockedByGC){ if(!cn1VirtualThreadYieldIfVirtual()) { usleep((JAVA_INT)1000); } } } while(__cn1rts->gcPthreadValid && !cn1GcTryResumeActive(__cn1rts)); CN1_GC_PARK_RELEASE(__cn1rts); CN1_STALL_ADD(__cn1rt0, CN1_STALL_NATIVE_RESUME, __cn1rts); } while(0)
 #define CN1_RESUME_THREAD CN1_RESUME_THREAD_TS(getThreadLocalData())
+
+/* LOOP PARKING. ParparVM polls no safepoint on a loop back-edge, so a loop that never
+ * allocates holds every collection until it ends (or until the 250ms forced stop). The
+ * translator (LoopParking.java) brackets the outermost loop of a frameless method that
+ * provably cannot change what the collector sees -- no allocation, no call, no monitor,
+ * no static access, no reference store and no reference LOADED from the heap -- with
+ * CN1_LOOP_PARK on entry and CN1_LOOP_RESUME on every exit. Zero cost per iteration.
+ *
+ * The park is deliberately NOT a cooperative capture (no CN1_GC_PARK_CAPTURE, and
+ * gcParkCaptured is cleared): the loop keeps running, so a capture taken at entry
+ * would be scanned while the frame above it changes, and a reference the compiler
+ * moved from a spilled slot into a register would be missed. With no capture the
+ * collector takes the path it takes for a genuine native thread: it signal-stops the
+ * thread (cn1GcSignalStopOne), scans its registers and whole stack at one instant and
+ * releases it. That is sound for a running loop because the loop cannot create a
+ * reference the snapshot lacks -- every reference it can hold was already in its
+ * frame -- and the SATB barrier covers the rest, as it does for native threads. So it
+ * exists only where the signal stop does (CN1_GC_CAN_FORCE_STOP); elsewhere both
+ * macros are empty and such a loop waits for the collector as before.
+ *
+ * Every way out of a parked loop resumes first: the translator routes branch exits
+ * through trampolines and resumes before returns, and an implicit exception (array
+ * bounds, null, divide) resumes in CN1_LOOP_UNPARK_IF_PARKED, which the throw helpers
+ * and codenameOneGcMalloc run before anything is allocated. */
+#ifdef CN1_GC_CAN_FORCE_STOP
+#define CN1_LOOP_PARK(ts) do { struct ThreadLocalData* __cn1lp = (ts); \
+        if(__cn1lp->threadActive) { \
+            CN1_GC_PARK_STABLE(__cn1lp, JAVA_FALSE); \
+            __atomic_store_n(&__cn1lp->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE); \
+            __cn1lp->cn1LoopParked = JAVA_TRUE; \
+            __atomic_store_n(&__cn1lp->threadActive, JAVA_FALSE, __ATOMIC_RELEASE); \
+        } } while(0)
+#define CN1_LOOP_RESUME(ts) do { struct ThreadLocalData* __cn1lr = (ts); \
+        if(__cn1lr->cn1LoopParked) { __cn1lr->cn1LoopParked = JAVA_FALSE; CN1_RESUME_THREAD_TS(__cn1lr); } } while(0)
+extern void cn1LoopResumeSlow(struct ThreadLocalData* ts);
+#define CN1_LOOP_UNPARK_IF_PARKED(ts) do { if(__builtin_expect((ts)->cn1LoopParked, 0)) { cn1LoopResumeSlow(ts); } } while(0)
+#define CN1_LOOP_RESUME_EXPR(ts) ((ts)->cn1LoopParked ? cn1LoopResumeSlow(ts) : (void)0)
+#else
+#define CN1_LOOP_PARK(ts) do { (void)(ts); } while(0)
+#define CN1_LOOP_RESUME(ts) do { (void)(ts); } while(0)
+#define CN1_LOOP_UNPARK_IF_PARKED(ts) do { (void)(ts); } while(0)
+#define CN1_LOOP_RESUME_EXPR(ts) ((void)(ts))
+#endif
 /*
  * Park only a thread the VM already knows. getThreadLocalData() creates and
  * registers a VM thread for a pthread it has never seen, so a plain
@@ -3722,7 +3770,7 @@ extern JAVA_OBJECT __NEW_INSTANCE_java_lang_IllegalStateException(CODENAME_ONE_T
 // allocation must surface as the Java error rather than as a null table.
 extern JAVA_OBJECT __NEW_INSTANCE_java_lang_OutOfMemoryError(CODENAME_ONE_THREAD_STATE);
 #define CN1_THROW_OOM() throwException(threadStateData, __NEW_INSTANCE_java_lang_OutOfMemoryError(threadStateData))
-#define THROW_NULL_POINTER_EXCEPTION()    throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData))
+#define THROW_NULL_POINTER_EXCEPTION()    do { CN1_LOOP_UNPARK_IF_PARKED(threadStateData); throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData)); } while(0)
 
 #define THROW_ARRAY_INDEX_EXCEPTION(index)    throwArrayIndexOutOfBoundsException(threadStateData, index)
 
@@ -3998,6 +4046,7 @@ static inline JAVA_BOOLEAN cn1_array_access_in_bounds(JAVA_OBJECT array, JAVA_IN
  * of its own cost). `inline` stays so a file that never calls it does not warn. */
 static inline CN1_CLINIT_ATTR JAVA_BOOLEAN cn1_array_access_validate(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
     if (array == JAVA_NULL) {
+        CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
         throwException(threadStateData, __NEW_java_lang_NullPointerException(threadStateData));
         return JAVA_FALSE;
     }

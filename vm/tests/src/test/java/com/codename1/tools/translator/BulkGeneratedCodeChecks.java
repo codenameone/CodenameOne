@@ -53,6 +53,9 @@ final class BulkGeneratedCodeChecks {
         if (groups.contains("StringFormatChecks")) {
             stringFormatOwnership(generated, failures);
         }
+        if (groups.contains("ParkedLoopChecks")) {
+            parkedLoops(read(generated.resolve("ParkedLoopApp.c")), failures);
+        }
         if (groups.contains("CollectionSemanticsChecks")) {
             collectionTraversal(read(generated.resolve("CollectionSemanticsApp.c")), failures);
         }
@@ -267,5 +270,46 @@ final class BulkGeneratedCodeChecks {
 
     static String read(Path file) throws IOException {
         return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    }
+
+    /// LoopParking brackets exactly the loops that cannot change what the collector
+    /// sees: present in the primitive loops, absent where the loop allocates or loads
+    /// a reference from the heap.
+    private static void parkedLoops(String c, List<String> failures) {
+        String[][] expect = {
+            {"ParkedLoopApp_sumBytes___", "true"},
+            {"ParkedLoopApp_sumOrMinusOne___", "true"},
+            {"ParkedLoopApp_indexOf___", "true"},
+            {"ParkedLoopApp_nested___", "true"},
+            {"ParkedLoopApp_sumNull___", "true"},
+            {"ParkedLoopApp_hash___", "true"},
+            {"ParkedLoopApp_allocating___", "false"},
+            {"ParkedLoopApp_walk___", "false"},
+        };
+        for (String[] e : expect) {
+            int at;
+            int def = -1;
+            for (int from = 0; (at = c.indexOf(e[0], from)) >= 0; from = at + 1) {
+                int eol = c.indexOf('\n', at);
+                if (eol > 0 && c.substring(at, eol).trim().endsWith("{")) {
+                    def = at;
+                    break;
+                }
+            }
+            if (def < 0) {
+                failures.add("ParkedLoopApp.c: no definition of " + e[0]);
+                continue;
+            }
+            int end = c.indexOf("\n}\n", def);
+            String body = c.substring(def, end < 0 ? c.length() : end);
+            boolean parked = body.contains("CN1_LOOP_PARK(");
+            if (parked != Boolean.parseBoolean(e[1])) {
+                failures.add("ParkedLoopApp.c: " + e[0] + (parked ? " was" : " was not")
+                        + " bracketed with CN1_LOOP_PARK");
+            }
+            if (parked && !body.contains("CN1_LOOP_RESUME")) {
+                failures.add("ParkedLoopApp.c: " + e[0] + " parks but never resumes");
+            }
+        }
     }
 }

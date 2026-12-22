@@ -244,7 +244,10 @@ class GcUncooperativeThreadIntegrationTest {
         // a collection that starts during a call waits for the call to end or for the
         // 250ms forced stop, and the allocating thread waits with it, so its worst stall
         // tracks the length of one hash call (measured: 666ms stall for 240ms calls).
-        // Chunked with a parking yield between chunks, it is the baseline GC pause. Relative to this run's own hash time, never wall clock.
+        // The translator parks that loop (LoopParking: it allocates, calls and loads no
+        // reference), so the collector signal-stops it for its roots instead of waiting,
+        // and the stall is the baseline GC pause. Relative to this run's own hash time,
+        // never wall clock.
         long hashCall = value(fixed.output, "HASHCALLMS=");
         long hashStall = value(fixed.output, "HASHSTALL=");
         long baseStall = value(fixed.output, "BASESTALL=");
@@ -262,6 +265,13 @@ class GcUncooperativeThreadIntegrationTest {
                         + " hashed a large byte[] in " + hashCall + "ms calls: the collector"
                         + " waited for a loop that reaches no safepoint. Output: "
                         + tail(fixed.output));
+
+        // And the mechanism: the parked hash never needed the 250ms forced stop.
+        int hashPhase = fixed.output.indexOf("HASHPHASE");
+        assertTrue(hashPhase >= 0, "No HASHPHASE marker. Output: " + tail(fixed.output));
+        assertFalse(fixed.output.substring(hashPhase).contains(FORCE_STOP_MARKER),
+                "The collector force-stopped a thread during the hash phase, so the hash"
+                        + " loop was not parked. Output: " + tail(fixed.output));
 
         // ---- 2. proof that the gate can fail ----------------------------------
         Run faulted = run(build(distDir, tempDirs, "faulted", "-DCN1_GC_NO_FORCE_STOP"), distDir);

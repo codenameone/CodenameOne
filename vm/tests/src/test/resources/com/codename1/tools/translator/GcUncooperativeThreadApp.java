@@ -139,22 +139,9 @@ public class GcUncooperativeThreadApp {
     static String fnv1a64Hex(byte[] bytes) {
         long h = 0xcbf29ce484222325L;
         long prime = 0x100000001b3L;
-        // ParparVM polls no safepoint on a loop back-edge, so a collection that starts
-        // during this loop waits for it (up to the 250ms forced-stop escalation, and
-        // indefinitely where that is unavailable) and every allocating thread waits with
-        // it. Hash in chunks and yield between them: Thread.yield is Thread.sleep(1),
-        // which parks the thread, so a collection runs between chunks instead.
-        final int chunk = 1024 * 1024;
-        int n = bytes.length;
-        for (int start = 0; start < n; start += chunk) {
-            int end = Math.min(n, start + chunk);
-            for (int i = start; i < end; i++) {
-                h ^= bytes[i] & 0xff;
-                h *= prime;
-            }
-            if (end < n) {
-                Thread.yield();
-            }
+        for (int i = 0; i < bytes.length; i++) {
+            h ^= bytes[i] & 0xff;
+            h *= prime;
         }
         StringBuilder sb = new StringBuilder(16);
         for (int i = 60; i >= 0; i -= 4) {
@@ -187,11 +174,16 @@ public class GcUncooperativeThreadApp {
         }
     }
 
+    // Read through a static so the translator's loop parking (LoopParking) does NOT
+    // take this loop: it is the uncooperative thread the escalation is measured on.
+    // A static read reaches no safepoint, so the loop is exactly as uncooperative.
+    private static int burnShift = 7;
+
     private static long burn(long iterations) {
         long a = 1;
         for (long i = 0; i < iterations; i++) {
             a = a * 31 + i;
-            a ^= (a >>> 7);
+            a ^= (a >>> burnShift);
         }
         return a;
     }
@@ -256,6 +248,7 @@ public class GcUncooperativeThreadApp {
         // hashes a PNG while this thread allocates. HASHSTALL is the longest this thread
         // waited for a chunk of allocations; HASHCALLMS the longest single hash call. The
         // gate compares the two, so it is relative to this machine's speed.
+        System.out.println("HASHPHASE");
         byte[] png = new byte[HASH_BYTES];
         for (int i = 0; i < HASH_BYTES; i++) {
             png[i] = (byte) (i * 131 + (i >>> 9));
