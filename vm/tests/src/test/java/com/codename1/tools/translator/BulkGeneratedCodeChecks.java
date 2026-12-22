@@ -286,6 +286,7 @@ final class BulkGeneratedCodeChecks {
             // `(c ? a : b)[i]`: the array is a stack temporary, but refCheck proves
             // both sources are ALOADs inside the loop and keeps both locals.
             {"ParkedLoopApp_pickHash___", "true"},
+            {"ParkedLoopApp_pickLength___", "true"},
             {"ParkedLoopApp_allocating___", "false"},
             {"ParkedLoopApp_walk___", "false"},
         };
@@ -312,6 +313,12 @@ final class BulkGeneratedCodeChecks {
             }
             if (parked && !body.contains("CN1_LOOP_RESUME")) {
                 failures.add("ParkedLoopApp.c: " + e[0] + " parks but never resumes");
+            }
+            // An implicit exception in a parked loop must resume before constructing the
+            // exception (THROW_NULL_POINTER_EXCEPTION and the throw helpers do): the raw
+            // spelling runs the class initializer, then allocates, on a parked thread.
+            if (parked && body.contains("throwException(threadStateData, __NEW_INSTANCE_")) {
+                failures.add("ParkedLoopApp.c: " + e[0] + " throws a raw exception inside a parked loop");
             }
             // Both ternary arms are temporaries only this frame holds: each needs its
             // own CN1_LOOP_KEEP, or clang may hold just a pointer into its data.

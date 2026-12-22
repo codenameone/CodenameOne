@@ -136,6 +136,16 @@ public class ParkedLoopApp {
         return h;
     }
 
+    /// Parked; `(pickA ? a : b).length` does not fuse, so the length is the plain
+    /// ARRAYLENGTH, and with the chosen array null it throws from inside the loop.
+    static int pickLength(int[] a, int[] b, boolean pickA, int n) {
+        int s = 0;
+        for (int i = 0; i < n; i++) {
+            s += (pickA ? a : b).length;
+        }
+        return s;
+    }
+
     public static void fixtureMain(String[] args) throws Exception {
         byte[] b = new byte[100];
         for (int i = 0; i < b.length; i++) {
@@ -166,6 +176,13 @@ public class ParkedLoopApp {
             System.out.println("no npe");
         } catch (NullPointerException e) {
             System.out.println("npe caught " + new StringBuilder("ok").append(sumNull(a, 0)));
+        }
+        System.out.println("pickLength=" + pickLength(a, null, true, 4));
+        try {
+            pickLength(a, null, false, 4);
+            System.out.println("no length npe");
+        } catch (NullPointerException e) {
+            System.out.println("length npe caught " + new StringBuilder("ok").append(pickLength(a, a, false, 0)));
         }
         System.out.println("allocating=" + allocating(100));
         Holder h = null;
