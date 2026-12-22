@@ -28,8 +28,8 @@ phone frame, and visitors try it before they join.
   mailbox aliases don't count.
 - **A leaderboard and rewards.** Top referrers are shown with masked names, and
   reward tiers ("3 friends: skip the line") are listed on each subscriber's page.
-- **A/B variants.** Up to four versions of the headline, description and
-  blocks, with weights. The report shows views, signups, confirmed signups and
+- **A/B variants.** Up to four variants of the headline, description and
+  blocks beside the base page, with weights. The report shows views, signups, confirmed signups and
   conversion for each. The version is picked from the visitor's network
   address, so it stays the same on every visit from that network, and the page
   sets no cookie, so it needs no consent banner.

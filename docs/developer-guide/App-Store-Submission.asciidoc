@@ -227,8 +227,8 @@ step to the rest of the platform:
 * *Referrals.* Every subscriber gets a private page with their place in line, a
   referral link, share buttons and reward tiers. A friend who confirms moves the
   referrer up the queue; a signup from the referrer's own network doesn't.
-* *A/B variants.* Up to four versions of the headline, description and blocks,
-  each with a weight. The report shows views, signups, confirmed signups and
+* *A/B variants.* Up to four variants of the headline, description and blocks
+  beside the base page, each with a weight. The report shows views, signups, confirmed signups and
   conversion for each one.
 * *Ideas and votes.* Visitors suggest features and vote on the ones you accept.
 * *The app itself.* Point the site at the app's JavaScript build and the page
