@@ -26,6 +26,9 @@
     <properties>
         <maven.compiler.source>11</maven.compiler.source>
         <maven.compiler.target>11</maven.compiler.target>
+        <!-- the native server binary to test instead of the JVM one, e.g.
+             -Doffice.backend.native=../backend/target/office-server -->
+        <office.backend.native></office.backend.native>
     </properties>
     <dependencies>
         <dependency>
@@ -70,6 +73,7 @@
                     <systemPropertyVariables>
                         <office.backend.classes>${project.basedir}/../backend/target/classes</office.backend.classes>
                         <office.backend.classpath>${project.basedir}/../backend/target/e2e-classpath.txt</office.backend.classpath>
+                        <office.backend.native>${office.backend.native}</office.backend.native>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

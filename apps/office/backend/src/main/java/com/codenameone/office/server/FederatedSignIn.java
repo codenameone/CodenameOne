@@ -88,7 +88,7 @@ final class FederatedSignIn {
             String trustedEmailRegistrations) {
         this.accounts = accounts;
         this.users = users;
-        for (String id : trustedEmailRegistrations.split(",")) {
+        for (String id : Split.on(trustedEmailRegistrations, ',')) {
             String trimmed = id.trim();
             if (trimmed.length() > 0) {
                 trustedEmail.add(trimmed);
@@ -325,10 +325,10 @@ final class FederatedSignIn {
         Object pending = session == null ? null : session.getAttribute(PENDING_LINK);
         if (pending instanceof String) {
             session.removeAttribute(PENDING_LINK);
-            String[] parts = ((String) pending).split("\n", -1);
-            if (parts.length == 3 && request.param(LINK_FIELD) != null
-                    && parts[2].equals(authentication.getName())) {
-                accounts.link(parts[0], parts[1], parts[2]);
+            List<String> parts = Split.on((String) pending, '\n');
+            if (parts.size() == 3 && request.param(LINK_FIELD) != null
+                    && parts.get(2).equals(authentication.getName())) {
+                accounts.link(parts.get(0), parts.get(1), parts.get(2));
             }
         }
         if (AccountSecurity.fromPage(request) && SamlReturn.read(request) != null) {

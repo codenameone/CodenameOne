@@ -31,6 +31,7 @@ import com.codename1.backend.annotations.Value;
 import com.codenameone.office.server.settings.ServerSettings;
 
 import java.io.IOException;
+import com.codenameone.office.server.Split;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -83,7 +84,7 @@ public class RegistrationPolicy {
         this.mode = chosen;
         List<String> list = new ArrayList<String>();
         if (domains != null) {
-            for (String part : domains.split(",")) {
+            for (String part : Split.on(domains, ',')) {
                 String domain = Accounts.email(part);
                 while (domain.startsWith("@")) {
                     domain = domain.substring(1);

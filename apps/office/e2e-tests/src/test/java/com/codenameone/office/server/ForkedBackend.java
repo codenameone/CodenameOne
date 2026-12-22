@@ -72,25 +72,23 @@ final class ForkedBackend {
             port = s.getLocalPort();
         }
         String base = "http://127.0.0.1:" + port;
-        String cp = System.getProperty("office.backend.classes") + File.pathSeparator
-                + new String(Files.readAllBytes(new File(System.getProperty("office.backend.classpath")).toPath()),
-                StandardCharsets.UTF_8).trim();
-        List<String> cmd = new ArrayList<String>();
-        cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
-        cmd.add("-cp");
-        cmd.add(cp);
-        cmd.add("-Dcn1.server.port=" + port);
-        cmd.add("-Dcn1.server.address=127.0.0.1");
+        // The settings, as name and value. The JVM server takes them as -D options; the
+        // native binary (-Doffice.backend.native=<path>, which is how the server ships)
+        // takes the same names as environment variables, upper-cased with dots as
+        // underscores, which is how a deployment sets them.
+        List<String[]> settings = new ArrayList<String[]>();
+        settings.add(new String[]{"cn1.server.port", String.valueOf(port)});
+        settings.add(new String[]{"cn1.server.address", "127.0.0.1"});
         // a fresh database: let the ORM create the schema rather than refuse it
-        cmd.add("-Dcn1.orm.createTables=true");
-        cmd.add("-Doffice.registration=open");
+        settings.add(new String[]{"cn1.orm.createTables", "true"});
+        settings.add(new String[]{"office.registration", "open"});
         // OFFICE_E2E_DATABASE_URL points the server at an empty PostgreSQL or MySQL
         // database instead (apps/office/scripts/test-on-database.sh sets it).
         String database = System.getenv("OFFICE_E2E_DATABASE_URL");
-        cmd.add("-Dcn1.datasource.url=" + (database != null && database.length() > 0 ? database
-                : "jdbc:sqlite:" + new File(dir, "office.db").getAbsolutePath()));
-        cmd.add("-Doffice.storage.dir=" + new File(dir, "blobs").getAbsolutePath());
-        cmd.add("-Dcn1.security.authorizationserver.issuer=" + base);
+        settings.add(new String[]{"cn1.datasource.url", database != null && database.length() > 0 ? database
+                : "jdbc:sqlite:" + new File(dir, "office.db").getAbsolutePath()});
+        settings.add(new String[]{"office.storage.dir", new File(dir, "blobs").getAbsolutePath()});
+        settings.add(new String[]{"cn1.security.authorizationserver.issuer", base});
         // the token signing key, made here the way `openssl genpkey` would (PKCS#8 PEM)
         java.security.KeyPairGenerator gen = java.security.KeyPairGenerator.getInstance("RSA");
         gen.initialize(2048);
@@ -98,9 +96,30 @@ final class ForkedBackend {
         Files.write(pem.toPath(), ("-----BEGIN PRIVATE KEY-----\n"
                 + Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(gen.generateKeyPair().getPrivate().getEncoded())
                 + "\n-----END PRIVATE KEY-----\n").getBytes(StandardCharsets.UTF_8));
-        cmd.add("-Dcn1.security.authorizationserver.jwk.keys=" + pem.getAbsolutePath());
-        cmd.add("com.codenameone.office.api.BackendApplication");
-        ForkedBackend b = new ForkedBackend(base, dir, new ProcessBuilder(cmd).directory(dir)
+        settings.add(new String[]{"cn1.security.authorizationserver.jwk.keys", pem.getAbsolutePath()});
+        List<String> cmd = new ArrayList<String>();
+        String nativeServer = System.getProperty("office.backend.native");
+        ProcessBuilder builder;
+        if (nativeServer != null && nativeServer.length() > 0) {
+            cmd.add(new File(nativeServer).getAbsolutePath());
+            builder = new ProcessBuilder(cmd);
+            for (String[] setting : settings) {
+                builder.environment().put(environmentName(setting[0]), setting[1]);
+            }
+        } else {
+            String cp = System.getProperty("office.backend.classes") + File.pathSeparator
+                    + new String(Files.readAllBytes(new File(System.getProperty("office.backend.classpath")).toPath()),
+                    StandardCharsets.UTF_8).trim();
+            cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+            cmd.add("-cp");
+            cmd.add(cp);
+            for (String[] setting : settings) {
+                cmd.add("-D" + setting[0] + "=" + setting[1]);
+            }
+            cmd.add("com.codenameone.office.api.BackendApplication");
+            builder = new ProcessBuilder(cmd);
+        }
+        ForkedBackend b = new ForkedBackend(base, dir, builder.directory(dir)
                 .redirectErrorStream(true).redirectOutput(new File(dir.getParentFile(), dir.getName() + ".log")).start());
         long until = System.currentTimeMillis() + 60000;
         while (true) {
@@ -117,6 +136,23 @@ final class ForkedBackend {
             }
             Thread.sleep(250);
         }
+    }
+
+    /// The environment variable the server reads for a setting: upper case, dots and dashes
+    /// as underscores, so cn1.server.port is CN1_SERVER_PORT.
+    static String environmentName(String key) {
+        StringBuilder out = new StringBuilder(key.length());
+        for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            if (c >= 'a' && c <= 'z') {
+                out.append((char) (c - ('a' - 'A')));
+            } else if (c == '.' || c == '-') {
+                out.append('_');
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     /// Stops the server.

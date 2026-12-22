@@ -2574,7 +2574,19 @@ public class AppBuilder {
             try {
                 if (generatedProject.exists()) {
                     getLog().info("Android gradle project already exists.  Checking to see if it needs updating...");
-                    if (getSourcesModificationTime() <= lastModifiedRecursive(generatedProject)) {
+                    // The project also carries the core and port sources, so a newer port or
+                    // core jar makes it stale too. Comparing the application's sources alone
+                    // kept a project made before a core class existed, and the Android APK
+                    // died at start with NoClassDefFoundError.
+                    long inputs = getSourcesModificationTime();
+                    for (File jar : resolvePorts()) {
+                        inputs = Math.max(inputs, jar.lastModified());
+                    }
+                    File coreJar = getJar("com.codenameone", "codenameone-core");
+                    if (coreJar != null) {
+                        inputs = Math.max(inputs, coreJar.lastModified());
+                    }
+                    if (inputs <= lastModifiedRecursive(generatedProject)) {
                         getLog().info("Sources have not changed.  Skipping android gradle project generation");
                         if (shouldOpenGeneratedProject()) {
                             openAndroidStudioProject(generatedProject);
@@ -2814,7 +2826,19 @@ public class AppBuilder {
             try {
                 if (generatedProject.exists()) {
                     getLog().info("Xcode project already exists.  Checking to see if it needs updating...");
-                    if (getSourcesModificationTime() <= lastModifiedRecursive(generatedProject)) {
+                    // The project also carries the core and port sources, so a newer port or
+                    // core jar makes it stale too. Comparing the application's sources alone
+                    // kept a project made before a core class existed, and the Android APK
+                    // died at start with NoClassDefFoundError.
+                    long inputs = getSourcesModificationTime();
+                    for (File jar : resolvePorts()) {
+                        inputs = Math.max(inputs, jar.lastModified());
+                    }
+                    File coreJar = getJar("com.codenameone", "codenameone-core");
+                    if (coreJar != null) {
+                        inputs = Math.max(inputs, coreJar.lastModified());
+                    }
+                    if (inputs <= lastModifiedRecursive(generatedProject)) {
                         getLog().info("Sources have not changed.  Skipping Xcode project generation");
                         if (shouldOpenGeneratedProject()) {
                             File projectToOpen = getWorkspaceOrProject(props, generatedProject);
