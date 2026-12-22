@@ -232,12 +232,22 @@ BLOCK_LITERAL = re.compile(r'\^\s*(?:[A-Za-z_][\w \t*]*)?(?:\([^(){};]*\))?\s*\{
 # A C++ lambda body: `[captures](args) mutable -> T {`.
 LAMBDA = re.compile(r'(?<![\w\])])\[[^\[\]{};]*\]\s*(?:\([^(){};]*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>*& ]+)?\{')
 UNLOCK = re.compile(r'\b\w*[Uu]nlock\w*\s*[(\]]|\bLeaveCriticalSection\s*\(|\bReleaseSRWLock\w*\s*\(|\sunlock\s*\]')
+# Store calls that wait on a daemon or a database file: the keychain (an IPC to
+# securityd), SQLite (file I/O and, behind a busy handler, another connection's
+# lock) and the AddressBook store (a database behind the contacts daemon). Rule 4
+# counts them as blocking I/O, and rule 5 as a wait of a "holders never wait" holder.
+STORE_IO = re.compile(
+    r'\bSecItem(?:CopyMatching|Add|Update|Delete)\s*\('
+    r'|\bsqlite3_(?:step|exec|prepare\w*|open\w*|close\w*|key\w*|rekey\w*)\s*\('
+    r'|\bABAddressBook(?:CreateWithOptions|Save|CopyArrayOfAllPeople\w*|GetPersonCount|GetPersonWithRecordID'
+    r'|AddRecord|RemoveRecord)\s*\('
+    r'|\bABPerson(?:CopyArrayOfAllLinkedPeople|CopyImageData\w*|HasImageData)\s*\(')
 # Blocking I/O: only counted inside a lock's critical section (rule 4).
 BLOCKING_IO = re.compile(
     r'(?<![\w.>:])(?:send|sendto|recv|recvfrom|connect|accept|fwrite|fread|fflush|fsync|ioctl|stat'
     r'|getaddrinfo|SSL_read|SSL_write|SSL_connect|SSL_do_handshake|SSL_CTX_load_verify_locations)\s*\('
     r'|\b(?:writeToFile|writeToURL|dataWithContentsOfFile|contentsOfFile)\s*:'
-    r'|\bWriteSample\s*\(|(?:->|\.)\s*Finalize\s*\(')
+    r'|\bWriteSample\s*\(|(?:->|\.)\s*Finalize\s*\(|' + STORE_IO.pattern)
 PP_DIRECTIVE = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif|elifdef|elifndef|else|endif)\b')
 DEFINE = re.compile(r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)')
 NOT_WRAPPER_NAMES = frozenset(['', 'if', 'while', 'for', 'switch', 'return', 'sizeof', 'main',
@@ -981,8 +991,12 @@ def blank_section_blocks(text, all_blocks=False):
     return ''.join(out)
 
 
-def _cond_wait_on(m, text, own_target):
-    """A condition wait on the held lock releases it while waiting."""
+def _cond_wait_on(m, text, own_target, sync=False):
+    """A condition wait on the held lock releases it while waiting.
+
+    sync: the held lock is an @synchronized (objc_sync) one. `[c wait]` releases
+    only the NSCondition's own mutex -- the one `[c lock]` takes -- never an
+    objc_sync lock on the same object, so inside @synchronized(c) it waits holding it."""
     g = m.group(0)
     if 'pthread_cond_' in g:
         args = text[m.end():text.find(')', m.end())].split(',')
@@ -992,7 +1006,7 @@ def _cond_wait_on(m, text, own_target):
     # dispatch_semaphore_wait( never releases the lock, and an earlier, already
     # closed `[self foo]` must not be read as the wait's receiver.
     sel = g.strip()
-    if sel.endswith('(') or not (sel.startswith('waitUntilDate') or re.match(r'wait\s*\]$', sel)):
+    if sync or sel.endswith('(') or not (sel.startswith('waitUntilDate') or re.match(r'wait\s*\]$', sel)):
         return False
     b = text.rfind('[', 0, m.start() + 1)
     if b < 0 or ']' in text[b:m.start()]:
@@ -1001,13 +1015,14 @@ def _cond_wait_on(m, text, own_target):
     return bool(words) and words[0] == own_target
 
 
-def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None):
+def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None, sync=False):
     """A description of the first thing in text that waits or enters Java.
-    lock_ok(target) says whether a nested lock is itself verified clean."""
+    lock_ok(target) says whether a nested lock is itself verified clean; sync,
+    whether the held lock is @synchronized (see _cond_wait_on)."""
     helper_re, jmacro_re, wrap_re = pats
-    for pat in (BLOCKING, UI_BLOCKING):
+    for pat in (BLOCKING, UI_BLOCKING, STORE_IO):
         for m in pat.finditer(text):
-            if not _cond_wait_on(m, text, own_target):
+            if not _cond_wait_on(m, text, own_target, sync):
                 return 'blocks on `%s`' % m.group(0).strip(' (:]')
     for m in LOCKS.finditer(text):
         t = section_target(text, m)
@@ -1027,20 +1042,41 @@ def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None):
             continue
         seen.add(c)
         for b in idx[c]:
-            h = _hazard(b, own_target, pats, idx, seen, depth + 1, lock_ok)
+            h = _hazard(b, own_target, pats, idx, seen, depth + 1, lock_ok, sync)
             if h:
                 return '%s (via `%s`)' % (h, c)
     return None
 
 
-def _entry_reachable(code, fns):
-    """name -> the Java native entry that reaches it in this file, not through a deferred block."""
+def _objc_method(code, s):
+    """True when the body starting at s is an Objective-C method's."""
+    mh = None
+    for mm in OBJC_METHOD.finditer(code, max(0, s - 400), s):
+        mh = mm
+    return mh is not None and not re.search(r'[{};]', code[mh.end():s])
+
+
+def _tree(path):
+    """The source tree (a port's natives, the runtime) a path belongs to; C names are global within it."""
+    return next((d for d in PORT_DIRS + [RUNTIME_DIR] if path.startswith(d + '/')), '')
+
+
+def _entry_reachable(files):
+    """name -> the Java native entry that reaches it, over [(code, fns)] of one tree.
+
+    C calls are followed across the files of the tree (a "main thread only" helper
+    in one file called by an entry in another is checked), not through a deferred
+    block. Objective-C sends are not followed: a selector's first word (init, start,
+    close) is shared by unrelated classes, so a claim in an iOS method is left to
+    scripts/check-ios-native-blocking-ir.py, which resolves sends and ignores the
+    claim comments altogether."""
     bodies = {}
-    for name, s, e, _ in fns:
-        if name and ':' not in name and name not in NOT_WRAPPER_NAMES:
-            # every block is blanked: one handed to dispatch_sync / cn1RunSyncOnMainQueue
-            # runs on the queue it is sent to, which is what the claim is about
-            bodies.setdefault(name, []).append(blank_section_blocks(blank_deferred_bodies(code[s:e + 1]), True))
+    for code, fns in files:
+        for name, s, e, _ in fns:
+            if name and ':' not in name and name not in NOT_WRAPPER_NAMES:
+                # every block is blanked: one handed to dispatch_sync / cn1RunSyncOnMainQueue
+                # runs on the queue it is sent to, which is what the claim is about
+                bodies.setdefault(name, []).append(blank_section_blocks(blank_deferred_bodies(code[s:e + 1]), True))
     reach = {n: n for n in bodies if NATIVE_ENTRY.match(n)}
     todo = list(reach)
     while todo:
@@ -1059,14 +1095,16 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
     """Rule 5 and rule 6 findings over {path: raw text}."""
     jmacro_re = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, java_macros))) + r')\b') if java_macros else None
     pats = (_name_re(helpers), jmacro_re, _name_re(wrappers, wrapper_classes))
-    sections = []  # (target, path, line, exempt, section text, file index)
+    sections = []  # (target, path, line, exempt, section text, file index, @synchronized)
     findings = []
-    for path, raw in texts.items():
-        code = blank_preprocessor(blank(raw))
-        raw_lines = raw.split('\n')
-        fns = functions(code)
+    parsed = {path: (blank_preprocessor(blank(raw)), raw.split('\n')) for path, raw in texts.items()}
+    parsed = {path: (code, lines, functions(code)) for path, (code, lines) in parsed.items()}
+    trees = {}
+    for path, (code, _lines, fns) in parsed.items():
+        trees.setdefault(_tree(path), []).append((code, fns))
+    reaches = {}
+    for path, (code, raw_lines, fns) in parsed.items():
         idx = None
-        reach = None
         for name, start, end, cls in fns:
             body = code[start:end + 1]
             deferred = None
@@ -1080,20 +1118,31 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
                         idx = _file_index(code, fns)
                     s, e = lock_section(body, m)
                     sections.append((section_target(body, m), path, ln, bool(GUARD_REASON.search(line)),
-                                     blank_section_blocks(blank_deferred_bodies(body[s:e])), idx))
+                                     blank_section_blocks(blank_deferred_bodies(body[s:e])), idx,
+                                     '@synchronized' in m.group(0)))
                 if not THREAD_REASON.search(line) or GUARD_REASON.search(line):
                     continue
                 if deferred is None:
                     deferred = blank_deferred_bodies(body)
                 if deferred[m.start():m.end()] != body[m.start():m.end()]:
                     continue  # inside a block that runs on another queue
-                if reach is None:
-                    reach = _entry_reachable(code, fns)
+                if _objc_method(code, start):
+                    # Sends are not followed (see _entry_reachable), so the claim cannot be checked here.
+                    findings.append((path, ln, 6, '`%s` is excused as off the Java threads inside an Objective-C'
+                                     ' method; which threads send it cannot be verified across files here -- use'
+                                     ' the IR gate (check-ios-native-blocking-ir.py): park the wait, or move it'
+                                     ' into a C function whose callers this gate can follow'
+                                     % m.group(0).strip(' (')))
+                    continue
+                tree = _tree(path)
+                if tree not in reaches:
+                    reaches[tree] = _entry_reachable(trees[tree])
+                reach = reaches[tree]
                 if name in reach:
                     findings.append((path, ln, 6, '`%s` is excused as off the Java threads, but `%s` is'
                                      ' reached from Java native entry `%s` without a dispatch to another queue'
                                      % (m.group(0).strip(' ('), name, reach[name])))
-    exempt = {t for t, _, _, ex, _, _ in sections if ex and t}
+    exempt = {x[0] for x in sections if x[3] and x[0]}
     verdict = {}
 
     def lock_ok(t):
@@ -1102,14 +1151,14 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
             return False
         if t not in verdict:
             verdict[t] = True  # assume clean while deciding (lock cycles)
-            verdict[t] = not any(_hazard(x[4], t, pats, x[5], set(), 0, lock_ok)
+            verdict[t] = not any(_hazard(x[4], t, pats, x[5], set(), 0, lock_ok, x[6])
                                  for x in sections if x[0] == t)
         return verdict[t]
 
-    for t, path, ln, ex, text, idx in sections:
+    for t, path, ln, ex, text, idx, sync in sections:
         if t not in exempt:
             continue
-        h = _hazard(text, t, pats, idx, set(), 0, lock_ok)
+        h = _hazard(text, t, pats, idx, set(), 0, lock_ok, sync)
         if h:
             findings.append((path, ln, 5, 'lock `%s` is excused as "holders never wait", but this holder %s'
                              ' while holding it; a Java thread contending for the lock waits unparked and'
@@ -1203,6 +1252,12 @@ SELF_TEST = [
     ('rule 4: blocking I/O under an unparked lock', 4,
      'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
      ' send(s, b, n, 0); pthread_mutex_unlock(&m); }'),
+    ('rule 4: a SQLite step under an unparked lock', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' sqlite3_step(st); pthread_mutex_unlock(&m); }'),
+    ('rule 4: an AddressBook save under an unparked lock', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' ABAddressBookSave(book, &err); pthread_mutex_unlock(&m); }'),
     ('rule 4: unlock after the resume', 4,
      'void f(void) { CN1_YIELD_THREAD; pthread_mutex_lock(&m); CN1_RESUME_THREAD; fwrite(b, 1, n, fp); pthread_mutex_unlock(&m); }'),
     ('rule 2: a parking function called through a macro alias while yielded', 2,
@@ -1319,6 +1374,16 @@ def self_test():
         ('rule 5: a holder enters Java', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n com_x_Y_cb__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);\n'
                    ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: [c wait] inside @synchronized(c) waits holding the objc_sync lock', 5, {
+            'a.m': '- (void)g {\n @synchronized(cv) { %s\n  while (!d) { [cv wait]; }\n }\n}\n' % g}),
+        ('rule 5: a holder of a "never wait" lock reads the keychain', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n SecItemCopyMatching(q, &r);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 6: "main thread only" in a helper an entry in another file calls', 6, {
+            'a.m': 'void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n',
+            'b.m': 'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n h();\n}\n'}),
+        ('rule 6: a "main thread only" claim in an Objective-C method cannot be verified', 6, {
+            'a.m': '- (void)flush {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'}),
         ('rule 6: "main thread only" in a function a native entry calls', 6, {
             'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n h();\n}\n'}),
@@ -1335,7 +1400,7 @@ def self_test():
                    '   com_x_Y_cb__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);\n  }];\n }\n}\n' % g,
             'b.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n while (!d) { pthread_cond_wait(&c, &m); }\n'
                    ' pthread_mutex_unlock(&m);\n}\n' % g,
-            'c.m': '- (void)g {\n @synchronized(cv) { %s\n  while (!d) { [cv wait]; }\n }\n}\n' % g}),
+            'c.m': '- (void)g {\n [cv lock]; %s\n  while (!d) { [cv wait]; }\n [cv unlock];\n}\n' % g}),
         ('rule 6: the main-thread claim holds when the entry dispatches async', {
             'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n dispatch_async(q, ^{ h(); });\n}\n'}),

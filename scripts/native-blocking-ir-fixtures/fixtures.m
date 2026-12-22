@@ -143,3 +143,65 @@ void com_codename1_Fix_waitDone__(NSObject* o) {
 void com_codename1_Fix_notWaitDone__(NSObject* o) {
     [o performSelectorOnMainThread:@selector(description) withObject:nil waitUntilDone:NO];
 }
+// --- rule E: the Java heap while parked
+extern void* __NEW_ARRAY_JAVA_BYTE(void* t, int n);
+struct obj__fix_Box { void* header; int value; };
+// E: a parked native calls a C helper that calls one that allocates a Java array
+static void* fixMakeResult(void* t) { return __NEW_ARRAY_JAVA_BYTE(t, 4); }
+static void* fixParkedWork(void* t) { return fixMakeResult(t); }
+void com_codename1_Fix_allocParked__(void* t) {
+    struct ThreadLocalData* d = getThreadLocalData();
+    YIELD(d);
+    fixParkedWork(t);
+    RESUME(d);
+}
+// E: writes a Java object's field while parked
+void com_codename1_Fix_fieldParked__(struct obj__fix_Box* b) {
+    struct ThreadLocalData* d = getThreadLocalData();
+    YIELD(d);
+    b->value = 1;
+    RESUME(d);
+}
+// clean: reads the argument before the yield, makes the result after the resume
+void* com_codename1_Fix_convertParkCreate__(void* t, struct obj__fix_Box* b) {
+    int n = b->value;
+    struct ThreadLocalData* d = getThreadLocalData();
+    YIELD(d);
+    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+    RESUME(d);
+    return __NEW_ARRAY_JAVA_BYTE(t, n);
+}
+// A: a callee whose yield is on a path the caller does not take (getThreadLocalData's
+// attach path) returns in the state it was entered in, so the wait after it is active
+static void fixMaybePark(void) {
+    if (otherFlag) { YIELD(getThreadLocalData()); }
+}
+void com_codename1_Fix_calleeYields__(void) { fixMaybePark(); dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER); }
+// clean: two resumes, an early return's and the final one; the second wait loop's
+// sleep runs parked, as CN1_RESUME_THREAD's always does
+extern int cn1VirtualThreadYieldIfVirtual(void);
+#define RESUME_LOOP(t) do { while (otherFlag) { if (!cn1VirtualThreadYieldIfVirtual()) usleep(1000); } cn1GcTryResumeActive(t); } while (0)
+void com_codename1_Fix_twoResumes__(int early) {
+    struct ThreadLocalData* d = getThreadLocalData();
+    YIELD(d);
+    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+    if (early) { RESUME_LOOP(d); return; }
+    RESUME_LOOP(d);
+}
+// A: an SDK message that waits (AVCaptureSession), receiver unknown
+void com_codename1_Fix_sdkWait__(id session) { [session startRunning]; }
+// A, inside blocks the API runs before returning: a global block (dispatch_once)
+// and a stack block that captures (enumerateObjectsUsingBlock:)
+void com_codename1_Fix_onceWait__(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER); });
+}
+void com_codename1_Fix_enumWait__(NSArray* a, long n) {
+    [a enumerateObjectsUsingBlock:^(id o, NSUInteger i, BOOL* stop) { usleep((useconds_t) n); }];
+}
+// clean: a block handed to dispatch_async runs later, on another queue
+void com_codename1_Fix_asyncBlock__(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{ dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER); });
+}
+// BLIND: a function pointer called while active (BLIND_BASELINE ratchet)
+void com_codename1_Fix_blindCall__(void (*f)(void)) { f(); }

@@ -1,4 +1,4 @@
-; fixtures.m sha256: 7a824dec36f7d52addd1022b328f81c17a7ee618d7829837d0a83a3f9a4c9f38 ir sha256: ec025ff23531ba34574b58e7eabac0c57f08a4b98eeb5262abedcaccd86d4022
+; fixtures.m sha256: 3666fcf053976b7d53691761882168c0f50dad5f81345aed8b5c468fd5d5fd4c ir sha256: 41ee6b03009e89c39e797aa570621f4b9deeec52c7b7c6b69440beceb09f6404
 ; ModuleID = 'fixtures.m'
 source_filename = "fixtures.m"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
@@ -13,6 +13,7 @@ target triple = "arm64-apple-ios15.0.0"
 %struct.dispatch_queue_s = type opaque
 %struct.ThreadLocalData = type { i64, i32, i32 }
 %struct._objc_super = type { ptr, ptr }
+%struct.obj__fix_Box = type { ptr, i32 }
 
 @_objc_empty_cache = external global %struct._objc_cache
 @"OBJC_METACLASS_$_NSObject" = external global %struct._class_t
@@ -66,9 +67,17 @@ target triple = "arm64-apple-ios15.0.0"
 @nsl = internal global ptr null, align 8
 @OBJC_METH_VAR_NAME_.8 = private unnamed_addr constant [12 x i8] c"description\00", section "__TEXT,__objc_methname,cstring_literals", align 1
 @OBJC_SELECTOR_REFERENCES_.9 = internal externally_initialized global ptr @OBJC_METH_VAR_NAME_.8, section "__DATA,__objc_selrefs,literal_pointers,no_dead_strip", align 8
+@com_codename1_Fix_onceWait__.once = internal global i64 0, align 8
+@"__block_descriptor_32_e5_v8\01?0l" = linkonce_odr hidden unnamed_addr constant { i64, i64, ptr, ptr } { i64 0, i64 32, ptr @.str, ptr null }, align 8
+@_NSConcreteGlobalBlock = external global ptr
+@__block_literal_global = internal constant { ptr, i32, i32, ptr, ptr } { ptr @_NSConcreteGlobalBlock, i32 1342177280, i32 0, ptr @__com_codename1_Fix_onceWait___block_invoke, ptr @"__block_descriptor_32_e5_v8\01?0l" }, align 8 #0
+@.str.10 = private unnamed_addr constant [16 x i8] c"v32@?0@8Q16^B24\00", align 1
+@OBJC_LAYOUT_BITMAP_ = private unnamed_addr constant [1 x i8] zeroinitializer, section "__TEXT,__cstring,cstring_literals", align 1
+@"__block_descriptor_40_e15_v32\01?0\018Q16^B24l" = linkonce_odr hidden unnamed_addr constant { i64, i64, ptr, ptr } { i64 0, i64 40, ptr @.str.10, ptr @OBJC_LAYOUT_BITMAP_ }, align 8
+@__block_literal_global.11 = internal constant { ptr, i32, i32, ptr, ptr } { ptr @_NSConcreteGlobalBlock, i32 1342177280, i32 0, ptr @__com_codename1_Fix_asyncBlock___block_invoke, ptr @"__block_descriptor_32_e5_v8\01?0l" }, align 8 #0
 @_dispatch_main_q = external global %struct.dispatch_queue_s, align 1
 @"OBJC_LABEL_CLASS_$" = private global [3 x ptr] [ptr @"OBJC_CLASS_$_FixView", ptr @"OBJC_CLASS_$_FixBase", ptr @"OBJC_CLASS_$_FixSub"], section "__DATA,__objc_classlist,regular,no_dead_strip", align 8
-@llvm.compiler.used = appending global [18 x ptr] [ptr @OBJC_CLASS_NAME_, ptr @OBJC_METH_VAR_NAME_, ptr @OBJC_METH_VAR_TYPE_, ptr @"_OBJC_$_INSTANCE_METHODS_FixView", ptr @"OBJC_CLASSLIST_REFERENCES_$_", ptr @"OBJC_CLASSLIST_REFERENCES_$_.1", ptr @"OBJC_CLASSLIST_REFERENCES_$_.2", ptr @"OBJC_CLASSLIST_REFERENCES_$_.3", ptr @OBJC_CLASS_NAME_.5, ptr @OBJC_METH_VAR_NAME_.6, ptr @"_OBJC_$_INSTANCE_METHODS_FixBase", ptr @"OBJC_CLASSLIST_SUP_REFS_$_", ptr @OBJC_SELECTOR_REFERENCES_, ptr @OBJC_CLASS_NAME_.7, ptr @"_OBJC_$_INSTANCE_METHODS_FixSub", ptr @OBJC_METH_VAR_NAME_.8, ptr @OBJC_SELECTOR_REFERENCES_.9, ptr @"OBJC_LABEL_CLASS_$"], section "llvm.metadata"
+@llvm.compiler.used = appending global [19 x ptr] [ptr @OBJC_CLASS_NAME_, ptr @OBJC_METH_VAR_NAME_, ptr @OBJC_METH_VAR_TYPE_, ptr @"_OBJC_$_INSTANCE_METHODS_FixView", ptr @"OBJC_CLASSLIST_REFERENCES_$_", ptr @"OBJC_CLASSLIST_REFERENCES_$_.1", ptr @"OBJC_CLASSLIST_REFERENCES_$_.2", ptr @"OBJC_CLASSLIST_REFERENCES_$_.3", ptr @OBJC_CLASS_NAME_.5, ptr @OBJC_METH_VAR_NAME_.6, ptr @"_OBJC_$_INSTANCE_METHODS_FixBase", ptr @"OBJC_CLASSLIST_SUP_REFS_$_", ptr @OBJC_SELECTOR_REFERENCES_, ptr @OBJC_CLASS_NAME_.7, ptr @"_OBJC_$_INSTANCE_METHODS_FixSub", ptr @OBJC_METH_VAR_NAME_.8, ptr @OBJC_SELECTOR_REFERENCES_.9, ptr @OBJC_LAYOUT_BITMAP_, ptr @"OBJC_LABEL_CLASS_$"], section "llvm.metadata"
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
 define internal void @"\01-[FixView paint]"(ptr noundef %0, ptr noundef %1) #1 {
@@ -86,7 +95,7 @@ declare ptr @"objc_msgSend$setNeedsDisplay"(ptr, ptr, ...)
 ; Function Attrs: noinline nounwind optnone ssp uwtable(sync)
 define void @com_codename1_Fix_waitActive__() #2 {
   %1 = load ptr, ptr @sem, align 8
-  %2 = call i64 @dispatch_semaphore_wait(ptr noundef %1, i64 noundef -1) #9
+  %2 = call i64 @dispatch_semaphore_wait(ptr noundef %1, i64 noundef -1) #10
   ret void
 }
 
@@ -105,7 +114,7 @@ define void @com_codename1_Fix_waitParked__() #1 {
   %6 = load i32, ptr %2, align 4
   store atomic i32 %6, ptr %5 release, align 4
   %7 = load ptr, ptr @sem, align 8
-  %8 = call i64 @dispatch_semaphore_wait(ptr noundef %7, i64 noundef -1) #9
+  %8 = call i64 @dispatch_semaphore_wait(ptr noundef %7, i64 noundef -1) #10
   br label %9
 
 9:                                                ; preds = %14, %0
@@ -156,7 +165,7 @@ define internal void @holderWaits() #1 {
   %7 = load i32, ptr %2, align 4
   store atomic i32 %7, ptr %6 release, align 4
   %8 = load ptr, ptr @sem, align 8
-  %9 = call i64 @dispatch_semaphore_wait(ptr noundef %8, i64 noundef -1) #9
+  %9 = call i64 @dispatch_semaphore_wait(ptr noundef %8, i64 noundef -1) #10
   br label %10
 
 10:                                               ; preds = %15, %0
@@ -226,7 +235,7 @@ define void @com_codename1_Fix_uikitGuarded__(ptr noundef %0) #1 {
   br i1 %5, label %9, label %6
 
 6:                                                ; preds = %1
-  %7 = call ptr @dispatch_get_specific(ptr noundef @cn1MainQueueSpecificKey) #10
+  %7 = call ptr @dispatch_get_specific(ptr noundef @cn1MainQueueSpecificKey) #11
   %8 = icmp ne ptr %7, null
   br i1 %8, label %9, label %13
 
@@ -234,7 +243,7 @@ define void @com_codename1_Fix_uikitGuarded__(ptr noundef %0) #1 {
   %10 = load ptr, ptr %2, align 8
   call void @"objc_msgSend$paint"(ptr noundef %10, ptr noundef undef)
   %11 = load ptr, ptr @sem, align 8
-  %12 = call i64 @dispatch_semaphore_wait(ptr noundef %11, i64 noundef -1) #9
+  %12 = call i64 @dispatch_semaphore_wait(ptr noundef %11, i64 noundef -1) #10
   br label %13
 
 13:                                               ; preds = %9, %6
@@ -256,7 +265,7 @@ define void @com_codename1_Fix_uikitGuarded__(ptr noundef %0) #1 {
   %22 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, ptr }>, ptr %3, i32 0, i32 5
   %23 = load ptr, ptr %2, align 8
   store ptr %23, ptr %22, align 8
-  call void @dispatch_async(ptr noundef @_dispatch_main_q, ptr noundef %3) #9
+  call void @dispatch_async(ptr noundef @_dispatch_main_q, ptr noundef %3) #10
   br label %26
 
 24:                                               ; preds = %13
@@ -299,7 +308,7 @@ define linkonce_odr hidden void @__copy_helper_block_e8_32o(ptr noundef %0, ptr 
   %7 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, ptr }>, ptr %5, i32 0, i32 5
   %8 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, ptr }>, ptr %6, i32 0, i32 5
   %9 = load ptr, ptr %7, align 8
-  call void @_Block_object_assign(ptr %8, ptr %9, i32 3) #9
+  call void @_Block_object_assign(ptr %8, ptr %9, i32 3) #10
   ret void
 }
 
@@ -312,7 +321,7 @@ define linkonce_odr hidden void @__destroy_helper_block_e8_32o(ptr noundef %0) u
   %3 = load ptr, ptr %2, align 8
   %4 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, ptr }>, ptr %3, i32 0, i32 5
   %5 = load ptr, ptr %4, align 8
-  call void @_Block_object_dispose(ptr %5, i32 3) #9
+  call void @_Block_object_dispose(ptr %5, i32 3) #10
   ret void
 }
 
@@ -360,7 +369,7 @@ define void @com_codename1_Fix_otherReleaseStore__() #1 {
   %8 = load i32, ptr %3, align 4
   store atomic i32 %8, ptr @otherFlag release, align 4
   %9 = load ptr, ptr @sem, align 8
-  %10 = call i64 @dispatch_semaphore_wait(ptr noundef %9, i64 noundef -1) #9
+  %10 = call i64 @dispatch_semaphore_wait(ptr noundef %9, i64 noundef -1) #10
   ret void
 }
 
@@ -392,7 +401,7 @@ define internal void @"\01-[FixBase block]"(ptr noundef %0, ptr noundef %1) #1 {
   store ptr %0, ptr %3, align 8
   store ptr %1, ptr %4, align 8
   %5 = load ptr, ptr @sem, align 8
-  %6 = call i64 @dispatch_semaphore_wait(ptr noundef %5, i64 noundef -1) #9
+  %6 = call i64 @dispatch_semaphore_wait(ptr noundef %5, i64 noundef -1) #10
   ret void
 }
 
@@ -447,7 +456,7 @@ define internal void @nslHolder() #1 {
   %7 = load i32, ptr %2, align 4
   store atomic i32 %7, ptr %6 release, align 4
   %8 = load ptr, ptr @sem, align 8
-  %9 = call i64 @dispatch_semaphore_wait(ptr noundef %8, i64 noundef -1) #9
+  %9 = call i64 @dispatch_semaphore_wait(ptr noundef %8, i64 noundef -1) #10
   br label %10
 
 10:                                               ; preds = %15, %0
@@ -501,6 +510,372 @@ define void @com_codename1_Fix_notWaitDone__(ptr noundef %0) #1 {
   ret void
 }
 
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_allocParked__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %4 = alloca i32, align 4
+  store ptr %0, ptr %2, align 8
+  %5 = call ptr @getThreadLocalData()
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  %7 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %6, i32 0, i32 2
+  store i32 0, ptr %4, align 4
+  %8 = load i32, ptr %4, align 4
+  store atomic i32 %8, ptr %7 release, align 4
+  %9 = load ptr, ptr %2, align 8
+  %10 = call ptr @fixParkedWork(ptr noundef %9)
+  br label %11
+
+11:                                               ; preds = %16, %1
+  %12 = load ptr, ptr %3, align 8
+  %13 = call i32 @cn1GcTryResumeActive(ptr noundef %12)
+  %14 = icmp ne i32 %13, 0
+  %15 = xor i1 %14, true
+  br i1 %15, label %16, label %17
+
+16:                                               ; preds = %11
+  br label %11, !llvm.loop !17
+
+17:                                               ; preds = %11
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal ptr @fixParkedWork(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  %4 = call ptr @fixMakeResult(ptr noundef %3)
+  ret ptr %4
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_fieldParked__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %4 = alloca i32, align 4
+  store ptr %0, ptr %2, align 8
+  %5 = call ptr @getThreadLocalData()
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  %7 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %6, i32 0, i32 2
+  store i32 0, ptr %4, align 4
+  %8 = load i32, ptr %4, align 4
+  store atomic i32 %8, ptr %7 release, align 4
+  %9 = load ptr, ptr %2, align 8
+  %10 = getelementptr inbounds nuw %struct.obj__fix_Box, ptr %9, i32 0, i32 1
+  store i32 1, ptr %10, align 8
+  br label %11
+
+11:                                               ; preds = %16, %1
+  %12 = load ptr, ptr %3, align 8
+  %13 = call i32 @cn1GcTryResumeActive(ptr noundef %12)
+  %14 = icmp ne i32 %13, 0
+  %15 = xor i1 %14, true
+  br i1 %15, label %16, label %17
+
+16:                                               ; preds = %11
+  br label %11, !llvm.loop !18
+
+17:                                               ; preds = %11
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define ptr @com_codename1_Fix_convertParkCreate__(ptr noundef %0, ptr noundef %1) #1 {
+  %3 = alloca ptr, align 8
+  %4 = alloca ptr, align 8
+  %5 = alloca i32, align 4
+  %6 = alloca ptr, align 8
+  %7 = alloca i32, align 4
+  store ptr %0, ptr %3, align 8
+  store ptr %1, ptr %4, align 8
+  %8 = load ptr, ptr %4, align 8
+  %9 = getelementptr inbounds nuw %struct.obj__fix_Box, ptr %8, i32 0, i32 1
+  %10 = load i32, ptr %9, align 8
+  store i32 %10, ptr %5, align 4
+  %11 = call ptr @getThreadLocalData()
+  store ptr %11, ptr %6, align 8
+  %12 = load ptr, ptr %6, align 8
+  %13 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %12, i32 0, i32 2
+  store i32 0, ptr %7, align 4
+  %14 = load i32, ptr %7, align 4
+  store atomic i32 %14, ptr %13 release, align 4
+  %15 = load ptr, ptr @sem, align 8
+  %16 = call i64 @dispatch_semaphore_wait(ptr noundef %15, i64 noundef -1) #10
+  br label %17
+
+17:                                               ; preds = %22, %2
+  %18 = load ptr, ptr %6, align 8
+  %19 = call i32 @cn1GcTryResumeActive(ptr noundef %18)
+  %20 = icmp ne i32 %19, 0
+  %21 = xor i1 %20, true
+  br i1 %21, label %22, label %23
+
+22:                                               ; preds = %17
+  br label %17, !llvm.loop !19
+
+23:                                               ; preds = %17
+  %24 = load ptr, ptr %3, align 8
+  %25 = load i32, ptr %5, align 4
+  %26 = call ptr @__NEW_ARRAY_JAVA_BYTE(ptr noundef %24, i32 noundef %25)
+  ret ptr %26
+}
+
+declare ptr @__NEW_ARRAY_JAVA_BYTE(ptr noundef, i32 noundef) #4
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_calleeYields__() #1 {
+  call void @fixMaybePark()
+  %1 = load ptr, ptr @sem, align 8
+  %2 = call i64 @dispatch_semaphore_wait(ptr noundef %1, i64 noundef -1) #10
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixMaybePark() #1 {
+  %1 = alloca i32, align 4
+  %2 = load i32, ptr @otherFlag, align 4
+  %3 = icmp ne i32 %2, 0
+  br i1 %3, label %4, label %8
+
+4:                                                ; preds = %0
+  %5 = call ptr @getThreadLocalData()
+  %6 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %5, i32 0, i32 2
+  store i32 0, ptr %1, align 4
+  %7 = load i32, ptr %1, align 4
+  store atomic i32 %7, ptr %6 release, align 4
+  br label %8
+
+8:                                                ; preds = %4, %0
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_twoResumes__(i32 noundef %0) #1 {
+  %2 = alloca i32, align 4
+  %3 = alloca ptr, align 8
+  %4 = alloca i32, align 4
+  store i32 %0, ptr %2, align 4
+  %5 = call ptr @getThreadLocalData()
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  %7 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %6, i32 0, i32 2
+  store i32 0, ptr %4, align 4
+  %8 = load i32, ptr %4, align 4
+  store atomic i32 %8, ptr %7 release, align 4
+  %9 = load ptr, ptr @sem, align 8
+  %10 = call i64 @dispatch_semaphore_wait(ptr noundef %9, i64 noundef -1) #10
+  %11 = load i32, ptr %2, align 4
+  %12 = icmp ne i32 %11, 0
+  br i1 %12, label %13, label %28
+
+13:                                               ; preds = %1
+  br label %14
+
+14:                                               ; preds = %13
+  br label %15
+
+15:                                               ; preds = %23, %14
+  %16 = load i32, ptr @otherFlag, align 4
+  %17 = icmp ne i32 %16, 0
+  br i1 %17, label %18, label %24
+
+18:                                               ; preds = %15
+  %19 = call i32 @cn1VirtualThreadYieldIfVirtual()
+  %20 = icmp ne i32 %19, 0
+  br i1 %20, label %23, label %21
+
+21:                                               ; preds = %18
+  %22 = call i32 @"\01_usleep"(i32 noundef 1000)
+  br label %23
+
+23:                                               ; preds = %21, %18
+  br label %15, !llvm.loop !20
+
+24:                                               ; preds = %15
+  %25 = load ptr, ptr %3, align 8
+  %26 = call i32 @cn1GcTryResumeActive(ptr noundef %25)
+  br label %27
+
+27:                                               ; preds = %24
+  br label %42
+
+28:                                               ; preds = %1
+  br label %29
+
+29:                                               ; preds = %28
+  br label %30
+
+30:                                               ; preds = %38, %29
+  %31 = load i32, ptr @otherFlag, align 4
+  %32 = icmp ne i32 %31, 0
+  br i1 %32, label %33, label %39
+
+33:                                               ; preds = %30
+  %34 = call i32 @cn1VirtualThreadYieldIfVirtual()
+  %35 = icmp ne i32 %34, 0
+  br i1 %35, label %38, label %36
+
+36:                                               ; preds = %33
+  %37 = call i32 @"\01_usleep"(i32 noundef 1000)
+  br label %38
+
+38:                                               ; preds = %36, %33
+  br label %30, !llvm.loop !21
+
+39:                                               ; preds = %30
+  %40 = load ptr, ptr %3, align 8
+  %41 = call i32 @cn1GcTryResumeActive(ptr noundef %40)
+  br label %42
+
+42:                                               ; preds = %27, %39
+  ret void
+}
+
+declare i32 @cn1VirtualThreadYieldIfVirtual() #4
+
+declare i32 @"\01_usleep"(i32 noundef) #4
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_sdkWait__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  %4 = call ptr @"objc_msgSend$startRunning"(ptr noundef %3, ptr noundef undef)
+  ret void
+}
+
+declare ptr @"objc_msgSend$startRunning"(ptr, ptr, ...)
+
+; Function Attrs: noinline nounwind optnone ssp uwtable(sync)
+define void @com_codename1_Fix_onceWait__() #2 {
+  %1 = alloca ptr, align 8
+  %2 = alloca ptr, align 8
+  store ptr @com_codename1_Fix_onceWait__.once, ptr %1, align 8
+  store ptr @__block_literal_global, ptr %2, align 8
+  %3 = load ptr, ptr %1, align 8
+  %4 = load i64, ptr %3, align 8
+  %5 = icmp ne i64 %4, -1
+  br i1 %5, label %6, label %9
+
+6:                                                ; preds = %0
+  %7 = load ptr, ptr %1, align 8
+  %8 = load ptr, ptr %2, align 8
+  call void @dispatch_once(ptr noundef %7, ptr noundef captures(none) %8) #10
+  br label %10
+
+9:                                                ; preds = %0
+  call void asm sideeffect "", "~{memory}"() #10, !srcloc !22
+  br label %10
+
+10:                                               ; preds = %6, %9
+  %11 = load ptr, ptr %1, align 8
+  %12 = load i64, ptr %11, align 8
+  %13 = icmp eq i64 %12, -1
+  call void @llvm.assume(i1 %13)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @__com_codename1_Fix_onceWait___block_invoke(ptr noundef %0) #6 {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  store ptr %0, ptr %3, align 8
+  %4 = load ptr, ptr @sem, align 8
+  %5 = call i64 @dispatch_semaphore_wait(ptr noundef %4, i64 noundef -1) #10
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_enumWait__(ptr noundef %0, i64 noundef %1) #1 {
+  %3 = alloca ptr, align 8
+  %4 = alloca i64, align 8
+  %5 = alloca <{ ptr, i32, i32, ptr, ptr, i64 }>, align 8
+  store ptr %0, ptr %3, align 8
+  store i64 %1, ptr %4, align 8
+  %6 = load ptr, ptr %3, align 8
+  %7 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, i64 }>, ptr %5, i32 0, i32 0
+  store ptr @_NSConcreteStackBlock, ptr %7, align 8
+  %8 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, i64 }>, ptr %5, i32 0, i32 1
+  store i32 -1073741824, ptr %8, align 8
+  %9 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, i64 }>, ptr %5, i32 0, i32 2
+  store i32 0, ptr %9, align 4
+  %10 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, i64 }>, ptr %5, i32 0, i32 3
+  store ptr @__com_codename1_Fix_enumWait___block_invoke, ptr %10, align 8
+  %11 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, i64 }>, ptr %5, i32 0, i32 4
+  store ptr @"__block_descriptor_40_e15_v32\01?0\018Q16^B24l", ptr %11, align 8
+  %12 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, i64 }>, ptr %5, i32 0, i32 5
+  %13 = load i64, ptr %4, align 8
+  store i64 %13, ptr %12, align 8
+  call void @"objc_msgSend$enumerateObjectsUsingBlock:"(ptr noundef %6, ptr noundef undef, ptr noundef captures(none) %5)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @__com_codename1_Fix_enumWait___block_invoke(ptr noundef %0, ptr noundef %1, i64 noundef %2, ptr noundef %3) #6 {
+  %5 = alloca ptr, align 8
+  %6 = alloca ptr, align 8
+  %7 = alloca i64, align 8
+  %8 = alloca ptr, align 8
+  %9 = alloca ptr, align 8
+  store ptr %0, ptr %5, align 8
+  store ptr %1, ptr %6, align 8
+  store i64 %2, ptr %7, align 8
+  store ptr %3, ptr %8, align 8
+  store ptr %0, ptr %9, align 8
+  %10 = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, i64 }>, ptr %0, i32 0, i32 5
+  %11 = load i64, ptr %10, align 8
+  %12 = trunc i64 %11 to i32
+  %13 = call i32 @"\01_usleep"(i32 noundef %12)
+  ret void
+}
+
+declare ptr @"objc_msgSend$enumerateObjectsUsingBlock:"(ptr, ptr, ...)
+
+; Function Attrs: noinline nounwind optnone ssp uwtable(sync)
+define void @com_codename1_Fix_asyncBlock__() #2 {
+  call void @dispatch_async(ptr noundef @_dispatch_main_q, ptr noundef @__block_literal_global.11) #10
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @__com_codename1_Fix_asyncBlock___block_invoke(ptr noundef %0) #6 {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  store ptr %0, ptr %3, align 8
+  %4 = load ptr, ptr @sem, align 8
+  %5 = call i64 @dispatch_semaphore_wait(ptr noundef %4, i64 noundef -1) #10
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_blindCall__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  call void %3()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal ptr @fixMakeResult(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  %4 = call ptr @__NEW_ARRAY_JAVA_BYTE(ptr noundef %3, i32 noundef 4)
+  ret ptr %4
+}
+
+; Function Attrs: nounwind
+declare void @dispatch_once(ptr noundef, ptr noundef captures(none)) #3
+
+; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write)
+declare void @llvm.assume(i1 noundef) #9
+
 attributes #0 = { "objc_arc_inert" }
 attributes #1 = { noinline optnone ssp uwtable(sync) "frame-pointer"="non-leaf" "no-trapping-math"="true" "probe-stack"="__chkstk_darwin" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+aes,+fp-armv8,+neon,+perfmon,+sha2,+v8a" }
 attributes #2 = { noinline nounwind optnone ssp uwtable(sync) "frame-pointer"="non-leaf" "no-trapping-math"="true" "probe-stack"="__chkstk_darwin" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+aes,+fp-armv8,+neon,+perfmon,+sha2,+v8a" }
@@ -510,8 +885,9 @@ attributes #5 = { nounwind willreturn memory(read) "frame-pointer"="non-leaf" "n
 attributes #6 = { noinline optnone ssp uwtable(sync) "frame-pointer"="non-leaf" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+aes,+fp-armv8,+neon,+perfmon,+sha2,+v8a" }
 attributes #7 = { noinline ssp uwtable(sync) "frame-pointer"="non-leaf" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+aes,+fp-armv8,+neon,+perfmon,+sha2,+v8a" }
 attributes #8 = { "frame-pointer"="non-leaf" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+aes,+fp-armv8,+neon,+perfmon,+sha2,+v8a" }
-attributes #9 = { nounwind }
-attributes #10 = { nounwind willreturn memory(read) }
+attributes #9 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write) }
+attributes #10 = { nounwind }
+attributes #11 = { nounwind willreturn memory(read) }
 
 !llvm.module.flags = !{!0, !1, !2, !3, !4, !5, !6, !7, !8, !9, !10}
 !llvm.ident = !{!11}
@@ -533,3 +909,9 @@ attributes #10 = { nounwind willreturn memory(read) }
 !14 = distinct !{!14, !13}
 !15 = !{}
 !16 = distinct !{!16, !13}
+!17 = distinct !{!17, !13}
+!18 = distinct !{!18, !13}
+!19 = distinct !{!19, !13}
+!20 = distinct !{!20, !13}
+!21 = distinct !{!21, !13}
+!22 = !{i64 2151979693}

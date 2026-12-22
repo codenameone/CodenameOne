@@ -969,7 +969,10 @@ project's settings and walks every Java native entry interprocedurally. It
 fails on (A) a wait while the thread is active, (B) a lock taken while active
 whose holder anywhere waits, takes another lock or enters Java, (C) Java --
 allocation included -- entered under a native lock, and (D) UIKit/AppKit
-called from a Java thread instead of through the main queue. Code under an
+called from a Java thread instead of through the main queue, and (E) the Java
+heap touched while parked -- a call into Java, an allocation or a `struct obj__*`
+field between a yield and the resume (convert arguments before the yield, make
+results after the resume). Code under an
 `[NSThread isMainThread]` or `dispatch_get_specific(&cn1MainQueueSpecificKey)`
 guard is main-only and skipped. Reviewed exceptions live in its `EXEMPT` table,
 keyed by rule, function AND the primitive, lock or callee (a new wait in an
@@ -983,7 +986,12 @@ external*, and one reached while active fails the run: classify it as blocking
 or not, with the reason, after reading whether it can wait. File and socket
 I/O, DNS, `sqlite3_step` and friends count as blocking. A real run also fails
 below parse floors (entries, yields, resumes, locks, sends), so a broken regex
-cannot pass as a clean port.
+cannot pass as a clean port. Objective-C sends are **not** fail closed (some 870
+distinct SDK selectors are sent while active; the run prints the count): one waits
+only when `SDK_BLOCKING_SELECTORS`/`SDK_BLOCKING_FAMILIES` names it, so add a new
+waiting SDK call there. Indirect calls reached while active are a ratchet,
+`BLIND_BASELINE`, and an `EXEMPT` row on a helper is bound to the callers reviewed
+with it (`EXEMPT_CALLERS`): a new site or caller fails until reviewed.
 It needs the iOS SDK and a generated project, so it runs in `scripts-ios.yml`
 right after the project is built; its `--self-test` (committed IR fixtures, no
 compiler, stamped with the hash of `fixtures.m` so an un-regenerated edit fails)

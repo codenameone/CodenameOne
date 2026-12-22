@@ -34,16 +34,24 @@ machinery check-ios-private-api.py uses: prefix header, every feature gate on,
 per-file ARC, translated-header stubs) to LLVM IR at -O0 and reads the result:
 
   * the CN1 macros are found by what they lower to: CN1_YIELD_THREAD* is the
-    `store atomic ... 0 ... release` into threadActive, CN1_RESUME_THREAD* is
-    the call to cn1VirtualThreadYieldIfVirtual that opens its wait loop;
+    `store atomic ... 0 ... release` into threadActive (its field index is read
+    off cn1GcTryResumeActive), CN1_RESUME_THREAD* is the call to
+    cn1GcTryResumeActive, the point where the thread is active again (the
+    cn1VirtualThreadYieldIfVirtual its wait loop also calls is ignored);
   * calls are direct calls and objc_msgSend, resolved by selector and receiver
     class (a class reference, `self`, or `[Class instance]`), and by selector
     across classes when the receiver is unknown and few methods match;
   * @synchronized is objc_sync_enter/exit; its key is the receiver expression
     (`Class` for `[Class instance]` and for `self` in that class's methods,
     which is the singleton pattern the port uses);
-  * blocks are their own functions and are NOT walked from the caller: the
-    call that takes them (dispatch_sync, ...) is the wait, judged at the call.
+  * blocks are their own functions. One handed to an API that runs it before
+    returning (dispatch_once, enumerate...singBlock:, ...UsingComparator:,
+    ...PassingTest:, performBlockAndWait:, NSFileCoordinator coordinate...Item...)
+    is walked as a call at that point, in the caller's state. Any other block
+    (dispatch_async, a completion handler) runs later on another thread and is
+    not walked from the caller; dispatch_sync and friends are the wait, judged
+    at the call. A concurrent caller of dispatch_once waits for the first
+    caller's block to finish; that wait is not reported.
 
 From every Java native entry (com_/java_ functions) it walks the call graph
 with the thread's state ("active" until a yield, "parked" after it) and
@@ -56,7 +64,16 @@ reports, with the full call path:
   C. Java entered while a native lock is held (allocation included: it is a
      GC safepoint that can wait for the collector);
   D. UIKit/AppKit (main-thread-only) messaged from a Java thread rather than
-     through the main queue.
+     through the main queue;
+  E. the Java heap touched while parked: between a yield and the resume, a call
+     that enters Java (as rule C counts it: translated code, allocation, the
+     runtime helpers) or a read or write of a Java object's field (a
+     getelementptr into a `struct obj__*`). The collector runs concurrently
+     with a parked thread; only the resume makes the heap safe to touch again,
+     so arguments are converted before the yield and results made after the
+     resume. Array element data (JavaArrayPrototype) is not counted: a parked
+     read()/write() works on the array's own buffer, which the caller's frame
+     keeps alive and the collector never moves.
 
 The VM runtime (vm/ByteCodeTranslator/src: cn1_globals.m, nativeMethods.m ...)
 is compiled and walked with the port. Code a Java thread cannot run -- the
@@ -69,6 +86,31 @@ yields, resumes, locks, sends) so a broken parse cannot pass silently.
 The order of events inside a function is the IR's instruction order, which at
 -O0 follows the source; branches are read as straight-line code. Unresolved
 messages are counted and printed, never silently treated as safe.
+
+Known limits -- each one passes code it cannot judge, so each is stated here:
+
+  * A conditional yield reads as a park on every path. In
+    `if (x) CN1_YIELD_THREAD; wait(); if (x) CN1_RESUME_THREAD;` the wait is
+    read as parked even when x is false. CN1_YIELD_THREAD_IF_ATTACHED has this
+    shape and is sound: its untaken side runs on a thread the VM never
+    registered, or one already inactive, and no collector waits on either. In
+    the IR a hand-written `if (x)` around a yield is the same branch on a loaded
+    value around the same store, so it cannot be told apart without flagging
+    every _IF_ATTACHED; review such code by hand.
+  * Objective-C messages to the SDK do not fail closed the way C externals do.
+    About 870 distinct SDK selectors (no port method answers them) are sent
+    while active, too many to classify one by one; a selector is a wait only
+    when SDK_BLOCKING_SELECTORS or SDK_BLOCKING_FAMILIES names it. The count is
+    printed on every run.
+  * A callee is taken to return in the state it was entered in, unless it is
+    listed in PARKS_ON_RETURN: read straight-line, a yield on a path its caller
+    never takes (getThreadLocalData's attach path, a lock's contended spin)
+    otherwise made everything after the call look parked. A helper that really
+    returns parked but is not listed leaves rule E blind after the call (and
+    rules A and B report the parked waits after it).
+  * An indirect call (a function pointer, a block called inline) cannot be
+    followed. Every such site reached while active is a row of BLIND_BASELINE,
+    a ratchet: a new site, or a row whose site is gone, fails the run.
 
 Usage:
   check-ios-native-blocking-ir.py --project-dir <generated ...-ios-source/...-src>
@@ -169,7 +211,7 @@ KNOWN_EXTERNAL_PREFIXES = (
 KNOWN_EXTERNALS = {
     # printf/fprintf/puts/fputs/fflush: the runtime's diagnostic logging to stdout and
     # stderr, never a data file (data file I/O -- fopen/fread/fwrite -- is blocking).
-    "fputs", "fflush",
+    "fputs", "fflush", "__strncpy_chk",
     "malloc", "calloc", "realloc", "free", "posix_memalign", "abort", "exit", "printf", "fprintf",
     "sprintf", "snprintf", "vsnprintf", "vsprintf", "asprintf", "vasprintf", "puts", "putchar",
     "fclose", "fseek", "ftell", "fileno", "close", "lseek", "stat", "fstat", "lstat", "unlink",
@@ -265,12 +307,85 @@ BLOCKING_SELECTORS = {
     "sleepForTimeInterval:", "sleepUntilDate:", "runUntilDate:", "runMode:beforeDate:",
     "waitUntilDate:", "wait", "lockWhenCondition:", "sendSynchronousRequest:returningResponse:error:",
 }
+# SDK messages that wait -- on file or media I/O, a daemon round trip, another
+# thread -- the Objective-C counterparts of BLOCKING_FUNCS. Matched only when no
+# port method answers the receiver (see Analysis.sdk_blocking). Sends are NOT
+# fail closed (see "Known limits" above): extend these when a new SDK call can wait.
+_FILE_READ = "reads a file (or a URL, which may be remote) synchronously, like read(2)"
+_FILE_WRITE = "writes a file synchronously, like write(2)"
+_FS = "NSFileManager: a file-system operation, synchronous on the calling thread"
+_AUDIO = "a synchronous round trip to the audio server (mediaserverd), documented as slow"
+_EVENTKIT = "EventKit store: a database behind IPC to the calendar daemon, like ABAddressBookSave"
+SDK_BLOCKING_SELECTORS = {
+    "startRunning": "AVCaptureSession: Apple documents it as blocking until the session runs",
+    "stopRunning": "AVCaptureSession: blocks until the session has stopped",
+    "performBlockAndWait:": "NSManagedObjectContext: runs the block on the context's queue and waits",
+    "performAndWait:": "NSManagedObjectContext: runs the block on the context's queue and waits",
+    "setActive:error:": _AUDIO, "setActive:withOptions:error:": _AUDIO,
+    "setCategory:error:": _AUDIO, "setCategory:withOptions:error:": _AUDIO,
+    "setCategory:mode:options:error:": _AUDIO, "setCategory:mode:routeSharingPolicy:options:error:": _AUDIO,
+    "startAndReturnError:": "AVAudioEngine: starts the audio hardware through the audio server, synchronously",
+    "prepareToPlay": "AVAudioPlayer: opens and buffers the file and acquires the audio hardware",
+    "prepareToRecord": "AVAudioRecorder: creates the file and acquires the audio hardware",
+    "record": "AVAudioRecorder: acquires the audio hardware synchronously",
+    "recordForDuration:": "AVAudioRecorder: acquires the audio hardware synchronously",
+    "recordAtTime:": "AVAudioRecorder: acquires the audio hardware synchronously",
+    "copyCGImageAtTime:actualTime:error:": "AVAssetImageGenerator: decodes the frame from the media file synchronously",
+    "contentsAtPath:": _FILE_READ, "createFileAtPath:contents:attributes:": _FILE_WRITE,
+    "attributesOfItemAtPath:error:": _FS, "contentsOfDirectoryAtPath:error:": _FS,
+    "contentsOfDirectoryAtURL:includingPropertiesForKeys:options:error:": _FS,
+    "subpathsOfDirectoryAtPath:error:": _FS, "setAttributes:ofItemAtPath:error:": _FS,
+    "readDataOfLength:": _FILE_READ, "readDataToEndOfFile": _FILE_READ, "availableData": _FILE_READ,
+    "readDataUpToLength:error:": _FILE_READ, "readDataToEndOfFileAndReturnError:": _FILE_READ,
+    "writeData:": _FILE_WRITE, "writeData:error:": _FILE_WRITE,
+    "synchronizeFile": "NSFileHandle: fsync(2)", "synchronizeAndReturnError:": "NSFileHandle: fsync(2)",
+    "saveEvent:span:commit:error:": _EVENTKIT, "saveEvent:span:error:": _EVENTKIT,
+    "removeEvent:span:commit:error:": _EVENTKIT, "removeEvent:span:error:": _EVENTKIT,
+    "saveReminder:commit:error:": _EVENTKIT, "removeReminder:commit:error:": _EVENTKIT,
+    "saveCalendar:commit:error:": _EVENTKIT, "commit:": _EVENTKIT, "eventsMatchingPredicate:": _EVENTKIT,
+    "executeSaveRequest:error:": "CNContactStore: a database behind IPC to the contacts daemon",
+    "unifiedContactsMatchingPredicate:keysToFetch:error:": "CNContactStore: a database behind IPC to the contacts daemon",
+    "enumerateContactsWithFetchRequest:error:usingBlock:": "CNContactStore: a database behind IPC to the contacts daemon",
+}
+# (how, text, reason): "prefix" or "contains" on the selector.
+SDK_BLOCKING_FAMILIES = (
+    ("contains", "WithContentsOf", "NSData/NSString/NSArray/NSDictionary/UIImage " + _FILE_READ),
+    ("prefix", "writeToFile:", _FILE_WRITE), ("prefix", "writeToURL:", _FILE_WRITE),
+    ("prefix", "copyItemAt", _FS), ("prefix", "moveItemAt", _FS), ("prefix", "removeItemAt", _FS),
+    ("prefix", "createDirectoryAt", _FS), ("prefix", "linkItemAt", _FS), ("prefix", "replaceItemAt", _FS),
+    ("prefix", "fileHandleFor", "NSFileHandle: opens the file, like open(2)"),
+    ("prefix", "coordinateReadingItemAt", "NSFileCoordinator: waits for every other presenter of the file"),
+    ("prefix", "coordinateWritingItemAt", "NSFileCoordinator: waits for every other presenter of the file"),
+    ("prefix", "waitUntil", "waits for another thread, the GPU or a date"),
+)
 LOCK_SELECTORS = {"lock", "lockBeforeDate:", "lockWhenCondition:"}
 UNLOCK_SELECTORS = {"unlock", "unlockWithCondition:"}
 # A YES (i8 1) last argument makes these wait for the other thread.
 WAIT_DONE_SELECTORS = ("waitUntilDone:", "waitUntilFinished:")
-CLASS_BLOCKING_SELECTORS = {("CATransaction", "flush")}
+CLASS_BLOCKING_SELECTORS = {("CATransaction", "flush"), ("NSRunLoop", "run")}
+# Calls and messages that run the block they are handed before they return: the
+# block is walked as a call at that point (see the module docstring).
+SYNC_BLOCK_FUNCS = {"dispatch_once", "dispatch_once_f"}
+
+
+def runs_block_now(sel):
+    return ((sel.startswith("enumerate") and "singBlock:" in sel) or sel.endswith("UsingComparator:")
+            or "PassingTest:" in sel or sel in ("performBlockAndWait:", "performAndWait:")
+            or (sel.startswith("coordinate") and "Item" in sel))
 IGNORED = {"cn1VirtualThreadYieldIfVirtual"}
+# Functions that park and return parked, the caller resuming later. Any other
+# callee is taken to return in the state it was entered in (see Analysis.walk).
+# Native entries that are not walked, each the collector's own thread.
+COLLECTOR_ENTRIES = {
+    "java_lang_System_gcMarkSweep__":
+        "the collection itself, called only from the GC thread's loop (System.java): the collector "
+        "never waits for itself, and the locks and condition waits on this path (mark worklist, "
+        "parallel join, remembered sets, retired blocks) are shared only with its own mark workers",
+}
+PARKS_ON_RETURN = {
+    "_yield": "SocketImpl.m: the parking half of the _yield()/_resume() pair (cn1-parking-helper), "
+              "balanced at each call site",
+}
 # The VM runtime the translated project compiles beside the port natives
 # (vm/ByteCodeTranslator/src): Object.wait, Thread.sleep, the monitors, string
 # and array natives, the GC itself. The allocator, SQLite, the Windows shim and
@@ -323,9 +438,13 @@ UIKIT_SELECTORS = {
 # claim was checked against the code, and parking these natives is the real fix.
 SQLITE = ("local SQLite file in the app sandbox; the port installs no busy timeout or handler, so a "
           "locked database returns SQLITE_BUSY at once rather than sleeping for another connection")
-ENCLAVE = "Secure Enclave key operation over IPC: bounded; it never waits for an application thread"
+ENCLAVE = ("in-process software key (generated with kSecAttrIsPermanent NO, or imported with "
+           "SecKeyCreateWithData; no Secure Enclave token): CPU-bound key math in the process, no IPC "
+           "and no wait for another thread")
 WIFI = "Wi-Fi daemon IPC: local and bounded; waits for no application thread"
 REACH = "address-based reachability (no name lookup): a local routing query, bounded"
+
+PENDING = "PENDING: parked in the follow-up commit"
 
 # Reviewed findings that are not hazards, per (rule, function where it is
 # reported, text the finding must contain: the primitive, lock or callee). A new
@@ -363,16 +482,157 @@ EXEMPT = {
     ("A", "java_lang_Thread_interrupt0__", "usleep"):
         "50us retry under no lock, bounded to 2000 attempts (100 ms) by the monitor-owner check",
     ("A", "cn1GcHandshakeSleep", "usleep"):
-        "rung of cn1GcHandshakeBackoff; every spin that calls it polls threadBlockedByGC and parks "
-        "itself (cn1BuilderLock, the pacing and park loops), so the collector is never stranded",
+        "rung of cn1GcHandshakeBackoff, whose callers are: cn1BuilderLock and cn1PacingPark, which poll "
+        "threadBlockedByGC and park themselves; codenameOneGCMark, the collector itself; "
+        "cn1CreateThreadLocalData, a thread being attached (not yet in allThreads); and the String-twin "
+        "wait (cn1InitStringTwin), which spins active but behind one writer that only memcpys String's "
+        "clazz into its twins and sets a few of their fields, so it is bounded and that writer never "
+        "waits for the collector or another thread",
     ("B", "cn1GcGenBlockDeferFree", "cn1GcBlockRsetMutex"):
         "cn1GcBlockRsetMutex is collector-internal: its other holder is the collector marking "
         "(cn1GcMark* are the collector's own C, not Java). Helpers are not walked, so that the "
         "marker never waits for a mutator under it is a reviewed claim, not one this tool proves",
-    ("C", "cn1GcBlockRsetScan", "cn1GcBlockRsetMutex"):
-        "the collector thread marking under its own remembered-set mutex; cn1GcMark* is C, not Java",
     ("C", "cn1CreateThreadLocalData", "enters Java"):
         "runs while the thread is being attached: it is not yet in allThreads, so no collector waits on it",
+    ("E", "cn1CreateThreadLocalData", "cn1ComputeNativeStackLimit"):
+        "the attach path of getThreadLocalData / cn1SpawnVirtualThread: the new thread is not yet in "
+        "allThreads, so no collector scans it, and the helper only measures the native stack",
+    # Rule A findings that appeared when SDK messages that wait were classified
+    # (SDK_BLOCKING_SELECTORS). Each native is to be parked; delete its row then.
+    ('A', '-[CN1Camera closeSession]', 'stopRunning'): PENDING,
+    ('A', '-[CN1Camera openWithCameraId:previewW:previewH:captureAudio:]', 'startRunning'): PENDING,
+    ('A', '-[CN1Camera pauseSession]', 'stopRunning'): PENDING,
+    ('A', '-[CN1Camera resumeSession]', 'startRunning'): PENDING,
+    ('A', '-[CN1WatchConnectivity transferFile:name:contents:]', 'createDirectoryAtPath:withIntermediateDirectories:attributes:error:'): PENDING,
+    ('A', '-[CN1WatchConnectivity transferFile:name:contents:]', 'removeItemAtPath:error:'): PENDING,
+    ('A', '-[CN1WatchConnectivity transferFile:name:contents:]', 'writeToFile:atomically:'): PENDING,
+    ('A', '-[NetworkConnectionImpl setBody:]', 'contentsAtPath:'): PENDING,
+    ('A', '__com_codename1_impl_ios_IOSNative_isDebuggableBuild___R_boolean_block_invoke', 'dataWithContentsOfFile:'): PENDING,
+    ('A', 'cn1FrameAt', 'copyCGImageAtTime:actualTime:error:'): PENDING,
+    ('A', 'cn1IntentsPruneStagedImages', 'attributesOfItemAtPath:error:'): PENDING,
+    ('A', 'cn1IntentsPruneStagedImages', 'contentsOfDirectoryAtPath:error:'): PENDING,
+    ('A', 'cn1IntentsPruneStagedImages', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'cn1IntentsWriteStagedImages', 'createDirectoryAtPath:withIntermediateDirectories:attributes:error:'): PENDING,
+    ('A', 'cn1IntentsWriteStagedImages', 'writeToFile:atomically:'): PENDING,
+    ('A', 'cn1RegisterBundledFontsOnce', 'contentsOfDirectoryAtPath:error:'): PENDING,
+    ('A', 'cn1ScanFilesystem', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'cn1ScanFilesystem', 'writeToFile:atomically:encoding:error:'): PENDING,
+    ('A', 'cn1TrimDroppedFileCopies', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'cn1WalletClearEntries', 'removeItemAtURL:error:'): PENDING,
+    ('A', 'cn1WalletGroupArtDir', 'createDirectoryAtURL:withIntermediateDirectories:attributes:error:'): PENDING,
+    ('A', 'cn1WearableDrainInbox', 'contentsOfDirectoryAtPath:error:'): PENDING,
+    ('A', 'cn1WearableDrainInbox', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'cn1WearableDrainInbox', 'dataWithContentsOfFile:'): PENDING,
+    ('A', 'cn1WearableInboxDir', 'createDirectoryAtPath:withIntermediateDirectories:attributes:error:'): PENDING,
+    ('A', 'cn1WearableRetryUnstashed', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'cn1WearableRetryUnstashed', 'writeToFile:atomically:'): PENDING,
+    ('A', 'cn1WriterOpen', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'cn1_crash_protection_consume_pending', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'cn1_crash_protection_consume_pending', 'stringWithContentsOfFile:encoding:error:'): PENDING,
+    ('A', 'cn1_wearable_confirmInbox', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_appendToFile___byte_1ARRAY_java_lang_String', 'synchronizeFile'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_appendToFile___byte_1ARRAY_java_lang_String', 'writeData:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_appendToFile___byte_1ARRAY_java_lang_String', 'fileHandleForWritingAtPath:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_audioOutOpen___int_int_R_long', 'setActive:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_audioOutStart___long', 'startAndReturnError:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_calendarDeleteEvent___java_lang_String_int_R_boolean', 'removeEvent:span:commit:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_calendarDeleteTask___java_lang_String_R_boolean', 'removeReminder:commit:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_calendarEvents___java_lang_String_long_long_R_java_lang_String', 'eventsMatchingPredicate:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_calendarSaveEvent___java_lang_String_int_R_java_lang_String', 'saveEvent:span:commit:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_calendarSaveTask___java_lang_String_R_java_lang_String', 'saveReminder:commit:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_String', 'copyItemAtURL:toURL:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_String', 'moveItemAtURL:toURL:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_String', 'removeItemAtURL:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_String', 'replaceItemAtURL:withItemAtURL:backupItemName:options:resultingItemURL:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_createDirectory___java_lang_String', 'createDirectoryAtPath:withIntermediateDirectories:attributes:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_createNSDataResource___java_lang_String_java_lang_String', 'dataWithContentsOfFile:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_createNSData___java_lang_String', 'dataWithContentsOfFile:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_createNSData___java_lang_String', 'dataWithContentsOfURL:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_createNSFileHandle___java_lang_String_R_long', 'fileHandleForReadingAtPath:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_createNSFileHandle___java_lang_String_R_long', 'fileHandleForReadingFromURL:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_createNSFileHandle___java_lang_String_java_lang_String_R_long', 'fileHandleForReadingAtPath:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_deleteFile___java_lang_String', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_documentsRemoveTree___java_lang_String', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_fileCountInDir___java_lang_String', 'contentsOfDirectoryAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_getFileLastModified___java_lang_String', 'attributesOfItemAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_getFileSize___java_lang_String', 'attributesOfItemAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_listFilesInDir___java_lang_String_java_lang_String_1ARRAY', 'contentsOfDirectoryAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_moveFile___java_lang_String_java_lang_String', 'moveItemAtPath:toPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_nearbySendPayload___int_java_lang_String_int_int_byte_1ARRAY_java_lang_String', 'attributesOfItemAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_readFile___java_lang_String_byte_1ARRAY', 'dataWithContentsOfFile:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_readFile___long_byte_1ARRAY_int_int', 'readDataOfLength:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_readNSFile___long_R_int', 'readDataOfLength:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_sqlDbDelete___java_lang_String', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_walletExtensionAddPassEntry___boolean_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_byte_1ARRAY', 'writeToURL:atomically:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_walletExtensionClear__', 'removeItemAtURL:error:'): PENDING,
+    ('A', 'com_codename1_impl_ios_IOSNative_writeToFile___byte_1ARRAY_java_lang_String', 'writeToFile:options:error:'): PENDING,
+    ('A', 'java_io_File_createNewFileImpl___java_lang_String_R_boolean', 'createFileAtPath:contents:attributes:'): PENDING,
+    ('A', 'java_io_File_deleteImpl___java_lang_String_R_boolean', 'removeItemAtPath:error:'): PENDING,
+    ('A', 'java_io_File_lastModifiedImpl___java_lang_String_R_long', 'attributesOfItemAtPath:error:'): PENDING,
+    ('A', 'java_io_File_lengthImpl___java_lang_String_R_long', 'attributesOfItemAtPath:error:'): PENDING,
+    ('A', 'java_io_File_listImpl___java_lang_String_R_java_lang_String_1ARRAY', 'contentsOfDirectoryAtPath:error:'): PENDING,
+    ('A', 'java_io_File_mkdirImpl___java_lang_String_R_boolean', 'createDirectoryAtPath:withIntermediateDirectories:attributes:error:'): PENDING,
+    ('A', 'java_io_File_renameToImpl___java_lang_String_java_lang_String_R_boolean', 'moveItemAtPath:toPath:error:'): PENDING,
+    ('A', 'java_io_File_setReadOnlyImpl___java_lang_String_R_boolean', 'setAttributes:ofItemAtPath:error:'): PENDING,
+    ('A', 'java_io_File_setWritableImpl___java_lang_String_boolean_R_boolean', 'setAttributes:ofItemAtPath:error:'): PENDING,
+    ('A', 'loadResourceFile', 'dataWithContentsOfFile:'): PENDING,
+}
+
+# EXEMPT rows whose function is a helper excuse it for the callers reviewed with
+# the row, not for any future one: function -> its direct callers at review time.
+# A new caller, or a listed one that no longer calls it, fails the run; so does a
+# helper row with no entry here (PENDING rows aside). cn1GcHandshakeBackoff has no
+# row of its own: it is listed because every call of cn1GcHandshakeSleep is a call
+# of it, so its callers are the spins the cn1GcHandshakeSleep reason is about.
+EXEMPT_CALLERS = {
+    'cn1CreateThreadLocalData': ('cn1SpawnVirtualThread', 'getThreadLocalData'),
+    'cn1GcGenBlockDeferFree': ('cn1RefBlockFree',),
+    'cn1GcHandshakeBackoff': ('cn1BuilderLock', 'cn1CreateThreadLocalData', 'cn1InitStringTwin', 'cn1PacingPark', 'codenameOneGCMark'),
+    'cn1GcHandshakeSleep': ('cn1GcHandshakeBackoff',),
+    'cn1LoopResumeSlow': ('cn1ThrowNullPointerHere', 'cn1ThrowNullPointerOrDie', 'cn1ThrowNullPointer_R_boolean', 'cn1ThrowNullPointer_R_int', 'cn1_array_access_validate', 'codenameOneGcMalloc', 'java_io_NSLogOutputStream_write___byte_1ARRAY_int_int', 'java_lang_StringBuilder_append___char_1ARRAY_int_int_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___char_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___int_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___java_lang_String_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___long_R_java_lang_StringBuilder', 'java_lang_StringBuilder_charAt___int_R_char', 'java_lang_StringBuilder_getChars___int_int_char_1ARRAY_int', 'java_lang_StringBuilder_move___int_int_int', 'java_lang_StringBuilder_put___int_char', 'java_lang_StringBuilder_resizeBufferImpl___int_boolean_R_boolean', 'java_lang_StringBuilder_toString___R_java_lang_String', 'java_lang_StringBuilder_tryAppendRange___java_lang_CharSequence_int_int_R_boolean', 'java_lang_StringBuilder_unit___int_R_char', 'java_lang_StringBuilder_zero___int_int', 'java_lang_System_arraycopy___java_lang_Object_int_java_lang_Object_int_int', 'throwArrayIndexOutOfBoundsException', 'throwException'),
+    'cn1ReadNetworkType': ('com_codename1_impl_ios_IOSNative_wifiNetworkType___R_int',),
+    'cn1SqlApplyCipherProfile': ('com_codename1_impl_ios_IOSNative_sqlDbApplyKeyStatus___long_java_lang_String', 'com_codename1_impl_ios_IOSNative_sqlDbApplyKey___long_java_lang_String', 'com_codename1_impl_ios_IOSNative_sqlDbRekey___long_java_lang_String'),
+    'cn1SqlOpen': ('com_codename1_impl_ios_IOSNative_sqlDbCreateAndOpen___java_lang_String',),
+    'cn1SqlProbeKey': ('com_codename1_impl_ios_IOSNative_sqlDbApplyKeyStatus___long_java_lang_String', 'com_codename1_impl_ios_IOSNative_sqlDbApplyKey___long_java_lang_String'),
+    'cn1_crypto_ec_generate': ('com_codename1_impl_ios_IOSNative_ecGenerate___byte_1ARRAY',),
+    'cn1_crypto_ecdh': ('com_codename1_impl_ios_IOSNative_ecdh___byte_1ARRAY_byte_1ARRAY_byte_1ARRAY',),
+    'cn1_crypto_generate_rsa_keypair': ('com_codename1_impl_ios_IOSNative_generateRsaKeyPair___int_byte_1ARRAY_byte_1ARRAY_int_1ARRAY',),
+    'cn1_seckey_op': ('cn1_crypto_ec_sign', 'cn1_crypto_rsa_decrypt', 'cn1_crypto_rsa_encrypt', 'cn1_crypto_sign'),
+}
+
+# Indirect calls reached while active (function -> what is called). They cannot be
+# followed, so this is a RATCHET like UI_BASELINE: a new site fails the run until it
+# is reviewed and listed, and a row whose site is gone fails as stale.
+_JAVA_FP = "translated Java through a class-metadata function pointer: judged on the Java side"
+_BLOCK = "calls a block it was handed or stored; the block's body is its own function, not linked to this call"
+_SDK_BLOCK = "calls a completion handler the SDK handed the app; its body is Apple's"
+BLIND_BASELINE = {
+    "-[CN1NearbyCompanion whenActive:]": _BLOCK,
+    "-[CN1NearbyTransport forgetInvitations]": "answers pending MultipeerConnectivity invitation handlers: " + _SDK_BLOCK,
+    "-[CN1WatchConnectivity sendReply:payload:]": "answers a WatchConnectivity reply handler: " + _SDK_BLOCK,
+    "cn1btAsync": _BLOCK, "cn1btSync": _BLOCK, "cn1hkAsync": _BLOCK,
+    "cn1clReplayQueuedActions": "runs action blocks CN1Call.m queued earlier: " + _BLOCK,
+    "com_codename1_impl_ios_IOSNative_callRequestPermissions___int_int": "calls its own local `answer` block: " + _BLOCK,
+    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultFailed__": "UIKit's background-fetch handler: " + _SDK_BLOCK,
+    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultNewData__": "UIKit's background-fetch handler: " + _SDK_BLOCK,
+    "com_codename1_impl_ios_IOSNative_fireUIBackgroundFetchResultNoData__": "UIKit's background-fetch handler: " + _SDK_BLOCK,
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerClose___long": "PathConsumer callback struct (function pointers)",
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerCurveTo___long_float_float_float_float_float_float":
+        "PathConsumer callback struct (function pointers)",
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerDone___long": "PathConsumer callback struct (function pointers)",
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerLineTo___long_float_float": "PathConsumer callback struct (function pointers)",
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerMoveTo___long_float_float": "PathConsumer callback struct (function pointers)",
+    "com_codename1_impl_ios_IOSNative_nativePathConsumerQuadTo___long_float_float_float_float":
+        "PathConsumer callback struct (function pointers)",
+    "com_codename1_impl_ios_IOSNative_nearbyAcceptConnection___int_java_lang_String":
+        "answers a MultipeerConnectivity invitation handler: " + _SDK_BLOCK,
+    "com_codename1_impl_ios_IOSNative_nearbyRejectConnection___java_lang_String":
+        "answers a MultipeerConnectivity invitation handler: " + _SDK_BLOCK,
+    "com_codename1_impl_ios_InterpIOSNative_initializeClassById___int": _JAVA_FP,
+    "java_lang_Class_newInstanceImpl___R_java_lang_Object": _JAVA_FP,
+    "java_lang_Enum_valueOf___java_lang_Class_java_lang_String_R_java_lang_Enum": _JAVA_FP,
+    "java_lang_Object_wait___long_int":
+        "cn1VirtualThreadNapHook, the virtual-thread scheduler's nap (cn1_virtual_thread.c), for a virtual thread",
 }
 
 # Rule D debt that predates the rule: (function, API) -> triage. A RATCHET, not
@@ -472,10 +732,12 @@ SELREF = re.compile(r'^@(OBJC_SELECTOR_REFERENCES_[\w.]*) = .*ptr @(OBJC_METH_VA
 CLASSREF = re.compile(r'^@"?(OBJC_CLASSLIST_REFERENCES_\$_[\w.]*)"? = .*ptr @"OBJC_(?:METACLASS|CLASS)_\$_(\w+)"')
 ASSIGN = re.compile(r'^\s*(%[\w.]+) = (.*)$')
 CALL = re.compile(r'\b(?:call|invoke)\b[^@%]*?(@"(?:[^"\\]|\\.)*"|@[\w.$]+|%[\w.]+)\((.*)\)')
-ARG = re.compile(r'(?:ptr|i\d+)\s+(?:noundef\s+)?(?:(?:zeroext|signext)\s+)?(?:nonnull\s+)?(?:align \d+\s+)?(%[\w.]+|@"?[\w.$]+"?|-?\d+|null|true|false)')
+ARG = re.compile(r'(?:ptr|i\d+)\s+(?:noundef\s+)?(?:(?:zeroext|signext)\s+)?(?:nonnull\s+)?(?:align \d+\s+)?(?:captures\([^)]*\)\s+)?(%[\w.]+|@"?[\w.$]+"?|-?\d+|null|true|false)')
 METHOD_NAME = re.compile(r'^\\01([-+])\[(\w+)(?:\(\w*\))? ([^\]]+)\]$')
 CLASSDEF = re.compile(r'^@"OBJC_CLASS_\$_(\w+)" = .*?\{ ptr @"OBJC_METACLASS_\$_\w+", ptr @"OBJC_CLASS_\$_(\w+)"')
 LABEL = re.compile(r'^([\w.$]+):')
+GLOBAL_BLOCK = re.compile(r'^@"?(__block_literal_global[\w.]*)"? = .*?ptr @"?(__[\w.$]+_block_invoke[\w.$]*)"?')
+JFIELD = re.compile(r'getelementptr inbounds (?:nuw )?%struct\.obj__(\w+), ptr')
 SUCC = re.compile(r'label %([\w.$]+)')
 
 
@@ -511,7 +773,7 @@ def parse_module(path, fns, supers):
     -- are dropped: no Java thread runs them. A guard is followed through the
     -O0 spills, `icmp`, `xor ..., true`, and short-circuit `||`."""
     sels, cls_refs = {}, {}
-    names = {}
+    names, blocks = {}, {}
     lines = open(path, errors="replace").read().split("\n")
     for ln in lines:
         m = SELNAME.match(ln)
@@ -527,6 +789,9 @@ def parse_module(path, fns, supers):
         m = CLASSDEF.match(ln)
         if m:
             supers[m.group(1)] = m.group(2)
+        m = GLOBAL_BLOCK.match(ln)
+        if m:
+            blocks[m.group(1)] = m.group(2)
     cur = None
     for ln in lines:
         if cur is None:
@@ -604,6 +869,14 @@ def parse_module(path, fns, supers):
             gm = re.match(r'getelementptr inbounds (?:nuw )?%struct\.ThreadLocalData, ptr %[\w.]+, i32 0, i32 (\d+)$', rhs)
             if gm:
                 vals[lhs] = ("tldfield", int(gm.group(1)))
+            # a field of a Java object (rule E)
+            gm = JFIELD.match(rhs)
+            if gm:
+                cur["events"].append(("jfield", gm.group(1)))
+            # the invoke slot (index 3) of a block literal built on the stack
+            gm = re.match(r'getelementptr inbounds (?:nuw )?<\{ ptr, i32, i32, ptr, ptr[^}]*\}>, ptr (%[\w.]+), i32 0, i32 3$', rhs)
+            if gm:
+                vals[lhs] = ("blockslot", gm.group(1))
             # -O0 passes an __atomic_store_n value through a temporary
             cm = re.match(r'load i\d+, ptr (%[\w.]+)', rhs)
             if cm and ("const", cm.group(1)) in vals:
@@ -611,6 +884,12 @@ def parse_module(path, fns, supers):
         sm = re.match(r'\s*store (?:ptr|i\d+) (%[\w.]+), ptr (%[\w.]+)', ln)
         if sm and sm.group(1) in vals:
             vals[("slot", sm.group(2))] = vals[sm.group(1)]
+        sm = re.match(r'\s*store ptr @"?([\w.$]+)"?, ptr (%[\w.]+)', ln)
+        if sm and sm.group(1) in blocks:
+            vals[("slot", sm.group(2))] = ("block", blocks[sm.group(1)])
+        elif sm and sm.group(1).endswith("_block_invoke") or (sm and "_block_invoke_" in sm.group(1)):
+            if vals.get(sm.group(2), ("",))[0] == "blockslot":
+                vals[vals[sm.group(2)][1]] = ("block", sm.group(1))
         sm = re.match(r'\s*store i\d+ (-?\d+|true|false), ptr (%[\w.]+)', ln)
         if sm:
             vals[("const", sm.group(2))] = ("const", {"true": 1, "false": 0}.get(sm.group(1), sm.group(1)))
@@ -634,6 +913,9 @@ def parse_module(path, fns, supers):
             callee = callee[4:]
         args = ARG.findall(c.group(2))
         lhs = a.group(1) if a else None
+        # the blocks (or, for dispatch_once_f, the function) this call is handed
+        now = [vals[x][1] for x in args if vals.get(x, ("",))[0] == "block"]
+        now += [blocks[x.strip('@"')] for x in args if x.startswith("@") and x.strip('@"') in blocks]
         if callee.startswith("objc_msgSend$"):
             # clang's selector stubs: objc_msgSend$sel(recv, undef, args...)
             callee, args = "objc_msgSend", args[:1] + ["%sel"] + args[1:]
@@ -660,6 +942,8 @@ def parse_module(path, fns, supers):
                 continue
             ev = ("send", sel, rc, recv[0] if recv else None, args[2:])
             cur["events"].append(ev)
+            if runs_block_now(sel):
+                cur["events"].extend(("call", b, []) for b in now)
             continue
         if callee in LOCK_FUNCS or callee in UNLOCK_FUNCS:
             key = "?"
@@ -680,7 +964,18 @@ def parse_module(path, fns, supers):
         if callee == "cn1GcTryResumeActive":
             cur["events"].append(("resume",))
             continue
+        # The sleep of a resume wait loop, `if(!cn1VirtualThreadYieldIfVirtual()) usleep(...)`.
+        # Read straight-line, a function with two resumes (an early-return one and the
+        # final one) would see the second loop's sleep as active; mark_yields drops it when
+        # the same function yielded earlier, and keeps it as a plain usleep otherwise.
+        if callee == "usleep" and cur["events"] and cur["events"][-1][:2] == ("call", "cn1VirtualThreadYieldIfVirtual"):
+            cur["events"].append(("resumesleep",))
+            continue
         cur["events"].append(("call", callee, args))
+        if callee in SYNC_BLOCK_FUNCS:
+            if callee == "dispatch_once_f" and len(args) > 2 and args[2].startswith("@"):
+                now.append(args[2].strip('@"'))
+            cur["events"].extend(("call", b, []) for b in now)
     return fns
 
 
@@ -700,6 +995,8 @@ class Analysis:
         # Java thread is active that no table here classifies: name -> first caller.
         self.unknown = {}
         self.too_deep = set()
+        # SDK messages (no port method answers the selector) sent while active: sel -> first sender.
+        self.sdk_sends = {}
         self._summary = {}
         self._holder_hazard = {}
 
@@ -732,6 +1029,28 @@ class Analysis:
             self.unresolved += 1
         return cands
 
+    def sdk_send(self, ev, fn):
+        self.sdk_sends.setdefault(ev[1], (fn, ev[2]))
+
+    def port_answers(self, ev):
+        """True when the receiver is known and a port method of its class answers the send."""
+        sel, rc, rkind = ev[1], ev[2], ev[3]
+        if rkind == "super":
+            return True
+        want = "+" if rkind == "class" else "-"
+        return bool(rc) and any(c.startswith(want + "[" + rc + " ") for c in self.by_sel.get(sel, []))
+
+    def sdk_blocking(self, ev):
+        """The reason an SDK message waits, else None (SDK_BLOCKING_SELECTORS / _FAMILIES)."""
+        sel = ev[1]
+        why = SDK_BLOCKING_SELECTORS.get(sel)
+        if why is None:
+            why = next((r for how, t, r in SDK_BLOCKING_FAMILIES
+                        if (sel.startswith(t) if how == "prefix" else t in sel)), None)
+        if why is None or self.port_answers(ev):
+            return None
+        return why
+
     def unknown_external(self, name):
         """True for a callee with no body here that no table classifies.
 
@@ -758,7 +1077,7 @@ class Analysis:
             return "fcntl(F_SETLKW)"
         if ev[0] == "send":
             sel, rc = ev[1], ev[2]
-            if sel in BLOCKING_SELECTORS or (rc, sel) in CLASS_BLOCKING_SELECTORS:
+            if sel in BLOCKING_SELECTORS or (rc, sel) in CLASS_BLOCKING_SELECTORS or self.sdk_blocking(ev):
                 return "-[%s %s]" % (rc or "?", sel)
             if any(sel.endswith(w) or (w in sel) for w in WAIT_DONE_SELECTORS):
                 if ev[4] and ev[4][-1] in ("1", "true"):
@@ -886,6 +1205,10 @@ class Analysis:
                 if ev[0] == "resume":
                     active = True
                     continue
+                if not active:
+                    t = self.java(ev) or ("a field of " + ev[1] if ev[0] == "jfield" else None)
+                    if t:
+                        out.append(("E", path + [fn], "touches the Java heap (%s) while parked" % t))
                 p = self.primitive(ev)
                 if p and active:
                     out.append(("A", path + [fn], "waits in %s while the Java thread is active" % p))
@@ -908,10 +1231,19 @@ class Analysis:
                 if j and held:
                     out.append(("C", path + [fn], "enters Java %s while holding %s" % (j, ", ".join(held))))
                 if ev[0] in ("call", "send"):
-                    for c in self.resolve(ev):
+                    cands = self.resolve(ev)
+                    if ev[0] == "send" and active and not cands and not p and not u:
+                        self.sdk_send(ev, fn)
+                    for c in cands:
                         if NATIVE_ENTRY.match(c):
                             continue
-                        active = go(c, active, held, path + [fn], depth + 1)
+                        after = go(c, active, held, path + [fn], depth + 1)
+                        # A callee entered active comes back active unless it is a declared
+                        # parking helper: read straight-line, a function whose last park is
+                        # on a path its caller never takes (getThreadLocalData's attach
+                        # path, a lock's contended spin) would otherwise make everything
+                        # after the call look parked, and rules A and B blind to it.
+                        active = active if (active and not after and c not in PARKS_ON_RETURN) else after
                     if ev[0] == "call" and ev[1].startswith("%"):
                         self.blind.add((fn, "indirect call (function pointer / inline block)", active))
                     elif ev[0] == "call" and active and self.unknown_external(ev[1]):
@@ -1005,6 +1337,12 @@ SELF_TEST_EXPECT = {
     ("B", "com_codename1_Fix_nslContender__"),       # NSLock lock/unlock selectors
     ("B", "nslHolder"),
     ("A", "com_codename1_Fix_waitDone__"),           # waitUntilDone:YES
+    ("E", "fixMakeResult"),                          # allocates, two calls into a parked region
+    ("E", "com_codename1_Fix_fieldParked__"),        # writes a Java field while parked
+    ("A", "com_codename1_Fix_calleeYields__"),       # a callee's untaken yield does not park the caller
+    ("A", "com_codename1_Fix_sdkWait__"),            # [session startRunning]
+    ("A", "__com_codename1_Fix_onceWait___block_invoke"),  # dispatch_once runs its block now
+    ("A", "__com_codename1_Fix_enumWait___block_invoke"),  # so does enumerateObjectsUsingBlock:
 }
 
 
@@ -1033,7 +1371,17 @@ def mark_yields(fns):
     for f in fns.values():
         f["events"] = [("yield",) if (e[0] == "tldstore" and e[1] == idx and e[2] == "0" and e[3] == "release")
                        else e for e in f["events"] if e[0] != "tldstore" or e[1] == idx]
-        f["events"] = [e for e in f["events"] if e[0] != "tldstore"]
+        out, yielded = [], False
+        for e in f["events"]:
+            if e[0] == "tldstore":
+                continue
+            yielded = yielded or e[0] == "yield"
+            if e[0] == "resumesleep":
+                if yielded:
+                    continue
+                e = ("call", "usleep", [])
+            out.append(e)
+        f["events"] = out
     return idx
 
 
@@ -1046,7 +1394,8 @@ def analyse(lls, helpers, entry_re):
               "into a ThreadLocalData field" % RESUME_FN)
         sys.exit(2)
     an = Analysis(fns, helpers, supers)
-    entries = sorted(n for n in fns if re.search(entry_re, n) and NATIVE_ENTRY.match(n))
+    entries = sorted(n for n in fns if re.search(entry_re, n) and NATIVE_ENTRY.match(n)
+                     and n not in COLLECTOR_ENTRIES)
     findings = {}
     for e in entries:
         for kind, path, what in an.walk(e):
@@ -1056,6 +1405,37 @@ def analyse(lls, helpers, entry_re):
         stats[k + "s"] = sum(1 for f in fns.values() for e in f["events"] if e[0] == k)
     stats["main-only events"] = sum(f.get("main_only", 0) for f in fns.values())
     return fns, an, entries, findings, stats
+
+
+def caller_drift(an, exempt, table):
+    """Messages for helper EXEMPT rows whose direct callers differ from EXEMPT_CALLERS."""
+    unresolved = an.unresolved
+    callers = {}
+    for g, f in an.fns.items():
+        for e in f["events"]:
+            if e[0] in ("call", "send"):
+                for c in ([e[1]] if e[0] == "call" else an.resolve(e)):
+                    callers.setdefault(c, set()).add(g)
+    an.unresolved = unresolved
+    out = []
+    need = {r[1] for r, why in exempt.items() if not NATIVE_ENTRY.match(r[1]) and not why.startswith("PENDING")}
+    for fn in sorted(need - set(table)):
+        out.append("UNBOUND EXEMPTION: the EXEMPT row on helper %s has no EXEMPT_CALLERS entry; review its "
+                   "callers and list them: %s" % (fn, sorted(callers.get(fn, ()))))
+    for fn, want in sorted(table.items()):
+        got = callers.get(fn, set())
+        for c in sorted(got - set(want)):
+            out.append("NEW CALLER: %s calls %s, whose EXEMPT row was reviewed for other callers; check the "
+                       "reason holds for it, then add it to EXEMPT_CALLERS" % (c, fn))
+        for c in sorted(set(want) - got):
+            out.append("STALE CALLER: %s no longer calls %s; remove it from EXEMPT_CALLERS" % (c, fn))
+    return out
+
+
+def blind_drift(an, table):
+    """(indirect-call sites reached while active that the table lacks, stale rows)."""
+    got = {fn for fn, _w, active in an.blind if active}
+    return sorted(got - set(table)), sorted(set(table) - got)
 
 
 def judge(findings, exempt, baseline):
@@ -1123,6 +1503,20 @@ def self_test(helpers):
             or not any(k == "A" and fn == "com_codename1_Fix_waitDone__" for k, fn, _w, _p in real):
         print("SELF-TEST FAIL: exemption matching: used %s, stale %s" % (sorted(used), stale))
         ok = False
+    new_blind, stale_blind = blind_drift(an, {"com_codename1_Fix_gone__": "stale"})
+    if new_blind != ["com_codename1_Fix_blindCall__"] or stale_blind != ["com_codename1_Fix_gone__"]:
+        print("SELF-TEST FAIL: BLIND ratchet: new %s, stale %s" % (new_blind, stale_blind))
+        ok = False
+    drift = caller_drift(an, {("B", "holderWaits", "x"): "reviewed", ("E", "fixMakeResult", "x"): "reviewed",
+                              ("A", "fixParkedWork", "x"): PENDING},
+                         {"holderWaits": ("com_codename1_Fix_holder__",),
+                          "quietHolder": ("com_codename1_Fix_gone__",)})
+    want_drift = ["UNBOUND EXEMPTION: the EXEMPT row on helper fixMakeResult",
+                  "NEW CALLER: com_codename1_Fix_quietLock__ calls quietHolder",
+                  "STALE CALLER: com_codename1_Fix_gone__ no longer calls quietHolder"]
+    if len(drift) != len(want_drift) or not all(d.startswith(w) for d, w in zip(drift, want_drift)):
+        print("SELF-TEST FAIL: EXEMPT_CALLERS drift: %s" % drift)
+        ok = False
     for k, floor in (("entries", 15), ("yields", 2), ("resumes", 2), ("locks", 3), ("main-only events", 3)):
         if stats[k] < floor:
             print("SELF-TEST FAIL: %d %s parsed from the fixtures, expected >= %d" % (stats[k], k, floor))
@@ -1177,9 +1571,18 @@ def main():
         stale = []
     for row in stale:
         print("STALE EXEMPTION: %s no longer reported; remove it from EXEMPT / UI_BASELINE" % (row,))
-    for fn, what, active in sorted(an.blind):
-        if active:
-            print("BLIND (active): %s: %s" % (fn, what))
+    new_blind, stale_blind = blind_drift(an, BLIND_BASELINE)
+    drift = caller_drift(an, EXEMPT, EXEMPT_CALLERS)
+    if args.entry != ap.get_default("entry"):
+        stale_blind = []
+        drift = [d for d in drift if not d.startswith("STALE")]
+    for fn in new_blind:
+        print("BLIND (active): %s: an indirect call this tool cannot follow, reached while the Java thread "
+              "is active; read what it calls and add it to BLIND_BASELINE with the reason" % fn)
+    for fn in stale_blind:
+        print("STALE BLIND_BASELINE row: %s has no indirect call reached while active; remove it" % fn)
+    for d in drift:
+        print(d)
     for fn in sorted(an.too_deep):
         print("BLIND (depth): %s" % fn)
     for name, caller in sorted(an.unknown.items()):
@@ -1190,9 +1593,11 @@ def main():
               "does and classify it: BLOCKING_FUNCS if it can wait (on I/O, another thread, a process "
               "or a server), else KNOWN_EXTERNALS, with a comment giving the reason either way"
               % (len(an.unknown), UNKNOWN_EXTERNAL_MAX))
-    print("%d unresolved sends, %d findings, %d exempted or baselined, %d unknown externals"
-          % (an.unresolved, len(real), len(used), len(an.unknown)))
-    return 1 if (real or stale or too_many) else 0
+    print("%d unresolved sends, %d findings, %d exempted or baselined (%d pending), %d unknown externals, "
+          "%d blind sites baselined, %d distinct SDK selectors sent while active (not fail closed)"
+          % (an.unresolved, len(real), len(used), sum(1 for r in used if EXEMPT.get(r) == PENDING),
+             len(an.unknown), len(BLIND_BASELINE) - len(stale_blind), len(an.sdk_sends)))
+    return 1 if (real or stale or too_many or new_blind or stale_blind or drift) else 0
 
 
 if __name__ == "__main__":
