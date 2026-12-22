@@ -11,7 +11,7 @@ Skirmish is a complete, full-stack real-time card battler in Java. Two players d
 
 **[Generate your project](/initializr/)** · **[Read the guide](/developer-guide/skirmish-implementors-guide/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/skirmish)**
 
-In the Initializr, choose the **Skirmish** card-battler template, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/skirmish/LICENSE): you can modify it, use it commercially and keep your changes private without royalties. The characters and buildings are KayKit models by Kay Lousberg, released under CC0.
+In the Initializr, choose the **Card battle game** card (Skirmish), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/skirmish/LICENSE): you can modify it, use it commercially and keep your changes private without royalties. The characters and buildings are KayKit models by Kay Lousberg, released under CC0.
 
 ## What comes with the application?
 

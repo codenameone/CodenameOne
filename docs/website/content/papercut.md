@@ -25,7 +25,7 @@ Under the paper it's the kind of game that usually starts with an engine: crowds
 
 **[Generate your project](/initializr/)** · **[Read the guide](/developer-guide/papercut-implementors-guide/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/papercut)**
 
-In the Initializr, choose the **Papercut** arena shooter template, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/papercut/LICENSE): you can modify it, use it commercially and keep your changes private without royalties. The art is drawn by a script in the project over CC0 paper textures from ambientCG, the sounds are CC0 from OpenGameArt, and the type is Gochi Hand and Patrick Hand under the SIL Open Font License, so there is nothing to buy or license.
+In the Initializr, choose the **Arena shooter** card (Papercut), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/papercut/LICENSE): you can modify it, use it commercially and keep your changes private without royalties. The art is drawn by a script in the project over CC0 paper textures from ambientCG, the sounds are CC0 from OpenGameArt, and the type is Gochi Hand and Patrick Hand under the SIL Open Font License, so there is nothing to buy or license.
 
 ## What comes with the application?
 

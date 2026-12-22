@@ -11,7 +11,7 @@ Pulse is a complete, full-stack fitness studio application in Java. Members book
 
 **[Generate your project](/initializr/)** · **[Read the user's guide](/developer-guide/pulse-users-guide/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/pulse)**
 
-In the Initializr, choose the **Pulse** fitness studio template, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/pulse/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
+In the Initializr, choose the **Fitness studio** card (Pulse), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/pulse/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
 
 ## What comes with the application?
 

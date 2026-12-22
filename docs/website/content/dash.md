@@ -20,7 +20,7 @@ Those are the parts other game frameworks leave to plugins, a second language an
 
 **[Generate your project](/initializr/)** · **[Read the guide](/developer-guide/dash-implementors-guide/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/dash)**
 
-In the Initializr, choose the **Dash** endless-runner template, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/dash/LICENSE): you can modify it, use it commercially and keep your changes private without royalties. The runners, the track and the city are built in code: there are no third-party models or textures to license.
+In the Initializr, choose the **Endless runner** card (Dash), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/dash/LICENSE): you can modify it, use it commercially and keep your changes private without royalties. The runners, the track and the city are built in code: there are no third-party models or textures to license.
 
 ## What comes with the application?
 

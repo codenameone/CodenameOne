@@ -251,12 +251,6 @@ InitializrHeroSubtitleDark {
     padding: 0;
 }
 
-
-
-
-
-
-
 /* ---------- Collapsible panel (card) ---------- */
 InitializrPanel {
     background-color: #FFFFFF;
@@ -304,8 +298,6 @@ InitializrPanelTitleDark {
     padding: 0;
 }
 
-
-
 InitializrPanelChevron {
     cn1-derive: Button;
     color: #A0A8BA;
@@ -335,9 +327,6 @@ InitializrPanelBodyDark {
     border-top: 2px solid #20407D;
     padding: 1.6mm 2.8mm 2.6mm 2.8mm;
 }
-
-/* ---------- Section title (Essentials, non-collapsible) ---------- */
-
 
 /* ---------- Fields ---------- */
 InitializrFieldLabel {

@@ -11,7 +11,7 @@ Savor is a complete, full-stack food-delivery application in Java. Customers bro
 
 **[Generate your project](/initializr/)** · **[Read the user's guide](/developer-guide/savor-users-guide/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/savor)**
 
-In the Initializr, choose the **Savor** food-delivery template, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/savor/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
+In the Initializr, choose the **Food delivery** card (Savor), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/savor/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
 
 ## What comes with the application?
 

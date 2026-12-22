@@ -11,7 +11,7 @@ Bastion is a complete, full-stack virtual bank in Java. Customers open accounts 
 
 **[Generate your project](/initializr/)** · **[Read the user's guide](/developer-guide/bastion-users-guide/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/bastion)**
 
-In the Initializr, choose the **Bastion** banking template, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/bastion/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
+In the Initializr, choose the **Banking** card (Bastion), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/bastion/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
 
 ## What comes with the application?
 

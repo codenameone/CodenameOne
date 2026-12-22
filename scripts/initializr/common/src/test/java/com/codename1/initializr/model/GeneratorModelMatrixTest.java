@@ -441,8 +441,7 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         for (String path : entries.keySet()) {
             server |= path.startsWith("python-backend/");
         }
-        assertTrue(server || edition == Template.PLAZA_PYTHON,
-                label + "the Python server is in");
+        assertTrue(server, label + "the Python server is in");
         int javaFiles = 0;
         for (String path : entries.keySet()) {
             if (path.startsWith("common/src/main/java/") && path.endsWith(".java")) {
@@ -1776,13 +1775,15 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertTrue(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "A", "com.acme.a", maven)
                 .stepsCanBeEmailed(), "an empty Java app's steps can be emailed");
         assertFalse(complete.cloudBuild, "a complete app runs locally first");
-        // ...and every complete app's README (Python editions included, once the
-        // release can build them) gives the same commands first.
+        // ...and every complete app's README gives the same commands first. Each is
+        // generated at its own gate, so the Python editions are read back too while
+        // the pinned release is still below theirs.
         for (Template t : Template.values()) {
-            if (!t.isFullStack() || !GeneratorModel.isTemplateOffered(t)) {
+            if (!t.isFullStack()) {
                 continue;
             }
-            GeneratorModel model = GeneratorModel.create(IDE.INTELLIJ, t, "A", "com.acme.a", maven.forFullStack());
+            GeneratorModel model = GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "A", "com.acme.a",
+                    maven.forFullStack(), GeneratorModel.templateSince(t));
             String readme;
             try {
                 readme = getText(model.collectProjectEntries(), "README.md");

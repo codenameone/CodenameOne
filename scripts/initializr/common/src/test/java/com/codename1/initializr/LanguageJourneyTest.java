@@ -60,6 +60,12 @@ public class LanguageJourneyTest extends AbstractTest {
         assertEqual(GeneratorModel.isTemplateOffered(edition) ? Template.BASTION : Template.BAREBONES,
                 app.selectedTemplate(), "and Java maps the edition back to the Java app");
 
+        // Selected directly, as its card does: the mapping back to Java runs whatever
+        // release the page is pinned to.
+        app.selectTemplate(Template.BASTION_PYTHON);
+        app.chooseLanguage(Initializr.JAVA);
+        assertEqual(Template.BASTION, app.selectedTemplate(), "Java maps a Python edition back to its Java app");
+
         app.chooseLanguage(Initializr.JAVA);
         app.selectTemplate(Template.WAYLINE);
         app.chooseLanguage(Initializr.PYTHON);

@@ -77,10 +77,10 @@ Build Codename One apps in the IDE you already know. Keep a single workflow from
     <div class="cn1-step-copy">
       <span class="cn1-step-kicker">Step 1</span>
       <h3>Create the project</h3>
-      <p>Scaffold a new project using the Codename One Initializr.</p>
+      <p>Create a new project with the Codename One Initializr.</p>
     </div>
     <div class="cn1-step-media">
-      <img src="/blog/moving-to-maven/codenameone-initializr-screenshot.png" alt="Create project" loading="lazy">
+      <img src="/proof/initializr-current.png" alt="The Codename One Initializr with Java and the empty app selected" loading="lazy">
     </div>
   </section>
 
