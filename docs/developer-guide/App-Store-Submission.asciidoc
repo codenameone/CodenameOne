@@ -253,10 +253,11 @@ walkthrough the agent follows.
 The site can also live in the project, next to the code it advertises.
 `mvn cn1:launchpad-publish` (`gradle cn1LaunchpadPublish`) writes a starter
 `launchpad/site.json` the first time. After that, each run creates or updates
-the site with that slug and prints its preview link. Once a site is live, a
-run changes it in public. Add `-Dlive=true`
-(`-Plive=true`) to publish it. The console's *Launch sites* page shows the
-report, the ideas waiting for review, the export and the beta invites.
+the site with that slug and prints its preview link. Add `-Dlive=true`
+(`-Plive=true`) to publish it. Once a site is live, a run would change the
+public page at once, so it is refused unless it has `-Dlive=true` too. The
+console's *Launch sites* page shows the report, the ideas waiting for review,
+the export and the beta invites.
 
 ==== Speed and abuse rules
 
@@ -292,7 +293,8 @@ Launchpad is free, so it guards against being used for spam or phishing:
 This walk-through builds the launch site of a planner app called Orbit, one
 change at a time. Each step is an edit to `launchpad/site.json` followed by
 `mvn cn1:launchpad-publish`, which updates the draft and prints its preview
-link. An agent makes the same edits through
+link. Use a slug that is not live yet: once the site is published, the goal
+changes it only with `-Dlive=true`. An agent makes the same edits through
 `PUT /api/v2/console/launchpad/sites/{id}`.
 
 ===== Step 1: The smallest site

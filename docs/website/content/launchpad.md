@@ -71,7 +71,7 @@ the agent.
 ```bash
 mvn cn1:launchpad-publish              # first run writes launchpad/site.json
 mvn cn1:launchpad-publish              # creates or updates the site, prints its link
-mvn cn1:launchpad-publish -Dlive=true  # publishes it
+mvn cn1:launchpad-publish -Dlive=true  # publishes it, and is needed to change a live site
 ```
 
 Gradle projects run `gradle cn1LaunchpadPublish` with the same options as

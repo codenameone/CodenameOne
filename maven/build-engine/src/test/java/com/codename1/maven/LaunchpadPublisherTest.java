@@ -210,6 +210,24 @@ class LaunchpadPublisherTest {
     }
 
     @Test
+    void aLiveSiteChangesOnlyWhenThePushIsAskedToPublish(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("site.json").toFile();
+        Files.write(file.toPath(), "{\"slug\":\"orbit\",\"spec\":{\"title\":\"Next\"}}".getBytes(StandardCharsets.UTF_8));
+        existing = "{\"id\":\"s1\",\"slug\":\"orbit\",\"status\":\"LIVE\"}";
+        putStatus = "LIVE";
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());
+        // A run meant for a draft (a tutorial step on a slug that has since gone live) sends nothing.
+        BuildException e = assertThrows(BuildException.class, () -> lp.publish(base, "t", file, null, false));
+        assertTrue(e.getMessage().contains("-Dlive=true"), e.getMessage());
+        assertEquals(1, requests.size(), "only the listing went out: " + requests);
+        assertTrue(requests.get(0).startsWith("GET "), requests.get(0));
+
+        assertEquals(base + "/launch/orbit", lp.publish(base, "t", file, null, true));
+        assertTrue(requests.get(2).startsWith("PUT /appsec/7.0/launchpad/sites/s1 "), requests.get(2));
+        assertEquals(3, requests.size(), "a live site is not published again: " + requests);
+    }
+
+    @Test
     void aFileWithoutSlugOrSpecFailsOffline(@TempDir Path dir) throws Exception {
         File file = dir.resolve("site.json").toFile();
         Files.write(file.toPath(), "{\"spec\":{}}".getBytes(StandardCharsets.UTF_8));

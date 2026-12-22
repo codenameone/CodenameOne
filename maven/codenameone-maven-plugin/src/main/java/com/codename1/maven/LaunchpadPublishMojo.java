@@ -33,8 +33,9 @@ import org.apache.maven.plugins.annotations.Parameter;
  * Sends the app's launch site, {@code launchpad/site.json}, to the Codename One
  * build cloud: a free waitlist page at {@code /launch/<slug>} with confirmed
  * signups, referrals, A/B variants and ideas. The first run writes a starter
- * file and stops; later runs create the site as a draft (or update it; a live site
- * changes in public) and print its link. {@code -Dlive=true} publishes it. See {@link LaunchpadPublisher};
+ * file and stops; later runs create the site as a draft (or update it) and print its
+ * link. {@code -Dlive=true} publishes it, and is needed to change a site that is already
+ * live, since that changes the public page. See {@link LaunchpadPublisher};
  * the Gradle twin is {@code cn1LaunchpadPublish}.
  */
 @Mojo(name = "launchpad-publish", requiresProject = true)

@@ -117,10 +117,11 @@ For a launch the developer wants versioned with the app, write the site to
 unlinks the program, and leaving it out keeps the current link) and run
 `mvn cn1:launchpad-publish` (`gradle cn1LaunchpadPublish`). The first run
 writes a starter file if none exists. Later runs create or update the site by
-slug and print the link. A new site stays a draft; a site that is already live
-changes in public at once, so say so before running it. `-Dlive=true`
+slug and print the link. A new site stays a draft. `-Dlive=true`
 (`-Plive=true` for Gradle) publishes it under the developer's own sign-in, so ask
-before adding it.
+before adding it. A site that is already live changes the public page at once,
+so the goal refuses to save one without `-Dlive=true`: ask before adding it
+there too, or try the change on a draft with another slug.
 
 ## Run the launch
 

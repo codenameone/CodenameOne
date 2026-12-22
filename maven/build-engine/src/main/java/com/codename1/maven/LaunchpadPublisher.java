@@ -44,8 +44,9 @@ import org.json.JSONObject;
 ///
 /// A push creates the site the first time and replaces its content after that,
 /// matched by slug. A new site stays a draft, opened through the preview link it
-/// prints, unless the push is asked to publish it; a site that is already live is
-/// updated in public. The Maven goal is
+/// prints, unless the push is asked to publish it. A site that is already live
+/// changes only when the push is asked to publish too, since its content would be
+/// replaced in public at once. The Maven goal is
 /// `cn1:launchpad-publish`, the Gradle task `cn1LaunchpadPublish`.
 public final class LaunchpadPublisher {
     /// The site file, relative to the Codename One project folder.
@@ -149,8 +150,13 @@ public final class LaunchpadPublisher {
 
     /// Creates or updates the site; with `live`, publishes it too.
     ///
-    /// Note that a run without `live` still changes a site that is already `LIVE`: its content is
-    /// replaced in public at once. That is how a live page gets a fix; the log says so.
+    /// A site that is already `LIVE` is changed only with `live`, because its content would be
+    /// replaced in public at once: a run that means to update a draft (a tutorial's step, an agent
+    /// told to preview a change) is refused before it sends anything, naming the flag. Without that,
+    /// `live` would guard publishing but not the edit that changes the same public page, and the
+    /// approval an agent waits for over MCP to edit a live site would have a way around it here.
+    /// The status is the one the listing just returned; the owner going live from the console
+    /// between that read and the save is the only window, and it is their own two actions.
     ///
     /// `live` publishes under the developer's own sign-in, as `cn1:metadata-push` changes a public
     /// store listing. The approvals an agent waits for bound the token it holds over MCP, which
@@ -177,7 +183,13 @@ public final class LaunchpadPublisher {
             Object beta = site.get("betaProgramId");
             body.put("betaProgramId", JSONObject.NULL.equals(beta) ? "" : beta);
         }
-        String id = find(base, token, slug);
+        JSONObject found = find(base, token, slug);
+        String id = found == null ? null : found.getString("id");
+        if (found != null && !live && "LIVE".equals(found.optString("status"))) {
+            throw new BuildException("/launch/" + slug + " is live, so saving this file would change the"
+                    + " public page at once. Run again with -Dlive=true (-Plive=true for Gradle) to update it,"
+                    + " or give the file another slug to try the change on a draft.");
+        }
         StoreMetadata.HttpResult r;
         if (id == null) {
             body.put("slug", slug);
@@ -243,13 +255,13 @@ public final class LaunchpadPublisher {
         return sb.toString();
     }
 
-    private String find(String base, String token, String slug) throws BuildException {
+    private JSONObject find(String base, String token, String slug) throws BuildException {
         JSONArray sites = answer(http.httpJson("GET", base + API + "/sites", token, null), "list launch sites")
                 .optJSONArray("sites");
         for (int i = 0; sites != null && i < sites.length(); i++) {
             JSONObject s = sites.getJSONObject(i);
             if (slug.equals(s.optString("slug"))) {
-                return s.getString("id");
+                return s;
             }
         }
         return null;
