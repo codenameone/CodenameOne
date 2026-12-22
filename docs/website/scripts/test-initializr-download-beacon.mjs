@@ -238,12 +238,17 @@ function runPage({ beaconThrows = false, stepsResult = true, noBeacon = false } 
     classList: { add() {}, toggle() {}, contains: () => false },
     style: { setProperty() {} },
     offsetHeight: 76,
+    getAttribute: () => null,
   });
-  const frame = { ...element(), contentWindow: frameWindow };
+  const frame = { ...element(), contentWindow: frameWindow,
+    getAttribute: (name) => (name === "data-src" ? "/initializr-app/" : null) };
+  const stored = {};
   const window = {
     addEventListener(type, listener) { listeners[type] = listener; },
     requestAnimationFrame(fn) { fn(); },
     setTimeout() {},
+    setInterval() { return 1; },
+    clearInterval() {},
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     cn1InitializrBeacon: {
       send(pkg, template) {
@@ -268,11 +273,19 @@ function runPage({ beaconThrows = false, stepsResult = true, noBeacon = false } 
   };
   if (noBeacon) delete window.cn1InitializrBeacon;
   vm.runInNewContext(pageScript, {
-    window, document, localStorage: { getItem: () => null },
+    window, document,
+    localStorage: { getItem: () => null, setItem: (key, value) => { stored[key] = value; } },
   });
   const post = (data, source = frameWindow) =>
     listeners.message({ source, data, origin: "https://www.codenameone.com" });
-  return { post, sends, steps, crisp, answers };
+  return { post, sends, steps, crisp, answers, frame, stored };
+}
+
+// The app's loading screen is told the site's theme before the frame starts loading it.
+{
+  const page = runPage();
+  assert.equal(page.stored["cn1.splashAppearance"], "light", "the theme the app's loading screen reads");
+  assert.equal(page.frame.src, "/initializr-app/", "the frame starts once the theme is stored");
 }
 
 {
