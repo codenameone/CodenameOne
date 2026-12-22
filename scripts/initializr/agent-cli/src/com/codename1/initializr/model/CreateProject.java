@@ -172,6 +172,19 @@ public final class CreateProject {
             usage("template " + template + " is not offered at this release; run with --list");
             System.exit(2);
         }
+        // The same words the web page refuses: a reserved name passes the patterns above
+        // and gives a project whose first build fails.
+        String nameBy = ProjectNames.classNameReservedBy(name, t.IS_KOTLIN);
+        if (nameBy != null) {
+            usage("--name cannot be " + name + ": " + nameBy + " reserves that name");
+            System.exit(2);
+        }
+        String segment = ProjectNames.reservedPackageSegment(pkg, t.IS_KOTLIN);
+        if (segment != null) {
+            usage("--package cannot use " + segment + ": "
+                    + ProjectNames.packageSegmentReservedBy(segment, t.IS_KOTLIN) + " reserves that name");
+            System.exit(2);
+        }
         // A complete-app template ships as its own download (templates/<name>.jar
         // beside cn1-create.jar), so the common case stays small. create-app.sh
         // adds it to the class path; without it the generator would fail deep

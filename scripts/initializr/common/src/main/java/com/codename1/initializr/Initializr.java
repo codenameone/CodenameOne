@@ -29,6 +29,7 @@ import com.codename1.components.SpanLabel;
 import com.codename1.components.ToastBar;
 import com.codename1.initializr.model.GeneratorModel;
 import com.codename1.initializr.model.IDE;
+import com.codename1.initializr.model.ProjectNames;
 import com.codename1.initializr.model.ProjectOptions;
 import com.codename1.initializr.model.Template;
 import com.codename1.initializr.ui.AppIcon;
@@ -113,6 +114,8 @@ public class Initializr extends Lifecycle {
 
     /// Whether the page has room for the preview beside the form.
     private boolean wide;
+    /// Set by the first press of Generate or Open in browser: an empty field is named from then on.
+    private boolean submitAttempted;
 
     /// The columns the card grids were last built with, so a resize that changes
     /// them rebuilds the cards even when the page stays wide or narrow.
@@ -147,8 +150,10 @@ public class Initializr extends Lifecycle {
 
         final TextField appNameField = new TextField("MyAppName", "Main Class Name");
         final TextField packageField = new TextField("com.example.myapp", "Package Name");
-        final Label appNameError = new Label("");
-        final Label packageError = new Label("");
+        // Wrapping, not truncated: on a phone the end of a reason, which names the
+        // language that refuses the word, was cut off.
+        final SpanLabel appNameError = new SpanLabel("");
+        final SpanLabel packageError = new SpanLabel("");
         final IDE[] selectedIde = new IDE[]{IDE.INTELLIJ};
         final boolean[] includeLocalizationBundles = new boolean[]{false};
         final ProjectOptions.PreviewLanguage[] previewLanguage = new ProjectOptions.PreviewLanguage[]{ProjectOptions.PreviewLanguage.ENGLISH};
@@ -169,8 +174,8 @@ public class Initializr extends Lifecycle {
 
         appNameField.setUIID("InitializrField");
         packageField.setUIID("InitializrField");
-        appNameError.setUIID("InitializrValidationError");
-        packageError.setUIID("InitializrValidationError");
+        appNameError.setTextUIID("InitializrValidationError");
+        packageError.setTextUIID("InitializrValidationError");
         show(appNameError, false);
         show(packageError, false);
 
@@ -316,7 +321,8 @@ public class Initializr extends Lifecycle {
                 return;
             }
             if (!validateInputs(appNameField, packageField)) {
-                updateValidationErrorLabels(appNameField, packageField, appNameError, packageError, true);
+                submitAttempted = true;
+                updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 form.revalidate();
                 revealInvalidField(column, appNameField, appNameError, packageField, packageError);
                 ToastBar.showErrorMessage("Please fix validation errors before generating.");
@@ -339,7 +345,8 @@ public class Initializr extends Lifecycle {
         });
         browserButton.addActionListener(e -> {
             if (!validateInputs(appNameField, packageField)) {
-                updateValidationErrorLabels(appNameField, packageField, appNameError, packageError, true);
+                submitAttempted = true;
+                updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 form.revalidate();
                 revealInvalidField(column, appNameField, appNameError, packageField, packageError);
                 ToastBar.showErrorMessage("Please fix validation errors before opening the project.");
@@ -1486,141 +1493,94 @@ public class Initializr extends Lifecycle {
     // ---------- summary + validation ----------
 
     private boolean validateInputs(TextField appNameField, TextField packageField) {
-        String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
-        String packageName = packageField.getText() == null ? "" : packageField.getText().trim();
-        return isValidClassName(appName) && isValidPackageName(packageName);
+        return classNameProblem(text(appNameField)) == null && packageNameProblem(text(packageField)) == null;
     }
 
-    private void updateValidationErrorLabels(TextField appNameField, TextField packageField, Label appNameError, Label packageError) {
-        updateValidationErrorLabels(appNameField, packageField, appNameError, packageError, false);
+    private static String text(TextField field) {
+        return field.getText() == null ? "" : field.getText().trim();
     }
 
-    /// Shows why each field is refused. An empty field says nothing while it is being
-    /// typed into, and is named only when Generate or Open in browser is pressed.
-    private void updateValidationErrorLabels(TextField appNameField, TextField packageField, Label appNameError,
-            Label packageError, boolean submitting) {
-        String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
-        String packageName = packageField.getText() == null ? "" : packageField.getText().trim();
-
-        String appNameMessage = isValidClassName(appName) ? ""
-                : appName.length() == 0 ? (submitting ? "Enter a main class name." : "")
-                : isReservedWord(appName) || isRestrictedTypeName(appName)
-                ? "Main class cannot be " + appName + ": Java reserves that name."
-                : isKotlinKeyword(appName)
-                ? "Main class cannot be " + appName + ": Kotlin reserves that name."
-                : "Main class must start with a letter and use only letters and digits.";
-        String packageMessage = isValidPackageName(packageName) ? ""
-                : packageName.length() == 0 ? (submitting ? "Enter a package name, such as com.example.myapp." : "")
-                : "Package must be two or more dot-separated names of letters and digits, none of them a word "
-                + (language == KOTLIN ? "Java or Kotlin" : "Java") + " reserves.";
-
+    /// Shows why each field is refused. An empty field says nothing while the form is
+    /// being filled in, and is named from the first press of Generate or Open in
+    /// browser on, until it is filled.
+    private void updateValidationErrorLabels(TextField appNameField, TextField packageField, SpanLabel appNameError,
+            SpanLabel packageError) {
+        String appName = text(appNameField);
+        String packageName = text(packageField);
+        String appNameMessage = appName.length() == 0 && !submitAttempted ? "" : orEmpty(classNameProblem(appName));
+        String packageMessage = packageName.length() == 0 && !submitAttempted ? ""
+                : orEmpty(packageNameProblem(packageName));
         appNameError.setText(appNameMessage);
-        appNameError.setHidden(appNameMessage.length() == 0);
-        appNameError.setVisible(appNameMessage.length() > 0);
-
+        show(appNameError, appNameMessage.length() > 0);
         packageError.setText(packageMessage);
-        packageError.setHidden(packageMessage.length() == 0);
-        packageError.setVisible(packageMessage.length() > 0);
+        show(packageError, packageMessage.length() > 0);
     }
 
-    private boolean isValidClassName(String value) {
-        if (value == null || value.length() == 0) {
-            return false;
+    /// Why the main class is refused, or null when the project builds with it.
+    String classNameProblem(String name) {
+        if (name.length() == 0) {
+            return "Enter a main class name.";
         }
-        if (!isAsciiLetter(value.charAt(0))) {
-            return false;
+        if (!isIdentifier(name, 0, name.length())) {
+            return "Main class must start with a letter and use only letters and digits.";
         }
-        for (int i = 1; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (!isAsciiLetterOrDigit(c)) {
-                return false;
-            }
-        }
-        return !isReservedWord(value) && !isRestrictedTypeName(value) && !isKotlinKeyword(value);
+        String by = ProjectNames.classNameReservedBy(name, language == KOTLIN);
+        return by == null ? null : "Main class cannot be " + name + ": " + by + " reserves that name.";
     }
 
-    /// Kotlin's hard keywords, refused only while Kotlin is chosen: a Kotlin project's
-    /// package and main class are written into a .kt file, where `package com.fun.app`
-    /// does not compile. The ones Java also reserves are already refused for every language.
-    private static final String[] KOTLIN_KEYWORDS = {
-        "as", "fun", "in", "is", "object", "typealias", "typeof", "val", "var", "when"
-    };
+    /// Why the package is refused, or null when the project builds with it.
+    String packageNameProblem(String name) {
+        if (name.length() == 0) {
+            return "Enter a package name, such as com.example.myapp.";
+        }
+        if (!isDottedName(name)) {
+            return "Package must be two or more names of letters and digits joined by dots, "
+                    + "such as com.example.myapp.";
+        }
+        boolean kotlin = language == KOTLIN;
+        String segment = ProjectNames.reservedPackageSegment(name, kotlin);
+        return segment == null ? null : "Package cannot use " + segment + ": "
+                + ProjectNames.packageSegmentReservedBy(segment, kotlin) + " reserves that name.";
+    }
 
-    private boolean isKotlinKeyword(String value) {
-        if (language != KOTLIN) {
-            return false;
-        }
-        for (String word : KOTLIN_KEYWORDS) {
-            if (word.equals(value)) {
-                return true;
-            }
-        }
-        return false;
+    private static String orEmpty(String s) {
+        return s == null ? "" : s;
     }
 
     /// Brings the first refused field into view with its caption and reason, and focuses
     /// it. Generate is at the top of the page and the fields are in step 3, so a press
     /// from anywhere else left the reason out of sight.
-    private void revealInvalidField(Container column, TextField appNameField, Label appNameError,
-            TextField packageField, Label packageError) {
-        String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
-        boolean nameRefused = !isValidClassName(appName);
+    private void revealInvalidField(Container column, TextField appNameField, Component appNameError,
+            TextField packageField, Component packageError) {
+        boolean nameRefused = classNameProblem(text(appNameField)) != null;
         TextField field = nameRefused ? appNameField : packageField;
-        Label reason = nameRefused ? appNameError : packageError;
+        Component reason = nameRefused ? appNameError : packageError;
         // The caption row and the field share a parent; the reason is the next sibling.
         Component row = field.getParent() != null ? field.getParent() : field;
         int top = row.getAbsoluteY();
         int bottom = reason.isHidden() ? field.getAbsoluteY() + field.getHeight()
                 : reason.getAbsoluteY() + reason.getHeight();
-        column.scrollRectToVisible(row.getX(), row.getY(), row.getWidth(), Math.max(row.getHeight(), bottom - top), row);
+        // A view tall, so the row lands at the top of the column whichever way it
+        // scrolls: at the bottom edge the reason sat under the toast that follows, and
+        // under the website's chat launcher.
+        int view = column.getHeight() - column.getStyle().getVerticalPadding();
+        // At once, as a browser's own form validation does. Focusing jumps without
+        // animation, and a glide started first would resume from the old position.
+        boolean smooth = column.isSmoothScrolling();
+        column.setSmoothScrolling(false);
+        column.scrollRectToVisible(row.getX(), row.getY(), row.getWidth(), Math.max(bottom - top, view), row);
+        column.setSmoothScrolling(smooth);
+        // The field is in view now, so focusing it scrolls nothing.
         field.requestFocus();
     }
 
-    /// Names Java 10 and later refuse for a type, though a package may use them.
-    private static final String[] RESTRICTED_TYPE_NAMES = {"var", "yield", "record", "sealed", "permits"};
-
-    static boolean isRestrictedTypeName(String value) {
-        for (String word : RESTRICTED_TYPE_NAMES) {
-            if (word.equals(value)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// The Java keywords and literals: a class or package named after one does not compile,
-    /// and a Python project's main class is a Java class too.
-    private static final String[] RESERVED_WORDS = {
-        "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
-        "continue", "default", "do", "double", "else", "enum", "extends", "false", "final", "finally",
-        "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long",
-        "native", "new", "null", "package", "private", "protected", "public", "return", "short",
-        "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws",
-        "transient", "true", "try", "void", "volatile", "while"
-    };
-
-    static boolean isReservedWord(String value) {
-        for (String word : RESERVED_WORDS) {
-            if (word.equals(value)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean isValidPackageName(String value) {
-        if (value == null || value.length() == 0) {
-            return false;
-        }
+    private boolean isDottedName(String value) {
         int start = 0;
         int dots = 0;
         for (int i = 0; i <= value.length(); i++) {
             boolean atEnd = i == value.length();
             if (atEnd || value.charAt(i) == '.') {
-                if (i == start) {
-                    return false;
-                }
-                if (!isValidIdentifierPart(value, start, i)) {
+                if (!isIdentifier(value, start, i)) {
                     return false;
                 }
                 if (!atEnd) {
@@ -1632,18 +1592,16 @@ public class Initializr extends Lifecycle {
         return dots > 0;
     }
 
-    private boolean isValidIdentifierPart(String value, int start, int end) {
-        if (!isAsciiLetter(value.charAt(start))) {
+    private boolean isIdentifier(String value, int start, int end) {
+        if (end <= start || !isAsciiLetter(value.charAt(start))) {
             return false;
         }
         for (int i = start + 1; i < end; i++) {
-            char c = value.charAt(i);
-            if (!isAsciiLetterOrDigit(c)) {
+            if (!isAsciiLetterOrDigit(value.charAt(i))) {
                 return false;
             }
         }
-        String part = value.substring(start, end);
-        return !isReservedWord(part) && !isKotlinKeyword(part);
+        return true;
     }
 
     private boolean isAsciiLetter(char c) {

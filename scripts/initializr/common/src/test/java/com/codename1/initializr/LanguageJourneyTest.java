@@ -22,9 +22,12 @@
  */
 package com.codename1.initializr;
 
+import com.codename1.components.SpanLabel;
 import com.codename1.initializr.model.GeneratorModel;
+import com.codename1.initializr.model.ProjectNames;
 import com.codename1.initializr.model.Template;
 import com.codename1.testing.AbstractTest;
+import com.codename1.ui.Button;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
@@ -110,7 +113,7 @@ public class LanguageJourneyTest extends AbstractTest {
         mainClass.setText("MyAppName");
         assertTrue(findLabel(Display.getInstance().getCurrent(), "reserves that name") == null,
                 "a valid name clears the reason");
-        assertTrue(Initializr.isReservedWord("int") && !Initializr.isReservedWord("Int"),
+        assertTrue(ProjectNames.isJavaReservedWord("int") && !ProjectNames.isJavaReservedWord("Int"),
                 "only the exact word is reserved");
         mainClass.setText("record");
         assertNotNull(findLabel(Display.getInstance().getCurrent(), "cannot be record: Java reserves"),
@@ -121,21 +124,54 @@ public class LanguageJourneyTest extends AbstractTest {
         // refused while Kotlin is chosen, and only then.
         mainClass.setText("val");
         packageName.setText("com.fun.app");
-        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserves that name") == null
-                && findLabel(Display.getInstance().getCurrent(), "none of them a word") == null,
+        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserves that name") == null,
                 "Kotlin's keywords are ordinary names in a Java project");
         app.chooseLanguage(Initializr.KOTLIN);
         assertNotNull(findLabel(Display.getInstance().getCurrent(), "cannot be val: Kotlin reserves"),
                 "a Kotlin keyword is refused as a Kotlin project's main class");
-        assertNotNull(findLabel(Display.getInstance().getCurrent(), "Java or Kotlin reserves"),
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "Package cannot use fun: Kotlin reserves"),
                 "a Kotlin keyword is refused in a Kotlin project's package");
         app.chooseLanguage(Initializr.JAVA);
-        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserves that name") == null
-                && findLabel(Display.getInstance().getCurrent(), "none of them a word") == null,
+        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserves that name") == null,
                 "leaving Kotlin clears the reasons");
         packageName.setText("com.example.myapp");
         mainClass.setText("MyAppName");
+
+        // An empty field says nothing while the form is filled in; Generate names it, and
+        // it stays named until it is filled, whatever else is typed meanwhile.
+        mainClass.setText("");
+        assertTrue(findLabel(Display.getInstance().getCurrent(), "Enter a main class name") == null,
+                "an empty field is not named before Generate is pressed");
+        Button generate = findButton(Display.getInstance().getCurrent(), "Generate Project");
+        assertNotNull(generate, "the Generate button");
+        generate.pressed();
+        generate.released();
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "Enter a main class name"),
+                "Generate names the empty field");
+        packageName.setText("com.example.other");
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "Enter a main class name"),
+                "typing in another field keeps the empty one named");
+        mainClass.setText("MyAppName");
+        assertTrue(findLabel(Display.getInstance().getCurrent(), "Enter a main class name") == null,
+                "filling the field clears its reason");
+        packageName.setText("com.example.myapp");
         return true;
+    }
+
+    private static Button findButton(Container parent, String text) {
+        for (int i = 0; i < parent.getComponentCount(); i++) {
+            Component c = parent.getComponentAt(i);
+            if (c instanceof Button && text.equals(((Button) c).getText())) {
+                return (Button) c;
+            }
+            if (c instanceof Container) {
+                Button inner = findButton((Container) c, text);
+                if (inner != null) {
+                    return inner;
+                }
+            }
+        }
+        return null;
     }
 
     private static Component find(Container parent, String hint) {
@@ -154,15 +190,16 @@ public class LanguageJourneyTest extends AbstractTest {
         return null;
     }
 
-    private static Label findLabel(Container parent, String text) {
+    /// A visible Label or SpanLabel whose text contains `text`.
+    private static Component findLabel(Container parent, String text) {
         for (int i = 0; i < parent.getComponentCount(); i++) {
             Component c = parent.getComponentAt(i);
-            if (c instanceof Label && ((Label) c).getText() != null && ((Label) c).getText().indexOf(text) >= 0
-                    && c.isVisible() && !c.isHidden()) {
-                return (Label) c;
+            String t = c instanceof Label ? ((Label) c).getText() : c instanceof SpanLabel ? ((SpanLabel) c).getText() : null;
+            if (t != null && t.indexOf(text) >= 0 && c.isVisible() && !c.isHidden()) {
+                return c;
             }
             if (c instanceof Container) {
-                Label inner = findLabel((Container) c, text);
+                Component inner = findLabel((Container) c, text);
                 if (inner != null) {
                     return inner;
                 }
@@ -170,4 +207,5 @@ public class LanguageJourneyTest extends AbstractTest {
         }
         return null;
     }
+
 }
