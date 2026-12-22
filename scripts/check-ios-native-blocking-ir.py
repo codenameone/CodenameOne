@@ -100,6 +100,53 @@ BLOCKING_FUNCS = {
     "pthread_cond_wait", "pthread_cond_timedwait", "pthread_join", "sem_wait",
     "usleep", "sleep", "nanosleep", "CFRunLoopRun", "CFRunLoopRunInMode",
 }
+# SDK and libc functions with no body in the IR that do not wait. A name matching
+# neither these nor a defined function is an "unknown external" (see unknown_external).
+KNOWN_EXTERNAL_PREFIXES = (
+    "llvm.", "objc_", "_objc_", "class_", "object_", "sel_", "method_", "ivar_", "protocol_",
+    "CF", "CG", "CT", "CV", "CA", "CM", "CC_", "CCCrypt", "CCHmac", "CCKey", "Sec", "NS", "UI", "AV",
+    "MT", "GLK", "gl", "vDSP_", "vImage", "dispatch_", "os_", "_os_", "pthread_", "atomic_",
+    "__atomic", "__sync", "__cxa_", "_Unwind", "__stack_chk", "__memcpy", "__memset", "__memmove",
+    "__strcpy", "__strcat", "__sprintf", "__snprintf", "__vsnprintf", "mem", "str", "wcs", "mb",
+    "sqlite3_", "xml", "inflate", "deflate", "crc32", "adler32", "arc4random", "mach_",
+    "SC", "_dyld", "dlsym", "dlopen", "notify_", "Audio", "MK", "CL", "LA", "WK", "PH", "JS",
+    "AB", "CNCopy", "UTType",
+    # The port's own C rasterizer (Renderer.c / Stroker.c): pure computation.
+    "Renderer_", "Stroker_",
+    # The prebuilt llama bridge: accessors and inference compute, nothing waits on
+    # another thread.
+    "cn1llama_",
+    # Translated static accessors: Java code, judged as such.
+    "get_static_", "set_static_",
+)
+KNOWN_EXTERNALS = {
+    "malloc", "calloc", "realloc", "free", "posix_memalign", "abort", "exit", "printf", "fprintf",
+    "sprintf", "snprintf", "vsnprintf", "vsprintf", "asprintf", "vasprintf", "puts", "putchar",
+    "fputs", "fflush", "fwrite", "fread", "fopen", "fclose", "fseek", "ftell", "fileno", "open",
+    "close", "read", "write", "lseek", "stat", "fstat", "lstat", "unlink", "rename", "mkdir",
+    "rmdir", "opendir", "readdir", "closedir", "access", "getpid", "gettimeofday",
+    "clock_gettime", "time", "localtime_r", "gmtime_r", "mktime", "timegm", "strftime", "qsort",
+    "bsearch", "abs", "labs", "llabs", "atoi", "atol", "atof", "isnan", "isinf", "sin", "cos",
+    "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "exp", "log", "log10", "pow",
+    "sqrt", "cbrt", "ceil", "floor", "fmod", "round", "rint", "sinf", "cosf", "tanf", "atan2f",
+    "sqrtf", "powf", "expf", "logf", "floorf", "ceilf", "fmodf", "roundf", "fabs", "fabsf",
+    "hypot", "hypotf", "log1p", "expm1", "frexp", "ldexp", "modf", "nextafter", "nextafterf",
+    "getenv", "setenv", "uname", "sysctlbyname", "sysctl", "raise", "signal", "sigaction",
+    "backtrace", "backtrace_symbols", "syslog", "sched_yield", "isatty", "random", "rand",
+    "srand", "drand48", "bzero", "fcntl", "ioctl", "getsockopt", "setsockopt", "socket",
+    "inet_ntop", "inet_pton", "htons", "ntohs", "htonl", "ntohl", "getifaddrs", "freeifaddrs",
+    "if_nametoindex", "uuid_generate", "uuid_unparse", "compress", "uncompress", "toupper",
+    "tolower", "isspace", "isdigit", "isalpha", "isalnum", "setjmp", "longjmp", "_setjmp",
+    "_longjmp", "sigsetjmp", "siglongjmp", "_Block_copy", "_Block_release",
+    "_Block_object_assign", "_Block_object_dispose", "getThreadLocalData", "__error",
+    "__isPlatformVersionAtLeast", "bind", "listen", "dladdr", "dup", "dup2", "pipe", "getfsstat",
+    "getpagesize", "inet_ntoa", "realpath$DARWIN_EXTSN", "statfs", "syscall",
+}
+# Unknown externals reached while active (see unknown_external) above which the
+# check fails: more means a helper of ours lost its body, or a new SDK family needs
+# classifying above by someone who has read whether it can wait. The fixture test
+# sets its own expectation (SELF_TEST_UNKNOWN).
+UNKNOWN_EXTERNAL_MAX = 0
 LOCK_FUNCS = {"objc_sync_enter", "pthread_mutex_lock", "os_unfair_lock_lock",
               "pthread_rwlock_rdlock", "pthread_rwlock_wrlock", "pthread_spin_lock"}
 UNLOCK_FUNCS = {"objc_sync_exit", "pthread_mutex_unlock", "os_unfair_lock_unlock",
@@ -483,6 +530,9 @@ class Analysis:
                 self.by_sel.setdefault(m.group(2), []).append(n)
         self.unresolved = 0
         self.blind = set()
+        # External functions (declared, never defined in the IR) reached while the
+        # Java thread is active that no table here classifies: name -> first caller.
+        self.unknown = {}
         self.too_deep = set()
         self._summary = {}
         self._holder_hazard = {}
@@ -515,6 +565,23 @@ class Analysis:
             # over-approximate: an unknown receiver may be any implementer
             self.unresolved += 1
         return cands
+
+    def unknown_external(self, name):
+        """True for a callee with no body here that no table classifies.
+
+        Such a call is walked as if it returned at once. That is right for the SDK's
+        C APIs, but a helper of our own whose definition is missing from the IR (a
+        file left out of the compile, a renamed native) would then be read as
+        non-blocking without anyone noticing -- so they are counted and the count
+        is held to UNKNOWN_EXTERNAL_MAX."""
+        if name in self.fns or name in IGNORED or name in self.helpers:
+            return False
+        if NATIVE_ENTRY.match(name) or self.java(("call", name)):
+            # Translated Java: no body in the natives' IR by design, judged as "enters Java".
+            return False
+        if name in BLOCKING_FUNCS or name in LOCK_FUNCS or name in KNOWN_EXTERNALS:
+            return False
+        return not name.startswith(KNOWN_EXTERNAL_PREFIXES)
 
     def primitive(self, ev):
         """Description when the event itself waits, else None."""
@@ -678,6 +745,8 @@ class Analysis:
                         active = go(c, active, held, path + [fn], depth + 1)
                     if ev[0] == "call" and ev[1].startswith("%"):
                         self.blind.add((fn, "indirect call (function pointer / inline block)", active))
+                    elif ev[0] == "call" and active and self.unknown_external(ev[1]):
+                        self.unknown.setdefault(ev[1], fn)
             seen[sig] = active
             return active
 
@@ -763,6 +832,10 @@ SELF_TEST_EXPECT = {
 }
 
 
+# The fixture helper with no body that must be counted as an unknown external.
+SELF_TEST_UNKNOWN = {"cn1FixMissingHelper"}
+
+
 def analyse(lls, helpers, entry_re):
     fns, supers = {}, {}
     for p in sorted(lls):
@@ -790,6 +863,9 @@ def self_test(helpers):
         ok = False
     for extra in sorted(got - SELF_TEST_EXPECT):
         print("SELF-TEST FAIL: unexpected %s finding in %s (a clean fixture was reported)" % extra)
+        ok = False
+    if set(an.unknown) != SELF_TEST_UNKNOWN:
+        print("SELF-TEST FAIL: unknown externals %s, expected %s" % (sorted(an.unknown), sorted(SELF_TEST_UNKNOWN)))
         ok = False
     for k, floor in (("entries", 8), ("yields", 2), ("resumes", 2), ("locks", 3), ("main-only events", 3)):
         if stats[k] < floor:
@@ -858,8 +934,16 @@ def main():
             print("BLIND (active): %s: %s" % (fn, what))
     for fn in sorted(an.too_deep):
         print("BLIND (depth): %s" % fn)
-    print("%d unresolved sends, %d findings, %d exempted or baselined" % (an.unresolved, real, len(used)))
-    return 1 if (real or stale) else 0
+    for name, caller in sorted(an.unknown.items()):
+        print("UNKNOWN EXTERNAL (active): %s, first from %s" % (name, caller))
+    too_many = len(an.unknown) > UNKNOWN_EXTERNAL_MAX
+    if too_many:
+        print("ERROR: %d unknown external callees reached while active, limit %d: classify each in "
+              "KNOWN_EXTERNALS / BLOCKING_FUNCS after checking whether it can wait"
+              % (len(an.unknown), UNKNOWN_EXTERNAL_MAX))
+    print("%d unresolved sends, %d findings, %d exempted or baselined, %d unknown externals"
+          % (an.unresolved, real, len(used), len(an.unknown)))
+    return 1 if (real or stale or too_many) else 0
 
 
 if __name__ == "__main__":

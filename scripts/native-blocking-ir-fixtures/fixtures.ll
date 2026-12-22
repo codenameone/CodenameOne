@@ -164,6 +164,15 @@ define void @com_codename1_Fix_javaUnderLock__(ptr noundef %0) #1 {
 declare void @com_codename1_Java_callback__(ptr noundef) #4
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
+; An entry calling a helper with no body in the module: walked as returning at once,
+; so it must be counted as an unknown external (SELF_TEST_UNKNOWN).
+define void @com_codename1_Fix_missingHelper__(ptr noundef %0) #1 {
+  call void @cn1FixMissingHelper(ptr noundef %0)
+  ret void
+}
+
+declare void @cn1FixMissingHelper(ptr noundef) #4
+
 define void @com_codename1_Fix_uikitDirect__(ptr noundef %0) #1 {
   %2 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8

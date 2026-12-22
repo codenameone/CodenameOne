@@ -10896,14 +10896,19 @@ ABAddressBookRef getAddressBook() {
         if (ABAddressBookRequestAccessWithCompletion != nil) {
             CFErrorRef error = nil;
             globalAddressBook = ABAddressBookCreateWithOptions(NULL,&error);
-            __block bool completed = NO;
+            // This spun on wait(10) -- libc's wait(int*) for a child process, which
+            // returns at once -- with the Java thread active, so every collection
+            // waited out the permission prompt. Found by the unknown-external count of
+            // check-ios-native-blocking-ir.py. Park while the user answers.
+            dispatch_semaphore_t answered = dispatch_semaphore_create(0);
             ABAddressBookRequestAccessWithCompletion(globalAddressBook, ^(bool granted, CFErrorRef error) {
                 grantedPermission = granted;
-                completed = YES;
+                dispatch_semaphore_signal(answered);
             });
-            while(!completed) {
-                wait(10);
-            }
+            CN1_YIELD_THREAD;
+            dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
+            CN1_RESUME_THREAD;
+            dispatch_release(answered);
         } else {
             globalAddressBook = ABAddressBookCreate();
         }

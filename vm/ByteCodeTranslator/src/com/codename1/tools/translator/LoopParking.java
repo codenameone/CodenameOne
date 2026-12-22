@@ -88,6 +88,9 @@ final class LoopParking {
         final int id;
         final boolean fallsThrough;
         final Map<String, String> exits = new HashMap<String, String>();
+        // CN1_LOOP_KEEP(ref); for every reference local the loop reads, emitted at
+        // every exit. Filled when the region's entry is emitted.
+        String keep = "";
 
         Region(int entry, int end, int id, boolean fallsThrough) {
             this.entry = entry;
@@ -309,14 +312,34 @@ final class LoopParking {
             "JAVA_ARRAY_CHAR", "JAVA_ARRAY_SHORT", "JAVA_ARRAY_FLOAT", "JAVA_ARRAY_DOUBLE",
             "JAVA_ARRAY_BOOLEAN", "CN1_ARRAY_ELEMENT_BYTE", "CN1_ARRAY_ELEMENT_INT",
             "CN1_ARRAY_ELEMENT_LONG", "CN1_ARRAY_ELEMENT_CHAR", "CN1_ARRAY_ELEMENT_SHORT",
-            "CN1_ARRAY_ELEMENT_FLOAT", "CN1_ARRAY_ELEMENT_DOUBLE", "CN1_ARRAY_ELEMENT_BOOLEAN",
-            "CHECK_ARRAY_ACCESS", "CHECK_ARRAY_BOUNDS", "CN1_ARRAY_LENGTH", "cn1IntDiv", "cn1IntRem",
+            "CN1_ARRAY_ELEMENT_FLOAT", "CN1_ARRAY_ELEMENT_DOUBLE",
+            "CHECK_ARRAY_ACCESS", "CN1_ARRAY_LENGTH", "cn1IntDiv", "cn1IntRem",
             "cn1LongDiv", "cn1LongRem", "BC_IDIV", "BC_IREM", "BC_LDIV", "BC_LREM", "sizeof",
-            "if", "while", "for", "return", "cn1CheckArrayLength", "cn1ArrayLength"));
+            "if", "while", "for", "return",
+            "BC_ISHL_EXPR", "BC_ISHR_EXPR", "BC_IUSHL_EXPR", "BC_IUSHR_EXPR",
+            "BC_LSHL_EXPR", "BC_LSHR_EXPR", "BC_LUSHL_EXPR", "BC_LUSHR_EXPR",
+            "CN1_ARRAY_ELEMENT_BYTE_NOCHK", "CN1_ARRAY_ELEMENT_CHAR_NOCHK", "CN1_ARRAY_ELEMENT_DOUBLE_NOCHK",
+            "CN1_ARRAY_ELEMENT_FLOAT_NOCHK", "CN1_ARRAY_ELEMENT_INT_NOCHK", "CN1_ARRAY_ELEMENT_LONG_NOCHK",
+            "CN1_ARRAY_ELEMENT_SHORT_NOCHK", "CN1_ARRAY_ELEMENT_RUN",
+            "CN1_ARRAY_DATA", "cn1SaturateToInt", "cn1SaturateToLong"));
+
+    // Identifier fragments that disqualify wherever they appear, call or not: a class
+    // object (instanceof/checkcast compare against &class__X), a static initializer, a
+    // string constant, a monitor. A call to any of them is already refused by the
+    // allow-list; these also catch a bare reference that is not followed by "(".
+    private static final String[] FORBIDDEN_WORDS = {
+        "class__", "__STATIC_INITIALIZER", "STRING_FROM_CONSTANT_POOL", "monitor", "Monitor",
+        "get_static_", "set_static_", "STATIC_FIELD_", "threadStateData->"
+    };
 
     static String safeCode(String code) {
         if (code == null) {
             return null;
+        }
+        for (String w : FORBIDDEN_WORDS) {
+            if (code.indexOf(w) >= 0) {
+                return "word " + w;
+            }
         }
         int n = code.length();
         for (int i = 0; i < n; i++) {
@@ -338,18 +361,16 @@ final class LoopParking {
         return null;
     }
 
-    // Pure expression macros of cn1_globals.h: BC_*_EXPR arithmetic, primitive
-    // element access and the saturating narrowings. Never an OBJECT element.
-    private static boolean safeCall(String name) {
-        if (SAFE_CALLS.contains(name)) {
-            return true;
-        }
-        if (name.indexOf("OBJECT") >= 0) {
-            return false;
-        }
-        return (name.startsWith("BC_") && name.endsWith("_EXPR"))
-                || name.startsWith("CN1_ARRAY_ELEMENT_") || name.equals("CN1_ARRAY_DATA")
-                || name.startsWith("cn1Saturate");
+    // An explicit allow-list, never a prefix: a macro added to cn1_globals.h later is
+    // refused until someone reads it and lists it here. LoopParkingTest fails when a
+    // listed name is not a macro or function of cn1_globals.h, or is one that
+    // allocates, calls into Java, touches a monitor or reads a class object.
+    static boolean safeCall(String name) {
+        return SAFE_CALLS.contains(name);
+    }
+
+    static java.util.Set<String> safeCalls() {
+        return java.util.Collections.unmodifiableSet(SAFE_CALLS);
     }
 
     private static boolean isIdent(char c) {
@@ -426,6 +447,10 @@ final class LoopParking {
     }
 
     static String resumeBeforeReturn(String text) {
+        return resumeBeforeReturn(text, "");
+    }
+
+    static String resumeBeforeReturn(String text, String keep) {
         StringBuilder sb = new StringBuilder();
         int i = 0;
         while (true) {
@@ -438,7 +463,12 @@ final class LoopParking {
             boolean word = (k == 0 || !isIdent(text.charAt(k - 1))) && (e >= text.length() || !isIdent(text.charAt(e)));
             sb.append(text, i, k);
             if (word) {
-                sb.append("for(CN1_LOOP_RESUME_EXPR(threadStateData);;) ");
+                if (keep.length() == 0) {
+                    sb.append("for(CN1_LOOP_RESUME_EXPR(threadStateData);;) ");
+                } else {
+                    // A statement expression keeps it ONE statement under an unbraced if.
+                    sb.append("for(({ ").append(keep).append("CN1_LOOP_RESUME_EXPR(threadStateData); });;) ");
+                }
             }
             sb.append("return");
             i = e;
@@ -459,6 +489,7 @@ final class LoopParking {
             return;
         }
         if (i == r.entry) {
+            r.keep = keepAlive(r, ins);
             b.append("    CN1_LOOP_PARK(threadStateData); /* parked loop ").append(r.id).append(" */\n");
         }
         // Render, then point exit branches at the trampolines and resume before every
@@ -471,19 +502,78 @@ final class LoopParking {
         if (!r.exits.isEmpty() && jumpTarget(x) != null) {
             text = redirect(r, text);
         }
-        b.append(resumeBeforeReturn(text));
+        b.append(resumeBeforeReturn(text, r.keep));
         if (i == r.end) {
             if (r.fallsThrough) {
-                b.append("    CN1_LOOP_RESUME(threadStateData);\n");
+                b.append("    ").append(r.keep).append("CN1_LOOP_RESUME(threadStateData);\n");
             }
             if (!r.exits.isEmpty()) {
                 b.append("    goto cn1lp_").append(r.id).append("_done;\n");
                 for (String l : r.exits.keySet()) {
-                    b.append(r.trampoline(l)).append(": CN1_LOOP_RESUME(threadStateData); goto label_")
+                    b.append(r.trampoline(l)).append(": ").append(r.keep).append("CN1_LOOP_RESUME(threadStateData); goto label_")
                             .append(l).append(";\n");
                 }
                 b.append("cn1lp_").append(r.id).append("_done: ;\n");
             }
         }
+    }
+
+    /// The reference locals a region reads, as CN1_LOOP_KEEP statements for its exits.
+    ///
+    /// Why: while parked the collector finds the loop's arrays only by scanning the
+    /// stopped thread's registers and stack conservatively. Interior pointers resolve
+    /// to their array (cn1ConservativeResolve maps BiBOP slots and large-object
+    /// extents, and an array's data is inline in its block), but clang's loop
+    /// strength reduction may keep nothing but a pointer one past the data
+    /// (`end + negative index`), or a vectorizer-biased one, and then drop the
+    /// object pointer as dead. For a temporary -- `hash(fresh(n))` -- that pointer is
+    /// the only root, and the array is swept mid-loop. Using every reference local
+    /// at every exit makes the object pointer LIVE for the whole loop (each path out
+    /// reads it), so it sits in a register or a spill slot the scan covers. It costs
+    /// nothing per iteration; the asm emits no instruction. Rendering the region's
+    /// instructions twice is safe: they are all side-effect-free expressions (that is
+    /// what qualified them).
+    static String keepAlive(Region r, List<Instruction> ins) {
+        StringBuilder tmp = new StringBuilder();
+        for (int i = r.entry; i <= r.end; i++) {
+            ins.get(i).appendInstruction(tmp, ins);
+        }
+        String t = tmp.toString();
+        java.util.Set<String> names = new java.util.TreeSet<String>();
+        int k = 0;
+        while ((k = t.indexOf("olocals_", k)) >= 0) {
+            int e = k + 8;
+            while (e < t.length() && Character.isDigit(t.charAt(e))) {
+                e++;
+            }
+            boolean word = (k == 0 || !isIdent(t.charAt(k - 1))) && e > k + 8 && e < t.length()
+                    && t.charAt(e) == '_' && (e + 1 >= t.length() || !isIdent(t.charAt(e + 1)));
+            if (word) {
+                names.add(t.substring(k, e + 1));
+            }
+            k = e;
+        }
+        // A frameless method keeps its reference arguments in locals[N].data.o, a stack
+        // array the optimizer is free to promote to registers -- so it needs the same.
+        k = 0;
+        while ((k = t.indexOf("locals[", k)) >= 0) {
+            int e = k + 7;
+            while (e < t.length() && Character.isDigit(t.charAt(e))) {
+                e++;
+            }
+            if ((k == 0 || !isIdent(t.charAt(k - 1))) && e > k + 7 && t.startsWith("].data.o", e)
+                    && (e + 8 >= t.length() || !isIdent(t.charAt(e + 8)))) {
+                names.add(t.substring(k, e + 8));
+            }
+            k = e;
+        }
+        if (t.indexOf("__cn1ThisObject") >= 0) {
+            names.add("__cn1ThisObject");
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String n : names) {
+            sb.append("CN1_LOOP_KEEP(").append(n).append("); ");
+        }
+        return sb.toString();
     }
 }

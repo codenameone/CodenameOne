@@ -164,6 +164,66 @@ public class ParkedLoopApp {
         }
         System.out.println("walk=" + walk(h));
         stress();
+        stressTemporaries();
+    }
+
+    static byte[] fresh(int n, int seed) {
+        byte[] b = new byte[n];
+        for (int i = 0; i < n; i++) {
+            b[i] = (byte) (i * seed + (i >> 7));
+        }
+        return b;
+    }
+
+    /// A parked loop over a TEMPORARY: hash(fresh(..)) leaves the array reachable from
+    /// nothing but the parked frame, where the compiler may hold only a pointer into
+    /// its data. Other threads force collections and overwrite whatever is freed, so
+    /// a collection that misses the array changes the hash.
+    static void stressTemporaries() throws Exception {
+        final int[] sizes = {256 * 1024 + 3, 200, 4096 + 1};
+        final long[] expect = new long[sizes.length];
+        for (int s = 0; s < sizes.length; s++) {
+            expect[s] = hash(fresh(sizes[s], s + 5), 4);
+        }
+        final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.concurrent.atomic.AtomicInteger bad = new java.util.concurrent.atomic.AtomicInteger();
+        Thread[] users = new Thread[3];
+        for (int t = 0; t < users.length; t++) {
+            final int id = t;
+            users[t] = new Thread(() -> {
+                int rounds = id == 0 ? 40 : 4000;
+                for (int k = 0; k < rounds; k++) {
+                    if (hash(fresh(sizes[id], id + 5), 4) != expect[id]) {
+                        bad.incrementAndGet();
+                    }
+                }
+            });
+        }
+        Thread smash = new Thread(() -> {
+            int round = 0;
+            while (!stop.get()) {
+                byte[] big = new byte[256 * 1024 + 3];
+                java.util.Arrays.fill(big, (byte) 0x5a);
+                byte[][] small = new byte[64][];
+                for (int i = 0; i < small.length; i++) {
+                    small[i] = new byte[i % 2 == 0 ? 200 : 4097];
+                    java.util.Arrays.fill(small[i], (byte) 0xa5);
+                }
+                if ((++round & 7) == 0) {
+                    System.gc();
+                }
+            }
+        });
+        smash.start();
+        for (Thread t : users) {
+            t.start();
+        }
+        for (Thread t : users) {
+            t.join();
+        }
+        stop.set(true);
+        smash.join();
+        System.out.println("temporaries ok=" + (bad.get() == 0));
     }
 
     /// Several threads run parked loops over arrays only their stacks hold while two
@@ -216,6 +276,11 @@ public class ParkedLoopApp {
                         roots[i] = n;
                     }
                     round++;
+                    // Collections, not just allocation: a verifier run of this stress
+                    // must see many cycles land inside the parked loops.
+                    if ((round & 31) == 0) {
+                        System.gc();
+                    }
                 }
                 churnRounds[id] = round;
             });

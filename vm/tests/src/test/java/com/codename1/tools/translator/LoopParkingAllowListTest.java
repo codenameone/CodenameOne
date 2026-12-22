@@ -1,0 +1,87 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.translator;
+
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The calls a parked loop may contain are an explicit allow-list (LoopParking.SAFE_CALLS).
+/// This holds the list to cn1_globals.h: every name must exist there, and none may be one
+/// that allocates, runs Java, touches a monitor or reads a class object. Generated code
+/// naming anything else must disqualify the loop.
+class LoopParkingAllowListTest {
+    private static final Set<String> C_WORDS = new HashSet<>(Arrays.asList("if", "while", "for", "return", "sizeof"));
+
+    private static String header() throws Exception {
+        Path p = Paths.get("../ByteCodeTranslator/src/cn1_globals.h");
+        if (!Files.exists(p)) {
+            p = Paths.get("vm/ByteCodeTranslator/src/cn1_globals.h");
+        }
+        return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void everyAllowedNameExistsAndIsPure() throws Exception {
+        String h = header();
+        for (String n : LoopParking.safeCalls()) {
+            if (C_WORDS.contains(n)) {
+                continue;
+            }
+            assertTrue(h.matches("(?s).*\\b" + n + "\\b.*"), n + " is not in cn1_globals.h");
+            for (String bad : new String[]{"OBJECT", "STATIC", "monitor", "Monitor", "class__", "alloc", "Alloc",
+                    "STRING", "throw", "invoke", "virtual"}) {
+                assertTrue(n.indexOf(bad) < 0, n + " names " + bad);
+            }
+        }
+    }
+
+    @Test
+    void unknownOrUnsafeCodeDisqualifies() {
+        assertNull(LoopParking.safeCode("(JAVA_INT)CN1_ARRAY_ELEMENT_INT(olocals_1_, i) + BC_ISHL_EXPR(a, 3)"));
+        String[] unsafe = {
+            "__STATIC_INITIALIZER_com_x_Y(threadStateData)",
+            "STRING_FROM_CONSTANT_POOL_OFFSET(12)",
+            "monitorEnterBlock(threadStateData, o)",
+            "x = ((JAVA_OBJECT)o)->__codenameOneParentClsReference == &class__java_lang_String",
+            "CN1_ARRAY_ELEMENT_OBJECT(a, i)",
+            "BC_NEWFANGLED_EXPR(a, b)",
+            "CN1_ARRAY_ELEMENT_FUTURE(a, i)",
+            "cn1SaturateToSomething(d)",
+            "get_static_com_x_Y_f(threadStateData)",
+        };
+        for (String u : unsafe) {
+            assertNotNull(LoopParking.safeCode(u), u);
+        }
+    }
+}

@@ -297,9 +297,17 @@ jobs:
           # shellcheck source=/dev/null
           source scripts/lib/xcode.sh
           cn1_select_xcode || exit 1
+          # Exactly one generated source directory: an unmatched glob would pass the
+          # literal "*-src" and two matches would silently check only the first.
+          shopt -s nullglob
+          srcs=("$(dirname "${{ steps.build-metal.outputs.workspace }}")"/*-src)
+          if [ "${#srcs[@]}" -ne 1 ]; then
+            echo "::error::expected one *-src directory beside the workspace, found ${#srcs[@]}: ${srcs[*]:-none}"
+            exit 1
+          fi
           scripts/check-ios-native-blocking-ir.py \
             --developer-dir "$DEVELOPER_DIR" \
-            --project-dir "$(dirname "${{ steps.build-metal.outputs.workspace }}")"/*-src
+            --project-dir "${srcs[0]}"
         timeout-minutes: 10
 
       - name: Check the port references no private Apple API

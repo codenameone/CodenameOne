@@ -3575,8 +3575,19 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
  * bounds, null, divide) resumes in CN1_LOOP_UNPARK_IF_PARKED, which the throw helpers
  * and codenameOneGcMalloc run before anything is allocated. */
 #ifdef CN1_GC_CAN_FORCE_STOP
+/* gcPthreadValid: only a state with its own pthread can be signal-stopped, and that
+ * stop scans exactly the stack the loop runs on. A virtual thread's state never has
+ * one (and never raises threadActive -- see cn1_virtual_thread.c), so its loops never
+ * park and the collector keeps waiting for the virtual thread to switch out. The test
+ * is a correctness guard, not an off switch.
+ *
+ * Ordering: gcParkCaptured is cleared, and cn1LoopParked set, BEFORE the release store
+ * of threadActive; the collector reads threadActive with acquire (and fences before
+ * the scan), so it cannot see the loop parked and still see a capture from an earlier
+ * park. Its unordered read of gcParkStable before the wait only decides whether the
+ * COLLECTOR also clears the capture -- a stale read there is covered by this clear. */
 #define CN1_LOOP_PARK(ts) do { struct ThreadLocalData* __cn1lp = (ts); \
-        if(__cn1lp->threadActive) { \
+        if(__cn1lp->threadActive && __cn1lp->gcPthreadValid) { \
             CN1_GC_PARK_STABLE(__cn1lp, JAVA_FALSE); \
             __atomic_store_n(&__cn1lp->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE); \
             __cn1lp->cn1LoopParked = JAVA_TRUE; \
@@ -3585,6 +3596,10 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
 #define CN1_LOOP_RESUME(ts) do { struct ThreadLocalData* __cn1lr = (ts); \
         if(__cn1lr->cn1LoopParked) { __cn1lr->cn1LoopParked = JAVA_FALSE; CN1_RESUME_THREAD_TS(__cn1lr); } } while(0)
 extern void cn1LoopResumeSlow(struct ThreadLocalData* ts);
+/* Uses a reference local at a parked loop's exits so the compiler keeps the OBJECT
+ * pointer live for the whole loop, not just a pointer into (or one past) its data.
+ * Emits no instruction. See LoopParking.keepAlive. */
+#define CN1_LOOP_KEEP(ref) __asm__ volatile("" :: "r"(ref))
 #define CN1_LOOP_UNPARK_IF_PARKED(ts) do { if(__builtin_expect((ts)->cn1LoopParked, 0)) { cn1LoopResumeSlow(ts); } } while(0)
 #define CN1_LOOP_RESUME_EXPR(ts) ((ts)->cn1LoopParked ? cn1LoopResumeSlow(ts) : (void)0)
 #else
@@ -3592,6 +3607,7 @@ extern void cn1LoopResumeSlow(struct ThreadLocalData* ts);
 #define CN1_LOOP_RESUME(ts) do { (void)(ts); } while(0)
 #define CN1_LOOP_UNPARK_IF_PARKED(ts) do { (void)(ts); } while(0)
 #define CN1_LOOP_RESUME_EXPR(ts) ((void)(ts))
+#define CN1_LOOP_KEEP(ref) ((void)(ref))
 #endif
 /*
  * Park only a thread the VM already knows. getThreadLocalData() creates and
