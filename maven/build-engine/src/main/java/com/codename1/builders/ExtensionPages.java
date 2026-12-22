@@ -53,6 +53,10 @@ final class ExtensionPages {
     private static final Pattern MANIFEST_LINK = Pattern.compile(
             "<link rel=\"manifest\" href=\"manifest\\.json(?:\\?v=[^\"]*)?\">");
 
+    /** The content version {@link JavaScriptCacheBusting} puts on a script or stylesheet reference. */
+    private static final Pattern VERSIONED = Pattern.compile(
+            "(<(?:script|link)\\b[^>]*\\b(?:src|href)=\"[^\"?]*)\\?v=[0-9a-f]+\"");
+
     private ExtensionPages() {
     }
 
@@ -65,7 +69,13 @@ final class ExtensionPages {
         if (!index.isFile()) {
             throw new IOException("The extension's translated application has no index.html");
         }
-        String html = externalize(new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8), app);
+        String html = new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8);
+        // The bundle of an extension-only build has been through the web packaging, which puts a
+        // ?v= on every reference so that a browser cannot mix two builds. An extension's files are
+        // read from its package and never from an HTTP cache, and the lines below look for the
+        // plain references, so the version comes off here: after the inline scripts have moved
+        // out, whose text is not markup and stays as it was written.
+        html = VERSIONED.matcher(externalize(html, app)).replaceAll("$1\"");
         // The web application's offline support: a service worker and a web app manifest, which
         // an extension page neither needs nor may register (the extension has its own worker).
         html = PWA_SCRIPT.matcher(html).replaceAll("");
