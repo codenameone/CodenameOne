@@ -207,6 +207,50 @@ class InteractionDialogTest extends UITestBase {
         dialog.dispose();
     }
 
+    /// A pop-up a press outside closes -- a menu, a combo box's list -- hides the screen under
+    /// it from a screen reader, which otherwise swiped past the pop-up's last item into
+    /// controls it covered. One that leaves the screen usable leaves it readable too.
+    @FormTest
+    void aPopupAnOutsidePressClosesIsReadAloneUntilItCloses() {
+        Form form = new Form(new BorderLayout());
+        form.add(BorderLayout.CENTER, new Button("Behind"));
+        form.show();
+        InteractionDialog dialog = new InteractionDialog(new BorderLayout());
+        dialog.add(BorderLayout.CENTER, new Button("Inside"));
+        dialog.setAnimateShow(false);
+        dialog.setDisposeWhenPointerOutOfBounds(true);
+        dialog.showPopupDialog(new Rectangle(10, 10, 50, 50));
+        form.revalidate();
+        com.codename1.ui.accessibility.AccessibilityTreeSnapshot open =
+                com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form);
+        assertTrue(hasLabel(open, "Inside"), "the pop-up is read");
+        assertFalse(hasLabel(open, "Behind"), "what it covers is not");
+        dialog.dispose();
+        form.revalidate();
+        assertTrue(hasLabel(com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form), "Behind"),
+                "closed, the screen is read again");
+
+        InteractionDialog palette = new InteractionDialog(new BorderLayout());
+        palette.add(BorderLayout.CENTER, new Button("Tool"));
+        palette.setAnimateShow(false);
+        palette.showPopupDialog(new Rectangle(10, 10, 50, 50));
+        form.revalidate();
+        com.codename1.ui.accessibility.AccessibilityTreeSnapshot beside =
+                com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form);
+        assertTrue(hasLabel(beside, "Tool"));
+        assertTrue(hasLabel(beside, "Behind"), "a pop-up beside a usable screen hides nothing");
+        palette.dispose();
+    }
+
+    private static boolean hasLabel(com.codename1.ui.accessibility.AccessibilityTreeSnapshot tree, String label) {
+        for (com.codename1.ui.accessibility.AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (label.equals(n.getLabel())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @FormTest
     void formModeUsesFormLayeredPane() {
         Form form = new Form(new BorderLayout());

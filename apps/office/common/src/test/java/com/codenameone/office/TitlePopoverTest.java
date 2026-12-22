@@ -309,6 +309,40 @@ public class TitlePopoverTest {
         assertEquals("Title Talk", nameShown(), "and renames nothing");
     }
 
+    // A click outside closes the popover, so nothing under it can be reached: a screen reader
+    // reads the popover alone. The title bar and the slide stayed in the tree, and a swipe past
+    // the popover's last field walked into the editor it covered.
+    @Test
+    public void aScreenReaderReadsTheOpenPopoverAlone() {
+        clickTitle();
+        final Component popover = byName("renamePopover");
+        assertNotNull(popover, "the popover is open");
+        final Component field = byName("renameField");
+        UserInput.onEdt(() -> {
+            com.codename1.ui.accessibility.AccessibilityTreeSnapshot tree =
+                    com.codename1.ui.accessibility.AccessibilityInspector.snapshot(editor);
+            boolean named = false;
+            for (com.codename1.ui.accessibility.AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+                Component c = n.getComponent();
+                if (c == null || c == editor) {
+                    continue;
+                }
+                assertTrue(inside(c, popover), "only the popover is read, not " + n.getLabel());
+                named |= c == field;
+            }
+            assertTrue(named, "the name's field is read");
+        });
+    }
+
+    private static boolean inside(Component c, Component ancestor) {
+        for (Component p = c; p != null; p = p.getParent()) {
+            if (p == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Test
     public void aClickOutsideClosesThePopover() {
         clickTitle();

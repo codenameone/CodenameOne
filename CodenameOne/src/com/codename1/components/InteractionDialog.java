@@ -188,11 +188,15 @@ public class InteractionDialog extends Container implements AbstractDialog {
     /// This flag indicates if the dialog should be disposed if a pointer
     /// released event occurred out of the dialog content.
     ///
+    /// Such a dialog is also modal to a screen reader, which reads the dialog alone while it
+    /// shows: nothing under it can be reached without closing it first.
+    ///
     /// #### Parameters
     ///
     /// - `disposeWhenPointerOutOfBounds`
     public void setDisposeWhenPointerOutOfBounds(boolean disposeWhenPointerOutOfBounds) {
         this.disposeWhenPointerOutOfBounds = disposeWhenPointerOutOfBounds;
+        getSemantics().setModal(disposeWhenPointerOutOfBounds);
     }
 
     /// Returns the body of the interaction dialog

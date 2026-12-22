@@ -436,6 +436,8 @@ public final class RenamePopover {
             form.setBackCommand(escape);
             form.addKeyListener('\n', enter);
             form.addPointerPressedListener(outside);
+            // a press outside ends it, so a screen reader reads it alone, not the screen under it
+            dialog.getSemantics().setModal(true);
             // under the title, pointing up at it, as a Mac title's popover opens
             dialog.showPopupDialog(anchor);
             // the name opens selected, so typing replaces it and Command-C copies it, as a

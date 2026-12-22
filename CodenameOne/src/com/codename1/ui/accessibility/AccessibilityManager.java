@@ -82,6 +82,15 @@ public final class AccessibilityManager {
     /// is queued as usual, which is what keeps a second window from going stale behind
     /// a refresh of the first.
     private Container buildingRoot;
+    /// The nodes of the topmost modal layer the walk met -- an open side menu -- or null.
+    /// When there is one the tree is that layer alone: the screen under a drawer kept its
+    /// nodes, at bounds the drawer covers, and a swipe past the last item of the menu
+    /// walked into the sheet it covered.
+    private List<BuildNode> modalLayer;
+    /// The labels the walk found naming another node -- "Opacity" over its slider. The control
+    /// says the name, so the label's own node is dropped: every labelled control of a form was
+    /// read twice, "Opacity", then "Opacity, 100 percent".
+    private List<Component> captions;
     private int pendingChanges = CHANGE_ALL;
     /// The root the cached snapshot describes. A `Container` rather than a `Form`,
     /// because a `com.codename1.ui.Window` is a root in its own right.
@@ -515,13 +524,25 @@ public final class AccessibilityManager {
         // getter that asks for a tree while this one is being walked -- cannot hand the
         // outer walk back an unguarded state for the rest of its own run.
         Container outerRoot = buildingRoot;
+        List<BuildNode> outerModal = modalLayer;
+        List<Component> outerCaptions = captions;
         buildingRoot = form;
+        modalLayer = null;
+        captions = null;
         try {
             resolveComponent(form, roots);
+            if (modalLayer != null) {
+                keepModalLayer(form, roots, modalLayer);
+            }
+            if (captions != null) {
+                dropCaptions(roots, captions);
+            }
             sortTree(roots);
             freeze(roots, -1, rootIds, nodes);
         } finally {
             buildingRoot = outerRoot;
+            modalLayer = outerModal;
+            captions = outerCaptions;
         }
         generation++;
         AccessibilityTreeSnapshot updatedSnapshot = new AccessibilityTreeSnapshot(generation, rootIds, nodes);
@@ -739,7 +760,64 @@ public final class AccessibilityManager {
         return id.longValue();
     }
 
+    // A node named by a label beside it: the label is said as part of the node, and is not
+    // read again on its own.
+    private void noteCaption(Component component, BuildNode node) {
+        Label named = component.getLabelForComponent();
+        if (named == null || named == component || isEmpty(named.getText()) //NOPMD CompareObjectsWithEquals
+                || !named.getText().equals(node.builder.label)) {
+            return;
+        }
+        if (captions == null) {
+            captions = new ArrayList<Component>();
+        }
+        captions.add(named);
+    }
+
+    // Only a caption that is text and nothing else: one that can be pressed keeps its node.
+    private static void dropCaptions(List<BuildNode> nodes, List<Component> captions) {
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            BuildNode n = nodes.get(i);
+            if (n.builder.actions.isEmpty() && n.children.isEmpty() && isCaption(n.component, captions)) {
+                nodes.remove(i);
+            } else {
+                dropCaptions(n.children, captions);
+            }
+        }
+    }
+
+    private static boolean isCaption(Component c, List<Component> captions) {
+        for (Component caption : captions) {
+            if (caption == c) { //NOPMD CompareObjectsWithEquals
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The root keeps its own node -- the window and its title -- and holds the layer alone.
+    private static void keepModalLayer(Container root, List<BuildNode> roots, List<BuildNode> layer) {
+        if (roots.size() == 1 && roots.get(0).component == root) { //NOPMD CompareObjectsWithEquals
+            roots.get(0).children.clear();
+            roots.get(0).children.addAll(layer);
+        } else {
+            roots.clear();
+            roots.addAll(layer);
+        }
+    }
+
     private void resolveComponent(Component component, List<BuildNode> destination) {
+        int start = destination.size();
+        resolveComponentInto(component, destination);
+        // the last one met is the one on top: a layer paints over the components before it.
+        // Asked only of what produced nodes, so a hidden component is not given semantics.
+        if (destination.size() > start && component != buildingRoot //NOPMD CompareObjectsWithEquals
+                && component.getSemantics().isModal()) {
+            modalLayer = new ArrayList<BuildNode>(destination.subList(start, destination.size()));
+        }
+    }
+
+    private void resolveComponentInto(Component component, List<BuildNode> destination) {
         if (component == null || (!(component instanceof Form) && !component.isVisible()) || component.isHidden(true)) {
             return;
         }
@@ -798,6 +876,7 @@ public final class AccessibilityManager {
         if (expose) {
             node.children.addAll(children);
             destination.add(node);
+            noteCaption(component, node);
         } else {
             destination.addAll(children);
         }
@@ -833,6 +912,7 @@ public final class AccessibilityManager {
         }
         node.children.addAll(independent);
         destination.add(node);
+        noteCaption(owner, node);
     }
 
     private void foldLeadChildren(Container parent, Component lead, List<BuildNode> folded,
@@ -1079,6 +1159,12 @@ public final class AccessibilityManager {
                 if (list.size() > 0 && !hasAction(builder.actions, AccessibilityAction.DECREMENT)) {
                     builder.actions.add(new AccessibilityAction(AccessibilityAction.DECREMENT, null,
                                                                 new ListScrollHandler(list, -1)));
+                }
+                // and opened by a double tap, as a tap opens it: with no ACTIVATE, Android gave
+                // the picker no click and TalkBack could not open it at all
+                if (!hasAction(builder.actions, AccessibilityAction.ACTIVATE)) {
+                    builder.actions.add(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                                                                ComboOpenHandler.INSTANCE));
                 }
                 int chosen = list.getSelectedIndex();
                 String choice = chosen < 0 || chosen >= list.size() ? null : list.getAccessibilityItemText(chosen);
@@ -1518,6 +1604,21 @@ public final class AccessibilityManager {
             Button button = (Button) source;
             button.pressed();
             button.released();
+            return true;
+        }
+    }
+
+    // A picker opens its choices on the release of a tap, which is what this sends it.
+    private static final class ComboOpenHandler implements AccessibilityAction.Handler {
+        private static final ComboOpenHandler INSTANCE = new ComboOpenHandler();
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            if (!source.isEnabled()) {
+                return false;
+            }
+            source.pointerReleased(source.getAbsoluteX() + source.getWidth() / 2,
+                    source.getAbsoluteY() + source.getHeight() / 2);
             return true;
         }
     }

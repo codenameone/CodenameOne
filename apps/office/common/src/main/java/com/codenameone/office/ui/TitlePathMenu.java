@@ -246,6 +246,8 @@ public final class TitlePathMenu {
             previousBack = form.getBackCommand();
             form.setBackCommand(escape);
             form.addPointerPressedListener(outside);
+            // a press outside ends it, so a screen reader reads it alone, not the screen under it
+            dialog.getSemantics().setModal(true);
             dialog.showPopupDialog(anchor);
         }
 

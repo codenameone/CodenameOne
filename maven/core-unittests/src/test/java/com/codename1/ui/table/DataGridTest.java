@@ -479,6 +479,45 @@ class DataGridTest extends UITestBase {
         assertFalse(g2.editCellAt(0, 0));
     }
 
+    // An editor takes the focus on a later EDT cycle; what a keyboard types meanwhile reaches
+    // the grid, which dropped it: "Revenue" became "R".
+    @FormTest
+    void aWordTypedBeforeTheEditorHasTheFocusIsTypedWhole() {
+        implementation.setHardwareGameKeysSupported(false);
+        try {
+            DefaultTableModel m = people();
+            DataGrid g = show(new DataGrid(m));
+            tap(g, at(g, 0, 0));
+            for (char c : "Rev nuex".toCharArray()) {
+                g.keyPressed(c);
+                g.keyReleased(c);
+            }
+            g.keyPressed(8);
+            g.keyReleased(8);
+            assertTrue(g.isEditing());
+            TextField t = findEditor();
+            assertNotNull(t);
+            assertEquals("Rev nue", t.getText(), "every key, a space and a backspace included");
+            g.commitEdit();
+            assertEquals("Rev nue", m.getValueAt(0, 0));
+
+            // once the focus has left the grid the editor has text of its own, which a key
+            // reaching the grid later must not overwrite
+            tap(g, at(g, 1, 0));
+            g.keyPressed('a');
+            g.keyReleased('a');
+            TextField second = findEditor();
+            assertNotNull(second);
+            g.focusLost();
+            second.setText("typed in the editor");
+            g.keyPressed('b');
+            g.keyReleased('b');
+            assertEquals("typed in the editor", second.getText());
+        } finally {
+            implementation.setHardwareGameKeysSupported(true);
+        }
+    }
+
     @FormTest
     void typingOnASelectedCellReplacesItWhereLettersAreNoGameKeys() {
         // iOS and the Mac answer -1, not 0, for a key that is no game key: every letter then

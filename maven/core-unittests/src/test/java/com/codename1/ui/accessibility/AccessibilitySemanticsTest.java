@@ -285,6 +285,9 @@ class AccessibilitySemanticsTest extends UITestBase {
         assertEquals(AccessibilityRole.BUTTON, popupNode.getRole());
         assertEquals("Where", popupNode.getLabel(), "a pop-up is called by the label beside it");
         assertEquals("Documents", popupNode.getValue(), "and its choice is read after the name");
+        // the name is said with what it names, so the label beside it is not read again alone
+        assertNull(findOrNull(tree, where), "Where was read, then Where, On this device");
+        assertNull(findOrNull(tree, folderLabel));
     }
 
     @FormTest
@@ -295,9 +298,24 @@ class AccessibilitySemanticsTest extends UITestBase {
         name.setLabelForComponent(caption);
         TextField bare = place(form, new TextField("Logo"), 10, 90, 200, 35);
 
+        Label free = place(form, new Label("Notes"), 10, 210, 200, 35);
+        Label pressable = place(form, new Label("Size"), 10, 250, 200, 35);
+        pressable.getSemantics().addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                new AccessibilityAction.Handler() {
+                    @Override
+                    public boolean perform(Component component, Object argument) {
+                        return true;
+                    }
+                }));
+        TextField size = place(form, new TextField("12"), 10, 290, 200, 35);
+        size.setLabelForComponent(pressable);
+
         AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
         AccessibilityNodeSnapshot named = find(tree, name);
         assertEquals("Name", named.getLabel(), "the associated label names the field");
+        assertNull(findOrNull(tree, caption), "the label is read with its field, not again on its own");
+        assertNotNull(findOrNull(tree, free), "a label that names nothing is still read");
+        assertNotNull(findOrNull(tree, pressable), "and one that can be pressed keeps its node");
         assertEquals("Logo", named.getValue(), "and what is in it is still read, as its value");
         AccessibilityNodeSnapshot unnamed = find(tree, bare);
         assertEquals("Logo", unnamed.getLabel(), "a field with no name is read by its text");
@@ -310,7 +328,13 @@ class AccessibilitySemanticsTest extends UITestBase {
         assertEquals("Name", emptied.getHint(), "an empty field's name is shown as its placeholder, not as typed text");
 
         Label modeCaption = place(form, new Label("Blend mode"), 10, 130, 200, 35);
-        ComboBox<Object> mode = place(form, new ComboBox<Object>("Normal", "Multiply"), 10, 170, 200, 35);
+        final int[] opened = new int[1];
+        ComboBox<Object> mode = place(form, new ComboBox<Object>("Normal", "Multiply") {
+            @Override
+            protected void fireClicked() {
+                opened[0]++;
+            }
+        }, 10, 170, 200, 35);
         mode.setLabelForComponent(modeCaption);
         AccessibilityNodeSnapshot picker = find(AccessibilityInspector.snapshot(form), mode);
         assertEquals("Blend mode", picker.getLabel(), "a labelled picker is named by its label");
@@ -319,6 +343,10 @@ class AccessibilitySemanticsTest extends UITestBase {
         assertTrue(picker.getAction(AccessibilityAction.INCREMENT).perform(mode, null),
                 "adjusted to the next choice, as a native picker is");
         assertEquals("Multiply", find(AccessibilityInspector.snapshot(form), mode).getValue());
+        AccessibilityAction open = find(AccessibilityInspector.snapshot(form), mode).getAction(AccessibilityAction.ACTIVATE);
+        assertNotNull(open, "a double tap opens it, as a tap does");
+        assertTrue(open.perform(mode, null));
+        assertEquals(1, opened[0], "its choices were opened");
     }
 
     @FormTest

@@ -1873,6 +1873,9 @@ public class Toolbar extends Container {
                 sidemenuDialog.setNativeWindowMode(false);
 
                 sidemenuDialog.setFormMode(true);
+                // a tap outside closes it, so nothing under it can be reached: a screen reader
+                // is given the menu alone, not the screen it covers
+                sidemenuDialog.getSemantics().setModal(true);
                 sidemenuDialog.setUIID("Container");
                 sidemenuDialog.setDialogUIID("Container");
                 sidemenuDialog.getTitleComponent().remove();
@@ -1928,6 +1931,7 @@ public class Toolbar extends Container {
                 rightSidemenuDialog.setNativeWindowMode(false);
 
                 rightSidemenuDialog.setFormMode(true);
+                rightSidemenuDialog.getSemantics().setModal(true);
                 rightSidemenuDialog.setUIID("Container");
                 rightSidemenuDialog.setDialogUIID("Container");
                 rightSidemenuDialog.getTitleComponent().remove();

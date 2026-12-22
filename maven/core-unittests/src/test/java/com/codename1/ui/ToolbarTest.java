@@ -246,6 +246,40 @@ class ToolbarTest extends UITestBase {
         return toolbar;
     }
 
+    /// A tap outside an open drawer closes it, so nothing under it can be reached, and a
+    /// screen reader is given the menu alone. The screen under it kept its nodes, at bounds the
+    /// drawer covers: a swipe past the menu's last item walked into the content it covered.
+    @FormTest
+    void aScreenReaderReadsAnOpenSideMenuAloneAndTheScreenAgainOnceItCloses() throws Exception {
+        final int[] fired = new int[1];
+        Toolbar toolbar = formWithOpenSideMenu(fired);
+        Form form = toolbar.getComponentForm();
+        form.add(BorderLayout.CENTER, new Button("Behind"));
+        form.revalidate();
+        assertTrue(toolbar.isSideMenuShowing());
+        com.codename1.ui.accessibility.AccessibilityTreeSnapshot open =
+                com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form);
+        assertTrue(hasLabel(open, "Entry"), "the menu is read");
+        assertFalse(hasLabel(open, "Behind"), "what the menu covers is not");
+
+        toolbar.closeSideMenu();
+        awaitAnimations(form);
+        assertFalse(toolbar.isSideMenuShowing());
+        com.codename1.ui.accessibility.AccessibilityTreeSnapshot closed =
+                com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form);
+        assertTrue(hasLabel(closed, "Behind"), "closed, the screen is read again");
+        assertFalse(hasLabel(closed, "Entry"));
+    }
+
+    private static boolean hasLabel(com.codename1.ui.accessibility.AccessibilityTreeSnapshot tree, String label) {
+        for (com.codename1.ui.accessibility.AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (label.equals(n.getLabel())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @FormTest
     void theSideMenuButtonHasAnAccessibleLabel() {
         Toolbar.setOnTopSideMenu(true);

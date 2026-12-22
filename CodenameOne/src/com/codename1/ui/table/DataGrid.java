@@ -2983,6 +2983,11 @@ public class DataGrid extends ScrollSurface {
 
     @Override
     public void keyPressed(int keyCode) {
+        if (editor != null && typedAhead != null && isTypedAhead(keyCode)) {
+            // paired with its release, as the key that opened the edit is
+            pendingTypedKey = keyCode;
+            return;
+        }
         if (editor != null || rows.size() == 0) {
             super.keyPressed(keyCode);
             return;
@@ -3093,6 +3098,43 @@ public class DataGrid extends ScrollSurface {
 
     private int pendingTypedKey;
 
+    // What was typed into an edit that a typed key opened, while the editor has not yet taken
+    // the focus: an editor starts on a later EDT cycle, and the keys typed meanwhile reached
+    // the grid and were dropped -- "Revenue" typed at a keyboard's pace became "R". Null once
+    // the focus has left the grid, after which the editor has its own text.
+    private String typedAhead;
+
+    private boolean isTypedAhead(int keyCode) {
+        Display d = Display.getInstance();
+        if (d.isMetaKeyDown() || d.isControlKeyDown() || d.isAltKeyDown()) {
+            return false;
+        }
+        // a space is text here, not the FIRE that opens an editor
+        return keyCode == 8 || keyCode == 32
+                || keyCode > 32 && keyCode < 0xFFFF && !isGameKey(d.getGameAction(keyCode));
+    }
+
+    private void showTyped(String text) {
+        if (editor instanceof TextArea) {
+            TextArea t = (TextArea) editor;
+            t.setText(text);
+            if (t instanceof TextField) {
+                ((TextField) t).setCursorPosition(text.length());
+            }
+        } else if (editor instanceof CodeEditor) {
+            // a spreadsheet's formula editor
+            CodeEditor t = (CodeEditor) editor;
+            t.setText(text);
+            t.setCursorPosition(text.length());
+        }
+    }
+
+    @Override
+    protected void focusLost() {
+        typedAhead = null;
+        super.focusLost();
+    }
+
     // one of the five navigation actions. A port answers something else for a key that is no
     // game key: 0 on the desktop, but -1 on iOS and the Mac, where testing "not 0" made
     // every letter a game key and typing into a selected cell did nothing at all
@@ -3105,6 +3147,15 @@ public class DataGrid extends ScrollSurface {
     public void keyReleased(int keyCode) {
         int typed = pendingTypedKey;
         pendingTypedKey = 0;
+        if (typed != 0 && typed == keyCode && editor != null && typedAhead != null) {
+            if (keyCode != 8) {
+                typedAhead = typedAhead + (char) keyCode;
+            } else if (typedAhead.length() > 0) {
+                typedAhead = typedAhead.substring(0, typedAhead.length() - 1);
+            }
+            showTyped(typedAhead);
+            return;
+        }
         if (typed == 0 || typed != keyCode || editor != null || lead < 0 || leadColumn < 0
                 || leadColumn >= vis.length) {
             super.keyReleased(keyCode);
@@ -3113,18 +3164,8 @@ public class DataGrid extends ScrollSurface {
         if (!editCellAt(lead, leadColumn)) {
             return;
         }
-        if (editor instanceof TextArea) {
-            TextArea t = (TextArea) editor;
-            t.setText(String.valueOf((char) keyCode));
-            if (t instanceof TextField) {
-                ((TextField) t).setCursorPosition(1);
-            }
-        } else if (editor instanceof CodeEditor) {
-            // a spreadsheet's formula editor
-            CodeEditor t = (CodeEditor) editor;
-            t.setText(String.valueOf((char) keyCode));
-            t.setCursorPosition(1);
-        }
+        typedAhead = String.valueOf((char) keyCode);
+        showTyped(typedAhead);
     }
 
     private void clearSelectedCells() {
@@ -3359,6 +3400,7 @@ public class DataGrid extends ScrollSurface {
     private void closeEditor() {
         Component ed = editor;
         Container holder = editorHolder;
+        typedAhead = null;
         editor = null;
         editorHolder = null;
         editorSource = null;
