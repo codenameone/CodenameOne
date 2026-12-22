@@ -799,6 +799,15 @@ public class GeneratorModel {
         return (gradle ? "gradle" : "maven") + (backendOnly ? "-backend" : "");
     }
 
+    /// Whether BuildCloud's "email me these steps" can send this project's steps.
+    /// Its email holds one of the four Maven and Gradle step sets buildKind()
+    /// names, and two kinds of project are run by none of them: a Python project
+    /// runs with cn1, and a complete app with run-server then run. Sending
+    /// either the Maven set would mail a cloud build the panel never shows.
+    public boolean stepsCanBeEmailed() {
+        return !template.isPython() && !template.isFullStack();
+    }
+
     public NextSteps nextSteps() {
         boolean gradle = options.isGradle();
         boolean backendOnly = gradle ? options.projectType.hasNoClient()
@@ -819,7 +828,7 @@ public class GeneratorModel {
             // complete app a Maven project, so there is no Gradle form of it.
             return new NextSteps(new String[] {extract, open,
                     "Start the server from a terminal in that folder, then the app from a second one:"},
-                    "./run-server.sh\n./run.sh", "run-server.bat\nrun.bat", false);
+                    "./run-server.sh\n./run.sh", ".\\run-server.bat\n.\\run.bat", false);
         }
         if (backendOnly) {
             return new NextSteps(new String[] {extract, open, "Start the server from a terminal in that folder:"},
@@ -2241,13 +2250,24 @@ public class GeneratorModel {
                 .append("and Maven runner, and set JAVA_HOME for terminal builds. An IDE's bundled runtime ")
                 .append("does not necessarily configure either.\n\n")
                 .append("Extract the entire ZIP, then open the root pom.xml as a Maven project. ")
-                .append("Use a terminal so errors remain visible.\n\n")
-                .append("Windows PowerShell or Command Prompt:\n\n```\n.\\mvnw.cmd -v\n.\\build.bat javascript_cloud\n```\n\n")
-                .append("macOS/Linux:\n\n```\n./mvnw -v\n./build.sh javascript_cloud\n```\n\n")
-                .append("Check that Maven reports the required JDK. ")
-                .append("The first cloud build opens your browser and asks you to sign in or create a free ")
-                .append("Codename One account; local builds need no account. ")
-                .append("The first build downloads dependencies and can take several minutes. ")
+                .append("Use a terminal so errors remain visible.\n\n");
+        if (this.template.isFullStack()) {
+            // The app talks to its own server, so the first run starts that server
+            // and then the app; a cloud build of the client alone would show a
+            // login screen with nothing behind it. Same commands as nextSteps().
+            out.append("Start the server, then the app from a second terminal in the same folder; ")
+                    .append("the server keeps running.\n\n")
+                    .append("Windows PowerShell or Command Prompt:\n\n```\n.\\mvnw.cmd -v\n.\\run-server.bat\n.\\run.bat\n```\n\n")
+                    .append("macOS/Linux:\n\n```\n./mvnw -v\n./run-server.sh\n./run.sh\n```\n\n")
+                    .append("Check that Maven reports the required JDK. None of this needs an account. ");
+        } else {
+            out.append("Windows PowerShell or Command Prompt:\n\n```\n.\\mvnw.cmd -v\n.\\build.bat javascript_cloud\n```\n\n")
+                    .append("macOS/Linux:\n\n```\n./mvnw -v\n./build.sh javascript_cloud\n```\n\n")
+                    .append("Check that Maven reports the required JDK. ")
+                    .append("The first cloud build opens your browser and asks you to sign in or create a free ")
+                    .append("Codename One account; local builds need no account. ");
+        }
+        out.append("The first build downloads dependencies and can take several minutes. ")
                 .append("If a download fails, check your connection or Maven proxy settings and retry.\n\n")
                 .append("The javascript command builds locally; javascript_cloud submits a hosted build. ")
                 .append("With no target, build makes a local JAR and run starts the local simulator. ")
@@ -2264,7 +2284,7 @@ public class GeneratorModel {
         }
         if (mavenLayoutsEnabled() && includesBackendModule()) {
             out.append("## Backend\n\n")
-                    .append("`backend/` is the app's server. Start it with `./run-server.sh` (`run-server.bat` on ")
+                    .append("`backend/` is the app's server. Start it with `./run-server.sh` (`.\\run-server.bat` on ")
                     .append("Windows), or \"Run Server\" in your IDE, which runs ")
                     .append("`./mvnw ").append(SERVER_MAVEN_ARGS).append("`. ")
                     .append("Package it as a native binary with ")
@@ -2282,7 +2302,7 @@ public class GeneratorModel {
                     .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                     .append("./run-server.sh\n")
                     .append("./run.sh\n```\n\n")
-                    .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                    .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                     .append("\"Run Server\" and the simulator.\n\n")
                     .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
         } else if (template == Template.SPLAT) {
@@ -2297,7 +2317,7 @@ public class GeneratorModel {
                     .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                     .append("./run-server.sh\n")
                     .append("./run.sh\n```\n\n")
-                    .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                    .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                     .append("\"Run Server\" and the simulator.\n\n")
                     .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
         } else if (template == Template.PAPERCUT) {
@@ -2312,7 +2332,7 @@ public class GeneratorModel {
                     .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                     .append("./run-server.sh\n")
                     .append("./run.sh\n```\n\n")
-                    .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                    .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                     .append("\"Run Server\" and the simulator.\n\n")
                     .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
         } else if (template == Template.LEDGE) {
@@ -2327,7 +2347,7 @@ public class GeneratorModel {
                     .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                     .append("./run-server.sh\n")
                     .append("./run.sh\n```\n\n")
-                    .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                    .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                     .append("\"Run Server\" and the simulator.\n\n")
                     .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
         } else if (template == Template.TELLS) {
@@ -2343,7 +2363,7 @@ public class GeneratorModel {
                     .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                     .append("./run-server.sh\n")
                     .append("./run.sh\n```\n\n")
-                    .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                    .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                     .append("\"Run Server\" and the simulator.\n\n")
                     .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
         } else if (template == Template.BASTION) {
@@ -2416,7 +2436,7 @@ public class GeneratorModel {
                     .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                     .append("./run-server.sh\n")
                     .append("./run.sh\n```\n\n")
-                    .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                    .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                     .append("\"Run Server\" and the simulator.\n\n")
                     .append("`backend/server.sh` does more -- a native build, the browser version -- and is a few ")
                     .append("lines of shell around Maven; on Windows run what it runs with `mvnw.cmd`, or use Git ")
@@ -2552,7 +2572,7 @@ public class GeneratorModel {
                 .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                 .append("./run-server.sh\n")
                 .append("./run.sh\n```\n\n")
-                .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                 .append("\"Run Server\" and the simulator.\n\n")
                 .append("On the `dev` profile the server creates demonstration accounts, all with the ")
                 .append("password `").append(lower).append("-demo`: `tech@").append(lower)
@@ -2586,7 +2606,7 @@ public class GeneratorModel {
                 .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                 .append("./run-server.sh\n")
                 .append("./run.sh\n```\n\n")
-                .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                 .append("\"Run Server\" and the simulator.\n\n")
                 .append("On the `dev` profile the server creates demonstration accounts, all with the ")
                 .append("password `").append(lower).append("-demo`: `member@").append(lower)
@@ -2611,7 +2631,7 @@ public class GeneratorModel {
                 .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                 .append("./run-server.sh\n")
                 .append("./run.sh\n```\n\n")
-                .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                 .append("\"Run Server\" and the simulator.\n\n")
                 .append("On the `dev` profile the server creates demonstration accounts, all with the ")
                 .append("password `").append(lower).append("-demo`: `player@").append(lower)
@@ -2640,7 +2660,7 @@ public class GeneratorModel {
                 .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                 .append("./run-server.sh\n")
                 .append("./run.sh\n```\n\n")
-                .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                .append("On Windows: `.\\run-server.bat`, then `.\\run.bat`. Your IDE's run menu has both: ")
                 .append("\"Run Server\" and the simulator.\n\n")
                 .append("On the `dev` profile the server creates demonstration accounts, all with the ")
                 .append("password `").append(lower).append("-demo`: `learner@").append(lower)

@@ -839,6 +839,20 @@ InitializrLiveTitleDark {
     background-color: transparent;
 }
 
+/* The empty Python app's preview has a label and a text field too. */
+InitializrLiveLabelDark {
+    cn1-derive: Label;
+    color: #F5F8FF;
+    background-color: transparent;
+}
+
+InitializrLiveTextFieldDark {
+    cn1-derive: TextField;
+    color: #F5F8FF;
+    background-color: #102B66;
+    border: 1px solid #2F508F;
+}
+
 InitializrLiveMenuDark {
     cn1-derive: Command;
     color: #F5F8FF;

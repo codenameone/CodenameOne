@@ -49,7 +49,6 @@ import com.codename1.ui.Label;
 import com.codename1.ui.RadioButton;
 import com.codename1.ui.TextField;
 import com.codename1.ui.Toolbar;
-import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -123,6 +122,9 @@ public class Initializr extends Lifecycle {
     /// The columns the card grids were last built with, so a resize that changes
     /// them rebuilds the cards even when the page stays wide or narrow.
     private int cardColumns;
+
+    /// The Java version toggle, laid out again with the cards.
+    private Container javaSelector;
 
     /// The Java, Kotlin and Python toggles, kept in step with [#chooseLanguage(int)].
     private final RadioButton[] languageButtons = new RadioButton[LANGUAGES.length];
@@ -239,7 +241,8 @@ public class Initializr extends Lifecycle {
                 previewTitle.setText(fullStack ? "Preview: " + templateTitle(template) : "Live preview");
 
                 String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
-                bundleInfo.setText((appName.length() == 0 ? "App" : appName) + ".zip: "
+                // The name the download is saved under (GeneratorModel lower-cases it).
+                bundleInfo.setText(toLowerCaseAscii(appName.length() == 0 ? "App" : appName) + ".zip: "
                         + summaryLine(template, selectedIde[0], options));
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 form.revalidate();
@@ -361,7 +364,8 @@ public class Initializr extends Lifecycle {
 
         // Wide: the preview stays beside the form while it scrolls, and the bar
         // says what the download holds. Narrow: the preview closes the column and
-        // the bar is the two buttons alone, which never wrap onto a second row.
+        // the summary sits above the buttons, which wrap onto a second row on the
+        // narrowest phones.
         final Runnable arrange = () -> {
             wide = isWideLayout();
             preview.remove();
@@ -375,8 +379,6 @@ public class Initializr extends Lifecycle {
                 generateBar.add(BorderLayout.EAST, actions);
             } else {
                 column.add(preview);
-                // The summary sits above the buttons, so a phone still says what
-                // Generate produces.
                 generateBar.add(BorderLayout.NORTH, bundleInfo);
                 generateBar.add(BorderLayout.CENTER, actions);
             }
@@ -408,6 +410,10 @@ public class Initializr extends Lifecycle {
                 GeneratorModel.cleanupGeneratedZips();
             }
         }, "initializr-storage-cleanup").start();
+    }
+
+    private static GridLayout javaSelectorLayout() {
+        return cardColumns() == 2 ? new GridLayout(1, 2) : new GridLayout(2, 1);
     }
 
     /// Two columns of cards once there is room for them.
@@ -557,9 +563,20 @@ public class Initializr extends Lifecycle {
         startingPoints.removeAll();
         cards.clear();
         cardColumns = cardColumns();
+        if (javaSelector != null) {
+            // Side by side only where the cards are; "Java 17 (Recommended)" is
+            // cut short beside "Java 8" on a phone.
+            javaSelector.setLayout(javaSelectorLayout());
+        }
         Template empty = language == KOTLIN ? Template.KOTLIN : language == PYTHON ? Template.PYTHON
                 : Template.BAREBONES;
         startingPoints.add(templateCard(empty, "Empty app", emptyDescription(language), true));
+        if (language == PYTHON && !pythonAppsOffered()) {
+            // The cards are shown so the choice is visible before it exists; the
+            // reason is said once, above both grids.
+            startingPoints.add(tip("The Python editions of these apps and games arrive with the next "
+                    + "Codename One release."));
+        }
         if (language != KOTLIN) {
             addCardGrid("Complete apps, each with its server", APPS);
             addCardGrid("Games, each with its server", GAMES);
@@ -598,10 +615,6 @@ public class Initializr extends Lifecycle {
         }
         if (shown.isEmpty()) {
             return;
-        }
-        if (language == PYTHON && !pythonAppsOffered()) {
-            // Shown so the choice is visible before it exists; said once, here.
-            label += " (the Python editions arrive with the next Codename One release)";
         }
         Container grid = new Container(new GridLayout((shown.size() + columns - 1) / columns, columns));
         grid.setUIID("InitializrChoicesGrid");
@@ -939,7 +952,8 @@ public class Initializr extends Lifecycle {
 
     private Container createJavaOptionsPanel(ProjectOptions.JavaVersion[] javaVersion, RadioButton[] buttons,
                                              Runnable onSelectionChanged) {
-        Container selector = new Container(new GridLayout(1, 2));
+        Container selector = new Container(javaSelectorLayout());
+        javaSelector = selector;
         selector.setUIID("InitializrChoicesGrid");
         ButtonGroup group = new ButtonGroup();
         String[] labels = {"Java 17 (Recommended)", "Java 8"};
@@ -979,7 +993,7 @@ public class Initializr extends Lifecycle {
         tools.setUIID("InitializrChoicesGrid");
         ButtonGroup toolGroup = new ButtonGroup();
 
-        final CheckBox allModules = new CheckBox("Include all platform modules (javase/, android/, ios/, ...)");
+        final CheckBox allModules = new CheckBox("Include all platform modules");
         allModules.setUIID("InitializrChoice");
         allModules.setSelected(allPlatformModules[0]);
         allModules.addActionListener(evt -> {
@@ -1021,7 +1035,7 @@ public class Initializr extends Lifecycle {
         }
         SpanLabel hint = new SpanLabel(mavenLayouts
                 ? "Gradle projects target Java 17. A Maven app builds every platform from common/ "
-                        + "unless you include all platform modules."
+                        + "unless you include all platform modules (javase/, android/, ios/ and the rest)."
                 : "Gradle projects target Java 17. Every Maven project already "
                         + "includes an optional backend module.");
         hint.setUIID("InitializrTip");
@@ -1138,9 +1152,9 @@ public class Initializr extends Lifecycle {
         // Only on the Codename One website itself: anywhere else (a third-party
         // page framing /initializr-app/, localhost, a preview) the address would
         // go to a page we do not control, or nowhere.
-        // Not for a Python project: BuildCloud's email holds one of the Maven and
-        // Gradle step sets (GeneratorModel.buildKind) and none of them is cn1's.
-        if (bridge != null && bridge.isSupported() && bridge.canRequestSteps() && !model.isPython()) {
+        // Not for a Python project or a complete app: BuildCloud's email holds
+        // one of the Maven and Gradle step sets (GeneratorModel.stepsCanBeEmailed).
+        if (bridge != null && bridge.isSupported() && bridge.canRequestSteps() && model.stepsCanBeEmailed()) {
             body.add(createEmailStepsRow(bridge, model));
         }
 

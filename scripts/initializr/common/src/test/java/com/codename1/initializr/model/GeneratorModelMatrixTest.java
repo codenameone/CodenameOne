@@ -1767,8 +1767,29 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         GeneratorModel.NextSteps complete = GeneratorModel.create(IDE.INTELLIJ, Template.WAYLINE, "A", "com.acme.a",
                 maven).nextSteps();
         assertEqual("./run-server.sh\n./run.sh", complete.unixCommands, "a complete app runs its server first");
-        assertEqual("run-server.bat\nrun.bat", complete.windowsCommands, "and the same on Windows");
+        assertEqual(".\\run-server.bat\n.\\run.bat", complete.windowsCommands,
+                "and the same on Windows, runnable from PowerShell too");
+        assertFalse(GeneratorModel.create(IDE.INTELLIJ, Template.WAYLINE, "A", "com.acme.a", maven)
+                .stepsCanBeEmailed(), "BuildCloud has no email for a complete app's steps");
+        assertFalse(GeneratorModel.create(IDE.INTELLIJ, Template.PYTHON, "A", "com.acme.a")
+                .stepsCanBeEmailed(), "nor for a Python project's");
+        assertTrue(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "A", "com.acme.a", maven)
+                .stepsCanBeEmailed(), "an empty Java app's steps can be emailed");
         assertFalse(complete.cloudBuild, "a complete app runs locally first");
+        // ...and the README's Getting Started gives the same commands first.
+        String completeReadme;
+        try {
+            completeReadme = getText(GeneratorModel.create(IDE.INTELLIJ, Template.WAYLINE, "A", "com.acme.a",
+                    maven.forFullStack()).collectProjectEntries(), "README.md");
+        } catch (java.io.IOException err) {
+            throw new RuntimeException(err);
+        }
+        String gettingStarted = completeReadme.substring(completeReadme.indexOf("## Getting Started"));
+        gettingStarted = gettingStarted.substring(0, gettingStarted.indexOf("\n## ", 4));
+        assertContains(gettingStarted, "./mvnw -v\n" + complete.unixCommands, "README starts the server, then the app");
+        assertContains(gettingStarted, ".\\mvnw.cmd -v\n" + complete.windowsCommands, "and the same on Windows");
+        assertFalse(gettingStarted.indexOf("build.sh javascript_cloud") >= 0
+                || gettingStarted.indexOf("build.bat javascript_cloud") >= 0, "and runs no client-only cloud build");
         GeneratorModel.NextSteps backend = GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "A", "com.acme.a",
                 gradleOptions(ProjectOptions.ProjectType.BACKEND_ONLY)).nextSteps();
         assertFalse(backend.cloudBuild, "A backend-only project has no cloud build, so no account line");
