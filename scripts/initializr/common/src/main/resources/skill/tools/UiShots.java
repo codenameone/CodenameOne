@@ -25,6 +25,7 @@ import java.awt.image.BufferedImage;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -32,10 +33,16 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 
@@ -62,9 +69,23 @@ import javax.imageio.ImageIO;
 ///          [--out target/ui-shots] [--forms com.example.A,com.example.B]
 ///          [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark]
 ///   A size is `name=WIDTHxHEIGHT@PIXELS_PER_MM`; fixing the density keeps shots
-///   identical across machines. A form whose constructor needs arguments, or throws,
-///   is listed as skipped -- show it from the app and capture it with DumpForm.
-///   It opens a window per run: on a Linux server run it under `xvfb-run`.
+///   identical across machines. With `:ios` or `:android` after it the app runs as on a
+///   device of that platform, native theme included, as under a simulator skin; without,
+///   as a desktop app. A form whose constructor needs arguments, or throws,
+///   is listed as skipped -- reach it with a flow, a file of steps (`--flows DIR` plays
+///   every `*.flow` in it; the steps are described in DumpForm.java) that also covers
+///   screens which need a tap or some data first. A flow's shots are screens named
+///   `<flow>.<shot>`.
+///   Nothing is shown on the desktop, but the captures need a display: on a Linux
+///   server run it under `xvfb-run`.
+///
+///   `--stable` is for shots that will be compared with another run's, and is how
+///   `cn1:ui-diff` runs this tool: a frozen animation clock, storage that starts empty,
+///   and one locale and time zone. `--no-lint` leaves out the linters, the sheets
+///   and the index, and `--jobs N` captures N sizes, modes and flows at a time (default: one, since they share the
+///   application's storage; with `--stable`, where each has its own, half the processors, up to 6).
+///   `--cp @FILE` reads the class path from a file. `<out>/screens.tsv` lists every
+///   screen: name, start|form|flow, class or flow file, and `ok` or why it is missing.
 ///
 /// Exit codes: 0 every screen captured and both linters clean, 1 findings or
 /// skipped screens, 2 usage / boot error.
@@ -72,6 +93,9 @@ public class UiShots {
 
     public static void main(String[] args) throws Exception {
         String main = null, cp = null, classes = "common/target/classes", out = "target/ui-shots", tools = null;
+        String flowsDir = null;
+        boolean stable = false, lint = true;
+        int jobs = 0;
         String sizesArg = "phone=390x844@6,desktop=1280x800@3.78", modesArg = "light,dark";
         List<String> forms = null;
         for (int i = 0; i < args.length; i++) {
@@ -82,9 +106,12 @@ public class UiShots {
                 case "--tools": tools = args[++i]; break;
                 case "--sizes": sizesArg = args[++i]; break;
                 case "--modes": modesArg = args[++i]; break;
+                case "--flows": flowsDir = args[++i]; break;
+                case "--stable": stable = true; break;
+                case "--no-lint": lint = false; break;
+                case "--jobs": jobs = Math.max(1, Integer.parseInt(args[++i])); break;
                 case "--forms":
-                    forms = new ArrayList<>();
-                    for (String f : args[++i].split(",")) if (!f.isBlank()) forms.add(f.trim());
+                    forms = list(args[++i]);
                     break;
                 default:
                     if (args[i].startsWith("--")) usage();
@@ -92,46 +119,121 @@ public class UiShots {
             }
         }
         if (main == null || cp == null) usage();
+        // Each capture of a --stable run has storage of its own. The others share one directory,
+        // as one application would find it, and two at a time would read each other's half-written files.
+        if (jobs == 0) jobs = stable ? Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() / 2)) : 1;
+        if (cp.startsWith("@")) cp = Files.readString(Paths.get(cp.substring(1))).trim();
         Path toolsDir = findTools(tools);
         Path outDir = Paths.get(out);
         Files.createDirectories(outDir);
         TreeSet<String> notShown = new TreeSet<>();
-        if (forms == null) forms = discoverForms(Paths.get(classes), cp, notShown);
-        System.out.println("UiShots: " + (forms.size() + 1) + " screens (start form + " + forms.size() + " Form classes)");
+        if (forms == null) forms = discoverForms(classes, cp, notShown);
+        List<Path> flows = new ArrayList<>();
+        if (flowsDir != null && Files.isDirectory(Paths.get(flowsDir))) {
+            try (Stream<Path> st = Files.list(Paths.get(flowsDir))) {
+                st.filter(p -> p.toString().endsWith(".flow")).sorted().forEach(flows::add);
+            }
+        }
+        String taken = sameShot(flows);
+        if (taken != null) {
+            System.err.println("UiShots: " + taken);
+            System.exit(2);
+        }
+        System.out.println("UiShots: " + (forms.size() + 1) + " screens (start form + " + forms.size() + " Form classes)"
+                + (flows.isEmpty() ? "" : " and " + flows.size() + " flows"));
 
         Map<String, String[]> sizes = new LinkedHashMap<>();
-        for (String s : sizesArg.split(",")) {
+        for (String s : list(sizesArg)) {
+            if (!s.matches("[^\\s=,/]+=\\d+x\\d+(@\\d+(\\.\\d+)?)?(:\\w+)?")) {
+                System.err.println("UiShots: --sizes takes sizes such as phone=390x844, not \"" + s + "\"");
+                System.exit(2);
+            }
             String[] kv = s.split("=");
-            String[] dim = kv[1].split("@");
+            String[] platform = kv[1].split(":");
+            String[] dim = platform[0].split("@");
             String[] wh = dim[0].split("x");
-            sizes.put(kv[0], new String[]{wh[0], wh[1], dim.length > 1 ? dim[1] : "-1"});
+            sizes.put(kv[0], new String[]{wh[0], wh[1], dim.length > 1 ? dim[1] : "-1",
+                    platform.length > 1 ? platform[1] : ""});
         }
-        String[] modes = modesArg.split(",");
+        String[] modes = new LinkedHashSet<>(list(modesArg)).toArray(new String[0]);
+        if (modes.length == 0 || !List.of("light", "dark").containsAll(List.of(modes))) {
+            System.err.println("UiShots: --modes takes light, dark or both, not \"" + modesArg + "\"");
+            System.exit(2);
+        }
         String java = ProcessHandle.current().info().command().orElse("java");
         Path uiids = outDir.resolve("theme-uiids.txt");
         // regenerated on every run: the theme may have changed since the last one
         Files.deleteIfExists(uiids);
-        boolean uiidsAsked = false;
-        boolean bootFailed = false;
+        List<String> jvm = new ArrayList<>(List.of(java, "-Dapple.awt.UIElement=true"));
+        if (stable) jvm.addAll(List.of("-Duser.language=en", "-Duser.country=US", "-Duser.timezone=UTC"));
+        // The tool is compiled once here; started from source, every process compiles it again.
+        // These processes are short, so the quick compiler alone beats warming up the other.
+        Path compiled = compile(toolsDir.resolve("DumpForm.java"), cp, outDir.toAbsolutePath().resolve("tool-classes"));
+        String all = compiled + File.pathSeparator + cp;
+        jvm.add("-XX:TieredStopAtLevel=1");
+        if (all.length() > 8_000 && StandardCharsets.US_ASCII.newEncoder().canEncode(all)) {
+            // Through a file: a long one does not fit a Windows command line. Only in ASCII, as
+            // the launcher reads that file in whatever character set the system has.
+            Path cpArgs = outDir.toAbsolutePath().resolve("classpath.args");
+            Files.writeString(cpArgs, "-cp \"" + all.replace("\\", "\\\\") + "\"\n");
+            jvm.add("@" + cpArgs);
+        } else {
+            jvm.addAll(List.of("-cp", all));
+        }
+        jvm.addAll(List.of("DumpForm", main));
+        if (stable) jvm.add("--stable");
+        boolean uiidsAsked = !lint;
+        List<Callable<String>> work = new ArrayList<>();
         for (var size : sizes.entrySet()) {
             for (String mode : modes) {
-                Path dir = outDir.resolve(size.getKey() + "-" + mode);
+                String variant = size.getKey() + "-" + mode;
+                Path dir = outDir.resolve(variant);
+                Files.createDirectories(dir);
                 clear(dir);   // a screen that is no longer produced must not show last run's picture
-                List<String> cmd = new ArrayList<>(List.of(java, "-cp", cp,
-                        toolsDir.resolve("DumpForm.java").toString(), main,
-                        "--width", size.getValue()[0], "--height", size.getValue()[1],
+                List<String> cmd = new ArrayList<>(jvm);
+                cmd.addAll(List.of("--width", size.getValue()[0], "--height", size.getValue()[1],
                         "--ppmm", size.getValue()[2], "--shots-dir", dir.toString()));
-                if (!forms.isEmpty()) { cmd.add("--forms"); cmd.add(String.join(",", forms)); }
                 if (mode.equals("dark")) cmd.add("--dark");
-                if (!uiidsAsked) { cmd.add("--uiids-out"); cmd.add(uiids.toString()); uiidsAsked = true; }
-                System.out.println("UiShots: capturing " + size.getKey() + " / " + mode + " ...");
-                Path log = outDir.resolve(size.getKey() + "-" + mode + ".log");
-                int rc = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start().waitFor();
-                if (rc != 0 || !Files.exists(dir.resolve("_start.png"))) {
-                    System.out.println("UiShots: the app did not boot for " + size.getKey() + "/" + mode + " -- see " + log);
-                    bootFailed = true;
+                if (!size.getValue()[3].isEmpty()) { cmd.add("--platform"); cmd.add(size.getValue()[3]); }
+                for (Path flow : flows) {
+                    List<String> fc = new ArrayList<>(cmd);
+                    fc.addAll(List.of("--flow", flow.toString()));
+                    String name = variant + "-" + baseName(flow);
+                    work.add(() -> { launch(fc, outDir.resolve(name + ".log")); return null; });
                 }
+                if (!uiidsAsked) { cmd.add("--uiids-out"); cmd.add(uiids.toString()); uiidsAsked = true; }
+                List<String> every = forms;
+                work.add(() -> {
+                    System.out.println("UiShots: capturing " + variant.replace("-", " / ") + " ...");
+                    Path log = outDir.resolve(variant + ".log");
+                    int rc = launch(withForms(cmd, every, every), log);
+                    // A form that blocks the EDT ends the process. Those after it get one of their own.
+                    for (List<String> left = started(dir) ? missing(dir, every, every) : List.of(); !left.isEmpty();) {
+                        System.out.println("UiShots: " + variant + " ended early, with " + left.size()
+                                + " screens to go -- see " + log);
+                        log = outDir.resolve(variant + "-" + left.size() + ".log");
+                        rc = launch(withForms(cmd, left, every), log);
+                        List<String> still = missing(dir, left, every);
+                        if (still.size() == left.size()) break;
+                        left = still;
+                    }
+                    if (started(dir)) {
+                        // It started; a screen it then failed on is listed with its reason.
+                        if (rc != 0) System.out.println("UiShots: " + variant + " ended early -- see " + log);
+                        return null;
+                    }
+                    return "UiShots: the app did not boot for " + variant + " -- see " + log;
+                });
             }
+        }
+        boolean bootFailed = false;
+        ExecutorService pool = Executors.newFixedThreadPool(jobs);
+        try {
+            for (Future<String> f : pool.invokeAll(work)) {
+                if (f.get() != null) { System.out.println(f.get()); bootFailed = true; }
+            }
+        } finally {
+            pool.shutdownNow();
         }
         if (bootFailed) System.exit(2);
 
@@ -139,12 +241,26 @@ public class UiShots {
         List<String> screens = new ArrayList<>();
         screens.add("_start");
         for (String f : forms) screens.add(screenName(f, forms));
-        TreeSet<String> skipped = new TreeSet<>(notShown);
+        for (Path flow : flows) {
+            for (String l : steps(flow)) {
+                String step = l.trim();
+                if (step.startsWith("shot ")) screens.add(flowShot(flow, step.substring(5).trim()));
+            }
+        }
+        TreeSet<String> skipped = new TreeSet<>();
+        for (String n : notShown) skipped.add(hiddenName(n, forms, notShown) + " " + NOT_SHOWN);
         for (String s : screens) {
             for (var size : sizes.keySet()) for (String mode : modes) {
                 if (!Files.exists(outDir.resolve(size + "-" + mode).resolve(s + ".png"))) skipped.add(s);
             }
         }
+        screenList(outDir, sizes.keySet(), modes, forms, flows, screens, notShown);
+        if (!lint) {
+            System.out.println("UiShots: " + (screens.size() - skipped.size() + notShown.size()) + " screens captured, "
+                    + skipped.size() + " skipped; list: " + outDir.resolve("screens.tsv"));
+            System.exit(skipped.isEmpty() ? 0 : 1);
+        }
+
         for (var size : sizes.keySet()) contactSheet(outDir, size, modes, screens);
         index(outDir, sizes.keySet(), modes, screens, skipped);
 
@@ -155,7 +271,8 @@ public class UiShots {
             st.filter(p -> p.toString().endsWith(".tsv")).sorted().forEach(p -> models.add(p.toString()));
         }
         int guiRc = run(report, "GuiLint", java, toolsDir, models);
-        List<String> uiArgs = new ArrayList<>(List.of(classes, "--theme-uiids", uiids.toString()));
+        List<String> uiArgs = new ArrayList<>(List.of("--theme-uiids", uiids.toString()));
+        for (Path dir : classDirs(classes)) uiArgs.add(dir.toString());
         int uiRc = run(report, "UiLint", java, toolsDir, uiArgs);
         if (!skipped.isEmpty()) {
             report.append("\n== skipped screens (constructor needs arguments or threw; see the .error.txt files)\n");
@@ -177,6 +294,140 @@ public class UiShots {
         return (same > 1 ? cls.replace('.', '_') : simple).replace('$', '_');
     }
 
+    /// As `screenName` for a form that is not shown: captured ones have the simple names first.
+    static String hiddenName(String cls, List<String> shown, TreeSet<String> notShown) {
+        List<String> all = new ArrayList<>(notShown);
+        all.addAll(shown);
+        return screenName(cls, all);
+    }
+
+    /// The command that captures `forms`, every one named as it is among `all`.
+    static List<String> withForms(List<String> cmd, List<String> forms, List<String> all) {
+        List<String> out = new ArrayList<>(cmd);
+        if (!forms.isEmpty()) out.addAll(List.of("--forms", String.join(",", forms), "--names", String.join(",", all)));
+        return out;
+    }
+
+    /// The lines of a flow, without the mark some editors on Windows put before the first.
+    static List<String> steps(Path flow) throws IOException {
+        List<String> lines = Files.readAllLines(flow);
+        if (!lines.isEmpty() && lines.get(0).startsWith("\uFEFF")) lines.set(0, lines.get(0).substring(1));
+        return lines;
+    }
+
+    /// What is wrong with the names of the shots in `flows`, or null. Of two with one name only the last would
+    /// be there to look at, and a file system can take `cart` for `Cart`.
+    static String sameShot(List<Path> flows) throws IOException {
+        Map<String, String> taken = new HashMap<>();
+        for (Path flow : flows) {
+            int line = 0;
+            for (String l : steps(flow)) {
+                line++;
+                String step = l.trim(), here = flow.getFileName() + ":" + line;
+                if (step.equals("shot")) return here + ": write it as: shot <name>";
+                if (!step.startsWith("shot ")) continue;
+                String name = flowShot(flow, step.substring(5).trim());
+                String other = taken.put(name.toLowerCase(Locale.ROOT), here);
+                if (other != null) return other + " and " + here + " would both be the screen " + name + "; give one another name";
+            }
+        }
+        return null;
+    }
+
+    static boolean started(Path dir) {
+        return Files.exists(dir.resolve("_start.png")) || Files.exists(dir.resolve("_start.error.txt"));
+    }
+
+    /// Those of `forms` that have neither a picture nor a reason for having none.
+    static List<String> missing(Path dir, List<String> forms, List<String> all) {
+        List<String> out = new ArrayList<>();
+        for (String f : forms) {
+            String n = screenName(f, all);
+            if (!Files.exists(dir.resolve(n + ".png")) && !Files.exists(dir.resolve(n + ".error.txt"))) out.add(f);
+        }
+        return out;
+    }
+
+    /// The name of a flow's shot, and the file it is written to; DumpForm.playFlow computes the same.
+    static String flowShot(Path flow, String shot) {
+        return baseName(flow) + "." + fileName(shot);
+    }
+
+    /// `name` in letters every file system and locale has. What stands for other letters differs as they
+    /// do, or two shots named in Chinese would be one file. DumpForm and Sim compute the same.
+    static String fileName(String name) {
+        String safe = name.replaceAll("[^A-Za-z0-9_-]+", "_");
+        return name.chars().allMatch(c -> c < 128) ? safe : safe + "-" + Integer.toHexString(name.hashCode());
+    }
+
+    static String baseName(Path flow) {
+        String n = flow.getFileName().toString();
+        return fileName(n.substring(0, n.lastIndexOf('.')));
+    }
+
+    /// What an option names, separated by commas and any space around them.
+    private static List<String> list(String arg) {
+        List<String> out = new ArrayList<>();
+        for (String s : arg.split(",")) if (!s.isBlank()) out.add(s.trim());
+        return out;
+    }
+
+    static Path compile(Path source, String cp, Path into) throws IOException {
+        Files.createDirectories(into);
+        java.io.StringWriter errors = new java.io.StringWriter();
+        javax.tools.JavaCompiler javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        try (var files = javac.getStandardFileManager(null, null, null)) {
+            if (!javac.getTask(errors, files, null, List.of("-nowarn", "-proc:none", "-cp", cp, "-d", into.toString()),
+                    null, files.getJavaFileObjects(source.toFile())).call()) {
+                System.err.println("UiShots: DumpForm does not compile against this project's class path; does it have "
+                        + "the simulator (codenameone-javase)?\n" + errors);
+                System.exit(2);
+            }
+        }
+        return into;
+    }
+
+    static int launch(List<String> cmd, Path log) throws IOException, InterruptedException {
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        int rc = p.waitFor();
+        // DumpForm deletes the home it gave the application, which can log one more line as it ends.
+        Path home = Paths.get(System.getProperty("user.home"), ".cn1-dumpform-" + p.pid());
+        if (Files.isDirectory(home)) {
+            try (Stream<Path> st = Files.walk(home)) {
+                st.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+            }
+        }
+        return rc;
+    }
+
+    /// `screens.tsv`: every screen, and why one has no picture, for the tools that read a capture.
+    static void screenList(Path outDir, Iterable<String> sizes, String[] modes, List<String> forms, List<Path> flows,
+            List<String> screens, TreeSet<String> notShown) throws IOException {
+        Map<String, String> source = new HashMap<>();
+        source.put("_start", "start\t-");
+        for (String f : forms) source.put(screenName(f, forms), "form\t" + f);
+        for (Path f : flows) {
+            for (String s : screens) if (s.startsWith(baseName(f) + ".")) source.put(s, "flow\t" + f.getFileName());
+        }
+        StringBuilder b = new StringBuilder();
+        for (String s : screens) {
+            String state = "ok";
+            for (String size : sizes) for (String mode : modes) {
+                Path dir = outDir.resolve(size + "-" + mode);
+                if (Files.exists(dir.resolve(s + ".png"))) continue;
+                Path error = dir.resolve(s + ".error.txt");
+                state = Files.exists(error) ? Files.readString(error).trim().replaceAll("\\s+", " ")
+                        : "not captured; see the logs beside the pictures";
+            }
+            b.append(s).append('\t').append(source.get(s)).append('\t').append(state).append('\n');
+        }
+        for (String n : notShown) {
+            b.append(hiddenName(n, forms, notShown)).append("\tform\t").append(n)
+                    .append('\t').append(NOT_SHOWN).append('\n');
+        }
+        Files.writeString(outDir.resolve("screens.tsv"), b.toString());
+    }
+
     static void clear(Path dir) throws IOException {
         if (!Files.isDirectory(dir)) return;
         try (Stream<Path> st = Files.list(dir)) {
@@ -187,9 +438,13 @@ public class UiShots {
         }
     }
 
+    /// Why a form has no picture that was not even tried. `cn1:ui-diff` knows it by its first word.
+    static final String NOT_SHOWN = "(needs a flow: the class has no public constructor without arguments)";
+
     static void usage() {
         System.err.println("Usage: java UiShots.java <MainClass> --cp <project-classpath> [--classes DIR] [--out DIR]"
-                + " [--forms A,B] [--sizes name=WxH@ppmm,...] [--modes light,dark] [--tools DIR]");
+                + " [--forms A,B] [--sizes name=WxH@ppmm[:ios|:android],...] [--modes light,dark] [--flows DIR]"
+                + " [--stable] [--no-lint] [--jobs N] [--tools DIR]");
         System.exit(2);
     }
 
@@ -228,24 +483,23 @@ public class UiShots {
     // ------------------------------------------------------------ discovery
     /// Every public, concrete Form subclass with a public no-arg constructor,
     /// read from the class files (super chains resolved inside the app's classes).
-    static List<String> discoverForms(Path classes, String cp, TreeSet<String> notShown) throws IOException {
-        Map<String, String[]> info = new HashMap<>();   // name -> {super, "1" if public concrete with ()V}
+    static List<String> discoverForms(String classes, String cp, TreeSet<String> notShown) throws IOException {
+        Map<String, String[]> info = new HashMap<>();   // name -> {super, what `read` says of it}
         Set<String> app = new HashSet<>();
-        if (!Files.isDirectory(classes)) {
-            System.err.println("UiShots: no classes at " + classes + " (build first, or pass --classes)");
-            System.exit(2);
-        }
-        try (Stream<Path> st = Files.walk(classes)) {
-            for (Path p : (Iterable<Path>) st.filter(x -> x.toString().endsWith(".class"))::iterator) {
-                String[] r = read(Files.readAllBytes(p));
-                if (r != null) { info.put(r[0], new String[]{r[1], r[2]}); app.add(r[0]); }
+        List<Path> own = classDirs(classes);
+        for (Path dir : own) {
+            try (Stream<Path> st = Files.walk(dir)) {
+                for (Path p : (Iterable<Path>) st.filter(x -> x.toString().endsWith(".class"))::iterator) {
+                    String[] r = read(Files.readAllBytes(p));
+                    if (r != null) { info.put(r[0], new String[]{r[1], r[2]}); app.add(r[0]); }
+                }
             }
         }
         // A form may extend a base class from a library (a cn1lib, another module):
         // read the super chains of the class path's jars and directories too.
         for (String entry : cp.split(java.io.File.pathSeparator)) {
             Path e = Paths.get(entry);
-            if (Files.isDirectory(e) && !e.toAbsolutePath().equals(classes.toAbsolutePath())) {
+            if (Files.isDirectory(e) && !own.contains(e.toAbsolutePath())) {
                 try (Stream<Path> st = Files.walk(e)) {
                     for (Path p : (Iterable<Path>) st.filter(x -> x.toString().endsWith(".class"))::iterator) {
                         String[] r = read(Files.readAllBytes(p));
@@ -255,7 +509,7 @@ public class UiShots {
             } else if (entry.endsWith(".jar") && Files.isRegularFile(e)) {
                 try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(e.toFile())) {
                     for (var en : java.util.Collections.list(z.entries())) {
-                        if (!en.getName().endsWith(".class") || en.getName().startsWith("com/codename1/")) continue;
+                        if (!en.getName().endsWith(".class")) continue;
                         try (java.io.InputStream in = z.getInputStream(en)) {
                             String[] r = read(in.readAllBytes());
                             if (r != null) info.putIfAbsent(r[0], new String[]{r[1], "0"});
@@ -279,15 +533,16 @@ public class UiShots {
                         .replace('/', '.') + " (extends " + s.replace('/', '.') + ")");
                 s = up == null ? null : up[0];
             }
-            if (!form) continue;
+            // Nobody ever sees an abstract one: the screens are the classes that extend it.
+            if (!form || e.getValue()[1].equals("abstract")) continue;
             if (e.getValue()[1].equals("1")) out.add(e.getKey().replace('/', '.'));
             else needsArgs.add(e.getKey().replace('/', '.'));
         }
         out.sort(null);
         for (String n : needsArgs) {
-            System.out.println("UiShots: not shown (abstract or no public no-arg constructor): " + n
+            System.out.println("UiShots: not shown (no public no-arg constructor): " + n
                     + " -- capture it from the app with DumpForm, or list a no-arg subclass with --forms");
-            notShown.add(n.substring(n.lastIndexOf('.') + 1) + " (needs constructor arguments)");
+            notShown.add(n);
         }
         for (String u : unresolved) {
             System.out.println("UiShots: cannot tell whether " + u + " is a Form: its superclass is not on --cp."
@@ -296,7 +551,20 @@ public class UiShots {
         return out;
     }
 
-    /// {this, super, "1"|"0"} for a class file, or null.
+    /// The directories of `--classes`, a path: Gradle keeps Kotlin's classes apart from Java's.
+    static List<Path> classDirs(String classes) {
+        List<Path> out = new ArrayList<>();
+        for (String dir : classes.split(File.pathSeparator)) {
+            if (Files.isDirectory(Paths.get(dir))) out.add(Paths.get(dir).toAbsolutePath());
+        }
+        if (out.isEmpty()) {
+            System.err.println("UiShots: no classes at " + classes + " (build first, or pass --classes)");
+            System.exit(2);
+        }
+        return out;
+    }
+
+    /// {this, super, "1" if it can be shown by itself, "0" if not, "abstract"} for a class file, or null.
     static String[] read(byte[] b) throws IOException {
         DataInputStream in = new DataInputStream(new java.io.ByteArrayInputStream(b));
         if (in.readInt() != 0xCAFEBABE) return null;
@@ -333,7 +601,7 @@ public class UiShots {
             skipAttrs(in);
         }
         boolean ok = (access & 0x0001) != 0 && (access & 0x0400) == 0 && (access & 0x0200) == 0 && noArg;
-        return new String[]{self, superName, ok ? "1" : "0"};
+        return new String[]{self, superName, (access & 0x0400) != 0 ? "abstract" : ok ? "1" : "0"};
     }
 
     static void skipAttrs(DataInputStream in) throws IOException {

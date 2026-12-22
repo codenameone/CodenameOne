@@ -91,6 +91,11 @@ public class CodeVisualizer extends Lifecycle {
     private Component currentMain;
     private String statusText = "";
     private Command darkCommand;
+    /// The menu's items for what changed, which need a base.
+    private final List<Command> changeCommands = new ArrayList<Command>();
+    /// The commit of the comparison the code was last told to follow.
+    private String followed;
+    private ScreensView screens;
 
     /// Sets where the model comes from; the launcher calls it before `start()`.
     public static void setService(ModelService s) {
@@ -119,13 +124,13 @@ public class CodeVisualizer extends Lifecycle {
         approvals = new Approvals(service.getRoot());
         updateApprovedButton();
         // The first request indexes; with approvals hidden it also leaves them out.
-        ask(hasBase() && Approvals.isHiding() ? approvals.hideRequest() : "summary", a -> {
+        ask(opening(), a -> {
             summary = a;
             if (Data.error(a) != null) {
                 showMessage(Data.error(a));
                 return;
             }
-            go(home());
+            showHome();
             // The first launch offers the tour once the first view has had time to draw.
             com.codename1.ui.util.UITimer.timer(1500, false, form, () -> Tour.offer(this));
             if (hasBase()) {
@@ -134,6 +139,54 @@ public class CodeVisualizer extends Lifecycle {
                 setStatus(service.getRoot());
             }
         });
+    }
+
+    private String opening() {
+        return hasBase() && Approvals.isHiding() ? approvals.hideRequest() : "summary";
+    }
+
+    /// Compares the code with commit `sha`, which the screens on show were compared with, when the
+    /// window was opened without a base: before the first comparison was made, or before the last.
+    void followScreens(String sha) {
+        if (sha.length() == 0 || sha.equals(followed)) {
+            return;
+        }
+        followed = sha;
+        ask("ui follow", a -> {
+            if (!"true".equals(String.valueOf(a.get("changed")))) {
+                return;
+            }
+            focusCommit = null;
+            diff = null;
+            diffRequested = false;
+            changedRanges.clear();
+            hidingSent = Approvals.isHiding();
+            for (Command c : changeCommands) {
+                c.setEnabled(hasBase());
+            }
+            rebuild();
+            setStatus("Comparing the code with " + service.getBase());
+            ask(opening(), s -> {
+                summary = s;
+                if (Data.error(s) != null) {
+                    setStatus(Data.error(s));
+                    return;
+                }
+                diff(d -> { });
+            });
+        });
+    }
+
+    /// Opens the first view, unless one was asked for while the project was being indexed: an
+    /// assistant opens the window and asks for a screen at once. Then Back leads to the first view.
+    private void showHome() {
+        if (position < 0) {
+            go(home());
+            return;
+        }
+        history.add(0, home());
+        position++;
+        updateHistoryButtons();
     }
 
     private Place home() {
@@ -187,6 +240,9 @@ public class CodeVisualizer extends Lifecycle {
         } else {
             seg.add(mode("overview", "Code Base", () -> go(new Place("overview", "", "Code base"))));
         }
+        if (service != null && service.hasScreens()) {
+            seg.add(mode("screens", "Screens", () -> go(new Place("screens", "", "Screens"))));
+        }
         seg.add(mode("calls", "Calls", () -> {
             if (selectedId != null) {
                 go(new Place("calls", selectedId, selectedTitle));
@@ -239,7 +295,7 @@ public class CodeVisualizer extends Lifecycle {
     private void updateModeButtons(Place p) {
         String on = p == null ? "" : "change".equals(p.kind) || "flow".equals(p.kind) ? "flow"
                 : "graph".equals(p.kind) || "summary".equals(p.kind) || "calls".equals(p.kind)
-                || "highlights".equals(p.kind)
+                || "highlights".equals(p.kind) || "screens".equals(p.kind)
                 || "overview".equals(p.kind) ? p.kind : "";
         for (Map.Entry<String, com.codename1.ui.Button> e : modeButtons.entrySet()) {
             e.getValue().setUIID(e.getKey().equals(on) ? "VizSegButtonOn" : "VizSegButton");
@@ -419,10 +475,16 @@ public class CodeVisualizer extends Lifecycle {
     /// port turns every command with a desktop menu into a real menu item.
     private void installCommands() {
         menu("Find...", Command.DESKTOP_MENU_EDIT, 'F', this::showFind);
-        if (hasBase()) {
-            menu("Summary", Command.DESKTOP_MENU_VIEW, '1', () -> go(new Place("summary", "", "Summary")));
-            menu("Change Graph", Command.DESKTOP_MENU_VIEW, '2', () -> go(new Place("graph", "", "Change graph")));
-            menu("Impact", Command.DESKTOP_MENU_VIEW, '3', () -> go(new Place("impact", "", "Impact")));
+        changeCommands.add(menu("Summary", Command.DESKTOP_MENU_VIEW, '1',
+                () -> go(new Place("summary", "", "Summary"))));
+        changeCommands.add(menu("Change Graph", Command.DESKTOP_MENU_VIEW, '2',
+                () -> go(new Place("graph", "", "Change graph"))));
+        changeCommands.add(menu("Impact", Command.DESKTOP_MENU_VIEW, '3', () -> go(new Place("impact", "", "Impact"))));
+        for (Command c : changeCommands) {
+            c.setEnabled(hasBase());
+        }
+        if (service != null && service.hasScreens()) {
+            menu("Screens", Command.DESKTOP_MENU_VIEW, '5', () -> go(new Place("screens", "", "Screens")));
         }
         menu("Code Base Map", Command.DESKTOP_MENU_VIEW, '4', () -> go(new Place("overview", "", "Code base")));
         form.getToolbar().addCommandToOverflowMenu(Command.createDesktopSeparator(Command.DESKTOP_MENU_VIEW));
@@ -458,18 +520,35 @@ public class CodeVisualizer extends Lifecycle {
     /// Switches between the dark and the light theme.
     public void setDark(boolean dark) {
         Theme.setDark(dark);
+        rebuild();
+        darkCommand.setDesktopChecked(dark);
+    }
+
+    /// Builds the window's content again: its colors changed, or which views there are.
+    private void rebuild() {
         form.removeAll();
         // The status bar is built again: the working status moves to the new one.
         working = null;
         buildForm();
         setWorking(workingMessage, workingSpins, workingClick);
         form.refreshTheme(false);
-        darkCommand.setDesktopChecked(dark);
         reload();
     }
 
     void reloadView() {
         reload();
+    }
+
+    ScreensView screens() {
+        if (screens == null) {
+            screens = new ScreensView(this, service);
+        }
+        return screens;
+    }
+
+    /// Shows `main` in place of the current view's content, keeping the place.
+    void showFailure(Component main) {
+        show(main);
     }
 
     private void reload() {
@@ -600,7 +679,8 @@ public class CodeVisualizer extends Lifecycle {
             String json;
             try {
                 json = s.ask(request);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
+                // Whoever asked waits for an answer, whatever it is.
                 json = null;
                 Log.e(e);
             }
@@ -617,7 +697,7 @@ public class CodeVisualizer extends Lifecycle {
             String json = null;
             try {
                 json = service == null ? null : service.ask(request);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 Log.e(e);
             }
             out[0] = json == null ? Data.error("the model failed") : Data.parse(json);
@@ -707,7 +787,7 @@ public class CodeVisualizer extends Lifecycle {
     /// Shows `p` and records it in the history, dropping anything Forward could reach.
     public void go(Place p) {
         Place cur = current();
-        if (cur != null && cur.kind.equals(p.kind) && cur.arg.equals(p.arg) && cur.line == p.line) {
+        if (p.isSame(cur)) {
             if (cur.endLine == p.endLine && (p.title == null || p.title.equals(cur.title))) {
                 load(cur);
             } else {
@@ -757,6 +837,9 @@ public class CodeVisualizer extends Lifecycle {
     static String defaultTitle(String kind, String arg) {
         if ("graph".equals(kind)) {
             return arg.length() == 0 ? "Change graph" : "Change graph: " + arg;
+        }
+        if ("screens".equals(kind)) {
+            return arg.length() == 0 ? "Screens" : "Screen " + arg;
         }
         if ("queue".equals(kind)) {
             return "Changed files";

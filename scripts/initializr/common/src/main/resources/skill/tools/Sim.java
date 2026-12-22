@@ -33,6 +33,11 @@
 ///   java Sim.java tap <nodeId | label text>    tap a node (first label match)
 ///   java Sim.java type <nodeId | label> <text> type into an editable node
 ///   java Sim.java screenshot <out.png>         PNG of the current form
+///   java Sim.java mark <name>                  save this screen as the "before" of an edit
+///   java Sim.java mark <name> after            save it again and print how to compare the two
+///   java Sim.java flow start <name> [form class]  note the taps and typing that follow as a flow
+///   java Sim.java flow shot <Name>             this is a screen cn1:ui-diff should compare
+///   java Sim.java flow save | flow cancel      write src/test/ui-flows/<name>.flow, or forget it
 ///   java Sim.java record-start <out.mp4|.gif> [json]  start a video (simulator only, needs ffmpeg);
 ///                                              json adds options: frame, fps, script, ...
 ///   java Sim.java fold <flat|half|closed>      fold a foldable skin (animated)
@@ -188,9 +193,28 @@ public class Sim {
                     + (args.size() > 2 ? ",\"overMs\":" + Long.parseLong(args.get(2)) : "")
                     + (args.size() > 3 ? ",\"everyMs\":" + Long.parseLong(args.get(3)) : "") + "}"));
             case "find" -> print(callTool("ui_find", "{\"label\":" + q(rest(args, 1)) + "}"));
-            case "tap" -> print(callTool("ui_activate", "{\"nodeId\":" + resolveNode(need(args, 1)) + "}"));
-            case "type" -> print(callTool("ui_set_text", "{\"nodeId\":" + resolveNode(need(args, 1))
-                    + ",\"text\":" + q(rest(args, 2)) + "}"));
+            case "tap" -> {
+                String node = resolveNode(need(args, 1));
+                String label = stepLabel(node, args.get(1));
+                print(callTool("ui_activate", "{\"nodeId\":" + node + "}"));
+                if (label != null) {
+                    step("tap " + label);
+                }
+            }
+            case "type" -> {
+                String node = resolveNode(need(args, 1));
+                String label = stepLabel(node, args.get(1));
+                print(callTool("ui_set_text", "{\"nodeId\":" + node + ",\"text\":" + q(rest(args, 2)) + "}"));
+                if (label != null && label.contains(" = ")) {
+                    System.err.println("Not noted down: the label \"" + label + "\" has an equals sign, which ends a"
+                            + " label in a flow. Give this control getSemantics().setIdentifier(\"...\"), and take the"
+                            + " step again.");
+                } else if (label != null) {
+                    step("type " + label + " = " + rest(args, 2));
+                }
+            }
+            case "mark" -> mark(need(args, 1), args.size() > 2 && args.get(2).equals("after"));
+            case "flow" -> flow(args);
             case "screenshot" -> screenshot(need(args, 1));
             case "record-start" -> print(callTool("sim_record_start", recordOptions(args)));
             case "fold" -> print(callTool("sim_fold", "{\"posture\":" + q(need(args, 1)) + "}"));
@@ -209,9 +233,156 @@ public class Sim {
     }
 
     private static void usage() {
-        System.err.println("usage: java Sim.java [--port N] wait|snapshot|freeze|settle|advance|release|film|verify|find|tap|type|screenshot|"
+        System.err.println("usage: java Sim.java [--port N] wait|snapshot|freeze|settle|advance|release|film|verify|find|tap|type|screenshot|mark|flow|"
                 + "record-start|fold|caption|record-stop|tools|call|device-screenshot|device-record ...");
         System.err.println("See the comment at the top of Sim.java for every command.");
+    }
+
+    // ------------------------------------------------------------ comparing screens
+
+    /** Where cn1:ui-diff keeps its files: target, or build in a Gradle project. */
+    private static Path uiDiffDir() {
+        boolean gradle = false;
+        for (String file : new String[]{"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"}) {
+            gradle |= !Files.isRegularFile(Path.of("pom.xml")) && Files.isRegularFile(Path.of(file));
+        }
+        return Path.of(gradle ? "build" : "target", "cn1-ui-diff").toAbsolutePath();
+    }
+
+    private static void mark(String name, boolean after) throws Exception {
+        String safe = fileName(name);
+        Path dir = uiDiffDir().resolve("marks").resolve(safe);
+        Path before = dir.resolve("before");
+        if (after && !Files.isRegularFile(before.resolve(safe + ".png"))) {
+            System.err.println("There is no \"before\" of " + safe + "; run `mark " + safe + "` first, then edit.");
+            System.exit(1);
+        }
+        Path side = after ? dir.resolve("after") : before;
+        String reply = callTool("sim_screen_capture", "{\"path\":" + q(side.resolve(safe).toString()) + "}");
+        print(reply);
+        if (reply.contains("\"isError\":true")) {
+            System.exit(1);
+        }
+        if (!after) {
+            System.out.println("Edit now, then run: mark " + safe + " after");
+            return;
+        }
+        Path jar = uiDiffDir().resolve("ui-diff.jar");
+        System.out.println("Compare: " + (Files.isRegularFile(jar)
+                ? "java -jar " + quoted(jar) + " compare --before " + quoted(before) + " --after " + quoted(side)
+                : dir.startsWith(Path.of("build").toAbsolutePath())
+                ? "./gradlew cn1UiDiff -Pcn1.uidiff.before=" + quoted(before) + " -Pcn1.uidiff.after=" + quoted(side)
+                : "./mvnw cn1:ui-diff -Dcn1.uidiff.before=" + quoted(before) + " -Dcn1.uidiff.after="
+                + quoted(side)));
+    }
+
+    /** A path as a shell takes it. */
+    private static String quoted(Path p) {
+        return p.toString().indexOf(' ') < 0 ? p.toString() : "\"" + p + "\"";
+    }
+
+    /** UiShots.fileName computes the same name. */
+    static String fileName(String name) {
+        String safe = name.replaceAll("[^A-Za-z0-9_-]+", "_");
+        return name.chars().allMatch(c -> c < 128) ? safe : safe + "-" + Integer.toHexString(name.hashCode());
+    }
+
+    /** The flow being noted down, across runs of this tool. */
+    private static Path flowFile() {
+        return uiDiffDir().resolve("recording.flow");
+    }
+
+    private static void step(String line) throws Exception {
+        if (Files.isRegularFile(flowFile())) {
+            Files.writeString(flowFile(), line.replace('\n', ' ') + "\n", java.nio.file.StandardOpenOption.APPEND);
+        }
+    }
+
+    private static void flow(List<String> args) throws Exception {
+        String sub = need(args, 1);
+        Path file = flowFile();
+        if (!sub.equals("start") && !Files.isRegularFile(file)) {
+            System.err.println("No flow is being noted down; begin one with `flow start <name>`.");
+            System.exit(1);
+        }
+        switch (sub) {
+            case "start" -> {
+                String name = fileName(need(args, 2));
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, "# " + name + "\n" + (args.size() > 3 ? "form " + args.get(3) + "\n" : ""));
+                System.out.println("Noting down " + name + (args.size() > 3 ? "" : ". A flow is played from the"
+                        + " application's first screen, so the simulator has to be there now; with a form class after"
+                        + " the name it is played from that form"));
+            }
+            case "shot" -> {
+                need(args, 2);
+                step("shot " + rest(args, 2));
+                System.out.println("noted");
+            }
+            case "cancel" -> Files.delete(file);
+            case "save" -> {
+                List<String> lines = Files.readAllLines(file);
+                if (lines.stream().noneMatch(l -> l.startsWith("shot "))) {
+                    System.err.println("This flow compares nothing yet: say which screens matter with `flow shot <Name>`.");
+                    System.exit(1);
+                }
+                Path module = Files.isDirectory(Path.of("common", "src")) ? Path.of("common") : Path.of("");
+                Path to = module.resolve(Path.of("src", "test", "ui-flows", lines.get(0).substring(2) + ".flow"));
+                Files.createDirectories(to.toAbsolutePath().getParent());
+                if (Files.exists(to)) System.out.println("Replaced the flow that was there:");
+                Files.write(to, lines.subList(1, lines.size()));
+                Files.delete(file);
+                System.out.println(to + ":\n" + String.join("\n", lines.subList(1, lines.size())));
+            }
+            default -> {
+                usage();
+                System.exit(2);
+            }
+        }
+    }
+
+    /** What a flow calls this node: its identifier if it has one, else its label. Node ids do not last.
+     *  Null, once it has said why, when a flow has no way to call it. */
+    private static String stepLabel(String node, String asked) throws Exception {
+        if (!Files.isRegularFile(flowFile())) {
+            return asked;
+        }
+        String first = null;
+        String called = null;
+        java.util.Map<String, String> nodes = new java.util.LinkedHashMap<>();
+        for (String own : unwrap(callTool("ui_snapshot", "{}")).split("(?=\"id\":\\d)")) {
+            Matcher id = Pattern.compile("^\"id\":(\\d+),").matcher(own);
+            if (id.find()) {
+                String name = field(own, "identifier");
+                name = name == null ? field(own, "label") : name;
+                called = id.group(1).equals(node) ? name : called;
+                nodes.put(id.group(1), field(own, "role") + " " + name);
+            }
+        }
+        if (called == null) {
+            if (asked.equals(node)) {
+                System.err.println("Not noted down: this control has no label, and its id is another when the flow is"
+                        + " played. Give it one, or getSemantics().setIdentifier(\"...\"), and take the step again.");
+                return null;
+            }
+            return asked;
+        }
+        for (var n : nodes.entrySet()) {
+            first = first == null && n.getValue().equals(nodes.get(node)) ? n.getKey() : first;
+        }
+        if (!node.equals(first)) {
+            System.err.println("Not noted down: another control before this one is called \"" + called + "\" too, and the"
+                    + " flow would take that. Give this one getSemantics().setIdentifier(\"...\"), and take the step"
+                    + " again.");
+            return null;
+        }
+        return called;
+    }
+
+    /** A text in the JSON of a node, or null if it has none. */
+    private static String field(String node, String key) {
+        Matcher m = Pattern.compile("\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]++|\\\\.)++)\"").matcher(node);
+        return m.find() ? unescape(m.group(1)) : null;
     }
 
     private static String need(List<String> args, int i) {

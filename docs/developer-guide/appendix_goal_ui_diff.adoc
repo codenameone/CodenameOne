@@ -1,0 +1,174 @@
+[#ui-diff]
+=== UI diff goal (`ui-diff`)
+
+The `ui-diff` goal compares every screen of the application with the same screen at an earlier revision, and reports what a change did to the user interface. It lists each component that was added, removed, moved, resized, restyled or reworded, shows both pictures, and names the CSS rule or the Java class behind the change.
+
+There are no reference images to commit or refresh. The goal builds the earlier revision from git, captures it with its own version of Codename One, and keeps the captures for later runs. Files that git ignores, such as a local configuration, aren't in that revision. Submodules are, if they're checked out.
+
+==== Usage
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-ui-diff.sh[tag=appendix-goal-ui-diff-bash-001,indent=0]
+----
+
+This compares the working tree, uncommitted files included, with the commit your branch started from. The first run builds that commit, which takes a few minutes. Later runs reuse its captures; to make them again, delete `target/cn1-ui-diff/base`. In a Gradle project, run `./gradlew cn1UiDiff` and pass each parameter with `-P` instead of `-D`.
+
+The goal prints one line for each change and writes these files under `target/cn1-ui-diff` (`build/cn1-ui-diff` in a Gradle project):
+
+* `index.html`: one page with every changed screen side by side, which you can open in a browser or attach to a review.
+* `report/report.json`: the full result, with the paths of the before, after and difference pictures.
+* `ui-diff.jar`: the commands for reading and reviewing the result.
+
+The last result stays until every screen of a new run is captured. If the comparison after that fails, the last result is put back.
+
+The simulator draws the screens in light and dark mode, at the size of a phone and of a desktop window. On a Linux machine without a display the goal uses Xvfb, which has to be installed.
+
+==== What's compared
+
+By default the goal shows each public `Form` class that has a constructor without arguments. It captures the current screens twice: whatever differs between two captures of the same code, such as a chart of random data, is marked unstable and isn't reported as a change. What both captures agree on is still compared, such as the words around a changing number. The same goes for text that only shows the date or the time at which it was captured, as long as it's written the same way. The captures of the base are kept for later runs, so a text such as "7 days left" is reported on another day, unless a flow ignores it.
+
+A screen that needs data or a few taps comes from a flow, a text file in `src/test/ui-flows`:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-ui-diff.sh[tag=appendix-goal-ui-diff-bash-004,indent=0]
+----
+
+Each `shot` is a screen to compare, named after the file and the shot in ASCII letters. Two shots of a file can't have the same name, not even in different case. A line such as `ignore days left` leaves out what shows those words in the shots after it. If the goal also shows that form by itself, it's left out there too. A flow without a `form` line begins on the application's first screen, and what it ignores in a `shot` before its first step is also left out of that screen. The report names what was left out of each screen. `Sim.java` in the project's agent skill can write a flow from the steps you take in a running simulator: `flow start order`, then `tap`, `type` and `flow shot Cart`, then `flow save`.
+
+A form that neither side can show without a flow, or that fails the same way on both, is listed as uncovered until a flow shows it. The same goes for a new form whose constructor needs arguments, and `expect` doesn't fail on it. A new form that fails when it's shown is listed as added, with the error it failed on.
+
+==== Reviewing the result
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-ui-diff.sh[tag=appendix-goal-ui-diff-bash-003,indent=0]
+----
+
+In a Gradle project the file is `build/cn1-ui-diff/ui-diff.jar`.
+
+A verdict applies to a screen or to one change, by the ID printed with it. A verdict on a change also covers the components it only moved or resized, except those someone rejected by their own ID. Verdicts are kept in `ui-review.jsonl` in the project, with who decided, when, and why. The verdict of an assistant has `(agent)` after its name. An approval holds for the change as it was approved, in the sizes and modes it was seen in. If the change looks different later, or a new component now has another place among the others, it's reported again as reopened. A clock, today's date, or anything else that differs between two captures of the same code doesn't reopen it. A machine with other fonts does: the same screen has other measurements there.
+
+A change that was rejected and is gone from the next comparison is listed as resolved. If that comparison didn't capture the screen, or not in every size and mode the change was seen in, or if a flow ignores the component since, the rejection is listed as not checked instead.
+
+You can commit `ui-review.jsonl`. Verdicts that the earlier revision already contains are history: they don't approve a later change.
+
+==== Reviewing in a window
+
+The Screens view of the <<visualize,Code Visualizer>> shows the same result in a window. Run the `visualize` goal after a comparison, or press *Compare Screens* in a visualizer that's already open.
+
+.The Screens view: the screens on the left, both pictures in the middle, and what changed on the right
+image::img/ui-diff-screens.png[The Screens view of a food ordering application,scaledwidth=90%]
+
+The list on the left has every screen, with the ones that differ first. Pick one to see it before and after. The buttons above the pictures choose what you see:
+
+* *The size and mode*, such as `phone light` or `desktop dark`. Each is a comparison of its own, and one without a difference says so. An application that follows the look of the system is captured in both looks. If a screen looks the same in dark mode as in light, the view and the report say that too.
+* *The way of comparing*. *Side by Side* shows both pictures; drag the bar between them to give one more room. *Slider* puts one over the other with a line to drag across. *Overlay* fades from one to the other. *Difference* shows only what differs.
+* *The zoom*. Pinch, turn the wheel with Control or Command held down, double-click, or use the buttons. Both pictures zoom and move together, so you always compare the same part. Drag to move them.
+* *The outlines*. Green marks a new component, red a removed one, and amber one that looks or reads differently. What only moved or was resized has gray outlines, which are off at first. Click a color in the legend to switch its outlines on or off.
+
+Hold the pointer over any component to read its type and style, and what happened to it. Click an outlined component to open the CSS or the code behind its change in the panel on the right, with the changed lines marked.
+
+===== Checking positions
+
+Three tools check spacing and alignment. They work on both pictures at once, in every way of comparing, and stay on as you go from screen to screen.
+
+.Measuring: the padding and margin of a button, and its distance from the name of a restaurant
+image::img/ui-diff-measure.png[The padding of a button and its distance to a label,scaledwidth=90%]
+
+*Grid*::
+
+Lines 4, 8 or 16 pixels apart, or 1 or 2 millimeters, or any size you type, such as `12 px` or `1.5 mm`. *Columns* shows the columns of a responsive layout instead: 4 on a phone, 8 on a tablet, and 12 on a desktop.
+
+*Rulers*::
+
+A ruler above each picture and one to the left of it, in pixels of the screen. Drag from a ruler to put a guide on both pictures. A guide snaps to the edges of components, so a guide on an edge shows whether that edge moved. Drag a guide to move it, or off the picture to remove it. Each size and mode has its own guides.
+
+*Measure*::
+
+* Point at a component to see its box as the developer tools of a browser show it: the padding in green, the margin in orange, and the distances to the surrounding container. A note beside the pointer gives its size and position in pixels and millimeters, what those were on the other picture, and the color under the pointer on both.
+* Click a component to measure from it, then point at another. Lines with numbers show the gaps between the two. When a distance changed, the number names the old one too, such as "74, was 70."
+* The component you clicked also shows what it's in line with. Dotted lines run along each edge it shares with others. An edge that misses another by one to three pixels, and is in line with none, is marked with how much it's off. That's often a mistake.
+* Drag to measure anything else. The line snaps to edges, and shows its width, height and length.
+
+Click the component again to let go of it. While *Measure* is on, a click measures instead of opening the code.
+
+The pixels are those of the captured picture. How many of them make a millimeter is the density in `cn1.uidiff.sizes`.
+
+===== Deciding
+
+The panel on the right lists what changed on the screen. What one edit did to many components of the same style is one entry with one verdict, and *One by One* lists each of them. An entry has its values before and after, a link to the line of CSS or code behind it, and these buttons:
+
+* *Show* marks the component in the pictures.
+* *Approve* and *Reject* record a verdict on the entry. A rejection asks what should be different. *Comment* adds a note without a verdict.
+
+*Approve Screen* covers everything on the screen. An approved screen leaves the list while the toolbar shows *Unapproved Only*; *All Changes* brings it back.
+
+Verdicts from the window and from the command line go in the same file, so an assistant that made the change reads your rejections from its shell. *Compare Again* repeats the last comparison with the sizes, screens, and base it had.
+
+The other views of the visualizer show the code of the same change: the *Summary*, the *Highlights* and the *Graph* compare with the commit the screens were compared with, unless you started the visualizer with a base of its own.
+
+==== Failing a build
+
+The goal isn't part of any build phase, and a difference doesn't fail it. To fail on screens that weren't meant to change, name the ones that were:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-ui-diff.sh[tag=appendix-goal-ui-diff-bash-002,indent=0]
+----
+
+A form's name covers every screen that shows it, and a flow's shot is named on its own, such as `order.Cart`. If two packages have a form with the same name, use the full class name.
+
+The build then fails when any other screen differs, or when a screen couldn't be compared, even in one size or mode. That's the case for a screen that could be captured before and can't be captured now. `cn1.uidiff.expect=none` allows no change at all.
+
+A build server usually checks out a single commit, without the branch the change goes into. The goal stops with an error there instead of comparing the commit with itself. Fetch the full history, and name the branch with `cn1.uidiff.base=origin/main`. In a build of the main branch itself, name the commit to compare with, such as `cn1.uidiff.base=HEAD~1`. With GitHub Actions, set `fetch-depth: 0` on `actions/checkout`.
+
+==== Comparing while you edit
+
+To see what an edit to the CSS or a GUI Builder form does to the screen in front of you, mark the screen in a running simulator before and after the edit. This builds nothing:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-ui-diff.sh[tag=appendix-goal-ui-diff-bash-005,indent=0]
+----
+
+The second command prints the command that compares the two.
+
+==== Parameters
+
+`cn1.uidiff.base`::
+
+The branch, tag or commit to compare with. The comparison uses the commit it shares with your branch. Defaults to the main branch: the default branch of `origin`, or a branch named `main` or `master`.
+
+`cn1.uidiff.expect`::
+
+The forms or screens that are meant to change, separated by commas, or `none`. Any other changed screen fails the build. Not set by default. An empty value counts as not set, so a build server's variable that has no value checks nothing: pass `none` to allow no change.
+
+`cn1.uidiff.module`::
+
+The directory of the application, in a project that has several. The base is the same application at the earlier revision, also if its directory was moved since. If it wasn't there yet, the goal stops with an error. In a Gradle build with several applications, run the task of the one to compare instead, such as `:shop:cn1UiDiff`.
+
+`cn1.uidiff.forms`::
+
+The form classes to capture, separated by commas, in place of the ones the goal finds.
+
+`cn1.uidiff.sizes`::
+
+The sizes to capture, as `name=WIDTHxHEIGHT@DENSITY`, separated by commas. Density is in pixels per millimeter. Add `:ios` or `:android` for the native theme of that platform. Defaults to `phone=390x844@6:ios,desktop=1280x800@3.78`.
+
+`cn1.uidiff.modes`::
+
+`light`, `dark` or both, separated by a comma. Defaults to both.
+
+`cn1.uidiff.flows`::
+
+The directory of the flow files. Defaults to `src/test/ui-flows` in the application's module.
+
+`cn1.uidiff.review`::
+
+The file verdicts are kept in. Defaults to `ui-review.jsonl` in the project's root directory. That's the file of the application in `common`, or in `app` if there's no `common`. Any other application has the file in its own directory.
+
+`cn1.uidiff.before` and `cn1.uidiff.after`::
+
+Two directories of captures to compare, in place of building anything. Set both.

@@ -22,6 +22,10 @@ on:
       - 'scripts/code-visualizer.sh'
       - '!scripts/code-visualizer/**/*.md'
       - 'maven/code-model/**'
+      - 'maven/ui-model/**'
+      - 'Ports/JavaSE/src/com/codename1/impl/javase/FormModelWriter.java'
+      - 'maven/javase/src/test/java/com/codename1/impl/javase/FormModelWriterTest.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java'
       - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/OpenCodeVisualizerMojo.java'
 
 concurrency:
@@ -75,6 +79,29 @@ jobs:
           bash ../scripts/ci/retry.sh mvn -B install -Plocal-dev-javase -DskipTests \
             -Darchetype.test.skip=true -Dmaven.javadoc.skip=true \
             -Dcn1.binaries="${GITHUB_WORKSPACE}/maven/target/cn1-binaries"
+
+      # The install above skips tests, and this is the workflow a change to the engine starts.
+      - name: Run the UI diff engine's unit tests (JDK 8)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd maven
+          bash ../scripts/ci/retry.sh mvn -B -pl ui-model test -Dcn1.binaries="${GITHUB_WORKSPACE}/maven/target/cn1-binaries"
+
+      # The simulator and the skill's DumpForm.java each write what a comparison reads. The test
+      # that holds the two equal needs Java 11 and a display and skips itself without them, which
+      # is every other leg that runs this module's tests; here a skip is a failure.
+      - name: Hold the two form model writers equal (JDK 17)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd maven
+          xvfb-run -a bash ../scripts/ci/retry.sh mvn -B -Plocal-dev-javase -pl javase test \
+            -Dtest=FormModelWriterTest -Dcn1.binaries="${GITHUB_WORKSPACE}/maven/target/cn1-binaries"
+          grep -q 'tests="1" errors="0" skipped="0"' \
+            javase/target/surefire-reports/TEST-com.codename1.impl.javase.FormModelWriterTest.xml
 
       # JDK 17: the analyzer parses with the in-tree compiler, which needs it at run time.
       - name: Run Code Visualizer tests (JDK 17)

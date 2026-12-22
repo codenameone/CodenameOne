@@ -23,6 +23,7 @@
 package com.codename1.codevisualizer;
 
 import com.codename1.tools.codemodel.CodeModelSession;
+import com.codename1.tools.uimodel.UiModelSession;
 
 import java.io.File;
 import java.io.IOException;
@@ -39,23 +40,54 @@ import java.util.concurrent.atomic.AtomicReference;
 /// serialised here.
 final class LocalModelService implements ModelService {
     private final String root;
-    private final String base;
+    /// The base asked for at the start, or null.
+    private final String given;
+    /// What the code is compared with. Without a base of its own that is what the screens were
+    /// compared with: a window is about one change, and all of its views show it.
+    private final AtomicReference<String> base = new AtomicReference<String>();
     private CodeModelSession session;
     /// Calls followed out from a change when tracing its impact (the CLI default).
     private static final int IMPACT_DEPTH = 4;
     private String openFailure;
     private final AtomicReference<String> phase = new AtomicReference<String>();
 
+    /// Apart from `session`: comparing the screens takes minutes, and the code views go on
+    /// answering meanwhile.
+    private final UiModelSession screens;
+
     LocalModelService(String root, String base) throws IOException {
         this.root = new File(root).getCanonicalPath();
-        this.base = base == null || base.trim().length() == 0 ? null : base.trim();
+        given = base == null || base.trim().length() == 0 ? null : base.trim();
+        screens = new UiModelSession(new File(this.root), given);
+        this.base.set(given == null ? screens.comparedWith() : given);
     }
 
     @Override
-    public synchronized String ask(String request) {
+    public String ask(String request) {
+        if ("ui follow".equals(request)) {
+            return "{\"changed\":" + follow() + "}";
+        }
+        return request.startsWith("ui ") ? screens.ask(request.substring(3)) : askModel(request);
+    }
+
+    /// Takes the base of a comparison that was made since; the next question indexes again.
+    private boolean follow() {
+        String now = given == null ? screens.comparedWith() : null;
+        if (now == null || now.equals(base.get())) {
+            return false;
+        }
+        synchronized (this) {
+            base.set(now);
+            session = null;
+            openFailure = null;
+        }
+        return true;
+    }
+
+    private synchronized String askModel(String request) {
         if (session == null && openFailure == null) {
             try {
-                session = CodeModelSession.open(root, base, IMPACT_DEPTH, true, new ArrayList<String>(),
+                session = CodeModelSession.open(root, base.get(), IMPACT_DEPTH, true, new ArrayList<String>(),
                         (what, done, total) -> phase.set(total > 0 ? what + " (" + done + " of " + total + ")" : what));
                 phase.set(null);
             } catch (IOException | RuntimeException e) {
@@ -66,6 +98,21 @@ final class LocalModelService implements ModelService {
             return "{\"error\":" + quote(openFailure) + "}";
         }
         return session.ask(request);
+    }
+
+    @Override
+    public boolean hasScreens() {
+        return UiModelSession.isApplication(new File(root));
+    }
+
+    @Override
+    public byte[] picture(String path) throws IOException {
+        File f = new File(path).getCanonicalFile();
+        // The report is a file in the build directory: it does not get to name any other.
+        if (!f.getPath().startsWith(UiModelSession.outputDir(new File(root)).getCanonicalPath() + File.separator)) {
+            throw new IOException("not a picture of a comparison: " + path);
+        }
+        return Files.readAllBytes(f.toPath());
     }
 
     @Override
@@ -87,12 +134,13 @@ final class LocalModelService implements ModelService {
 
     @Override
     public String progress() {
-        return phase.get();
+        String comparing = screens.progress();
+        return comparing == null ? phase.get() : comparing;
     }
 
     @Override
     public String getBase() {
-        return base;
+        return base.get();
     }
 
     private static String quote(String s) {

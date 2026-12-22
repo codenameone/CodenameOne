@@ -47,7 +47,8 @@ final class VisualizerMcp {
             + "default 0; the methods whose steps, decisions, calls or callers changed most, one at a time with the "
             + "diagram that shows it, why it was picked, its commit and comment), graph (the change graph; target: a module to open, empty for the "
             + "whole branch), queue (the review queue of changed files, ranked), map (treemap of the "
-            + "change), impact (who calls into the change), file (target: path relative to the root; line and endLine "
+            + "change), impact (who calls into the change), screens (target: a screen or change id of the last UI "
+            + "comparison, empty for the one that changed most; its before and after pictures), file (target: path relative to the root; line and endLine "
             + "focus a range), method (target: method id or Type#name; shows its diff), flow (same target; its flow "
             + "chart), change (same target; its flow chart before and after the branch, removed steps red and added "
             + "steps green), members (target: a changed file; its added, changed and removed methods and the classes "
@@ -76,24 +77,63 @@ final class VisualizerMcp {
                         + "[MODULE]; package NAME; type NAME|ID; method ID|Type#name; callgraph ID [DEPTH]; diff; "
                         + "search TEXT; flow LINE PATH; history [WEEKS]. Answers JSON: types and methods carry "
                         + "ids, paths relative to the root and 1-based lines; ch is A (added) or M (modified) "
-                        + "on the branch; imp is the number of calls from a change.",
+                        + "on the branch; imp is the number of calls from a change. In a Codename One "
+                        + "application also: ui screens (the last comparison cn1:ui-diff made of every screen with "
+                        + "the base, approved, unstable and uncaptured ones included, whatever the window hides); ui "
+                        + "screen NAME|CHANGE-ID (one screen: picture paths, component values, causes); ui verdict "
+                        + "{\"verdict\":\"approved|rejected|comment\",\"target\":\"NAME|CHANGE-ID\",\"reason\":"
+                        + "\"...\",\"by\":\"...\"} (records it in ui-review.jsonl, as an agent's); ui parts "
+                        + "{\"screen\":\"NAME\",\"variant\":\"phone-light\"} (every component before and after with "
+                        + "its box, padding and margin in pixels, to check positions and distances). Run "
+                        + "cn1:ui-diff itself to compare again.",
                 "{\"type\":\"object\",\"properties\":{\"request\":{\"type\":\"string\"}},"
                         + "\"required\":[\"request\"]}",
                 new ToolHandler() {
                     @Override
                     public String invoke(String argumentsJson) throws Exception {
-                        // Trimmed as the session trims it, so a leading space cannot pass the checks.
+                        // Trimmed as the session trims it, before and after its first word, so that
+                        // one space more cannot pass the checks.
                         String req = Data.s(Data.parse(argumentsJson), "request", "summary").trim();
+                        if (req.length() > 2 && req.startsWith("ui") && req.charAt(2) <= ' ') {
+                            req = "ui " + req.substring(2).trim();
+                        }
                         if (req.startsWith("reload")) {
                             return error("reload is not available here; relaunch with another base");
                         }
                         // Both change what every view shows; through here the toolbar would
                         // not know. visualizer_show's commit and the Approve buttons do it.
                         if (req.equals("commit") || req.startsWith("commit ") || req.startsWith("commit\t")
-                                || req.startsWith("hide")) {
+                                || req.startsWith("hide") || req.equals("ui follow")) {
                             return error("this request changes the views; use visualizer_show with commit");
                         }
-                        return service.ask(req);
+                        // It builds the application twice: minutes no assistant's call waits for.
+                        if (req.equals("ui run")) {
+                            return error("run cn1:ui-diff (Gradle: cn1UiDiff) to compare again; ui screens reads "
+                                    + "its result");
+                        }
+                        // Only the window's own buttons speak for the person in front of it. What was
+                        // read here goes on and not the text: another parser can find a role in it that
+                        // this one did not.
+                        if (req.startsWith("ui verdict")) {
+                            Map<String, Object> v = Data.parse(req.substring(10).trim());
+                            if (!"agent".equals(Data.s(v, "role", "agent"))) {
+                                return error("a verdict given here is recorded as an agent's; leave role out");
+                            }
+                            v.put("role", "agent");
+                            req = "ui verdict " + JSONParser.toJson(v);
+                        }
+                        final String answer = service.ask(req);
+                        if (req.startsWith("ui verdict")) {
+                            onEdt(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (app.current() != null && "screens".equals(app.current().kind)) {
+                                        app.reloadView();
+                                    }
+                                }
+                            });
+                        }
+                        return answer;
                     }
                 }));
         MCP.addTool(new Tool("visualizer_show",
@@ -200,7 +240,8 @@ final class VisualizerMcp {
                 "Waits for the person at the window to ask about something on screen and answers the "
                         + "question: {id, question, element, view, target, title} with asked true. element is what they pointed "
                         + "at: type node (a chart box: node id, label, text, the view it opens and its line), "
-                        + "line (a line of code: line, oldLine, text), text, chart or view. Answers "
+                        + "line (a line of code: line, oldLine, text), screen (a picture in the Screens view: "
+                        + "screen, change, text), text, chart or view. Answers "
                         + "{\"question\": null} after timeoutSeconds (default 240, at most 600) with nothing "
                         + "asked; call it again to keep listening. Reply with visualizer_explain.",
                 "{\"type\":\"object\",\"properties\":{\"timeoutSeconds\":{\"type\":\"integer\"}}}",
