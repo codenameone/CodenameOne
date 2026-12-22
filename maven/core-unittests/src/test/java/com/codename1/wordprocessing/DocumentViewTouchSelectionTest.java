@@ -57,9 +57,16 @@ class DocumentViewTouchSelectionTest extends UITestBase {
         return v;
     }
 
-    private static void paint(DocumentView v) {
-        Image img = Image.createImage(800, 600);
-        v.getComponentForm().paintComponent(img.getGraphics(), true);
+    // one canvas for every paint: a new 800x600 image for each of the 800 rounds was most of
+    // what the test allocated, and under a loaded machine the collector it kept busy pushed a
+    // 1.5 second run past the EDT's five second limit, caught each time inside that allocation
+    private Image canvas;
+
+    private void paint(DocumentView v) {
+        if (canvas == null) {
+            canvas = Image.createImage(800, 600);
+        }
+        v.getComponentForm().paintComponent(canvas.getGraphics(), true);
     }
 
     private static int[] at(DocumentView v, String id, int k) {
