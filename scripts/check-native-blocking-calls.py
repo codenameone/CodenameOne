@@ -1032,8 +1032,13 @@ COND_HEAD = re.compile(r'\s*(?:(?:case\b.*?[^:]|default|[A-Za-z_]\w*)\s*:(?!:)\s
 FOR_HEAD = re.compile(r'\bfor\s*$')
 # What precedes the `{` of a statement's body; any other block is an operand.
 STMT_BLOCK_WORD = re.compile(r'(?:\b(?:else|do|try|__try|__finally)|@try|@finally|@autoreleasepool)\s*$')
-# Words that put an expression, not a statement's body, after a parenthesized group.
-OPERAND_WORDS = ('return', 'sizeof')
+# Words that put an expression, not a statement's body, after a parenthesized group: an
+# expression keyword before a compound literal (`else (P){0}.x`), or a specifier between a
+# lambda's parameters and its body (`[]() noexcept(true) {`, `-> decltype(auto) {`).
+OPERAND_WORDS = frozenset((
+    'return', 'sizeof', 'alignof', '_Alignof', 'else', 'do', 'case', 'throw', 'co_await',
+    'co_yield', 'co_return', 'noexcept', 'decltype', '__attribute__', '__declspec', 'alignas',
+    '_Alignas', 'typeof', '__typeof', '__typeof__'))
 
 
 def _block_open(body, close):
@@ -1056,7 +1061,9 @@ def _operand_block(body, open_):
     `*p = 0`, `--n`. After a parenthesized group, a name before it makes the block a
     statement's body -- `if`, `catch`, `@synchronized`, `if constexpr`, a loop macro --
     since no expression puts a block literal after a call; `^(int a) {`, `](int a) {`
-    and `= (T){0}` have none, and `^ BOOL (id o) {` names a block's return type."""
+    and `= (T){0}` have none, a specifier (`noexcept(true)`) or an expression keyword
+    (`else (P){0}`) is not one, and `^ BOOL (id o) {` / `^ unsigned int (void) {` /
+    `^NSString * _Nullable (id o) {` name a block's return type."""
     k = open_ - 1
     while k >= 0 and body[k].isspace():
         k -= 1
@@ -1078,7 +1085,17 @@ def _operand_block(body, open_):
         word = body[w + 1:e]
         if o < 0 or not word or word[0].isdigit() or word in OPERAND_WORDS:
             return True
-        while w >= 0 and body[w].isspace():
+        # A statement keyword, a loop macro, or the last word of a block literal's return
+        # type: walk back over the rest of the type looking for the caret.
+        angle, lim = 0, max(0, w - 160)
+        while w >= lim:
+            ch = body[w]
+            if ch == '>':
+                angle += 1
+            elif ch == '<' and angle:
+                angle -= 1
+            elif not (ch.isalnum() or ch in '_@*&: \t\n' or (ch == ',' and angle)):
+                break
             w -= 1
         return w >= 0 and body[w] == '^'
     return not STMT_BLOCK_WORD.search(body, max(0, k - 20), k + 1)
@@ -1813,6 +1830,15 @@ def self_test():
                     ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
         ('rule 5: a compound literal does not hide the if whose body it is in', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (c) v = (P){0}.x, pthread_mutex_unlock(&m);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a lambda with a parenthesized specifier does not hide the && before it', 5, {
+            'a.mm': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo([]() noexcept(true) { y(); },'
+                    ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block literal with a multi-word return type does not hide the && before it', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo(^ unsigned int (void) { return 1u; },'
+                   ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a compound literal after else does not hide the else', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (c) y(); else (P){0}.x, pthread_mutex_unlock(&m);\n'
                    ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
         ('rule 5: an unlock in a for loop increment does not end the section', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (i = 0; i < n; pthread_mutex_unlock(&m)) {\n'
