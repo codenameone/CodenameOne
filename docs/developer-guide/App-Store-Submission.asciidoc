@@ -246,8 +246,8 @@ features, live app, waitlist, rewards, leaderboard, ideas, questions and more),
 custom signup questions, reward tiers and variants. An AI agent connected to the
 BuildCloud MCP server builds one in minutes through the
 `/api/v2/console/launchpad` endpoints. It starts as a draft you can preview,
-and going live, editing a live page, inviting testers and exporting addresses
-all wait for your approval. The Codename One agent skill's `references/launchpad.md` is the
+and going live, editing a live page or showing a visitor's idea on it,
+inviting testers and exporting addresses all wait for your approval. The Codename One agent skill's `references/launchpad.md` is the
 walkthrough the agent follows.
 
 The site can also live in the project, next to the code it advertises.
