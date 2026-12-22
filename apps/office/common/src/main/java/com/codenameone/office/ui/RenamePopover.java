@@ -436,27 +436,27 @@ public final class RenamePopover {
             form.addPointerPressedListener(outside);
             // under the title, pointing up at it, as a Mac title's popover opens
             dialog.showPopupDialog(anchor);
-            if (CN.isDesktop()) {
-                // the name opens selected, so typing replaces it and Command-C copies it,
-                // as a Mac rename field does. The editor starts first and the selection goes
-                // in once it holds the text: on the Mac the selection was asked for before
-                // the AppKit session existed, and the field opened blank there.
-                field.requestFocus();
+            // the name opens selected, so typing replaces it and Command-C copies it, as a
+            // Mac rename field does. The editor starts first and the selection goes in once
+            // it holds the text: on the Mac the selection was asked for before the AppKit
+            // session existed, and the field opened blank there. A phone or a tablet edits at
+            // once too: renaming is why the popover opened, and a field waiting for a second
+            // tap left the keyboard down and the name looking read-only
+            field.requestFocus();
+            CN.callSerially(() -> {
+                if (done) {
+                    return;
+                }
+                if (field.getText().length() == 0) {
+                    field.setText(name);
+                }
+                field.startEditingAsync();
                 CN.callSerially(() -> {
-                    if (done) {
-                        return;
+                    if (!done) {
+                        field.selectAll();
                     }
-                    if (field.getText().length() == 0) {
-                        field.setText(name);
-                    }
-                    field.startEditingAsync();
-                    CN.callSerially(() -> {
-                        if (!done) {
-                            field.selectAll();
-                        }
-                    });
                 });
-            }
+            });
         }
 
         void finish(boolean commit) {
