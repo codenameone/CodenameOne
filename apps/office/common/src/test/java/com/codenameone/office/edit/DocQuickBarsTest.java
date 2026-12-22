@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The format bar over a selection and the slash that opens the insert menu.
@@ -127,6 +128,52 @@ public class DocQuickBarsTest {
         Paragraph after = (Paragraph) view.getModel().getBlock(0);
         assertTrue(after.text.styleAt(0).bold, "Bold formatted the selection");
         assertFalse(after.text.styleAt(12).bold, "and nothing past it");
+    }
+
+    /// Under a finger the document painted its own Copy/Cut/Paste toolbar under this bar, each
+    /// covering the other, so a phone had no clipboard by touch. The bar carries it instead,
+    /// and only under a finger: a mouse has its shortcuts and its menus.
+    @Test
+    void underAFingerTheBarCarriesTheClipboard() throws Exception {
+        DocumentView[] v = new DocumentView[1];
+        DocQuickBars q = open(v);
+        DocumentView view = v[0];
+        assertFalse(view.isTouchToolbarEnabled(), "the document's own toolbar would sit under the bar");
+        Paragraph p = (Paragraph) view.getModel().getBlock(0);
+        view.setCaret(view.getModel().insertText(new TextPosition(p.id, 0), "Quarterly report",
+                DocFormat.caretStyle(view)));
+        view.setDragEdits(false);
+        view.setSelection(new TextPosition(p.id, 0), new TextPosition(p.id, 9));
+        settle();
+        assertTrue(q.isSelectionBarShowing());
+        assertNotNull(q.getClipboardRow().getParent(), "a finger gets the clipboard on the bar");
+        Component cut = null;
+        StringBuilder names = new StringBuilder();
+        for (int i = 0; i < q.getClipboardRow().getComponentCount(); i++) {
+            Component c = q.getClipboardRow().getComponentAt(i);
+            names.append(c.getName()).append(' ');
+            if ("selection:edit.cut".equals(c.getName())) {
+                cut = c;
+            }
+        }
+        assertEquals("selection:edit.cut selection:edit.copy selection:edit.paste selection:edit.selectAll ",
+                names.toString());
+        final Form f = view.getComponentForm();
+        final int x = cut.getAbsoluteX() + cut.getWidth() / 2;
+        final int y = cut.getAbsoluteY() + cut.getHeight() / 2;
+        assertTrue(cut.getWidth() > 0 && view.contains(x, y), "the bar floats over the document");
+        com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> {
+            f.pointerPressed(x, y);
+            f.pointerReleased(x, y);
+        });
+        settle();
+        assertEquals(" report", ((Paragraph) view.getModel().getBlock(0)).text.plainText(), "Cut took the selection");
+
+        view.setDragEdits(true);
+        view.setSelection(new TextPosition(p.id, 1), new TextPosition(p.id, 7));
+        settle();
+        assertTrue(q.isSelectionBarShowing());
+        assertNull(q.getClipboardRow().getParent(), "a mouse does not get the clipboard row");
     }
 
     @Test

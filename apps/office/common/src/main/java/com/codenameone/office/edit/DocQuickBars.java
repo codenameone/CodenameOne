@@ -24,7 +24,9 @@ package com.codenameone.office.edit;
 
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BoxLayout;
@@ -46,32 +48,56 @@ public final class DocQuickBars {
         "format.bold", "format.italic", "format.underline", "format.strikethrough",
         "format.highlight", "insert.link", com.codenameone.office.ui.CommentCommands.INSERT};
 
+    /// The clipboard commands the bar adds above them under a finger, in order.
+    static final String[] TOUCH_TOOLS = {"edit.cut", "edit.copy", "edit.paste"};
+
     private final DocumentView view;
     private final CommandBar bar;
-    private final Container floating = new Container(BoxLayout.x(), "SelectionBar");
+    // the card on screen: the clipboard row under a finger, and the format row
+    private final Container card = new Container(BoxLayout.y(), "SelectionBar");
+    private final Container clipboard = new Container(BoxLayout.x());
+    private final Container floating = new Container(BoxLayout.x());
     private Container layer;
     private boolean slashPending;
 
     private DocQuickBars(DocumentView view, CommandSet commands, CommandBar bar) {
         this.view = view;
         this.bar = bar;
-        floating.setName("selection.bar");
+        card.setName("selection.bar");
+        clipboard.setName("selection.clipboard");
         for (String id : SELECTION_TOOLS) {
-            final OfficeCommand c = commands.get(id);
-            if (c == null || c.isHidden()) {
-                continue;
-            }
-            final Button[] holder = new Button[1];
-            Button b = Shell.tool(c.getIcon(), c.getLabel(), e -> {
-                if (c.run(holder[0])) {
-                    commands.fireChanged();
-                }
-                place();
-            });
-            b.setName("selection:" + id);
-            holder[0] = b;
-            floating.add(b);
+            addTool(floating, commands, id);
         }
+        for (String id : TOUCH_TOOLS) {
+            addTool(clipboard, commands, id);
+        }
+        Button all = Shell.tool(FontImage.MATERIAL_SELECT_ALL, "Select all", e -> {
+            view.selectAll();
+            place();
+        });
+        all.setName("selection:edit.selectAll");
+        clipboard.add(all);
+        card.add(floating);
+        // A finger has no Ctrl-C, and the document's own touch toolbar sat under this card,
+        // each covering the other: under a finger the card carries the clipboard instead.
+        view.setTouchToolbarEnabled(false);
+    }
+
+    private void addTool(Container row, CommandSet commands, String id) {
+        final OfficeCommand c = commands.get(id);
+        if (c == null || c.isHidden()) {
+            return;
+        }
+        final Button[] holder = new Button[1];
+        Button b = Shell.tool(c.getIcon(), c.getLabel(), e -> {
+            if (c.run(holder[0])) {
+                commands.fireChanged();
+            }
+            place();
+        });
+        b.setName("selection:" + id);
+        holder[0] = b;
+        row.add(b);
     }
 
     /// Attaches both bars to a document.
@@ -92,13 +118,22 @@ public final class DocQuickBars {
         return q;
     }
 
-    /// The floating format bar, for tests and the app's own probes.
+    /// The floating format bar's row of format buttons, for tests and the app's own probes.
     ///
     /// #### Returns
     ///
-    /// the bar
+    /// the format buttons
     public Container getSelectionBar() {
         return floating;
+    }
+
+    /// The row of clipboard buttons the bar adds under a finger, for tests.
+    ///
+    /// #### Returns
+    ///
+    /// the clipboard buttons, on screen only while the selection is made by touch
+    public Container getClipboardRow() {
+        return clipboard;
     }
 
     /// Whether the floating bar is on screen.
@@ -107,7 +142,7 @@ public final class DocQuickBars {
     ///
     /// true while a selection shows it
     public boolean isSelectionBarShowing() {
-        return floating.getParent() != null;
+        return card.getParent() != null;
     }
 
     private void caretMoved() {
@@ -163,36 +198,54 @@ public final class DocQuickBars {
         boolean show = f != null && sel != null && !sel[0].equals(sel[1]) && floating.getComponentCount() > 0
                 && view.getSelectedObjects().isEmpty();
         if (!show) {
-            if (floating.getParent() != null) {
-                Container p = floating.getParent();
-                floating.remove();
+            if (card.getParent() != null) {
+                Container p = card.getParent();
+                card.remove();
                 p.repaint();
             }
             return;
+        }
+        // a mouse has its shortcuts and its context menu; a finger gets the clipboard here
+        boolean touch = !view.isDragEdits() && clipboard.getComponentCount() > 0;
+        if (touch != (clipboard.getParent() != null)) {
+            if (touch) {
+                card.addComponent(0, clipboard);
+            } else {
+                clipboard.remove();
+            }
+        }
+        // a document that cannot be changed is copied from, never cut from or pasted into
+        for (int i = 0; i < clipboard.getComponentCount(); i++) {
+            Component c = clipboard.getComponentAt(i);
+            boolean changes = "selection:edit.cut".equals(c.getName()) || "selection:edit.paste".equals(c.getName());
+            c.setHidden(changes && !view.isEditable());
         }
         if (layer == null || layer.getComponentForm() != f) { //NOPMD CompareObjectsWithEquals - the same form, not an equal one
             layer = f.getLayeredPane(DocQuickBars.class, true);
             layer.setLayout(new LayeredLayout());
         }
-        if (floating.getParent() != layer) { //NOPMD CompareObjectsWithEquals - the same container
-            if (floating.getParent() != null) {
-                floating.remove();
+        if (card.getParent() != layer) { //NOPMD CompareObjectsWithEquals - the same container
+            if (card.getParent() != null) {
+                card.remove();
             }
-            layer.add(floating);
+            layer.add(card);
         }
         int[] r = view.getCaretRect();
-        int w = floating.getPreferredW();
-        int h = floating.getPreferredH();
+        int w = card.getPreferredW();
+        int h = card.getPreferredH();
         int gap = CN.convertToPixels(1.5f);
+        // under a finger the selection's handles stand above its start and below its end, and
+        // a card laid against the line covered the one a person reaches for
+        int clear = touch ? gap + CN.convertToPixels(2.5f) : gap;
         int x = r[0] - layer.getAbsoluteX() - w / 2;
-        int y = r[1] - layer.getAbsoluteY() - h - gap;
+        int y = r[1] - layer.getAbsoluteY() - h - clear;
         if (y < view.getAbsoluteY() - layer.getAbsoluteY()) {
             // no room above the line: under it
-            y = r[1] - layer.getAbsoluteY() + r[3] + gap;
+            y = r[1] - layer.getAbsoluteY() + r[3] + clear;
         }
         x = Math.max(gap, Math.min(x, layer.getWidth() - w - gap));
         LayeredLayout ll = (LayeredLayout) layer.getLayout();
-        ll.setInsets(floating, y + "px auto auto " + x + "px");
+        ll.setInsets(card, y + "px auto auto " + x + "px");
         layer.revalidate();
     }
 }
