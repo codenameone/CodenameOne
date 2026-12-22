@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
@@ -32,8 +33,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Navigating a slide show.
+///
+/// A test that shows a form is a `@FormTest`, never a plain `@Test`: a plain one runs on
+/// the test runner's thread, where `Form.show()` only queues the show for the EDT, and the
+/// EDT then initializes, lays out and animates the form while the test is still changing it.
 class SlideShowTest extends UITestBase {
-    @Test
+    @FormTest
     void clicksPlayBuildsThenAdvanceAndSkipHiddenSlides() {
         SlideShow show = new SlideShow(Decks.everything());
         Form f = new Form("Show", new BorderLayout());
@@ -55,7 +60,7 @@ class SlideShowTest extends UITestBase {
         assertEquals(2, show.getSlideIndex());
     }
 
-    @Test
+    @FormTest
     void liveChartsAreComponents() {
         Presentation p = Decks.everything();
         SlideShow show = new SlideShow(p);
@@ -121,7 +126,7 @@ class SlideShowTest extends UITestBase {
         assertEquals(4, c.getSelectedStyle().getPaddingTop(), "selected from its own base");
     }
 
-    @Test
+    @FormTest
     void layingOutAShowFitsItsLiveCharts() {
         SlideShow show = new SlideShow(Decks.everything());
         Form f = new Form("Show", new BorderLayout());

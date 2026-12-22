@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
@@ -34,6 +35,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The slide editor's commands and geometry.
+///
+/// A test that shows a form is a `@FormTest`, never a plain `@Test`: a plain one runs on
+/// the test runner's thread, where `Form.show()` only queues the show for the EDT, and the
+/// EDT then initializes, lays out and animates the form while the test is still changing it.
 class SlideViewEditingTest extends UITestBase {
     private static SlideView shown(PresentationModel m) {
         SlideView v = new SlideView(m);
@@ -65,7 +70,7 @@ class SlideViewEditingTest extends UITestBase {
         assertEquals(0, SlideView.rotationTo(e, 50, -100), 0.01f);
     }
 
-    @Test
+    @FormTest
     void commandsGoThroughTheModel() {
         PresentationModel m = new PresentationModel(Decks.everything());
         SlideView v = shown(m);
@@ -82,7 +87,7 @@ class SlideViewEditingTest extends UITestBase {
         assertNull(v.getSelection());
     }
 
-    @Test
+    @FormTest
     void inPlaceTextEditingIsOneUndoStep() {
         PresentationModel m = new PresentationModel(Decks.everything());
         SlideView v = shown(m);
