@@ -261,8 +261,8 @@ report, the ideas waiting for review, the export and the beta invites.
 ==== Speed and abuse rules
 
 A live site without variants is the same page for every visitor, so
-Cloudflare's edge serves it, and an edit reaches visitors within about a
-minute. The preview link always shows the latest content. A site with
+Cloudflare's edge serves it, and an edit reaches visitors within a minute
+and a half. The preview link always shows the latest content. A site with
 variants is never cached at the edge, because each visitor gets their own
 version. Nothing in this changes for the visitor: the page still sets no
 cookie.
@@ -272,10 +272,9 @@ Launchpad is free, so it guards against being used for spam or phishing:
 * Content and the address of the live app are screened when a site is
   saved, and only an account with a confirmed email address can publish one.
 * Every page links to a report form. Codename One staff review the reports,
-  and enough of them take down a page with few confirmed signups until staff
-  have looked. A page
-  taken down answers "410 Gone", and its owner can't publish it again without
-  asking support.
+  and enough of them take down a page with fewer than 100 confirmed
+  signups until staff have looked. A page taken down answers "410 Gone",
+  and its owner can't publish it again without asking support.
 * Confirmation mail has daily limits per recipient, per site and per
   organization. A site whose mail is almost never confirmed stops sending.
   A visitor turned away by a limit reads "try again later".

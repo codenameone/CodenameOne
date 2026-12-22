@@ -35,13 +35,14 @@ phone frame, and visitors try it before they join.
 - **Ideas and votes.** Visitors suggest features and vote, one vote each.
   Nothing appears in public until you accept it.
 - **Into the beta.** Link one of your beta programs and invite the next 10, 50 or
-  200 confirmed people. Each one is added as a TestFlight or Google Play tester.
+  200 confirmed people. iPhone testers are added to your TestFlight group,
+  and Android testers get your Google Play opt-in link.
 - **Analytics, webhooks, CSV.** Signups, confirmations and referrals arrive as
   events in your app's analytics, a signed webhook receives each confirmed
   signup, and the list exports as CSV with every custom answer.
 - **Embed.** The form alone can sit in an iframe on your own site.
 - **Fast everywhere.** A live page is served from Cloudflare's edge, and
-  an edit reaches visitors within about a minute.
+  an edit reaches visitors within a minute and a half.
 
 Launchpad is free, so it is guarded against abuse. Every page has a "Report
 this page" link, confirmation mail has daily limits, and you can remove or

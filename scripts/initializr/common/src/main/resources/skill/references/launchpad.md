@@ -29,8 +29,9 @@ What a site does:
 output on any HTTPS address and use that address). The page shows it
   running in a device frame, so visitors try the product before they join.
 - **Straight into the beta.** Link a beta program (`betaProgramId`) and invite
-  the front of the confirmed queue: each tester is enrolled in TestFlight or
-  Google Play testing.
+  the front of the confirmed queue: an iPhone tester is added to the
+  program's TestFlight group, and an Android tester is mailed its Google Play
+  opt-in link.
 - **Analytics and webhooks.** With `packageName` set, `launch_signup`,
   `launch_verified` and `launch_referral` arrive as server events in the app's
   analytics, so funnels and goals see the waitlist. A webhook receives every
@@ -46,12 +47,13 @@ output on any HTTPS address and use that address). The page shows it
    string is escaped, so HTML in it shows as text.
 2. `call_api` `POST /api/v2/console/launchpad/sites` with
    `{"slug": "orbit", "spec": {...}, "packageName": "com.example.orbit"}`.
-   The site starts as a `DRAFT`; the answer has `previewUrl`.
-3. Open `previewUrl` and look at it, at phone width too. Add `&v=<key>` to see a
+   The site starts as a `DRAFT`; the answer has `previewUrl`, a path on
+   `https://cloud.codenameone.com` (as are `url` and `embedUrl`).
+3. Open the preview address and look at it, at phone width too. Add `&v=<key>` to see a
    variant. Change the spec with `PUT /api/v2/console/launchpad/sites/{id}` and
    look again. Never report a page you have not looked at. The edit needs no
-   approval even on a `LIVE` site, so its copy changes in public at once: on a
-   live site, say what you changed.
+   approval even on a `LIVE` site, so its copy changes in public at once:
+   before editing a live site, show the developer the change and ask.
 4. Publishing needs the developer's approval: `POST .../sites/{id}/status`
    with `{"status": "LIVE"}` returns `approvalRequired`. Explain what goes
    public and call `await_approval`. It also needs an account whose email
@@ -59,7 +61,7 @@ output on any HTTPS address and use that address). The page shows it
    first.
 
 A live site without variants is cached at the edge, so an edit reaches its
-visitors within about a minute. The preview link shows it at once. A site
+visitors within a minute and a half. The preview link shows it at once. A site
 with variants is never cached at the edge.
 
 ```json
@@ -137,8 +139,8 @@ Launchpad is free, so it guards against being used for spam or phishing:
 
 - Content and the `mockUrl` host are screened when saved; a refusal is a 400.
 - Every page has a "Report this page" link. Codename One staff review
-  reports, and enough reports take down a page with few confirmed signups
-  until they do. A site
+  reports. Before they have, enough reports take down a page that has fewer
+  than 100 confirmed signups and that staff have not marked trusted. A site
   taken down shows `"status": "SUSPENDED"` with `suspendedReason`. Its page
   answers 410, and the owner can't publish it again: tell the developer to
   contact support.
