@@ -2168,11 +2168,13 @@ public final class DatabaseConformanceSuite {
     /// The native ports hand the script to sqlite3_exec as UTF-8 that they encode into a scratch
     /// buffer the thread reuses for every string it passes to native code, and sqlite3_exec reads
     /// each statement from it only when it reaches that statement. The function runs between two of
-    /// them, on the same thread, and `Database#exists(String)` passes a path down. A path longer
-    /// than the text already run and shorter than the script is written over the statements still
-    /// to come, in place, so a port that runs the script from that buffer fails here every time;
-    /// one longer than the script would free the buffer instead, which reads back intact often
-    /// enough to pass. Hence the path's length and the script's padding.
+    /// them, on the same thread, and `Database#exists(String)` passes the name, or a path built
+    /// from it, down. A string longer than the text already run and shorter than the script is
+    /// written over the statements still to come, in place, so a port that runs the script from
+    /// that buffer fails here every time; one longer than the script would free the buffer
+    /// instead, which reads back intact often enough to pass. Hence the name's length and the
+    /// script's padding. A port with no implementation installed (the JavaSE unit test) throws
+    /// from `exists`, which the function swallows: that port has no such buffer.
     private static void checkScriptOutlivesFunction(Database db, Reporter r) throws IOException {
         db.execute("DROP TABLE IF EXISTS conf_f1");
         db.execute("DROP TABLE IF EXISTS conf_f2");
@@ -2180,8 +2182,7 @@ public final class DatabaseConformanceSuite {
         while (name.length() < 120) {
             name.append('n');
         }
-        String home = FileSystemStorage.getInstance().getAppHomePath();
-        final String probe = home + (home.endsWith("/") ? "" : "/") + name + ".db";
+        final String probe = name.append(".db").toString();
         db.createFunction("conf_probe", 0, new java.util.function.Function<Object[], Object>() {
             @Override
             public Object apply(Object[] args) {
