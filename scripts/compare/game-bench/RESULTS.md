@@ -264,10 +264,10 @@ Errors: 0 runs.
     no Sprite scene and no GPU batching.
   - A `GameView` result needs that fixed first.
 - **Toolchain.** The Codename One arm is compiled and translated by this checkout (`build-cn1.sh`: core, the Linux port and the
-  translator from `maven/*/target` and `vm/ByteCodeTranslator`). `run.sh` re-translates whenever the translator or its sources,
-  JavaAPI, core, the Linux port or its C natives, the game, `build-cn1.sh` or `translate.sh` is newer than the last translation.
-  The C is built in the image by clang 19 with ThinLTO off, standing in for the zig cc (LLVM 19, no LTO) the Linux builder ships
-  with; see the Containerfile.
+  translator from `maven/*/target` and `vm/ByteCodeTranslator`). `run.sh` re-translates whenever the translator, JavaAPI, core,
+  the Linux port or its C natives, the game, `build-cn1.sh` or `translate.sh` is newer than the last translation, and refuses to
+  run while the translator's sources are newer than its jar, which carries the C runtime. The C is built in the image by clang
+  19 with ThinLTO off, standing in for the zig cc (LLVM 19, no LTO) the Linux builder ships with; see the Containerfile.
   - The previously published series built this arm with the image's default compiler, gcc 12, and the previous translator. Its
     Codename One step, 0.63 and 2.50 ms at 5k and 20k, therefore mixes the compiler change with the translator's.
   - The translator alone, same compiler: the game was translated twice, against the same core, port and JavaAPI, once by the

@@ -112,7 +112,7 @@ story:
       MonoGame is a C# framework and names no Python API. Codename One game code is Java, Kotlin or Python.
   - title: What has been measured, and what has not
     body: |-
-      No MonoGame measurement exists here. The 2D game benchmark Codename One ran compared it with libGDX, Godot (in GDScript and C#) and Bevy, without MonoGame. Taken as a statement about Codename One only, the results are these: across 1,000 to 20,000 moving entities its memory was the lowest of the four at **37 to 43 MB** PSS, its unpacked size on disk was the lowest at 7.1 MB, and its median simulation step was the quickest on that busy host, 0.03 ms at 1,000 entities and 1.40 ms at 20,000, though its slowest step in a minute, 149 ms at 20,000, was not.
+      No MonoGame measurement exists here. The 2D game benchmark Codename One ran compared it with libGDX, Godot (in GDScript and C#) and Bevy, without MonoGame. Taken as a statement about Codename One only, the results are these: across 1,000 to 20,000 moving entities its memory was the lowest of the four at **37 to 43 MB** PSS, its unpacked size on disk was the lowest at 7.1 MB, and its median simulation step was the quickest, on a busy host, 0.03 ms at 1,000 entities and 1.40 ms at 20,000, though its slowest step in a minute, 149 ms at 20,000, was not.
   - title: Unity 2D projects come along
     body: |-
       Work already done in Unity 2D is not lost either. `cn1:import-unity-project` imports a Unity 2D project's Assets, compiling its C# scripts, scenes and prefabs to Java classes when the app is built, with no run-time reflection. Its physics, tilemaps, animation and particles are compiled from the assets into code as well, and scene files are never parsed on the device.

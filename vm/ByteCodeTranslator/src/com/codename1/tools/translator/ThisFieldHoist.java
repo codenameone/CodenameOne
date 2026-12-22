@@ -102,8 +102,9 @@ final class ThisFieldHoist {
                     // A constructor's write is taken to be to `this` without checking the
                     // receiver. The JVM would also let a constructor write the final field of
                     // ANOTHER instance of its class, but no source this translator is fed can
-                    // produce that: javac and kotlinc reject it, and the C# and Python
-                    // transpilers emit no final instance fields at all (only static ones).
+                    // produce that: javac and kotlinc reject it, the Python transpiler emits
+                    // Java source that javac compiles, and the C# transpiler emits no final
+                    // instance fields at all (only static ones).
                     if (!m.isConstructor() || !bf.getClsName().equals(cls.getClsName())) {
                         bf.markWrittenOutsideConstructor();
                     }

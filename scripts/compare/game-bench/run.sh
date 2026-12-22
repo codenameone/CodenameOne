@@ -11,13 +11,20 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROUNDS=${1:-5}; DUR=${2:-60}
 ENGINE=$(command -v podman || command -v docker)
 ROOT=$(cd "$HERE/../../.." && pwd)
-# Re-translate when anything the translation reads is newer than the dist: the translator (which
-# carries the C runtime) and its sources, core, the Linux port and its C natives, JavaAPI, the game, build-cn1.sh or
-# translate.sh. Reusing a stale dist measures the old generated C and runtime without a word.
+# The translator jar carries the C runtime (cn1_globals.h and friends), and translate.sh puts it ahead of the
+# sources, so a source edit the jar does not have yet would be translated with the old runtime: refuse instead.
+BCT_JAR="$ROOT/vm/ByteCodeTranslator/target/ByteCodeTranslator-1.0-SNAPSHOT.jar"
+if [ ! -f "$BCT_JAR" ] || [ -n "$(find "$ROOT/vm/ByteCodeTranslator/src" -type f -newer "$BCT_JAR" 2>/dev/null | head -1)" ]; then
+    echo "run.sh: vm/ByteCodeTranslator/src is newer than $BCT_JAR; rebuild the translator first (scripts/embedded/README.md)" >&2
+    exit 1
+fi
+# Re-translate when anything the translation reads is newer than the dist: the translator, core, the Linux port
+# and its C natives, JavaAPI, the game, build-cn1.sh or translate.sh. Reusing a stale dist measures the old
+# generated C and runtime without a word.
 if [ ! -f "$HERE/build/out/dist/CMakeLists.txt" ] || [ -n "$(find "$ROOT/vm/ByteCodeTranslator/target/ByteCodeTranslator-1.0-SNAPSHOT.jar" \
         "$ROOT/vm/JavaAPI/target/JavaAPI-1.0-SNAPSHOT.jar" "$ROOT/maven/core/target/classes" "$ROOT/maven/linux/target/classes" \
         "$HERE/cn1/BenchGame.java" "$HERE/build-cn1.sh" \
-        "$ROOT/vm/ByteCodeTranslator/src" "$ROOT/Ports/LinuxPort/nativeSources" "$ROOT/scripts/embedded/translate.sh" \
+        "$ROOT/Ports/LinuxPort/nativeSources" "$ROOT/scripts/embedded/translate.sh" \
         -type f -newer "$HERE/build/out/dist/CMakeLists.txt" 2>/dev/null | head -1)" ]; then
     "$HERE/build-cn1.sh"
 fi
