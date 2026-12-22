@@ -19,7 +19,7 @@ pattern.** Copy the shape, not the domain.
 - **Eleven of the demos also have a Python edition** (Bastion, Dash, Fieldline, Ledge,
   Lingo, Papercut, Parley, Plaza, Skirmish, Slate, Tells): the same project with the app
   written in Python (`scripts/<demo>/python`, run by `common/src/main/python`) and the
-  server in Python too (`scripts/<demo>/python-backend`, Flask or FastAPI).
+  server in Python too (`scripts/<demo>/python-backend`, Flask, under FastAPI where it has live sockets).
   `shared` and the Java `backend` are the Java template's own. The Initializr lists them
   once Python is the chosen language, enabled from the release that publishes the
   Python runtime, and `cn1 new --template <demo>` creates one. `scripts/python-template.py <demo> <dir>` assembles the same project from the source.

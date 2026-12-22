@@ -574,8 +574,8 @@ public class Initializr extends Lifecycle {
         if (language == PYTHON && !pythonAppsOffered()) {
             // The cards are shown so the choice is visible before it exists; the
             // reason is said once, above both grids.
-            startingPoints.add(tip("The Python editions of these apps and games arrive with the next "
-                    + "Codename One release."));
+            startingPoints.add(tip("The Python editions of these apps and games are enabled from the "
+                    + "Codename One release that publishes the Python runtime."));
         }
         if (language != KOTLIN) {
             addCardGrid("Complete apps, each with its server", APPS);

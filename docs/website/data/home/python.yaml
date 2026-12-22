@@ -53,7 +53,7 @@ sections:
     eyebrow: Apps and templates in Python
     title: Start with an application. Make it yours.
     text:
-    - Create a project from any of eleven templates with <code>cn1 new --template</code>, or choose one in the Initializr. Each is an app and its server, and the app is Python you can read in an afternoon.
+    - Create a project from any of eleven templates with <code>cn1 new --template</code>, or, from the release that publishes the Python runtime, choose one in the Initializr. Each is an app and its server, and the app is Python you can read in an afternoon.
     ctas:
     - label: Create a Python project
       href: /initializr/

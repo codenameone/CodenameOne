@@ -4,7 +4,7 @@ description: "The Codename One full-stack templates, written in Python: eleven a
 track: "python"
 ---
 
-The Codename One templates, written in Python: each is full-stack, a Python app and a Flask or FastAPI server.
+The Codename One templates, written in Python: each is full-stack, a Python app and a Flask server, under FastAPI where it has live sockets.
 The rules both halves run (a game's simulation, a ledger's invariants) stay in the template's shared Java module,
 so the contract between the two is checked by the compiler. Create any of them from the [Initializr](/initializr/)
 (choose Python as the language, then a complete app; the cards are enabled from the release that publishes the

@@ -51,17 +51,14 @@ TEMPLATES = {
     "tells": "Texas Hold'em with friends: 3D table, poker face trainer, shop",
 }
 
-# Templates whose server is not written in Python as well.
-JAVA_SERVER_ONLY = ("plaza",)
-
 
 def describe():
     """The template list ``cn1 new --list-templates`` prints."""
     width = max(len(n) for n in TEMPLATES)
     lines = []
     for name in sorted(TEMPLATES):
-        server = "Python app + Java server" if name in JAVA_SERVER_ONLY else "Python app + Python server"
-        lines.append("%s  %s (%s)" % (name.ljust(width), TEMPLATES[name], server))
+        # Every edition ships python-backend/, Plaza's included.
+        lines.append("%s  %s (Python app + Python server)" % (name.ljust(width), TEMPLATES[name]))
     return "\n".join(lines)
 
 
