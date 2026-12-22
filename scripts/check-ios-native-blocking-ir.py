@@ -528,6 +528,8 @@ EXEMPT_CALLERS = {
 # number of indirect-call sites in it reached while active. A new site fails the run
 # until it is reviewed and counted, in a listed function too, and a row whose count
 # is higher than the run finds fails as stale (see blind_drift).
+# A count cannot see one site swapped for another in the same function; the diff
+# of that function shows it, and the row's reason is what to re-read.
 _JAVA_FP = "translated Java through a class-metadata function pointer: judged on the Java side"
 _BLOCK = "calls a block it was handed or stored; the block's body is its own function, not linked to this call"
 _SDK_BLOCK = "calls a completion handler the SDK handed the app; its body is Apple's"
