@@ -53,9 +53,10 @@ output on any HTTPS address except `cloud.codenameone.com` and use that
    `https://cloud.codenameone.com` (as are `url` and `embedUrl`).
 3. Open the preview address and look at it, at phone width too. Add `&v=<key>` to see a
    variant. Change the spec with `PUT /api/v2/console/launchpad/sites/{id}` and
-   look again. Never report a page you have not looked at. The edit needs no
-   approval even on a `LIVE` site, so its copy changes in public at once:
-   before editing a live site, show the developer the change and ask.
+   look again. Never report a page you have not looked at. Editing a draft
+   needs no approval. Editing a `LIVE` site changes the public page at once, so
+   it returns `approvalRequired`: show the developer the change and call
+   `await_approval`.
 4. Publishing needs the developer's approval: `POST .../sites/{id}/status`
    with `{"status": "LIVE"}` returns `approvalRequired`. Explain what goes
    public and call `await_approval`. It also needs an account whose email
@@ -127,6 +128,7 @@ before adding it.
 | Ideas to review | `GET .../sites/{id}/suggestions` | no |
 | Accept, plan, finish, decline or hide an idea | `POST .../sites/{id}/suggestions/{sid}/status` `{"status":"OPEN"}` | no |
 | Publish (`LIVE`), take back to `DRAFT`, or close (`CLOSED`: the page answers "not found" and nobody can join) | `POST .../sites/{id}/status` | yes |
+| Edit a live site | `PUT .../sites/{id}` | yes (a draft: no) |
 | Export subscribers | `GET .../sites/{id}/signups.csv` | yes |
 | Look up subscribers | `GET .../sites/{id}/signups?q=<email>` or `?after=<seq>&limit=50` | yes |
 | Remove a subscriber | `DELETE .../sites/{id}/signups/{sid}` | yes |
