@@ -38,6 +38,14 @@ import java.util.Locale;
 import java.util.Map;
 
 public class GeneratorModelMatrixTest extends AbstractTest {
+    /// Every template is generated for every project type and IDE, and every
+    /// complete app's whole project once more for its README, all in memory. That
+    /// is CPU bound: under load it ran past the two minutes a test gets by default
+    /// (timed out at 120 s with the load average above 100), where nothing hung.
+    @Override
+    public int getTimeoutMillis() {
+        return 10 * 60 * 1000;
+    }
 
     /// Whether any non-comment line of a .bat runs PowerShell. Comments may
     /// mention it (they explain why it is not used).
