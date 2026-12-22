@@ -58,8 +58,13 @@ final class ExtensionPages {
         if (!index.isFile()) {
             throw new IOException("The extension's translated application has no index.html");
         }
-        String html = externalize(unversion(
-                new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8)), app);
+        String html = new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8);
+        // The bundle of an extension-only build has been through the web packaging, which puts a
+        // ?v= on every reference so that a browser cannot mix two builds. An extension's files are
+        // read from its package and never from an HTTP cache, and the lines below look for the
+        // plain references, so the version comes off here: after the inline scripts have moved
+        // out, whose text is not markup and stays as it was written.
+        html = unversion(externalize(html, app), app);
         // The web application's offline support: a service worker and a web app manifest, which
         // an extension page neither needs nor may register (the extension has its own worker).
         html = html.replace("<script src=\"cn1-pwa.js\"></script>", "")
@@ -120,11 +125,13 @@ final class ExtensionPages {
      * every extension build failed, and the tag of the deleted {@code cn1-pwa.js} stayed in the
      * pages.</p>
      *
-     * <p>Only what the versioning wrote is removed, by the writer's own patterns: an author's
-     * query, an image, a {@code data-src} or a non-stylesheet link keeps its URL as written.</p>
+     * <p>Only what the versioning wrote is removed: a {@code ?v=} on the references it versions,
+     * and only when it is the hash of the very file in {@code app} the reference names. An
+     * author's own query keeps its URL as written, even one that happens to look like a version;
+     * so do an image, a {@code data-src} and a non-stylesheet link.</p>
      */
-    static String unversion(String html) {
-        return JavaScriptCacheBusting.unversionScriptsAndStylesheets(html);
+    static String unversion(String html, File app) throws IOException {
+        return JavaScriptCacheBusting.unversionScriptsAndStylesheets(app, html);
     }
 
     /** Moves every inline script into {@code inline-<n>.js}. */

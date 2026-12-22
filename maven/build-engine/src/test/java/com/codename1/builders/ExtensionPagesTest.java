@@ -93,17 +93,29 @@ class ExtensionPagesTest {
     }
 
     @Test
-    void onlyTheVersionQueryIsDropped() {
+    void onlyTheVersionQueryIsDropped(@TempDir File app) throws Exception {
+        write(app, "a.js", "// a\n");
+        write(app, "b.css", "b {}\n");
+        write(app, "own.js", "// the author versions this one by hand\n");
+        write(app, "a.png", "png");
+        String a = JavaScriptCacheBusting.fileHash(new File(app, "a.js"));
+        String b = JavaScriptCacheBusting.fileHash(new File(app, "b.css"));
+        String png = JavaScriptCacheBusting.fileHash(new File(app, "a.png"));
         assertEquals("<script src=\"a.js\"></script><link rel=\"stylesheet\" href='b.css'>",
-                ExtensionPages.unversion("<script src=\"a.js?v=0123456789ab\"></script>"
-                        + "<link rel=\"stylesheet\" href='b.css?v=ba9876543210'>"));
-        // Not what the versioning writes: another query, an author's short or uppercase version,
-        // an image, a data-src, a non-stylesheet link, a query in the middle, a mismatched quote.
-        String keep = "<script src=\"a.js?x=1\"></script><script src=\"lib.js?v=123\"></script>"
+                ExtensionPages.unversion("<script src=\"a.js?v=" + a + "\"></script>"
+                        + "<link rel=\"stylesheet\" href='b.css?v=" + b + "'>", app));
+        // Not what the versioning writes: an author's own version that looks like one but is not
+        // the file's hash, a version on a file the bundle does not have, another file's hash,
+        // another query, an author's short or uppercase version, an image, a data-src, a
+        // non-stylesheet link, a query in the middle, a mismatched quote.
+        String keep = "<script src=\"own.js?v=0123456789ab\"></script>"
+                + "<link rel=\"stylesheet\" href=\"gone.css?v=0123456789ab\">"
+                + "<script src=\"own.js?v=" + a + "\"></script>"
+                + "<script src=\"a.js?x=1\"></script><script src=\"lib.js?v=123\"></script>"
                 + "<script src=\"up.js?v=0123456789AB\"></script>"
-                + "<img src=\"a.png?v=0123456789ab\"><div data-src=\"d.js?v=0123456789ab\"></div>"
-                + "<link rel=\"icon\" href=\"i.png?v=0123456789ab\">"
-                + "<script src=\"m.js?v=0123456789ab&w=3\"></script><script src=\"c.js?v=0123456789ab'></script>";
-        assertEquals(keep, ExtensionPages.unversion(keep));
+                + "<img src=\"a.png?v=" + png + "\"><div data-src=\"a.js?v=" + a + "\"></div>"
+                + "<link rel=\"icon\" href=\"a.png?v=" + png + "\">"
+                + "<script src=\"a.js?v=" + a + "&w=3\"></script><script src=\"a.js?v=" + a + "'></script>";
+        assertEquals(keep, ExtensionPages.unversion(keep, app));
     }
 }

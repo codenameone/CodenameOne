@@ -155,15 +155,16 @@ final class JavaScriptCacheBusting {
 
     /// The inverse of [#versionScripts] and [#versionStylesheets]: drops the `?v=` this class
     /// writes from exactly the references it writes it on, a script's `src` and a stylesheet
-    /// link's `href`. Anything else keeps its query, including an author's own `?v=` that is not
-    /// twelve lowercase hex digits (one this class would never have written, since it leaves a
-    /// reference that already has a query alone).
-    static String unversionScriptsAndStylesheets(String html) {
+    /// link's `href`, and only where it is what [#versioned] writes for that path in `app`.
+    /// Anything else keeps its query -- an author's own `?v=` above all, which this class never
+    /// writes over, since it leaves a reference that already has a query alone. Judged by shape,
+    /// an author's twelve hex digits would be stripped and the page would load a different URL.
+    static String unversionScriptsAndStylesheets(File app, String html) throws IOException {
         Matcher m = SCRIPT_SRC.matcher(html);
         StringBuffer out = new StringBuffer();
         while (m.find()) {
             m.appendReplacement(out, Matcher.quoteReplacement(
-                    m.group(1) + m.group(2) + unversioned(m.group(3)) + m.group(2)));
+                    m.group(1) + m.group(2) + unversioned(app, m.group(3)) + m.group(2)));
         }
         m.appendTail(out);
         m = LINK_TAG.matcher(out.toString());
@@ -174,7 +175,7 @@ final class JavaScriptCacheBusting {
                 Matcher h = HREF.matcher(tag);
                 if (h.find()) {
                     tag = tag.substring(0, h.start()) + h.group(1) + h.group(2)
-                            + unversioned(h.group(3)) + h.group(2) + tag.substring(h.end());
+                            + unversioned(app, h.group(3)) + h.group(2) + tag.substring(h.end());
                 }
             }
             m.appendReplacement(out, Matcher.quoteReplacement(tag));
@@ -185,8 +186,15 @@ final class JavaScriptCacheBusting {
 
     private static final Pattern VERSION_SUFFIX = Pattern.compile("\\?v=[0-9a-f]{12}$");
 
-    private static String unversioned(String path) {
-        return VERSION_SUFFIX.matcher(path).replaceFirst("");
+    /// `path` without the version [#versioned] put on it, or `path` unchanged when the query is
+    /// not exactly that: the hash of the file the rest of the path names.
+    private static String unversioned(File app, String path) throws IOException {
+        Matcher m = VERSION_SUFFIX.matcher(path);
+        if (!m.find()) {
+            return path;
+        }
+        String plain = path.substring(0, m.start());
+        return versioned(app, plain).equals(path) ? plain : path;
     }
 
     static String stampVersion(String html, String version) {
