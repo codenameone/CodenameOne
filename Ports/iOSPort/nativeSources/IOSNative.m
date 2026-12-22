@@ -10905,9 +10905,18 @@ ABAddressBookRef getAddressBook() {
                 grantedPermission = granted;
                 dispatch_semaphore_signal(answered);
             });
-            CN1_YIELD_THREAD;
-            dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
-            CN1_RESUME_THREAD;
+            if ([NSThread isMainThread]) {
+                // The prompt is answered on the main thread, so waiting here would never
+                // return. Answer with what is already known; the completion still
+                // records the user's choice for the next call.
+                grantedPermission = ABAddressBookGetAuthorizationStatus() == kABAuthorizationStatusAuthorized;
+            } else {
+                // _IF_ATTACHED: getAddressBook is a plain C helper and may be reached
+                // from a thread that is not a Java thread, or one already parked.
+                CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+                dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
+                CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+            }
             dispatch_release(answered);
         } else {
             globalAddressBook = ABAddressBookCreate();

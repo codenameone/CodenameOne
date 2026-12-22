@@ -283,6 +283,9 @@ final class BulkGeneratedCodeChecks {
             {"ParkedLoopApp_nested___", "true"},
             {"ParkedLoopApp_sumNull___", "true"},
             {"ParkedLoopApp_hash___", "true"},
+            // `(c ? a : b)[i]`: the array is a stack temporary, but refCheck proves
+            // both sources are ALOADs inside the loop and keeps both locals.
+            {"ParkedLoopApp_pickHash___", "true"},
             {"ParkedLoopApp_allocating___", "false"},
             {"ParkedLoopApp_walk___", "false"},
         };
@@ -309,6 +312,17 @@ final class BulkGeneratedCodeChecks {
             }
             if (parked && !body.contains("CN1_LOOP_RESUME")) {
                 failures.add("ParkedLoopApp.c: " + e[0] + " parks but never resumes");
+            }
+            // Both ternary arms are temporaries only this frame holds: each needs its
+            // own CN1_LOOP_KEEP, or clang may hold just a pointer into its data.
+            if (parked && e[0].contains("pickHash")) {
+                java.util.Set<String> kept = new java.util.HashSet<>();
+                for (int k = 0; (k = body.indexOf("CN1_LOOP_KEEP(", k)) >= 0; k++) {
+                    kept.add(body.substring(k, body.indexOf(')', k)));
+                }
+                if (kept.size() < 2) {
+                    failures.add("ParkedLoopApp.c: pickHash keeps " + kept + ", expected both arrays");
+                }
             }
         }
     }

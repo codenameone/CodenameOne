@@ -3237,7 +3237,20 @@ extern JAVA_OBJECT cn1BibopAllocRecycled(CODENAME_ONE_THREAD_STATE, int size, st
 extern void cn1ClassReady(struct clazz* c);
 // The free-list half of cn1BibopFastAllocNoZero; see the note at its call.
 extern JAVA_OBJECT cn1BibopAllocRecycledNoZero(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent, int ci);
+/* A translator-parked loop (CN1_LOOP_PARK) must have resumed before its thread
+ * allocates or throws: a parked thread is one the collector does not wait for, so an
+ * allocation then races the mark. Every legitimate way out resumes first (exits,
+ * returns, the implicit-exception helpers), so under the verifier -- and in the bulk
+ * conformance build, -DCN1_LOOP_PARK_VERIFY -- seeing the flag here is a missed exit and
+ * aborts with PARKED LOOP ESCAPED instead of being silently resumed. */
+#if defined(CN1_GC_CAN_FORCE_STOP) && (defined(CN1_GC_VERIFY) || defined(CN1_LOOP_PARK_VERIFY))
+extern void cn1LoopParkEscaped(struct ThreadLocalData* ts, const char* where);
+#define CN1_LOOP_VERIFY_NOT_PARKED(ts, where) do { if(__builtin_expect((ts)->cn1LoopParked, 0)) { cn1LoopParkEscaped((ts), (where)); } } while(0)
+#else
+#define CN1_LOOP_VERIFY_NOT_PARKED(ts, where) do { (void)(ts); } while(0)
+#endif
 static inline __attribute__((always_inline)) JAVA_OBJECT cn1BibopFastAlloc(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent, int ci, uint16_t index) {
+    CN1_LOOP_VERIFY_NOT_PARKED(threadStateData, "cn1BibopFastAlloc");
     if(ci < 0) return (JAVA_OBJECT)0; // oversized: folded away for big types
     // No class registration here: this is reached only through CN1_FAST_NEW, after the
     // class's static-initializer guard, and the initializer registered the class
@@ -3320,6 +3333,7 @@ static inline __attribute__((always_inline)) JAVA_OBJECT cn1BibopFastAlloc(CODEN
 // callers, which allocate the String twins -- classes with no static initializer of their
 // own, registered by this test on first use.
 static inline __attribute__((always_inline)) JAVA_OBJECT cn1BibopFastAllocNoZeroImpl(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent, int ci, int registered) {
+    CN1_LOOP_VERIFY_NOT_PARKED(threadStateData, "cn1BibopFastAllocNoZero");
     if(ci < 0) return (JAVA_OBJECT)0; // oversized: folded away for big types
     if(!registered) {
         CN1_CLAZZ_REGISTER(parent); // see cn1BibopFastAlloc: every alloc path registers

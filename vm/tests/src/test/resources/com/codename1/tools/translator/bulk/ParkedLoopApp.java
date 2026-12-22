@@ -123,6 +123,19 @@ public class ParkedLoopApp {
         return h;
     }
 
+    /// The array is a stack temporary inside the loop: `(pickA ? a : b)[i]` merges two
+    /// ALOADs on the operand stack before every load. Both locals must be kept live.
+    static long pickHash(byte[] a, byte[] b, boolean pickA, int rounds) {
+        long h = 0xcbf29ce484222325L;
+        for (int r = 0; r < rounds; r++) {
+            for (int i = 0; i < a.length; i++) {
+                h ^= (pickA ? a : b)[i];
+                h *= 0x100000001b3L;
+            }
+        }
+        return h;
+    }
+
     public static void fixtureMain(String[] args) throws Exception {
         byte[] b = new byte[100];
         for (int i = 0; i < b.length; i++) {
@@ -182,8 +195,12 @@ public class ParkedLoopApp {
     static void stressTemporaries() throws Exception {
         final int[] sizes = {256 * 1024 + 3, 200, 4096 + 1};
         final long[] expect = new long[sizes.length];
+        final long[] expectAlt = new long[sizes.length];
+        final long[] expectB = new long[sizes.length];
         for (int s = 0; s < sizes.length; s++) {
             expect[s] = hash(fresh(sizes[s], s + 5), 4);
+            expectAlt[s] = pickHash(fresh(sizes[s], s + 9), fresh(sizes[s], s + 5), true, 4);
+            expectB[s] = pickHash(fresh(sizes[s], s + 9), fresh(sizes[s], s + 5), false, 4);
         }
         final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
         final java.util.concurrent.atomic.AtomicInteger bad = new java.util.concurrent.atomic.AtomicInteger();
@@ -194,6 +211,12 @@ public class ParkedLoopApp {
                 int rounds = id == 0 ? 40 : 4000;
                 for (int k = 0; k < rounds; k++) {
                     if (hash(fresh(sizes[id], id + 5), 4) != expect[id]) {
+                        bad.incrementAndGet();
+                    }
+                    // Both arrays are temporaries reachable only from this frame, and
+                    // the loop reads them through a stack-merged ternary.
+                    byte[] other = fresh(sizes[id], id + 5);
+                    if (pickHash(fresh(sizes[id], id + 9), other, (k & 1) == 0, 4) != ((k & 1) == 0 ? expectAlt[id] : expectB[id])) {
                         bad.incrementAndGet();
                     }
                 }

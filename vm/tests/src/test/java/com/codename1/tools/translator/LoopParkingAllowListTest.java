@@ -32,6 +32,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -83,5 +85,26 @@ class LoopParkingAllowListTest {
         for (String u : unsafe) {
             assertNotNull(LoopParking.safeCode(u), u);
         }
+    }
+
+    /// The resume goes before a `return` STATEMENT only: the word inside a string or
+    /// char literal or a comment is left alone, and so is an identifier containing it.
+    @Test
+    void resumeSkipsLiteralsAndComments() {
+        String in = "/* return here */ x = \"no return \\\" return\"; // return\n"
+                + "c = 'r'; xreturn_ = 1; if (a) return 3;";
+        String out = LoopParking.resumeBeforeReturn(in);
+        assertEquals("/* return here */ x = \"no return \\\" return\"; // return\n"
+                + "c = 'r'; xreturn_ = 1; if (a) for(CN1_LOOP_RESUME_EXPR(threadStateData);;) return 3;", out);
+    }
+
+    /// Fused code that reads the operand stack has a stack effect refCheck cannot
+    /// state, so a loop containing it is not parked.
+    @Test
+    void stackTouchingCodeIsRecognised() {
+        assertTrue(LoopParking.touchesStack("x = POP_OBJ();"));
+        assertTrue(LoopParking.touchesStack("SP[-1].data.o"));
+        assertTrue(LoopParking.touchesStack("PUSH_INT(ilocals_2_ + 1);"));
+        assertFalse(LoopParking.touchesStack("ilocals_2_ = CN1_ARRAY_ELEMENT_INT(olocals_1_, ilocals_3_);"));
     }
 }

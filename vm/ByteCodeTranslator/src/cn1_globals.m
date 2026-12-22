@@ -17567,6 +17567,7 @@ static void cn1RtAccount(int size);
 JAVA_OBJECT codenameOneGcMalloc(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent) {
     // A translator-parked loop never allocates itself; an implicit exception it raises
     // (null, divide) allocates here, and must resume the thread first (CN1_LOOP_PARK).
+    CN1_LOOP_VERIFY_NOT_PARKED(threadStateData, "codenameOneGcMalloc");
     CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
     // Real-time admission, ahead of everything: a steady-state real-time cycle reaches
     // here for EVERY allocation (cn1RtFreeze took its fast path away), and a thread over
@@ -22699,9 +22700,17 @@ static void cn1ReportUncaughtException(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT ex
 void cn1LoopResumeSlow(struct ThreadLocalData* ts) {
     CN1_LOOP_RESUME(ts);
 }
+#if defined(CN1_GC_VERIFY) || defined(CN1_LOOP_PARK_VERIFY)
+void cn1LoopParkEscaped(struct ThreadLocalData* ts, const char* where) {
+    fprintf(stderr, "PARKED LOOP ESCAPED: thread still loop-parked at %s\n", where);
+    fflush(stderr);
+    abort();
+}
+#endif
 #endif
 
 void throwException(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT exceptionArg) {
+    CN1_LOOP_VERIFY_NOT_PARKED(threadStateData, "throwException");
     CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
     // A pending stack-iterator offer belongs to a frame that this throw may unwind, and
     // an offer outliving its frame would hand a later allocation a pointer into dead
@@ -22852,6 +22861,7 @@ CN1_NORETURN void cn1ThrowArrayIndexOrDie(CODENAME_ONE_THREAD_STATE, int index) 
 // Null counterpart of cn1ThrowArrayIndexOrDie -- same reasoning: falling through
 // would dereference the null array the check just rejected.
 CN1_NORETURN void cn1ThrowNullPointerOrDie(CODENAME_ONE_THREAD_STATE) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData); // resume BEFORE the exception allocates
     throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData));
     fprintf(stderr, "FATAL: null array access with no exception handler installed\n");
     fflush(stderr);
@@ -22927,6 +22937,7 @@ void cn1InstallFaultHandler(void) { }
 #endif
 
 CN1_COLD void cn1ThrowNullPointerHere(CODENAME_ONE_THREAD_STATE) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData); // resume BEFORE the exception allocates
     throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData));
 }
 
@@ -22935,10 +22946,12 @@ CN1_COLD void cn1ThrowArrayIndexHere(CODENAME_ONE_THREAD_STATE, int index) {
 }
 
 CN1_COLD JAVA_BOOLEAN cn1ThrowNullPointer_R_boolean(CODENAME_ONE_THREAD_STATE) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData); // resume BEFORE the exception allocates
     return throwException_R_boolean(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData));
 }
 
 CN1_COLD JAVA_INT cn1ThrowNullPointer_R_int(CODENAME_ONE_THREAD_STATE) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData); // resume BEFORE the exception allocates
     return throwException_R_int(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData));
 }
 

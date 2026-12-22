@@ -91,6 +91,10 @@ final class LoopParking {
         // CN1_LOOP_KEEP(ref); for every reference local the loop reads, emitted at
         // every exit. Filled when the region's entry is emitted.
         String keep = "";
+        // The C names of the reference locals the region reads, found at the
+        // INSTRUCTION level by refCheck (every ALOAD, nested or not). keepAlive keeps
+        // these whatever the rendered C looks like.
+        final java.util.Set<String> refLocals = new java.util.TreeSet<String>();
 
         Region(int entry, int end, int id, boolean fallsThrough) {
             this.entry = entry;
@@ -212,9 +216,14 @@ final class LoopParking {
                 }
             }
         }
+        java.util.Set<String> refLocals = new java.util.TreeSet<String>();
+        if (why == null) {
+            why = refCheck(method, ins, labelAt, entry, end, refLocals);
+        }
         if (why == null) {
             boolean fallsThrough = !(ins.get(end) instanceof Jump && ins.get(end).getOpcode() == Opcodes.GOTO);
             Region r = new Region(entry, end, id, fallsThrough);
+            r.refLocals.addAll(refLocals);
             for (int i = entry; i <= end; i++) {
                 Label t = jumpTarget(ins.get(i));
                 if (t != null && !inside(labelAt, t, entry, end)) {
@@ -452,27 +461,56 @@ final class LoopParking {
 
     static String resumeBeforeReturn(String text, String keep) {
         StringBuilder sb = new StringBuilder();
+        int n = text.length();
         int i = 0;
-        while (true) {
-            int k = text.indexOf("return", i);
-            if (k < 0) {
-                sb.append(text, i, text.length());
-                return sb.toString();
+        while (i < n) {
+            char c = text.charAt(i);
+            // Never rewrite inside a string or char literal or a comment: a `return`
+            // there is not a statement (a rendered String constant or a /* ... */ note
+            // carrying the word would otherwise get a resume spliced into it).
+            int skip = -1;
+            if (c == '"' || c == '\'') {
+                skip = i + 1;
+                while (skip < n && text.charAt(skip) != c) {
+                    skip += text.charAt(skip) == '\\' ? 2 : 1;
+                }
+                skip = Math.min(n, skip + 1);
+            } else if (c == '/' && i + 1 < n && text.charAt(i + 1) == '*') {
+                int e = text.indexOf("*/", i + 2);
+                skip = e < 0 ? n : e + 2;
+            } else if (c == '/' && i + 1 < n && text.charAt(i + 1) == '/') {
+                int e = text.indexOf('\n', i + 2);
+                skip = e < 0 ? n : e;
             }
-            int e = k + 6;
-            boolean word = (k == 0 || !isIdent(text.charAt(k - 1))) && (e >= text.length() || !isIdent(text.charAt(e)));
-            sb.append(text, i, k);
-            if (word) {
+            if (skip >= 0) {
+                sb.append(text, i, skip);
+                i = skip;
+                continue;
+            }
+            int e = i + 6;
+            if (c == 'r' && text.startsWith("return", i) && (i == 0 || !isIdent(text.charAt(i - 1)))
+                    && (e >= n || !isIdent(text.charAt(e)))) {
                 if (keep.length() == 0) {
                     sb.append("for(CN1_LOOP_RESUME_EXPR(threadStateData);;) ");
                 } else {
                     // A statement expression keeps it ONE statement under an unbraced if.
                     sb.append("for(({ ").append(keep).append("CN1_LOOP_RESUME_EXPR(threadStateData); });;) ");
                 }
+                sb.append("return");
+                i = e;
+                continue;
             }
-            sb.append("return");
-            i = e;
+            // Copy a whole identifier at once, so "xreturn" is never split.
+            int k = i + 1;
+            if (isIdent(c)) {
+                while (k < n && isIdent(text.charAt(k))) {
+                    k++;
+                }
+            }
+            sb.append(text, i, k);
+            i = k;
         }
+        return sb.toString();
     }
 
     /** Emits instruction i of the method, with the park bracket around regions. */
@@ -570,10 +608,313 @@ final class LoopParking {
         if (t.indexOf("__cn1ThisObject") >= 0) {
             names.add("__cn1ThisObject");
         }
+        names.addAll(r.refLocals);
         StringBuilder sb = new StringBuilder();
         for (String n : names) {
             sb.append("CN1_LOOP_KEEP(").append(n).append("); ");
         }
         return sb.toString();
+    }
+
+    /// Fail-closed proof that every reference the region reads is a local keepAlive
+    /// keeps. Null when proven (and `out` holds those locals' C names), else why not.
+    ///
+    /// The only reference producers a qualifying region contains are ALOADs (a
+    /// reference field or array load, a call, an Ldc and ASTORE all disqualify), and no
+    /// local is reassigned inside it. So a reference the region reads is a kept local
+    /// unless it was already on the OPERAND STACK when the loop was entered -- a
+    /// temporary the C may hold only as a derived pointer, which the conservative scan
+    /// cannot resolve once clang drops the object pointer. That is what this proves
+    /// absent: it walks the region in operand-stack WORDS from an empty stack, and an
+    /// instruction that consumes a word nobody in the region pushed refuses the loop.
+    /// Anything whose stack effect it cannot state (optimizer-fused code that touches
+    /// the stack, an opcode not listed) refuses too, rather than being assumed safe.
+    static String refCheck(BytecodeMethod method, List<Instruction> ins, Map<Label, Integer> labelAt,
+                           int entry, int end, java.util.Set<String> out) {
+        Map<Label, Integer> depthAt = new HashMap<Label, Integer>();
+        int depth = 0;
+        boolean live = true;
+        for (int i = entry; i <= end; i++) {
+            Instruction x = ins.get(i);
+            if (x instanceof LabelInstruction) {
+                Integer d = depthAt.get(((LabelInstruction) x).getLabel());
+                if (!live) {
+                    depth = d == null ? 0 : d;
+                    live = true;
+                } else if (d != null && d != depth) {
+                    return "stack depth mismatch";
+                }
+                continue;
+            }
+            if (!live) {
+                continue;
+            }
+            int[] eff = stackEffect(x, out);
+            if (eff == null) {
+                return "stack effect unknown";
+            }
+            if (depth < eff[0]) {
+                return "reads a stack value from before the loop";
+            }
+            depth += eff[1];
+            Label t = jumpTarget(x);
+            if (t != null && inside(labelAt, t, entry, end)) {
+                Integer d = depthAt.get(t);
+                if (d != null && d != depth) {
+                    return "stack depth mismatch";
+                }
+                depthAt.put(t, depth);
+            }
+            if ((x instanceof Jump && x.getOpcode() == Opcodes.GOTO) || isReturn(x)) {
+                live = false;
+            }
+        }
+        return null;
+    }
+
+    /// {words needed, net change} for one instruction, adding the reference locals it
+    /// reads to `refs`; null when not known.
+    private static int[] stackEffect(Instruction x, java.util.Set<String> refs) {
+        if (x instanceof LineNumber || x instanceof IInc) {
+            return new int[]{0, 0};
+        }
+        if (x instanceof VarOp) {
+            VarOp v = (VarOp) x;
+            switch (x.getOpcode()) {
+                case Opcodes.ALOAD:
+                    refs.add(localName(v));
+                    return new int[]{0, 1};
+                case Opcodes.ILOAD: case Opcodes.FLOAD:
+                    return new int[]{0, 1};
+                case Opcodes.LLOAD: case Opcodes.DLOAD:
+                    return new int[]{0, 2};
+                case Opcodes.ISTORE: case Opcodes.FSTORE:
+                    return new int[]{1, -1};
+                case Opcodes.LSTORE: case Opcodes.DSTORE:
+                    return new int[]{2, -2};
+                default:
+                    return null;
+            }
+        }
+        if (x instanceof ArrayLoadExpression) {
+            ArrayLoadExpression a = (ArrayLoadExpression) x;
+            if (!pureOperand(a.getTargetArrayInstruction(), refs) || !pureOperand(a.getIndexInstruction(), refs)) {
+                return null;
+            }
+            int op = a.getLoadInstruction() == null ? -1 : a.getLoadInstruction().getOpcode();
+            return new int[]{0, op == Opcodes.LALOAD || op == Opcodes.DALOAD ? 2 : 1};
+        }
+        if (x instanceof Field) {
+            String d = ((Field) x).getDesc();
+            int w = "J".equals(d) || "D".equals(d) ? 2 : 1;
+            return x.getOpcode() == Opcodes.GETFIELD ? new int[]{1, w - 1} : new int[]{1 + w, -1 - w};
+        }
+        if (x instanceof Jump) {
+            switch (x.getOpcode()) {
+                case Opcodes.GOTO:
+                    return new int[]{0, 0};
+                case Opcodes.IFEQ: case Opcodes.IFNE: case Opcodes.IFLT: case Opcodes.IFGE:
+                case Opcodes.IFGT: case Opcodes.IFLE: case Opcodes.IFNULL: case Opcodes.IFNONNULL:
+                    return new int[]{1, -1};
+                case Opcodes.IF_ICMPEQ: case Opcodes.IF_ICMPNE: case Opcodes.IF_ICMPLT:
+                case Opcodes.IF_ICMPGE: case Opcodes.IF_ICMPGT: case Opcodes.IF_ICMPLE:
+                case Opcodes.IF_ACMPEQ: case Opcodes.IF_ACMPNE:
+                    return new int[]{2, -2};
+                default:
+                    return null;
+            }
+        }
+        if (x instanceof com.codename1.tools.translator.bytecodes.CustomJump) {
+            // A fused compare: its operands are inline expressions, unless it reads
+            // the stack, which this cannot account for.
+            String c = ((com.codename1.tools.translator.bytecodes.CustomJump) x).getCustomCompareCode();
+            return touchesStack(c) ? null : collect(c, refs, new int[]{0, 0});
+        }
+        if (x instanceof com.codename1.tools.translator.bytecodes.CustomIntruction) {
+            // Fused code is a self-contained statement only when it touches no stack.
+            com.codename1.tools.translator.bytecodes.CustomIntruction c =
+                    (com.codename1.tools.translator.bytecodes.CustomIntruction) x;
+            if (touchesStack(c.getCode()) || touchesStack(c.getComplexCode())) {
+                return null;
+            }
+            collect(c.getComplexCode(), refs, null);
+            return collect(c.getCode(), refs, new int[]{0, 0});
+        }
+        if (x != null && x.getClass() == BasicInstruction.class) {
+            return basicEffect(x.getOpcode());
+        }
+        return null;
+    }
+
+    // An operand rendered inline (no stack traffic of its own).
+    private static boolean pureOperand(Instruction x, java.util.Set<String> refs) {
+        if (x == null) {
+            return false;
+        }
+        if (x instanceof VarOp) {
+            int op = x.getOpcode();
+            if (op == Opcodes.ALOAD) {
+                refs.add(localName((VarOp) x));
+                return true;
+            }
+            return op == Opcodes.ILOAD || op == Opcodes.LLOAD || op == Opcodes.FLOAD || op == Opcodes.DLOAD;
+        }
+        if (x instanceof com.codename1.tools.translator.bytecodes.CustomIntruction) {
+            com.codename1.tools.translator.bytecodes.CustomIntruction c =
+                    (com.codename1.tools.translator.bytecodes.CustomIntruction) x;
+            if (touchesStack(c.getCode()) || touchesStack(c.getComplexCode())) {
+                return false;
+            }
+            collect(c.getCode(), refs, null);
+            collect(c.getComplexCode(), refs, null);
+            return true;
+        }
+        if (x.getClass() == BasicInstruction.class) {
+            int[] e = basicEffect(x.getOpcode());
+            return e != null && e[0] == 0 && x.getOpcode() != Opcodes.ACONST_NULL;
+        }
+        return false;
+    }
+
+    static String localName(VarOp v) {
+        BytecodeMethod m = v.getMethod();
+        if (m != null && !m.isStatic() && v.getIndex() == 0) {
+            return "__cn1ThisObject";
+        }
+        if (m != null && m.isBarebone()) {
+            return "olocals_" + v.getIndex() + "_";
+        }
+        return "locals[" + v.getIndex() + "].data.o";
+    }
+
+    // True when generated C reads or writes the operand stack. Identifier based.
+    static boolean touchesStack(String code) {
+        if (code == null) {
+            return false;
+        }
+        int n = code.length();
+        for (int i = 0; i < n; i++) {
+            if (!isIdent(code.charAt(i)) || (i > 0 && isIdent(code.charAt(i - 1)))) {
+                continue;
+            }
+            int e = i;
+            while (e < n && isIdent(code.charAt(e))) {
+                e++;
+            }
+            String w = code.substring(i, e);
+            if (w.equals("SP") || w.equals("stack") || w.startsWith("POP_") || w.startsWith("PEEK_")
+                    || w.startsWith("PUSH_") || w.startsWith("BC_ALOAD") || w.startsWith("BC_DUP")
+                    || w.equals("BC_SWAP") || w.equals("BC_ARRAYLENGTH")) {
+                return true;
+            }
+            i = e - 1;
+        }
+        return false;
+    }
+
+    // Adds the recognised reference-local names fused code names; returns `r`.
+    private static int[] collect(String code, java.util.Set<String> refs, int[] r) {
+        if (code == null) {
+            return r;
+        }
+        int k = 0;
+        while ((k = code.indexOf("olocals_", k)) >= 0) {
+            int e = k + 8;
+            while (e < code.length() && Character.isDigit(code.charAt(e))) {
+                e++;
+            }
+            if ((k == 0 || !isIdent(code.charAt(k - 1))) && e > k + 8 && e < code.length() && code.charAt(e) == '_'
+                    && (e + 1 >= code.length() || !isIdent(code.charAt(e + 1)))) {
+                refs.add(code.substring(k, e + 1));
+            }
+            k = e;
+        }
+        k = 0;
+        while ((k = code.indexOf("locals[", k)) >= 0) {
+            int e = k + 7;
+            while (e < code.length() && Character.isDigit(code.charAt(e))) {
+                e++;
+            }
+            if ((k == 0 || !isIdent(code.charAt(k - 1))) && e > k + 7 && code.startsWith("].data.o", e)) {
+                refs.add(code.substring(k, e + 8));
+            }
+            k = e;
+        }
+        if (code.indexOf("__cn1ThisObject") >= 0) {
+            refs.add("__cn1ThisObject");
+        }
+        return r;
+    }
+
+    private static int[] basicEffect(int op) {
+        switch (op) {
+            case Opcodes.NOP:
+                return new int[]{0, 0};
+            case Opcodes.ACONST_NULL:
+            case Opcodes.ICONST_M1: case Opcodes.ICONST_0: case Opcodes.ICONST_1: case Opcodes.ICONST_2:
+            case Opcodes.ICONST_3: case Opcodes.ICONST_4: case Opcodes.ICONST_5:
+            case Opcodes.FCONST_0: case Opcodes.FCONST_1: case Opcodes.FCONST_2:
+            case Opcodes.BIPUSH: case Opcodes.SIPUSH:
+                return new int[]{0, 1};
+            case Opcodes.LCONST_0: case Opcodes.LCONST_1: case Opcodes.DCONST_0: case Opcodes.DCONST_1:
+                return new int[]{0, 2};
+            case Opcodes.IALOAD: case Opcodes.FALOAD: case Opcodes.BALOAD: case Opcodes.CALOAD: case Opcodes.SALOAD:
+                return new int[]{2, -1};
+            case Opcodes.LALOAD: case Opcodes.DALOAD:
+                return new int[]{2, 0};
+            case Opcodes.IASTORE: case Opcodes.FASTORE: case Opcodes.BASTORE: case Opcodes.CASTORE:
+            case Opcodes.SASTORE:
+                return new int[]{3, -3};
+            case Opcodes.LASTORE: case Opcodes.DASTORE:
+                return new int[]{4, -4};
+            case Opcodes.POP:
+                return new int[]{1, -1};
+            case Opcodes.POP2:
+                return new int[]{2, -2};
+            case Opcodes.DUP:
+                return new int[]{1, 1};
+            case Opcodes.DUP_X1:
+                return new int[]{2, 1};
+            case Opcodes.DUP_X2:
+                return new int[]{3, 1};
+            case Opcodes.DUP2:
+                return new int[]{2, 2};
+            case Opcodes.DUP2_X1:
+                return new int[]{3, 2};
+            case Opcodes.DUP2_X2:
+                return new int[]{4, 2};
+            case Opcodes.SWAP:
+                return new int[]{2, 0};
+            case Opcodes.IADD: case Opcodes.ISUB: case Opcodes.IMUL: case Opcodes.IDIV: case Opcodes.IREM:
+            case Opcodes.ISHL: case Opcodes.ISHR: case Opcodes.IUSHR: case Opcodes.IAND: case Opcodes.IOR:
+            case Opcodes.IXOR: case Opcodes.FADD: case Opcodes.FSUB: case Opcodes.FMUL: case Opcodes.FDIV:
+            case Opcodes.FREM: case Opcodes.FCMPL: case Opcodes.FCMPG:
+                return new int[]{2, -1};
+            case Opcodes.LADD: case Opcodes.LSUB: case Opcodes.LMUL: case Opcodes.LDIV: case Opcodes.LREM:
+            case Opcodes.LAND: case Opcodes.LOR: case Opcodes.LXOR: case Opcodes.DADD: case Opcodes.DSUB:
+            case Opcodes.DMUL: case Opcodes.DDIV: case Opcodes.DREM:
+                return new int[]{4, -2};
+            case Opcodes.LSHL: case Opcodes.LSHR: case Opcodes.LUSHR:
+                return new int[]{3, -1};
+            case Opcodes.LCMP: case Opcodes.DCMPL: case Opcodes.DCMPG:
+                return new int[]{4, -3};
+            case Opcodes.INEG: case Opcodes.FNEG: case Opcodes.I2F: case Opcodes.F2I:
+            case Opcodes.I2B: case Opcodes.I2C: case Opcodes.I2S: case Opcodes.ARRAYLENGTH:
+                return new int[]{1, 0};
+            case Opcodes.LNEG: case Opcodes.DNEG: case Opcodes.L2D: case Opcodes.D2L:
+                return new int[]{2, 0};
+            case Opcodes.I2L: case Opcodes.I2D: case Opcodes.F2L: case Opcodes.F2D:
+                return new int[]{1, 1};
+            case Opcodes.L2I: case Opcodes.L2F: case Opcodes.D2I: case Opcodes.D2F:
+                return new int[]{2, -1};
+            case Opcodes.IRETURN: case Opcodes.FRETURN: case Opcodes.ARETURN:
+                return new int[]{1, -1};
+            case Opcodes.LRETURN: case Opcodes.DRETURN:
+                return new int[]{2, -2};
+            case Opcodes.RETURN:
+                return new int[]{0, 0};
+            default:
+                return null;
+        }
     }
 }
