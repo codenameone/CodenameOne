@@ -58,6 +58,7 @@ class LaunchpadPublisherTest {
     private String htmlAnswer;
     private boolean refusePublish;
     private boolean createRaced;
+    private String racedStatus = "DRAFT";
 
     @BeforeEach
     void start() throws IOException {
@@ -82,7 +83,7 @@ class LaunchpadPublisherTest {
                 reply(ex, 200, "{\"id\":\"s1\",\"status\":\"LIVE\",\"url\":\"/launch/orbit\"}");
             } else if ("POST".equals(ex.getRequestMethod()) && createRaced) {
                 // Another run created it after this one listed: the server's create says the slug is taken.
-                existing = "{\"id\":\"s1\",\"slug\":\"orbit\",\"status\":\"DRAFT\"}";
+                existing = "{\"id\":\"s1\",\"slug\":\"orbit\",\"status\":\"" + racedStatus + "\"}";
                 reply(ex, 409, "{\"message\":\"That address is taken; choose another slug.\"}");
             } else if ("POST".equals(ex.getRequestMethod())) {
                 reply(ex, 201, "{\"id\":\"s1\",\"status\":\"DRAFT\",\"previewUrl\":\"/launch/orbit?preview=s1\"}");
@@ -261,6 +262,39 @@ class LaunchpadPublisherTest {
     }
 
     @Test
+    void aCreateRacedByARunThatWentLiveIsNotEditedWithoutLive(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("launchpad/site.json").toFile();
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());
+        lp.scaffold(file, "orbit", "Orbit");
+        createRaced = true;
+        racedStatus = "LIVE";
+        BuildException e = assertThrows(BuildException.class, () -> lp.publish(base, "t", file, null, false));
+        assertTrue(e.getMessage().contains("is live"), e.getMessage());
+        assertEquals(3, requests.size(), "listed, created, listed again, and never edited: " + requests);
+        for (String r : requests) {
+            assertFalse(r.startsWith("PUT "), r);
+        }
+    }
+
+    @Test
+    void aPageFieldBesideTheSpecIsNamedAsNotRead(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("site.json").toFile();
+        Files.write(file.toPath(), "{\"slug\":\"orbit\",\"theme\":\"dark\",\"spec\":{}}"
+                .getBytes(StandardCharsets.UTF_8));
+        final List<String> warnings = new ArrayList<String>();
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog() {
+            @Override
+            public void warn(CharSequence content) {
+                warnings.add(content.toString());
+            }
+        });
+        lp.publish(base, "t", file, null, false);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains("\"theme\"") && warnings.get(0).contains("inside \"spec\""),
+                warnings.get(0));
+    }
+
+    @Test
     void aListingThatIsNotTheBuildCloudsFailsAsABuildError(@TempDir Path dir) throws Exception {
         File file = dir.resolve("site.json").toFile();
         Files.write(file.toPath(), "{\"slug\":\"orbit\",\"spec\":{}}".getBytes(StandardCharsets.UTF_8));
@@ -306,7 +340,9 @@ class LaunchpadPublisherTest {
         File file = dir.resolve("site.json").toFile();
         Files.write(file.toPath(), "{\"spec\":{}}".getBytes(StandardCharsets.UTF_8));
         assertThrows(BuildException.class, () -> LaunchpadPublisher.read(file));
-        assertTrue(requests.isEmpty());
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());
+        assertThrows(BuildException.class, () -> lp.publish(base, "t", file, null, true));
+        assertTrue(requests.isEmpty(), "a file that cannot be sent sends nothing: " + requests);
     }
 
     @Test

@@ -294,8 +294,10 @@ This walk-through builds the launch site of a planner app called Orbit, one
 change at a time. Each step is an edit to `launchpad/site.json` followed by
 `mvn cn1:launchpad-publish`, which updates the draft and prints its preview
 link. Use the slug of a draft: once the site is published, the goal
-changes it only with `-Dlive=true`. An agent makes the same edits through
-`PUT /api/v2/console/launchpad/sites/{id}`.
+changes it only with `-Dlive=true`. Every fragment after the first goes inside
+the file's `spec` object; the goal names any other key it finds beside `slug`,
+`spec` and `betaProgramId` and does not send it. An agent makes the same edits
+through `PUT /api/v2/console/launchpad/sites/{id}`.
 
 ===== Step 1: The smallest site
 

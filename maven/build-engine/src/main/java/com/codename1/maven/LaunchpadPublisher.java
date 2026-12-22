@@ -173,6 +173,13 @@ public final class LaunchpadPublisher {
     /// @return the site's preview (draft) or public URL
     public String publish(String baseUrl, String token, File file, String pkg, boolean live) throws BuildException {
         JSONObject site = read(file);
+        for (String key : site.keySet()) {
+            if (!"slug".equals(key) && !"spec".equals(key) && !"betaProgramId".equals(key)) {
+                // Only these three are sent: a page field written beside them ("theme", "blocks") is
+                // dropped, and the run would report a save that changed nothing.
+                log.warn("\"" + key + "\" in " + file + " is not read: page fields go inside \"spec\".");
+            }
+        }
         String base = baseUrl(baseUrl);
         // The server stores the slug folded to lower case; matching it as typed would miss the site
         // a mixed-case slug created, and every later run would try to create it again.
