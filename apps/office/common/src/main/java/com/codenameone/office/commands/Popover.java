@@ -47,6 +47,16 @@ public final class Popover {
     private Container layer;
     private ActionListener<ActionEvent> outside;
     private ActionListener<ActionEvent> escape;
+    // Android's Back closes it, as Escape does: with no back command of its own, Back went to
+    // the form under it, and on a form with none the app was sent to the background with the
+    // menu still open
+    private final com.codename1.ui.Command back = new com.codename1.ui.Command("Close") {
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            close();
+        }
+    };
+    private com.codename1.ui.Command previousBack;
 
     /// Creates an empty popover.
     public Popover() {
@@ -131,6 +141,10 @@ public final class Popover {
         form.addPointerPressedListener(outside);
         escape = e -> close();
         form.addKeyListener(ESCAPE, escape);
+        if (form.getBackCommand() != back) { //NOPMD CompareObjectsWithEquals - this popover's own command
+            previousBack = form.getBackCommand();
+            form.setBackCommand(back);
+        }
         layer.revalidate();
     }
 
@@ -148,6 +162,10 @@ public final class Popover {
         if (form != null) {
             form.removePointerPressedListener(outside);
             form.removeKeyListener(ESCAPE, escape);
+            if (form.getBackCommand() == back) { //NOPMD CompareObjectsWithEquals - only the command this showing set
+                form.setBackCommand(previousBack);
+            }
+            previousBack = null;
         }
         if (frame.getParent() != null) {
             frame.remove();
