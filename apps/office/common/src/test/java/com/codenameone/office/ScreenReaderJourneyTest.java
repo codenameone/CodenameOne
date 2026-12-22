@@ -29,6 +29,7 @@ import com.codename1.presentation.ShapeElement;
 import com.codename1.presentation.SlideView;
 import com.codename1.presentation.TextFrame;
 import com.codename1.ui.Component;
+import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.accessibility.AccessibilityAction;
@@ -223,6 +224,21 @@ public class ScreenReaderJourneyTest {
         return out[0];
     }
 
+    // A control with a size of its own and no area on screen lies outside a view that scrolls,
+    // which a screen reader scrolls to; one with no size, or squeezed out of a view that does
+    // not scroll, has nowhere to be.
+    private static boolean scrolledAway(Component c) {
+        if (c.getWidth() <= 0 || c.getHeight() <= 0) {
+            return false;
+        }
+        for (Container p = c.getParent(); p != null; p = p.getParent()) {
+            if (p.isScrollableX() || p.isScrollableY()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void sweep(String screen, List<String> wrong) {
         AccessibilityTreeSnapshot tree = tree();
         for (AccessibilityIssue issue : AccessibilityAssertions.audit(tree)) {
@@ -240,7 +256,8 @@ public class ScreenReaderJourneyTest {
             // cards were buttons of no height, out of TalkBack's reach, while every check here
             // was green.
             if (control && n.getComponent() != null && !(n.getComponent() instanceof Form)
-                    && (n.getBounds() == null || n.getBounds().getWidth() <= 0 || n.getBounds().getHeight() <= 0)) {
+                    && (n.getBounds() == null || n.getBounds().getWidth() <= 0 || n.getBounds().getHeight() <= 0)
+                    && !scrolledAway(n.getComponent())) {
                 wrong.add(screen + ": a " + n.getRole() + " with no area: " + what(n));
             }
         }

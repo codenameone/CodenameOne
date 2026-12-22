@@ -797,6 +797,10 @@ public class InPlaceEditView extends FrameLayout{
         final boolean isTextField;
         /// The field's autofill hint, read here on the EDT like the rest of this snapshot.
         final String autofillHint;
+        /// What a screen reader calls the field when that is not its text or its hint -- the
+        /// label beside it -- or null. The native editor over the field is what TalkBack reads
+        /// while it is edited, and it announced only the text, never the field's name.
+        final String accessibilityName;
 
         int getAbsoluteY() {
             return absoluteY;
@@ -879,6 +883,9 @@ public class InPlaceEditView extends FrameLayout{
             isSingleLineTextArea = textArea.isSingleLineTextArea();
             hint = ta.getHint();
             autofillHint = ta.getAutofillHint();
+            String name = ta.getAccessibilityText();
+            accessibilityName = name == null || name.length() == 0 || name.equals(ta.getText())
+                    || name.equals(hint) ? null : name;
             nativeHintBool = textArea.getUIManager().isThemeConstant("nativeHintBool", false);
             nativeFont = s.getFont().getNativeFont();
             fgColor = s.getFgColor();
@@ -1079,6 +1086,7 @@ public class InPlaceEditView extends FrameLayout{
         if(textArea.nativeHintBool && textArea.getHint() != null) {
             mEditText.setHint(textArea.getHint());
         }
+        mEditText.accessibilityName = textArea.accessibilityName;
         if (!isEditedFieldSwitch) {
             addView(mEditText, mEditLayoutParams);
         }
@@ -2289,6 +2297,19 @@ public class InPlaceEditView extends FrameLayout{
 
         private InPlaceEditView mInPlaceEditView;
         private TextArea mTextArea = null;
+        /// The edited field's name for TalkBack, from its snapshot; set for every field this
+        /// editor is reused for.
+        String accessibilityName;
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            // read after the text, as the field's own node reads it when it is not being edited
+            if (Build.VERSION.SDK_INT >= 26 && accessibilityName != null
+                    && (info.getHintText() == null || info.getHintText().length() == 0)) {
+                info.setHintText(accessibilityName);
+            }
+        }
 
         TextArea getTextArea() {
             return mTextArea;

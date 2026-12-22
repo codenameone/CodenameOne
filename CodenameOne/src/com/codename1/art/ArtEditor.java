@@ -525,7 +525,10 @@ public class ArtEditor extends Container implements ArtListener {
         row.getAllStyles().setPaddingLeft(depth * 3);
         Button eye = new Button("", "ArtEditorLayerButton");
         eye.setMaterialIcon(n.isVisible() ? FontImage.MATERIAL_VISIBILITY : FontImage.MATERIAL_VISIBILITY_OFF);
-        eye.setAccessibilityText(n.isVisible() ? "Hide" : "Show");
+        // each named with its layer: a list of layers was a run of identical "Hide", "Bring
+        // forward" and "Send backward" buttons, and nothing said which layer each one moved
+        final String layer = label(n);
+        eye.setAccessibilityText((n.isVisible() ? "Hide " : "Show ") + layer);
         eye.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -542,7 +545,7 @@ public class ArtEditor extends Container implements ArtListener {
         Container moves = new Container(BoxLayout.x());
         Button up = new Button("", "ArtEditorLayerButton");
         up.setMaterialIcon(FontImage.MATERIAL_ARROW_UPWARD);
-        up.setAccessibilityText("Bring forward");
+        up.setAccessibilityText("Bring " + layer + " forward");
         up.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -551,7 +554,7 @@ public class ArtEditor extends Container implements ArtListener {
         });
         Button down = new Button("", "ArtEditorLayerButton");
         down.setMaterialIcon(FontImage.MATERIAL_ARROW_DOWNWARD);
-        down.setAccessibilityText("Send backward");
+        down.setAccessibilityText("Send " + layer + " backward");
         down.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -559,8 +562,36 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         moves.add(up).add(down);
+        int buttons = eye.getPreferredW() + moves.getPreferredW();
+        if (side.getPreferredW() - buttons < Display.getInstance().convertToPixels(15)) {
+            // A panel a third of a phone wide left the name no room between the buttons: the
+            // layer was a row of icons, and the name -- what selects it -- was gone, from the
+            // screen and from a screen reader. It goes over its buttons there.
+            Container controls = new Container(new BorderLayout());
+            controls.add(BorderLayout.WEST, eye).add(BorderLayout.EAST, moves);
+            row.add(BorderLayout.CENTER, name).add(BorderLayout.SOUTH, controls);
+            return row;
+        }
         row.add(BorderLayout.WEST, eye).add(BorderLayout.CENTER, name).add(BorderLayout.EAST, moves);
         return row;
+    }
+
+    // "COLOR_DODGE" as a person writes it, "Color dodge". Folded by hand: toLowerCase() turns
+    // the I of MULTIPLY into a dotless one on a Turkish device.
+    static String modeLabel(BlendMode mode) {
+        String name = mode.name();
+        StringBuilder out = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '_') {
+                out.append(' ');
+            } else if (i > 0 && c >= 'A' && c <= 'Z') {
+                out.append((char) (c + ('a' - 'A')));
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     private static String label(ArtNode n) {
@@ -626,7 +657,7 @@ public class ArtEditor extends Container implements ArtListener {
         BlendMode[] modes = BlendMode.values();
         String[] modeNames = new String[modes.length];
         for (int i = 0; i < modes.length; i++) {
-            modeNames[i] = modes[i].name();
+            modeNames[i] = modeLabel(modes[i]);
         }
         final ComboBox<Object> blend = new ComboBox<Object>((Object[]) modeNames);
         blend.setSelectedIndex(n.getBlendMode().ordinal());

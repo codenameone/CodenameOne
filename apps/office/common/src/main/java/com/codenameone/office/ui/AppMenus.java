@@ -653,10 +653,23 @@ public final class AppMenus {
         return false;
     }
 
+    // A heading a screen reader can jump between, as it can between a desktop menu bar's menus:
+    // drawn as plain text, File and New were read as text and skipped by heading navigation.
+    private static com.codename1.ui.Label heading(String text, String uiid, int level) {
+        com.codename1.ui.Label l = new com.codename1.ui.Label(text, uiid);
+        l.getSemantics().setRole(com.codename1.ui.accessibility.AccessibilityRole.HEADING).setHeadingLevel(level);
+        return l;
+    }
+
     /// The same entries as a phone's side menu: each menu a heading and each submenu a
     /// smaller one over its entries, so "Document" reads under "New" and a format under
     /// "Export as" instead of standing alone in a list.
     private void installSideMenu(final Form form) {
+        form.getToolbar().addComponentToSideMenu(sideMenuList(form));
+    }
+
+    // the side menu's entries under their headings, for `form`
+    com.codename1.ui.Container sideMenuList(final Form form) {
         com.codename1.ui.Container list = new com.codename1.ui.Container(
                 com.codename1.ui.layouts.BoxLayout.y(), "SideMenuList");
         String lastMenu = null;
@@ -671,13 +684,13 @@ public final class AppMenus {
             String sub = parts.length > 1 ? parts[parts.length - 1] : null;
             if (!menu.equals(lastMenu)) {
                 if (!Command.DESKTOP_MENU_APP.equals(menu)) {
-                    list.add(new com.codename1.ui.Label(menu, lastMenu == null ? "MenuHeaderFirst" : "MenuHeader"));
+                    list.add(heading(menu, lastMenu == null ? "MenuHeaderFirst" : "MenuHeader", 1));
                 }
                 lastMenu = menu;
                 lastSub = null;
             }
             if (sub != null && !sub.equals(lastSub)) {
-                list.add(new com.codename1.ui.Label(sub, "MenuSubheader"));
+                list.add(heading(sub, "MenuSubheader", 2));
             }
             lastSub = sub;
             boolean on = i.checked != null && i.checked.on();
@@ -691,7 +704,7 @@ public final class AppMenus {
             });
             list.add(b);
         }
-        form.getToolbar().addComponentToSideMenu(list);
+        return list;
     }
 
     // a path is its parts joined by "/", with a "/" inside a part written "//"

@@ -38,6 +38,7 @@ import com.codename1.ui.Window;
 import com.codename1.ui.Tabs;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
+import com.codename1.ui.TextHolder;
 import com.codename1.ui.TopLevelContainer;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.table.Table;
@@ -817,7 +818,15 @@ public final class AccessibilityManager {
         foldLeadChildren(owner, lead, folded, independent);
         sortInReadingOrder(folded);
         String text = collectLabels(folded);
-        if (isEmpty(node.builder.label)) {
+        String own = lead instanceof TextHolder ? ((TextHolder) lead).getText() : null;
+        boolean derived = isEmpty(node.builder.label) || node.builder.label.equals(own);
+        Label named = owner.getLabelForComponent();
+        if (derived && named != null && !isEmpty(named.getText()) && node.builder.value == null) {
+            // Named by a label beside it -- Where, beside a pop-up of folders. That is its name,
+            // and what it shows is its value, read after the name as a native pop-up's is.
+            node.builder.value = join(isEmpty(node.builder.label) ? null : node.builder.label, text);
+            node.builder.label = named.getText();
+        } else if (isEmpty(node.builder.label)) {
             node.builder.label = text;
         } else if (!isEmpty(text) && !text.equals(node.builder.label)) {
             node.builder.description = join(node.builder.description, text);
@@ -868,6 +877,21 @@ public final class AccessibilityManager {
             return ra.getY() > rb.getY();
         }
         return ra.getX() > rb.getX();
+    }
+
+    // A label or button named by another label -- "Where" beside the place a file is in -- is
+    // called by that name, and its own text, what it says, was lost: a screen reader heard
+    // "Where" and nothing after it. The text is its value, read after the name.
+    private static void applyLabelledText(Component component, AccessibilityNodeSnapshot.Builder builder) {
+        Label named = component.getLabelForComponent();
+        if (builder.value != null || named == null || !(component instanceof TextHolder)) {
+            return;
+        }
+        String own = ((TextHolder) component).getText();
+        if (!isEmpty(own) && !isEmpty(builder.label) && !own.equals(builder.label)
+                && builder.label.equals(named.getText())) {
+            builder.value = own;
+        }
     }
 
     private static boolean isInside(Component component, Container ancestor) {
@@ -1220,6 +1244,7 @@ public final class AccessibilityManager {
 
     private void applyInferredTextStates(Component component, AccessibilityNodeSnapshot.Builder builder) {
         if (!(component instanceof TextArea)) {
+            applyLabelledText(component, builder);
             return;
         }
         TextArea text = (TextArea) component;

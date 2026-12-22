@@ -256,6 +256,38 @@ class AccessibilitySemanticsTest extends UITestBase {
     }
 
     @FormTest
+    void aLabelledTextOrPopUpIsReadByItsNameAndWhatItShows() {
+        Form form = form();
+        form.setLayout(com.codename1.ui.layouts.BoxLayout.y());
+        Label where = new Label("Where");
+        Label place = new Label("On this device");
+        place.setLabelForComponent(where);
+        Label named = new Label("Kept");
+        named.setAccessibilityText("Status");
+        Label folderLabel = new Label("Where");
+        Button folder = new Button("Documents");
+        folder.addActionListener(e -> { });
+        Container popup = new Container(new com.codename1.ui.layouts.BorderLayout());
+        popup.add(com.codename1.ui.layouts.BorderLayout.CENTER, folder);
+        popup.add(com.codename1.ui.layouts.BorderLayout.EAST, new Label(""));
+        popup.setLeadComponent(folder);
+        popup.setLabelForComponent(folderLabel);
+        form.add(where).add(place).add(named).add(folderLabel).add(popup);
+        form.show();
+        form.revalidate();
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot placeNode = find(tree, place);
+        assertEquals("Where", placeNode.getLabel());
+        assertEquals("On this device", placeNode.getValue(), "the place it names was not read at all");
+        assertNull(find(tree, named).getValue(), "a name the application chose replaces the text");
+        AccessibilityNodeSnapshot popupNode = find(tree, folder);
+        assertEquals(AccessibilityRole.BUTTON, popupNode.getRole());
+        assertEquals("Where", popupNode.getLabel(), "a pop-up is called by the label beside it");
+        assertEquals("Documents", popupNode.getValue(), "and its choice is read after the name");
+    }
+
+    @FormTest
     void aLabelledFieldIsReadByItsNameAndItsText() {
         Form form = form();
         Label caption = place(form, new Label("Name"), 10, 10, 200, 35);

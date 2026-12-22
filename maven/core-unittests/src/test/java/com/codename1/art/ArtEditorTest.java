@@ -22,8 +22,13 @@
  */
 package com.codename1.art;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
+import com.codename1.ui.accessibility.AccessibilityInspector;
+import com.codename1.ui.accessibility.AccessibilityNodeSnapshot;
+import com.codename1.ui.accessibility.AccessibilityRole;
+import com.codename1.ui.accessibility.AccessibilityTreeSnapshot;
 import com.codename1.ui.layouts.BorderLayout;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +57,43 @@ class ArtEditorTest extends UITestBase {
         h.dragged(e.getView(), (x0 + x1) / 2, (y0 + y1) / 2);
         h.dragged(e.getView(), x1, y1);
         h.released(e.getView(), x1, y1);
+    }
+
+    @FormTest
+    void aLayerIsNamedOnAPhoneAndItsButtonsSayWhichLayer() {
+        implementation.setDisplaySize(480, 800);
+        ArtEditor e = show();
+        e.setPanelsVisible(true);
+        e.setTool(ArtEditor.TOOL_RECTANGLE);
+        drag(e, 10, 10, 50, 40);
+        flushSerialCalls();
+        e.getComponentForm().revalidate();
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(e.getComponentForm());
+        AccessibilityNodeSnapshot layer = null;
+        java.util.List<String> buttons = new java.util.ArrayList<String>();
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (n.getRole() != AccessibilityRole.BUTTON || n.getLabel() == null) {
+                continue;
+            }
+            buttons.add(n.getLabel() + " " + n.getBounds().getWidth());
+            if (n.getLabel().equals("Rectangle") && n.getComponent() != null
+                    && "ArtEditorLayerName".equals(n.getComponent().getUIID())) {
+                layer = n;
+            }
+        }
+        assertNotNull(layer, "the layer's name is a button that selects it: " + buttons);
+        assertTrue(layer.getBounds().getWidth() > 0,
+                "a third of a phone left the name no room between the buttons: " + buttons);
+        assertTrue(buttons.toString().contains("Hide Rectangle"), "each button says which layer: " + buttons);
+        assertTrue(buttons.toString().contains("Bring Rectangle forward"), buttons.toString());
+        assertTrue(buttons.toString().contains("Send Rectangle backward"), buttons.toString());
+    }
+
+    @Test
+    void blendModesAreWrittenAsWords() {
+        assertEquals("Normal", ArtEditor.modeLabel(BlendMode.NORMAL));
+        assertEquals("Multiply", ArtEditor.modeLabel(BlendMode.MULTIPLY));
+        assertEquals("Color dodge", ArtEditor.modeLabel(BlendMode.COLOR_DODGE));
     }
 
     @Test

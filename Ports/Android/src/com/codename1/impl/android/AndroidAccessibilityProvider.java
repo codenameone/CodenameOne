@@ -178,6 +178,13 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
             // a value beside a name -- what a labelled block of text says, a picker's choice --
             // is read with it, "Summary, Sales doubled"
             String spoken = !hasValue ? label : label == null || label.length() == 0 ? value : label + ", " + value;
+            // Android has no description of its own, and nothing read it: a card named "New
+            // Document" lost the text on it. A native card is read with the text inside it, so
+            // the description is spoken after the name the same way.
+            String description = node.getDescription();
+            if (description != null && description.length() > 0 && !description.equals(label)) {
+                spoken = spoken == null || spoken.length() == 0 ? description : spoken + ", " + description;
+            }
             if (usesText(node.getRole())) info.setText(spoken);
             else info.setContentDescription(spoken);
             if (Build.VERSION.SDK_INT >= 26 && node.getHint() != null) {
