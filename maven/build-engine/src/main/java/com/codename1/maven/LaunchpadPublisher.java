@@ -47,7 +47,10 @@ public final class LaunchpadPublisher {
     /// The site file, relative to the Codename One project folder.
     public static final String SITE_FILE = "launchpad" + File.separator + "site.json";
 
-    private static final String API = "/api/v2/console/launchpad";
+    /// The build client's twin of the console's `/api/v2/console/launchpad`: the console routes take
+    /// a browser session, and only `/appsec/` verifies the bearer token this goal sends, as
+    /// `cn1:metadata-push` does. It offers what a publish needs: list, create, edit, publish.
+    private static final String API = "/appsec/7.0/launchpad";
 
     private final Log log;
     private final StoreMetadata http;
@@ -146,7 +149,9 @@ public final class LaunchpadPublisher {
     public String publish(String baseUrl, String token, File file, String pkg, boolean live) throws BuildException {
         JSONObject site = read(file);
         String base = baseUrl(baseUrl);
-        String slug = site.getString("slug").trim();
+        // The server stores the slug folded to lower case; matching it as typed would miss the site
+        // a mixed-case slug created, and every later run would try to create it again.
+        String slug = asciiLower(site.getString("slug").trim());
         JSONObject body = new JSONObject();
         body.put("spec", site.getJSONObject("spec"));
         if (pkg != null && !pkg.trim().isEmpty()) {
@@ -198,6 +203,16 @@ public final class LaunchpadPublisher {
         // The server's rule: no dash at either end.
         s = s.replaceAll("-+$", "");
         return s.length() < 3 ? "my-app" : s;
+    }
+
+    /// Folds ASCII letters only, independent of the default locale (unlike `toLowerCase()`).
+    static String asciiLower(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return sb.toString();
     }
 
     private String find(String base, String token, String slug) throws BuildException {

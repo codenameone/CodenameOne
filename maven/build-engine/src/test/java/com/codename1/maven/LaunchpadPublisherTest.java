@@ -51,16 +51,18 @@ import org.junit.jupiter.api.io.TempDir;
 class LaunchpadPublisherTest {
     private HttpServer server;
     private final List<String> requests = new ArrayList<String>();
+    private final List<String> auth = new ArrayList<String>();
     private String base;
     private String existing = "";
 
     @BeforeEach
     void start() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/v2/console/launchpad/sites", ex -> {
+        server.createContext("/appsec/7.0/launchpad/sites", ex -> {
             String body = body(ex);
             String path = ex.getRequestURI().getPath();
             requests.add(ex.getRequestMethod() + " " + path + " " + body);
+            auth.add(ex.getRequestHeaders().getFirst("Authorization"));
             if ("GET".equals(ex.getRequestMethod())) {
                 reply(ex, 200, "{\"sites\":[" + existing + "]}");
             } else if (path.endsWith("/status")) {
@@ -128,7 +130,7 @@ class LaunchpadPublisherTest {
 
         String url = lp.publish(base, "t", file, "com.example.orbit", false);
         assertEquals(base + "/launch/orbit?preview=s1", url);
-        assertTrue(requests.get(1).startsWith("POST /api/v2/console/launchpad/sites "));
+        assertTrue(requests.get(1).startsWith("POST /appsec/7.0/launchpad/sites "));
         JSONObject created = new JSONObject(requests.get(1).substring(requests.get(1).indexOf('{')));
         assertEquals("orbit", created.getString("slug"));
         assertEquals("com.example.orbit", created.getString("packageName"));
@@ -136,8 +138,26 @@ class LaunchpadPublisherTest {
         requests.clear();
         existing = "{\"id\":\"s1\",\"slug\":\"orbit\"}";
         assertEquals(base + "/launch/orbit", lp.publish(base, "t", file, null, true));
-        assertTrue(requests.get(1).startsWith("PUT /api/v2/console/launchpad/sites/s1 "));
-        assertTrue(requests.get(2).startsWith("POST /api/v2/console/launchpad/sites/s1/status"));
+        assertTrue(requests.get(1).startsWith("PUT /appsec/7.0/launchpad/sites/s1 "));
+        assertTrue(requests.get(2).startsWith("POST /appsec/7.0/launchpad/sites/s1/status"));
+        for (String a : auth) {
+            assertEquals("Bearer t", a, "every call carries the build client's token");
+        }
+    }
+
+    @Test
+    void aMixedCaseSlugFindsTheSiteItCreated(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("site.json").toFile();
+        Files.write(file.toPath(), "{\"slug\":\" Orbit \",\"spec\":{}}".getBytes(StandardCharsets.UTF_8));
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());
+        lp.publish(base, "t", file, null, false);
+        assertEquals("orbit", new JSONObject(requests.get(1).substring(requests.get(1).indexOf('{')))
+                .getString("slug"));
+
+        requests.clear();
+        existing = "{\"id\":\"s1\",\"slug\":\"orbit\"}";
+        lp.publish(base, "t", file, null, false);
+        assertTrue(requests.get(1).startsWith("PUT /appsec/7.0/launchpad/sites/s1 "), requests.toString());
     }
 
     @Test
