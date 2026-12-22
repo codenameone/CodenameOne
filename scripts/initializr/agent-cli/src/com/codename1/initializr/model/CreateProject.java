@@ -65,6 +65,7 @@ public final class CreateProject {
         switch (t) {
             case BAREBONES: return "Empty Java app: one form, CSS theme. Start here for anything not listed below.";
             case KOTLIN: return "Empty Kotlin app: one form, CSS theme.";
+            case PYTHON: return "Empty Python app: one form, CSS theme, built by the cn1 command (pip install codenameone).";
             case WAYLINE: return "Ride hailing (Uber-style): rider and driver apps, admin console, Java backend, live tracking, payments.";
             case SAVOR: return "Food delivery (Uber Eats-style): restaurants, menus, cart, checkout, order tracking, Java backend.";
             case BAZAAR: return "Commerce platform (Shopify-style): storefront, merchant back office, point of sale, inventory, Java backend.";
@@ -79,10 +80,14 @@ public final class CreateProject {
             case REEL: return "Video streaming: catalogue, player, downloads, DRM, profiles, Java backend.";
             case PULSE: return "Gym / studio: class schedule, bookings, memberships, check-in, Java backend.";
             case SLATE: return "Appointment booking: providers, rooms, deposits, waitlist, calendar sync, Java backend.";
+            case FIELDLINE: return "Field service and inspections: technician and dispatch apps, crew scheduling by skills, hours and travel, Java backend.";
+            case LINGO: return "Language learning: AI tutor, pronunciation scoring, community courses, live classes, PDF certificates, Java backend.";
             case PLAZA: return "Social network (microblog, friends feed, pin board or forum) configured by schema, with a CDN-friendly Java backend.";
             default:
+                // The Java edition names its Java backend; this one's server is Python.
                 return t.isPythonEdition()
-                        ? describe(t.base()) + " The app is written in Python, with the server in Python too."
+                        ? describe(t.base()).replaceFirst(",( with a CDN-friendly)? Java backend\\.$", ".")
+                                + " The app is written in Python, with the server in Python too."
                         : t.name();
         }
     }

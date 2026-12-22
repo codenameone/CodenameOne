@@ -128,11 +128,14 @@ final class JavaScriptPwa {
         write(new File(app, "cn1-pwa.js"), resource("pwa.js"));
         // Every script and stylesheet reference gets a content-hashed ?v= before the service
         // worker's asset list and version are computed from the result.
-        String bundleVersion = JavaScriptCacheBusting.apply(app, list(request.getArg("javascript.preload", "")));
+        String bundleVersion = JavaScriptCacheBusting.apply(app, list(request.getArg("javascript.prefetch", "")));
+        List<String> globs = list(request.getArg("javascript.pwa.precacheExclude", ""));
         List<Pattern> excluded = new ArrayList<Pattern>();
-        for (String glob : list(request.getArg("javascript.pwa.precacheExclude", ""))) {
+        for (String glob : globs) {
             excluded.add(glob(glob));
         }
+        boolean[] excludedSomething = new boolean[excluded.size()];
+        Set<String> startup = startupFiles(app);
 
         // Preserve the port's push/message/notification handlers, replacing only UpUp's
         // TeaVM cache adapter. A rebuild replaces our generated section as well.
@@ -158,7 +161,15 @@ final class JavaScriptPwa {
             if ("sw.js".equals(path)) continue;
             // An excluded file is left to the network: the worker never downloads it, and its
             // fetch handler passes requests for anything outside `assets` straight through.
-            if (matchesAny(excluded, path)) continue;
+            int exclusion = matching(excluded, path);
+            if (exclusion >= 0) {
+                if (startup.contains(path)) {
+                    throw new IOException("javascript.pwa.precacheExclude pattern " + globs.get(exclusion)
+                            + " leaves out " + path + ", which the app needs to start offline");
+                }
+                excludedSomething[exclusion] = true;
+                continue;
+            }
             urls.add(path);
             // index.html is never asked for under a ?v= (it is the shell, served by navigation),
             // and hosts commonly rewrite HTML (analytics, e-mail obfuscation, CSP nonces): a hash
@@ -169,6 +180,14 @@ final class JavaScriptPwa {
             try (InputStream in = new FileInputStream(file)) {
                 int count;
                 while ((count = in.read(buffer)) != -1) digest.update(buffer, 0, count);
+            }
+        }
+        for (int i = 0; i < excludedSomething.length; i++) {
+            // A pattern that names nothing is a typo or a moved folder, and the files it was meant
+            // to keep out are downloaded by every visitor once more.
+            if (!excludedSomething[i]) {
+                throw new IOException("javascript.pwa.precacheExclude pattern " + globs.get(i)
+                        + " matches no file of the bundle");
             }
         }
         StringBuilder version = new StringBuilder();
@@ -218,7 +237,20 @@ final class JavaScriptPwa {
         return Pattern.compile(re.toString());
     }
 
-    private static boolean matchesAny(List<Pattern> patterns, String path) {
+    /// The files the app cannot start offline without: the page, its scripts and the worker's.
+    private static Set<String> startupFiles(File app) throws IOException {
+        Set<String> out = new HashSet<String>(Arrays.asList("index.html", "worker.js", "cn1-pwa.js"));
+        File worker = new File(app, "worker.js");
+        if (worker.isFile()) {
+            for (String script : JavaScriptCacheBusting.importedScripts(read(worker))) {
+                out.add(script.substring(0, script.indexOf("?v=")));
+            }
+        }
+        return out;
+    }
+
+    /// The index of the first pattern `path` matches, or -1.
+    private static int matching(List<Pattern> patterns, String path) {
         // The bundle's paths are URL-encoded (a space is %20); a hint names the file as it is.
         String plain;
         try {
@@ -226,10 +258,10 @@ final class JavaScriptPwa {
         } catch (UnsupportedEncodingException e) {
             plain = path;
         }
-        for (Pattern p : patterns) {
-            if (p.matcher(plain).matches()) return true;
+        for (int i = 0; i < patterns.size(); i++) {
+            if (patterns.get(i).matcher(plain).matches()) return i;
         }
-        return false;
+        return -1;
     }
 
     private static Object manifestValue(String field, String value) throws IOException {

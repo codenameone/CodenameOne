@@ -60,14 +60,14 @@ import java.util.regex.Pattern;
 /// user opens. Hosts serve it so that it is revalidated (`no-cache`), and the PWA service
 /// worker refreshes it with its own versioned cache.
 ///
-/// `index.html` also preloads what the application needs before it can paint: the scripts its
-/// worker imports, which the browser would otherwise only discover after the page's own
-/// scripts ran and started the worker, and whatever the build names in `javascript.preload`
+/// `index.html` also prefetches what the application needs before it can paint: the scripts
+/// its worker imports, which the browser would otherwise only discover after the page's own
+/// scripts ran and started the worker, and whatever the build names in `javascript.prefetch`
 /// (fonts and resource files the port fetches while it starts). They then download alongside
 /// the page instead of one after another.
 ///
 /// The rewrite is idempotent: a reference that already carries a query is left alone, and the
-/// preloads are written anew each time.
+/// prefetches are written anew each time.
 /// Keep the BuildDaemon copy identical apart from its package.
 final class JavaScriptCacheBusting {
     static final String VERSION_ATTRIBUTE = "data-cn1-app-version";
@@ -85,10 +85,10 @@ final class JavaScriptCacheBusting {
     private static final Pattern VERSION_ATTR = Pattern.compile(
             "\\b" + VERSION_ATTRIBUTE + "\\s*=\\s*(['\"])[^'\"]*\\1", Pattern.CASE_INSENSITIVE);
     private static final Pattern HEAD_END = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
-    /// A preload this step wrote: dropped and written again on every run, so a rebuild never
+    /// A prefetch this step wrote: dropped and written again on every run, so a rebuild never
     /// keeps one naming the previous build's version.
-    private static final Pattern GENERATED_PRELOAD = Pattern.compile(
-            "<link rel=\"preload\" href=\"[^\"]*\\?v=[0-9a-f]{12}\" as=\"(?:script\"|fetch\" crossorigin)>\n");
+    private static final Pattern GENERATED_PREFETCH = Pattern.compile(
+            "<link rel=\"prefetch\" href=\"[^\"]*\\?v=[0-9a-f]{12}\"(?: crossorigin)?>\n");
 
     private JavaScriptCacheBusting() { }
 
@@ -98,7 +98,7 @@ final class JavaScriptCacheBusting {
         return apply(app, Collections.<String>emptyList());
     }
 
-    /// As [#apply(File)], also preloading `fetched`: bundle paths, relative to `app`, that the
+    /// As [#apply(File)], also prefetching `fetched`: bundle paths, relative to `app`, that the
     /// running application fetches under the bundle version while it starts.
     static String apply(File app, List<String> fetched) throws IOException {
         // Refuse a symbolic link before the first write: worker.js or index.html -- or the bundle
@@ -123,7 +123,7 @@ final class JavaScriptCacheBusting {
             html = versionScripts(app, html);
             html = versionStylesheets(app, html);
             html = stampVersion(html, version);
-            html = preload(app, html, imports, fetched, version);
+            html = prefetch(app, html, imports, fetched, version);
             write(page, html);
         }
         return version;
@@ -146,23 +146,30 @@ final class JavaScriptCacheBusting {
         return out;
     }
 
-    /// Adds a `<link rel="preload">` to `html`'s head for each worker import (as a script, the
-    /// URL the worker asks for) and each `fetched` path (as a fetch, under the bundle version,
-    /// the URL the port asks for). A worker reads the HTTP cache the page filled, so its import
-    /// finds the script already downloaded -- or revalidates it, under `no-cache`, the backend's
-    /// default. A host that answers with `no-store` would have the worker download it again;
-    /// nothing Codename One ships or documents sends that for a web build's files. A `fetched` path that is not a file of the bundle
-    /// fails the build: a misspelled hint would otherwise preload nothing, silently.
-    static String preload(File app, String html, List<String> imports, List<String> fetched, String version)
+    /// Adds a `<link rel="prefetch">` to `html`'s head for each worker import (the URL the
+    /// worker asks for) and each `fetched` path (under the bundle version, the URL the port asks
+    /// for). Both fill the HTTP cache, which the worker reads, so its import finds the script
+    /// already downloaded -- or revalidates it, under `no-cache`, the backend's default. A host
+    /// that answers with `no-store` would have the worker download it again; nothing Codename One
+    /// ships or documents sends that for a web build's files.
+    ///
+    /// Not `rel="preload"`: a preload fills the page's own preload cache, which a worker never
+    /// reads, so Chrome warned of every one of them that it was preloaded and not used. A
+    /// prefetch was as fast (the Initializr's first frame in 3.5 s on a 20 Mbit/s link, against
+    /// 4.6 s with neither) and warns of nothing. Safari ignores it and loads as it did before.
+    ///
+    /// A `fetched` path that is not a file of the bundle fails the build: a misspelled hint
+    /// would otherwise fetch nothing early, silently.
+    static String prefetch(File app, String html, List<String> imports, List<String> fetched, String version)
             throws IOException {
-        html = GENERATED_PRELOAD.matcher(html).replaceAll("");
+        html = GENERATED_PREFETCH.matcher(html).replaceAll("");
         Matcher head = HEAD_END.matcher(html);
         if (!head.find()) {
             return html;
         }
         StringBuilder links = new StringBuilder();
         for (String script : imports) {
-            appendPreload(html, links, script, "as=\"script\"");
+            appendPrefetch(html, links, script, "");
         }
         for (String path : fetched) {
             String p = path.trim();
@@ -171,9 +178,10 @@ final class JavaScriptCacheBusting {
             }
             if (p.indexOf('?') >= 0 || p.indexOf('#') >= 0 || p.indexOf(':') >= 0 || p.startsWith("/")
                     || p.indexOf("..") >= 0 || !new File(app, p).isFile()) {
-                throw new IOException("javascript.preload names " + p + ", which is not a file of the bundle");
+                throw new IOException("javascript.prefetch names " + p + ", which is not a file of the bundle");
             }
-            appendPreload(html, links, p + "?v=" + version, "as=\"fetch\" crossorigin");
+            // The port fetches these and loads fonts through FontFace, both in CORS mode.
+            appendPrefetch(html, links, p + "?v=" + version, " crossorigin");
         }
         if (links.length() == 0) {
             return html;
@@ -181,12 +189,14 @@ final class JavaScriptCacheBusting {
         return html.substring(0, head.start()) + links + html.substring(head.start());
     }
 
-    private static void appendPreload(String html, StringBuilder links, String href, String as) {
+    private static void appendPrefetch(String html, StringBuilder links, String href, String mode) {
         String attr = "href=\"" + href + "\"";
-        if (html.contains("rel=\"preload\" " + attr) || links.indexOf(attr) >= 0) {
+        // One the page already names, as a prefetch or a preload, is left to the page.
+        if (html.contains("rel=\"prefetch\" " + attr) || html.contains("rel=\"preload\" " + attr)
+                || links.indexOf(attr) >= 0) {
             return;
         }
-        links.append("<link rel=\"preload\" ").append(attr).append(' ').append(as).append(">\n");
+        links.append("<link rel=\"prefetch\" ").append(attr).append(mode).append(">\n");
     }
 
     static String versionImports(File app, String js) throws IOException {
