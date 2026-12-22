@@ -4465,6 +4465,9 @@ public class Form extends Container implements TopLevelContainer {
     /// Escape on an ordinary form: the back command when there is one, nothing otherwise.
     /// `Dialog` overrides this to close itself.
     boolean escapePressed() {
+        if (closeShowingSideMenu()) {
+            return true;
+        }
         Command back = getBackCommand();
         if (back == null) {
             return false;
@@ -4489,6 +4492,23 @@ public class Form extends Container implements TopLevelContainer {
         if (!ev.isConsumed()) {
             actionCommandImpl(back, ev);
         }
+        return true;
+    }
+
+    /// Back, and Escape on a desktop, close an open side menu before anything else, as Back
+    /// dismisses a drawer on every platform that has one. Without this the back command behind
+    /// the menu ran: the app left the screen with the menu still drawn over it, or, on a screen
+    /// with no back command, Android minimized the app.
+    ///
+    /// #### Returns
+    ///
+    /// true when a side menu was open and is now closing
+    boolean closeShowingSideMenu() {
+        Toolbar t = getToolbar();
+        if (t == null || !t.isSideMenuShowing()) {
+            return false;
+        }
+        t.closeSideMenu();
         return true;
     }
 

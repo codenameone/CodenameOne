@@ -173,6 +173,79 @@ class ToolbarTest extends UITestBase {
         return width;
     }
 
+    /// Back closes an open drawer, as it does on every platform that has one. It went straight
+    /// to the form's back command instead: on a screen with one the app left the screen with
+    /// the menu still drawn over it, and on a screen without one Android minimized the app.
+    @FormTest
+    void backClosesAnOpenSideMenuAndRunsNothingElse() throws Exception {
+        java.lang.reflect.Field backField = MenuBar.class.getDeclaredField("backSK");
+        backField.setAccessible(true);
+        int originalBack = backField.getInt(null);
+        // the test implementation reports -1 as its back key, which no key press carries
+        int backKey = -11;
+        try {
+            backField.setInt(null, backKey);
+            implementation.setDesktop(false);
+            final int[] fired = new int[1];
+            Toolbar toolbar = formWithOpenSideMenu(fired);
+            Form form = toolbar.getComponentForm();
+            form.keyPressed(backKey);
+            form.keyReleased(backKey);
+            awaitAnimations(form);
+            assertFalse(toolbar.isSideMenuShowing(), "Back closes the open side menu");
+            assertEquals(0, fired[0], "Back with the menu open runs nothing behind it");
+
+            form.keyPressed(backKey);
+            form.keyReleased(backKey);
+            flushSerialCalls();
+            assertEquals(1, fired[0], "with the menu closed, Back is the form's again");
+        } finally {
+            backField.setInt(null, originalBack);
+        }
+    }
+
+    /// Escape is the desktop's back key, and closes the menu the same way.
+    @FormTest
+    void escapeClosesAnOpenSideMenuOnTheDesktop() throws Exception {
+        implementation.setDesktop(true);
+        try {
+            final int[] fired = new int[1];
+            Toolbar toolbar = formWithOpenSideMenu(fired);
+            Form form = toolbar.getComponentForm();
+            form.keyPressed(27);
+            form.keyReleased(27);
+            awaitAnimations(form);
+            assertFalse(toolbar.isSideMenuShowing(), "Escape closes the open side menu");
+            assertEquals(0, fired[0], "Escape with the menu open runs nothing behind it");
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    private Toolbar formWithOpenSideMenu(final int[] backFired) throws Exception {
+        Toolbar.setOnTopSideMenu(true);
+        Form form = new Form("Menu", new BorderLayout());
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        toolbar.addCommandToSideMenu("Entry", null, evt -> { });
+        form.setBackCommand(new Command("Back") {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                backFired[0]++;
+            }
+        });
+        form.show();
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        toolbar.openSideMenu();
+        awaitAnimations(form);
+        assertTrue(toolbar.isSideMenuShowing(), "the side menu opened");
+        // the slide out runs on the EDT this test holds: closed without it, the menu is gone
+        // as soon as it is asked to go
+        disableSideMenuAnimation(toolbar, "sidemenuDialog");
+        return toolbar;
+    }
+
     @FormTest
     void theSideMenuButtonHasAnAccessibleLabel() {
         Toolbar.setOnTopSideMenu(true);
