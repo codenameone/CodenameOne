@@ -163,6 +163,7 @@ public final class ScriptConsole {
         final CodeEditor source = new CodeEditor(language(current), text);
         source.setUIID("ScriptSource");
         source.setName("scripts.source");
+        source.setAccessibilityText("Script");
         source.setShowLineNumbers(true);
         source.setFontSizeDips(3);
         source.setTheme(Boolean.TRUE.equals(CN.isDarkMode()) ? "dark" : "light");

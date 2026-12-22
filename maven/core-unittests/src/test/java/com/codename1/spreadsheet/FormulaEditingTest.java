@@ -29,6 +29,10 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityInspector;
+import com.codename1.ui.accessibility.AccessibilityNodeSnapshot;
+import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.table.DataGrid;
 import org.junit.jupiter.api.Test;
@@ -253,6 +257,48 @@ class FormulaEditingTest extends UITestBase {
         // two taps in a row on one cell would read as a double tap
         grid.pointerPressed(-1, -1);
         grid.pointerReleased(-1, -1);
+    }
+
+    // The bar draws its own text, and was nowhere in the tree: a screen reader found an "fx"
+    // and nothing to type into.
+    @FormTest
+    void aScreenReaderReadsTheBarAsAFieldNamedByItsCell() {
+        open();
+        FormulaBar bar = new FormulaBar(sheet, grid);
+        Form form = Display.getInstance().getCurrent();
+        form.add(BorderLayout.NORTH, bar);
+        form.revalidate();
+        flushSerialCalls();
+        tap(0, 3);
+        AccessibilityNodeSnapshot field = null;
+        StringBuilder seen = new StringBuilder();
+        for (AccessibilityNodeSnapshot n : AccessibilityInspector.snapshot(form).getNodes().values()) {
+            if (n.getComponent() != null && isInside(n.getComponent(), bar)) {
+                seen.append(n.getRole()).append(' ').append(n.getLabel()).append("; ");
+                if (n.getRole() == AccessibilityRole.TEXT_FIELD) {
+                    field = n;
+                }
+            }
+        }
+        assertNotNull(field, "the bar is a field: " + seen);
+        assertEquals("D2", field.getLabel(), "named by the cell it shows");
+        assertEquals("=B2+C2", field.getValue(), "and read by what is in it");
+        assertEquals(1, seen.toString().split("; ").length, "the address and fx are not read again: " + seen);
+        AccessibilityAction set = field.getAction(AccessibilityAction.SET_TEXT);
+        assertNotNull(set, "a screen reader can type into it");
+        assertTrue(set.perform(field.getComponent(), "=B2*2"));
+        assertEquals("=B2*2", bar.getText());
+        assertTrue(bar.enter());
+        assertEquals("=B2*2", sheet.getCellFormula(1, 3));
+    }
+
+    private static boolean isInside(Component c, Container owner) {
+        for (Component p = c; p != null; p = p.getParent()) {
+            if (p == owner) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @FormTest

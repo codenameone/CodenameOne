@@ -323,8 +323,16 @@ public class DataGrid extends ScrollSurface {
                         }
                     }));
             StringBuilder label = new StringBuilder();
+            int left = Integer.MAX_VALUE;
+            int right = Integer.MIN_VALUE;
+            int top = Integer.MAX_VALUE;
+            int bottom = Integer.MIN_VALUE;
             for (int i = 0; i < vis.length; i++) {
                 getCellBounds(r, i, b);
+                left = Math.min(left, b[0]);
+                right = Math.max(right, b[0] + b[2]);
+                top = Math.min(top, b[1]);
+                bottom = Math.max(bottom, b[1] + b[3]);
                 String text = rows.isGroup(r) && i == 0 ? rows.groupLabel(r)
                         : vis[i].format(rows.value(r, vis[i].getModelColumn()));
                 // an empty cell adds nothing to what is read out, not a pause per column
@@ -336,7 +344,8 @@ public class DataGrid extends ScrollSurface {
                 }
                 row.addChild(new com.codename1.ui.accessibility.AccessibilityNode(key + "c" + vis[i].getModelColumn())
                         .setRole(com.codename1.ui.accessibility.AccessibilityRole.CELL)
-                        .setLabel(vis[i].getTitle() + ": " + text)
+                        .setLabel(cellName(vis[i].getTitle(), r))
+                        .setValue(text == null || text.length() == 0 ? null : text)
                         .setCollectionItemInfo(new com.codename1.ui.accessibility.AccessibilityCollectionItemInfo(
                                 r + (headerH > 0 ? 1 : 0), i))
                         .setBounds(new com.codename1.ui.geom.Rectangle(b[0], b[1], b[2], b[3])));
@@ -344,9 +353,30 @@ public class DataGrid extends ScrollSurface {
             // a row with nothing in it is still a control a screen reader can activate, and one
             // with no label is announced as nothing at all
             row.setLabel(label.length() == 0 ? "Row " + (r + 1) : label.toString());
+            // A row given no bounds took the grid's, and a screen reader's focus on any row
+            // outlined the whole sheet.
+            if (right > left && bottom > top) {
+                row.setBounds(new com.codename1.ui.geom.Rectangle(left, top, right - left, bottom - top));
+            }
             out.add(row);
         }
         return out;
+    }
+
+    // A cell is named by its column, "Amount: 12" -- and an empty one was "Amount:", read as
+    // that and nothing else. Where rows are numbered on screen the number is part of the name,
+    // as a spreadsheet writes it, "B4" under a column named by letters and "Amount 4" otherwise;
+    // what the cell holds is its value.
+    private String cellName(String title, int row) {
+        if (!rowNumbers) {
+            return title;
+        }
+        boolean letters = title != null && title.length() > 0;
+        for (int i = 0; letters && i < title.length(); i++) {
+            char c = title.charAt(i);
+            letters = c >= 'A' && c <= 'Z';
+        }
+        return letters ? title + (row + 1) : title + " " + (row + 1);
     }
 
     // What a screen reader's activation of a row does: what a tap does.

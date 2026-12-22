@@ -1096,7 +1096,23 @@ public final class AccessibilityManager {
                 builder.actions.add(
                         new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextHandler(text)));
             }
+        } else if (isDrawnField(component, builder)) {
+            if (!hasAction(builder.actions, AccessibilityAction.FOCUS)) {
+                builder.actions.add(new AccessibilityAction(AccessibilityAction.FOCUS, null, FocusHandler.INSTANCE));
+            }
+            if (!Boolean.TRUE.equals(builder.readOnly) && !hasAction(builder.actions, AccessibilityAction.SET_TEXT)) {
+                builder.actions.add(new AccessibilityAction(AccessibilityAction.SET_TEXT, null,
+                        new HolderSetTextHandler((TextHolder) component)));
+            }
         }
+    }
+
+    // A component that draws its own text and says it is a field (a code or rich text editor's
+    // view): what is typed in it is its value and can be set, as a TextArea's is. Declared through
+    // its semantics, so that nothing here names a class an application may never use.
+    private static boolean isDrawnField(Component component, AccessibilityNodeSnapshot.Builder builder) {
+        return component instanceof TextHolder && !(component instanceof TextArea)
+                && !(component instanceof Label) && builder.role == AccessibilityRole.TEXT_FIELD;
     }
 
     private AccessibilityRole inferRole(Component component) {
@@ -1243,6 +1259,14 @@ public final class AccessibilityManager {
     }
 
     private void applyInferredTextStates(Component component, AccessibilityNodeSnapshot.Builder builder) {
+        if (isDrawnField(component, builder)) {
+            // read as a field is, by its name and then what is typed in it
+            String content = ((TextHolder) component).getText();
+            if (builder.value == null && !isEmpty(content) && !content.equals(builder.label)) {
+                builder.value = content;
+            }
+            return;
+        }
         if (!(component instanceof TextArea)) {
             applyLabelledText(component, builder);
             return;
@@ -1569,6 +1593,23 @@ public final class AccessibilityManager {
         private final TextArea text;
 
         private SetTextHandler(TextArea text) {
+            this.text = text;
+        }
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            if (!(argument instanceof String)) {
+                return false;
+            }
+            text.setText((String) argument);
+            return true;
+        }
+    }
+
+    private static final class HolderSetTextHandler implements AccessibilityAction.Handler {
+        private final TextHolder text;
+
+        private HolderSetTextHandler(TextHolder text) {
             this.text = text;
         }
 

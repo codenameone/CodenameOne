@@ -303,6 +303,10 @@ final class SheetCells {
             // the theme's cell editor look, as every other cell editor of the grid has,
             // rather than the code editor's own light one
             ed.setUIID("DataGridEditor");
+            // a screen reader reads the field typed into by the cell it edits
+            StringBuilder address = new StringBuilder();
+            FormulaParser.appendColumn(address, column);
+            ed.setAccessibilityText(address.append(row + 1).toString());
             ed.setText(text);
             ed.setCursorPosition(text.length());
             ed.putClientProperty(SHOWN, text);

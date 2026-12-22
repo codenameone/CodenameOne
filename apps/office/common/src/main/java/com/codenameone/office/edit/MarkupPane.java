@@ -112,6 +112,7 @@ public final class MarkupPane extends Container {
         source.setLanguage(language(format));
         source.setShowLineNumbers(true);
         source.setUIID("MarkupSource");
+        source.setAccessibilityText("Source");
         // the code view's own style is the default font, far smaller than the page's text
         source.setFontSizeDips(3);
         followTheme();

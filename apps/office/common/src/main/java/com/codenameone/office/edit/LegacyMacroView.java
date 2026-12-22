@@ -145,6 +145,7 @@ public final class LegacyMacroView {
     private static CodeEditor viewer(String language, String text) {
         CodeEditor e = new CodeEditor(language, text);
         e.setUIID("ScriptSource");
+        e.setAccessibilityText("Macro source");
         e.setReadOnly(true);
         e.setShowLineNumbers(true);
         e.setFontSizeDips(3);

@@ -42,6 +42,8 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.WheelEvent;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.accessibility.AccessibilityManager;
+import com.codename1.ui.accessibility.AccessibilityRole;
 
 /// The pure Codename One text editing surface. It renders a plain text `EditorDocument` with its own
 /// `Graphics` code, owns the caret and selection, handles pointer and keyboard interaction, and captures
@@ -51,7 +53,7 @@ import com.codename1.ui.TopLevelContainer;
 /// This class provides the shared editing behavior. Feature layers (syntax highlighting, the gutter,
 /// styled rich text) subclass it and override `#paintContent(Graphics, int, int, int, int)` and the
 /// document/measurement hooks.
-public class EditorView extends Component implements TextInputClient, TextInputClient.CompositionCancellation, com.codename1.ui.TextInputGeometry.Provider {
+public class EditorView extends Component implements TextInputClient, TextInputClient.CompositionCancellation, com.codename1.ui.TextInputGeometry.Provider, com.codename1.ui.TextHolder {
     /// The key code a port delivers to a focused editor for F4. Function keys have no code of
     /// their own in Codename One, and a desktop key code for one is a printable character
     /// (F4 is 115, an `s`), so a port that has a keyboard uses this code instead.
@@ -108,6 +110,9 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         this.codeMode = codeMode;
         setFocusable(true);
         setGrabsPointerEvents(true);
+        // The text is drawn, so a screen reader is told this is a field to type into; what it
+        // holds is its value (getText). Without it an editor had no node at all.
+        getSemantics().setRole(AccessibilityRole.TEXT_FIELD);
         // own the arrow / enter / tab keys so the form's focus traversal does not steal them
         setHandlesInput(true);
         // handle the mouse wheel / trackpad (shift = horizontal) ourselves so scrolling works without a
@@ -233,6 +238,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
     }
 
     /// Replaces the whole document text and resets the caret and history.
+    @Override
     public void setText(String text) {
         doc.setText(text);
         caret = 0;
@@ -255,6 +261,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
     }
 
     /// Returns the whole document text.
+    @Override
     public String getText() {
         return doc.getText();
     }
@@ -265,6 +272,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             return;
         }
         this.editable = editable;
+        getSemantics().setReadOnly(editable ? null : Boolean.TRUE);
         // keep the platform session in step: a read-only editor must not hold the soft
         // keyboard open, and re-enabling while focused should bring it back
         if (!editable) {
@@ -272,6 +280,24 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         } else if (hasFocus()) {
             startInput();
         }
+    }
+
+    /// The name a screen reader gives the field: the name of the editor component it is the view of,
+    /// as `CodeEditor.setAccessibilityText`, before anything of its own.
+    ///
+    /// #### Returns
+    ///
+    /// the name, or what the view would be called by itself
+    @Override
+    public String getAccessibilityText() {
+        com.codename1.ui.Container owner = getParent();
+        if (owner instanceof com.codename1.ui.AbstractEditorComponent) {
+            String named = owner.getAccessibilityText();
+            if (named != null && named.length() > 0) {
+                return named;
+            }
+        }
+        return super.getAccessibilityText();
     }
 
     /// True when editing is enabled.
@@ -1250,6 +1276,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             host.editorChanged();
         }
         pushInputState();
+        accessibilityChanged(AccessibilityManager.CHANGE_VALUE | AccessibilityManager.CHANGE_CONTENT);
         repaint();
     }
 

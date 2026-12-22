@@ -127,11 +127,12 @@ public class ScreenReaderJourneyTest {
         AccessibilityTreeSnapshot tree = tree();
         AccessibilityNodeSnapshot cell = null;
         for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
-            if (n.getRole() == AccessibilityRole.CELL && n.getLabel() != null && n.getLabel().endsWith("Revenue 4200")) {
+            if (n.getRole() == AccessibilityRole.CELL && "Revenue 4200".equals(n.getValue())) {
                 cell = n;
             }
         }
         assertNotNull(cell, "the cell is read by what is in it: " + tree.toJson());
+        assertEquals("B3", cell.getLabel(), "named as the sheet writes it, by its column and numbered row");
         assertNotNull(cell.getCollectionItemInfo(), "and says where it is");
         assertTrue(cell.getCollectionItemInfo().getColumnIndex() == 1,
                 "in its column: " + cell.getLabel() + " at " + cell.getCollectionItemInfo().getColumnIndex());

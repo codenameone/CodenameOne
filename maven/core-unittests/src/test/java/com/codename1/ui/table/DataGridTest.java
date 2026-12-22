@@ -1020,6 +1020,19 @@ class DataGridTest extends UITestBase {
         List<AccessibilityNode> nodes = g.getSemantics().getChildProvider().getAccessibilityChildren(g);
         assertEquals("x, z", nodes.get(1).getLabel());
         assertEquals("Row 2", nodes.get(2).getLabel());
+        AccessibilityNode empty = nodes.get(1).getChildren().get(1);
+        assertEquals("B", empty.getLabel(), "an empty cell is its column, not \"B: \"");
+        assertNull(empty.getValue());
+        assertEquals("x", nodes.get(1).getChildren().get(0).getValue());
+        int[] cell = new int[4];
+        g.getCellBounds(0, 0, cell);
+        assertNotNull(nodes.get(1).getBounds(), "a row has an area of its own");
+        assertEquals(cell[1], nodes.get(1).getBounds().getY());
+        assertEquals(cell[3], nodes.get(1).getBounds().getHeight(), "one row high, not the grid");
+
+        g.setRowNumbersVisible(true);
+        nodes = g.getSemantics().getChildProvider().getAccessibilityChildren(g);
+        assertEquals("B1", nodes.get(1).getChildren().get(1).getLabel(), "numbered rows name a cell as B1");
     }
 
     // A screen reader is told the grid's header and its visible rows, and a
@@ -1037,7 +1050,8 @@ class DataGridTest extends UITestBase {
         AccessibilityNode dana = nodes.get(1);
         assertEquals(AccessibilityRole.ROW, dana.getRole());
         assertTrue(dana.getLabel().startsWith("dana, red, 7"), dana.getLabel());
-        assertEquals("Name: dana", dana.getChildren().get(0).getLabel());
+        assertEquals("Name", dana.getChildren().get(0).getLabel());
+        assertEquals("dana", dana.getChildren().get(0).getValue());
         String key = dana.getVirtualKey();
         g.sortBy(g.getColumn(0), true);
         nodes = g.getSemantics().getChildProvider().getAccessibilityChildren(g);
