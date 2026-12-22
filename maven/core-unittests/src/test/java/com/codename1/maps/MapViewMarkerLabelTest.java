@@ -31,6 +31,7 @@ import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.testing.TestCodenameOneImplementation;
+import org.junit.jupiter.api.BeforeAll;
 import com.codename1.ui.Stroke;
 import com.codename1.ui.geom.Shape;
 import org.mockito.ArgumentCaptor;
@@ -42,6 +43,15 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class MapViewMarkerLabelTest extends UITestBase {
+
+    /// Mockito builds its class for a spy of the implementation the first time one is asked
+    /// for: about two seconds, against the five a FormTest gets, and on a loaded machine the
+    /// first test here timed out and took every later EDT test in the run down with it.
+    /// Building that class here, outside the timed tests, leaves them their own time.
+    @BeforeAll
+    static void buildTheSpyClassOutsideTheTimedTests() {
+        mock(TestCodenameOneImplementation.class);
+    }
     private TestCodenameOneImplementation drawing;
     @FormTest
     void persistentLabelsAreDrawnAfterTheRouteAndCustomPins() {
