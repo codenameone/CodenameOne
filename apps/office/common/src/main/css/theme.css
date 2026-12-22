@@ -46,8 +46,9 @@
     dialogMaxWidthPercentInt: 94;
     dialogMaxWidthMMInt: 240;
     /* a desktop window is a landscape tablet to the side menu, which opened it across three
-       quarters of the window: a few short entries in a panel as wide as the document */
-    sideMenuMaxWidthMMInt: 80;
+       quarters of the window: a few short entries in a panel as wide as the document. A
+       navigation drawer stops at 320dp, about 52mm; the longest entry needs about 40 */
+    sideMenuMaxWidthMMInt: 52;
 }
 
 Form {
