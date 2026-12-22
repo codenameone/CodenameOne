@@ -14368,6 +14368,13 @@ extern void com_codename1_impl_ios_DatabaseImpl_sqlFunctionCall___long_int_int_l
 // Java must never run parked: the collector runs concurrently with a parked thread. So go active
 // for the call and park again for the rest of the step. The IR gate cannot see this -- SQLite
 // reaches the function through a pointer -- so it is held here by hand.
+//
+// The resume can wait out a collection while SQLite holds the connection's mutex (connections are
+// SQLITE_OPEN_FULLMUTEX). A second Java thread sharing the connection and blocked, still active, on
+// that mutex is then a thread the collector waits for, and it is waiting for this one: the
+// collector's forced stop (CN1_GC_SAFEPOINT_WAIT_MAX_US) takes it after 250ms, so the cost is a
+// bounded stall in that one shape -- a Java SQL function, a shared connection and a collection
+// landing inside the call -- not a deadlock.
 static void cn1JavaSqlFunction(sqlite3_context* c, int argc, sqlite3_value** v) {
     struct ThreadLocalData* ts = getThreadLocalData();
     JAVA_BOOLEAN parked = !ts->threadActive;
