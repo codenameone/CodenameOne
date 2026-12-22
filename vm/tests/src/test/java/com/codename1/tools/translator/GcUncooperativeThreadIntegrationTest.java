@@ -206,7 +206,8 @@ class GcUncooperativeThreadIntegrationTest {
                 cmakeLists, "GcUncooperativeThreadApp-src");
 
         // ---- 1. the gate ------------------------------------------------------
-        Run fixed = run(build(distDir, tempDirs, "fixed", ""), distDir);
+        Path fixedExe = build(distDir, tempDirs, "fixed", "");
+        Run fixed = run(fixedExe, distDir);
         assertEquals(0, fixed.exit, "The workload must finish. Output: " + tail(fixed.output));
         assertTrue(fixed.output.contains("GC_UNCOOPERATIVE_DONE"),
                 "The workload should run to completion. Output: " + tail(fixed.output));
@@ -249,23 +250,25 @@ class GcUncooperativeThreadIntegrationTest {
         // GC pause. The app requests a collection at the start of every call (and of
         // every baseline window), so every call holds one, and sizes the calls to
         // outlive the forced-stop bound, so an unparked call is force-stopped every time.
-        Hash parked = hash("parked", fixed.output);
+        // The hash phase runs in a process of its own (the app's "hash" argument), so the
+        // collector's count of forced stops starts from zero there. It prints a marker only
+        // when that process-wide count reaches a power of two, and after the spin phase the
+        // count stood anywhere from 4 to past 16 -- twelve unparked stops from 16 to 19
+        // reach no power of two and print nothing, which failed part 3 on both CI legs.
+        Run fixedHash = run(fixedExe, distDir, "hash");
+        assertEquals(0, fixedHash.exit, "The hash phase must finish. Output: " + tail(fixedHash.output));
+        Hash parked = hash("parked", fixedHash.output);
         // The mechanism, and the assertion that discriminates: part 3 shows it FAILS on
-        // the same app translated with parking off.
-        // Between HASHPHASE and HASHEND only: the baseline after HASHEND has no hasher, and
-        // an allocating thread the OS deschedules for 250ms there would be force-stopped on
-        // a loaded runner whatever the translator did. The same can happen to the allocating
-        // thread inside the phase, and is not filtered: the marker names the native thread
-        // id, which Java cannot read. It is rare twice over -- the collector prints a marker
-        // only when its process-wide count of forced stops reaches a power of two, so one
-        // stray stop shows only if it lands on one. Both arms therefore depend on where the
-        // spin phase leaves that count, which is measured at 4 to 7: an unparked hasher's
-        // dozen or more stops then always cross 8 (part 3 holds that). Part 3 would fail, not
-        // pass, if the spin phase ever left the count where the hash phase's stops reach no
-        // power of two -- for exactly twelve, 16 to 19, 32 to 51, 64 to 115 and so on.
-        assertFalse(parked.forcedInPhase,
-                "The collector force-stopped a thread during the hash phase, so the hash"
-                        + " loop was not parked. Output: " + tail(fixed.output));
+        // the same app translated with parking off. Counted between HASHPHASE and HASHEND
+        // only. A marker names the native thread id, which Java cannot read, so a stop of the
+        // ALLOCATING thread -- one the OS deschedules for 250ms on a loaded runner -- counts
+        // here too, whatever the translator did. The bound therefore allows a few: an
+        // unparked hasher is stopped on every one of its twelve calls, and part 3 requires
+        // the same bound to fail there.
+        assertTrue(parked.forcedInPhase < PARKED_MAX_FORCED_IN_PHASE,
+                "The collector force-stopped threads " + parked.forcedInPhase + "+ times during"
+                        + " the hash phase, so the hash loop was not parked. Output: "
+                        + tail(fixedHash.output));
         // The outcome. The baseline is the same allocation loop and the same collections
         // with no hasher, i.e. this machine's own pause; the hash may add a quarter of a
         // call. NOT a discriminator on its own: translated with parking off, the excess
@@ -277,7 +280,7 @@ class GcUncooperativeThreadIntegrationTest {
                         + "ms) while another thread"
                         + " hashed a large byte[] in " + parked.call + "ms calls: the collector"
                         + " waited for a loop that reaches no safepoint. Output: "
-                        + tail(fixed.output));
+                        + tail(fixedHash.output));
         // Last, so that a run translated with parking off fails on the outcome above
         // rather than here: the loop this part is about really was bracketed.
         assertTrue(hashBody(distDir).contains("CN1_LOOP_PARK("),
@@ -327,17 +330,43 @@ class GcUncooperativeThreadIntegrationTest {
                 unparkedDist.resolve("CMakeLists.txt"), "GcUncooperativeThreadApp-src");
         assertFalse(hashBody(unparkedDist).contains("CN1_LOOP_PARK("),
                 "-Dparparvm.parkLoops=false still parked fnv1a64Hex, so this arm is not a control.");
-        Run unparkedRun = run(build(unparkedDist, tempDirs, "unparked", ""), unparkedDist);
+        Run unparkedRun = run(build(unparkedDist, tempDirs, "unparked", ""), unparkedDist, "hash");
         assertEquals(0, unparkedRun.exit, "The unparked build must finish. Output: "
                 + tail(unparkedRun.output));
-        assertEquals(javaResult, extractLine(unparkedRun.output, "RESULT="),
-                "JavaSE and the unparked ParparVM build should agree on the workload result");
         Hash unparked = hash("unparked", unparkedRun.output);
-        assertTrue(unparked.forcedInPhase,
-                "With loop parking off no thread was force-stopped while " + unparked.minCall
+        assertTrue(unparked.forcedInPhase >= UNPARKED_MIN_FORCED_IN_PHASE,
+                "With loop parking off the collector force-stopped threads only "
+                        + unparked.forcedInPhase + " times while twelve " + unparked.minCall
                         + "ms+ hash calls ran with a collection requested at each start, so part"
-                        + " 1's \"no forced stop\" would pass on an unparked loop too. Output: "
+                        + " 1's bound would pass on an unparked loop too. Output: "
                         + tail(unparkedRun.output));
+    }
+
+    // Read from the "(N so far)" of the last marker inside the hash phase, so a count the
+    // collector reached without printing is read as the power of two below it. ONE split
+    // for both arms, since part 3 only has to show that part 1's bound fails unparked: a
+    // parked hasher is never stopped and the allocating thread's rare OS-descheduled stops
+    // stay at 3 or fewer (printing at most 2); an unparked hasher holds a collection past
+    // the 250ms bound on each of twelve calls (a mark of 8 measured on an M-series Mac), so
+    // a run where several escalations time out (stopErr=-1, retried every 250ms) still
+    // reaches 4.
+    private static final long PARKED_MAX_FORCED_IN_PHASE = 4;
+    private static final long UNPARKED_MIN_FORCED_IN_PHASE = PARKED_MAX_FORCED_IN_PHASE;
+
+    /** The app's fnv1a64Hex over the app's fill of {@code n} bytes, computed here on the JVM. */
+    private static String expectedHash(int n) {
+        long h = 0xcbf29ce484222325L;
+        for (int i = 0; i < n; i++) {
+            int b = (byte) (i * 131 + (i >>> 9));
+            h ^= b & 0xff;
+            h *= 0x100000001b3L;
+        }
+        StringBuilder sb = new StringBuilder(16);
+        for (int i = 60; i >= 0; i -= 4) {
+            int nib = (int) ((h >>> i) & 0xf);
+            sb.append((char) (nib < 10 ? '0' + nib : 'a' + (nib - 10)));
+        }
+        return sb.toString();
     }
 
     /** One arm's screenshot-hash figures, printed on every run like the spin figures. */
@@ -346,10 +375,10 @@ class GcUncooperativeThreadIntegrationTest {
         final long base;
         final long stall;
         final long minCall;
-        // A forced stop between HASHPHASE and HASHEND.
-        final boolean forcedInPhase;
+        // Forced stops between HASHPHASE and HASHEND, as the last marker there counts them.
+        final long forcedInPhase;
 
-        Hash(long call, long base, long stall, long minCall, boolean forcedInPhase) {
+        Hash(long call, long base, long stall, long minCall, long forcedInPhase) {
             this.call = call;
             this.base = base;
             this.stall = stall;
@@ -374,7 +403,12 @@ class GcUncooperativeThreadIntegrationTest {
         assertTrue(end >= 0, "No HASHEND marker. Output: " + tail(output));
         Hash h = new Hash(value(output, "HASHCALLMS="), value(output, "BASESTALL="),
                 value(output, "HASHSTALL="), value(output, "HASHCALLMINMS="),
-                output.substring(phase, end).contains(FORCE_STOP_MARKER));
+                forcedStops(output.substring(phase, end)));
+        // The loop computes what HotSpot computes, parked or not.
+        int bytes = (int) value(output, "HASHBYTES=");
+        assertEquals("HASHRESULT=" + expectedHash(bytes), extractLine(output, "HASHRESULT="),
+                "The " + arm + " arm's fnv1a64Hex disagrees with the JVM over " + bytes + " bytes."
+                        + " Output: " + tail(output));
         System.out.println("[GC-UNCOOP] hash arm=" + arm + " bytes=" + value(output, "HASHBYTES=")
                 + " callMs=" + h.minCall + ".." + h.call + " baseStallMs=" + h.base
                 + " stallMs=" + h.stall + " excess=" + share(h.stall - h.base, h.call)
@@ -384,6 +418,17 @@ class GcUncooperativeThreadIntegrationTest {
                         + " longer than the 250ms forced-stop bound, so whether the collector"
                         + " had to force-stop it says nothing. Output: " + tail(output));
         return h;
+    }
+
+    /** The highest "(N so far)" among the forced-stop markers in {@code text}, 0 for none. */
+    static long forcedStops(String text) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                FORCE_STOP_MARKER + " .*?\\((\\d+) so far\\)").matcher(text);
+        long most = 0;
+        while (m.find()) {
+            most = Math.max(most, Long.parseLong(m.group(1)));
+        }
+        return most;
     }
 
     /** The generated C body of fnv1a64Hex in a translated project. */
@@ -466,8 +511,11 @@ class GcUncooperativeThreadIntegrationTest {
         }
     }
 
-    private Run run(Path executable, Path workingDir) throws Exception {
-        ProcessBuilder builder = new ProcessBuilder(executable.toString());
+    private Run run(Path executable, Path workingDir, String... args) throws Exception {
+        List<String> command = new ArrayList<>();
+        command.add(executable.toString());
+        command.addAll(Arrays.asList(args));
+        ProcessBuilder builder = new ProcessBuilder(command);
         builder.directory(workingDir.toFile());
         // A developer debugging the collector has CN1_* knobs exported, and several of them
         // would invert this result rather than fail loudly. Start from a known state.

@@ -452,8 +452,10 @@ static void cn1WearableDrainInbox(void) {
             // one-shot transfer was delivered a second time. Retry the delete instead; the record
             // goes with it.
             BOOL removed = NO;
-            CN1_PARKED(removed = [[NSFileManager defaultManager] removeItemAtPath:full error:NULL]);
-            if (removed || ![[NSFileManager defaultManager] fileExistsAtPath:full]) {
+            BOOL gone = NO;
+            CN1_PARKED(removed = [[NSFileManager defaultManager] removeItemAtPath:full error:NULL];
+                       gone = removed || ![[NSFileManager defaultManager] fileExistsAtPath:full]);
+            if (gone) {
                 cn1WearableForgetConsumed(name);
                 cn1WearableClearInFlight(name);
             }
@@ -573,7 +575,9 @@ void cn1_wearable_confirmInbox(const char *inboxToken) {
     //
     // Keeping the claim is the safe direction: the marker is what says "already handed over", and
     // the next confirm for this token retries the delete.
-    if (![files fileExistsAtPath:full]) {
+    BOOL survived = YES;
+    CN1_PARKED(survived = [files fileExistsAtPath:full]);
+    if (!survived) {
         cn1WearableClearInFlight(name);
         cn1WearableForgetConsumed(name);
     } else {

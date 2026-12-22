@@ -35,7 +35,10 @@ JAVA_BOOLEAN java_io_File_existsImpl___java_lang_String_R_boolean(CODENAME_ONE_T
     if(path == JAVA_NULL) return JAVA_FALSE;
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    BOOL res = [[NSFileManager defaultManager] fileExistsAtPath:p];
+    BOOL res = NO;
+    // Parked: a stat is a file-system wait, and the collector must not wait on it
+    // (scripts/check-ios-native-blocking-ir.py). Nothing Java is touched inside.
+    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] fileExistsAtPath:p]);
     [pool release];
     return res;
 }
@@ -45,7 +48,8 @@ JAVA_BOOLEAN java_io_File_isDirectoryImpl___java_lang_String_R_boolean(CODENAME_
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     BOOL isDir = NO;
-    BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&isDir];
+    BOOL exists = NO;
+    CN1_PARKED_TS(threadStateData, exists = [[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&isDir]);
     [pool release];
     return exists && isDir;
 }
@@ -55,7 +59,8 @@ JAVA_BOOLEAN java_io_File_isFileImpl___java_lang_String_R_boolean(CODENAME_ONE_T
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     BOOL isDir = NO;
-    BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&isDir];
+    BOOL exists = NO;
+    CN1_PARKED_TS(threadStateData, exists = [[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&isDir]);
     [pool release];
     return exists && !isDir;
 }

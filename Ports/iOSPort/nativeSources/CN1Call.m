@@ -2613,7 +2613,9 @@ void com_codename1_impl_ios_IOSNative_callSetDirectorySource___int_java_lang_Str
     // replaceItemAtURL is the atomic swap; with no file to replace it fails,
     // and a plain move is right because nothing can be reading what is not
     // there yet.
-    if ([files fileExistsAtPath:[dest path]]) {
+    BOOL replacing = NO;
+    CN1_PARKED_TS(threadStateData, replacing = [files fileExistsAtPath:[dest path]]);
+    if (replacing) {
         error = nil;
         CN1_PARKED_TS(threadStateData, [files replaceItemAtURL:dest withItemAtURL:staging
                                                 backupItemName:nil options:0 resultingItemURL:nil

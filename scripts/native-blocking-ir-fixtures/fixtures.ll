@@ -1,4 +1,4 @@
-; fixtures.m sha256: 8ae3a6bf4aedd4e5128603c401696fabe0d2b3db8db4693cb263617b19ffa79f ir sha256: 0959cf267f312d4c7eda13a761118ee08d9a9c6bd9fecafd91fba5ad6df85a02
+; fixtures.m sha256: 8b862a47a1aa7b2a0d5d2ab0f7696f73ae9d0a23c454b75af3926fa2e5db2c61 ir sha256: f85da5a5c38914d3c948e65d6adbcf4d00d9c66011c5516569779940cafaa888
 ; ModuleID = 'fixtures.m'
 source_filename = "fixtures.m"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
@@ -75,7 +75,12 @@ target triple = "arm64-apple-ios15.0.0"
 @OBJC_LAYOUT_BITMAP_ = private unnamed_addr constant [1 x i8] zeroinitializer, section "__TEXT,__cstring,cstring_literals", align 1
 @"__block_descriptor_40_e15_v32\01?0\018Q16^B24l" = linkonce_odr hidden unnamed_addr constant { i64, i64, ptr, ptr } { i64 0, i64 40, ptr @.str.10, ptr @OBJC_LAYOUT_BITMAP_ }, align 8
 @__block_literal_global.11 = internal constant { ptr, i32, i32, ptr, ptr } { ptr @_NSConcreteGlobalBlock, i32 1342177280, i32 0, ptr @__com_codename1_Fix_asyncBlock___block_invoke, ptr @"__block_descriptor_32_e5_v8\01?0l" }, align 8 #0
+@outerMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
+@deepMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
+@.str.12 = private unnamed_addr constant [3 x i8] c"/x\00", section "__TEXT,__cstring,cstring_literals", align 1
+@_unnamed_cfstring_.13 = private global %struct.__NSConstantString_tag { ptr @__CFConstantStringClassReference, i32 1992, ptr @.str.12, i64 2 }, section "__DATA,__cfstring", align 8 #0
 @_dispatch_main_q = external global %struct.dispatch_queue_s, align 1
+@recMutex = internal global %struct._opaque_pthread_mutex_t zeroinitializer, align 8
 @"OBJC_LABEL_CLASS_$" = private global [3 x ptr] [ptr @"OBJC_CLASS_$_FixView", ptr @"OBJC_CLASS_$_FixBase", ptr @"OBJC_CLASS_$_FixSub"], section "__DATA,__objc_classlist,regular,no_dead_strip", align 8
 @llvm.compiler.used = appending global [19 x ptr] [ptr @OBJC_CLASS_NAME_, ptr @OBJC_METH_VAR_NAME_, ptr @OBJC_METH_VAR_TYPE_, ptr @"_OBJC_$_INSTANCE_METHODS_FixView", ptr @"OBJC_CLASSLIST_REFERENCES_$_", ptr @"OBJC_CLASSLIST_REFERENCES_$_.1", ptr @"OBJC_CLASSLIST_REFERENCES_$_.2", ptr @"OBJC_CLASSLIST_REFERENCES_$_.3", ptr @OBJC_CLASS_NAME_.5, ptr @OBJC_METH_VAR_NAME_.6, ptr @"_OBJC_$_INSTANCE_METHODS_FixBase", ptr @"OBJC_CLASSLIST_SUP_REFS_$_", ptr @OBJC_SELECTOR_REFERENCES_, ptr @OBJC_CLASS_NAME_.7, ptr @"_OBJC_$_INSTANCE_METHODS_FixSub", ptr @OBJC_METH_VAR_NAME_.8, ptr @OBJC_SELECTOR_REFERENCES_.9, ptr @OBJC_LAYOUT_BITMAP_, ptr @"OBJC_LABEL_CLASS_$"], section "llvm.metadata"
 
@@ -873,6 +878,190 @@ define void @com_codename1_Fix_unlistedSelector__(ptr noundef %0) #1 {
 declare ptr @"objc_msgSend$systemUptime"(ptr, ptr, ...)
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_switchWait__(i32 noundef %0) #1 {
+  %2 = alloca i32, align 4
+  store i32 %0, ptr %2, align 4
+  %3 = load ptr, ptr @"OBJC_CLASSLIST_REFERENCES_$_.1", align 8
+  %4 = call zeroext i1 @"objc_msgSend$isMainThread"(ptr noundef %3, ptr noundef undef)
+  br i1 %4, label %5, label %6
+
+5:                                                ; preds = %1
+  br label %14
+
+6:                                                ; preds = %1
+  %7 = load i32, ptr %2, align 4
+  switch i32 %7, label %13 [
+    i32 0, label %8
+    i32 1, label %9
+    i32 7, label %12
+  ]
+
+8:                                                ; preds = %6
+  store i32 0, ptr @otherFlag, align 4
+  br label %14
+
+9:                                                ; preds = %6
+  %10 = load ptr, ptr @sem, align 8
+  %11 = call i64 @dispatch_semaphore_wait(ptr noundef %10, i64 noundef -1) #10
+  br label %14
+
+12:                                               ; preds = %6
+  store i32 7, ptr @otherFlag, align 4
+  br label %14
+
+13:                                               ; preds = %6
+  br label %14
+
+14:                                               ; preds = %5, %13, %12, %9, %8
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define ptr @com_codename1_Fix_innerAlloc__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  %4 = call ptr @__NEW_ARRAY_JAVA_BYTE(ptr noundef %3, i32 noundef 4)
+  ret ptr %4
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_parkedCallsNative__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %4 = alloca i32, align 4
+  store ptr %0, ptr %2, align 8
+  %5 = call ptr @getThreadLocalData()
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  %7 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %6, i32 0, i32 2
+  store i32 0, ptr %4, align 4
+  %8 = load i32, ptr %4, align 4
+  store atomic i32 %8, ptr %7 release, align 4
+  %9 = load ptr, ptr %2, align 8
+  call void @fixCallsNative(ptr noundef %9)
+  br label %10
+
+10:                                               ; preds = %15, %1
+  %11 = load ptr, ptr %3, align 8
+  %12 = call i32 @cn1GcTryResumeActive(ptr noundef %11)
+  %13 = icmp ne i32 %12, 0
+  %14 = xor i1 %13, true
+  br i1 %14, label %15, label %16
+
+15:                                               ; preds = %10
+  br label %10, !llvm.loop !23
+
+16:                                               ; preds = %10
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixCallsNative(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  %4 = call ptr @com_codename1_Fix_innerAlloc__(ptr noundef %3)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_innerJava__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  call void @com_codename1_Java_callback__(ptr noundef %3)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_lockCallsNative__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = call i32 @pthread_mutex_lock(ptr noundef @outerMutex)
+  %4 = load ptr, ptr %2, align 8
+  call void @fixLockedCallsNative(ptr noundef %4)
+  %5 = call i32 @pthread_mutex_unlock(ptr noundef @outerMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixLockedCallsNative(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  call void @com_codename1_Fix_innerJava__(ptr noundef %3)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_deepHolder__() #1 {
+  %1 = call i32 @pthread_mutex_lock(ptr noundef @deepMutex)
+  call void @fixDeep1()
+  %2 = call i32 @pthread_mutex_unlock(ptr noundef @deepMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep1() #1 {
+  call void @fixDeep2()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_recursiveLock__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  call void @fixRecursiveLock(ptr noundef %3, i32 noundef 3)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixRecursiveLock(ptr noundef %0, i32 noundef %1) #1 {
+  %3 = alloca ptr, align 8
+  %4 = alloca i32, align 4
+  store ptr %0, ptr %3, align 8
+  store i32 %1, ptr %4, align 4
+  %5 = call i32 @pthread_mutex_lock(ptr noundef @recMutex)
+  %6 = load i32, ptr %4, align 4
+  %7 = icmp ne i32 %6, 0
+  br i1 %7, label %8, label %12
+
+8:                                                ; preds = %2
+  %9 = load ptr, ptr %3, align 8
+  %10 = load i32, ptr %4, align 4
+  %11 = sub nsw i32 %10, 1
+  call void @fixRecursiveLock(ptr noundef %9, i32 noundef %11)
+  br label %14
+
+12:                                               ; preds = %2
+  %13 = load ptr, ptr %3, align 8
+  call void @com_codename1_Java_callback__(ptr noundef %13)
+  br label %14
+
+14:                                               ; preds = %12, %8
+  %15 = call i32 @pthread_mutex_unlock(ptr noundef @recMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_fileExists__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  %3 = alloca i8, align 1
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call zeroext i1 @"objc_msgSend$fileExistsAtPath:"(ptr noundef %4, ptr noundef undef, ptr noundef @_unnamed_cfstring_.13)
+  %6 = load ptr, ptr %2, align 8
+  %7 = call zeroext i1 @"objc_msgSend$fileExistsAtPath:isDirectory:"(ptr noundef %6, ptr noundef undef, ptr noundef @_unnamed_cfstring_.13, ptr noundef %3)
+  ret void
+}
+
+declare ptr @"objc_msgSend$fileExistsAtPath:"(ptr, ptr, ...)
+
+declare ptr @"objc_msgSend$fileExistsAtPath:isDirectory:"(ptr, ptr, ...)
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
 define internal ptr @fixMakeResult(ptr noundef %0) #1 {
   %2 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8
@@ -886,6 +1075,241 @@ declare void @dispatch_once(ptr noundef, ptr noundef captures(none)) #3
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write)
 declare void @llvm.assume(i1 noundef) #9
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep2() #1 {
+  call void @fixDeep3()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep3() #1 {
+  call void @fixDeep4()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep4() #1 {
+  call void @fixDeep5()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep5() #1 {
+  call void @fixDeep6()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep6() #1 {
+  call void @fixDeep7()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep7() #1 {
+  call void @fixDeep8()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep8() #1 {
+  call void @fixDeep9()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep9() #1 {
+  call void @fixDeep10()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep10() #1 {
+  call void @fixDeep11()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep11() #1 {
+  call void @fixDeep12()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep12() #1 {
+  call void @fixDeep13()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep13() #1 {
+  call void @fixDeep14()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep14() #1 {
+  call void @fixDeep15()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep15() #1 {
+  call void @fixDeep16()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep16() #1 {
+  call void @fixDeep17()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep17() #1 {
+  call void @fixDeep18()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep18() #1 {
+  call void @fixDeep19()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep19() #1 {
+  call void @fixDeep20()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep20() #1 {
+  call void @fixDeep21()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep21() #1 {
+  call void @fixDeep22()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep22() #1 {
+  call void @fixDeep23()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep23() #1 {
+  call void @fixDeep24()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep24() #1 {
+  call void @fixDeep25()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep25() #1 {
+  call void @fixDeep26()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep26() #1 {
+  call void @fixDeep27()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep27() #1 {
+  call void @fixDeep28()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep28() #1 {
+  call void @fixDeep29()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep29() #1 {
+  call void @fixDeep30()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep30() #1 {
+  call void @fixDeep31()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep31() #1 {
+  call void @fixDeep32()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep32() #1 {
+  call void @fixDeep33()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep33() #1 {
+  call void @fixDeep34()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep34() #1 {
+  call void @fixDeep35()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep35() #1 {
+  call void @fixDeep36()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep36() #1 {
+  call void @fixDeep37()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep37() #1 {
+  call void @fixDeep38()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep38() #1 {
+  call void @fixDeep39()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @fixDeep39() #1 {
+  call void @fixDeep40()
+  ret void
+}
+
+; Function Attrs: noinline nounwind optnone ssp uwtable(sync)
+define internal void @fixDeep40() #2 {
+  %1 = load ptr, ptr @sem, align 8
+  %2 = call i64 @dispatch_semaphore_wait(ptr noundef %1, i64 noundef -1) #10
+  ret void
+}
 
 attributes #0 = { "objc_arc_inert" }
 attributes #1 = { noinline optnone ssp uwtable(sync) "frame-pointer"="non-leaf" "no-trapping-math"="true" "probe-stack"="__chkstk_darwin" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+aes,+fp-armv8,+neon,+perfmon,+sha2,+v8a" }
@@ -925,4 +1349,5 @@ attributes #11 = { nounwind willreturn memory(read) }
 !19 = distinct !{!19, !13}
 !20 = distinct !{!20, !13}
 !21 = distinct !{!21, !13}
-!22 = !{i64 2151979861}
+!22 = !{i64 2151982972}
+!23 = distinct !{!23, !13}

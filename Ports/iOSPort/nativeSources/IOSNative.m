@@ -4037,7 +4037,8 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_fileExists___java_lang_String(CN1_
     POOL_BEGIN();
     NSFileManager* fm = [[NSFileManager alloc] init];
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG file);
-    JAVA_BOOLEAN b = [fm fileExistsAtPath:ns];
+    JAVA_BOOLEAN b = JAVA_FALSE;
+    CN1_PARKED(b = [fm fileExistsAtPath:ns]);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -4051,7 +4052,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDirectory___java_lang_String(CN1
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG file);
     BOOL b = NO;
     BOOL* isDir = (&b);
-    [fm fileExistsAtPath:ns isDirectory:isDir];
+    CN1_PARKED([fm fileExistsAtPath:ns isDirectory:isDir]);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -13969,7 +13970,8 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlDbPath___java_lang_String(CN1_TH
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlDbExists___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path) {
     POOL_BEGIN();
     NSString* nsPath = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    BOOL fileExists = [[NSFileManager defaultManager] fileExistsAtPath:nsPath];
+    BOOL fileExists = NO;
+    CN1_PARKED(fileExists = [[NSFileManager defaultManager] fileExistsAtPath:nsPath]);
     POOL_END();
     return fileExists;
 }
@@ -13981,7 +13983,9 @@ void com_codename1_impl_ios_IOSNative_sqlDbDelete___java_lang_String(CN1_THREAD_
     // Deleting what is not there is the documented no-op. Anything else -- file protection, a
     // filesystem error -- has to be reported, or delete() returns and the database is still
     // sitting there, which is neither the contract nor what this binding claims to do.
-    if ([files fileExistsAtPath:nsPath]) {
+    BOOL present = NO;
+    CN1_PARKED(present = [files fileExistsAtPath:nsPath]);
+    if (present) {
         NSError* err = nil;
         BOOL removed = NO;
         CN1_PARKED(removed = [files removeItemAtPath:nsPath error:&err]);
@@ -15568,12 +15572,18 @@ void com_codename1_impl_ios_IOSNative_registerBundledFont___java_lang_String(CN1
         dispatch_once(&doneOnce, ^{
             done = [[NSMutableSet alloc] init];
         });
+        // The stat comes first, parked and outside the lock: a holder that touched the
+        // file system would make every other caller wait on it while active. A bundled
+        // resource does not appear or vanish while the process runs, so the answer is
+        // as good here as under the lock.
+        NSString *path = [[[NSBundle mainBundle] resourcePath]
+                            stringByAppendingPathComponent:f];
+        BOOL present = NO;
+        CN1_PARKED(present = [[NSFileManager defaultManager] fileExistsAtPath:path]);
         @synchronized (done) { // cn1-blocking: done guards the registered font set; holder registers a bundled font (CoreText, no wait), never waits
             if (![done containsObject:f]) {
                 [done addObject:f];
-                NSString *path = [[[NSBundle mainBundle] resourcePath]
-                                    stringByAppendingPathComponent:f];
-                if ([[NSFileManager defaultManager] fileExistsAtPath:path]) {
+                if (present) {
                     CFErrorRef error = NULL;
                     CTFontManagerRegisterFontsForURL(
                         (BRIDGE_CAST CFURLRef)[NSURL fileURLWithPath:path],
@@ -22548,12 +22558,13 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_documentsRemoveTree___java_lang_St
     // app's own storage. It also removes a whole directory in one call, which a Java walk cannot:
     // FileSystemStorage.delete refuses a non-empty directory.
     BOOL ok = NO;
-    CN1_PARKED(ok = [fm removeItemAtPath:target error:&err]);
-    if (!ok && [fm fileExistsAtPath:target]) {
+    BOOL left = NO;
+    CN1_PARKED(ok = [fm removeItemAtPath:target error:&err]; left = [fm fileExistsAtPath:target]);
+    if (!ok && left) {
         NSLog(@"Codename One: could not remove %@ (%@)", target, err);
     } else {
         // "Nothing is left there" is the contract, and a path that was never there satisfies it.
-        ok = ![fm fileExistsAtPath:target];
+        ok = !left;
     }
     POOL_END();
     return ok ? JAVA_TRUE : JAVA_FALSE;

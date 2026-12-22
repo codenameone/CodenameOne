@@ -1289,6 +1289,13 @@ def _file_index(code, fns, kinds=('c', 'objc')):
         elif name and c_function_head(code, s, name):
             if 'c' not in kinds:
                 continue
+            # A definition of a primitive the gate already classifies by name is an
+            # emulation of it -- the runtime's Windows pthread layer (cn1_win_compat.c)
+            # defines pthread_mutex_lock and pthread_cond_wait over SRW locks. A call to one
+            # is judged as that primitive; following it into the emulation would read a
+            # condition wait as a wait under the caller's own lock.
+            if LOCKS.match(name + '(') or BLOCKING.match(name + '('):
+                continue
             key = name
         else:
             continue
@@ -1452,9 +1459,21 @@ def _entry_reachable(files):
     return reach
 
 
+def exemption_findings(texts, helpers=frozenset(), java_macros=frozenset(), wrappers=frozenset(),
+                       wrapper_classes=frozenset()):
+    """Rules 5 and 6 as main() runs them, over every scanned {path: raw text}. The runtime's own
+    lock sections are not judged, but its functions are indexed: a port holder that calls a
+    runtime helper which waits is followed into it. The self-test goes through here too, so the
+    split is what it tests, not a call that hands verify_exemptions both trees itself."""
+    port = {p: t for p, t in texts.items() if not p.startswith(RUNTIME_DIR)}
+    runtime = {p: t for p, t in texts.items() if p.startswith(RUNTIME_DIR)}
+    return verify_exemptions(port, helpers, java_macros, wrappers, wrapper_classes, index_texts=runtime)
+
+
 def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrappers=frozenset(),
-                      wrapper_classes=frozenset()):
-    """Rule 5 and rule 6 findings over {path: raw text}."""
+                      wrapper_classes=frozenset(), index_texts=None):
+    """Rule 5 and rule 6 findings over {path: raw text}. index_texts ({path: raw text}) is read
+    only to follow a holder into a function defined there; its own sections are not checked."""
     jmacro_re = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, java_macros))) + r')\b') if java_macros else None
     pats = (_name_re(helpers), jmacro_re, _name_re(wrappers, wrapper_classes))
     sections = []  # (target, path, line, exempt, section text, file index, @synchronized)
@@ -1464,6 +1483,10 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
     trees = {}
     for path, (code, _lines, fns) in parsed.items():
         trees.setdefault(_tree(path), []).append((code, fns))
+    for path, raw in (index_texts or {}).items():
+        if path not in parsed:
+            code = blank_preprocessor(blank(raw))
+            trees.setdefault(_tree(path), []).append((code, functions(code)))
     reaches = {}
     tree_index = {}
     for path, (code, raw_lines, fns) in parsed.items():
@@ -1917,11 +1940,16 @@ def self_test():
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n h();\n}\n'}),
     ]
     for label, rule, texts in rule56:
-        got = {f[2] for f in verify_exemptions(texts, helpers)}
+        got = {f[2] for f in exemption_findings(texts, helpers)}
         if rule not in got:
             print('self-test FAILED: %s produced rules %s' % (label, sorted(got)))
             ok = False
     passing = [
+        ('rule 5: a condition wait is not followed into the runtime pthread emulation', {
+            PORT_DIRS[0] + '/a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n pthread_cond_wait(&c, &m);\n'
+                                   ' pthread_mutex_unlock(&m);\n}\n' % g,
+            RUNTIME_DIR + '/w.c': 'int pthread_cond_wait(pthread_cond_t* c, pthread_mutex_t* m) {\n'
+                                  ' SleepConditionVariableSRW(c, m, INFINITE, 0);\n return 0;\n}\n'}),
         ('rule 5: every holder short; a block handed to an observer runs later', {
             'a.m': '- (void)add:(id)o {\n @synchronized([C instance]) { %s\n  [q addObject:o];\n'
                    '  [nc addObserverForName:n object:nil queue:nil usingBlock:^(NSNotification *x) {\n'
@@ -1978,7 +2006,7 @@ def self_test():
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n dispatch_async(q, ^{ h(); });\n}\n'}),
     ]
     for label, texts in passing:
-        got = verify_exemptions(texts, helpers)
+        got = exemption_findings(texts, helpers)
         if got:
             print('self-test FAILED: %s: %s' % (label, got))
             ok = False
@@ -2070,8 +2098,7 @@ def main(argv):
                                java_macros=jmacros, parking=parks, io_helpers=io_helpers)
         findings += fault_handler_findings(raw, p)
     # Rules 5/6 group lock sections across files, so they always read the whole scope.
-    findings += verify_exemptions({p: t for p, t in texts.items() if not p.startswith(RUNTIME_DIR)},
-                                  helpers, jmacros, wnames, wclasses)
+    findings += exemption_findings(texts, helpers, jmacros, wnames, wclasses)
     if not explicit and (len(files) < MIN_FILES or stats['blocking'] < MIN_BLOCKING
                          or stats['locks'] < MIN_LOCKS):
         print('ERROR: scanned %d files, %d blocking calls and %d locks, below the floor (%d / %d / %d);'

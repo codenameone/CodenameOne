@@ -17449,6 +17449,9 @@ static void cn1GcScanParkedVirtualThreads(CODENAME_ONE_THREAD_STATE) {
     }
 }
 
+// Signal stops of real-time threads, which should stay 0; see the report below.
+static long cn1GcRtSignalStops = 0;
+
 // Scan ONE thread's native C stack [sp, base) + its register snapshot, marking every
 // resolved live object. threadStateData = the GC thread; t = the thread being scanned.
 static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadLocalData* t) {
@@ -17535,6 +17538,21 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
 #ifndef CN1_DISABLE_BIBOP
     cn1GcAdoptReserve(16384);
 #endif
+    if(t->realtimeThread) {
+        // Never expected. A real-time thread parks only with a capture (CN1_RT_PARK, the
+        // native-call yield), and CN1_LOOP_PARK leaves its loops active, so reaching here
+        // means a capture-less park of a thread whose period this freeze breaks. Reported
+        // rather than refused, because the roots are needed either way; embedded-linux.yml's
+        // RtCheck step fails on this line. Printed before the stop: fprintf may lock.
+        long n = __atomic_add_fetch(&cn1GcRtSignalStops, 1, __ATOMIC_RELAXED);
+        if((n & (n - 1)) == 0) {
+#if defined(__OBJC__)
+            NSLog(@"[GC] signal-stopped real-time thread %d (%ld so far)", (int)t->threadId, n);
+#else
+            fprintf(stderr, "[GC] signal-stopped real-time thread %d (%ld so far)\n", (int)t->threadId, n);
+#endif
+        }
+    }
     char* sp = cn1GcSignalStopOne(t);
     if(sp == 0) {
         // A valid cooperative capture still covers the roots. Without one the

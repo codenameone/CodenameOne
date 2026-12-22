@@ -110,6 +110,10 @@ Known limits -- each one passes code it cannot judge, so each is stated here:
     otherwise made everything after the call look parked. A helper that really
     returns parked but is not listed leaves rule E blind after the call (and
     rules A and B report the parked waits after it).
+  * A callee is handed the locks its caller holds as a set (see Analysis.walk),
+    which is what makes a recursive relock terminate. A callee that unlocks a
+    lock it did not take, which its caller took twice, therefore reads it as
+    released; and no callee's unlock reaches back into its caller's frame.
   * An indirect call (a function pointer, a block called inline) cannot be
     followed. Every such site reached while active is a row of BLIND_BASELINE,
     a ratchet: a new site, or a row whose site is gone, fails the run.
@@ -335,6 +339,8 @@ SDK_BLOCKING_SELECTORS = {
     "copyCGImageAtTime:actualTime:error:": "AVAssetImageGenerator: decodes the frame from the media file synchronously",
     "contentsAtPath:": _FILE_READ, "createFileAtPath:contents:attributes:": _FILE_WRITE,
     "attributesOfItemAtPath:error:": _FS, "contentsOfDirectoryAtPath:error:": _FS,
+    # an existence test is a stat(2) like attributesOfItemAtPath:, and waits as long on a slow volume
+    "fileExistsAtPath:": _FS, "fileExistsAtPath:isDirectory:": _FS,
     "contentsOfDirectoryAtURL:includingPropertiesForKeys:options:error:": _FS,
     "subpathsOfDirectoryAtPath:error:": _FS, "setAttributes:ofItemAtPath:error:": _FS,
     "readDataOfLength:": _FILE_READ, "readDataToEndOfFile": _FILE_READ, "availableData": _FILE_READ,
@@ -729,6 +735,16 @@ def parse_module(path, fns, supers):
                 cur = {"events": [], "class": None, "kind": None, "file": cur["file"]}  # duplicate static
             cur["evb"] = []
             block, succs, guards = "^entry", {"^entry": []}, []
+            switch_block = None
+            continue
+        if switch_block is not None:
+            # LLVM prints a switch's cases one per line after `switch ..., label %default [`,
+            # up to a line holding `]`. Each case is an edge of the switch's block: left out,
+            # a case block looks unreachable, and in a function with a main-thread guard
+            # end_function drops its events as main-only.
+            succs[switch_block].extend(SUCC.findall(ln))
+            if "]" in ln:
+                switch_block = None
             continue
         if ln.startswith("}"):
             end_function(cur, succs, guards, block)
@@ -744,6 +760,8 @@ def parse_module(path, fns, supers):
         st = ln.strip()
         if st.startswith(("br ", "switch ", "indirectbr ")) or (" invoke " in ln and " to label " in ln):
             succs[block].extend(SUCC.findall(ln))
+            if st.startswith("switch ") and "[" in st and "]" not in st:
+                switch_block = block
             bm = re.match(r'br i1 (%[\w.]+), label %([\w.$]+), label %([\w.$]+)', st)
             if bm and vals.get(bm.group(1), ("",))[0] == "ismain":
                 guards.append((block, bm.group(2) if vals[bm.group(1)][1] else bm.group(3)))
@@ -896,6 +914,26 @@ def parse_module(path, fns, supers):
     return fns
 
 
+def run_calls(root):
+    """Run a walk written as generators, without Python recursion; return the root's value.
+
+    Each function of a walk is a generator that yields the generator of a call it makes,
+    is sent back that call's return value, and returns its own. A call graph's longest
+    path is not bounded by the interpreter's recursion limit, so with this the walks need
+    no depth limit -- and a depth limit cuts the analysis short while reporting it clean."""
+    stack, val = [root], None
+    while stack:
+        try:
+            call = stack[-1].send(val)
+        except StopIteration as done:
+            stack.pop()
+            val = done.value
+            continue
+        stack.append(call)
+        val = None
+    return val
+
+
 class Analysis:
     def __init__(self, fns, helpers, supers=None):
         self.fns = fns
@@ -911,7 +949,8 @@ class Analysis:
         # External functions (declared, never defined in the IR) reached while the
         # Java thread is active that no table here classifies: name -> first caller.
         self.unknown = {}
-        self.too_deep = set()
+        # walk()'s memo, shared by every entry: (function, active, held locks) -> active on return.
+        self._walked = {}
         # SDK messages (no port method answers the selector) sent while active: sel -> first sender.
         self.sdk_sends = {}
         self._summary = {}
@@ -1003,14 +1042,16 @@ class Analysis:
 
     def ui_class(self, cls):
         """The main-thread-only framework class cls is (or inherits from), else None."""
-        seen = 0
-        while cls and seen < 20:
+        # A visited set, not a count, ends the climb: a hierarchy deeper than a count
+        # would be read as "not UI" and pass rule D unread.
+        seen = set()
+        while cls and cls not in seen:
             if cls in THREAD_SAFE_UI:
                 return None
             if cls.startswith(MAIN_ONLY_PREFIXES) or cls in APPKIT_CLASSES:
                 return cls
+            seen.add(cls)
             cls = self.supers.get(cls)
-            seen += 1
         return None
 
     def uikit(self, ev):
@@ -1046,46 +1087,49 @@ class Analysis:
             return ev[1]
         return None
 
-    def holder_hazard(self, fn, key, depth=0, seen=None):
-        """(path, what) when fn, holding `key`, waits / locks / enters Java."""
-        seen = seen if seen is not None else set()
-        if fn in seen or depth > 8:
-            return None
-        seen.add(fn)
-        f = self.fns[fn]
-        held = 0
-        res = None
-        for ev in f["events"]:
-            if depth == 0:
-                if ev[0] == "lock" and ev[1] == key:
-                    held += 1
-                    continue
-                if ev[0] == "unlock" and ev[1] == key and held:
-                    held -= 1
-                    continue
-                if not held:
-                    continue
-            res = self._event_hazard(ev, key, depth, seen)
-            if res:
-                return ([fn] + res[0], res[1])
-        return None
+    def holder_hazard(self, fn, key):
+        """(path, what) when fn, holding `key`, waits / locks / enters Java.
 
-    def _event_hazard(self, ev, key, depth, seen):
-        p = self.primitive(ev)
-        if p:
-            return ([], "waits in " + p)
-        j = self.java(ev)
-        if j:
-            return ([], "enters Java " + j)
-        lk = self.lock_of(ev)
-        if lk and lk != key:
-            return ([], "takes lock " + lk)
-        if ev[0] in ("call", "send"):
-            for c in self.resolve(ev):
-                r = self.holder_hazard(c, key, depth + 1, seen)
-                if r:
-                    return r
-        return None
+        Everything the held region calls is read, each function once (`seen` is what
+        ends a recursive call), however deep: there is no depth limit, so None means
+        every function the region can reach was read and none waits. A limit here
+        once returned None past depth 8 -- the answer of a clean holder -- and a
+        contender behind a deep wait passed. run_calls keeps the walk off the Python
+        stack, so a long chain needs no limit either."""
+        seen = set()
+
+        def visit(name, top):
+            if name in seen:
+                return None
+            seen.add(name)
+            held = 0
+            for ev in self.fns[name]["events"]:
+                if top:
+                    if ev[0] == "lock" and ev[1] == key:
+                        held += 1
+                        continue
+                    if ev[0] == "unlock" and ev[1] == key and held:
+                        held -= 1
+                        continue
+                    if not held:
+                        continue
+                p = self.primitive(ev)
+                if p:
+                    return ([name], "waits in " + p)
+                j = self.java(ev)
+                if j:
+                    return ([name], "enters Java " + j)
+                lk = self.lock_of(ev)
+                if lk and lk != key:
+                    return ([name], "takes lock " + lk)
+                if ev[0] in ("call", "send"):
+                    for c in self.resolve(ev):
+                        r = yield visit(c, False)
+                        if r:
+                            return ([name] + r[0], r[1])
+            return None
+
+        return run_calls(visit(fn, True))
 
     def holders(self, key):
         return [n for n, f in self.fns.items() if any(e[0] == "lock" and e[1] == key for e in f["events"])]
@@ -1102,17 +1146,25 @@ class Analysis:
         return self._holder_hazard[key]
 
     def walk(self, entry):
-        """Findings (kind, path, what) from one native entry."""
-        out = []
-        seen = {}
+        """Findings (kind, path, what) from one native entry not already reported from an earlier one.
 
-        def go(fn, active, held, path, depth):
+        Each function is walked once per state -- (function, active, the locks held) --
+        and the answer kept across entries (self._walked): what a function does in a
+        given state does not depend on who called it, and analyse() keeps one path per
+        finding anyway. That memo is what ends a recursive call (it answers the state
+        the function was entered in), and there is no depth limit: one used to cut the
+        walk at depth 30 with a printed note and a passing exit status. A callee gets the
+        held locks as a sorted set, so a recursive function that takes its own lock again
+        each level reaches a state already seen instead of growing [k], [k, k], ...
+        forever (the multiplicity is kept within the frame, for its own unlocks). The
+        set of states is finite, and run_calls keeps the walk off the Python stack."""
+        out = []
+        seen = self._walked
+
+        def go(fn, active, held, path):
             sig = (fn, active, tuple(held))
             if sig in seen:
                 return seen[sig]
-            if depth > 30:
-                self.too_deep.add(fn)
-                return active
             seen[sig] = active
             held = list(held)
             for ev in self.fns[fn]["events"]:
@@ -1152,9 +1204,13 @@ class Analysis:
                     if ev[0] == "send" and active and not cands and not p and not u:
                         self.sdk_send(ev, fn)
                     for c in cands:
-                        if NATIVE_ENTRY.match(c):
+                        if c in COLLECTOR_ENTRIES:
                             continue
-                        after = go(c, active, held, path + [fn], depth + 1)
+                        # Another native (com_/java_) called from C is walked here too, in
+                        # the caller's state. Its own entry walk starts active with no lock
+                        # held, so a parked caller's heap access (rule E) or a caller's lock
+                        # held over its entry into Java (rule C) is seen only from here.
+                        after = yield go(c, active, sorted(set(held)), path + [fn])
                         # A callee entered active comes back active unless it is a declared
                         # parking helper: read straight-line, a function whose last park is
                         # on a path its caller never takes (getThreadLocalData's attach
@@ -1168,7 +1224,7 @@ class Analysis:
             seen[sig] = active
             return active
 
-        go(entry, True, [], [], 0)
+        run_calls(go(entry, True, [], []))
         return out
 
 
@@ -1260,6 +1316,15 @@ SELF_TEST_EXPECT = {
     ("A", "com_codename1_Fix_sdkWait__"),            # [session startRunning]
     ("A", "__com_codename1_Fix_onceWait___block_invoke"),  # dispatch_once runs its block now
     ("A", "__com_codename1_Fix_enumWait___block_invoke"),  # so does enumerateObjectsUsingBlock:
+    ("A", "com_codename1_Fix_switchWait__"),         # a switch case is an edge, not main-only
+    ("E", "com_codename1_Fix_innerAlloc__"),         # a native walked in its parked caller's state
+    ("C", "com_codename1_Fix_innerJava__"),          # ... and holding its caller's lock
+    ("B", "com_codename1_Fix_lockCallsNative__"),    # that holder enters Java
+    ("A", "fixDeep40"),                              # 41 calls from the entry: no depth limit
+    ("B", "com_codename1_Fix_deepHolder__"),         # the holder's wait 40 calls down
+    ("C", "fixRecursiveLock"),                       # recursive relocking ends, still judged
+    ("B", "fixRecursiveLock"),
+    ("A", "com_codename1_Fix_fileExists__"),         # fileExistsAtPath: is a file-system wait
 }
 
 
@@ -1528,8 +1593,6 @@ def main():
               "classified); remove it from %s" % (sel, os.path.relpath(SDK_SELECTOR_BASELINE_FILE, REPO_ROOT)))
     for d in drift:
         print(d)
-    for fn in sorted(an.too_deep):
-        print("BLIND (depth): %s" % fn)
     for name, caller in sorted(an.unknown.items()):
         print("UNKNOWN EXTERNAL (active): %s, first from %s" % (name, caller))
     too_many = len(an.unknown) > UNKNOWN_EXTERNAL_MAX

@@ -3603,13 +3603,21 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
  * park and the collector keeps waiting for the virtual thread to switch out. The test
  * is a correctness guard, not an off switch.
  *
+ * realtimeThread: a real-time thread must never be signal-stopped (the collector's
+ * escalation skips it for the same reason): that freezes it mid-period, the one pause
+ * it exists to avoid, and a parked loop is scanned only by signal. Its loops stay
+ * active and the collector waits for the period's park (CN1_RT_PARK), as before.
+ * cn1RtEnter raises the flag on the thread itself, and a parked loop calls nothing,
+ * so it cannot change inside one. cn1GcScanThreadNativeStack reports a signal stop of
+ * a real-time thread, and the RtCheck step of embedded-linux.yml fails on that line.
+ *
  * Ordering: gcParkCaptured is cleared, and cn1LoopParked set, BEFORE the release store
  * of threadActive; the collector reads threadActive with acquire (and fences before
  * the scan), so it cannot see the loop parked and still see a capture from an earlier
  * park. Its unordered read of gcParkStable before the wait only decides whether the
  * COLLECTOR also clears the capture -- a stale read there is covered by this clear. */
 #define CN1_LOOP_PARK(ts) do { struct ThreadLocalData* __cn1lp = (ts); \
-        if(__cn1lp->threadActive && __cn1lp->gcPthreadValid) { \
+        if(__cn1lp->threadActive && __cn1lp->gcPthreadValid && !__cn1lp->realtimeThread) { \
             CN1_GC_PARK_STABLE(__cn1lp, JAVA_FALSE); \
             __atomic_store_n(&__cn1lp->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE); \
             __cn1lp->cn1LoopParked = JAVA_TRUE; \
@@ -5367,7 +5375,13 @@ static inline void* cn1GcParkLowBound(void* marker) {
 // release in 1ms sleeps, which would be the whole period of a 1kHz loop, where this
 // spins briefly and then waits on the collector's wake condition (CN1_GC_RESUME_ACTIVE).
 // A release comes microseconds after the scan of the thread's own shallow stack.
+// The park is a kernel sleep in its own frame, so the capture is a STABLE wait's
+// (CN1_PARK_STABLE_WAIT) and survives into the next cycle. Unmarked, a cycle that began
+// while the thread slept cleared it like any other and signal-stopped the thread for its
+// roots -- the stop the collector promises a real-time thread it never makes. CN1_RT_UNPARK
+// clears both, through CN1_GC_PARK_RELEASE, as every resume does.
 #define CN1_RT_PARK(ts) do { \
+        CN1_GC_PARK_STABLE(ts, CN1_PARK_STABLE_WAIT); \
         CN1_GC_PARK_CAPTURE(ts); \
         __atomic_store_n(&(ts)->threadActive, JAVA_FALSE, __ATOMIC_RELEASE); \
     } while(0)

@@ -228,8 +228,6 @@ fail
 familyName
 featuresInImage:
 fetchRemindersMatchingPredicate:completion:
-fileExistsAtPath:
-fileExistsAtPath:isDirectory:
 fileModificationDate
 fileSize
 fileSystemRepresentation

@@ -383,7 +383,9 @@ NSString * cn1_crash_protection_consume_pending(void) {
     }
     NSString *path = @(cn1_cp_pending_path);
     NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm fileExistsAtPath:path]) {
+    BOOL present = NO;
+    CN1_PARKED(present = [fm fileExistsAtPath:path]);
+    if (!present) {
         return nil;
     }
     NSError *err = nil;

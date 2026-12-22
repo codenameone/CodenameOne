@@ -207,3 +207,60 @@ void com_codename1_Fix_asyncBlock__(void) {
 void com_codename1_Fix_blindCall__(void (*f)(void)) { f(); }
 // SELECTOR: an SDK message no table classifies, sent while active (selector ratchet)
 void com_codename1_Fix_unlistedSelector__(NSProcessInfo* p) { [p systemUptime]; }
+// A: a wait in a switch case of a function with a main-thread guard. The cases are
+// continuation lines of the IR's switch; read as edges or the case looks main-only
+void com_codename1_Fix_switchWait__(int k) {
+    if ([NSThread isMainThread]) { return; }
+    switch (k) {
+        case 0: otherFlag = 0; break;
+        case 1: dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER); break;
+        case 7: otherFlag = 7; break;
+        default: break;
+    }
+}
+// E: a parked native calls a C helper that calls ANOTHER native, which allocates;
+// the inner native is walked in its caller's (parked) state
+void* com_codename1_Fix_innerAlloc__(void* t) { return __NEW_ARRAY_JAVA_BYTE(t, 4); }
+static void fixCallsNative(void* t) { com_codename1_Fix_innerAlloc__(t); }
+void com_codename1_Fix_parkedCallsNative__(void* t) {
+    struct ThreadLocalData* d = getThreadLocalData();
+    YIELD(d);
+    fixCallsNative(t);
+    RESUME(d);
+}
+// C (and B: the holder enters Java): a native that enters Java, reached through a
+// helper while the caller holds a lock, is walked holding it
+static pthread_mutex_t outerMutex = PTHREAD_MUTEX_INITIALIZER;
+void com_codename1_Fix_innerJava__(void* t) { com_codename1_Java_callback__(t); }
+static void fixLockedCallsNative(void* t) { com_codename1_Fix_innerJava__(t); }
+void com_codename1_Fix_lockCallsNative__(void* t) {
+    pthread_mutex_lock(&outerMutex);
+    fixLockedCallsNative(t);
+    pthread_mutex_unlock(&outerMutex);
+}
+// A and B past any depth limit: the wait is 40 calls down, inside the lock. The walks
+// once stopped at depth 30 (entry) and 8 (holder) and passed both
+static pthread_mutex_t deepMutex = PTHREAD_MUTEX_INITIALIZER;
+static void fixDeep40(void) { dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER); }
+#define DEEP(n, m) static void fixDeep##n(void) { fixDeep##m(); }
+DEEP(39, 40) DEEP(38, 39) DEEP(37, 38) DEEP(36, 37) DEEP(35, 36) DEEP(34, 35) DEEP(33, 34) DEEP(32, 33)
+DEEP(31, 32) DEEP(30, 31) DEEP(29, 30) DEEP(28, 29) DEEP(27, 28) DEEP(26, 27) DEEP(25, 26) DEEP(24, 25)
+DEEP(23, 24) DEEP(22, 23) DEEP(21, 22) DEEP(20, 21) DEEP(19, 20) DEEP(18, 19) DEEP(17, 18) DEEP(16, 17)
+DEEP(15, 16) DEEP(14, 15) DEEP(13, 14) DEEP(12, 13) DEEP(11, 12) DEEP(10, 11) DEEP(9, 10) DEEP(8, 9)
+DEEP(7, 8) DEEP(6, 7) DEEP(5, 6) DEEP(4, 5) DEEP(3, 4) DEEP(2, 3) DEEP(1, 2)
+void com_codename1_Fix_deepHolder__(void) { pthread_mutex_lock(&deepMutex); fixDeep1(); pthread_mutex_unlock(&deepMutex); }
+// C and B, and the walk ends with no depth limit: a recursive function that takes its
+// (recursive) lock again at every level reaches a state already walked
+static pthread_mutex_t recMutex;
+static void fixRecursiveLock(void* t, int n) {
+    pthread_mutex_lock(&recMutex);
+    if (n) fixRecursiveLock(t, n - 1); else com_codename1_Java_callback__(t);
+    pthread_mutex_unlock(&recMutex);
+}
+void com_codename1_Fix_recursiveLock__(void* t) { fixRecursiveLock(t, 3); }
+// A: NSFileManager's existence tests stat(2) the path
+void com_codename1_Fix_fileExists__(NSFileManager* m) {
+    BOOL dir;
+    [m fileExistsAtPath:@"/x"];
+    [m fileExistsAtPath:@"/x" isDirectory:&dir];
+}

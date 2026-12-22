@@ -151,7 +151,11 @@ static CN1PathState cn1FollowingProbes(const char *path) {
         return CN1PathPresent;
     }
     NSString *objcPath = [NSString stringWithUTF8String:path];
-    if (objcPath != nil && [[NSFileManager defaultManager] fileExistsAtPath:objcPath]) {
+    BOOL present = NO;
+    if (objcPath != nil) {
+        CN1_PARKED(present = [[NSFileManager defaultManager] fileExistsAtPath:objcPath]);
+    }
+    if (present) {
         return CN1PathPresent;
     }
     return viaAccess;

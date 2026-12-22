@@ -323,6 +323,18 @@ public class GcUncooperativeThreadApp {
             liveSet[i] = new Node(i > 0 ? liveSet[i - 1] : null, i);
         }
 
+        // "hash" runs the screenshot-hash phase alone, in a process of its own. The gate reads
+        // that phase's forced stops from the collector's own markers, which print only when
+        // the PROCESS-wide count reaches a power of two. After an unparked spin phase that
+        // count stood anywhere from 4 to past 16, so a dozen stops in the hash phase could
+        // land between two powers of two and print nothing (16 to 19 plus twelve stays under
+        // 32). Started from zero, the phase's own stops are what the markers count.
+        if (args != null && args.length > 0 && "hash".equals(args[0])) {
+            hashPhase(calibrateHashBytes());
+            System.out.println("GC_UNCOOPERATIVE_DONE");
+            return;
+        }
+
         // Size the spin against THIS machine, before any contention exists.
         long calStart = System.currentTimeMillis();
         long calAcc = burn(CALIBRATE_ITERS);
@@ -332,8 +344,6 @@ public class GcUncooperativeThreadApp {
             iters = MIN_SPIN_ITERS;
         }
         spinIterations = iters;
-        // The hash buffer too, before any contention exists.
-        int hashBytes = calibrateHashBytes();
 
         Thread spinner = new Thread(new Spinner());
         spinner.start();
@@ -364,6 +374,14 @@ public class GcUncooperativeThreadApp {
 
         spinner.join();
 
+        System.out.println("SPINMS=" + spinMillis);
+        System.out.println("MAXSTALL=" + maxStallMs);
+        System.out.println("SPINACC=" + spinResult);
+        System.out.println("RESULT=" + (checksum ^ calAcc ^ liveSet[0].b));
+        System.out.println("GC_UNCOOPERATIVE_DONE");
+    }
+
+    private static void hashPhase(int hashBytes) throws InterruptedException {
         // Screenshot-hash phase: one thread hashes a large byte[] the way the harness
         // hashes a PNG while this thread allocates, with one collection requested at the
         // start of every call. HASHSTALL is the median over calls of the longest this
@@ -396,11 +414,5 @@ public class GcUncooperativeThreadApp {
         System.out.println("HASHCALLMINMS=" + hashCallMinMillis);
         System.out.println("HASHSTALL=" + hashStall);
         System.out.println("HASHRESULT=" + hashResult);
-
-        System.out.println("SPINMS=" + spinMillis);
-        System.out.println("MAXSTALL=" + maxStallMs);
-        System.out.println("SPINACC=" + spinResult);
-        System.out.println("RESULT=" + (checksum ^ calAcc ^ liveSet[0].b));
-        System.out.println("GC_UNCOOPERATIVE_DONE");
     }
 }

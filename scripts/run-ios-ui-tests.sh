@@ -1105,8 +1105,12 @@ ri_bounded() {
 
 capture_hang_diagnostics() {
   local pid spam
-  if [ -n "$APP_EXECUTABLE_NAME" ]; then
-    pid="$(pgrep -x "$APP_EXECUTABLE_NAME" 2>/dev/null | head -n 1 || true)"
+  # This run's simulator only: a host-wide match on the executable name finds the
+  # same app in another job's or another checkout's simulator, and the kill below is
+  # -9. A simulator app's command line is its path inside the device's data
+  # directory, which names the device; "( |$)" keeps a longer name from matching.
+  if [ -n "$APP_EXECUTABLE_NAME" ] && [ -n "$SIM_DEVICE_ID" ]; then
+    pid="$(pgrep -f "/Devices/${SIM_DEVICE_ID}/data/Containers/Bundle/Application/.*/${APP_EXECUTABLE_NAME}( |\$)" 2>/dev/null | head -n 1 || true)"
   else
     pid=""
   fi
