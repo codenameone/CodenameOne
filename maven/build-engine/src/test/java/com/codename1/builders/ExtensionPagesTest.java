@@ -1,0 +1,104 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.builders;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The extension's pages are made from the web bundle AFTER its last packaging step, so they see
+/// `index.html` the way that step leaves it: every script and stylesheet versioned with `?v=`.
+/// The JavaScript screenshot nightly failed on exactly that ("does not load
+/// js/cn1-extension-host.js") the night the versioning landed.
+class ExtensionPagesTest {
+
+    private static void write(File dir, String name, String text) throws IOException {
+        File f = new File(dir, name);
+        f.getParentFile().mkdirs();
+        Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String read(File f) throws IOException {
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void pagesAreMadeFromAVersionedBundle(@TempDir File dir) throws Exception {
+        File bundle = new File(dir, "bundle");
+        write(bundle, "index.html", "<html><head>\n"
+                + "<link rel=\"manifest\" href=\"manifest.json\">\n"
+                + "<link rel=\"stylesheet\" href=\"style.css\">\n"
+                + "<script src=\"cn1-pwa.js\"></script>\n"
+                + "<script>var inline = 1;</script>\n"
+                + "<script src=\"js/cn1-extension-host.js\"></script>\n"
+                + "</head><body></body></html>\n");
+        write(bundle, "style.css", "body {}\n");
+        write(bundle, "cn1-pwa.js", "// pwa\n");
+        write(bundle, "manifest.json", "{}\n");
+        write(bundle, "js/cn1-extension-host.js", "// host\n");
+        write(bundle, "worker.js", "importScripts('translated_app.js');\n");
+        write(bundle, "translated_app.js", "// app\n");
+
+        // The web build's last step, exactly as every packaging path runs it.
+        JavaScriptCacheBusting.apply(bundle);
+        String versioned = read(new File(bundle, "index.html"));
+        assertTrue(versioned.contains("js/cn1-extension-host.js?v="), versioned);
+        assertTrue(versioned.contains("cn1-pwa.js?v="), versioned);
+
+        ExtensionUsage usage = new ExtensionUsage();
+        usage.pages.add("popup");
+        File app = new File(dir, "app");
+        ExtensionPages.write(bundle, app, usage);
+
+        String popup = read(new File(app, "popup.html"));
+        int ctx = popup.indexOf("<script src=\"ctx-popup.js\"></script>");
+        int api = popup.indexOf("<script src=\"../ext-api.js\"></script>");
+        int host = popup.indexOf("<script src=\"js/cn1-extension-host.js\"></script>");
+        assertTrue(ctx >= 0 && api > ctx && host > api, popup);
+        // The deleted offline-support script must not be loaded by an extension page.
+        assertFalse(popup.contains("cn1-pwa.js"), popup);
+        assertFalse(new File(app, "cn1-pwa.js").exists());
+        assertFalse(popup.contains("?v="), popup);
+        assertTrue(popup.contains("<link rel=\"stylesheet\" href=\"style.css\">"), popup);
+        assertTrue(popup.contains("<script src=\"inline-1.js\"></script>"), popup);
+        assertEquals("var inline = 1;", read(new File(app, "inline-1.js")));
+    }
+
+    @Test
+    void onlyTheVersionQueryIsDropped() {
+        assertEquals("<script src=\"a.js\"></script><link href='b.css'>",
+                ExtensionPages.unversion("<script src=\"a.js?v=0123abcdEF45\"></script><link href='b.css?v=ff'>"));
+        // Not ours: another query, an external URL, a query in the middle, a mismatched quote.
+        String keep = "<script src=\"a.js?x=1\"></script><script src=\"https://h/x.js?v=1\"></script>"
+                + "<img src=\"a.png?v=12&w=3\"><script src=\"c.js?v=12'></script>";
+        assertEquals(keep, ExtensionPages.unversion(keep));
+    }
+}
