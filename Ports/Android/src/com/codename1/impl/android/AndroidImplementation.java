@@ -2636,20 +2636,45 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             return;
         }
         final Form f = Display.getInstance().getCurrent();
-        f.addSizeChangedListener(new ActionListener() {
+        // The callback waits for the window to settle at its size without the keyboard: the
+        // resize the keyboard going down brings. Not every keyboard brings one -- a window that
+        // pans, a floating keyboard, a hardware keyboard with none on screen, or a keyboard
+        // already down -- and waiting on the resize alone never called back then: the Toolbar's
+        // menu did not open when tapped while a field was edited. So it runs on the resize or
+        // after KEYBOARD_SETTLE_MS, whichever comes first, and once. Both run on the EDT.
+        final boolean[] finished = new boolean[1];
+        final ActionListener[] resized = new ActionListener[1];
+        final Runnable finish = new Runnable() {
+            @Override
+            public void run() {
+                if (finished[0]) {
+                    return;
+                }
+                finished[0] = true;
+                if (f != null) {
+                    f.removeSizeChangedListener(resized[0]);
+                }
+                onFinish.run();
+            }
+        };
+        resized[0] = new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                f.removeSizeChangedListener(this);
-                Display.getInstance().callSerially(new Runnable() {
-                    @Override
-                    public void run() {
-                        onFinish.run();
-                    }
-                });
+                Display.getInstance().callSerially(finish);
             }
-        });
+        };
+        if (f != null) {
+            f.addSizeChangedListener(resized[0]);
+        }
         stopEditing(true);
+        CN.setTimeout(KEYBOARD_SETTLE_MS, finish);
     }
+
+    /**
+     * How long stopTextEditing(Runnable) waits for the resize the keyboard going down brings
+     * before it calls back without one. Long enough for the keyboard's own hide animation.
+     */
+    private static final int KEYBOARD_SETTLE_MS = 500;
 
 
     protected void setLastSizeChangedWH(int w, int h) {

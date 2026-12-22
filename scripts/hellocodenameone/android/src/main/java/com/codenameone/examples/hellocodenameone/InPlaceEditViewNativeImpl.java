@@ -60,6 +60,11 @@ public class InPlaceEditViewNativeImpl {
                             Display.getInstance().callSerially(() -> InPlaceEditViewTest.onError(highlight));
                             return;
                         }
+                        String stop = stopWithoutKeyboardProblem(androidImpl, ta);
+                        if (stop != null) {
+                            Display.getInstance().callSerially(() -> InPlaceEditViewTest.onError(stop));
+                            return;
+                        }
                         for (int i = 0; i < 50; i++) {
                             // Start editing
                             callOnEdtAndWait(() -> InPlaceEditView.edit(androidImpl, ta, ta.getConstraint()));
@@ -131,6 +136,32 @@ public class InPlaceEditViewNativeImpl {
             return "the UI thread did not answer the focus highlight check";
         }
         return problem[0];
+    }
+
+    /// stopTextEditing(Runnable) called back only on the resize the keyboard going down brings.
+    /// With no keyboard on screen to go down -- a window that pans, a floating keyboard, a
+    /// hardware keyboard -- nothing resized and it never called back, so the Toolbar's menu did
+    /// not open when tapped while a field was edited. Editing starts here with the on-screen
+    /// keyboard suppressed, so the stop has no resize to wait for.
+    ///
+    /// @return why the check failed, or null when the callback ran
+    private static String stopWithoutKeyboardProblem(final AndroidImplementation impl, final TextArea ta)
+            throws Throwable {
+        callOnEdtAndWait(() -> Display.getInstance().setProperty("showVkb", "false"));
+        try {
+            callOnEdtAndWait(() -> InPlaceEditView.edit(impl, ta, ta.getConstraint()));
+            // the edit starts on the UI thread, and a keyboard an earlier test left up goes down
+            // with a resize of its own: let both settle so the stop below brings none
+            Thread.sleep(1500);
+            final java.util.concurrent.CountDownLatch called = new java.util.concurrent.CountDownLatch(1);
+            callOnEdtAndWait(() -> impl.stopTextEditing(called::countDown));
+            if (!called.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                return "stopTextEditing(Runnable) never called back: no keyboard went down, so no resize came";
+            }
+            return null;
+        } finally {
+            callOnEdtAndWait(() -> Display.getInstance().setProperty("showVkb", null));
+        }
     }
 
     private static android.view.View findSurface(android.view.View view) {
