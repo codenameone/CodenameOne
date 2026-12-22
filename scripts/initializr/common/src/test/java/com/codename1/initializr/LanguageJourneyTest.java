@@ -25,7 +25,11 @@ package com.codename1.initializr;
 import com.codename1.initializr.model.GeneratorModel;
 import com.codename1.initializr.model.Template;
 import com.codename1.testing.AbstractTest;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
 import com.codename1.ui.Display;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextField;
 
 /// The language and starting-point journey: switching languages keeps the chosen
 /// complete app where the new language has it, and every complete app has a
@@ -93,6 +97,52 @@ public class LanguageJourneyTest extends AbstractTest {
                 assertTrue(Initializr.buildNote(t).indexOf("python-backend") >= 0, t + " names its Python server");
             }
         }
+
+        // The main class is a Java class in every language, a Python project's included, so
+        // a reserved word is refused there and in any part of the package.
+        TextField mainClass = (TextField) find(Display.getInstance().getCurrent(), "Main Class Name");
+        assertNotNull(mainClass, "the main class field");
+        mainClass.setText("class");
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "reserved word such as class"),
+                "a reserved word is named as the reason");
+        mainClass.setText("MyAppName");
+        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserved word such as") == null,
+                "a valid name clears the reason");
+        assertTrue(Initializr.isReservedWord("int") && !Initializr.isReservedWord("Int"),
+                "only the exact word is reserved");
         return true;
+    }
+
+    private static Component find(Container parent, String hint) {
+        for (int i = 0; i < parent.getComponentCount(); i++) {
+            Component c = parent.getComponentAt(i);
+            if (c instanceof TextField && hint.equals(((TextField) c).getHint())) {
+                return c;
+            }
+            if (c instanceof Container) {
+                Component inner = find((Container) c, hint);
+                if (inner != null) {
+                    return inner;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Label findLabel(Container parent, String text) {
+        for (int i = 0; i < parent.getComponentCount(); i++) {
+            Component c = parent.getComponentAt(i);
+            if (c instanceof Label && ((Label) c).getText() != null && ((Label) c).getText().indexOf(text) >= 0
+                    && c.isVisible() && !c.isHidden()) {
+                return (Label) c;
+            }
+            if (c instanceof Container) {
+                Label inner = findLabel((Container) c, text);
+                if (inner != null) {
+                    return inner;
+                }
+            }
+        }
+        return null;
     }
 }

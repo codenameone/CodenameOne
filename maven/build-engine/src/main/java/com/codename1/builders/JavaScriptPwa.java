@@ -163,15 +163,20 @@ final class JavaScriptPwa {
             // An excluded file is left to the network: the worker never downloads it, and its
             // fetch handler passes requests for anything outside `assets` straight through.
             String plain = decoded(path);
-            int exclusion = matching(excluded, plain);
-            if (exclusion >= 0) {
-                if (startup.contains(plain)) {
-                    throw new IOException("javascript.pwa.precacheExclude pattern " + globs.get(exclusion)
-                            + " leaves out " + plain + ", which the app needs to start offline");
+            boolean exclude = false;
+            // Every pattern a file matches counts as matching something, so two patterns that
+            // overlap (assets/**, then assets/video/*.mp4) are both accepted.
+            for (int i = 0; i < excluded.size(); i++) {
+                if (excluded.get(i).matcher(plain).matches()) {
+                    if (startup.contains(plain)) {
+                        throw new IOException("javascript.pwa.precacheExclude pattern " + globs.get(i)
+                                + " leaves out " + plain + ", a file the app loads as it starts");
+                    }
+                    excludedSomething[i] = true;
+                    exclude = true;
                 }
-                excludedSomething[exclusion] = true;
-                continue;
             }
+            if (exclude) continue;
             urls.add(path);
             // index.html is never asked for under a ?v= (it is the shell, served by navigation),
             // and hosts commonly rewrite HTML (analytics, e-mail obfuscation, CSP nonces): a hash
@@ -239,9 +244,10 @@ final class JavaScriptPwa {
         return Pattern.compile(re.toString());
     }
 
-    /// The files the app cannot start offline without, as files are named (not URL-encoded): the
-    /// page and everything it loads itself, the worker and its scripts, and what the build
-    /// prefetches, which is by definition what the app fetches while it starts.
+    /// Files the app loads as it starts, as files are named (not URL-encoded): the page and the
+    /// scripts, stylesheets and manifest it loads, the worker and its scripts, and what the
+    /// build prefetches. Not every such file -- a resource the app opens from code is invisible
+    /// here -- but each of these is one an offline start cannot do without.
     private static Set<String> startupFiles(File app, List<String> prefetched) throws IOException {
         Set<String> out = new HashSet<String>(Arrays.asList("index.html", "worker.js"));
         File page = new File(app, "index.html");
@@ -253,7 +259,9 @@ final class JavaScriptPwa {
         File worker = new File(app, "worker.js");
         if (worker.isFile()) {
             for (String script : JavaScriptCacheBusting.importedScripts(read(worker))) {
-                out.add(decoded(script.substring(0, script.indexOf("?v="))));
+                String name = script.substring(0, script.indexOf("?v="));
+                while (name.startsWith("./")) name = name.substring(2);
+                out.add(decoded(name));
             }
         }
         out.addAll(prefetched);
@@ -268,14 +276,6 @@ final class JavaScriptPwa {
         } catch (UnsupportedEncodingException | IllegalArgumentException e) {
             return path;
         }
-    }
-
-    /// The index of the first pattern `plain` matches, or -1.
-    private static int matching(List<Pattern> patterns, String plain) {
-        for (int i = 0; i < patterns.size(); i++) {
-            if (patterns.get(i).matcher(plain).matches()) return i;
-        }
-        return -1;
     }
 
     private static Object manifestValue(String field, String value) throws IOException {

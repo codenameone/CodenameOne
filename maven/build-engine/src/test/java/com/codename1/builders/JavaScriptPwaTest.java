@@ -231,14 +231,34 @@ class JavaScriptPwaTest {
             put(app.toPath().resolve("index.html"), "<!doctype html><html><head><title>App</title>"
                     + "<link rel=\"stylesheet\" href=\"./style.css\"><script src=\"js/fontmetrics.js\"></script>"
                     + "</head><body><script src=\"browser_bridge.js\"></script></body></html>");
-            put(app.toPath().resolve("worker.js"), "importScripts('translated_app.js', 'my app.js');");
+            put(app.toPath().resolve("worker.js"), "importScripts('translated_app.js', './my app.js');");
             BuildRequest request = request();
             request.putArgument("javascript.prefetch", "assets/theme.res");
             request.putArgument("javascript.pwa.precacheExclude", c[0]);
             IOException failure = assertThrows(IOException.class, () -> JavaScriptPwa.write(app, request), c[0]);
-            assertTrue(failure.getMessage().contains(c[1] + ", which the app needs to start offline"),
+            assertTrue(failure.getMessage().contains(c[1] + ", a file the app loads as it starts"),
                     failure.getMessage());
         }
+    }
+
+    @Test void overlappingExclusionsAndAHandWrittenPrefetchAreAccepted() throws Exception {
+        File app = bundle();
+        Files.createDirectories(app.toPath().resolve("assets/video"));
+        put(app.toPath().resolve("assets/video/intro.mp4"), "video");
+        put(app.toPath().resolve("assets/a&b.ttf"), "font");
+        // The page warms the video itself; a prefetch is a hint, so leaving it out is fine.
+        put(app.toPath().resolve("index.html"), "<!doctype html><html><head><title>App</title>"
+                + "<link rel=\"prefetch\" href=\"assets/video/intro.mp4\"></head><body>app</body></html>");
+        BuildRequest request = request();
+        request.putArgument("javascript.prefetch", "assets/a&b.ttf");
+        // Both patterns match the video: each counts as matching something.
+        request.putArgument("javascript.pwa.precacheExclude", "assets/video/**, assets/video/*.mp4");
+        JavaScriptPwa.write(app, request);
+        String html = read(new File(app, "index.html"));
+        assertFalse(read(new File(app, "sw.js")).contains("intro.mp4"));
+        // An ampersand in a file name is an entity in the attribute, never a raw one.
+        assertTrue(html.contains("href=\"assets/a&amp;b.ttf?v="), html);
+        assertFalse(html.contains("href=\"assets/a&b.ttf"), html);
     }
 
     @Test void aPrefetchIsCheckedWhateverThePageAndInItsExactCase() throws Exception {

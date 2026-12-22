@@ -89,7 +89,9 @@ final class JavaScriptCacheBusting {
     private static final Pattern REL = Pattern.compile(
             "\\brel\\s*=\\s*(['\"])([^'\"]*)\\1", Pattern.CASE_INSENSITIVE);
     /// A prefetch this step wrote: dropped and written again on every run, so a rebuild never
-    /// keeps one naming the previous build's version.
+    /// keeps one naming the previous build's version. A link written by hand in exactly this
+    /// form, a 12-digit version included, could only have been copied from a build's output,
+    /// and would name that build's files.
     private static final Pattern GENERATED_PREFETCH = Pattern.compile(
             "<link rel=\"prefetch\" href=\"[^\"]*\\?v=[0-9a-f]{12}\"(?: crossorigin)?>\n");
 
@@ -214,8 +216,9 @@ final class JavaScriptCacheBusting {
         return at.isFile();
     }
 
-    /// The bundle files `html` loads itself: its scripts, and the targets of its stylesheet,
-    /// manifest, prefetch and preload links, as written (still URL-encoded) and without a query.
+    /// The bundle files `html` loads itself: its scripts and the targets of its stylesheet,
+    /// manifest and module preload links, as written (still URL-encoded) and without a query.
+    /// A prefetch or preload link is a hint, not a load: the page works without its target.
     static List<String> pageFiles(String html) {
         List<String> out = new ArrayList<String>();
         Matcher script = SCRIPT_SRC.matcher(html);
@@ -236,7 +239,7 @@ final class JavaScriptCacheBusting {
 
     private static boolean loadsAtStart(String rel) {
         for (String token : rel.trim().split("\\s+")) {
-            for (String kind : new String[] {"stylesheet", "manifest", "prefetch", "preload", "modulepreload"}) {
+            for (String kind : new String[] {"stylesheet", "manifest", "modulepreload"}) {
                 if (kind.equalsIgnoreCase(token)) {
                     return true;
                 }
@@ -264,13 +267,30 @@ final class JavaScriptCacheBusting {
     }
 
     private static void appendPrefetch(String html, StringBuilder links, String href, String mode) {
-        String attr = "href=\"" + href + "\"";
+        String attr = "href=\"" + escapeAttribute(href) + "\"";
         // One the page already names, as a prefetch or a preload, is left to the page.
         if (html.contains("rel=\"prefetch\" " + attr) || html.contains("rel=\"preload\" " + attr)
                 || links.indexOf(attr) >= 0) {
             return;
         }
         links.append("<link rel=\"prefetch\" ").append(attr).append(mode).append(">\n");
+    }
+
+    /// `value` as the text of a double-quoted HTML attribute: a file may be named `a&b.ttf` or
+    /// even `a"b.ttf`, and the browser decodes the entity before it resolves the URL.
+    private static String escapeAttribute(String value) {
+        StringBuilder out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '&': out.append("&amp;"); break;
+                case '"': out.append("&quot;"); break;
+                case '<': out.append("&lt;"); break;
+                case '>': out.append("&gt;"); break;
+                default: out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     static String versionImports(File app, String js) throws IOException {

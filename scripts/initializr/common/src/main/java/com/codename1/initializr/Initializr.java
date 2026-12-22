@@ -1488,10 +1488,13 @@ public class Initializr extends Lifecycle {
 
         String appNameMessage = isValidClassName(appName) || appName.length() == 0
                 ? ""
+                : isReservedWord(appName)
+                ? "Main class cannot be a Java reserved word such as " + appName + "."
                 : "Main class must start with a letter and use only letters and digits.";
         String packageMessage = isValidPackageName(packageName) || packageName.length() == 0
                 ? ""
-                : "Package must use dot-separated identifiers with letters and digits only.";
+                : "Package must use dot-separated identifiers with letters and digits only, none of them a "
+                + "Java reserved word.";
 
         appNameError.setText(appNameMessage);
         appNameError.setHidden(appNameMessage.length() == 0);
@@ -1515,7 +1518,27 @@ public class Initializr extends Lifecycle {
                 return false;
             }
         }
-        return true;
+        return !isReservedWord(value);
+    }
+
+    /// The Java keywords and literals: a class or package named after one does not compile,
+    /// and a Python project's main class is a Java class too.
+    private static final String[] RESERVED_WORDS = {
+        "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
+        "continue", "default", "do", "double", "else", "enum", "extends", "false", "final", "finally",
+        "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long",
+        "native", "new", "null", "package", "private", "protected", "public", "return", "short",
+        "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws",
+        "transient", "true", "try", "void", "volatile", "while"
+    };
+
+    static boolean isReservedWord(String value) {
+        for (String word : RESERVED_WORDS) {
+            if (word.equals(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isValidPackageName(String value) {
@@ -1552,7 +1575,7 @@ public class Initializr extends Lifecycle {
                 return false;
             }
         }
-        return true;
+        return !isReservedWord(value.substring(start, end));
     }
 
     private boolean isAsciiLetter(char c) {
