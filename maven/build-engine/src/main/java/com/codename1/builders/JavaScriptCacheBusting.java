@@ -149,7 +149,9 @@ final class JavaScriptCacheBusting {
     /// Adds a `<link rel="preload">` to `html`'s head for each worker import (as a script, the
     /// URL the worker asks for) and each `fetched` path (as a fetch, under the bundle version,
     /// the URL the port asks for). A worker reads the HTTP cache the page filled, so its import
-    /// finds the script already downloaded. A `fetched` path that is not a file of the bundle
+    /// finds the script already downloaded -- or revalidates it, under `no-cache`, the backend's
+    /// default. A host that answers with `no-store` would have the worker download it again;
+    /// nothing Codename One ships or documents sends that for a web build's files. A `fetched` path that is not a file of the bundle
     /// fails the build: a misspelled hint would otherwise preload nothing, silently.
     static String preload(File app, String html, List<String> imports, List<String> fetched, String version)
             throws IOException {
