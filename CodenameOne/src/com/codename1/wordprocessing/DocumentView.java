@@ -1277,8 +1277,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         if (!chromeless) {
             // the theme's when it styles this UIID, dark mode included; otherwise the
-            // platform's dark setting (null when the platform cannot tell)
-            if (UIManager.getInstance().isThemeStyleDefined(getUIID())) {
+            // platform's dark setting (null when the platform cannot tell). A reflowed view is
+            // one continuous sheet with no desk: its sheets are cut to the height the view had
+            // when the text was laid out, and a phone's keyboard going down makes the view
+            // taller than that, so what shows below the last one is more of the sheet
+            if (reflow) {
+                g.setColor(0xffffff);
+            } else if (UIManager.getInstance().isThemeStyleDefined(getUIID())) {
                 g.setColor(getStyle().getBgColor());
             } else {
                 g.setColor(Boolean.TRUE.equals(Display.getInstance().isDarkMode()) ? DESK_DARK : DESK);

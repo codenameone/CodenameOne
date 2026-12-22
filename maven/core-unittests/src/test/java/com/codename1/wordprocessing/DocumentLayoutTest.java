@@ -408,4 +408,33 @@ class DocumentLayoutTest extends UITestBase {
                 : view.getModel().getDocument().page;
         assertEquals(own.width, view.getLayout().getPage(0).getWidth(), 0.01f);
     }
+
+    /// A reflowed view is one continuous sheet, and its sheets are cut to the height the view
+    /// had when the text was laid out. On a phone the keyboard going down leaves the view
+    /// taller than that, and the grey desk showed below the last sheet: a band across the
+    /// bottom of the screen until the text changed.
+    @FormTest
+    void aReflowedViewThatGrowsTallerIsSheetDownToItsBottom() {
+        DocumentView view = new DocumentView(DocumentEditingTest.doc(
+                DocumentEditingTest.para("p0", "the quick brown fox jumps over the lazy dog")));
+        com.codename1.ui.Form form = new com.codename1.ui.Form("doc", new com.codename1.ui.layouts.BorderLayout());
+        form.add(com.codename1.ui.layouts.BorderLayout.CENTER, view);
+        form.show();
+        view.setReflow(true);
+        com.codename1.ui.Image canvas = com.codename1.ui.Image.createImage(400, 900);
+        form.setSize(new com.codename1.ui.geom.Dimension(400, 300));
+        form.revalidate();
+        form.paintComponent(canvas.getGraphics(), true);
+        int shortHeight = view.getHeight();
+        int width = view.getWidth();
+        form.setSize(new com.codename1.ui.geom.Dimension(400, 900));
+        form.revalidate();
+        assertEquals(width, view.getWidth(), "only the height changes, as when a keyboard goes down");
+        assertTrue(view.getHeight() > shortHeight + 300, "the view grew: " + shortHeight + " -> " + view.getHeight());
+        form.paintComponent(canvas.getGraphics(), true);
+        int[] rgb = canvas.getRGB();
+        int bottom = view.getAbsoluteY() + view.getHeight() - 10;
+        assertEquals(0xffffff, rgb[bottom * 400 + 200] & 0xffffff,
+                "below the text, at the bottom of the grown view, is the sheet");
+    }
 }
