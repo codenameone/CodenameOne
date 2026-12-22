@@ -336,10 +336,12 @@ public final class HomeScreen {
         Container topPart = new Container(BoxLayout.y());
         Label mark = new Label("", "BrandMark");
         mark.setMaterialIcon(FontImage.MATERIAL_AUTO_AWESOME_MOSAIC, 3.6f);
-        // a row of its own: centred vertically, laid out at the tile's own square size
-        // (a box row stretched it to the label's height) and spaced from the button by
-        // the row's margin
-        Container brand = new Container(new FlowLayout(Component.LEFT, Component.CENTER), "BrandRow");
+        // a row of its own: laid out at the tile's own square size (a box row stretched it to
+        // the label's height) and spaced from the button by the row's margin. The name is
+        // centred on the tile by the row: without vAlignByRow a flow layout centres its block
+        // of rows in the container and leaves each one top aligned in its row, so the name
+        // sat level with the tile's top edge
+        Container brand = new Container(new FlowLayout(Component.LEFT, Component.CENTER, true), "BrandRow");
         brand.add(mark);
         brand.add(Shell.label("Quantum Office", "Brand"));
         topPart.add(brand);
