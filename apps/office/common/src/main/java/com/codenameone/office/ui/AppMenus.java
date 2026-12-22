@@ -509,6 +509,16 @@ public final class AppMenus {
         return !"HTML5".equals(CN.getPlatformName()) || com.codename1.ui.Display.getInstance().isNativeTitle();
     }
 
+    /// Whether `install` puts the entries in the form's side menu rather than a menu bar: on a
+    /// device, and in a browser with no menu bar.
+    ///
+    /// #### Returns
+    ///
+    /// true when the menus are side menu rows
+    static boolean inSideMenu() {
+        return !CN.isDesktop() || !hasMenuBar();
+    }
+
     /// Installs the entries on a form: its menu bar on the desktop, its side menu on a
     /// device and in a browser with no menu bar.
     ///
@@ -529,7 +539,7 @@ public final class AppMenus {
                 }
             });
         }
-        if (!CN.isDesktop() || !hasMenuBar()) {
+        if (inSideMenu()) {
             installSideMenu(form);
             return;
         }

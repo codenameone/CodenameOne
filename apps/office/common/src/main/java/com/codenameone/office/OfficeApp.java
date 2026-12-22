@@ -2590,6 +2590,13 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         windowMenu(m);
         helpMenu(m, strips.getCommands(), f, editor.getKind());
         m.install(f);
+        if (!CN.isDesktop()) {
+            // Back on a phone or a tablet closes the file and returns to the file list, as
+            // Close does. With no back command Android's Back put the whole app away from
+            // inside a document. A desktop's Escape is the back key, and there it must not
+            // close the file
+            f.setBackCommand(Command.create("Close", null, e -> doc.close()));
+        }
         f.show();
         strips.refresh();
         // the first open of each editor offers its tour, once; Help keeps it after that
