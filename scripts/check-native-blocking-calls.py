@@ -73,7 +73,8 @@ Rules:
      lock and the I/O both run parked. Reported on the lock line; a
      `cn1-blocking` reason cannot excuse it ("holders never wait" is false).
   7. a signal handler -- a function passed to signal() or set as sa_sigaction /
-     sa_handler -- that builds a Java object (__NEW_INSTANCE_*) calls
+     sa_handler, cast or not, by assignment or designated initializer -- that
+     builds a Java object (__NEW_INSTANCE_*) calls
      CN1_LOOP_UNPARK_IF_PARKED first. The translator parks loops that cannot
      allocate (LoopParking, CN1_LOOP_PARK), and a null dereference inside one
      faults onto a thread the collector holds as stopped; building the
@@ -1547,8 +1548,15 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
 # cn1ThrowNullPointerHere, throwException itself), but a port's own handler builds the
 # exception BEFORE throwException can resume, and on iOS and Linux the port's handler is
 # the one installed last, replacing the runtime's cn1FaultHandler.
-SIGNAL_INSTALL = re.compile(r'\bsignal\s*\(\s*SIG[A-Z0-9]+\s*,\s*&?\s*([A-Za-z_]\w*)\s*\)'
-                            r'|\bsa_(?:sigaction|handler)\s*=\s*&?\s*([A-Za-z_]\w*)\s*;')
+# The signal number may be any expression (`signal(sigs[i], h)`), the handler may be cast
+# (`(sighandler_t)h`, `(void (*)(int))h`), and a sigaction field may be set in a designated
+# initializer (`{ .sa_sigaction = h, ... }`). A positional initializer of struct sigaction
+# is not recognized; nothing in the tree writes one.
+_HANDLER_CAST = r'(?:\(\s*(?:\w+\s*\**|\w+\s*\(\s*\*\s*\)\s*\([^()]*\))\s*\)\s*)?'
+SIGNAL_INSTALL = re.compile(r'\bsignal\s*\(\s*[^,()]+(?:\([^()]*\)[^,()]*)*,\s*' + _HANDLER_CAST
+                            + r'&?\s*([A-Za-z_]\w*)\s*\)'
+                            r'|\bsa_(?:sigaction|handler)\s*=\s*' + _HANDLER_CAST
+                            + r'&?\s*([A-Za-z_]\w*)\s*[;,}]')
 JAVA_OBJECT_NEW = re.compile(r'\b__NEW_INSTANCE_\w+\s*\(')
 LOOP_UNPARK = re.compile(r'\bCN1_LOOP_UNPARK_IF_PARKED\s*\(|\bcn1LoopResumeSlow\s*\(')
 
@@ -1994,6 +2002,28 @@ def self_test():
          'static void h(int sig) { abort(); }\nvoid j(void) { %s }\nvoid i(void) { signal(SIGABRT, h); }\n' % npe),
         ('rule 7: an install in a comment or a #define does not count', False,
          '// signal(SIGSEGV, h);\n#define X signal(SIGSEGV, h)\nstatic void h(int sig) { %s }\n' % npe),
+        ('rule 7: the signal number is a variable', True,
+         'static void h(int sig) { %s }\nvoid i(int s) { signal(s, h); }\n' % npe),
+        ('rule 7: the signal number is an expression with a call in it', True,
+         'static void h(int sig) { %s }\nvoid i(void) { signal(sigs[idx(2)], h); }\n' % npe),
+        ('rule 7: the handler is cast to a typedef', True,
+         'static void h(int sig) { %s }\nvoid i(void) { signal(SIGSEGV, (sighandler_t)h); }\n' % npe),
+        ('rule 7: the handler is cast to a function pointer', True,
+         'static void h(int sig) { %s }\nvoid i(void) { signal(SIGSEGV, (void (*)(int))&h); }\n' % npe),
+        ('rule 7: a designated initializer, mid-list', True,
+         'static void h(int s, siginfo_t* si, void* c) { %s }\n'
+         'void i(void) { struct sigaction sa = { .sa_sigaction = h, .sa_flags = SA_SIGINFO }; }\n' % npe),
+        ('rule 7: a designated initializer, last', True,
+         'static void h(int sig) { %s }\nvoid i(void) { struct sigaction sa = { .sa_handler = h }; }\n' % npe),
+        ('rule 7: a cast to an sa_handler field', True,
+         'static void h(int sig) { %s }\nvoid i(void) { struct sigaction sa; sa.sa_handler = (void (*)(int))h; }\n'
+         % npe),
+        ('rule 7: restoring SIG_DFL by variable does not name a handler', False,
+         'static void h(int sig) { signal(sig, SIG_DFL); raise(sig); }\nvoid j(void) { %s }\n'
+         'void i(int s) { signal(s, h); }\n' % npe),
+        ('rule 7: a word ending in signal is not an install', False,
+         'static void h(int sig) { %s }\nvoid i(void) { pthread_cond_signal(&c); dispatch_semaphore_signal(s); }\n'
+         % npe),
     ]
     for label, want, src in rule7:
         got = fault_handler_findings(src)
