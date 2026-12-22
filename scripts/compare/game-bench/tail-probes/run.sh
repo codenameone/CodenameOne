@@ -12,7 +12,8 @@
 #                                              (/proc/<pid>/task/*/schedstat), e.g. /w/cn1build/BenchGame or
 #                                              /w/bevy-bin/bench-game
 #
-# Results for the series in ../RESULTS.md are in its notes.
+# BENCH_CAPPED=1 runs the Codename One arm (gc, threads) at Display's default frame-rate lock instead
+# of uncapped, as ../run.sh does. Results for the series in ../RESULTS.md are in its notes.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ENGINE=$(command -v podman || command -v docker)
@@ -27,13 +28,13 @@ control)
 gc)
     run "cmake -S /w/cn1dist -B /tmp/b -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-19 -DCMAKE_ASM_COMPILER=clang-19 \
            -DCN1_THIN_LTO=OFF -DCMAKE_C_FLAGS=-DCN1_GC_CONFORM >/dev/null && cmake --build /tmp/b -j\$(nproc) >/dev/null
-         $XVFB BENCH_N=${2:-20000} BENCH_DUR=${1:-60} CN1_GC_PROBE=1
+         $XVFB BENCH_N=${2:-20000} BENCH_DUR=${1:-60} BENCH_CAPPED=${BENCH_CAPPED:-} CN1_GC_PROBE=1
          /tmp/b/BenchGame > /tmp/o.log 2>&1 || true
          grep -o 'RESULT.*' /tmp/o.log; grep '^\[GCSTALL\]' /tmp/o.log"
     ;;
 threads)
     BIN=${1:?binary path inside the image}
-    run "$XVFB BENCH_N=${2:-20000} BENCH_DUR=40 WGPU_BACKEND=gl LIBGL_ALWAYS_SOFTWARE=1
+    run "$XVFB BENCH_N=${2:-20000} BENCH_DUR=40 BENCH_CAPPED=${BENCH_CAPPED:-} WGPU_BACKEND=gl LIBGL_ALWAYS_SOFTWARE=1
          $BIN > /tmp/o.log 2>&1 & P=\$!
          snap() { for t in /proc/\$P/task/*; do echo \"\$(basename \$t) \$(tr ' ' _ < \$t/comm) \$(cat \$t/schedstat)\"; done; }
          sleep 12; snap > /tmp/a; sleep 20; snap > /tmp/b; wait \$P || true

@@ -468,7 +468,7 @@ evidence:
   - {id: contributing, kind: doc, title: "CONTRIBUTING.md: how to contribute; no contributor license agreement or copyright assignment is requested", path: CONTRIBUTING.md}
   - id: game-bench-2026-12
     kind: benchmark
-    title: "2D game benchmark: 1,000 to 20,000 bouncing rectangles with grid collision, Codename One (native Linux build, ordinary 2D drawing, not GameView) vs libGDX, Godot 4.3 GDScript, Godot 4.3 C# (.NET 8) and Bevy 0.14, every engine uncapped, arm64 Linux with software GL, medians of 4 interleaved rounds"
+    title: "2D game benchmark: 1,000 to 20,000 bouncing rectangles with grid collision, Codename One (native Linux build, ordinary 2D drawing, not GameView) vs libGDX, Godot 4.3 GDScript, Godot 4.3 C# (.NET 8) and Bevy 0.14, every engine set to run uncapped, arm64 Linux with software GL, medians of 4 interleaved rounds"
     path: scripts/compare/game-bench/RESULTS.md
     harness: scripts/compare/game-bench
     date: 2026-12-22
@@ -478,6 +478,9 @@ evidence:
       - "PSS mid-run: Codename One 37-43 MB, libGDX 154-159 MB, Godot GDScript 172-196 MB, Godot C# 212-239 MB, Bevy 128-203 MB"
       - "Unpacked size: Codename One 7.1 MB, libGDX 13.1 MB plus a JDK, Bevy 40.0 MB; Godot measured as its editor binaries (98.8 MB, C# 153.8 MB without the .NET runtime), an upper bound"
       - "Median step at 1k, 5k and 20k: Codename One 0.03, 0.19 and 1.40 ms, libGDX 0.105, 0.41 and 3.09 ms, Godot GDScript 4.64, 18.515 and 95.555 ms, Godot C# 0.105, 0.41 and 3.205 ms, Bevy 0.095, 0.35 and 2.26 ms; Codename One the lowest in every round at every size"
+      - "A second 4x60 series with only Codename One at its default frame pacing (round loads 7.91, 6.03, 5.57, 9.68), median step at 20k by round: Codename One 1.28, 1.30, 1.23 and 1.20 ms, Bevy 1.66, 1.29, 1.60 and 1.94 ms, libGDX 2.18 to 3.21 ms, Godot C# 2.05 to 2.66 ms"
+      - "Step thread CPU over 20 s at 20k, uncapped (tail-probes/run.sh threads, after the series, host load average 39 to 82): Codename One 18.9 s in 107 slices, libGDX 11.5 s in 2,750, Godot C# 11.4 s in 6,066, Bevy 3.7 s in 11,296, the engines drawing through 12 llvmpipe threads"
+      - "Same-compiler translator A/B (clang 19, 4 interleaved rounds of 30 s, uncapped): median step at 1k, 5k and 20k 0.35, 0.90 and 5.33 ms with the translator at the branch's merge base, 0.05, 0.305 and 2.245 ms with this one"
       - "Step p99 at 5k and 20k: Codename One 7.43 and 61.9 ms, libGDX 6.46 and 30.9 ms, Godot C# 2.91 and 15.0 ms, Bevy 3.89 and 21.4 ms"
       - "Slowest step at 5k and 20k: Codename One 155.00 and 149.05 ms (20k ranged 118.6 to 186.3 ms over rounds), libGDX 103.63 and 119.58 ms, Godot GDScript 138.63 and 658.63 ms, Godot C# 58.24 and 84.48 ms, Bevy 24.12 and 84.03 ms"
       - "Cold start (first run of each round, page cache dropped and the drop awaited): Bevy 1,547 ms, Codename One 2,088 ms, libGDX 3,971 ms, Godot C# 5,929 ms, Godot GDScript 9,032 ms; warm start (N=5000): Bevy 298 ms, Codename One 353 ms"

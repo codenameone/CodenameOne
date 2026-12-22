@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Game benchmark: Codename One (native Linux build) vs libGDX vs Godot 4 vs Bevy.
 #   scripts/compare/game-bench/run.sh [rounds] [duration_s]     (defaults 5, 60; podman or docker, arm64)
+# BENCH_ARMS and BENCH_NS narrow the arms and sizes (see bench.py); BENCH_CAPPED=1 runs the Codename
+# One arm at Display's default frame-rate lock instead of uncapped. All three are passed through.
 # Builds the image (all arms, Xvfb, Mesa software GL), runs the interleaved rounds privileged
 # (cold runs drop the page cache), then writes results.json and RESULTS.md.
 # The Codename One input is translated on the host first (see build-cn1.sh).
@@ -9,10 +11,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROUNDS=${1:-5}; DUR=${2:-60}
 ENGINE=$(command -v podman || command -v docker)
 ROOT=$(cd "$HERE/../../.." && pwd)
-# Re-translate when the translator (which carries the C runtime) or the game is newer than the dist:
-# reusing a stale one measures the old generated C and runtime without a word.
+# Re-translate when anything the translation reads is newer than the dist: the translator (which
+# carries the C runtime), core, the Linux port, JavaAPI or the game. Reusing a stale dist measures the
+# old generated C and runtime without a word.
 if [ ! -f "$HERE/build/out/dist/CMakeLists.txt" ] || [ -n "$(find "$ROOT/vm/ByteCodeTranslator/target/ByteCodeTranslator-1.0-SNAPSHOT.jar" \
-        "$HERE/cn1/BenchGame.java" -newer "$HERE/build/out/dist/CMakeLists.txt" 2>/dev/null)" ]; then
+        "$ROOT/vm/JavaAPI/target/JavaAPI-1.0-SNAPSHOT.jar" "$ROOT/maven/core/target/classes" "$ROOT/maven/linux/target/classes" \
+        "$HERE/cn1/BenchGame.java" -type f -newer "$HERE/build/out/dist/CMakeLists.txt" 2>/dev/null | head -1)" ]; then
     "$HERE/build-cn1.sh"
 fi
 "$ENGINE" build --platform linux/arm64 --build-arg HOSTDIST="$HERE/build/out/dist" -t cn1-game-bench -f "$HERE/Containerfile" "$HERE"
@@ -22,7 +26,7 @@ CTL=$(mktemp -d "$HERE/build/ctl.XXXX")
     else "$ENGINE" machine ssh 'sudo sh -c "sync; echo 3 > /proc/sys/vm/drop_caches"'; fi
     touch "$CTL/ack"; fi; sleep 0.05; done) & DROPPER=$!
 trap 'kill $DROPPER 2>/dev/null' EXIT
-"$ENGINE" run --rm --privileged --platform linux/arm64 -e BENCH_DUR="$DUR" \
+"$ENGINE" run --rm --privileged --platform linux/arm64 -e BENCH_DUR="$DUR" -e BENCH_CAPPED -e BENCH_ARMS -e BENCH_NS \
     -v "$HERE/bench.py:/w/bench.py:ro" -v "$HERE/cn1/BenchGame.java:/src/cn1.java:ro" -v "$HERE/libgdx/src/BenchGame.java:/src/gdx.java:ro" \
     -v "$HERE/godot/main.gd:/src/main.gd:ro" -v "$HERE/godot-cs/Main.cs:/src/Main.cs:ro" -v "$HERE/bevy/src/main.rs:/src/main.rs:ro" -v "$CTL:/ctl" \
     cn1-game-bench python3 /w/bench.py "$ROUNDS" > "$HERE/runs.jsonl"

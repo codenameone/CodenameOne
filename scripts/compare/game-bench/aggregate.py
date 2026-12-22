@@ -28,16 +28,19 @@ def g(f, n, k):
 def cell(f, n, k, d=2, scale=1.0):
     v = g(f, n, k)
     return '-' if v is None else ('%.*f' % (d, v * scale))
+def ratio(r):
+    return ('%.2fx' if r < 0.1 else '%.1fx') % r
 def table(title, k, d=2, scale=1.0):
     s = ['### ' + title, '', '| N | ' + ' | '.join(fws) + ' | ' + ' | '.join(f + ' / CN1' for f in fws[1:]) + ' |',
          '|---|' + '---|' * (len(fws) * 2 - 1)]
     for n in (1000, 5000, 20000):
         base = g('codenameone', n, k)
-        ratios = ['-' if g(f, n, k) is None or not base else '%.1fx' % (g(f, n, k) / base) for f in fws[1:]]
+        ratios = ['-' if g(f, n, k) is None or not base else ratio(g(f, n, k) / base) for f in fws[1:]]
         s.append('| %d | %s | %s |' % (n, ' | '.join(cell(f, n, k, d, scale) for f in fws), ' | '.join(ratios)))
     return '\n'.join(s) + '\n'
 md = ['# Game benchmark: Codename One vs libGDX vs Godot vs Bevy', '',
-      'Median over interleaved rounds. Ratio columns are arm / Codename One (above 1x = Codename One is lower).', '']
+      'Median over interleaved rounds. Ratio columns are arm / Codename One: above 1x the arm has the larger value, which is the',
+      'worse one in every table except frames rendered.', '']
 for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval max (ms)', 'f_max', 2, 1), ('Frame interval p50 (ms)', 'f_p50', 2, 1),
                     ('Frames over 16.7 ms (count in the run)', 'f_over', 0, 1), ('Frames rendered in the run', 'frames', 0, 1),
                     ('Simulation step p50 (ms, in-app)', 's_p50', 3, 1), ('Simulation step p99 (ms)', 's_p99', 3, 1),

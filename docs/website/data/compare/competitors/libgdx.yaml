@@ -9,7 +9,7 @@ website: https://libgdx.com
 summary: Java game development framework with one codebase for desktop, Android, iOS and the browser, under the Apache-2.0
   license.
 blurb: Java game framework on the JVM. On one 2D benchmark Codename One used about a quarter of libGDX's memory and
-  ran the median simulation step 2.2 to 3.5 times faster, though libGDX's worst steps were lower at 5k and 20k entities.
+  had the quicker median simulation step in every round, though libGDX's worst steps were lower at 5k and 20k entities.
 cells:
   reach.embedded:
     v: 'No: no embedded Linux target that runs without a desktop is listed'
@@ -116,7 +116,7 @@ edge:
 - claim: A smaller game. 7.1 MB unpacked against libGDX's 13.1 MB, which also needs a JDK beside it.
   src: ev:game-bench-2026-12
 - claim: A quicker simulation step. The median step was 0.03, 0.19 and 1.40 ms at 1k, 5k and 20k entities for Codename One,
-    and 0.105, 0.41 and 3.09 ms for libGDX, 2.2 to 3.5 times as long. Codename One was quicker in every round at every size.
+    and 0.105, 0.41 and 3.09 ms for libGDX. Codename One was quicker in every round at every size, on a loaded host.
   src: ev:game-bench-2026-12
 - claim: No JVM in the shipped game. Codename One compiles the Java to native code and reached its first frame cold in 2,088
     ms against libGDX's 3,971 ms, quicker in every round.
@@ -125,19 +125,19 @@ edge:
     as phones, desktop and the web.
   src: ev:doc-wearables
 abstract: |-
-  libGDX is a Java game framework that runs on the JVM, with one codebase for desktop, Android, iOS and the browser. We ran the same 2D benchmark on both. Codename One used about a quarter of libGDX's memory, reached its first frame cold in 2,088 ms against 3,971 ms, and its median simulation step was 2.2 to 3.5 times quicker. libGDX had the lower worst steps at 5,000 and 20,000 entities.
+  libGDX is a Java game framework that runs on the JVM, with one codebase for desktop, Android, iOS and the browser. We ran the same 2D benchmark on both. Codename One used about a quarter of libGDX's memory, reached its first frame cold in 2,088 ms against 3,971 ms, and its median simulation step was the quicker in every round. libGDX had the lower worst steps at 5,000 and 20,000 entities.
 
   The framework is half of the argument. Codename One is an application framework with a game layer: the same Java project builds the game's menus, its store screens and its server, for phones, the web, desktops, watches, TV and embedded Linux.
 story:
   - title: A quicker step, a longer tail
     body: |-
-      Codename One's median simulation step was **0.03 ms** at 1,000 entities, 0.19 ms at 5,000 and 1.40 ms at 20,000. libGDX's was 0.105, 0.41 and 3.09 ms, 2.2 to 3.5 times as long, and Codename One was quicker in every one of the four rounds at every size. Its translator turns the per-entity vector the step allocates into a local variable, so the step allocates nothing; HotSpot can do the same at run time.
+      Codename One's median simulation step was **0.03 ms** at 1,000 entities, 0.19 ms at 5,000 and 1.40 ms at 20,000. libGDX's was 0.105, 0.41 and 3.09 ms, and Codename One was quicker in every one of the four rounds at every size. How far ahead moved with the load on a busy host: libGDX's median at 20,000 entities ranged from 2.64 to 4.11 ms between rounds. Its translator turns the per-entity vector the step allocates into a local variable, so the step allocates nothing; HotSpot can do the same at run time.
 
       Above 1,000 entities the worst steps go the other way. libGDX's step p99 was 6.5 ms at 5,000 entities and 30.9 ms at 20,000, against Codename One's 7.4 and 61.9 ms, and its slowest step in a minute was 104 and 120 ms against 155 and 149 ms. At 1,000 entities Codename One's slowest step was the lower, 83 ms against 148 ms.
 
-      The cause is measured, and it is not the collector, which stopped the step for 2 ms in total in a 20 s run at 20,000 entities. The Codename One arm paints in software on the thread that runs the step, so with the frame rate uncapped that thread never idles. On the same host, a plain C loop of that shape with no runtime had a tail of the same order. libGDX's step thread waits on the GL driver for part of every frame. An uncapped Codename One game on this port carries that tail.
+      The cause is measured, and it is not the collector, which stopped the step for 2 ms in total in a 20 s run at 20,000 entities. The Codename One arm paints in software on the thread that runs the step, so with the frame rate uncapped that thread never idles. On the same host, a plain C loop with no runtime that never idles also had a long step tail, so the host makes one by itself; how much of Codename One's tail that accounts for was not separated. libGDX's step thread waits on the GL driver for part of every frame: over 20 s at 20,000 entities it ran 11.5 s of CPU, against 18.9 s for Codename One's. An uncapped Codename One game on this port carries that tail.
 
-      The test behind these figures is one 2D workload: a 1280x800 world of bouncing rectangles with grid collision, at 1,000 to 20,000 rectangles, every engine uncapped. It ran on arm64 Linux with software GL, on a VM shared with CI runners and loaded, in four interleaved rounds whose medians are reported. Codename One was built natively for Linux and drew with its ordinary 2D drawing.
+      The test behind these figures is one 2D workload: a 1280x800 world of bouncing rectangles with grid collision, at 1,000 to 20,000 rectangles, every engine set to run uncapped. It ran on arm64 Linux with software GL, on a VM shared with CI runners and loaded, in four interleaved rounds whose medians are reported. Codename One was built natively for Linux and drew with its ordinary 2D drawing.
     charts: [game-step]
   - title: No JVM in the shipped game
     body: |-

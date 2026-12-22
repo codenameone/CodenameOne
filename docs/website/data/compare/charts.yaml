@@ -504,7 +504,7 @@ charts:
     short: "Game step"
     ev: game-bench-2026-12
     title: Simulation step in a 2D game loop
-    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them, every engine uncapped: the slowest single step and the median simulation step, medians of 4 interleaved rounds on a loaded VM. Codename One's slowest step at 20k ranged from 119 to 186 ms between rounds; its step shares a thread with its software drawing, which never idles uncapped."
+    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them, every engine set to run uncapped: the slowest single step and the median simulation step, medians of 4 interleaved rounds on a loaded VM. Codename One's slowest step at 20k ranged from 119 to 186 ms between rounds; its step shares a thread with its software drawing, which never idles uncapped."
     unit: ms
     better: lower
     decimals: 2

@@ -2,7 +2,12 @@
 
 - **Host.** Apple silicon Mac running a podman machine (12 vCPU, 48 GiB): arm64 Debian bookworm, Xvfb 1280x800, Mesa llvmpipe
   (software GL). The VM is shared with seven self-hosted GitHub Actions runner containers, two databases and another session's
-  container, and none of them were stopped. Only ratios travel.
+  container, and none of them were stopped. The Mac itself was also running other build work. The VM's load average does not count
+  that, and it is the load the step times move with.
+  - Even the ratios move with load. Across the eight rounds of this branch's two series (this one and the paced one below), the
+    Codename One median step at 20k stayed within 1.20 to 1.40 ms in seven, and was 2.35 ms in the eighth. Over the same rounds
+    the engines' 20k medians moved by 1.9x to 2.3x (libGDX 2.18 to 4.11 ms, Godot C# 2.05 to 4.71 ms, Bevy 1.29 to 2.86 ms). On
+    a quieter round the gap narrows: in round 2 of the paced series Bevy's 20k median, 1.29 ms, was below Codename One's 1.30 ms.
   - Render-limited numbers are suspect under software GL, so the in-app simulation step time is reported separately.
   - Every arm measures the step the same way: a monotonic clock around the step, 10 microsecond histogram buckets, p50 and p99
     from the histogram, max exact.
@@ -16,7 +21,8 @@
   The previously published series ran Codename One at that default pacing, about 16 ms a frame. `BENCH_CAPPED=1` reproduces it,
   and only the Codename One arm reads it.
 - **This branch at the default pacing.** A 4x60 series of this branch, with only Codename One paced, ran at round loads of 7.91,
-  6.03, 5.57 and 9.68. It is not the published one, and its numbers are not ratios against the tables above.
+  6.03, 5.57 and 9.68. It is not the published one, and its numbers are not ratios against the tables above. Its runs are in
+  `data/runs-paced.jsonl`.
   - Median step: 0.030, 0.180 and 1.255 ms at 1k, 5k and 20k.
   - Step p99: 0.33, 1.42 and 23.3 ms. Slowest step: 12.7, 11.9 and 168 ms.
   - Steps over 16.7 ms at 20k: 10.9 per 1000.
@@ -32,9 +38,16 @@
     no Sprite scene and no GPU batching.
   - A `GameView` result needs that fixed first.
 - **Toolchain.** The Codename One arm is compiled and translated by this checkout (`build-cn1.sh`: core, the Linux port and the
-  translator from `maven/*/target` and `vm/ByteCodeTranslator`). `run.sh` re-translates whenever the translator jar or the game is
-  newer than the last translation. The C is built in the image by clang 19 with ThinLTO off, standing in for the zig cc (LLVM 19,
-  no LTO) the Linux builder ships with; see the Containerfile.
+  translator from `maven/*/target` and `vm/ByteCodeTranslator`). `run.sh` re-translates whenever the translator, JavaAPI, core, the
+  Linux port or the game is newer than the last translation. The C is built in the image by clang 19 with ThinLTO off, standing
+  in for the zig cc (LLVM 19, no LTO) the Linux builder ships with; see the Containerfile.
+  - The previously published series built this arm with the image's default compiler, gcc 12, and the previous translator. Its
+    Codename One step, 0.63 and 2.50 ms at 5k and 20k, therefore mixes both changes with this one.
+  - The translator alone, same compiler: the game was translated twice, against the same core, port and JavaAPI, once by the
+    translator at this branch's merge base and once by this branch's, then both were built in this image with clang 19 and run
+    interleaved, uncapped, for 4 rounds of 30 s. The Mac's load average was 20 to 114 during the runs, far above the series'.
+    Median step at 1k, 5k and 20k: 0.35, 0.90 and 5.33 ms with the previous translator, 0.05, 0.305 and 2.245 ms with this one.
+    This branch was lower in every round at every N. Every run is in `data/translator-ab.txt`.
 - **Cold start.** The first run of each round is the cold one. The page cache is dropped from the host through
   `podman machine ssh`, because the container's own write is refused, and bench.py now waits for every drop to be acknowledged.
   The previous series waited only for the first, so its cold starts (205 to 971 ms) cannot be compared with these.
@@ -44,30 +57,42 @@
 - **The Codename One step allocates nothing.** ParparVM's translator scalar-replaces the per-entity `Vec`, so the step's only
   allocation is the one-time cursor buffer. `tail-probes/run.sh gc` rebuilds the arm with `-DCN1_GC_CONFORM` and charges every
   stop of the step thread to a cause:
-  - Uncapped, 20 s at 1k and at 20k: 1 collection each, 5 and 2 ms of stall in total. The 1k run's slowest step was 130 ms anyway.
-  - At the default pacing, 20k for 60 s: 2 collections, 8 ms of stall in total, the largest single stop 1.9 ms. The step p99 and
-    slowest step were 16.3 and 106 ms in that same run.
-- **The tail needs no runtime.** `tail-probes/step-control.c` is the step's shape (a float loop over 20,000 entities, about 1.3
-  ms), then busy "paint", then a sleep to the end of the frame. There is no runtime, no collector and no allocation.
-  - `run.sh control 30 26 0` is the uncapped 20k arm: 26 ms of paint and no sleep. `run.sh control 30 12 17` is the arm at its
-    default pacing.
+  - Uncapped, 20 s at 1k and at 20k: 1 collection each, 5 and 2 ms of stall in total, the largest single stop 0.9 and 1.2 ms.
+    The slowest steps were 39 and 98 ms anyway.
+  - At the default pacing, 20k for 60 s: 2 collections, 10 ms of stall in total, the largest single stop 4.0 ms. The step p99
+    and slowest step were 12.4 and 67 ms in that same run.
+- **The probes ran after the series, in two sessions**, with the Mac at a load average of 39 to 82. Their output is in
+  `data/tail-probes-1.txt` (the arm uncapped, Bevy and the control) and `data/tail-probes-2.txt` (the arm at its default pacing,
+  libGDX and Godot C#).
+- **A thread that never idles gets a long tail on this host, runtime or not.** `tail-probes/step-control.c` is the step's
+  shape (a float loop over 20,000 entities, about 1.3 ms), then busy "paint", then a sleep to the end of the frame. There is no
+  runtime, no collector and no allocation.
+  - `run.sh control 30 26 0` stands in for the uncapped 20k arm: 26 ms of paint and no sleep. That is more paint than the arm
+    had, whose median frame was 12.4 ms. `run.sh control 30 12 17` is the arm at its default pacing.
+  - So the control shows the host makes a tail of this kind by itself. It does not measure how much of Codename One's tail
+    comes from the host.
   - Two interleaved pairs of 30 s runs gave these step tails:
 
     | Control shape | p99 (ms) | Slowest (ms) | Steps over 16.7 ms |
     |---|---|---|---|
-    | 12 ms paint, 17 ms frame | 17.9 and 26.8 | 47 and 136 | 1.1% and 2.2% |
-    | 26 ms paint, never sleeps | 33.6 and 195 | 145 and 733 | 2.9% and 23% |
-  - A slowest step can be either of two things. In an earlier 60 s run of the paced shape, the guest charged 281 ms of thread CPU
-    to a 284 ms step: the guest kernel never took the thread off the vCPU, so the host took the vCPU, and the guest's steal column
-    read 0. The uncapped control's 733 ms step was charged 0 ms of CPU: the guest did not run the thread at all.
-  - `tail-probes/run.sh threads` prints per-thread CPU, run-queue wait and timeslices over 20 s.
-    - Uncapped at 20k, the Codename One EDT ran 18.0 s of CPU in 139 slices, with 26 ms of run-queue wait; the next busiest thread
-      ran 0.45 s.
-    - At the default pacing it ran 15.1 s with 128 ms of wait.
-    - Bevy spread its frame over 12 llvmpipe threads, each with 3.7 to 4.7 s of CPU and 1.2 to 2.0 s of run-queue wait, and its
-      own main thread ran 4.0 s.
+    | 12 ms paint, 17 ms frame | 24.5 and 21.9 | 61 and 68 | 2.2% and 1.9% |
+    | 26 ms paint, never sleeps | 48.6 and 69.0 | 112 and 102 | 6.3% and 5.8% |
+  - Either way the slowest step is the host's. In the first never-sleeping run, the 112 ms step was charged 112 ms of thread
+    CPU: the guest kernel never took the thread off its vCPU, so the host took the vCPU, and the guest's steal column read 0. In
+    the second, the 102 ms step was charged 52 ms: for the rest the guest did not run the thread at all.
+  - `tail-probes/run.sh threads` prints per-thread CPU, run-queue wait and timeslices over 20 s, at 20k.
+    - Uncapped, the Codename One EDT ran 18.9 s of CPU in 107 slices, with 6 ms of run-queue wait; the next busiest thread ran
+      0.68 s.
+    - At the default pacing it ran 16.9 s in 971 slices, with 232 ms of wait. At 20k almost every frame took longer than 16.7
+      ms, so even paced the thread was busy for 85% of the run.
+    - Bevy's main thread ran 3.7 s in 11,296 slices. Its 12 llvmpipe threads ran 4.9 to 6.1 s each, with 1.1 to 1.8 s of
+      run-queue wait.
+    - libGDX (`threads "java -jar /w/libgdx/target/game-1.jar"`): its main thread ran 11.5 s in 2,750 slices, and 12 llvmpipe
+      threads 2.5 to 4.1 s each.
+    - Godot C#: its main thread ran 11.4 s in 6,066 slices, and 12 llvmpipe threads 2.6 to 4.4 s each.
   - So the Codename One step shares a thread with a software painter that never idles. A thread of that shape, with no runtime,
-    gets this host's tail. The engines' step threads wait on llvmpipe for part of every frame.
+    gets this host's tail. The engines' step threads ran 11.4 to 11.5 s of the 20 (Bevy's 3.7 s) and gave up the core thousands
+    of times while llvmpipe drew.
 - **Collision pair counts** differ between arms because floats and bounces round slightly differently; this is not a correctness
   comparison.
 - **Godot C# build.** Godot C# runs from the .NET editor binary, as GDScript runs from the plain one, so the editor loads the Debug
