@@ -44,7 +44,14 @@ import java.util.regex.Pattern;
  */
 final class ExtensionPages {
     private static final Pattern INLINE = Pattern.compile("<script>(.*?)</script>", Pattern.DOTALL);
-    private static final String HOST_SCRIPT = "<script src=\"js/cn1-extension-host.js\"></script>";
+    // The tags below are matched with or without a "?v=" query: the bundle reaches this class
+    // after JavaScriptPwa, whose JavaScriptCacheBusting gives every script reference one.
+    private static final Pattern HOST_SCRIPT = Pattern.compile(
+            "<script src=\"js/cn1-extension-host\\.js(?:\\?v=[^\"]*)?\"></script>");
+    private static final Pattern PWA_SCRIPT = Pattern.compile(
+            "<script src=\"cn1-pwa\\.js(?:\\?v=[^\"]*)?\"></script>");
+    private static final Pattern MANIFEST_LINK = Pattern.compile(
+            "<link rel=\"manifest\" href=\"manifest\\.json(?:\\?v=[^\"]*)?\">");
 
     private ExtensionPages() {
     }
@@ -61,19 +68,21 @@ final class ExtensionPages {
         String html = externalize(new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8), app);
         // The web application's offline support: a service worker and a web app manifest, which
         // an extension page neither needs nor may register (the extension has its own worker).
-        html = html.replace("<script src=\"cn1-pwa.js\"></script>", "")
-                .replace("<link rel=\"manifest\" href=\"manifest.json\">", "");
+        html = PWA_SCRIPT.matcher(html).replaceAll("");
+        html = MANIFEST_LINK.matcher(html).replaceAll("");
         Files.deleteIfExists(new File(app, "cn1-pwa.js").toPath());
-        if (!html.contains(HOST_SCRIPT)) {
+        Matcher host = HOST_SCRIPT.matcher(html);
+        if (!host.find()) {
             throw new IOException("The extension's index.html does not load js/cn1-extension-host.js");
         }
+        String hostTag = host.group();
         Files.write(new File(app, "popup.css").toPath(),
                 "html, body { width: 380px; height: 560px; }\n".getBytes(StandardCharsets.UTF_8));
         for (String page : usage.pages) {
             Files.write(new File(app, "ctx-" + page + ".js").toPath(),
                     ("self.__cn1ExtContext = '" + page + "';\n").getBytes(StandardCharsets.UTF_8));
-            String out = html.replace(HOST_SCRIPT, "<script src=\"ctx-" + page + ".js\"></script>\n"
-                    + "<script src=\"../ext-api.js\"></script>\n" + HOST_SCRIPT);
+            String out = html.replace(hostTag, "<script src=\"ctx-" + page + ".js\"></script>\n"
+                    + "<script src=\"../ext-api.js\"></script>\n" + hostTag);
             if ("popup".equals(page)) {
                 out = out.replace("</head>", "<link rel=\"stylesheet\" href=\"popup.css\">\n</head>");
             }
