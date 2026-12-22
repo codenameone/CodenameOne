@@ -29,6 +29,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -180,6 +182,50 @@ class JavaScriptExtensionTest {
         byte[] first = java.nio.file.Files.readAllBytes(zip.toPath());
         File again = JavaScriptExtension.write(new JavaScriptBuilder(), dir, "Demo", request());
         assertTrue(java.util.Arrays.equals(first, java.nio.file.Files.readAllBytes(again.toPath())));
+    }
+
+    /**
+     * An extension-only build hands over a bundle whose references the web packaging has already
+     * versioned. The pages must still find the host script, and must not load the web
+     * application's offline support, which is deleted.
+     */
+    @Test
+    void pagesAreWrittenFromAVersionedBundle(@TempDir File dir) throws Exception {
+        File bundle = new File(dir, "bundle");
+        assertTrue(new File(bundle, "js").mkdirs());
+        file(bundle, "js/cn1-extension-host.js", "host();");
+        file(bundle, "browser_bridge.js", "bridge();");
+        file(bundle, "cn1-pwa.js", "pwa();");
+        file(bundle, "style.css", "body { }");
+        file(bundle, "index.html", "<html><head><link rel=\"stylesheet\" href=\"style.css\">"
+                + "<link rel=\"manifest\" href=\"manifest.json\"></head><body>"
+                + "<script>var q = 'a?v=0123456789ab';</script>"
+                + "<script src=\"js/cn1-extension-host.js\"></script><script src=\"browser_bridge.js\"></script>"
+                + "<script src=\"cn1-pwa.js\"></script></body></html>");
+        JavaScriptCacheBusting.apply(bundle);
+        assertTrue(text(bundle, "index.html").contains("js/cn1-extension-host.js?v="));
+
+        ExtensionUsage usage = new ExtensionUsage();
+        usage.pages.add("popup");
+        File app = new File(dir, "app");
+        ExtensionPages.write(bundle, app, usage);
+
+        String page = text(app, "popup.html");
+        assertTrue(page.contains("<script src=\"ctx-popup.js\"></script>\n<script src=\"../ext-api.js\"></script>\n"
+                + "<script src=\"js/cn1-extension-host.js\"></script>"), page);
+        assertTrue(page.contains("<script src=\"browser_bridge.js\"></script>"), page);
+        assertTrue(page.contains("href=\"style.css\""), page);
+        assertFalse(page.contains("cn1-pwa.js"), page);
+        assertFalse(page.contains("manifest.json"), page);
+        assertEquals("var q = 'a?v=0123456789ab';", text(app, "inline-1.js").trim());
+    }
+
+    private static void file(File dir, String name, String content) throws Exception {
+        Files.write(new File(dir, name).toPath(), content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String text(File dir, String name) throws Exception {
+        return new String(Files.readAllBytes(new File(dir, name).toPath()), StandardCharsets.UTF_8);
     }
 
     @Test
