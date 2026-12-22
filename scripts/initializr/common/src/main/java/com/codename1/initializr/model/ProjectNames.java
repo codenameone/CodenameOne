@@ -95,54 +95,21 @@ public final class ProjectNames {
         return null;
     }
 
-    /// Whether Java or Kotlin `source` uses `name` as an identifier of its own scope: a type
-    /// it names or declares, an annotation, the type an import brings in. A name after a dot
-    /// (`x.Name`, `java.util.Name` outside an import) belongs to another scope and does not
-    /// count, and neither do comments, string literals or the package declaration.
+    /// Whether Java `source` uses `name` as an identifier of its own scope: a type it names or
+    /// declares, an annotation, the type an import brings in. A name after a dot (`x.Name`,
+    /// `java.util.Name` outside an import) belongs to another scope and does not count, and
+    /// neither do comments, string literals or the package declaration.
     public static boolean usesName(String source, String name) {
+        return usesName(source, name, false);
+    }
+
+    /// [#usesName(String, String)] for a Java or a Kotlin source. Kotlin's block comments nest,
+    /// and its strings hold code: `"${Log.tag}"` and `"$Log"` use Log. In Java both are text.
+    public static boolean usesName(String source, String name, boolean kotlin) {
         if (source.indexOf(name) < 0) {
             return false;
         }
-        int n = source.length();
-        int i = 0;
-        // 0 in code, 1 in an import, 2 in the package declaration, until ';' or a line end.
-        int statement = 0;
-        while (i < n) {
-            char c = source.charAt(i);
-            if (c == '/' && i + 1 < n && source.charAt(i + 1) == '/') {
-                int end = source.indexOf('\n', i);
-                i = end < 0 ? n : end;
-            } else if (c == '/' && i + 1 < n && source.charAt(i + 1) == '*') {
-                int end = source.indexOf("*/", i + 2);
-                i = end < 0 ? n : end + 2;
-            } else if (c == '"' && source.startsWith("\"\"\"", i)) {
-                int end = source.indexOf("\"\"\"", i + 3);
-                i = end < 0 ? n : end + 3;
-            } else if (c == '"' || c == '\'') {
-                i = quotedEnd(source, i);
-            } else if (c == ';' || c == '\n') {
-                statement = 0;
-                i++;
-            } else if (isIdentifierPart(c)) {
-                int start = i;
-                while (i < n && isIdentifierPart(source.charAt(i))) {
-                    i++;
-                }
-                int length = i - start;
-                if (length == 6 && source.startsWith("import", start)) {
-                    statement = 1;
-                } else if (length == 7 && source.startsWith("package", start)) {
-                    statement = 2;
-                } else if (length == name.length() && source.startsWith(name, start)) {
-                    if (statement == 1 ? endsImport(source, i) : statement == 0 && !afterDot(source, start)) {
-                        return true;
-                    }
-                }
-            } else {
-                i++;
-            }
-        }
-        return false;
+        return new NameScan(source, name, kotlin).code(0, source.length());
     }
 
     /// Whether `source` imports a type by the simple name `name`: `import a.b.Name;`, or
@@ -185,14 +152,171 @@ public final class ProjectNames {
     }
 
     /// Whether the word ending at `end` is the last of an import: the name it brings in.
-    /// Kotlin's `import a.B as C` brings in C, not B.
+    /// Kotlin's `import a.B as C` brings in C, not B, and an import may end in a comment.
     private static boolean endsImport(String source, int end) {
         int i = end;
         while (i < source.length() && (source.charAt(i) == ' ' || source.charAt(i) == '\t')) {
             i++;
         }
         return i == source.length() || source.charAt(i) == ';' || source.charAt(i) == '\n'
-                || source.charAt(i) == '\r';
+                || source.charAt(i) == '\r' || source.startsWith("//", i) || source.startsWith("/*", i);
+    }
+
+    /// One pass of [#usesName(String, String, boolean)] over a source.
+    private static final class NameScan {
+        private final String source;
+        private final String name;
+        private final boolean kotlin;
+        /// Set when a Kotlin string's template uses the name.
+        private boolean found;
+
+        NameScan(String source, String name, boolean kotlin) {
+            this.source = source;
+            this.name = name;
+            this.kotlin = kotlin;
+        }
+
+        /// Whether the code from `from` to `to` uses the name.
+        boolean code(int from, int to) {
+            int i = from;
+            // 0 in code, 1 in an import, 2 in the package declaration, until ';' or a line end.
+            int statement = 0;
+            while (i < to) {
+                char c = source.charAt(i);
+                if (c == '/' && i + 1 < to && source.charAt(i + 1) == '/') {
+                    int end = source.indexOf('\n', i);
+                    i = end < 0 || end > to ? to : end;
+                } else if (c == '/' && i + 1 < to && source.charAt(i + 1) == '*') {
+                    i = commentEnd(i + 2, to);
+                } else if (c == '"') {
+                    i = stringEnd(i, to);
+                    if (found) {
+                        return true;
+                    }
+                } else if (c == '\'') {
+                    i = quotedEnd(source, i);
+                } else if (c == ';' || c == '\n') {
+                    statement = 0;
+                    i++;
+                } else if (isIdentifierPart(c)) {
+                    int start = i;
+                    while (i < to && isIdentifierPart(source.charAt(i))) {
+                        i++;
+                    }
+                    int length = i - start;
+                    if (length == 6 && source.startsWith("import", start)) {
+                        statement = 1;
+                    } else if (length == 7 && source.startsWith("package", start)) {
+                        statement = 2;
+                    } else if (length == name.length() && source.startsWith(name, start)) {
+                        if (statement == 1 ? endsImport(source, i) : statement == 0 && !afterDot(source, start)) {
+                            return true;
+                        }
+                    }
+                } else {
+                    i++;
+                }
+            }
+            return false;
+        }
+
+        /// The index just past the block comment whose text starts at `from`.
+        private int commentEnd(int from, int to) {
+            int depth = 1;
+            int i = from;
+            while (i < to) {
+                if (source.startsWith("*/", i)) {
+                    depth--;
+                    if (depth == 0) {
+                        return i + 2;
+                    }
+                    i += 2;
+                } else if (kotlin && source.startsWith("/*", i)) {
+                    depth++;
+                    i += 2;
+                } else {
+                    i++;
+                }
+            }
+            return to;
+        }
+
+        /// The index just past the string opened at `start`: a quoted string, a Java text
+        /// block or a Kotlin raw string. A Kotlin template that uses the name sets [#found].
+        private int stringEnd(int start, int to) {
+            boolean raw = source.startsWith("\"\"\"", start);
+            if (!kotlin) {
+                if (!raw) {
+                    return quotedEnd(source, start);
+                }
+                int end = source.indexOf("\"\"\"", start + 3);
+                return end < 0 ? to : end + 3;
+            }
+            int i = start + (raw ? 3 : 1);
+            while (i < to) {
+                char c = source.charAt(i);
+                if (raw && source.startsWith("\"\"\"", i)) {
+                    // """a"""" is the text a": a raw string ends at the last of its quotes.
+                    int end = i + 3;
+                    while (end < to && source.charAt(end) == '"') {
+                        end++;
+                    }
+                    return end;
+                } else if (!raw && (c == '"' || c == '\n')) {
+                    return i + 1;
+                } else if (!raw && c == '\\') {
+                    i += 2;
+                } else if (c == '$' && i + 1 < to && source.charAt(i + 1) == '{') {
+                    int close = templateEnd(i + 2, to);
+                    if (found || code(i + 2, close)) {
+                        found = true;
+                        return to;
+                    }
+                    i = close + 1;
+                } else if (c == '$' && i + 1 < to && isIdentifierPart(source.charAt(i + 1))
+                        && !(source.charAt(i + 1) >= '0' && source.charAt(i + 1) <= '9')) {
+                    int wordStart = i + 1;
+                    int wordEnd = wordStart;
+                    while (wordEnd < to && isIdentifierPart(source.charAt(wordEnd)) && source.charAt(wordEnd) != '$') {
+                        wordEnd++;
+                    }
+                    if (wordEnd - wordStart == name.length() && source.startsWith(name, wordStart)) {
+                        found = true;
+                        return to;
+                    }
+                    i = wordEnd;
+                } else {
+                    i++;
+                }
+            }
+            return to;
+        }
+
+        /// The index of the brace that closes a Kotlin template whose code starts at `from`.
+        private int templateEnd(int from, int to) {
+            int depth = 1;
+            int i = from;
+            while (i < to) {
+                char c = source.charAt(i);
+                if (c == '"') {
+                    i = stringEnd(i, to);
+                } else if (c == '\'') {
+                    i = quotedEnd(source, i);
+                } else if (c == '{') {
+                    depth++;
+                    i++;
+                } else if (c == '}') {
+                    depth--;
+                    if (depth == 0) {
+                        return i;
+                    }
+                    i++;
+                } else {
+                    i++;
+                }
+            }
+            return to;
+        }
     }
 
     private static boolean afterDot(String source, int start) {

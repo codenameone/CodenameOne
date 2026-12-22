@@ -95,6 +95,9 @@ public final class JavaScriptSemanticOverlay {
      * not overwrite what is being typed.
      */
     private static final String ATTRIBUTE_EDITING = "data-cn1-editing";
+    /// Marks a focus call as giving focus back rather than moving it: the page's bridge
+    /// (`browser_bridge.js`) carries it out only when nothing else holds focus.
+    private static final String ATTRIBUTE_FOCUS_RESTORE = "data-cn1-focus-restore";
 
     /**
      * Records whether a SET_TEXT control was built for an obscured field, so a field that
@@ -154,6 +157,8 @@ public final class JavaScriptSemanticOverlay {
     private long focusedNodeId = -1;
 
     private Entry pendingFocus;
+    /// Set by [#focusReleased()] until the next update has given focus out.
+    private boolean restoringFocus;
 
     /**
      * Creates an overlay bound to a container element that is already attached to the document.
@@ -281,9 +286,13 @@ public final class JavaScriptSemanticOverlay {
                     }
                 });
             } else if (!nativeEditing) {
+                if (restoringFocus) {
+                    target.setAttribute(ATTRIBUTE_FOCUS_RESTORE, "true");
+                }
                 target.focus();
             }
         }
+        restoringFocus = false;
     }
 
     /**
@@ -308,8 +317,16 @@ public final class JavaScriptSemanticOverlay {
     /// Forgets which element holds DOM focus, so the next update gives the framework's focused
     /// node its element again. Called when a native picker's list closes: the list took DOM
     /// focus, and removing it from the page left focus nowhere the overlay knows of.
+    ///
+    /// That focus is only given back. A list also closes because the user focused something
+    /// else -- another field on the page, a BrowserComponent's frame, or the page around an
+    /// embedding iframe, such as a chat box -- and the overlay, which never reads the
+    /// document's active element, cannot tell that apart from a list removed while it held
+    /// focus. So the focus call is marked, and the bridge carries it out on the page only
+    /// while the document has focus and nothing but its body holds it.
     void focusReleased() {
         focusedNodeId = -1;
+        restoringFocus = true;
     }
 
     /**
@@ -325,6 +342,7 @@ public final class JavaScriptSemanticOverlay {
         rootOrder.clear();
         focusedNodeId = -1;
         pendingFocus = null;
+        restoringFocus = false;
     }
 
     private void visit(Map<Long, AccessibilityNodeSnapshot> nodes, Long id, long parentId,

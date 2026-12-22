@@ -133,11 +133,29 @@ public class TemplatePreviewPanel {
     /// dialog is open would mirror whatever the page builds meanwhile. The title and the one
     /// button are centred, so the direction changes nothing about them.
     TextArea previewDialogBody(String text) {
-        TextArea body = new TextArea(UIManager.getInstance().localize(text, text), 3, 30);
+        TextArea body = new PreviewDialogBody(UIManager.getInstance().localize(text, text), previewRtl);
         body.setUIID("DialogBody");
         body.setEditable(false);
-        body.setRTL(previewRtl);
         return body;
+    }
+
+    /// A dialog shown with no transition re-reads the direction of every component in it from
+    /// the look and feel as it opens (`Component.initLaf`), and by then the look and feel is
+    /// left to right again; this body keeps the direction it was made with.
+    private static final class PreviewDialogBody extends TextArea {
+        private final boolean previewRtl;
+
+        PreviewDialogBody(String text, boolean previewRtl) {
+            super(text, 3, 30);
+            this.previewRtl = previewRtl;
+            setRTL(previewRtl);
+        }
+
+        @Override
+        protected void initLaf(UIManager uim) {
+            super.initLaf(uim);
+            setRTL(previewRtl);
+        }
     }
 
     private void showPreviewDialog(String title, String text) {

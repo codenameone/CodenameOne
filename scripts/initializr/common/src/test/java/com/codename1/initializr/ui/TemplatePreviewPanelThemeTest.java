@@ -29,9 +29,12 @@ import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
+import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
+import com.codename1.ui.layouts.BorderLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import net.sf.zipme.ZipEntry;
@@ -62,8 +65,20 @@ public class TemplatePreviewPanelThemeTest extends AbstractTest {
         panel.setOptions(inLanguage(ProjectOptions.PreviewLanguage.HEBREW));
         assertTrue(panel.getLastLiveFormForTesting().getContentPane().isRTL(), "a Hebrew preview is right to left");
         assertFalse(new Label("page").isRTL(), "the page itself stays left to right after a Hebrew preview");
-        // Its button's dialog opens later, once the direction is the page's again.
-        assertTrue(panel.previewDialogBody("x").isRTL(), "a Hebrew preview's dialog is right to left");
+        // Its button's dialog opens later, once the direction is the page's again, and a dialog
+        // shown with no transition reads the direction of everything in it afresh as it opens.
+        TextArea body = panel.previewDialogBody("x");
+        assertTrue(body.isRTL(), "a Hebrew preview's dialog is right to left");
+        Form host = new Form("host", new BorderLayout());
+        host.show();
+        Dialog dialog = new Dialog("t", new BorderLayout());
+        dialog.add(BorderLayout.CENTER, body);
+        dialog.showModeless();
+        try {
+            assertTrue(body.isRTL(), "a Hebrew preview's dialog is still right to left once it is open");
+        } finally {
+            dialog.dispose();
+        }
         assertFalse("Welcome to Codename One".equals(panel.previewDialogBody("Welcome to Codename One").getText()),
                 "a Hebrew preview's dialog is in Hebrew");
 

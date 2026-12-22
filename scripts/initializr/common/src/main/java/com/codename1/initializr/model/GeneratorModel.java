@@ -1852,9 +1852,10 @@ public class GeneratorModel {
         boolean seesPackage = inMainClassPackage(targetPath)
                 || content.indexOf("import com.example.myapp.*") >= 0
                 || content.indexOf("import " + template.SOURCE_PACKAGE + ".*") >= 0;
-        boolean namesMainClass = ProjectNames.usesName(content, "MyAppName")
-                || ProjectNames.usesName(content, template.SOURCE_MAIN_CLASS);
-        if ((!seesPackage && !namesMainClass) || !ProjectNames.usesName(content, appName)
+        boolean kotlin = targetPath.endsWith(".kt");
+        boolean namesMainClass = ProjectNames.usesName(content, "MyAppName", kotlin)
+                || ProjectNames.usesName(content, template.SOURCE_MAIN_CLASS, kotlin);
+        if ((!seesPackage && !namesMainClass) || !ProjectNames.usesName(content, appName, kotlin)
                 || (!namesMainClass && ProjectNames.importsName(content, appName))) {
             return;
         }
@@ -2102,11 +2103,28 @@ public class GeneratorModel {
         return content;
     }
 
+    /// The localization bootstrap is the generator's own code, added to the main class after
+    /// [#refuseClashingMainClass(String, String, String)] read the template's, and it names
+    /// types the template may not: a main class called `Hashtable` would sit beside
+    /// `import java.util.Hashtable`, which javac refuses, and one called `Object` or `Any`
+    /// would stand in for the type `init` takes. So it is held to the same check. Its types
+    /// all start with a capital and its locals and methods (`bundle`, `init`) never do, and a
+    /// class beside a local of the same name compiles, so only a capitalised name is refused.
+    private void refuseBootstrapClash(String bootstrap, boolean kotlin) {
+        char first = appName.length() == 0 ? 0 : appName.charAt(0);
+        if (mainClassClash == null && first >= 'A' && first <= 'Z'
+                && ProjectNames.usesName(bootstrap, appName, kotlin)) {
+            mainClassClash = "Main class cannot be " + appName + " with localization bundles: the code that loads "
+                    + "them uses " + appName + " for something else. Choose another name.";
+        }
+    }
+
     private String injectJavaLocalizationBootstrap(String content) {
         if (content.indexOf("setBundle(") >= 0) {
             return content;
         }
-        content = StringUtil.replaceAll(content, "import static com.codename1.ui.CN.*;\n", "import static com.codename1.ui.CN.*;\nimport com.codename1.l10n.L10NManager;\nimport com.codename1.ui.plaf.UIManager;\nimport java.util.Hashtable;\n");
+        String imports = "import com.codename1.l10n.L10NManager;\nimport com.codename1.ui.plaf.UIManager;\nimport java.util.Hashtable;\n";
+        content = StringUtil.replaceAll(content, "import static com.codename1.ui.CN.*;\n", "import static com.codename1.ui.CN.*;\n" + imports);
         String method = "\n    @Override\n"
                 + "    public void init(Object context) {\n"
                 + "        super.init(context);\n"
@@ -2120,6 +2138,7 @@ public class GeneratorModel {
                 + "            UIManager.getInstance().setBundle(bundle);\n"
                 + "        }\n"
                 + "    }\n\n";
+        refuseBootstrapClash(imports + method, false);
         int firstBrace = content.indexOf('{');
         if (firstBrace > -1) {
             return content.substring(0, firstBrace + 1) + method + content.substring(firstBrace + 1);
@@ -2131,7 +2150,9 @@ public class GeneratorModel {
         if (content.indexOf("setBundle(") >= 0) {
             return content;
         }
-        content = StringUtil.replaceAll(content, "import com.codename1.system.Lifecycle\n", "import com.codename1.system.Lifecycle\nimport com.codename1.l10n.L10NManager\nimport com.codename1.ui.plaf.UIManager\nimport com.codename1.ui.util.Resources\nimport java.util.Hashtable\n");
+        String imports = "import com.codename1.l10n.L10NManager\nimport com.codename1.ui.plaf.UIManager\n"
+                + "import com.codename1.ui.util.Resources\nimport java.util.Hashtable\n";
+        content = StringUtil.replaceAll(content, "import com.codename1.system.Lifecycle\n", "import com.codename1.system.Lifecycle\n" + imports);
         String method = "\n    override fun init(context: Any?) {\n"
                 + "        super.init(context)\n"
                 + "        val language = L10NManager.getInstance().language\n"
@@ -2144,6 +2165,7 @@ public class GeneratorModel {
                 + "            UIManager.getInstance().setBundle(bundle)\n"
                 + "        }\n"
                 + "    }\n\n";
+        refuseBootstrapClash(imports + method, true);
         int firstBrace = content.indexOf('{');
         if (firstBrace > -1) {
             return content.substring(0, firstBrace + 1) + method + content.substring(firstBrace + 1);

@@ -2583,6 +2583,20 @@
     // the host page hundreds of pixels down (Firefox).
     if (kind !== 'getter' && kind !== 'setter' && member === 'focus' && !(payload.args && payload.args.length)
         && receiver && typeof receiver.focus === 'function') {
+      // A focus the semantic overlay gives back after a native picker's list closed
+      // (JavaScriptSemanticOverlay.focusReleased). Removing the list left focus on the body,
+      // and only then is it the overlay's to give: a list also closes because the user
+      // clicked another field, a BrowserComponent's frame or the page around an embedding
+      // iframe, and taking focus from there would pull the caret out of what they type in.
+      if (receiver.getAttribute && receiver.getAttribute('data-cn1-focus-restore') === 'true') {
+        receiver.removeAttribute('data-cn1-focus-restore');
+        var restoreDoc = receiver.ownerDocument;
+        var holder = restoreDoc ? restoreDoc.activeElement : null;
+        if (!restoreDoc || (typeof restoreDoc.hasFocus === 'function' && !restoreDoc.hasFocus())
+            || (holder && holder !== restoreDoc.body && holder !== restoreDoc.documentElement)) {
+          return null;
+        }
+      }
       receiver.focus({ preventScroll: true });
       return null;
     }

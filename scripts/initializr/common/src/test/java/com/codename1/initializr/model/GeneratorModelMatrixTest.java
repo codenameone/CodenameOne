@@ -732,6 +732,20 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 fullStack, WAYLINE_VERSION).collectProjectEntries(), "a name only the server uses is free");
         assertNotNull(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "Calendar", "com.acme.clash", defaults)
                 .collectProjectEntries(), "com.codename1.ui has a Calendar, but the main class never names it");
+        // The localization bootstrap is added to the main class after the template's code was
+        // read, and names types of its own.
+        ProjectOptions localized = new ProjectOptions(ProjectOptions.ThemeMode.LIGHT, ProjectOptions.Accent.DEFAULT,
+                true, true, ProjectOptions.PreviewLanguage.ENGLISH, ProjectOptions.JavaVersion.JAVA_17);
+        assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "Hashtable", "com.acme.clash", localized),
+                "with localization bundles", "the bootstrap imports java.util.Hashtable");
+        assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.KOTLIN, "UIManager", "com.acme.clash", localized),
+                "with localization bundles", "the Kotlin bootstrap imports UIManager");
+        assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.KOTLIN, "Any", "com.acme.clash", localized),
+                "with localization bundles", "the Kotlin bootstrap's init takes an Any");
+        assertNotNull(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "Hashtable", "com.acme.clash", defaults)
+                .collectProjectEntries(), "without the bundles there is no bootstrap to clash with");
+        assertNotNull(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "bundle", "com.acme.clash", localized)
+                .collectProjectEntries(), "a class beside the bootstrap's local of that name compiles");
 
         assertTrue(ProjectNames.usesName("import com.codename1.io.Log;\nclass A {}", "Log"), "an import brings Log in");
         assertFalse(ProjectNames.usesName("import com.codename1.io.Log.Level;\n", "Log"), "an import of Log's member");
@@ -745,6 +759,18 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertFalse(ProjectNames.usesName("LogView v = new XLog();", "Log"), "part of a longer name");
         assertTrue(ProjectNames.usesName("@Override void a() {}", "Override"), "an annotation");
         assertTrue(ProjectNames.usesName("String s = \"a\"; Log.p(s);", "Log"), "a name after a literal");
+        // Kotlin: a string's templates are code, block comments nest, an import may end in a comment.
+        assertTrue(ProjectNames.usesName("val s = \"${Log.x}\"", "Log", true), "a Kotlin template expression");
+        assertTrue(ProjectNames.usesName("val s = \"a $Log b\"", "Log", true), "a Kotlin simple template");
+        assertTrue(ProjectNames.usesName("val s = \"\"\"\n${Log.x}\n\"\"\"", "Log", true), "a raw string's template");
+        assertFalse(ProjectNames.usesName("val s = \"${\"Log\"}\"", "Log", true),
+                "a quote inside a template opens a string of its own");
+        assertFalse(ProjectNames.usesName("val s = \"\\$Log ${'$'}Log\"", "Log", true), "an escaped dollar is text");
+        assertFalse(ProjectNames.usesName("val s = \"${Log.x}\"", "Log"), "in Java the same string is text");
+        assertFalse(ProjectNames.usesName("/* a /* b */ Log */ val x = 1", "Log", true), "a nested Kotlin comment");
+        assertTrue(ProjectNames.usesName("/* a /* b */ Log */ int x;", "Log"), "Java's comments do not nest");
+        assertTrue(ProjectNames.importsName("import a.b.Log // the logger\nval x = 1", "Log"),
+                "a Kotlin import with a comment after it");
     }
 
     private void assertRefused(GeneratorModel model, String expectedReason, String message) {

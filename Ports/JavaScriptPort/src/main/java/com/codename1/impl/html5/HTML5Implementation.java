@@ -7698,7 +7698,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 // The list held DOM focus, and removing it left focus on the page body: Tab
                 // started over from the top and a screen reader lost its place. The overlay's
                 // next update then focuses the Picker's element again, after a choice and after
-                // a cancel alike (test-javascript-composited-rendering.mjs, picker screen).
+                // a cancel alike -- unless the list closed because the user focused something
+                // else, which keeps focus (test-javascript-composited-rendering.mjs, picker screen).
                 semanticOverlay.focusReleased();
             }
         }

@@ -261,8 +261,9 @@ async function choose(name, page, press, logs, { face, at, options, pick, result
   check(!opened.has || (opened.calls.length === 1 && opened.calls[0] === 'opened'),
     `${name}: the list opens on the first click`, opened.has ? JSON.stringify(opened.calls) : 'no showPicker() in this browser');
   // The focus change the press made reaches the accessibility tree a moment later (about
-  // 130 ms). Polled for well past that, so a list that closes fails as soon as it does.
-  for (let i = 0; i < 20 && shown; i++) {
+  // 130 ms), and the tree defers a change for at most 2 s while something else holds focus.
+  // Polled for past both, so a list that closes fails as soon as it does.
+  for (let i = 0; i < 30 && shown; i++) {
     await page.waitForTimeout(100);
     shown = await select.count() === 1;
   }
@@ -282,8 +283,7 @@ async function choose(name, page, press, logs, { face, at, options, pick, result
     chosen = false;
   }
   check(chosen, `${name}: choosing an option sets the Picker's value`);
-  await page.waitForTimeout(500);
-  check(await select.count() === 0, `${name}: the <select> is removed once a choice is made`);
+  check(await detached(select), `${name}: the <select> is removed once a choice is made`);
   // The list held DOM focus. Removed, it left focus on the page body, where Tab starts over
   // from the top and a screen reader loses its place; the Picker's element has to get it back.
   await focusBack(name, page, pick, 'focus goes back to the Picker after a choice');
@@ -312,11 +312,59 @@ async function cancel(name, page, press, target, face) {
     return;
   }
   await page.waitForTimeout(500);
-  await page.evaluate(() => document.querySelector('select.cn1-string-picker').blur());
-  await page.waitForTimeout(500);
-  check(await select.count() === 0, `${name}: a list closed without a choice is removed`);
+  await page.evaluate(() => document.querySelector('select.cn1-string-picker')?.blur());
+  check(await detached(select), `${name}: a list closed without a choice is removed`);
   // The Picker's element is named for its value, so this also says the value was kept.
   await focusBack(name, page, face, 'focus goes back to the Picker, still on its value, after a cancel');
+}
+
+// The list also closes when the user goes somewhere else: a field of the page around an
+// embedded application (a chat box), a BrowserComponent's frame. Focus is given back to the
+// Picker only from a page left with nothing focused, never taken from where the user went.
+async function elsewhere(name, page, press, target) {
+  if (!target) {
+    check(false, `${name}: the Picker was found before a click elsewhere`);
+    return;
+  }
+  await press(Math.round(target.x), Math.round(target.y));
+  const select = page.locator('select.cn1-string-picker');
+  let shown = true;
+  try {
+    await select.waitFor({ state: 'attached', timeout: 10000 });
+  } catch (err) {
+    shown = false;
+  }
+  check(shown, `${name}: the list opens before a click elsewhere`);
+  if (!shown) {
+    return;
+  }
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const input = document.createElement('input');
+    input.id = 'cn1-test-elsewhere';
+    input.style.cssText = 'position:fixed;left:8px;bottom:8px;width:160px;height:28px;z-index:2147483647';
+    document.body.appendChild(input);
+  });
+  await page.locator('#cn1-test-elsewhere').click();
+  check(await detached(select), `${name}: a click on a field elsewhere closes the list`);
+  // Well past the accessibility tree's next updates, which is when focus given back lands.
+  await page.waitForTimeout(2500);
+  const where = await page.evaluate(() => {
+    const a = document.activeElement;
+    return a ? `${a.tagName}#${a.id || ''}` : 'none';
+  });
+  check(where === 'INPUT#cn1-test-elsewhere', `${name}: focus stays in the field the user clicked`, where);
+  await page.evaluate(() => document.getElementById('cn1-test-elsewhere')?.remove());
+}
+
+// Waits for `locator` to leave the page.
+async function detached(locator) {
+  try {
+    await locator.waitFor({ state: 'detached', timeout: 5000 });
+    return true;
+  } catch (err) {
+    return false;
+  }
 }
 
 // Waits for DOM focus on the accessibility element whose name holds `label`.
@@ -371,6 +419,7 @@ async function picker(name, page, press) {
   await choose(`${name} (leading a row)`, page, press, logs,
     { face: 'Small', at: 'Size', options: 'Small,Medium,Large', pick: 'Medium', result: 'measured medium' });
   await cancel(name, page, press, first, 'Two');
+  await elsewhere(name, page, press, first);
   await page.screenshot({ path: path.join(outDir, `${name}-picker.png`) });
   const errors = logs.filter((l) => /is not defined|Exception/.test(l));
   check(errors.length === 0, `${name}: the Picker raises no error`, errors.length ? errors[0].slice(0, 200) : '');
