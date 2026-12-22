@@ -77,6 +77,32 @@ class ElementCollectionBatchTest {
         }
     }
 
+    static class Named implements com.codename1.impl.orm.ManagedEntity {
+        com.codename1.impl.orm.EntityState state;
+        public com.codename1.impl.orm.EntityState __cn1OrmState() { return state; }
+        public void __cn1OrmState(com.codename1.impl.orm.EntityState value) { state = value; }
+        String id;
+        List<String> tags;
+    }
+
+    static class NamedModel extends EntityModel<Named> {
+        private final Attribute[] attrs = {new Attribute("id", "id", Attribute.TEXT, true, false, false, false)};
+        private final Relationship[] relations = {
+            new Relationship("tags", String.class, true, false, -1, "", "named_tags", "owner_id", "tag", 0, false,
+                    false, "", "position", "", true)
+        };
+        public Class<Named> type() { return Named.class; }
+        public String table() { return "batch_named"; }
+        public Attribute[] attributes() { return attrs; }
+        public Relationship[] relationships() { return relations; }
+        public Named create() { return new Named(); }
+        public Object get(Named o, int i) { return o.id; }
+        public void set(Named o, int i, Object value) { o.id = (String) value; }
+        public Object relation(Named o, int i) { return o.tags; }
+        @SuppressWarnings("unchecked")
+        public void relation(Named o, int i, Object value) { o.tags = (List<String>) value; }
+    }
+
     private final List<String> queries = new ArrayList<String>();
 
     @Test
@@ -146,6 +172,36 @@ class ElementCollectionBatchTest {
         }
     }
 
+    /// A database that matches owner keys the Java side cannot (here a
+    /// NOCASE column holding the key in another case) must not lose rows:
+    /// the chunk falls back to loading owner by owner.
+    @Test
+    void keysTheDatabaseMatchesDifferentlyFallBackInsteadOfDroppingRows() throws Exception {
+        Database db = Database.open(":memory:");
+        try {
+            Session session = session(db);
+            session.createTables();
+            db.execute("DROP TABLE named_tags", new Object[0]);
+            db.execute("CREATE TABLE named_tags (owner_id TEXT COLLATE NOCASE NOT NULL, position INTEGER NOT NULL, "
+                    + "tag TEXT, PRIMARY KEY(owner_id, position))", new Object[0]);
+            db.execute("INSERT INTO batch_named (id) VALUES ('alpha'), ('beta')", new Object[0]);
+            db.execute("INSERT INTO named_tags (owner_id, position, tag) VALUES ('ALPHA', 0, 'a0'), ('alpha', 1, 'a1'), "
+                    + "('beta', 0, 'b0')", new Object[0]);
+            List<Named> named = session.query(Named.class).list();
+            assertEquals(2, named.size());
+            for (Named n : named) {
+                if ("alpha".equals(n.id)) {
+                    assertEquals(Arrays.asList("a0", "a1"), new ArrayList<String>(n.tags));
+                } else {
+                    assertEquals(Arrays.asList("b0"), new ArrayList<String>(n.tags));
+                }
+            }
+            session.close();
+        } finally {
+            db.close();
+        }
+    }
+
     private Session session(Database db) {
         com.codename1.impl.orm.BackendSqlAccess adapter =
                 new com.codename1.impl.orm.BackendSqlAccess(null, db, com.codename1.db.sql.Dialect.SQLITE);
@@ -162,6 +218,7 @@ class ElementCollectionBatchTest {
                         });
         Map<String, EntityModel<?>> models = new LinkedHashMap<String, EntityModel<?>>();
         models.put(Owner.class.getName(), new OwnerModel());
+        models.put(Named.class.getName(), new NamedModel());
         return new com.codename1.impl.orm.SessionImpl(access, models);
     }
 }

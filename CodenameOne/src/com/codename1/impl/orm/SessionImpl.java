@@ -3312,33 +3312,80 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         for (int start = 0; start < entities.size(); start += 400) {
             List<T> chunk = entities.subList(start, Math.min(start + 400, entities.size()));
             Object[] keys = new Object[chunk.size()];
-            // Keyed by string form: the bound key and the key read back may
-            // differ in boxing (Integer vs Long) while naming the same owner.
             Map<String, Object> values = new HashMap<String, Object>();
             StringBuilder in = new StringBuilder();
+            boolean distinct = true;
             for (int k = 0; k < keys.length; k++) {
                 keys[k] = owner.keyValues(owner.identifier(chunk.get(k)))[0];
-                values.put(String.valueOf(keys[k]), map ? (Object) new LinkedHashMap() : new ArrayList());
+                distinct &= values.put(canonicalKey(keys[k]), map ? (Object) new LinkedHashMap() : new ArrayList()) == null;
                 in.append(k == 0 ? "?" : ", ?");
             }
-            List<Object[]> rows = read("SELECT " + selection + " FROM " + q(relation.joinTable) + " WHERE " +
-                    ownerColumn + " IN (" + in + ") ORDER BY " + ownerColumn + ", " + order, keys, kinds);
-            for (Object[] row : rows) {
-                Object target = values.get(String.valueOf(row[0]));
-                if (target == null) {
-                    continue;
-                }
-                Object value = Elements.read(relation.target, row[1]);
-                if (map) {
-                    ((Map) target).put(row[2], value);
-                } else {
-                    ((List) target).add(value);
+            boolean placed = distinct;
+            if (placed) {
+                List<Object[]> rows = read("SELECT " + selection + " FROM " + q(relation.joinTable) + " WHERE " +
+                        ownerColumn + " IN (" + in + ") ORDER BY " + ownerColumn + ", " + order, keys, kinds);
+                for (Object[] row : rows) {
+                    Object target = values.get(canonicalKey(row[0]));
+                    if (target == null) {
+                        // The database matched this row to an owner whose key
+                        // reads back differently (a case- or accent-insensitive
+                        // collation, a padded or scaled value). Equality the
+                        // database applied cannot be reproduced here, and a row
+                        // dropped now would be a collection that later saves
+                        // delete, so this chunk loads owner by owner instead.
+                        placed = false;
+                        break;
+                    }
+                    Object value = Elements.read(relation.target, row[1]);
+                    if (map) {
+                        ((Map) target).put(row[2], value);
+                    } else {
+                        ((List) target).add(value);
+                    }
                 }
             }
             for (int k = 0; k < keys.length; k++) {
-                installElements(owner, chunk.get(k), index, relation, values.get(String.valueOf(keys[k])));
+                if (placed) {
+                    installElements(owner, chunk.get(k), index, relation, values.get(canonicalKey(keys[k])));
+                } else {
+                    initialize(chunk.get(k), index);
+                }
             }
         }
+    }
+    /// The form an owner key is grouped by: binary keys by content, numbers by
+    /// value (1, 1L and 1.00 are one owner), anything else by its text. Keys
+    /// the database considers equal but that differ here are caught by
+    /// [#loadElementBatches], which then falls back to per-owner loading.
+    private static String canonicalKey(Object key) {
+        if (key instanceof byte[]) {
+            StringBuilder hex = new StringBuilder("b:");
+            for (byte b : (byte[]) key) {
+                hex.append(Integer.toHexString((b & 0xff) | 0x100).substring(1));
+            }
+            return hex.toString();
+        }
+        if (key instanceof Number) {
+            Number n = (Number) key;
+            if (n instanceof Double || n instanceof Float) {
+                double d = n.doubleValue();
+                if (d == Math.rint(d) && !Double.isInfinite(d) && Math.abs(d) < 9.0E15) {
+                    return "n:" + (long) d;
+                }
+                return "n:" + d;
+            }
+            String text = n.toString();
+            int dot = text.indexOf('.');
+            if (dot >= 0) {
+                int end = text.length();
+                while (end > dot + 1 && text.charAt(end - 1) == '0') {
+                    end--;
+                }
+                text = end == dot + 1 ? text.substring(0, dot) : text.substring(0, end);
+            }
+            return "n:" + text;
+        }
+        return "s:" + key;
     }
     private Object loadElements(EntityModel owner, Object entity, Relationship relation) {
         boolean map = relation.mapKey.length() > 0;
