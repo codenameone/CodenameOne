@@ -239,6 +239,30 @@ class GcUncooperativeThreadIntegrationTest {
                         + " for a collector waiting for a thread that reaches no safepoint."
                         + " Output: " + tail(fixed.output));
 
+        // SCREENSHOT HASH: the CN1SS harness hashes every multi-MB PNG on the EDT with a
+        // per-byte loop that reaches no safepoint (see fnv1a64Hex in the app). Unchunked,
+        // a collection that starts during a call waits for the call to end or for the
+        // 250ms forced stop, and the allocating thread waits with it, so its worst stall
+        // tracks the length of one hash call (measured: 666ms stall for 240ms calls).
+        // Chunked with a parking yield between chunks, it is the baseline GC pause. Relative to this run's own hash time, never wall clock.
+        long hashCall = value(fixed.output, "HASHCALLMS=");
+        long hashStall = value(fixed.output, "HASHSTALL=");
+        long baseStall = value(fixed.output, "BASESTALL=");
+        System.out.println("[gc-uncooperative] hash baseline stall=" + baseStall + "ms");
+        System.out.println("[gc-uncooperative] hash: call=" + hashCall + "ms stall=" + hashStall
+                + "ms (share " + share(hashStall, hashCall) + ")");
+        assertTrue(hashCall >= 40,
+                "One hash call took " + hashCall + "ms, too short for the stall share below"
+                        + " to distinguish anything. Output: " + tail(fixed.output));
+        // The baseline is the same allocation loop with no hasher, i.e. this machine's own
+        // collection pause; the hash may add at most a quarter of one call to it.
+        assertTrue(hashStall <= baseStall + hashCall / 4,
+                "An allocating thread was stalled " + hashStall + "ms (baseline " + baseStall
+                        + "ms) while another thread"
+                        + " hashed a large byte[] in " + hashCall + "ms calls: the collector"
+                        + " waited for a loop that reaches no safepoint. Output: "
+                        + tail(fixed.output));
+
         // ---- 2. proof that the gate can fail ----------------------------------
         Run faulted = run(build(distDir, tempDirs, "faulted", "-DCN1_GC_NO_FORCE_STOP"), distDir);
         assertEquals(0, faulted.exit,

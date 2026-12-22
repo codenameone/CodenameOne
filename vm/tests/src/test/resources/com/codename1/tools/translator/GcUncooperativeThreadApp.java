@@ -124,6 +124,69 @@ public class GcUncooperativeThreadApp {
      * Deliberately NOT split into chunks with a check between them -- a chunk boundary that
      * touches the runtime is a safepoint, and the point of this method is to have none.
      */
+    // ---- screenshot-hash phase --------------------------------------------------
+    // fnv1a64Hex below is the CN1SS screenshot harness's hash
+    // (scripts/hellocodenameone/.../Cn1ssDeviceRunnerHelper.fnv1a64Hex and the
+    // fidelity-app copy), kept verbatim so this phase measures the shape that runs on
+    // the EDT for every screenshot: a per-byte loop over a multi-MB PNG that allocates
+    // nothing and calls nothing, i.e. reaches no safepoint until it returns. Keep the
+    // three copies identical.
+    private static final int HASH_BYTES = 64 * 1024 * 1024;
+    private static final int HASH_CALLS = 6;
+    private static volatile long hashCallMillis;
+    private static volatile String hashResult;
+
+    static String fnv1a64Hex(byte[] bytes) {
+        long h = 0xcbf29ce484222325L;
+        long prime = 0x100000001b3L;
+        // ParparVM polls no safepoint on a loop back-edge, so a collection that starts
+        // during this loop waits for it (up to the 250ms forced-stop escalation, and
+        // indefinitely where that is unavailable) and every allocating thread waits with
+        // it. Hash in chunks and yield between them: Thread.yield is Thread.sleep(1),
+        // which parks the thread, so a collection runs between chunks instead.
+        final int chunk = 1024 * 1024;
+        int n = bytes.length;
+        for (int start = 0; start < n; start += chunk) {
+            int end = Math.min(n, start + chunk);
+            for (int i = start; i < end; i++) {
+                h ^= bytes[i] & 0xff;
+                h *= prime;
+            }
+            if (end < n) {
+                Thread.yield();
+            }
+        }
+        StringBuilder sb = new StringBuilder(16);
+        for (int i = 60; i >= 0; i -= 4) {
+            int nib = (int) ((h >>> i) & 0xf);
+            sb.append((char) (nib < 10 ? '0' + nib : 'a' + (nib - 10)));
+        }
+        return sb.toString();
+    }
+
+    private static final class Hasher implements Runnable {
+        private final byte[] data;
+
+        Hasher(byte[] data) {
+            this.data = data;
+        }
+
+        public void run() {
+            String r = null;
+            long worst = 0;
+            for (int c = 0; c < HASH_CALLS; c++) {
+                long t0 = System.currentTimeMillis();
+                r = fnv1a64Hex(data);
+                long dt = System.currentTimeMillis() - t0;
+                if (dt > worst) {
+                    worst = dt;
+                }
+            }
+            hashCallMillis = worst;
+            hashResult = r;
+        }
+    }
+
     private static long burn(long iterations) {
         long a = 1;
         for (long i = 0; i < iterations; i++) {
@@ -188,6 +251,55 @@ public class GcUncooperativeThreadApp {
         }
 
         spinner.join();
+
+        // Screenshot-hash phase: one thread hashes a large byte[] the way the harness
+        // hashes a PNG while this thread allocates. HASHSTALL is the longest this thread
+        // waited for a chunk of allocations; HASHCALLMS the longest single hash call. The
+        // gate compares the two, so it is relative to this machine's speed.
+        byte[] png = new byte[HASH_BYTES];
+        for (int i = 0; i < HASH_BYTES; i++) {
+            png[i] = (byte) (i * 131 + (i >>> 9));
+        }
+        Thread hasher = new Thread(new Hasher(png));
+        hasher.start();
+        long hashStall = 0;
+        int hchunk = 0;
+        Node[] hashLive = new Node[64];
+        while (hasher.isAlive()) {
+            long t0 = System.currentTimeMillis();
+            Node head = null;
+            for (int i = 0; i < CHUNK_OBJECTS; i++) {
+                head = new Node(head, hchunk * 31L + i);
+            }
+            hashLive[hchunk & 63] = head;
+            hchunk++;
+            long dt = System.currentTimeMillis() - t0;
+            if (dt > hashStall) {
+                hashStall = dt;
+            }
+        }
+        hasher.join();
+        // Baseline: the same allocation loop for as long again with nothing to wait for,
+        // so the gate compares the hash phase's worst stall to this machine's own GC pause.
+        long baseStall = 0;
+        long baseEnd = System.currentTimeMillis() + hashCallMillis * HASH_CALLS;
+        while (System.currentTimeMillis() < baseEnd) {
+            long t0 = System.currentTimeMillis();
+            Node head = null;
+            for (int i = 0; i < CHUNK_OBJECTS; i++) {
+                head = new Node(head, hchunk * 31L + i);
+            }
+            hashLive[hchunk & 63] = head;
+            hchunk++;
+            long dt = System.currentTimeMillis() - t0;
+            if (dt > baseStall) {
+                baseStall = dt;
+            }
+        }
+        System.out.println("BASESTALL=" + baseStall);
+        System.out.println("HASHCALLMS=" + hashCallMillis);
+        System.out.println("HASHSTALL=" + hashStall);
+        System.out.println("HASHRESULT=" + hashResult);
 
         System.out.println("SPINMS=" + spinMillis);
         System.out.println("MAXSTALL=" + maxStallMs);
