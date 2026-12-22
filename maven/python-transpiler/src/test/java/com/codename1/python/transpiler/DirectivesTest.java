@@ -67,7 +67,7 @@ class DirectivesTest {
     /// The runtime, as an application's class path has it: what the
     /// runtime may look up by name is what keeps a function nothing calls,
     /// and without the runtime to read nothing is left out at all.
-    private static List<File> classPath() {
+    private static com.codename1.python.transpiler.api.ClassSource classPath() {
         List<File> cp = new ArrayList<File>();
         try {
             cp.add(new File(com.codename1.python.runtime.Py.class.getProtectionDomain().getCodeSource()
@@ -75,7 +75,7 @@ class DirectivesTest {
         } catch (java.net.URISyntaxException e) {
             throw new IllegalStateException(e);
         }
-        return cp;
+        return com.codename1.python.transpiler.jvm.JvmClassSource.of(cp);
     }
 
     private static final String CALLS_ALL = "from pkg import tools\nprint(tools.fine(1))\n"

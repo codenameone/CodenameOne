@@ -58,7 +58,7 @@ class TypedShapeTest {
         List<File> classPath = new ArrayList<File>();
         classPath.add(new File(location(com.codename1.io.Util.class)));
         classPath.add(new File(location(com.codename1.python.runtime.Py.class)));
-        Map<String, String> out = PythonTranspiler.transpile(sources, "main", classPath,
+        Map<String, String> out = PythonTranspiler.transpile(sources, "main", com.codename1.python.transpiler.jvm.JvmClassSource.of(classPath),
                 new TreeMap<String, String>());
         for (Map.Entry<String, String> e : out.entrySet()) {
             if (e.getKey().endsWith("/py_main.java")) {

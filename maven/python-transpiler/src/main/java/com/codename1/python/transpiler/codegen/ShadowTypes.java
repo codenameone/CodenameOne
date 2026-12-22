@@ -26,8 +26,6 @@ package com.codename1.python.transpiler.codegen;
 import com.codename1.python.transpiler.ast.Node;
 import com.codename1.python.transpiler.ast.Node.*;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -98,22 +96,8 @@ final class ShadowTypes {
                 }
             }
         }
-        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) {
-                    continue;
-                }
-                Class<?> t = f.getType();
-                if (!Node.class.isAssignableFrom(t) && !List.class.isAssignableFrom(t)) {
-                    continue;
-                }
-                try {
-                    f.setAccessible(true); //NOPMD AvoidAccessibilityAlteration - build-time walk of the transpiler's own AST, never device code
-                    walk(f.get(o));
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
-            }
+        for (Object x : Node.childrenOf(o)) {
+            walk(x);
         }
     }
 }

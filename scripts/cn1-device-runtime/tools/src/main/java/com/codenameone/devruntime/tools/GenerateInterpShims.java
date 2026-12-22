@@ -216,16 +216,25 @@ public final class GenerateInterpShims {
                 }
             }
         }
-        File frameworkJar = new File(args[1]);
-        if (!frameworkJar.isFile()) {
-            throw new IllegalStateException("no framework jar at " + frameworkJar);
+        // The framework jar, then any further API jars (the Python runtime),
+        // separated by the path separator. The first is core: native
+        // capabilities are read from it alone. Every jar's classes are loaded
+        // through one loader, since the later ones extend core's.
+        List<File> apiJars = new ArrayList<File>();
+        for (String part : args[1].split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+            File jar = new File(part);
+            if (!jar.isFile()) {
+                throw new IllegalStateException("no framework jar at " + jar);
+            }
+            apiJars.add(jar);
         }
+        File frameworkJar = apiJars.get(0);
 
         List<String> generated = new ArrayList<String>();
         List<String> ifaceShims = new ArrayList<String>();
         List<Class<?>> classes = new ArrayList<Class<?>>();
         List<Class<?>> interfaces = new ArrayList<Class<?>>();
-        scan(frameworkJar, classes, interfaces);
+        scan(apiJars, classes, interfaces);
 
         int skipped = 0;
         int skippedByExclusion = 0;
@@ -375,24 +384,29 @@ public final class GenerateInterpShims {
      * by hand is a list that is wrong the first time somebody subclasses
      * something unusual.</p>
      */
-    private static void scan(File jar, List<Class<?>> classes, List<Class<?>> interfaces)
+    private static void scan(List<File> jars, List<Class<?>> classes, List<Class<?>> interfaces)
             throws Exception {
-        java.util.jar.JarFile jf = new java.util.jar.JarFile(jar);
-        java.net.URLClassLoader loader = new java.net.URLClassLoader(
-                new java.net.URL[]{ jar.toURI().toURL() },
+        java.net.URL[] urls = new java.net.URL[jars.size()];
+        for (int i = 0; i < urls.length; i++) {
+            urls[i] = jars.get(i).toURI().toURL();
+        }
+        java.net.URLClassLoader loader = new java.net.URLClassLoader(urls,
                 GenerateInterpShims.class.getClassLoader());
         List<String> names = new ArrayList<String>();
-        try {
-            java.util.Enumeration<java.util.jar.JarEntry> e = jf.entries();
-            while (e.hasMoreElements()) {
-                String n = e.nextElement().getName();
-                if (!n.endsWith(".class") || !n.startsWith(API_PREFIX) || excluded(n)) {
-                    continue;
+        for (File jar : jars) {
+            java.util.jar.JarFile jf = new java.util.jar.JarFile(jar);
+            try {
+                java.util.Enumeration<java.util.jar.JarEntry> e = jf.entries();
+                while (e.hasMoreElements()) {
+                    String n = e.nextElement().getName();
+                    if (!n.endsWith(".class") || !n.startsWith(API_PREFIX) || excluded(n)) {
+                        continue;
+                    }
+                    names.add(n.substring(0, n.length() - 6).replace('/', '.'));
                 }
-                names.add(n.substring(0, n.length() - 6).replace('/', '.'));
+            } finally {
+                jf.close();
             }
-        } finally {
-            jf.close();
         }
         // The device's java.* subset is API too. An application that says
         // `implements Runnable` -- which is most of them -- needs a shim for
