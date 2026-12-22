@@ -22,8 +22,9 @@ What a site does:
   until the owner accepts it. One vote per visitor.
 - **A/B variants.** Up to four variants of title, description and blocks, with
   weights. The report gives views, signups, confirmed signups and conversion per
-  variant. No cookie is set: a visitor always sees the same variant, and the
-  page needs no consent banner.
+  variant. No cookie is set, so the page needs no consent banner: the variant
+  is picked from the visitor's network address, which keeps it the same on
+  every visit from that network (and the same for everyone sharing one).
 - **The live app on the page.** `mockUrl` points at the app's JavaScript build
   (`mvn package -Dcodename1.platform=javascript` builds the bundle; host its
 output on any HTTPS address except `cloud.codenameone.com` and use that

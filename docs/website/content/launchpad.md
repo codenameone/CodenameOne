@@ -30,7 +30,8 @@ phone frame, and visitors try it before they join.
   reward tiers ("3 friends: skip the line") are listed on each subscriber's page.
 - **A/B variants.** Up to four versions of the headline, description and
   blocks, with weights. The report shows views, signups, confirmed signups and
-  conversion for each. A visitor always sees the same version, and the page
+  conversion for each. The version is picked from the visitor's network
+  address, so it stays the same on every visit from that network, and the page
   sets no cookie, so it needs no consent banner.
 - **Ideas and votes.** Visitors suggest features and vote, one vote each.
   Nothing appears in public until you accept it.

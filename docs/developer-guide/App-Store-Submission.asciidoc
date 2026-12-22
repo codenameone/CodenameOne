@@ -379,8 +379,9 @@ include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.js
 ----
 
 The base page is variant `a`. Add `&v=b` to the preview link to see the
-variant. A visitor sees the same variant on every visit, and the page sets no
-cookie for it.
+variant. The variant is picked from the visitor's network address, so a visitor
+sees the same one on every visit from that network, and the page sets no cookie
+for it.
 
 .Variant b of the same site
 image::img/launchpad-step5-variant-b.png[The launch page with a different headline and button,scaledwidth=70%]
