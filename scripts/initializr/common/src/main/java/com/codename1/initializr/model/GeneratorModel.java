@@ -820,12 +820,12 @@ public class GeneratorModel {
                     "pip install codenameone\ncn1 run", "pip install codenameone\ncn1 run", false);
         }
         String open = openInIdeStep(gradle);
-        if (template.isFullStack()) {
+        if (template.isFullStack() && !gradle && !backendOnly) {
             // A complete app is run the way its README's Getting Started says: the
             // server, then the app against it. A cloud build of the client alone
-            // would show a login screen with no server behind it.
-            // Checked before Gradle: ProjectOptions.forFullStack makes every
-            // complete app a Maven project, so there is no Gradle form of it.
+            // would show a login screen with no server behind it. Only the Maven
+            // app-and-server download has both launchers; the page always asks
+            // for that one (ProjectOptions.forFullStack).
             return new NextSteps(new String[] {extract, open,
                     "Start the server from a terminal in that folder, then the app from a second one:"},
                     "./run-server.sh\n./run.sh", ".\\run-server.bat\n.\\run.bat", false);
@@ -2268,10 +2268,16 @@ public class GeneratorModel {
                     .append("Codename One account; local builds need no account. ");
         }
         out.append("The first build downloads dependencies and can take several minutes. ")
-                .append("If a download fails, check your connection or Maven proxy settings and retry.\n\n")
-                .append("The javascript command builds locally; javascript_cloud submits a hosted build. ")
-                .append("With no target, build makes a local JAR and run starts the local simulator. ")
-                .append("These local operations do not create a cloud build.\n\n");
+                .append("If a download fails, check your connection or Maven proxy settings and retry.\n\n");
+        if (this.template.isFullStack()) {
+            out.append("To build the app for one platform, give build a target: javascript builds locally, ")
+                    .append("and javascript_cloud submits a hosted build, which asks you to sign in to a free ")
+                    .append("Codename One account. With no target, build makes a local JAR.\n\n");
+        } else {
+            out.append("The javascript command builds locally; javascript_cloud submits a hosted build. ")
+                    .append("With no target, build makes a local JAR and run starts the local simulator. ")
+                    .append("These local operations do not create a cloud build.\n\n");
+        }
 
         appendIdeSection(out);
         appendBuildProgressReportingSection(out);

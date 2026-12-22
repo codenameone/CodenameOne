@@ -1776,20 +1776,31 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertTrue(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "A", "com.acme.a", maven)
                 .stepsCanBeEmailed(), "an empty Java app's steps can be emailed");
         assertFalse(complete.cloudBuild, "a complete app runs locally first");
-        // ...and the README's Getting Started gives the same commands first.
-        String completeReadme;
-        try {
-            completeReadme = getText(GeneratorModel.create(IDE.INTELLIJ, Template.WAYLINE, "A", "com.acme.a",
-                    maven.forFullStack()).collectProjectEntries(), "README.md");
-        } catch (java.io.IOException err) {
-            throw new RuntimeException(err);
+        // ...and every complete app's README (Python editions included, once the
+        // release can build them) gives the same commands first.
+        for (Template t : Template.values()) {
+            if (!t.isFullStack() || !GeneratorModel.isTemplateOffered(t)) {
+                continue;
+            }
+            GeneratorModel model = GeneratorModel.create(IDE.INTELLIJ, t, "A", "com.acme.a", maven.forFullStack());
+            String readme;
+            try {
+                readme = getText(model.collectProjectEntries(), "README.md");
+            } catch (java.io.IOException err) {
+                throw new RuntimeException(t + ": " + err, err);
+            }
+            String gettingStarted = readme.substring(readme.indexOf("## Getting Started"));
+            gettingStarted = gettingStarted.substring(0, gettingStarted.indexOf("\n## ", 4));
+            GeneratorModel.NextSteps steps = model.nextSteps();
+            assertContains(gettingStarted, "./mvnw -v\n" + steps.unixCommands, t + ": README starts the server, then the app");
+            assertContains(gettingStarted, ".\\mvnw.cmd -v\n" + steps.windowsCommands, t + ": and the same on Windows");
+            assertFalse(gettingStarted.indexOf("build.sh javascript_cloud") >= 0
+                    || gettingStarted.indexOf("build.bat javascript_cloud") >= 0, t + ": and runs no client-only cloud build");
         }
-        String gettingStarted = completeReadme.substring(completeReadme.indexOf("## Getting Started"));
-        gettingStarted = gettingStarted.substring(0, gettingStarted.indexOf("\n## ", 4));
-        assertContains(gettingStarted, "./mvnw -v\n" + complete.unixCommands, "README starts the server, then the app");
-        assertContains(gettingStarted, ".\\mvnw.cmd -v\n" + complete.windowsCommands, "and the same on Windows");
-        assertFalse(gettingStarted.indexOf("build.sh javascript_cloud") >= 0
-                || gettingStarted.indexOf("build.bat javascript_cloud") >= 0, "and runs no client-only cloud build");
+        // A complete app downloaded as its server alone keeps the server's steps.
+        GeneratorModel.NextSteps completeServer = GeneratorModel.create(IDE.INTELLIJ, Template.WAYLINE, "A", "com.acme.a",
+                gradleOptions(ProjectOptions.ProjectType.BACKEND_ONLY)).nextSteps();
+        assertEqual("./gradlew runBackend", completeServer.unixCommands, "a complete app's server alone runs as a server");
         GeneratorModel.NextSteps backend = GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "A", "com.acme.a",
                 gradleOptions(ProjectOptions.ProjectType.BACKEND_ONLY)).nextSteps();
         assertFalse(backend.cloudBuild, "A backend-only project has no cloud build, so no account line");
