@@ -75,8 +75,8 @@ final class BuildHintsDesktop {
                 .doc("Comma-separated bundle files the app fetches while it starts, such as its fonts "
                         + "(`assets/Inter-Regular.ttf`) or `theme.res`, for `index.html` to prefetch. They then "
                         + "download alongside the app's scripts instead of after them. The scripts the app's "
-                        + "worker imports are always prefetched. A path that is not a file of the bundle "
-                        + "fails the build."));
+                        + "worker imports are always prefetched. A path that is not a file of the bundle, letter "
+                        + "case included, fails the build."));
 
         h.add(new Hint("javascript.pwa.precacheExclude")
                 .group(HintGroup.JAVASCRIPT)
@@ -87,7 +87,9 @@ final class BuildHintsDesktop {
                         + "of the bundle so it can run offline; large files the app opens only on demand "
                         + "can be left to the network instead. `*` matches within one folder and `**` "
                         + "across folders. An excluded file is not available offline. A pattern that matches no "
-                        + "file, or one that would leave out a file the app needs to start, fails the build."));
+                        + "file fails the build, and so does one that would leave out the page, a script, "
+                        + "stylesheet or manifest it loads, the worker's scripts or a file named in "
+                        + "`javascript.prefetch`."));
 
         h.add(new Hint("javascript.orientation")
                 .group(HintGroup.JAVASCRIPT)

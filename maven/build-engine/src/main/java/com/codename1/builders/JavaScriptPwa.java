@@ -128,14 +128,15 @@ final class JavaScriptPwa {
         write(new File(app, "cn1-pwa.js"), resource("pwa.js"));
         // Every script and stylesheet reference gets a content-hashed ?v= before the service
         // worker's asset list and version are computed from the result.
-        String bundleVersion = JavaScriptCacheBusting.apply(app, list(request.getArg("javascript.prefetch", "")));
+        List<String> prefetched = list(request.getArg("javascript.prefetch", ""));
+        String bundleVersion = JavaScriptCacheBusting.apply(app, prefetched);
         List<String> globs = list(request.getArg("javascript.pwa.precacheExclude", ""));
         List<Pattern> excluded = new ArrayList<Pattern>();
         for (String glob : globs) {
             excluded.add(glob(glob));
         }
         boolean[] excludedSomething = new boolean[excluded.size()];
-        Set<String> startup = startupFiles(app);
+        Set<String> startup = startupFiles(app, prefetched);
 
         // Preserve the port's push/message/notification handlers, replacing only UpUp's
         // TeaVM cache adapter. A rebuild replaces our generated section as well.
@@ -161,11 +162,12 @@ final class JavaScriptPwa {
             if ("sw.js".equals(path)) continue;
             // An excluded file is left to the network: the worker never downloads it, and its
             // fetch handler passes requests for anything outside `assets` straight through.
-            int exclusion = matching(excluded, path);
+            String plain = decoded(path);
+            int exclusion = matching(excluded, plain);
             if (exclusion >= 0) {
-                if (startup.contains(path)) {
+                if (startup.contains(plain)) {
                     throw new IOException("javascript.pwa.precacheExclude pattern " + globs.get(exclusion)
-                            + " leaves out " + path + ", which the app needs to start offline");
+                            + " leaves out " + plain + ", which the app needs to start offline");
                 }
                 excludedSomething[exclusion] = true;
                 continue;
@@ -237,27 +239,39 @@ final class JavaScriptPwa {
         return Pattern.compile(re.toString());
     }
 
-    /// The files the app cannot start offline without: the page, its scripts and the worker's.
-    private static Set<String> startupFiles(File app) throws IOException {
-        Set<String> out = new HashSet<String>(Arrays.asList("index.html", "worker.js", "cn1-pwa.js"));
+    /// The files the app cannot start offline without, as files are named (not URL-encoded): the
+    /// page and everything it loads itself, the worker and its scripts, and what the build
+    /// prefetches, which is by definition what the app fetches while it starts.
+    private static Set<String> startupFiles(File app, List<String> prefetched) throws IOException {
+        Set<String> out = new HashSet<String>(Arrays.asList("index.html", "worker.js"));
+        File page = new File(app, "index.html");
+        if (page.isFile()) {
+            for (String ref : JavaScriptCacheBusting.pageFiles(read(page))) {
+                out.add(decoded(ref));
+            }
+        }
         File worker = new File(app, "worker.js");
         if (worker.isFile()) {
             for (String script : JavaScriptCacheBusting.importedScripts(read(worker))) {
-                out.add(script.substring(0, script.indexOf("?v=")));
+                out.add(decoded(script.substring(0, script.indexOf("?v="))));
             }
         }
+        out.addAll(prefetched);
         return out;
     }
 
-    /// The index of the first pattern `path` matches, or -1.
-    private static int matching(List<Pattern> patterns, String path) {
-        // The bundle's paths are URL-encoded (a space is %20); a hint names the file as it is.
-        String plain;
+    /// A bundle path as the file is named: the bundle's paths are URL-encoded (a space is %20),
+    /// and a hint names the file as it is.
+    private static String decoded(String path) {
         try {
-            plain = URLDecoder.decode(path.replace("+", "%2B"), "UTF-8");
-        } catch (UnsupportedEncodingException e) {
-            plain = path;
+            return URLDecoder.decode(path.replace("+", "%2B"), "UTF-8");
+        } catch (UnsupportedEncodingException | IllegalArgumentException e) {
+            return path;
         }
+    }
+
+    /// The index of the first pattern `plain` matches, or -1.
+    private static int matching(List<Pattern> patterns, String plain) {
         for (int i = 0; i < patterns.size(); i++) {
             if (patterns.get(i).matcher(plain).matches()) return i;
         }

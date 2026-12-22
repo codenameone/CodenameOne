@@ -26,7 +26,16 @@ import com.codename1.initializr.model.ProjectOptions;
 import com.codename1.initializr.model.Template;
 import com.codename1.testing.AbstractTest;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
 import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextField;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import net.sf.zipme.ZipEntry;
+import net.sf.zipme.ZipInputStream;
 
 public class TemplatePreviewPanelThemeTest extends AbstractTest {
 
@@ -45,15 +54,63 @@ public class TemplatePreviewPanelThemeTest extends AbstractTest {
         return true;
     }
 
-    /// The empty Python app previews its own main.py, not the Java app's form.
-    private void validatePythonPreviewIsMainPy() {
+    /// The empty Python app previews its own main.py, not the Java app's form. The preview is
+    /// Java written to look like that file, so every text it shows is held to the main.py the
+    /// download ships (python-project.zip, which sync-initializr-python.py holds to `cn1 new`).
+    private void validatePythonPreviewIsMainPy() throws Exception {
         TemplatePreviewPanel panel = new TemplatePreviewPanel(Template.PYTHON);
         panel.setOptions(ProjectOptions.defaults());
         Form form = panel.getLastLiveFormForTesting();
         assertNotNull(form, "Python has a live preview");
-        assertEqual("Hello Python", form.getTitle(), "main.py's form title");
         assertEqual("Greet", panel.getLastLiveHelloButtonForTesting().getText(), "main.py's first button");
-        assertEqual(4, form.getContentPane().getComponentCount(), "name field, Greet, greeting and About");
+        String mainPy = shippedMainPy();
+        assertQuoted(mainPy, form.getTitle(), "the form title");
+        int buttons = 0;
+        Container content = form.getContentPane();
+        assertEqual(4, content.getComponentCount(), "name field, Greet, greeting and About");
+        for (int i = 0; i < content.getComponentCount(); i++) {
+            Component c = content.getComponentAt(i);
+            if (c instanceof TextField) {
+                assertQuoted(mainPy, ((TextField) c).getHint(), "the name field's hint");
+            } else if (c instanceof Button) {
+                buttons++;
+                assertQuoted(mainPy, ((Button) c).getText(), "a button");
+            } else if (c instanceof Label) {
+                assertQuoted(mainPy, ((Label) c).getText(), "the greeting");
+            }
+        }
+        assertEqual(count(mainPy, "Button(\""), buttons, "as many buttons as main.py makes");
+    }
+
+    private void assertQuoted(String mainPy, String text, String what) {
+        assertTrue(mainPy.indexOf("\"" + text + "\"") >= 0, what + " \"" + text + "\" is not in the shipped main.py");
+    }
+
+    private static int count(String text, String part) {
+        int n = 0;
+        for (int at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) {
+            n++;
+        }
+        return n;
+    }
+
+    private String shippedMainPy() throws Exception {
+        InputStream in = CN.getResourceAsStream("/python-project.zip");
+        assertNotNull(in, "python-project.zip is a resource of the app");
+        try (ZipInputStream zip = new ZipInputStream(in)) {
+            for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+                if ("src/main.py.txt".equals(e.getName())) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[4096];
+                    for (int n = zip.read(buffer); n > 0; n = zip.read(buffer)) {
+                        out.write(buffer, 0, n);
+                    }
+                    return new String(out.toByteArray(), "UTF-8");
+                }
+            }
+        }
+        fail("python-project.zip has no src/main.py.txt");
+        return null;
     }
 
     private void validateModeAndAccentUiidUpdates() {

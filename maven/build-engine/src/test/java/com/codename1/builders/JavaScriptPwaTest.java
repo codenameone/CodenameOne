@@ -46,7 +46,7 @@ class JavaScriptPwaTest {
         put(app.resolve("assets/font with spaces.ttf"), "font");
         put(app.resolve("assets/theme.res"), "theme-v1");
         Path portWorker = Paths.get("../../Ports/JavaScriptPort/src/main/webapp/sw.js");
-        Files.copy(portWorker, app.resolve("sw.js"));
+        Files.copy(portWorker, app.resolve("sw.js"), StandardCopyOption.REPLACE_EXISTING);
         return app.toFile();
     }
 
@@ -153,9 +153,10 @@ class JavaScriptPwaTest {
         Files.createDirectories(app.toPath().resolve("assets/deep"));
         put(app.toPath().resolve("assets/sample.zip"), "zip");
         put(app.toPath().resolve("assets/deep/other.zip"), "zip");
+        put(app.toPath().resolve("assets/large video.mp4"), "video");
         BuildRequest request = request();
         request.putArgument("javascript.prefetch", "assets/theme.res, assets/font with spaces.ttf");
-        request.putArgument("javascript.pwa.precacheExclude", "assets/*.zip, assets/font with *");
+        request.putArgument("javascript.pwa.precacheExclude", "assets/*.zip, assets/large *");
         JavaScriptPwa.write(app, request);
         String html = read(new File(app, "index.html"));
         String worker = read(new File(app, "worker.js"));
@@ -174,7 +175,8 @@ class JavaScriptPwaTest {
         assertTrue(html.indexOf(themeLink) < html.indexOf("</head>"), html);
         String sw = read(new File(app, "sw.js"));
         assertFalse(sw.contains("sample.zip"), "an excluded file is not precached");
-        assertFalse(sw.contains("font%20with%20spaces.ttf"), "a hint names a file as it is, not URL-encoded");
+        assertFalse(sw.contains("large%20video.mp4"), "a hint names a file as it is, not URL-encoded");
+        assertTrue(sw.contains("font%20with%20spaces.ttf"), "a prefetched file is precached");
         assertTrue(sw.contains("assets/deep/other.zip"), "* stays within its folder");
         assertTrue(sw.contains("assets/theme.res"));
         // Not a preload: the worker never reads the page's preload cache, so every one was
@@ -208,11 +210,51 @@ class JavaScriptPwaTest {
     }
 
     @Test void anExclusionCannotTakeWhatTheAppStartsWith() throws Exception {
+        // One pattern per kind of file the app cannot start offline without, each of which
+        // matches nothing else: a script of the page's own, one in a folder, its stylesheet,
+        // a worker import (named with a space, which the bundle's paths URL-encode) and a
+        // file the build prefetches.
+        String[][] cases = {
+            {"browser_*.js", "browser_bridge.js"},
+            {"js/**", "js/fontmetrics.js"},
+            {"*.css", "style.css"},
+            {"my *", "my app.js"},
+            {"assets/*.res", "assets/theme.res"},
+        };
+        for (String[] c : cases) {
+            File app = bundle();
+            Files.createDirectories(app.toPath().resolve("js"));
+            put(app.toPath().resolve("browser_bridge.js"), "bridge");
+            put(app.toPath().resolve("js/fontmetrics.js"), "metrics");
+            put(app.toPath().resolve("style.css"), "body{}");
+            put(app.toPath().resolve("my app.js"), "self.mine = 1;");
+            put(app.toPath().resolve("index.html"), "<!doctype html><html><head><title>App</title>"
+                    + "<link rel=\"stylesheet\" href=\"./style.css\"><script src=\"js/fontmetrics.js\"></script>"
+                    + "</head><body><script src=\"browser_bridge.js\"></script></body></html>");
+            put(app.toPath().resolve("worker.js"), "importScripts('translated_app.js', 'my app.js');");
+            BuildRequest request = request();
+            request.putArgument("javascript.prefetch", "assets/theme.res");
+            request.putArgument("javascript.pwa.precacheExclude", c[0]);
+            IOException failure = assertThrows(IOException.class, () -> JavaScriptPwa.write(app, request), c[0]);
+            assertTrue(failure.getMessage().contains(c[1] + ", which the app needs to start offline"),
+                    failure.getMessage());
+        }
+    }
+
+    @Test void aPrefetchIsCheckedWhateverThePageAndInItsExactCase() throws Exception {
         File app = bundle();
-        BuildRequest request = request();
-        request.putArgument("javascript.pwa.precacheExclude", "*.js");
-        IOException failure = assertThrows(IOException.class, () -> JavaScriptPwa.write(app, request));
-        assertTrue(failure.getMessage().contains("start offline"), failure.getMessage());
+        List<String> missing = java.util.Collections.singletonList("assets/missing.ttf");
+        // The page could not carry the links: the misspelling still fails.
+        put(app.toPath().resolve("index.html"), "<!doctype html><html><body>app</body></html>");
+        assertThrows(IOException.class, () -> JavaScriptCacheBusting.apply(app, missing));
+        Files.delete(app.toPath().resolve("index.html"));
+        assertThrows(IOException.class, () -> JavaScriptCacheBusting.apply(app, missing));
+        // On a file system that ignores case this file exists; on the host it is a 404.
+        bundle();
+        IOException failure = assertThrows(IOException.class, () -> JavaScriptCacheBusting.apply(app,
+                java.util.Collections.singletonList("assets/THEME.res")));
+        assertTrue(failure.getMessage().contains("assets/THEME.res"), failure.getMessage());
+        JavaScriptCacheBusting.apply(app, java.util.Collections.singletonList("assets/theme.res"));
     }
 
     @Test void precacheExclusionGlobs() {

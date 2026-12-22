@@ -31,6 +31,7 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -85,6 +86,8 @@ final class JavaScriptCacheBusting {
     private static final Pattern VERSION_ATTR = Pattern.compile(
             "\\b" + VERSION_ATTRIBUTE + "\\s*=\\s*(['\"])[^'\"]*\\1", Pattern.CASE_INSENSITIVE);
     private static final Pattern HEAD_END = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern REL = Pattern.compile(
+            "\\brel\\s*=\\s*(['\"])([^'\"]*)\\1", Pattern.CASE_INSENSITIVE);
     /// A prefetch this step wrote: dropped and written again on every run, so a rebuild never
     /// keeps one naming the previous build's version.
     private static final Pattern GENERATED_PREFETCH = Pattern.compile(
@@ -107,6 +110,7 @@ final class JavaScriptCacheBusting {
             throw new IOException("Symlink in browser bundle: " + app);
         }
         collect(app, new ArrayList<File>());
+        List<String> paths = bundlePaths(app, fetched);
         // worker.js first: the bundle version is computed over the files as they will be
         // served, so building the same bundle twice gives the same version.
         File worker = new File(app, "worker.js");
@@ -123,7 +127,7 @@ final class JavaScriptCacheBusting {
             html = versionScripts(app, html);
             html = versionStylesheets(app, html);
             html = stampVersion(html, version);
-            html = prefetch(app, html, imports, fetched, version);
+            html = prefetch(html, imports, paths, version);
             write(page, html);
         }
         return version;
@@ -157,11 +161,7 @@ final class JavaScriptCacheBusting {
     /// reads, so Chrome warned of every one of them that it was preloaded and not used. A
     /// prefetch was as fast (the Initializr's first frame in 3.5 s on a 20 Mbit/s link, against
     /// 4.6 s with neither) and warns of nothing. Safari ignores it and loads as it did before.
-    ///
-    /// A `fetched` path that is not a file of the bundle fails the build: a misspelled hint
-    /// would otherwise fetch nothing early, silently.
-    static String prefetch(File app, String html, List<String> imports, List<String> fetched, String version)
-            throws IOException {
+    static String prefetch(String html, List<String> imports, List<String> fetched, String version) {
         html = GENERATED_PREFETCH.matcher(html).replaceAll("");
         Matcher head = HEAD_END.matcher(html);
         if (!head.find()) {
@@ -171,15 +171,7 @@ final class JavaScriptCacheBusting {
         for (String script : imports) {
             appendPrefetch(html, links, script, "");
         }
-        for (String path : fetched) {
-            String p = path.trim();
-            if (p.isEmpty()) {
-                continue;
-            }
-            if (p.indexOf('?') >= 0 || p.indexOf('#') >= 0 || p.indexOf(':') >= 0 || p.startsWith("/")
-                    || p.indexOf("..") >= 0 || !new File(app, p).isFile()) {
-                throw new IOException("javascript.prefetch names " + p + ", which is not a file of the bundle");
-            }
+        for (String p : fetched) {
             // The port fetches these and loads fonts through FontFace, both in CORS mode.
             appendPrefetch(html, links, p + "?v=" + version, " crossorigin");
         }
@@ -187,6 +179,88 @@ final class JavaScriptCacheBusting {
             return html;
         }
         return html.substring(0, head.start()) + links + html.substring(head.start());
+    }
+
+    /// `fetched` trimmed, each checked to be a file of the bundle under exactly that name. It
+    /// runs before anything is written, whether or not the page can carry the links: a
+    /// misspelled hint would otherwise fetch nothing early, silently. Letter case counts
+    /// although the default macOS and Windows file systems ignore it, because the host the
+    /// bundle is deployed to commonly does not, and the prefetch would then be a 404.
+    static List<String> bundlePaths(File app, List<String> fetched) throws IOException {
+        List<String> out = new ArrayList<String>();
+        for (String path : fetched) {
+            String p = path.trim();
+            if (p.isEmpty()) {
+                continue;
+            }
+            if (p.indexOf('?') >= 0 || p.indexOf('#') >= 0 || p.indexOf(':') >= 0 || p.startsWith("/")
+                    || p.indexOf("..") >= 0 || !isFileNamedExactly(app, p)) {
+                throw new IOException("javascript.prefetch names " + p + ", which is not a file of the bundle");
+            }
+            out.add(p);
+        }
+        return out;
+    }
+
+    private static boolean isFileNamedExactly(File app, String path) {
+        File at = app;
+        for (String part : path.split("/", -1)) {
+            String[] names = at.list();
+            if (part.isEmpty() || names == null || !Arrays.asList(names).contains(part)) {
+                return false;
+            }
+            at = new File(at, part);
+        }
+        return at.isFile();
+    }
+
+    /// The bundle files `html` loads itself: its scripts, and the targets of its stylesheet,
+    /// manifest, prefetch and preload links, as written (still URL-encoded) and without a query.
+    static List<String> pageFiles(String html) {
+        List<String> out = new ArrayList<String>();
+        Matcher script = SCRIPT_SRC.matcher(html);
+        while (script.find()) {
+            addLocal(out, script.group(3));
+        }
+        Matcher link = LINK_TAG.matcher(html);
+        while (link.find()) {
+            String tag = link.group();
+            Matcher rel = REL.matcher(tag);
+            Matcher href = HREF.matcher(tag);
+            if (rel.find() && href.find() && loadsAtStart(rel.group(2))) {
+                addLocal(out, href.group(3));
+            }
+        }
+        return out;
+    }
+
+    private static boolean loadsAtStart(String rel) {
+        for (String token : rel.trim().split("\\s+")) {
+            for (String kind : new String[] {"stylesheet", "manifest", "prefetch", "preload", "modulepreload"}) {
+                if (kind.equalsIgnoreCase(token)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void addLocal(List<String> out, String ref) {
+        String path = ref.trim();
+        int end = path.length();
+        for (char stop : new char[] {'?', '#'}) {
+            int at = path.indexOf(stop);
+            if (at >= 0 && at < end) {
+                end = at;
+            }
+        }
+        path = path.substring(0, end);
+        while (path.startsWith("./")) {
+            path = path.substring(2);
+        }
+        if (!path.isEmpty() && path.indexOf(':') < 0 && !path.startsWith("/")) {
+            out.add(path);
+        }
     }
 
     private static void appendPrefetch(String html, StringBuilder links, String href, String mode) {
