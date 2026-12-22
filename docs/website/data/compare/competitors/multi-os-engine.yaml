@@ -1,0 +1,122 @@
+name: Multi-OS Engine
+slug: multi-os-engine
+category: jvm-native
+vendor: Open-source project; the repository names no company
+license: Apache-2.0
+languages:
+- Java
+- Kotlin
+website: https://github.com/multi-os-engine/multi-os-engine
+summary: Java runtime and Java interfaces to the iOS platform API, for building native iOS apps from Java, Kotlin or Python,
+  integrated with Android Studio.
+blurb: Java on iOS through bindings to the iOS API. Codename One compiles Java for iOS as well, with one UI for
+  iOS, Android, desktop and web and iOS builds without a Mac.
+cells:
+  reach.ios:
+    v: 'Yes: the repository describes a Java runtime and Java interfaces to the iOS platform API'
+    r: par
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the repository names iOS as its only target'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the repository names no browser target'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: the requirements name Apple macOS 10.14 or higher as the build host'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: the only target named is iOS'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: the only target named is iOS'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: the repository names only iOS'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: the repository names only iOS'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.embedded:
+    v: 'No: the repository names only iOS'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  reach.server:
+    v: 'No: the repository names only iOS'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  lang.primary:
+    v: Java
+    r: par
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the repository names no Python input or target'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  ui.model:
+    v: Java interfaces to the iOS platform API, so the UI is written against UIKit
+    r: loss
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the UI is written against the iOS platform API, so an OS update can restyle it'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the requirements name Apple macOS 10.14 or higher as the build host'
+    r: win
+    src: https://github.com/multi-os-engine/multi-os-engine
+    at: 2026-12-16
+edge:
+- claim: One UI for every target. Multi-OS Engine apps write the iOS UI against UIKit; Codename One's own renderer
+    draws the same Java UI everywhere.
+  src: ev:doc-ios
+- claim: iOS builds without a Mac, on BuildCloud.
+  src: ev:doc-intro
+- claim: 'CPU-bound code runs at warmed HotSpot speed: a geometric mean of 1.00x over ten benchmarks.'
+  src: ev:parparvm-hotspot-2026-07
+- claim: The server can be the same Java, compiled to a native binary.
+  src: ev:doc-backend
+abstract: |-
+  Multi-OS Engine runs Java on iOS through bindings to the iOS platform API. Codename One compiles Java for iOS as well, with one UI for iOS, Android, desktop and the web, and iOS builds without a Mac. There is no benchmark against Multi-OS Engine on this page.
+
+  In a Java project, Multi-OS Engine is the iOS part. Codename One takes one Java, Kotlin or Python codebase and uses it for every client and for the server, which is compiled to a native binary and has the same entity classes as the clients.
+story:
+  - title: One UI for every target
+    body: |-
+      Multi-OS Engine gives Java interfaces to the iOS platform API, so the UI is written against UIKit. That gives direct access to the platform, and it makes the UI code iOS-only.
+
+      Codename One's own renderer draws the same Java UI everywhere. The screens are written once, and since the app draws itself, an OS update does not restyle it. A UI written against the iOS platform API changes when that API's look changes.
+  - title: iOS builds without a Mac
+    body: |-
+      Multi-OS Engine's requirements name macOS as the build host. Codename One builds iOS apps on BuildCloud, its cloud build service, which compiles and signs them. A Java team on Windows or Linux ships to the App Store without a Mac.
+  - title: Compiled Java at JVM speed
+    body: |-
+      For iOS, Codename One compiles Java bytecode to native code. Its geometric mean across ten CPU-bound benchmarks was **1.00x** of warmed HotSpot. Multi-OS Engine was not in that run; the comparison was with the JVM. So the number answers one thing, what compiled Java costs here, and the answer is nothing relative to a warmed-up JVM.
+  - title: The rest of the product
+    body: |-
+      Multi-OS Engine's repository names iOS as its only target.
+
+      One Codename One codebase builds apps for iOS and also for Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux. The server can be written in the same Java and compiled to a native binary, using the very entity and validation classes the apps use.
+
+      If you want Java with direct UIKit access for an iOS app, Multi-OS Engine provides it. If the same code has to reach Android, desktops, the web and a server, Codename One builds all of them.

@@ -1,0 +1,118 @@
+name: Solar2D
+slug: solar2d
+category: mobile
+vendor: Solar2D project (open source, formerly Corona SDK)
+license: MIT
+languages:
+- Lua
+website: https://solar2d.com
+summary: Open-source Lua game and app engine that builds one project for iOS, Android, desktop, HTML5 and TV targets.
+blurb: Lua for 2D games. Codename One is Java, Kotlin or Python for apps and games, with a full UI toolkit and a backend.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-21
+  reach.tv:
+    v: 'Yes: Apple TV and Android TV builds'
+    r: par
+    src: https://docs.coronalabs.com/guide/distribution/tvOSBuild/index.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS and iPadOS phones and tablets listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android phones and tablets listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: HTML5 listed on the home page, with JavaScript and WebGL'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows desktop listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS desktop listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux desktop listed on the home page'
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  lang.primary:
+    v: Lua
+    r: par
+    src: https://solar2d.com/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the scripting language is Lua, not Python'
+    r: win
+    src: https://solar2d.com/
+    at: 2026-12-16
+edge:
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Solar2D is a Lua engine for 2D games that builds one project for iOS, Android, the desktops, HTML5 and TV. Its reach is close to Codename One's. The difference is scope: Solar2D is a game engine, and Codename One is an application framework with a full UI toolkit, a build service and a server.
+
+  A game engine covers the game. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: An application toolkit, not only a canvas
+    body: |-
+      Solar2D gives a game a scene and a scripting language. A product usually needs more around it: forms, lists, navigation, settings, sign-in, a store screen.
+
+      Codename One has a UI toolkit of over 3,000 public API entries in over 100 areas, styled with CSS that is compiled at build time, and it embeds the platform's maps, browser and video as peer components. It is built for apps and games, in the same project.
+  - title: Java, Kotlin or Python, with types
+    body: |-
+      Solar2D is scripted in Lua. Codename One is Java, Kotlin or Python, statically typed and compiled ahead of time, with JUnit tests that run headless and the IDEs Java teams already use. Python apps run on the same targets.
+  - title: Building and testing it
+    body: |-
+      Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. Screenshot suites run on every target in CI. The UI is drawn by a renderer linked into the app, so an OS update cannot restyle it. A project resolves one framework dependency from one repository.
+  - title: What a game needs besides the game
+    body: |-
+      Leaderboards, accounts, saved progress and purchases all end at a server. Solar2D leaves that to you.
+
+      Codename One ships the server in the same Java, Kotlin or Python as the client, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the app, so a score or a profile is defined once.
+
+      If you are making a 2D game and like Lua, Solar2D is a focused, capable engine. If your game is part of a product with real application screens and a backend, pick Codename One: all of it is one build, for phones, desktops, the web, watches, TV and embedded Linux.

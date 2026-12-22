@@ -25,6 +25,11 @@ hero:
     variant: secondary
     external: true
   note: GPLv2 with the Classpath Exception. Free for commercial use. No royalties.
+  compare:
+    title: How does Codename One compare?
+    text: "Flutter, React Native, .NET MAUI, Compose, Qt, Electron, Spring Boot, Rust and more: the features each one has, and our own measurements where we built the same app in both."
+    label: Compare frameworks
+    href: /vs/
   code:
     file: Main.java
     html: |-
@@ -322,6 +327,26 @@ sections:
     <div class="cn1-home-chart"><h4>Plaintext requests / second <small>Separate Go comparison · higher is better</small></h4><div class="cn1-home-bar"><span>CN1 native musl <b>595,610</b></span><i style="--bar:100%"></i></div><div class="cn1-home-bar cn1-home-bar--reference"><span>Go fasthttp <b>496,293</b></span><i style="--bar:83.32%"></i></div></div><h3>Compare with Go</h3>
     <p>Two pinned cores, 64 connections, medians of three interleaved runs. Go used less memory and a smaller binary.</p>
     <a href="/developer-guide/backend-operations/" data-cn1-conversion="home-performance-go">Compare throughput, startup and memory</a>
+- kind: links
+  id: compare
+  intro:
+    eyebrow: Codename One against the alternatives
+    title: Every comparison, with the numbers behind it.
+    text:
+    - "We built the same apps and services in the stacks people choose instead, measured them the same way, and kept the cases we lose. Each page says where the other choice is the better one."
+  items:
+  - title: "Compare Codename One with other frameworks"
+    href: /vs/
+    event: home-compare-index
+    text: "Flutter, React Native, Compose, Qt, Electron, Spring Boot, Quarkus, Rust and more, each on its own page with charts."
+  - title: "How we win, and what it costs"
+    href: /how-we-win/
+    event: home-compare-tradeoffs
+    text: "The design choices behind the numbers: a closed world, a garbage collector, lightweight widgets, and what each one gives up."
+  - title: "What only Codename One ships"
+    href: /where-we-win/
+    event: home-compare-unique
+    text: "App attestation, certificate pinning, a secrets vault, crashes filed as GitHub issues, analytics and invites: built in, not bolted on."
 - kind: stories
   id: crypto
   intro:

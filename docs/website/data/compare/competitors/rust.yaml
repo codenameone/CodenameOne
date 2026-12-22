@@ -1,0 +1,185 @@
+name: Rust
+slug: rust
+category: jvm-native
+vendor: Rust project (rust-lang)
+license: Apache-2.0 and MIT
+languages:
+- Rust
+website: https://www.rust-lang.org
+summary: Systems programming language with a compiler, Cargo build tool and crates.io registry; targets are listed
+  by tier in the platform support page.
+blurb: Systems language with no garbage collector. A Java rewrite of a Rust word processor built and tested in a
+  tenth of the time and won 38 of 42 desktop measurements; Rust idles smaller on servers.
+cells:
+  reach.ios:
+    v: 'Community: aarch64-apple-ios and aarch64-apple-ios-sim are Tier 2 without host tools; the page lists no
+      iOS host toolchain'
+    r: win
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.android:
+    v: 'Community: aarch64-linux-android, armv7-linux-androideabi, i686-linux-android and x86_64-linux-android are
+      Tier 2 without host tools'
+    r: win
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.web:
+    v: 'Community: wasm32-unknown-unknown is Tier 2 without host tools; std is available'
+    r: win
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: x86_64-pc-windows-msvc and aarch64-pc-windows-msvc are Tier 1 with host tools'
+    r: par
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: aarch64-apple-darwin is Tier 1 with host tools; x86_64-apple-darwin is Tier 2 with host tools'
+    r: par
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: x86_64-unknown-linux-gnu and aarch64-unknown-linux-gnu are Tier 1 with host tools'
+    r: par
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.watch:
+    v: 'Community: aarch64-apple-watchos is Tier 2 without host tools'
+    r: win
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.tv:
+    v: 'Community: aarch64-apple-tvos is Tier 2 without host tools; Android TV is not listed as a separate target'
+    r: win
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.embedded:
+    v: 'Yes: Tier 2 targets include riscv64gc-unknown-linux-gnu and armv7-unknown-linux-gnueabihf'
+    r: par
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: x86_64-unknown-linux-gnu and x86_64-pc-windows-msvc are Tier 1 with host tools'
+    r: par
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://doc.rust-lang.org/reference/types.html
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the Rust reference describes Rust as the language; the page names no Python target'
+    r: win
+    src: https://doc.rust-lang.org/reference/types.html
+    at: 2026-12-16
+  ui.model:
+    v: No standard UI toolkit; third-party crates/libraries
+    r: win
+    src: https://doc.rust-lang.org/std/index.html
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the standard library has no UI module, so any UI ships inside the application'
+    r: par
+    src: https://doc.rust-lang.org/std/index.html
+    at: 2026-12-16
+  perf.app_size:
+    v: 'Wordcraft on macOS: the Rust executable is 1.6 times the size of the Java executable'
+    r: win
+    src: ev:rust-wordcraft-2026-10
+  perf.startup:
+    v: 'Wordcraft, one-paragraph document. Rust: Linux 170 ms, macOS 651 ms, Windows 343 ms. Codename One: 166 ms,
+      320 ms, 189 ms'
+    r: win
+    src: ev:rust-wordcraft-2026-10
+  perf.memory:
+    v: 'Wordcraft, 10,000-paragraph document: Rust needs between 65% and 95% more memory than the Java app'
+    r: win
+    src: ev:rust-wordcraft-2026-10
+  perf.compute:
+    v: 'Idiomatic safe Rust on CommonWorkloads: Codename One is within 1% on integer, array and sort work, 1.52
+      times slower on deep recursion, and faster where code allocates (geometric mean 0.74 of Rust''s time)'
+    r: par
+    src: ev:rust-commonworkloads-2026-12
+  perf.runtime:
+    v: Native code; memory is returned when the owning variable goes out of scope, as the Rust book describes ownership
+    r: loss
+    src: https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: iOS targets are Tier 2 without host tools; the platform page lists no iOS host toolchain'
+    r: win
+    src: https://doc.rust-lang.org/rustc/platform-support.html
+    at: 2026-12-16
+  build.time:
+    v: 'Cold build plus full test suite on the same runner: 961 s for the Rust version (Wordcraft), 97 s for the
+      Java app'
+    r: win
+    src: ev:rust-wordcraft-2026-10
+  backend.startup:
+    v: axum starts in 35 ms against Codename One's 40 ms in the embedded JSON service (same arm64 container, 2 pinned cores)
+    r: loss
+    src: ev:embedded-json-service-2026
+  backend.rss:
+    v: axum idles at 1.6 MB against Codename One's 9.2 MB in the embedded JSON service
+    r: loss
+    src: ev:embedded-json-service-2026
+  backend.throughput:
+    v: axum peaks at 290,200 requests/s against Codename One's 379,900 in the embedded JSON service; p99 0.25 ms against 0.22 ms
+    r: win
+    src: ev:embedded-json-service-2026
+  supply.deps:
+    v: Dependencies are crates declared for Cargo and fetched from the default registry, crates.io
+    r: win
+    src: https://doc.rust-lang.org/cargo/reference/registries.html
+    at: 2026-12-16
+edge:
+- claim: Builds in a tenth of the time. A cold build plus the full test suite took 97 s for the Java app against
+    961 s for Wordcraft, its Rust equivalent, on the same runner; a test took 86 ms against 500 ms.
+  src: ev:rust-wordcraft-2026-10
+- claim: 'The Java version won 38 of 42 desktop measurements: typing a character painted in 8.9 ms on macOS against
+    51.9 ms, and macOS startup took 320 ms against 651 ms.'
+  src: ev:rust-wordcraft-2026-10
+- claim: On a two-core JSON service Codename One served 379,900 requests per second against axum's 290,200. Rust
+    idled at 1.6 MB PSS against 9.2 MB and started in 35 ms against 40 ms.
+  src: ev:embedded-json-service-2026
+- claim: 'Raw compute: within 1% of idiomatic Rust on integer, array and sort work, faster where code allocates,
+    1.52 times slower on deep recursion.'
+  src: ev:rust-commonworkloads-2026-12
+- claim: Java with a garbage collector instead of ownership and lifetimes, and one UI on iOS, Android, desktop and
+    the web.
+  src: ev:doc-intro
+abstract: |-
+  Rust is a systems language with no garbage collector, and the usual assumption is that nothing written in Java can keep up with it. We rewrote Wordcraft, a Rust word processor, in Java on Codename One. The Java version won 38 of 42 desktop measurements, and its cold build and full test suite took 97 seconds against 961. On a two-core JSON service Codename One served 379,900 requests a second to axum's 290,200. Rust idles in less memory.
+
+  Rust is a language and a toolchain, and its standard library has no UI. Codename One is the framework, the UI, the build and the server in one Java codebase, so the apps on every platform and the backend they call share the same entity classes.
+story:
+  - title: A word processor, written twice
+    body: |-
+      Wordcraft is a real desktop application, which makes it a better test than a loop. The Java version won 38 of the 42 desktop measurements. Typing a character reached a painted frame in **8.9 ms on macOS against 51.9 ms**. Reopening the test DOCX took 31.6 ms against 132 ms.
+
+      Startup with a one-paragraph document was 166 ms against 170 ms on Linux, 320 ms against 651 ms on macOS and 189 ms against 343 ms on Windows. With a 10,000-paragraph document the Rust version needed between 65% and 95% more memory, and on macOS its executable was 1.6 times the size.
+    charts: [wordcraft-startup, wordcraft-editing]
+  - title: Ten times faster to build and test
+    body: |-
+      Performance at run time is one cost. The time you wait on the compiler is another, and you pay it all day. A cold build plus the full test suite took **97 seconds** for the Java app and 961 seconds for the Rust one, on the same runner. Per test, CI spent 86 ms against 500 ms.
+
+      That wait is paid by every developer and every coding assistant on every change.
+    charts: [wordcraft-build]
+  - title: Raw compute, and where Rust is ahead
+    body: |-
+      On integer, long, array and sort workloads Codename One is within 1% of idiomatic safe Rust. Where code allocates it is faster: object allocation took 0.17 of Rust's time, string building 0.45 and map churn 0.84. The geometric mean was 0.74 of Rust's time. That Rust used a Box or a String per allocation, and an arena allocator would change the allocation rows.
+
+      Rust leads on deep recursion, where Codename One took 1.52 times as long. It also leads where having no runtime matters most. Memory is returned the moment its owner goes out of scope, with no collector at all. Where a collector is not acceptable, that is the property you are buying.
+  - title: On a server
+    body: |-
+      In a two-core JSON service Codename One peaked at 379,900 requests a second with a p99 of 0.22 ms. Rust with axum peaked at 290,200 with a p99 of 0.25 ms.
+
+      Rust wins the small numbers. It started in 35 ms to Codename One's 40 ms, idled at 1.6 MB PSS against 9.2 MB, and grew to about 2 MB at peak load against about 23 MB. That is the trade a garbage collector makes: some memory held in reserve in exchange for cheap allocation. On any server sized in hundreds of megabytes, neither figure changes the bill.
+  - title: A language is not an application framework
+    body: |-
+      Rust gives you a compiler, Cargo and crates.io. The standard library has no UI module, so any UI comes from third-party crates, and its iOS, Android, watch, TV and WebAssembly targets are Tier 2 without host tools. Building a product means choosing and integrating a UI crate, a build for each platform and a server framework.
+
+      Codename One is all of that in one build. One Java, Kotlin or Python codebase, with a garbage collector instead of ownership and lifetimes, builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, drawn by one UI framework. The server is the same language, compiled to a native binary, and its entity and validation classes are the ones the apps use.
+
+      If you are writing a kernel module, a codec or firmware where a collector is not acceptable, use Rust. If you are writing an application with a UI and a server, Codename One gets you there in a tenth of the build time, and the measurements say you give up very little.

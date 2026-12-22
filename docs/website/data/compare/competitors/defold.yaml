@@ -1,0 +1,132 @@
+name: Defold
+slug: defold
+category: game
+vendor: Defold Foundation
+license: Defold License 1.0 (derived from Apache 2.0)
+languages:
+- Lua
+website: https://defold.com
+summary: Open-source game engine with its own editor, a Lua scripting layer and a 2D and 3D renderer, publishing to desktop,
+  mobile, web and consoles.
+blurb: Lua game engine with its own editor. Codename One writes games in Java, Kotlin or Python, imports Unity
+  2D projects, and puts the app screens and the server in one codebase with the game.
+cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://defold.com/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://defold.com/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://defold.com/
+    at: 2026-12-21
+  reach.console:
+    v: 'Yes: Xbox, PS4, PS5 and Nintendo Switch'
+    r: loss
+    src: https://defold.com/
+    at: 2026-12-16
+  reach.ios:
+    v: 'Yes: iOS is listed as a publishing target'
+    r: par
+    src: https://defold.com/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android is listed as a publishing target'
+    r: par
+    src: https://defold.com/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: HTML5 is listed as a publishing target'
+    r: par
+    src: https://defold.com/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows is listed as a publishing target'
+    r: par
+    src: https://defold.com/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS is listed as a publishing target'
+    r: par
+    src: https://defold.com/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux is listed as a publishing target'
+    r: par
+    src: https://defold.com/
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: the publishing list names no watch target'
+    r: win
+    src: https://defold.com/
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: the publishing list names consoles but no Apple TV or Android TV target'
+    r: win
+    src: https://defold.com/
+    at: 2026-12-16
+  lang.primary:
+    v: Lua, which the manual names as the language for all game logic
+    r: par
+    src: https://defold.com/manuals/introduction/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the manual says Lua is the language used for all logic control'
+    r: win
+    src: https://defold.com/manuals/introduction/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the iOS manual says bundling for iOS is available only on the Mac version of the Defold Editor'
+    r: win
+    src: https://defold.com/manuals/ios/
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: Java, Kotlin or Python. Game code is written in a mainstream language with a garbage collector, and the same project
+    builds the app's menus, store screens and its server.
+  src: ev:doc-python
+- claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables
+- claim: Unity 2D projects come along. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
+    and prefabs are compiled to Java classes at build time, with no reflection at run time.
+  src: ev:doc-unity-interop
+- claim: Measured on a 2D game benchmark against libGDX, Godot (in GDScript and C#) and Bevy, Codename One used the least memory (46 to 71 MB
+    PSS) and the least disk (8.6 MB). Defold was not in that run.
+  src: ev:game-bench-2026-12
+abstract: |-
+  Defold is a game engine with its own editor, a Lua scripting layer and a 2D and 3D renderer, publishing to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python, builds the iOS version in the cloud without a Mac, and adds Apple Watch, Wear OS, Apple TV and Android TV to the list. Defold keeps the consoles, which Codename One does not target.
+
+  Defold is an engine, and an engine is for the game. Codename One wraps its game layer in an application framework, so the menus, store screens and the server behind them are built by the same project, and that project targets phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: A mainstream language and an iOS build from any machine
+    body: |-
+      Defold's manual says Lua is the language used for all logic control. Codename One game code is Java, Kotlin or Python: statically checked where you choose Java or Kotlin, with a garbage collector, and with the tools and developers those languages already have.
+
+      The build differs too. Defold's iOS manual says bundling for iOS is available only on the Mac version of the editor. Codename One builds iOS in the cloud, so a team on Windows or Linux ships to the App Store without a Mac.
+
+      On reach, both cover iOS, Android, the web, Windows, macOS and Linux. Defold publishes to Xbox, PS4, PS5 and Nintendo Switch, and Codename One has no console targets. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV, which Defold's publishing list does not name.
+  - title: What has been measured, and what has not
+    body: |-
+      We have not measured Defold. Codename One's 2D game benchmark ran against libGDX, Godot (in GDScript and C#) and Bevy, and Defold was not in that run. For what it says about Codename One alone: with 1,000 to 20,000 moving entities it used the least memory of the four, **46 to 71 MB** PSS, and the least disk, 8.6 MB unpacked. Its slowest simulation step in a minute was 8.94 ms at 5,000 entities and 26.32 ms at 20,000, a figure that ranged from 9 to 111 ms between rounds.
+  - title: Unity 2D projects come along
+    body: |-
+      Existing work can come with you. Codename One's `cn1:import-unity-project` takes in the Assets of a Unity 2D project and compiles the C# scripts, scenes and prefabs to Java classes during the build, leaving no reflection at run time. The project's physics, tilemaps, animation and particles become code compiled from its assets, which means the device never parses a scene file.
+  - title: The game is one part of the product
+    body: |-
+      Defold takes care of the game. Shipping one also means menus, settings, a store screen and accounts, plus a server to keep them, none of which is the game loop.
+
+      Codename One gets all of them from one project. It is an application framework and the game layer is one part of it, so the Java, Kotlin or Python codebase that holds the game also holds menus and store screens made with the framework's own components. A server in the same language, compiled to a native binary, adds security, sessions and an ORM whose entity classes the apps use too. The build reaches iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux in one pass.
+
+      If you are planning a console release, or your team likes Lua and an integrated editor, pick Defold. If you want a 2D game in Java, Kotlin or Python as one part of an app that has screens and a server, pick Codename One.

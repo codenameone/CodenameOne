@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<server description="orders">
+  <featureManager>
+    <feature>restfulWS-3.1</feature>
+    <feature>jsonb-3.0</feature>
+    <feature>beanValidation-3.0</feature>
+    <feature>cdi-4.0</feature>
+  </featureManager>
+  <httpEndpoint id="defaultHttpEndpoint" host="*" httpPort="18080" httpsPort="-1"/>
+  <webApplication location="app.war" contextRoot="/"/>
+  <logging consoleLogLevel="WARNING"/>
+</server>

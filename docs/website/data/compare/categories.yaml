@@ -1,0 +1,11 @@
+# Competitor categories, in the order the /vs/ index shows them.
+mobile: Cross-platform mobile
+native: Platform-native toolkits
+desktop: Desktop UI
+embedded: Embedded and kiosk UI
+web: Web and hybrid
+jvm-native: Java to native toolchains
+backend: Server frameworks
+python: Python application frameworks
+game: Game engines
+lowcode: Low-code and app builders

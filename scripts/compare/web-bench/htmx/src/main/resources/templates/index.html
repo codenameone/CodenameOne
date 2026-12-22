@@ -1,0 +1,6 @@
+<!-- cn1:model records java.util.List<webbench.Rec> -->
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Records</title><link rel="stylesheet" href="/static/style.css"><script src="/static/htmx-2.0.11.min.js" defer></script></head>
+<body><div id="l"><input id="q" name="q" placeholder="Filter" autocomplete="off" hx-get="/list" hx-trigger="input" hx-target="#list" hx-swap="outerHTML" hx-sync="this:replace"/>
+<div id="list" th:fragment="rows"><div th:each="r : ${records}" th:attr="hx-get=@{/detail/{id}(id=${r.id})}" hx-target="#d" hx-swap="outerHTML" th:text="${r.name}">Name</div></div></div>
+<div id="d"><label>Name<b></b></label><label>Email<b></b></label><label>Company<b></b></label><label>City<b></b></label><label>Notes<b></b></label></div></body></html>

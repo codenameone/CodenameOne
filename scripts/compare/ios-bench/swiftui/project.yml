@@ -1,0 +1,9 @@
+name: SwiftBench
+options: {bundleIdPrefix: com.bench, deploymentTarget: {iOS: "17.0"}}
+targets:
+  SwiftBench:
+    type: application
+    platform: iOS
+    info: {path: build/Info.plist, properties: {UILaunchScreen: {}, NSAppTransportSecurity: {NSAllowsLocalNetworking: true}, CFBundleDisplayName: SwiftBench}}
+    sources: [Sources, {path: ../shared/records.json, buildPhase: resources}]
+    settings: {PRODUCT_BUNDLE_IDENTIFIER: com.bench.swiftui, SWIFT_VERSION: 5.0}

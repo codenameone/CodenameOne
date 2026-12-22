@@ -1,0 +1,342 @@
+name: Actix Web
+slug: actix-web
+category: backend
+vendor: Actix project (open source contributors)
+license: Apache-2.0 OR MIT
+languages:
+- Rust
+website: https://actix.rs/
+summary: Actix Web is a Rust framework for HTTP servers and APIs. Codename One's backend is a Java server framework compiled
+  to a native binary, and the server half of a framework that also builds the app that talks to it.
+blurb: Rust HTTP framework. Codename One out-served it on GETs at 1 and 8 connections and on every list of 100, in Java with
+  a Spring-style API and no third-party packages, against Actix's 156.
+cells:
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://github.com/actix/actix-web
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Rust only'
+    r: win
+    src: https://github.com/actix/actix-web
+    at: 2026-12-16
+  perf.gc:
+    v: 'No garbage collector: memory is managed by Rust''s ownership and borrow rules, checked at compile time'
+    r: par
+    src: https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+    at: 2026-12-16
+  backend.dev_loop:
+    v: Every change is a Rust compile; debugging is with a native debugger (LLDB or GDB) on the compiled binary
+    r: win
+    src: https://doc.rust-lang.org/book/ch01-03-hello-cargo.html
+    at: 2026-12-16
+  backend.protocols:
+    v: HTTP/1.x and HTTP/2, TLS through OpenSSL or Rustls; async handlers on the Tokio runtime
+    r: par
+    src: https://github.com/actix/actix-web
+    at: 2026-12-16
+  backend.included:
+    v: Routing, extractors, middleware and sessions; a database means a separate crate (Diesel, SQLx), and Diesel's blocking
+      calls must be moved off the runtime with web::block
+    r: win
+    src: https://actix.rs/docs/databases
+    at: 2026-12-16
+  backend.shared_code:
+    v: 'No: Actix Web serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/actix/actix-web
+    at: 2026-12-16
+  supply.deps:
+    v: 156 third-party packages in the orders service
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.startup:
+    v: 8 ms to first response, the harness polling floor (8 ms for Codename One)
+    r: par
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 7.7 MB idle; 1.5% CPU at a steady 200 req/s
+    r: loss
+    src: ev:orders-grid-2026-12
+  backend.throughput:
+    v: GET 151,403 req/s, POST 179,199, list of 100 8,202 at 8 connections; GET 19,050 at one connection
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.image:
+    v: 3.5 MB binary
+    r: loss
+    src: ev:orders-grid-2026-12
+strengths: []
+edge:
+- claim: Out-serves Actix on reads and lists. In the same 128 MB container on two cores Codename One served a 2.4 KB order at 23.1k
+    requests a second at one connection to Actix's 19.1k and 253k to 151k at 8 connections; the list of 100 at 4.6k, 9.9k
+    and 9.6k to Actix's 3.5k, 8.2k and 8.2k; and a validated POST at one connection at 20.4k to 17.9k. At 8 connections the
+    GET p99 is 0.06 ms to Actix's 0.08.
+  src: ev:orders-grid-2026-12
+- claim: With a third core. Codename One's garbage collector runs on its own thread; with the server on three
+    cores it served validated POSTs at 8 connections at 133k requests a second to Actix's 130k, GETs at 354k to 133k at 8 connections,
+    and the list of 100 at 15.0k to 12.3k. At 64 connections Actix leads, POST at 325k to 104k and GETs at 437k to 418k.
+  src: ev:orders-grid-2026-12
+- claim: A choice, not a gap. Actix is tuned hard for write throughput, and validated POST at 8 and 64 connections is where
+    it leads on two cores, 179k and 221k a second against 94k and 90k. Codename One spends its cores on request threads,
+    which is what serves reads and lists. Moving one of them to the collector was measured, 3 cores at 64 connections;
+    POST p99 fell from 4.4 ms to 1.7 ms, and GET throughput fell 28% and the list of 100 by a third. Codename One keeps
+    the read performance.
+  src: ev:orders-grid-2026-12
+- claim: Ahead of the other compiled servers on every throughput cell. On the same two cores, validated POST at 8 connections is 94k
+    a second for Codename One, 63k for ASP.NET Core compiled ahead of time and 50k for Go's net/http; GET of one order
+    is 253k, 120k and 100k; the list of 100 is 9.9k, 4.3k and 7.1k. Actix's 179k POSTs are the outlier of the four, and
+    its 151k GETs sit between.
+  src: ev:orders-grid-2026-12
+- claim: Where Actix is smaller. 7.7 MB idle RSS against 34 MB, 1.5% CPU at a steady 200 req/s against 2.7%, and a 3.5 MB
+    binary against 12.5 MB.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files. By comparison, Actix's serde
+    rejects a wrong type, but its two validation rules are written by hand in the handler.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Actix
+    Web resolved 156.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+features:
+  routing:
+    v: 'Built in: route attribute macros (macros feature) and Json, Path, Query and Form extractors bind requests to typed
+      handler arguments.'
+    src: https://actix.rs/docs/extractors
+    at: 2026-12-16
+  http2-tls:
+    v: 'Built in: HTTP/1.x and HTTP/2 (http2 feature); TLS through the rustls or openssl cargo features.'
+    src: https://actix.rs/docs/http2
+    at: 2026-12-16
+  websockets:
+    v: 'Official module: actix-ws in actix-extras, without actors; the older actix-web-actors crate is deprecated.'
+    src: https://crates.io/crates/actix-ws
+    at: 2026-12-16
+  sse:
+    v: 'Official module: actix-sse in actix-extras; actix-web-lab also has an Sse responder, listed as third party by actix.rs.'
+    src: https://crates.io/crates/actix-sse
+    at: 2026-12-16
+  uploads:
+    v: 'Official module: actix-multipart parses multipart forms as streams; request bodies stream through the Payload extractor.'
+    src: https://crates.io/crates/actix-multipart
+    at: 2026-12-16
+  compression-cors:
+    v: 'Official module: Compress middleware is built in (compress-* features); CORS comes from actix-cors in actix-extras.'
+    src: https://crates.io/crates/actix-cors
+    at: 2026-12-16
+  http-client:
+    v: 'Official module: awc, the async HTTP client maintained in the actix-web repository.'
+    src: https://crates.io/crates/awc
+    at: 2026-12-16
+  graphql:
+    v: 'Third party: async-graphql-actix-web (8.0.0-rc.5) or juniper_actix; the schema derives from Rust types, so type errors
+      surface at compile time.'
+    src: https://crates.io/crates/async-graphql-actix-web
+    at: 2026-12-16
+  grpc:
+    v: 'Third party: tonic generates gRPC from .proto; it has no Actix adapter, so it runs as its own server beside Actix.'
+    src: https://crates.io/crates/tonic
+    at: 2026-12-16
+  mcp:
+    v: 'Third party: rmcp, the Rust MCP SDK; its HTTP transports target tower and axum, and no Actix adapter was found.'
+    src: https://crates.io/crates/rmcp
+    at: 2026-12-16
+  views:
+    v: 'Third party: Tera, Askama or MiniJinja templates, actix-web-validator for forms, actix-htmx (0.4.1); Form extractor
+      is built in.'
+    src: https://crates.io/crates/actix-htmx
+    at: 2026-12-16
+  di:
+    v: 'Third party: shaku (0.6.4, low traction); built-in web::Data is typed app state with no scopes, and a missing value
+      fails at run time.'
+    src: https://crates.io/crates/shaku
+    at: 2026-12-16
+  config:
+    v: 'Official module: actix-settings reads TOML and environment variables, but only for server settings; application config
+      uses the config crate.'
+    src: https://crates.io/crates/actix-settings
+    at: 2026-12-16
+  shared-contract:
+    v: 'Third party: utoipa-actix-web or apistos generate OpenAPI from Rust types; client code generation is a separate tool.'
+    src: https://crates.io/crates/utoipa-actix-web
+    at: 2026-12-16
+  python:
+    v: 'No: Actix Web is Rust only; a Flask or FastAPI app would run as a separate service.'
+    src: https://actix.rs/docs/getting-started
+    at: 2026-12-16
+  orm:
+    v: 'Third party: Diesel or SeaORM; the Actix guide documents Diesel. actix-diesel was last released in 2019.'
+    src: https://actix.rs/docs/databases
+    at: 2026-12-16
+  migrations:
+    v: 'Third party: diesel_migrations, sea-orm-migration or refinery; none is tied to Actix.'
+    src: https://crates.io/crates/diesel_migrations
+    at: 2026-12-16
+  transactions:
+    v: 'No: no Actix module; Diesel, SeaORM and sqlx offer explicit transaction calls, not annotations. A team writes the
+      boundaries in code.'
+    src: https://actix.rs/docs/databases
+    at: 2026-12-16
+  multitenancy:
+    v: 'No: no Actix module or established crate found; a team builds tenant resolution middleware and per-tenant connection
+      pools.'
+    src: https://actix.rs/docs/middleware
+    at: 2026-12-16
+  cache:
+    v: 'Third party: moka in process, redis or deadpool-redis for a distributed cache; no Actix cache layer exists.'
+    src: https://crates.io/crates/moka
+    at: 2026-12-16
+  storage:
+    v: 'Third party: aws-sdk-s3, object_store or rust-s3 for providers and presigned URLs; no Actix module.'
+    src: https://crates.io/crates/object_store
+    at: 2026-12-16
+  filter-chain:
+    v: 'Built in: middleware wrapped per app, scope or resource; no declarative URL rule table, so rules are written in Rust.'
+    src: https://actix.rs/docs/middleware
+    at: 2026-12-16
+  method-security:
+    v: 'Third party: actix-web-grants 4.1.2 (2025) guards handlers by authority; actix-casbin 1.1.0 last released 2024.'
+    src: https://crates.io/crates/actix-web-grants
+    at: 2026-12-16
+  passwords:
+    v: 'Third party: argon2 from RustCrypto hashes passwords; there is no user store module, so the team builds it.'
+    src: https://crates.io/crates/argon2
+    at: 2026-12-16
+  form-basic:
+    v: 'Official module: actix-web-httpauth handles Basic and Bearer; actix-identity does login state and logout. No form
+      login page.'
+    src: https://crates.io/crates/actix-web-httpauth
+    at: 2026-12-16
+  csrf-headers:
+    v: 'Third party: actix-csrf 0.8.0 (last release 2024), actix-web-helmet 1.0.2 (about 5k downloads); DefaultHeaders is
+      built in.'
+    src: https://crates.io/crates/actix-csrf
+    at: 2026-12-16
+  jwt:
+    v: 'Third party: jsonwebtoken validates tokens behind actix-web-httpauth''s Bearer extractor; no opaque-token introspection
+      module found.'
+    src: https://crates.io/crates/jsonwebtoken
+    at: 2026-12-16
+  oauth-login:
+    v: 'Third party: openidconnect 4.1.0, or actix-web-oidc-bff 0.6.0 (about 200 downloads, one maintainer group).'
+    src: https://crates.io/crates/openidconnect
+    at: 2026-12-16
+  saml:
+    v: 'Third party: samael 0.0.22, a general SAML crate with no Actix integration and a 0.0.x version.'
+    src: https://crates.io/crates/samael
+    at: 2026-12-16
+  ldap:
+    v: 'Third party: ldap3 0.12.1, last released 2025; it has no Actix integration.'
+    src: https://crates.io/crates/ldap3
+    at: 2026-12-16
+  api-keys:
+    v: 'No: no Actix module; a team writes middleware that reads the key header and a key store.'
+    src: https://crates.io/crates/actix-web-httpauth
+    at: 2026-12-16
+  rate-limit:
+    v: 'Official module: actix-limitation, a Redis-backed fixed window; actix-governor is a third-party in-memory option.'
+    src: https://crates.io/crates/actix-limitation
+    at: 2026-12-16
+  sessions:
+    v: 'Official module: actix-session with cookie and Redis stores; no session-scoped beans.'
+    src: https://crates.io/crates/actix-session
+    at: 2026-12-16
+  scheduling:
+    v: 'Third party: tokio-cron-scheduler or apalis for cron and job queues; actix-rt provides task spawning only.'
+    src: https://crates.io/crates/tokio-cron-scheduler
+    at: 2026-12-16
+  messaging:
+    v: 'Third party: lapin (AMQP), rdkafka or async-nats; no Actix abstraction over brokers.'
+    src: https://crates.io/crates/lapin
+    at: 2026-12-16
+  mail:
+    v: 'Third party: lettre sends mail; templates come from Tera; no receiving or transactional retry module.'
+    src: https://crates.io/crates/lettre
+    at: 2026-12-16
+  push:
+    v: 'Third party: web-push (2025), a2 for APNs (last release 2024), fcm 0.9.2 (last release 2022, unmaintained).'
+    src: https://crates.io/crates/web-push
+    at: 2026-12-16
+  otel-tracing:
+    v: 'Third party: actix-web-opentelemetry 0.22.0 (last release April 2025), not by the Actix maintainers; tracing-actix-web
+      is official logging.'
+    src: https://crates.io/crates/actix-web-opentelemetry
+    at: 2026-12-16
+  metrics:
+    v: 'Third party: actix-web-prom 0.10.0 or actix-web-metrics 0.5.0 expose Prometheus metrics; no management endpoints module.'
+    src: https://crates.io/crates/actix-web-prom
+    at: 2026-12-16
+  realtime:
+    v: 'Third party: thread-priority sets SCHED_FIFO on a thread; Rust has no collector to pause it'
+    src: https://crates.io/crates/thread-priority
+    at: 2026-12-16
+  mockmvc:
+    v: 'Built in: actix_web::test builds a TestRequest and calls the service in process, with no port.'
+    src: https://actix.rs/docs/testing
+    at: 2026-12-16
+  bean-mocks:
+    v: 'Third party: mockall 0.15.0 for mocks; web::Data can be swapped in a test App. No slice tests.'
+    src: https://crates.io/crates/mockall
+    at: 2026-12-16
+  test-native:
+    v: 'Built in: cargo test compiles and runs tests as native code, with actix_web::test or a real bound server.'
+    src: https://actix.rs/docs/testing
+    at: 2026-12-16
+abstract: |-
+  Actix Web is the Rust framework other servers get measured against, so we built the same orders service on both and ran them side by side. Codename One, written in Java with Spring-style controllers, served more reads and more lists than Actix on the same two cores, and stayed ahead of Go and ASP.NET Core on every throughput cell. Actix keeps the lead on high-concurrency writes, which is the workload it is tuned for.
+
+  The speed is half of the argument. A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Actix gives you a fast HTTP server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Reads and lists, where most traffic lives
+    body: |-
+      Most requests a service answers are reads. On a single connection Codename One returned one order 23,123 times a second to Actix's 19,050. At eight connections the distance opens: **252,772 requests a second against 151,403**, two thirds more work from the same two cores, with a p99 of 0.06 ms.
+
+      Lists show the same thing with a heavier response. Serializing 100 orders to JSON, Codename One is ahead of Actix at every concurrency we ran: 4,567 against 3,461, then 9,939 against 8,202, then 9,630 against 8,156.
+
+      Actix takes the read lead back at 64 connections, 348,869 to 294,753. Go and ASP.NET Core are in the charts for scale: at eight connections Codename One serves more than twice what either does.
+    charts: [orders-get, orders-list]
+  - title: Writes are a choice we made
+    body: |-
+      A validated POST is where Actix leads. At one connection Codename One is still in front, 20,448 to 17,855. At eight and 64 connections Actix serves 179,199 and 220,534 a second to Codename One's 94,094 and 89,609.
+
+      Look at the other two servers before reading that as a weakness. ASP.NET Core compiled ahead of time does 62,995 at eight connections and Go does 50,358. Codename One is ahead of both by about half again or more. Actix is the outlier of the four: a framework built around squeezing writes through a small number of threads with no garbage collector behind them.
+
+      We could move in that direction, and we measured what it costs. On three cores, handing one request thread to the collector cut the POST p99 at 64 connections from 4.4 ms to 1.7 ms, and it took 28% off GET throughput and a third off lists. Reads and lists are what most services do most of the time, so Codename One keeps its threads on requests. That is a decision, and we would make it again.
+    charts: [orders-post, orders-p99]
+  - title: Add a core and the picture changes
+    body: |-
+      Codename One's garbage collector runs on its own thread, beside the request threads. Two cores leave it no room. With a third, validated POSTs at eight connections reach 133,217 a second, level with Actix's 129,635, while GETs run at **354,426 against 132,844** and lists at 14,972 against 12,302.
+
+      Servers are rarely sized at two cores. On the hardware a service really runs on, the read lead grows and the write deficit at eight connections closes.
+    charts: [orders-3core]
+  - title: What it costs to run
+    body: |-
+      Both servers answer their first request 8 ms after they start, so both suit scale-to-zero and short-lived containers. Rust carries no managed runtime, and it shows in the small numbers: Actix idles in 7.7 MB to Codename One's 33.9 MB and ships a 3.5 MB executable to our 12.5 MB. On a 128 MB container neither figure changes what you pay for.
+
+      Against the managed runtimes, Codename One starts faster than Go and ASP.NET Core and uses less processor than either at a steady 200 requests a second.
+    charts: [orders-footprint]
+  - title: The code you write
+    body: |-
+      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build. In the Actix version, serde rejects a wrong type, and the two validation rules are written by hand in the handler.
+
+      You also work differently. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+
+      Then there is what you depend on. The Codename One service has **no third-party runtime packages**. The same service on Actix Web resolved 156 crates, each one a maintainer you are trusting.
+  - title: The server is one part of the stack
+    body: |-
+      Actix Web is an HTTP framework, and a very good one. The app that calls it is somebody else's problem: a Swift codebase, a Kotlin codebase, a web front end, each with its own copy of the order model and its own idea of what a valid order is.
+
+      Codename One is a full stack. The entity and ORM classes on the server are the same classes in the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, compiled from one Java codebase. Validation rules are written once. A change to the order model is a compile error everywhere it matters, in one build, instead of a bug report from one platform three weeks later.
+
+      If all you need is the fastest possible write path in a Rust shop, Actix is the right tool. If you are building a product with a server and apps, Codename One gives you a server in Actix's league, and everything else you would otherwise assemble around it.

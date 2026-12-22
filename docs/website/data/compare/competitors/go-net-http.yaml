@@ -1,0 +1,127 @@
+name: Go net/http
+slug: go-net-http
+category: backend
+vendor: Go project (Google)
+license: BSD-3-Clause
+languages:
+- Go
+website: https://pkg.go.dev/net/http
+summary: Go standard library package that provides HTTP client and server implementations.
+blurb: Go's standard HTTP server. Codename One served more of every request type at every connection count, at two thirds of the
+  CPU, with declarative validation.
+cells:
+  lang.primary:
+    v: Go
+    r: par
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-16
+  lang.python:
+    v: 'No: net/http is a Go package; its documentation describes no Python API'
+    r: win
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-16
+  perf.gc:
+    v: Mark-sweep garbage collector, described in the Go GC guide
+    r: par
+    src: https://go.dev/doc/gc-guide
+    at: 2026-12-16
+  backend.startup:
+    v: 13 ms to first response, the harness polling floor (8 ms for Codename One)
+    r: par
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 12.4 MB idle; 4.2% CPU at a steady 200 req/s
+    r: par
+    src: ev:orders-grid-2026-12
+  backend.throughput:
+    v: GET 100,170 req/s, POST 50,358, list of 100 7,076 at 8 connections; POST 12,036 at one connection
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.image:
+    v: 5.2 MB binary
+    r: loss
+    src: ev:orders-grid-2026-12
+  backend.dev_loop:
+    v: 'go run recompiles in seconds; debug with Delve; the output is a native binary'
+    r: par
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS in the standard library; a goroutine per connection'
+    r: par
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-21
+  backend.included:
+    v: 'Server, path-pattern mux, TLS and an HTTP client; no ORM, DI or sessions (database/sql is only a driver interface)'
+    r: win
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: net/http serves the API; the client is a separate codebase'
+    r: win
+    src: https://pkg.go.dev/net/http
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Faster on every request type. Codename One served more requests a second than Go net/http in all nine cells. GET of a
+    2.4 KB order 23.1k, 253k and 295k at 1, 8 and 64 connections to Go's 16.1k, 100k and 182k; validated POST 20.4k, 94.1k and
+    89.6k to 12.0k, 50.4k and 54.6k; list of 100 4.6k, 9.9k and 9.6k to 3.1k, 7.1k and 7.0k. The p99 is lower on GET and on the
+    list at 8 and 64 connections (list at 8 connections 1.3 ms to 2.6 ms). With the server on three cores Codename One again
+    led all nine cells, with GET at 8 connections 354k to Go's 142k.
+  src: ev:orders-grid-2026-12
+- claim: Less CPU under steady load. At a steady 200 req/s Codename One used 2.7% CPU, Go 4.2%. Both pull in no third-party
+    packages. Go leads on the POST p99 at 8 and 64 connections (0.57 ms and 4.1 ms to 0.79 ms and 5.4 ms), and idles smaller, 12 MB to 34 MB.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files. By comparison, the net/http
+    version validates by hand in 89 lines.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  net/http is Go's standard library server, the base most Go services are built on. We built the same orders service on both and ran them side by side on two cores in a 128 MB container. Codename One, written in Java with Spring-style controllers, served more requests a second than Go in all nine cells: 252,772 reads a second to Go's 100,170 at eight connections, on two thirds of the processor under steady load.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. net/http gives you an HTTP server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Ahead on every request type
+    body: |-
+      We ran three request types at 1, 8 and 64 connections, and Codename One is in front in all nine cells. Reading one 2.4 KB order, it served 23,123 requests a second on a single connection to Go's 16,055. At eight connections that is **252,772 against 100,170**, two and a half times the work from the same two cores, and at 64 connections 294,753 against 182,133.
+
+      Lists of 100 orders, where JSON serialization dominates, go the same way: 4,567 to 3,066, then 9,939 to 7,076, then 9,630 to 7,048. So do validated POSTs: 20,448 to 12,036 on one connection, 94,094 to 50,358 at eight and 89,609 to 54,636 at 64.
+
+      The Rust line on these charts is Actix Web, included as a reference point beside Go net/http and covered on a page of its own.
+    charts: [orders-get, orders-list, orders-post]
+  - title: The slowest requests, and a third core
+    body: |-
+      Go's one lead on speed is write tail latency. Its POST p99 is 0.57 ms at eight connections and 4.1 ms at 64, to Codename One's 0.79 ms and 5.4 ms. On reads and lists the tail goes the other way: at eight connections Codename One's GET p99 is 0.06 ms to Go's 0.21 ms, and its list p99 is 1.30 ms to 2.57 ms.
+
+      Codename One's garbage collector runs on its own thread, so a third core gives it room. On three cores Codename One again led all nine cells. At eight connections it served **354,426 GETs a second to Go's 142,096**, 133,217 validated POSTs to 67,355 and 14,972 lists to 10,589.
+    charts: [orders-p99, orders-3core]
+  - title: What it costs to run
+    body: |-
+      At a steady 200 requests a second Codename One used **2.7% of a processor to Go's 4.2%**. Both start at the floor of what the harness can time, 8 ms for Codename One and 13 ms for Go.
+
+      Go is the smaller process. It idles at 12.4 MB to Codename One's 33.9 MB, and its binary is 5.2 MB to our 12.5 MB. On a 128 MB container neither figure changes what you pay for, and the processor is the line on the bill that scales with traffic.
+    charts: [orders-footprint]
+  - title: The code you write
+    body: |-
+      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build. The net/http version validates by hand and comes to 89 lines.
+
+      A team coming from Go net/http handlers develops a Codename One backend as an ordinary JVM program: attach any Java debugger and keep the edit and run loop Java developers already use. Compiling to the native binary happens as a deployment step and never sits between a change and its result. Controllers, dependency injection, security and tests are laid out by Spring's conventions, familiar to your coding assistant.
+
+      On dependencies the two are level, and that is to Go's credit: neither service pulls in a third-party package. The difference is how much is in the box. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      net/http is a server library, and a dependable one. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the order model and its own idea of what a valid order is.
+
+      Go net/http is the HTTP layer of a product, and Codename One is the full stack. A single Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TVs and embedded Linux, with the server in that same language. Server and apps use the very same entity and ORM classes, which means each validation rule exists once and a model change shows up as a compile error at every affected place within one build.
+
+      If you want the smallest possible process and your team writes Go, net/http is a sound choice. If you are building a product with a server and apps, Codename One serves more from the same hardware and builds everything that talks to it.

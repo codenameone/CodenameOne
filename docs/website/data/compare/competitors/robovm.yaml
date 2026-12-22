@@ -1,0 +1,126 @@
+name: RoboVM and MobiVM
+slug: robovm
+category: jvm-native
+vendor: MobiVM (community maintainers; RoboVM's original company is no longer named on the project)
+license: GPL-2.0 with the runtime under Apache-2.0
+languages:
+- Java
+website: https://github.com/MobiVM/robovm
+summary: Ahead-of-time compiler from Java bytecode to native executables for iOS, Linux and Mac OS X, with Java
+  bindings to the iOS frameworks.
+blurb: Java to iOS through generated UIKit bindings. Codename One compiles Java for iOS too, but writes the UI once
+  for every target and builds iOS without a Mac.
+cells:
+  reach.ios:
+    v: 'Yes: the README lists iOS among the targets and states iOS 16 and Xcode 14 are fully supported'
+    r: par
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the README names Linux, Mac OS X and iOS as its targets'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the README names Linux, Mac OS X and iOS as its targets, and no browser target'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: the README names Linux, Mac OS X and iOS as its targets'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the README lists Mac OS X among the targets'
+    r: par
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the README lists Linux among the targets'
+    r: par
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: no watch target is named in the README'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: no TV target is named in the README'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.embedded:
+    v: 'No: no embedded target is named in the README'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  reach.server:
+    v: 'No: the README names no server framework or server target'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  lang.primary:
+    v: Java
+    r: par
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the README names no Python target'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  ui.model:
+    v: Java calls UIKit and the other Cocoa Touch frameworks directly through generated bindings
+    r: loss
+    src: https://central.sonatype.com/artifact/org.robovm/robovm-cocoatouch/1.14.0
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the app draws with UIKit, so an OS update can restyle it'
+    r: win
+    src: https://central.sonatype.com/artifact/org.robovm/robovm-cocoatouch/1.14.0
+    at: 2026-12-16
+  perf.runtime:
+    v: AOT-compiled native code; the README says the runtime code is Apache 2 for distribution on iOS
+    r: par
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the README states iOS support against Xcode 14, and the iOS toolchain is Xcode on macOS'
+    r: win
+    src: https://github.com/MobiVM/robovm
+    at: 2026-12-16
+edge:
+- claim: One UI for every target. RoboVM code calls UIKit through bindings, so the iOS UI is iOS-only; Codename
+    One's own renderer draws the same Java UI on iOS, Android, desktop and the web.
+  src: ev:doc-ios
+- claim: iOS builds without a Mac, on BuildCloud.
+  src: ev:doc-intro
+- claim: 'CPU-bound code runs at warmed HotSpot speed: a geometric mean of 1.00x over ten benchmarks.'
+  src: ev:parparvm-hotspot-2026-07
+- claim: The server can be the same Java, compiled to a native binary.
+  src: ev:doc-backend
+abstract: |-
+  RoboVM compiles Java ahead of time for iOS and lets it call UIKit through generated bindings. Codename One compiles Java for iOS too, but the UI is written once and drawn by its own renderer on iOS, Android, desktop and the web, and iOS builds need no Mac. There is no benchmark against RoboVM on this page.
+
+  RoboVM covers the iOS side of a Java project. Codename One is one Java, Kotlin or Python codebase for every client and for the server, compiled to a native binary, with the same entity classes on both ends.
+story:
+  - title: One UI for every target
+    body: |-
+      RoboVM code calls UIKit and the other Cocoa Touch frameworks directly through generated bindings. That is its strength: every UIKit class is reachable from Java. It also means the UI you write is an iOS UI, and every other platform needs its own.
+
+      Codename One's renderer draws the same Java UI on every target. Because the app draws itself and does not hand the screen to UIKit, an OS update does not restyle it under you. A RoboVM app draws with UIKit, so it takes on whatever the next iOS release changes.
+  - title: iOS builds without a Mac
+    body: |-
+      RoboVM states its iOS support against Xcode, and the iOS toolchain is Xcode on macOS. Codename One builds iOS apps on BuildCloud, its cloud build service, which compiles and signs them. A Java team on Windows or Linux ships to the App Store without a Mac.
+  - title: Compiled Java at JVM speed
+    body: |-
+      Codename One compiles Java bytecode to native code for iOS. On ten CPU-bound benchmarks it measured a geometric mean of **1.00x** of warmed HotSpot. That run compared Codename One with the JVM, not with RoboVM, so it says what compiled Java costs you here: nothing against a warmed-up JVM.
+  - title: The rest of the product
+    body: |-
+      RoboVM's README names Linux, Mac OS X and iOS as its targets, with no Android, Windows, browser, watch or TV target and no server framework.
+
+      From one codebase Codename One builds the iOS app and the apps for Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux. Its server can be that same Java, compiled to a native binary, and the apps' entity and validation classes are the ones the server uses.
+
+      If you want to write a UIKit app in Java and iOS is the platform that matters, RoboVM is built for that. If the app also has to run on Android, desktops and the web with a server behind it, Codename One is the one codebase that covers them.

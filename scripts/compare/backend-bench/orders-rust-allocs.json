@@ -1,0 +1,18 @@
+{
+ "hello": {
+  "allocs_per_req": 21.0315,
+  "bytes_per_req": 20638.304
+ },
+ "POST /orders": {
+  "allocs_per_req": 79.0235,
+  "bytes_per_req": 42375.952
+ },
+ "GET /orders/{id}": {
+  "allocs_per_req": 73.01,
+  "bytes_per_req": 30783.183
+ },
+ "GET /orders?limit=100": {
+  "allocs_per_req": 4835.01,
+  "bytes_per_req": 1011915.1835
+ }
+}

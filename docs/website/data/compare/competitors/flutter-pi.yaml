@@ -1,0 +1,139 @@
+name: flutter-pi
+slug: flutter-pi
+category: embedded
+vendor: Community (ardera)
+license: MIT
+languages:
+- Dart
+website: https://github.com/ardera/flutter-pi
+summary: Flutter engine embedder for Linux embedded hardware such as Raspberry Pi, running without X11 or Wayland.
+blurb: Runs Flutter on embedded Linux without a desktop. On one gauge it needed 6 times Codename One's memory, 16
+  times the mapped disk and about 1.4 cores against 6% of one.
+cells:
+  reach.web:
+    v: 'No: no web browser target is listed'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.windows:
+    v: 'No: no Windows desktop target is listed'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.macos:
+    v: 'No: no macOS desktop target is listed'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no Linux desktop target is listed'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: runs Flutter apps on embedded Linux from the console, without X11 or Wayland, given KMS and DRI'
+    r: par
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the README describes an embedder for Linux embedded hardware only, and names no iOS target'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the README describes an embedder for Linux embedded hardware only, and names no Android target'
+    r: win
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-16
+  lang.primary:
+    v: Dart (Flutter apps, through the Flutter Engine)
+    r: par
+    src: https://github.com/ardera/flutter-pi
+    at: 2026-12-16
+  perf.startup:
+    v: Cold first frame 17 times Codename One's, warm 10 times, on the embedded gauge (Mesa software OpenGL, so
+      a GPU board would render faster; same arm64 container, 2 pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+  perf.memory:
+    v: PSS 6.2 times Codename One's, private memory 6.5 times, on the embedded gauge (Mesa software OpenGL, so a
+      GPU board would render faster; same arm64 container, 2 pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+  perf.app_size:
+    v: Files mapped 16 times Codename One's (68 files against 15) on the embedded gauge (Mesa software OpenGL, so
+      a GPU board would render faster; same arm64 container, 2 pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+edge:
+- claim: On one animated gauge (same arm64 container, 2 pinned cores, no GPU), flutter-pi used 112 MB PSS against
+    Codename One's 18 MB and mapped 233 MB of files (68) against 15 MB (15). flutter-pi drew with Mesa's software
+    OpenGL, so a board with a GPU would render faster.
+  src: ev:embedded-gauge-2026
+- claim: Both held about 60 frames per second; flutter-pi spent 137% CPU on it, Codename One 6%.
+  src: ev:embedded-gauge-2026
+- claim: 'First frame: 46 ms cold and 53 ms warm, against 767 and 541 ms.'
+  src: ev:embedded-gauge-2026
+- claim: Java, Kotlin or Python instead of Dart, and the same app builds for iOS, Android, desktop and the web.
+  src: ev:doc-embedded-linux
+- claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
+    debugger; the device build is a build step.
+  src: ev:doc-gradle
+abstract: |-
+  flutter-pi runs Flutter on embedded Linux hardware such as a Raspberry Pi, from the console, without X11 or Wayland. We drew one animated gauge with it and with Codename One in the same container with no GPU. flutter-pi used 112 MB of memory to Codename One's 18 MB, and about 1.4 cores to hold its frame rate where Codename One used 6% of one.
+
+  Codename One draws to the framebuffer in software by design. The same Java, Kotlin or Python also builds for iOS, Android, desktop and the web, with the server in the same language compiled to a native binary.
+story:
+  - title: One gauge, no GPU
+    body: |-
+      The test is an animated gauge in an arm64 Linux container on two pinned cores, standing in for a board without a GPU. With no GPU, flutter-pi drew through Mesa's software OpenGL. A board with a GPU would render faster, and that caveat applies to every flutter-pi number here.
+
+      Both held about 60 frames a second, 59 for flutter-pi and 57 for Codename One. flutter-pi spent **137% of a core** on it. Codename One spent 6%.
+
+      The first frame took 767 ms cold and 541 ms warm on flutter-pi, against 46 ms and 53 ms.
+    charts: [embedded-gauge-footprint]
+  - title: Memory and disk
+    body: |-
+      flutter-pi used 112 MB of memory against Codename One's **18 MB**, 6.2 times as much. It mapped 233 MB of files from disk, in 68 files, against 15 MB in 15.
+
+      Flutter's engine expects a GPU, and flutter-pi needs KMS and DRI to run. When the board has a capable GPU, Flutter's renderer is doing the job it was designed for. When it does not, the processor emulates one. Codename One needs no GPU at all, so the cheaper board is enough.
+  - title: Java, Kotlin or Python, on every target
+    body: |-
+      A flutter-pi application is Dart, run through the Flutter Engine. flutter-pi itself is an embedder for Linux embedded hardware; the phone builds are Flutter's own toolchain. Codename One is Java, Kotlin or Python, and the same app builds for the device, iOS, Android, desktop and the web from one project.
+
+      Nothing has to run on the Raspberry Pi while you write the screen. Codename One development happens on the desktop, in a simulator that hot reloads code and reloads CSS, with any Java debugger attached. The build for the board comes at the end as one build step.
+  - title: The screen is one part of the product
+    body: |-
+      Flutter gives you the client. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      flutter-pi puts a Flutter UI on an embedded board, and Codename One is a full stack around that screen. The embedded Linux screen, the iOS, Android and web apps, the Windows, macOS and Linux apps and the watch and TV apps are all built out of one Java, Kotlin or Python codebase. The server shares the language and is compiled to a native binary. Each app uses the same entity and ORM classes as the server, which means one definition of the model and of its validation rules.
+
+      If you already have a Flutter application and a board with a GPU, flutter-pi puts it on the device. If the board has no GPU, or the product needs its server in the same language as its screen, Codename One fits in a sixth of the memory.

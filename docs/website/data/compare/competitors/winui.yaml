@@ -1,0 +1,140 @@
+name: WinUI 3
+slug: winui
+category: native
+vendor: Microsoft
+license: MIT (microsoft-ui-xaml repository)
+languages:
+- C#
+- C++
+website: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+summary: Microsoft's XAML UI framework for Windows desktop apps, delivered as part of the Windows App SDK and used
+  from C# and C++.
+blurb: Microsoft's native Windows UI. One Codename One codebase covers Windows, macOS, Linux, mobile and the web.
+cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-21
+  reach.ios:
+    v: 'No: WinUI 3 targets Windows desktop only'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  reach.android:
+    v: 'No: WinUI 3 targets Windows desktop only'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no browser target in the WinUI 3 documentation'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows 10, version 1809 (build 17763) and later, including Windows 11'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: no macOS target'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: no Linux target'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: no watch target'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: no TV target'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  reach.server:
+    v: 'No: no server target'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  lang.primary:
+    v: C# and C++, with XAML markup for the UI
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the documented languages are C# and C++'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  ui.model:
+    v: Fluent controls and styles of the Windows App SDK, drawn by WinUI inside the app
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: WinUI 3 ships inside the app with the Windows App SDK'
+    r: par
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: WinUI 3 builds Windows apps only, so there is no iOS build to run without a Mac'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+    at: 2026-12-16
+edge:
+- claim: 'One Java, Kotlin or Python codebase replaces a native codebase per platform: the same source builds for iOS, Android,
+    Windows, macOS, Linux and the web.'
+  src: ev:doc-intro
+- claim: Codename One builds for iOS, Android, the web, macOS, Linux, the server, watches and TV from the same codebase;
+    WinUI 3's own documentation lists no such target.
+  src: https://learn.microsoft.com/en-us/windows/apps/winui/winui3/
+- claim: 'The same UI on every platform: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  WinUI 3 is Microsoft's XAML framework for Windows desktop apps, and Windows is the only place it runs. The comparison is one codebase for every platform against one codebase for Windows, with a UI that an operating system update cannot restyle.
+
+  WinUI covers one target. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: One codebase against one per platform
+    body: |-
+      WinUI 3 targets Windows 10 and later. It has no macOS, Linux, iOS, Android, web, watch, TV or server target. A product that leaves Windows is a second codebase in another toolkit, and each one after that is another.
+
+      Codename One builds a native Windows executable, and from the same source a native macOS .app, a Linux executable, the iOS and Android apps and the web app.
+  - title: One look, on every platform
+    body: |-
+      WinUI's controls follow the Windows Fluent design system, on Windows and nowhere else. Codename One draws its UI with its own renderer, linked into the app, so the screen you tested on Windows is the screen a Mac, a phone and a browser show.
+
+      The trade is plain: a WinUI app looks like Windows without effort. A Codename One app looks like itself on every platform.
+  - title: The same behaviour everywhere, tested
+    body: |-
+      Screenshot suites run on every target in CI, so the Windows build, the Mac build and the phone builds are held to the same pixels and a visual change is caught before a release. Java, Kotlin or Python replaces C#, C++ and XAML, and Python apps run on the same targets. A project resolves one framework dependency from one repository.
+  - title: More than a desktop client
+    body: |-
+      A Windows toolkit gives you a Windows client. A product usually needs phones, a web front end and a server as well.
+
+      Codename One has them in one build. The server is the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use. The hosted build compiles and signs the iOS app, so a Windows team ships to iPhones without a Mac.
+
+      If you are building for Windows only and the app should follow Fluent as it evolves, pick WinUI. If you need it anywhere else, now or later, pick Codename One: one Java, Kotlin or Python codebase for phones, the web, the three desktops, watches, TV and embedded Linux, with the server alongside.

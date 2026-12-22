@@ -4,15 +4,22 @@
 FROM debian:bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential ca-certificates curl procps util-linux python3 python3-venv \
-        nodejs maven \
+        nodejs maven zlib1g-dev libstdc++-12-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN curl -sSL https://go.dev/dl/go1.25.3.linux-arm64.tar.gz | tar xz -C /usr/local
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.90.0
-RUN mkdir -p /opt/jdk && curl -sSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/aarch64/jdk/hotspot/normal/eclipse" \
-        | tar xz -C /opt/jdk --strip-components=1
+# Mandrel (GraalVM native-image for JDK 25) builds the two native arms.
+RUN mkdir -p /opt/mandrel && curl -sSL https://github.com/graalvm/mandrel/releases/download/mandrel-25.0.5.1-Final/mandrel-java25-linux-aarch64-25.0.5.1-Final.tar.gz \
+        | tar xz -C /opt/mandrel --strip-components=1
+# .NET SDK, framework dependent: the arm runs it with `dotnet aspnetbench.dll`.
+RUN curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --version 10.0.405 --install-dir /opt/dotnet
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 ENV PATH=/root/.cargo/bin:/usr/local/go/bin:$PATH JAVA_HOME=/opt/jdk
 RUN cargo install oha --version 1.10.0 --locked -q
 RUN python3 -m venv /opt/py && /opt/py/bin/pip install -q fastapi==0.120.0 uvicorn==0.38.0
+# One JDK for every JVM arm: Temurin 25 (Micronaut 5 needs class file 69), also the build JDK.
+RUN mkdir -p /opt/jdk && curl -sSL "https://api.adoptium.net/v3/binary/latest/25/ga/linux/aarch64/jdk/hotspot/normal/eclipse" \
+        | tar xz -C /opt/jdk --strip-components=1
 # The servers one directory at a time and the scripts last, so editing a script
 # does not rebuild every server (CI caches these layers).
 COPY go /bench/go
@@ -21,6 +28,21 @@ COPY rust /bench/rust
 RUN cd /bench/rust && cargo build --release -q
 COPY spring /bench/spring
 RUN cd /bench/spring && mvn -q -B package -DskipTests
+# Quarkus 4 wants Maven 3.9 or newer; Debian's is older.
+RUN mkdir -p /opt/maven && curl -sSL https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz | tar xz -C /opt/maven --strip-components=1
+COPY quarkus /bench/quarkus
+RUN cd /bench/quarkus && /opt/maven/bin/mvn -q -B package -DskipTests
+RUN cd /bench/quarkus && GRAALVM_HOME=/opt/mandrel JAVA_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B package -DskipTests -Dnative -Dquarkus.native.enabled=true -Dquarkus.native.container-build=false
+COPY micronaut /bench/micronaut
+RUN cd /bench/micronaut && JAVA_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B package -DskipTests
+# micronaut-native is the same source as a native image; the plugin names the executable after the artifactId.
+RUN cp -r /bench/micronaut /bench/micronaut-native && cd /bench/micronaut-native && JAVA_HOME=/opt/mandrel GRAALVM_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B package -DskipTests -Dpackaging=native-image
+# spring-native is the spring arm's own source built as a native image.
+COPY spring-native/pom.xml /bench/spring-native/pom.xml
+COPY spring/src /bench/spring-native/src
+RUN cd /bench/spring-native && JAVA_HOME=/opt/mandrel GRAALVM_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B -Pnative -DskipTests native:compile
+COPY aspnet-core /bench/aspnet-core
+RUN cd /bench/aspnet-core && /opt/dotnet/dotnet publish -c Release -o out -nologo -v q
 COPY node /bench/node
 COPY python /bench/python
 COPY run.sh census.sh /bench/

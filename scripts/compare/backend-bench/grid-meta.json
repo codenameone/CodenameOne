@@ -1,0 +1,15 @@
+{
+"actix": {"loc": 63, "deps": 156, "artifact_kb": 3592},
+"go-std": {"loc": 89, "deps": 0, "artifact_kb": 5316},
+"gin": {"loc": 81, "deps": 16, "artifact_kb": 8068},
+"express": {"loc": 39, "deps": 72, "artifact_kb": 10604},
+"nest": {"loc": 66, "deps": 117, "artifact_kb": 45388},
+"fastapi": {"loc": 54, "deps": 17, "artifact_kb": 39764},
+"dotnet": {"loc": 37, "deps": 0, "artifact_kb": 11040},
+"spring-jvm": {"loc": 56, "deps": 39, "artifact_kb": 21104},
+"spring-native": {"loc": 56, "deps": 39, "artifact_kb": 93640},
+"quarkus-jvm": {"loc": 72, "deps": 121, "artifact_kb": 19812},
+"quarkus-native": {"loc": 72, "deps": 121, "artifact_kb": 66568},
+"micronaut-jvm": {"loc": 57, "deps": 36, "artifact_kb": 10808},
+"_runtime_mb": {"jdk21": 347, "node": 1, "python3_stdlib": 31}
+}
