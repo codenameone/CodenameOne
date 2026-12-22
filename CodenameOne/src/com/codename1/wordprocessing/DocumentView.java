@@ -149,6 +149,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private RichText.StyleMapper pending;
     private TextPosition pendingAt;
     private Object inputHandle;
+    // the word an input method is composing, as it was last typed in (null when none), and
+    // where the caret was right after: a caret found anywhere else was moved by something
+    // else, and the word stays as it was
+    private String composing;
+    private String composedAt;
     private boolean touchEdit;
     private final TouchSelection touchChrome = new TouchSelection(new TouchSelection.Host() {
         @Override
@@ -4743,6 +4748,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             Display.getInstance().stopTextInput(inputHandle);
         }
         inputHandle = null;
+        // the word being spelled stays as it is; the next session composes its own
+        composing = null;
+        composedAt = null;
     }
 
     private void pushInputState() {
@@ -4755,32 +4763,73 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return caret == null ? null : model.findParagraph(caret.paragraphId);
     }
 
-    /// Typed text from the platform's keyboard or input method.
+    /// Typed text from the platform's keyboard or input method. A word the method was
+    /// composing is replaced by it: the keyboard commits its correction of what it spelled.
     ///
     /// #### Parameters
     ///
     /// - `text`: the text
     @Override
     public void commitText(String text) {
-        typeText(text);
+        if (composing == null) {
+            typeText(text);
+            return;
+        }
+        replaceComposition(text == null ? "" : text);
+        composing = null;
+        composedAt = null;
+        pushInputState();
     }
 
-    /// Composition is committed whole: the composing text is typed as it is.
+    /// The word an input method is spelling, before it commits it. It is in the document as
+    /// typed text from the first letter, so it shows while it is spelled, and each change
+    /// replaces it; a keyboard such as Android's composes every word this way.
     ///
     /// #### Parameters
     ///
     /// - `text`: the composing text
     ///
-    /// - `relativeCaret`: ignored
+    /// - `relativeCaret`: ignored; the caret stays at the end of the word
     @Override
     public void setComposingText(String text, int relativeCaret) {
-        // shown when committed
+        if (!editable) {
+            return;
+        }
+        String t = text == null ? "" : text;
+        replaceComposition(t);
+        composing = t.length() == 0 ? null : t;
+        composedAt = composing == null ? null : inputKey(baseEditingState());
+        pushInputState();
     }
 
-    /// Nothing to do: composing text is never shown before it is committed.
+    /// The word being composed stays as it was spelled.
     @Override
     public void finishComposing() {
-        // nothing pending
+        composing = null;
+        composedAt = null;
+        pushInputState();
+    }
+
+    // replaces the word being composed, which ends at the caret, with text; only what differs
+    // is deleted and typed, through the same keys a person would use, so every mode (a text
+    // box, a header) takes it. A caret moved since (a tap elsewhere) left that word as it was
+    private void replaceComposition(String text) {
+        String was = composing != null && inputKey(baseEditingState()).equals(composedAt) ? composing : "";
+        int keep = 0;
+        while (keep < was.length() && keep < text.length() && was.charAt(keep) == text.charAt(keep)) {
+            keep++;
+        }
+        for (int i = was.length() - keep; i > 0; i--) {
+            onKeyCommand(TextInputClient.KEY_BACKSPACE, 0);
+        }
+        if (keep < text.length()) {
+            typeText(text.substring(keep));
+        }
+    }
+
+    // where the caret is in which text: the same key after a compose means nothing moved it
+    private static String inputKey(TextInputState s) {
+        return s.getSelectionStart() + ":" + s.getSelectionEnd() + ":" + s.getText();
     }
 
     /// Deletes around the caret, within its paragraph.
@@ -4878,13 +4927,25 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         typeText("\n");
     }
 
-    /// The caret's paragraph, as the platform sees the text being edited.
+    /// The caret's paragraph, as the platform sees the text being edited, with the word an
+    /// input method is composing marked: a keyboard told nothing is composing takes its word
+    /// as abandoned and starts over.
     ///
     /// #### Returns
     ///
     /// the state
     @Override
     public TextInputState getEditingState() {
+        TextInputState s = baseEditingState();
+        int end = s.getSelectionStart();
+        if (composing != null && end == s.getSelectionEnd() && end >= composing.length()
+                && inputKey(s).equals(composedAt)) {
+            return new TextInputState(s.getText(), end, end, end - composing.length(), end);
+        }
+        return s;
+    }
+
+    private TextInputState baseEditingState() {
         String st = shapeText();
         if (st != null) {
             // the drawing's text is what typing changes, so it is what the platform edits:
