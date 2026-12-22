@@ -1,0 +1,96 @@
+name: Helidon
+slug: helidon
+category: backend
+vendor: Helidon project (helidon-io)
+license: Apache-2.0
+languages:
+- Java
+website: https://helidon.io/docs/v4/#/
+summary: Java framework for developing microservices, with MP and SE programming models and GraalVM native image builds.
+blurb: Oracle's Java microservice framework. Codename One ships a native binary with no JVM, and the app that calls it.
+cells:
+  lang.primary:
+    v: 'Java'
+    r: par
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Helidon CLI dev mode rebuilds and restarts on change; debug with any Java debugger; a native image is a separate GraalVM build'
+    r: par
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, TLS, WebSocket and gRPC; every request on a virtual thread'
+    r: par
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing, config, security, health, metrics and a database client; the MicroProfile edition adds CDI and JPA'
+    r: par
+    src: https://helidon.io/docs/v4/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Helidon serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/helidon-io/helidon
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Ahead of both Helidon builds in a small container, though not by much on writes. In one interleaved 128 MB run at 8 connections, Codename One served 165,731 GETs and 59,745 validated POSTs a second; Helidon SE on the JVM served 71,465 and 49,448, and as a GraalVM native image 57,339 and 33,520. By the median of six rounds Codename One led Helidon on the JVM by 1.4 times on POSTs and 2.2 times on GETs, and Helidon won individual rounds on both.
+  src: ev:orders-samerun-jvm-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Helidon is Oracle's Java framework for microservices. Codename One is a Java backend with a Spring-style API that compiles to a 12.5 MB native binary: no JVM in the container, a first response 21 ms after launch, and no third-party runtime packages. The difference lies in how each is built and deployed. In one interleaved run of our orders benchmark in a 128 MB container, Codename One served 2.2 times Helidon SE's reads on the JVM and 2.7 times its native image's at eight connections.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Helidon gives you microservices; Codename One gives you the service and the apps that call it, in the same Java.
+story:
+  - title: Helidon SE, JVM and native, in 128 MB
+    body: |-
+      We ran the same orders service as a Helidon 4 SE application, on the JVM and as a GraalVM native image, in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others. The host was busy, so each ratio is taken inside a round and the median is reported.
+
+      Helidon is the closest Java competitor in that run. On the JVM it idled at 85.9 MB, started in 366 ms and served 71,465 GETs of a 2.4 KB order and 49,448 validated POSTs a second at eight connections. Its native image started in 44 ms, idled at 57.5 MB and served 57,339 and 33,520. Codename One started in 22 ms, idled at 31.0 MB and served **165,731** and **59,745**. By median that is 1.4 to 3.3 times ahead on single orders, but the margin on POSTs is small, and in individual rounds Helidon on the JVM beat Codename One on GETs and on POSTs at eight connections.
+
+      Listing 100 orders was Helidon's weak cell here: 268 lists a second on the JVM and 279 native at eight connections, against Codename One's 9,227. We used Helidon's Jackson media support as documented and did not tune it, so read that cell as what the default setup gave in 128 MB.
+    charts: [orders-samerun-jvm]
+  - title: Java as you already write it
+    body: |-
+      Helidon offers two programming models, MP and SE, and reaches native code through GraalVM native image builds. Codename One has one model and one build. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The same code runs in both.
+  - title: What is in the box
+    body: |-
+      With Codename One there is one dependency, and it contains web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. The server speaks HTTP/1.1 and HTTP/2 with TLS built in, running each connection on a virtual thread of its own.
+
+      The framework brings no third-party runtime dependency with it. You can still add any library from Maven Central, but only what you chose arrives. Our orders service came to 73 lines in 5 files with **0 third-party runtime packages**. Its request and response types are Java records, for which the framework generates JSON codecs and the `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. Reflection is not used, and the build fails if a constraint sits on a type that cannot carry it.
+  - title: The same Java runs in the apps
+    body: |-
+      Helidon is a microservice framework. The mobile and web apps that call those services are other projects, usually in other languages, each with its own copy of the model.
+
+      Microservices are Helidon's subject. Codename One's is the full stack: the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps are one codebase, in Java, Kotlin or Python throughout. Apps and server share their entity and ORM classes as the same compiled types. Validation rules therefore get written once, and a model change fails compilation, in a single build, at each spot that matters.
+
+      If your organisation standardises on MicroProfile and Oracle's stack, Helidon is the natural fit. If you want a Java server that ships as one small binary, and the apps from the same codebase, choose Codename One.

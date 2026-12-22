@@ -1,0 +1,7 @@
+target/
+node_modules/
+bin/
+obj/
+site/
+__pycache__/
+*.partial.json

@@ -1,0 +1,144 @@
+name: Vaadin
+slug: vaadin
+category: web
+vendor: Vaadin
+license: Apache-2.0
+languages:
+- Java
+- TypeScript
+website: https://vaadin.com
+summary: Vaadin Flow is a Java framework that builds web UIs whose components run on the server and reach the browser
+  as DOM updates.
+cn1_web: port
+cells:
+  reach.windows:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-21
+  reach.macos:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: the UI is driven by a server, not packaged in an extension'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-21
+  reach.web:
+    v: 'Yes: the UI is shown in a browser'
+    r: par
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: Flow views run on a server and are shown in a browser; no iOS app target is listed'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Flow views run on a server and are shown in a browser; no Android app target is listed'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: Flow views are Java objects on the server'
+    r: par
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-16
+  lang.primary:
+    v: Java for Flow views; TypeScript and React for React views
+    r: par
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Flow views are written in Java and React views in TypeScript'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-16
+  ui.model:
+    v: Server-side Java component tree; each event is an HTTP POST to the server and the browser updates its DOM from
+      the JSON reply
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: there is no iOS build target; a phone opens the web page in its browser'
+    r: win
+    src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+    at: 2026-12-16
+edge:
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+- claim: 'Stateless pages: an htmx request carries what the server needs, so no UI tree is held per user. Vaadin Flow
+    keeps each user''s component tree on the server and sends every event there as an HTTP request.'
+  src: https://vaadin.com/docs/latest/flow/how-vaadin-works
+  at: 2026-12-17
+- claim: 'The trade: every filter is a server round trip. On loopback its median matched the client-side apps (12.0 ms
+    against React''s 11.8) and its p99 was 31 ms against 15; on a real network each filter also pays the network round
+    trip, while a client-side app filters offline.'
+  src: ev:web-bench-html-views-2026-12
+- claim: 'Beyond the browser: the same Java builds iOS, Android and desktop apps with Codename One''s own renderer; Vaadin''s
+    client is the browser.'
+  src: ev:doc-intro
+- claim: 'Codename One also has a JavaScript port, a different tool: it runs the whole Java app, UI toolkit and renderer
+    included, in the browser, and the same code ships to iOS, Android and desktop. Its runtime is a fixed cost of about
+    1.2 MB brotli, so for web pages the comparison is HTML views.'
+  src: ev:web-bench-js-port-2026-12
+- claim: One Java codebase for the page, the controller and the data layer, compiled to one native server; the same entity
+    classes run in Codename One's iOS, Android and desktop apps.
+  src: ev:doc-backend
+blurb: Java web UI kept on the server. Codename One's HTML views with htmx are stateless server-rendered pages, 22 KB
+  and 192 ms to interactive on Slow 4G for a 1,000-row list, and the same Java also ships as native apps.
+abstract: |-
+  Vaadin lets a Java team build a web UI without writing JavaScript, by keeping the component tree on the server and sending its changes to the browser. Codename One answers the same need with its JavaScript port: the whole app, UI toolkit included, compiled from Java to JavaScript and run in the browser as a progressive web app, with no UI state held on the server for each user. For light pages, Codename One also has stateless server-rendered HTML views with htmx, which measured 22 KB and 192 ms to interactive on Slow 4G for our 1,000-row list app.
+
+  Vaadin's client is the browser. The same Codename One codebase also builds iOS, Android and desktop apps with its own renderer, and the server is compiled to a native binary that shares its entity classes with all of them.
+story:
+  - title: Stateless pages
+    body: |-
+      A Vaadin Flow view is a server-side Java component tree. Each event is an HTTP POST to the server, and the browser updates its DOM from the JSON reply. The server holds that tree for every user who has the page open.
+
+      An htmx request to a Codename One HTML view carries what the server needs to answer it. Nothing about the page is kept between requests, so any instance can answer any request and memory does not grow with open tabs.
+  - title: What a page costs
+    body: |-
+      On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS and spending 0.34 ms on each filter fragment. These are our measurements of Codename One; the run had no Vaadin arm.
+
+      Each filter is a server round trip, as each event is in Vaadin. On loopback the median was 12.0 ms and the p99 was 31 ms, and on a real network each one also pays the network round trip. A client-side app filters offline, which neither approach does.
+  - title: A client-side option in the same Java
+    body: |-
+      When the app has to run in the browser, Codename One's JavaScript port compiles the whole Java app, UI toolkit and renderer included. Its runtime is a fixed cost of about 1.2 MB of brotli, so it suits applications and HTML views suit pages.
+  - title: Java past the browser
+    body: |-
+      Vaadin gives a Java team a web UI and a server. Its views run on a server and are shown in a browser, and it lists no iOS or Android app target, so a phone opens the web page.
+
+      Codename One builds the installed apps too. One Java, Kotlin or Python codebase produces apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary. The entity and validation classes are the same on the server and in every app.
+
+      If you are building an internal business application that will only ever be opened in a browser, Vaadin's component library is a good fit. If you are building a product that also ships to app stores and desktops, pick Codename One and keep it all in one Java codebase.

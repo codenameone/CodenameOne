@@ -1,0 +1,18 @@
+config_version=5
+
+[application]
+config/name="bench"
+run/main_scene="res://main.tscn"
+run/max_fps=0
+config/features=PackedStringArray("4.3", "C#")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/vsync/vsync_mode=0
+
+[dotnet]
+project/assembly_name="bench"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

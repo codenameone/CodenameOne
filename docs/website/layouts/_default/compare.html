@@ -9,6 +9,7 @@
       {{ partial "cn1-cta.html" (dict "label" "Create a Java project" "href" "/initializr/" "event" "compare-project") }}
       {{ partial "cn1-cta.html" (dict "label" "See the benchmark results" "href" "#flutter-performance" "variant" "secondary") }}
     </div>
+    <p class="cn1-vs-deep-dive">Codename One against 115 other frameworks, each on its own page: <a href="/vs/">every comparison</a>. Why the numbers come out this way, and where they cost us: <a href="/how-we-win/">How Codename One wins, and what it costs</a>.</p>
   </header>
 
   <section class="cn1-compare-matrix" id="flutter-performance">
@@ -147,5 +148,6 @@
     <div><p class="cn1-eyebrow">Keep the codebase</p><h2>Create a Java project and test the architecture yourself.</h2><p>The framework is open source and royalty free. The free cloud tier includes 100 free cloud build credits each month.</p></div>
     <div class="cn1-action-row">{{ partial "cn1-cta.html" (dict "label" "Create a Java project" "href" "/initializr/" "event" "compare-final-project") }}</div>
   </section>
+  <section class="cn1-compare-detail"><h2>Every comparison</h2><p>Flutter is one of {{ len hugo.Data.compare.competitors }} frameworks compared with Codename One, each on its own page with its measurements: <a href="/vs/">all comparisons</a>.</p></section>
 </article>
 {{- end -}}

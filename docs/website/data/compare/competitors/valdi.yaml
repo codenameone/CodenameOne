@@ -1,0 +1,140 @@
+name: Valdi
+slug: valdi
+category: mobile
+vendor: Snap (Snapchat)
+license: MIT
+languages:
+- TypeScript
+- C++
+- Swift
+- Kotlin
+- Objective-C
+website: https://github.com/Snapchat/Valdi
+summary: TypeScript UI framework whose components compile to the native views of iOS, Android and macOS.
+blurb: TypeScript compiled to native views. Codename One is Java, Kotlin or Python, with its own renderer and a backend
+  in the same language.
+cells:
+  reach.windows:
+    v: 'No: no Windows desktop target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no Linux desktop target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS, built with Xcode 26.5 or 27 on an Apple Silicon Mac'
+    r: par
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android, through valdi install android'
+    r: par
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+  reach.web:
+    v: 'Beta: the README says the web target remains in beta'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS, native views'
+    r: par
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+  lang.primary:
+    v: TypeScript, with TSX components; C++, Swift, Kotlin or Objective-C for polyglot modules
+    r: par
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the README names TypeScript and C++, Swift, Kotlin or Objective-C as its languages'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+  ui.model:
+    v: Components compile to native platform views on iOS, Android and macOS, with no web views or JavaScript bridge
+    r: loss
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the components are native platform views, so an OS update can change how they draw'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the README lists Xcode 26.5 or 27 as required on macOS for iOS builds'
+    r: win
+    src: https://github.com/Snapchat/Valdi
+    at: 2026-12-16
+edge:
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Valdi is a TypeScript UI framework whose components compile to the platform's own views on iOS, Android and macOS. The comparison is architectural: Codename One draws its own UI, so a shipped screen cannot be restyled by an OS update, builds iOS apps without a Mac, and carries the server in the same language.
+
+  Valdi is a client framework. Codename One is a single codebase in Java, Kotlin or Python for the client on iOS, Android, the web, Windows, macOS, Linux, TV, watches and embedded Linux, and for the server too. The server compiles to a native binary in that language and uses the entity and validation classes the apps use.
+story:
+  - title: A UI that stays as shipped
+    body: |-
+      Valdi's components become platform views, with no web view and no JavaScript bridge. That is a clean design, and it means each operating system draws the app, so an OS update can change how it looks.
+
+      Codename One draws its UI with its own renderer, linked into the app. The screen is identical on every target and unchanged by an update, and screenshot suites run on every target in CI.
+  - title: Targets and the build
+    body: |-
+      Valdi targets iOS, Android and macOS, and its README says the web target remains in beta. Codename One compiles the same codebase to JavaScript for the browser as a supported target, and builds Windows, Linux, watches, TV and embedded Linux beside the phones and the Mac.
+
+      Valdi's iOS builds need Xcode on macOS. Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner.
+  - title: Java, Kotlin or Python, one dependency
+    body: |-
+      Valdi is TypeScript, with C++, Swift, Kotlin or Objective-C for its polyglot modules. Codename One is Java, Kotlin or Python throughout, compiled ahead of time, and Python apps run on the same targets. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      Valdi is a UI framework. The server is another project, usually with its own copy of the model.
+
+      Codename One's server is compiled to a native binary and is written in the Kotlin or Java of the apps, with dependency injection, annotated controllers and an ORM. Its entity classes and the apps' are the same classes, so validation exists once.
+
+      If you are a TypeScript team that wants the platform's own views on Apple and Android devices, Valdi is built for that. If you want one tested UI on every target, including watches, TV and embedded Linux, and the server in the same build, pick Codename One.

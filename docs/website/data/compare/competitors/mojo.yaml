@@ -1,0 +1,132 @@
+name: Mojo
+slug: mojo
+category: python
+vendor: Modular
+license: Apache License v2.0 with LLVM Exceptions
+languages:
+- Mojo
+website: https://mojolang.org
+summary: Language from Modular that its home page calls the systems language for the AI era, with Python interop for importing
+  Python libraries.
+blurb: Python-family language for high-performance code. Codename One runs ordinary Python, compiled ahead of time, 0.09
+  of CPython's time on Are We Fast Yet, as an app on every target.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-21
+  reach.ios:
+    v: 'No: Mojo''s requirements name Mac, Linux and Windows with WSL, and no iOS target'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Android is not named as a target'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no web target is named'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: Mojo doesn''t natively support Windows; it runs through WSL on a compatible Ubuntu'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS Sequoia (15) or later on Apple silicon'
+    r: par
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: glibc 2.34 or later, on x86-64-v3 or ARM64 Neoverse N1 or newer'
+    r: par
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-16
+  reach.server:
+    v: 'No: no server framework or server target is named'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-16
+  lang.primary:
+    v: Mojo, which its home page calls the systems language for the AI era
+    r: par
+    src: https://mojolang.org/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Mojo is its own language; its page describes Python interop (importing Python libraries) rather than running
+      Python programs'
+    r: win
+    src: https://mojolang.org/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: no iOS target is named'
+    r: win
+    src: https://mojolang.org/docs/requirements
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: Modular''s docs name no UI toolkit, so no UI ships with Mojo applications'
+    r: par
+    src: https://mojolang.org/
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: On the Are We Fast Yet suite Codename One's geometric mean run time was 0.09 of CPython's, against PyPy's 0.13
+    (lower is faster).
+  src: ev:python-awfy-2026
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend
+abstract: |-
+  Mojo is a language from Modular, which its home page calls the systems language for the AI era, with Python interop for importing Python libraries. Codename One runs ordinary Python programs, compiled ahead of time, as apps on iOS, Android, the desktop and the web. On the Are We Fast Yet suite that compiled Python ran in 0.09 of CPython's time.
+
+  A language gives you a toolchain. Codename One is an application framework: it draws the UI, builds a Flask or FastAPI application into a native server executable, and reaches watches, TV and embedded Linux from Java, Kotlin or Python.
+story:
+  - title: Your Python, as it is
+    body: |-
+      Mojo is its own language. Its page describes Python interop, which means importing Python libraries into Mojo code, rather than running Python programs. Moving to it means writing in it.
+
+      Codename One takes the Python you have. A Python program builds into an iOS, Android, desktop or web app, compiled ahead of time rather than shipped with an interpreter. A package with C extensions compiles when its compiled modules have a Java replacement, and the developer guide lists the ones provided.
+
+      We measured that compiler against the CPython and PyPy interpreters on the same programs. It started in **6.1 ms** against CPython 3.14's 18.1 ms and PyPy's 16.5 ms, and on the Are We Fast Yet suite its geometric mean run time was 0.09 of CPython's, against PyPy's 0.13. Mojo was not in that run, and it is aimed at a different kind of code.
+  - title: Where the code can run
+    body: |-
+      Mojo's requirements name Mac, Linux and Windows through WSL on a compatible Ubuntu. They name no iOS, Android or web target, and no server framework.
+
+      Codename One builds for iOS, Android, the browser, Windows, macOS and Linux from one codebase, and builds the iOS app in the cloud without a Mac.
+  - title: A language is not an application framework
+    body: |-
+      Mojo gives you a language and its compiler. The screens, the navigation, the device APIs, the packaging for each store and the server are a separate search.
+
+      In Codename One the compiler is one part of an application framework. Ordinary Python builds into an app for iOS, Android, the desktop or the web, and Codename One's own renderer draws it. On the server, a Flask or FastAPI application is built into the same native server executable as a Java backend for Codename One, and one build takes both the Python for the API and the Python for the screens. The base is the framework Java and Kotlin teams use: a single codebase that covers iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, with a same-language server sharing entity and ORM classes with the apps.
+
+      If you write numeric and systems code and want control close to the hardware, pick Mojo. If you are writing an application in Python that ships to devices and browsers with its server, pick Codename One.

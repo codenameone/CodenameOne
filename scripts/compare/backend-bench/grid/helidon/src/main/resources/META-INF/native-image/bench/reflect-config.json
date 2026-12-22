@@ -1,0 +1,46 @@
+[
+ {
+  "name": "bench.Model$Address",
+  "allDeclaredConstructors": true,
+  "allPublicConstructors": true,
+  "allDeclaredMethods": true,
+  "allPublicMethods": true,
+  "allDeclaredFields": true,
+  "queryAllDeclaredConstructors": true,
+  "queryAllDeclaredMethods": true,
+  "unsafeAllocated": false
+ },
+ {
+  "name": "bench.Model$OrderLine",
+  "allDeclaredConstructors": true,
+  "allPublicConstructors": true,
+  "allDeclaredMethods": true,
+  "allPublicMethods": true,
+  "allDeclaredFields": true,
+  "queryAllDeclaredConstructors": true,
+  "queryAllDeclaredMethods": true,
+  "unsafeAllocated": false
+ },
+ {
+  "name": "bench.Model$NewOrder",
+  "allDeclaredConstructors": true,
+  "allPublicConstructors": true,
+  "allDeclaredMethods": true,
+  "allPublicMethods": true,
+  "allDeclaredFields": true,
+  "queryAllDeclaredConstructors": true,
+  "queryAllDeclaredMethods": true,
+  "unsafeAllocated": false
+ },
+ {
+  "name": "bench.Model$Order",
+  "allDeclaredConstructors": true,
+  "allPublicConstructors": true,
+  "allDeclaredMethods": true,
+  "allPublicMethods": true,
+  "allDeclaredFields": true,
+  "queryAllDeclaredConstructors": true,
+  "queryAllDeclaredMethods": true,
+  "unsafeAllocated": false
+ }
+]

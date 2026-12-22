@@ -54,11 +54,59 @@
             headers: response.headers
         });
     }
+    var scopeHref = new URL(self.registration.scope).href;
+    function hex12(buffer) {
+        var bytes = new Uint8Array(buffer), out = '';
+        for (var i = 0; i < 6; i++) out += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+        return out;
+    }
+    // The cache answers a ?v= request with these bytes (see fetch), so they must be the bytes
+    // this worker's build recorded. A host that replaced the files between this worker's
+    // download and its install would otherwise fill this build's cache with the next build's
+    // files: each file is checked against its recorded hash, and a mismatch fails the install
+    // (the browser retries with the next sw.js). Without recorded hashes (a build with no cache
+    // busting) nothing asks for a ?v= URL and the files are cached as they come.
+    function verified(url, response) {
+        if (!response.ok) throw new Error('Precache failed for ' + url + ': ' + response.status);
+        var expected = self.cn1Pwa.files[url.substring(scopeHref.length)];
+        if (!expected) {
+            // The shell (index.html) carries no hash, since hosts rewrite HTML. Its build is
+            // checked by its stamp instead: a shell of another build would ask for that build's
+            // ?v= files, which this cache does not hold, and offline the app would not start.
+            return response.clone().text().then(function (html) {
+                var stamp = /data-cn1-app-version\s*=\s*["']([^"']*)["']/.exec(html);
+                if (stamp && self.cn1Pwa.bundle && stamp[1] !== self.cn1Pwa.bundle) {
+                    throw new Error('Precache of ' + url + ' is another build\'s shell');
+                }
+                return response;
+            });
+        }
+        return response.clone().arrayBuffer().then(function (body) {
+            return crypto.subtle.digest('SHA-256', body);
+        }).then(function (digest) {
+            if (hex12(digest) !== expected) {
+                throw new Error('Precache of ' + url + ' does not match this build');
+            }
+            return response;
+        });
+    }
     self.addEventListener('install', function (event) {
         event.waitUntil(caches.open(cacheName).then(function (cache) {
-            return cache.addAll(Array.from(assets).map(function (url) {
-                return new Request(url, {cache: 'reload'});
-            }));
+            if (!self.cn1Pwa.files) {
+                return cache.addAll(Array.from(assets).map(function (url) {
+                    return new Request(url, {cache: 'reload'});
+                }));
+            }
+            // Each file is written as soon as it checks out, so the bundle is never held in
+            // memory at once; on any failure this version's cache is deleted whole, which keeps
+            // the guarantee addAll gives -- a failed install leaves no partial cache behind.
+            return Promise.all(Array.from(assets).map(function (url) {
+                return fetch(new Request(url, {cache: 'reload'})).then(function (response) {
+                    return verified(url, response);
+                }).then(function (response) { return cache.put(url, response); });
+            })).catch(function (error) {
+                return caches.delete(cacheName).then(function () { throw error; });
+            });
         }));
     });
     self.addEventListener('activate', function (event) {
@@ -80,6 +128,30 @@
                     (!assets.has(url.href) && startRoute && url.href === startRoute.href)) {
                 url = shell;
             }
+        }
+        // The build versions every bundle URL with ?v=<hash> (JavaScriptCacheBusting): a file's
+        // own hash, or the bundle's. Such a URL names exact bytes. When they are the bytes this
+        // worker cached -- the version is this bundle's, or this file's -- the cache answers,
+        // so a page of this build keeps getting this build's files even after the host replaced
+        // them with the next build's (a host serves the newest file whatever the query says).
+        // Any other version belongs to a build this worker does not hold: left to the network,
+        // never answered with this cache's older bytes under the newer file's URL.
+        // The page's own switches ride along on the worker's URL (worker.js?v=..&cn1TextLayer=0),
+        // so other parameters do not make it a different file.
+        if (url.searchParams.has('v')) {
+            var plain = new URL(url.href);
+            plain.search = '';
+            if (!assets.has(plain.href)) return;
+            var requested = url.searchParams.get('v');
+            var path = plain.href.substring(scopeHref.length);
+            var files = self.cn1Pwa.files || {};
+            if (requested !== self.cn1Pwa.bundle && requested !== files[path]) return;
+            event.respondWith(caches.open(cacheName).then(function (cache) {
+                return cache.match(plain.href).then(function (response) {
+                    return response ? unredirected(response) : fetch(event.request);
+                });
+            }));
+            return;
         }
         if (!assets.has(url.href)) return;
         event.respondWith(caches.open(cacheName).then(function (cache) {

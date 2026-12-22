@@ -1,0 +1,147 @@
+name: Blazor
+slug: blazor
+category: web
+vendor: Microsoft
+license: MIT
+languages:
+- C#
+- Razor
+website: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+summary: Blazor is a .NET web UI framework that runs C# components in the browser on WebAssembly or renders them on the
+  server.
+cn1_web: port
+cells:
+  reach.windows:
+    v: 'Via Blazor Hybrid in WPF, Windows Forms or .NET MAUI'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/hybrid/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Via Blazor Hybrid in .NET MAUI on Mac Catalyst'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/hybrid/
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Via: only as far as its Windows build goes; Windows IoT Enterprise runs standard Windows desktop apps'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'Third-party: the Blazor.BrowserExtension package'
+    r: win
+    src: https://github.com/mingyaulee/Blazor.BrowserExtension
+    at: 2026-12-21
+  reach.web:
+    v: 'Yes: Blazor WebAssembly and Blazor Web Apps render in the browser'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  reach.ios:
+    v: Via Blazor Hybrid in .NET MAUI, which renders web UI in an embedded web view
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  reach.android:
+    v: Via Blazor Hybrid in .NET MAUI, which renders web UI in an embedded web view
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: interactive server-side rendering in ASP.NET Core'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  lang.primary:
+    v: C# in Razor component files
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: components are .NET C# classes'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  ui.model:
+    v: 'HTML and CSS: components render a render tree that updates the browser DOM'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  perf.runtime:
+    v: A .NET runtime built with WebAssembly, downloaded with the app
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/blazor/
+    at: 2026-12-16
+  perf.web_app:
+    v: 'Blazor WebAssembly (.NET 9, no AOT): 1.5 MB brotli in 43 requests, interactive in 9.8 s on Slow 4G with 4x CPU'
+    r: win
+    src: ev:web-bench-js-port-2026-12
+edge:
+- claim: 'Whole app in the browser: on the same list app the Codename One JavaScript port downloaded 1.2 MB brotli in
+    13 requests; Blazor WebAssembly downloaded 1.5 MB in 43, the .NET runtime and class library included.'
+  src: ev:web-bench-js-port-2026-12
+- claim: 'Slow 4G with 4x CPU throttling: the JavaScript port was interactive in 7.6 s, Blazor WebAssembly in 9.8 s.
+    Both carry a fixed runtime, so a small app like this one is their worst case.'
+  src: ev:web-bench-js-port-2026-12
+- claim: The same Java app builds for iOS and Android with Codename One's own renderer in the app; Blazor reaches phones
+    through Blazor Hybrid in .NET MAUI, which renders web UI in an embedded web view.
+  src: https://learn.microsoft.com/en-us/aspnet/core/blazor/hybrid/
+  at: &id001 2026-12-17
+- claim: 'For web pages Codename One has server-rendered HTML views with htmx: plain requests with no per-user connection
+    to keep open. Blazor''s interactive server rendering keeps a SignalR circuit per user on the server.'
+  src: https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models
+  at: *id001
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+- claim: One Java codebase for the page, the controller and the data layer, compiled to one native server; the same entity
+    classes run in Codename One's iOS, Android and desktop apps.
+  src: ev:doc-backend
+blurb: C# components in the browser (WebAssembly) or on the server. Against Blazor WebAssembly, Codename One's JavaScript
+  port measured a smaller download in under a third of the requests, and was interactive sooner on Slow 4G.
+abstract: |-
+  Blazor runs C# components in the browser on WebAssembly, or renders them on the server. We built the same list app with Blazor WebAssembly and with Codename One's JavaScript port, which also runs a whole app in the browser. Codename One downloaded 1.2 MB in 13 requests against Blazor's 1.5 MB in 43, and was interactive in 7.6 s against 9.8 s on Slow 4G with a throttled CPU. On a fast connection Blazor was interactive 50 ms sooner.
+
+  Both tools put one language in the browser and on the server. Codename One goes further with the same code: the app that runs in the browser also compiles to iOS, Android and desktop apps with Codename One's own renderer, and the server is the same Java, built as a native binary, sharing its entity classes with every client.
+story:
+  - title: A whole app in the browser, in fewer requests
+    body: |-
+      On the same list app the Codename One JavaScript port downloaded 1.2 MB of brotli in 13 requests. Blazor WebAssembly, on .NET 9 without AOT, downloaded 1.5 MB in **43 requests**, the .NET runtime and class library included.
+
+      On Slow 4G with 4x CPU throttling the port was interactive in 7.6 s and Blazor in 9.8 s. Unthrottled, Blazor leads, 289 ms against 339 ms. Both carry a fixed runtime, so a small app like this one is the worst case for each of them, and the gap that matters is on the slow network where the download dominates.
+    charts: [web-js-port-load]
+  - title: For pages, skip the runtime
+    body: |-
+      A content page does not need an application runtime at all. Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS and spending 0.34 ms on each filter fragment.
+
+      These are plain requests, with no per-user connection to keep open. Blazor's interactive server rendering keeps a SignalR circuit for each user on the server, which is state you size and pay for as users arrive.
+  - title: Phones without a web view
+    body: |-
+      Blazor reaches iOS and Android through Blazor Hybrid in .NET MAUI, which renders the web UI in an embedded web view. The same Codename One app builds for iOS and Android with its own renderer compiled into the app, so there is no browser engine between the code and the screen.
+  - title: One language for the product, not only the page
+    body: |-
+      Blazor is a web UI framework. It gives you C# in the browser and on the server, which is a real advantage over a JavaScript front end with a separate backend.
+
+      Codename One applies the same idea to the whole product. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary. Entity and validation classes are shared between the server and every app.
+
+      If you are a .NET team building a web application, look at Blazor first. If you need the web app, the store apps and the server from one codebase, pick Codename One.

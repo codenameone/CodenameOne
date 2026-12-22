@@ -1,0 +1,20 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
+<groupId>bench</groupId><artifactId>game</artifactId><version>1</version>
+<properties><maven.compiler.source>17</maven.compiler.source><maven.compiler.target>17</maven.compiler.target>
+<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><gdx>1.12.1</gdx><lwjgl>3.3.3</lwjgl></properties>
+<build><sourceDirectory>src</sourceDirectory><plugins>
+<plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-shade-plugin</artifactId><version>3.5.1</version>
+<executions><execution><phase>package</phase><goals><goal>shade</goal></goals><configuration>
+<transformers><transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer"><mainClass>BenchGame</mainClass></transformer></transformers>
+<filters><filter><artifact>*:*</artifact><excludes><exclude>META-INF/*.SF</exclude><exclude>META-INF/*.RSA</exclude></excludes></filter></filters>
+</configuration></execution></executions></plugin></plugins></build>
+<dependencies>
+<dependency><groupId>com.badlogicgames.gdx</groupId><artifactId>gdx</artifactId><version>${gdx}</version></dependency>
+<dependency><groupId>com.badlogicgames.gdx</groupId><artifactId>gdx-backend-lwjgl3</artifactId><version>${gdx}</version></dependency>
+<dependency><groupId>com.badlogicgames.gdx</groupId><artifactId>gdx-platform</artifactId><version>${gdx}</version><classifier>natives-desktop</classifier></dependency>
+<dependency><groupId>org.lwjgl</groupId><artifactId>lwjgl</artifactId><version>${lwjgl}</version><classifier>natives-linux-arm64</classifier></dependency>
+<dependency><groupId>org.lwjgl</groupId><artifactId>lwjgl-glfw</artifactId><version>${lwjgl}</version><classifier>natives-linux-arm64</classifier></dependency>
+<dependency><groupId>org.lwjgl</groupId><artifactId>lwjgl-opengl</artifactId><version>${lwjgl}</version><classifier>natives-linux-arm64</classifier></dependency>
+<dependency><groupId>org.lwjgl</groupId><artifactId>lwjgl-stb</artifactId><version>${lwjgl}</version><classifier>natives-linux-arm64</classifier></dependency>
+<dependency><groupId>org.lwjgl</groupId><artifactId>lwjgl-openal</artifactId><version>${lwjgl}</version><classifier>natives-linux-arm64</classifier></dependency>
+</dependencies></project>

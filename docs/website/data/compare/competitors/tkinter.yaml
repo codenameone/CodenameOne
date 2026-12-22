@@ -1,0 +1,139 @@
+name: Tkinter
+slug: tkinter
+category: python
+vendor: Python Software Foundation (standard library, Tcl/Tk bindings)
+license: PSF License Version 2
+languages:
+- Python
+website: https://docs.python.org/3/library/tkinter.html
+summary: Standard library binding to the Tcl/Tk GUI toolkit, shipped with CPython and used to build desktop windows from
+  Python code.
+blurb: Python's standard-library desktop toolkit. Codename One builds Python apps for the desktop and for iOS, Android and
+  the web, compiled ahead of time.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the same CPython runs Python servers'
+    r: par
+    src: https://docs.python.org/3/library/http.server.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-21
+  reach.windows:
+    v: 'Yes: the tkinter docs state Tk is available on Windows systems'
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the tkinter docs state Tk is available on macOS'
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the tkinter docs state Tk is available on most Unix platforms'
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the tkinter docs name Unix platforms and Windows only, and the iOS stdlib notes do not name tkinter'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the tkinter docs name Unix platforms and Windows only, and the Android stdlib notes do not name tkinter'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  reach.web:
+    v: 'No: Pyodide removes tkinter from its standard library to reduce download size'
+    r: win
+    src: https://pyodide.org/en/stable/usage/wasm-constraints.html
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: tkinter is a Python module called from Python code'
+    r: par
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+  ui.model:
+    v: Tk draws its own widgets; ttk widgets draw through the platform's native theme where one exists
+    r: loss
+    src: https://docs.python.org/3/library/tkinter.ttk.html
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: ttk widgets adapt their appearance to the platform''s native theme, so an OS update can restyle them'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.ttk.html
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: tkinter has no iOS target, so no iOS build exists to run without a Mac'
+    r: win
+    src: https://docs.python.org/3/library/tkinter.html
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend
+abstract: |-
+  Tkinter is the standard library's binding to the Tcl/Tk GUI toolkit. It ships with CPython and builds desktop windows from Python code. Codename One builds Python apps for the desktop as well, and for iOS, Android and the web, none of which Tkinter targets. The Python is compiled ahead of time and started in 6.1 ms against CPython 3.14's 18.1 ms.
+
+  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Tkinter covers the desktop window; Codename One covers the product.
+story:
+  - title: Past the desktop
+    body: |-
+      Tkinter's documentation names Unix platforms and Windows. The iOS and Android notes for the standard library do not name it, and Pyodide removes it from its standard library to reduce download size. A Tkinter program is a desktop program.
+
+      Codename One builds the same Python for Windows, macOS and Linux, and then for iOS, Android and the browser. The iOS build runs in the cloud, so it does not need a Mac. One codebase and one set of components serve every one of those targets.
+  - title: A UI that ships inside the app
+    body: |-
+      Tk draws its own widgets, and the ttk set draws through the platform's native theme where one exists. That gives a Tkinter window the look of the desktop it runs on, with no work from you, and it means an OS update can restyle it.
+
+      Codename One draws everything with its own renderer, linked into the app. The interface your users see is the one you tested, on every platform, until you change it.
+  - title: Compiled ahead of time
+    body: |-
+      Tkinter comes with CPython, the interpreter. Codename One's Python is compiled ahead of time and no interpreter goes into the app. In interleaved rounds over the same programs, with the CPython and PyPy interpreters as the comparison, the compiled program had a start time of **6.1 ms** to CPython 3.14's 18.1 ms and PyPy's 16.5 ms, and a peak footprint of 4.5 MB to their 6.6 MB and 21.9 MB. Run time on the Are We Fast Yet suite, as a geometric mean, was 0.09 of CPython's and 0.13 for PyPy, where a lower value is faster.
+
+      We did not run Tkinter. The comparison covers the execution of Python code and leaves user interface drawing unmeasured, so take the numbers as that and no more.
+  - title: The desktop window is one target of many
+    body: |-
+      A single-platform toolkit covers one kind of target. Tkinter does that with nothing to install beyond CPython. A product needs more: phones, a browser version, and a server.
+
+      Phones, the browser version and the server are all in one Codename One build. Flask and FastAPI applications build into a native server executable, the same executable a Codename One Java backend builds into, so the Python behind the API and the Python behind the screens travel through one build. What carries them is the framework Java and Kotlin teams use, which has one codebase for Windows, macOS, Linux, iOS, Android, web, watches, TV and embedded Linux and a server in the same language whose entity and ORM classes are shared with the apps.
+
+      If you need a small desktop utility that runs wherever CPython is installed, Tkinter is already there. If you need the tool on a phone or in a browser, pick Codename One, which takes the same language to all of them.

@@ -1,0 +1,128 @@
+name: ASP.NET Core
+slug: aspnet-core
+category: backend
+vendor: Microsoft (.NET Foundation)
+license: MIT
+languages:
+- C#
+website: https://learn.microsoft.com/en-us/aspnet/core/
+summary: Cross-platform .NET framework for web applications and APIs, with Native AOT publishing for minimal APIs, gRPC and
+  worker services.
+blurb: .NET's server framework. Codename One served more GETs, lists and POSTs per second than its Native AOT build, at a quarter of the CPU.
+cells:
+  backend.throughput:
+    v: GET 120,014 req/s, POST 62,995, list of 100 4,319 at 8 connections; GET 20,795 at one connection
+    r: win
+    src: ev:orders-grid-2026-12
+  backend.rss:
+    v: 24.4 MB idle; 10.8% CPU at a steady 200 req/s
+    r: par
+    src: ev:orders-grid-2026-12
+  backend.startup:
+    v: 31 ms to first response (.NET 8 Native AOT)
+    r: win
+    src: ev:orders-grid-2026-12
+  lang.primary:
+    v: C#
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot
+    at: 2026-12-16
+  lang.python:
+    v: 'No: applications are written in C#; its documentation names no Python application target'
+    r: win
+    src: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot
+    at: 2026-12-16
+  backend.image:
+    v: 10.8 MB Native AOT binary
+    r: par
+    src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'Generational, concurrent .NET garbage collector'
+    r: par
+    src: https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/fundamentals
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'dotnet watch hot reload and the Visual Studio debugger'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/tutorials/dotnet-watch
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, HTTP/3 and TLS on Kestrel'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  backend.included:
+    v: 'MVC and minimal APIs, DI, Entity Framework Core ORM with migrations, Identity, sessions and hosted services'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'Partial: C# models can be shared with a Blazor or .NET MAUI client'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Ahead of Native AOT on all 9 cells. GET of a 2.4 KB order 23.1k, 253k and 295k requests a second at 1, 8 and 64
+    connections to ASP.NET Core 8 Native AOT's 20.8k, 120k and 185k; list of 100 4.6k, 9.9k and 9.6k to 2.1k, 4.3k and 4.4k; validated
+    POST 20.4k, 94.1k and 89.6k to 17.1k, 63.0k and 73.3k. ASP.NET leads on
+    the POST p99 at 8 and 64 connections (0.42 ms and 4.6 ms to 0.79 ms and 5.4 ms); the list p99, and the GET p99 at 8 and 64
+    connections, is lower on Codename One (list at 8 connections 1.3 ms to 4.8 ms). With the server on three cores Codename One
+    led 8 of 9 cells, with GET at 8 connections 354k to 151k; ASP.NET led POST at 64 connections, 114k to 104k.
+  src: ev:orders-grid-2026-12
+- claim: Less CPU, quicker start. At a steady 200 req/s Codename One used 2.7% CPU to ASP.NET's 10.8%, and answered 8 ms after
+    launch to its 31 ms. ASP.NET idles smaller, 24 MB to 34 MB, in a 10.8 MB binary to 12.5 MB.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files. By comparison, ASP.NET 8 minimal
+    APIs have no declarative validation, so it is written by hand.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  ASP.NET Core is .NET's server framework, and with Native AOT it compiles to a single native executable. We built the same orders service on both and ran them side by side on two cores in a 128 MB container. Codename One, written in Java with Spring-style controllers, was ahead of the Native AOT build in all nine throughput cells: 252,772 reads a second to 120,014 at eight connections, at a quarter of the processor under steady load.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. ASP.NET Core gives you a server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Ahead of Native AOT in all nine cells
+    body: |-
+      We ran three request types at 1, 8 and 64 connections against ASP.NET Core 8 compiled with Native AOT. Codename One is in front every time. Reading one 2.4 KB order it served 23,123 requests a second on a single connection to ASP.NET's 20,795. At eight connections that is **252,772 against 120,014**, more than twice the work from the same two cores, and at 64 connections 294,753 against 185,019.
+
+      Lists are where the distance is widest. Serializing 100 orders to JSON, Codename One served 4,567, 9,939 and 9,630 a second to ASP.NET's 2,140, 4,319 and 4,386. Validated POSTs: 20,448 to 17,087, then 94,094 to 62,995, then 89,609 to 73,335.
+
+      Actix Web is on the charts as the Rust reference point; it has a page of its own.
+    charts: [orders-get, orders-list, orders-post]
+  - title: The slowest requests, and a third core
+    body: |-
+      ASP.NET Core leads on write tail latency. Its POST p99 is 0.42 ms at eight connections and 4.6 ms at 64, to Codename One's 0.79 ms and 5.4 ms. On lists the tail goes the other way by a wide margin, **1.30 ms to 4.76 ms** at eight connections, and the GET p99 at eight connections is 0.06 ms to 0.12 ms.
+
+      With the server on three cores Codename One led eight of the nine cells. At eight connections it served 354,426 GETs a second to ASP.NET's 150,763, 133,217 validated POSTs to 89,970 and 14,972 lists to 6,407. ASP.NET took POSTs at 64 connections, 113,618 to 104,461. Codename One keeps its threads on requests and gives the collector its own; that favours reads and lists, which are what most services do most of the time.
+    charts: [orders-p99, orders-3core]
+  - title: What it costs to run
+    body: |-
+      At a steady 200 requests a second Codename One used **2.7% of a processor to ASP.NET's 10.8%**. It answered its first request 8 ms after launch, to 31 ms, which matters for scale-to-zero and short-lived containers.
+
+      ASP.NET Core is a little smaller at rest: 24.4 MB idle to 33.9 MB, in a 10.8 MB binary to our 12.5 MB. On a 128 MB container neither difference changes what you pay for. The processor share does.
+    charts: [orders-footprint]
+  - title: The code you write
+    body: |-
+      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build. ASP.NET 8 minimal APIs have no declarative validation, so in that version the rules are written by hand.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your coding assistant already knows.
+
+      Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      ASP.NET Core is a server framework. Sharing the order model with the apps means adding Blazor or .NET MAUI projects beside it, and a Swift, Kotlin or JavaScript client keeps its own copy and its own idea of what a valid order is.
+
+      Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, and the server is written in the same language. The entity and ORM classes on the server are the same classes in the apps, so validation rules are written once and a change to the model is a compile error everywhere it matters, in one build.
+
+      If your team and your codebase are C#, ASP.NET Core with Native AOT is a capable server and the natural fit. If you are choosing a stack for a product with a server and apps, Codename One serves more from the same hardware and builds everything that talks to it.

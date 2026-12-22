@@ -1,0 +1,502 @@
+{
+ "sizes": {
+  "codenameone": {
+   "unpacked_bytes": 8253344,
+   "tar_gz_bytes": 2914326
+  },
+  "electron": {
+   "unpacked_bytes": 289936182,
+   "tar_gz_bytes": 111446376
+  },
+  "tauri": {
+   "unpacked_bytes": 4330728,
+   "tar_gz_bytes": 1338887
+  },
+  "swing": {
+   "unpacked_bytes": 61702825,
+   "tar_gz_bytes": 36153820
+  },
+  "javafx": {
+   "unpacked_bytes": 69421916,
+   "tar_gz_bytes": 42987875
+  },
+  "qt": {
+   "unpacked_bytes": 58684198,
+   "tar_gz_bytes": 23251161
+  },
+  "fyne": {
+   "unpacked_bytes": 22061568,
+   "tar_gz_bytes": 10408998
+  },
+  "avalonia": {
+   "unpacked_bytes": 33888852,
+   "tar_gz_bytes": 13234595
+  },
+  "flutter": {
+   "unpacked_bytes": 22408966,
+   "tar_gz_bytes": 9023766
+  }
+ },
+ "loc": {
+  "codenameone": 152,
+  "electron": 94,
+  "tauri": 52,
+  "swing": 110,
+  "javafx": 111,
+  "qt": 99,
+  "fyne": 96,
+  "avalonia": 112,
+  "flutter": 80
+ },
+ "metrics": {
+  "cold_start_ms": {
+   "codenameone": {
+    "median": 227,
+    "min": 183,
+    "max": 2125,
+    "n": 5
+   },
+   "electron": {
+    "median": 1394,
+    "min": 776,
+    "max": 8222,
+    "n": 5
+   },
+   "tauri": {
+    "median": 1079,
+    "min": 745,
+    "max": 1524,
+    "n": 5
+   },
+   "swing": {
+    "median": 567,
+    "min": 501,
+    "max": 617,
+    "n": 5
+   },
+   "javafx": {
+    "median": 987,
+    "min": 849,
+    "max": 1195,
+    "n": 5
+   },
+   "qt": {
+    "median": 197,
+    "min": 167,
+    "max": 486,
+    "n": 5
+   },
+   "fyne": {
+    "median": 277,
+    "min": 218,
+    "max": 407,
+    "n": 5
+   },
+   "avalonia": {
+    "median": 345,
+    "min": 235,
+    "max": 432,
+    "n": 5
+   },
+   "flutter": {
+    "median": 519,
+    "min": 426,
+    "max": 1243,
+    "n": 5
+   }
+  },
+  "warm_start_ms": {
+   "codenameone": {
+    "median": 120,
+    "min": 83,
+    "max": 217,
+    "n": 5
+   },
+   "electron": {
+    "median": 337,
+    "min": 291,
+    "max": 454,
+    "n": 5
+   },
+   "tauri": {
+    "median": 431,
+    "min": 375,
+    "max": 748,
+    "n": 5
+   },
+   "swing": {
+    "median": 282,
+    "min": 265,
+    "max": 332,
+    "n": 5
+   },
+   "javafx": {
+    "median": 500,
+    "min": 464,
+    "max": 609,
+    "n": 5
+   },
+   "qt": {
+    "median": 48,
+    "min": 33,
+    "max": 102,
+    "n": 5
+   },
+   "fyne": {
+    "median": 114,
+    "min": 83,
+    "max": 126,
+    "n": 5
+   },
+   "avalonia": {
+    "median": 118,
+    "min": 82,
+    "max": 194,
+    "n": 5
+   },
+   "flutter": {
+    "median": 157,
+    "min": 148,
+    "max": 258,
+    "n": 5
+   }
+  },
+  "idle_pss_mb": {
+   "codenameone": {
+    "median": 40.4287109375,
+    "min": 40.4169921875,
+    "max": 40.4482421875,
+    "n": 5
+   },
+   "electron": {
+    "median": 260.4052734375,
+    "min": 259.533203125,
+    "max": 260.5693359375,
+    "n": 5
+   },
+   "tauri": {
+    "median": 288.7333984375,
+    "min": 286.3515625,
+    "max": 290.8779296875,
+    "n": 5
+   },
+   "swing": {
+    "median": 74.1591796875,
+    "min": 73.8974609375,
+    "max": 76.7451171875,
+    "n": 5
+   },
+   "javafx": {
+    "median": 187.1083984375,
+    "min": 185.4130859375,
+    "max": 195.7822265625,
+    "n": 5
+   },
+   "qt": {
+    "median": 27.271484375,
+    "min": 27.263671875,
+    "max": 27.275390625,
+    "n": 5
+   },
+   "fyne": {
+    "median": 102.173828125,
+    "min": 101.873046875,
+    "max": 102.779296875,
+    "n": 5
+   },
+   "avalonia": {
+    "median": 75.2666015625,
+    "min": 75.2509765625,
+    "max": 75.2861328125,
+    "n": 5
+   },
+   "flutter": {
+    "median": 207.3505859375,
+    "min": 203.0263671875,
+    "max": 209.6669921875,
+    "n": 5
+   }
+  },
+  "idle_rss_mb": {
+   "codenameone": {
+    "median": 44.14453125,
+    "min": 44.13671875,
+    "max": 44.19921875,
+    "n": 5
+   },
+   "electron": {
+    "median": 521.484375,
+    "min": 519.21875,
+    "max": 522.6796875,
+    "n": 5
+   },
+   "tauri": {
+    "median": 450.61328125,
+    "min": 448.20703125,
+    "max": 452.66796875,
+    "n": 5
+   },
+   "swing": {
+    "median": 75.28515625,
+    "min": 75.03125,
+    "max": 77.87890625,
+    "n": 5
+   },
+   "javafx": {
+    "median": 211.55078125,
+    "min": 209.8671875,
+    "max": 220.234375,
+    "n": 5
+   },
+   "qt": {
+    "median": 30.5,
+    "min": 30.4921875,
+    "max": 30.50390625,
+    "n": 5
+   },
+   "fyne": {
+    "median": 125.0390625,
+    "min": 124.73828125,
+    "max": 125.64453125,
+    "n": 5
+   },
+   "avalonia": {
+    "median": 97.1796875,
+    "min": 97.1640625,
+    "max": 97.19921875,
+    "n": 5
+   },
+   "flutter": {
+    "median": 231.62109375,
+    "min": 227.296875,
+    "max": 233.9453125,
+    "n": 5
+   }
+  },
+  "filtered_pss_mb": {
+   "codenameone": {
+    "median": 54.3310546875,
+    "min": 53.9091796875,
+    "max": 55.4091796875,
+    "n": 5
+   },
+   "electron": {
+    "median": 358.2509765625,
+    "min": 357.4482421875,
+    "max": 358.9541015625,
+    "n": 5
+   },
+   "tauri": {
+    "median": 317.505859375,
+    "min": 312.0107421875,
+    "max": 318.1318359375,
+    "n": 5
+   },
+   "swing": {
+    "median": 102.0654296875,
+    "min": 100.4794921875,
+    "max": 107.8623046875,
+    "n": 5
+   },
+   "javafx": {
+    "median": 205.5068359375,
+    "min": 190.1416015625,
+    "max": 215.6962890625,
+    "n": 5
+   },
+   "qt": {
+    "median": 27.423828125,
+    "min": 27.412109375,
+    "max": 27.498046875,
+    "n": 5
+   },
+   "fyne": {
+    "median": 106.591796875,
+    "min": 106.287109375,
+    "max": 107.033203125,
+    "n": 5
+   },
+   "avalonia": {
+    "median": 81.9619140625,
+    "min": 79.9189453125,
+    "max": 82.4384765625,
+    "n": 5
+   },
+   "flutter": {
+    "median": 224.3115234375,
+    "min": 219.2998046875,
+    "max": 227.2138671875,
+    "n": 5
+   }
+  },
+  "filtered_rss_mb": {
+   "codenameone": {
+    "median": 58.04296875,
+    "min": 57.66015625,
+    "max": 59.16015625,
+    "n": 5
+   },
+   "electron": {
+    "median": 621.91015625,
+    "min": 619.0390625,
+    "max": 622.83203125,
+    "n": 5
+   },
+   "tauri": {
+    "median": 479.421875,
+    "min": 473.9921875,
+    "max": 480.13671875,
+    "n": 5
+   },
+   "swing": {
+    "median": 103.19921875,
+    "min": 101.60546875,
+    "max": 108.99609375,
+    "n": 5
+   },
+   "javafx": {
+    "median": 229.9609375,
+    "min": 214.59375,
+    "max": 240.1484375,
+    "n": 5
+   },
+   "qt": {
+    "median": 30.65234375,
+    "min": 30.640625,
+    "max": 30.7265625,
+    "n": 5
+   },
+   "fyne": {
+    "median": 129.45703125,
+    "min": 129.15234375,
+    "max": 129.8984375,
+    "n": 5
+   },
+   "avalonia": {
+    "median": 103.875,
+    "min": 101.83203125,
+    "max": 104.3515625,
+    "n": 5
+   },
+   "flutter": {
+    "median": 248.58203125,
+    "min": 243.5703125,
+    "max": 251.4921875,
+    "n": 5
+   }
+  },
+  "idle_cpu_pct": {
+   "codenameone": {
+    "median": 0.33,
+    "min": 0.0,
+    "max": 0.33,
+    "n": 5
+   },
+   "electron": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.33,
+    "n": 5
+   },
+   "tauri": {
+    "median": 64.94,
+    "min": 60.25,
+    "max": 68.27,
+    "n": 5
+   },
+   "swing": {
+    "median": 0.33,
+    "min": 0.0,
+    "max": 0.33,
+    "n": 5
+   },
+   "javafx": {
+    "median": 2.0,
+    "min": 1.67,
+    "max": 3.33,
+    "n": 5
+   },
+   "qt": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 5
+   },
+   "fyne": {
+    "median": 0.67,
+    "min": 0.67,
+    "max": 1.34,
+    "n": 5
+   },
+   "avalonia": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 5
+   },
+   "flutter": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 5
+   }
+  },
+  "processes": {
+   "codenameone": {
+    "median": 1,
+    "min": 1,
+    "max": 1,
+    "n": 5
+   },
+   "electron": {
+    "median": 6,
+    "min": 6,
+    "max": 6,
+    "n": 5
+   },
+   "tauri": {
+    "median": 3,
+    "min": 3,
+    "max": 3,
+    "n": 5
+   },
+   "swing": {
+    "median": 1,
+    "min": 1,
+    "max": 1,
+    "n": 5
+   },
+   "javafx": {
+    "median": 1,
+    "min": 1,
+    "max": 1,
+    "n": 5
+   },
+   "qt": {
+    "median": 1,
+    "min": 1,
+    "max": 1,
+    "n": 5
+   },
+   "fyne": {
+    "median": 1,
+    "min": 1,
+    "max": 1,
+    "n": 5
+   },
+   "avalonia": {
+    "median": 1,
+    "min": 1,
+    "max": 1,
+    "n": 5
+   },
+   "flutter": {
+    "median": 1,
+    "min": 1,
+    "max": 1,
+    "n": 5
+   }
+  }
+ },
+ "errors": []
+}

@@ -97,15 +97,17 @@ def server_medians(path):
 
     Columns: start_ms idle_pss_kb idle_private_kb mapped_kb mapped_files
     steady_cpu_pct steady_pss_kb peak_rps peak_p99_ms peak_pss_kb. The first round
-    (a cold and a warm run per runtime) pages the container image in, so it is left
+    (its warm run per runtime; cold runs are about start-up and are left out) pages the container image in, so it is left
     out, as the table says.
     """
     seen = {}
     runs = {}
     for fields in read_rows(path, 12):
         name = fields[0]
+        if fields[1] != "warm":
+            continue
         seen[name] = seen.get(name, 0) + 1
-        if seen[name] <= 2:
+        if seen[name] <= 1:
             continue
         runs.setdefault(name, []).append([number(v) for v in fields[2:]])
     return {name: [median(c) for c in zip(*values)]
