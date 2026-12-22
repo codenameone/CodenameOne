@@ -20334,6 +20334,9 @@ void com_codename1_impl_ios_IOSNative_announceForAccessibility___java_lang_Strin
 #if !TARGET_OS_OSX
 @interface CN1AccessibilityElement : UIAccessibilityElement
 @property(nonatomic, assign) long long cn1NodeId;
+// The node this one is inside. The tree is handed to UIKit flat, so it is the only way back
+// to a scrolling ancestor from a node that does not scroll itself.
+@property(nonatomic, assign) long long cn1ParentId;
 @property(nonatomic, retain) NSArray *cn1Actions;
 @end
 #endif
@@ -20392,16 +20395,37 @@ static void CN1PerformAccessibilityAction(long long nodeId, NSString *actionId, 
 #if TARGET_OS_OSX
     return NO;
 #else
-    NSString *action = nil;
-    if (direction == UIAccessibilityScrollDirectionDown || direction == UIAccessibilityScrollDirectionRight
-            || direction == UIAccessibilityScrollDirectionNext) {
-        action = CN1AccessibilityActionId(self.cn1Actions, @"scrollForward");
-    } else {
-        action = CN1AccessibilityActionId(self.cn1Actions, @"scrollBackward");
+    NSString *wanted = direction == UIAccessibilityScrollDirectionDown
+            || direction == UIAccessibilityScrollDirectionRight
+            || direction == UIAccessibilityScrollDirectionNext ? @"scrollForward" : @"scrollBackward";
+    // A three finger swipe scrolls what the focused node is in when the node does not scroll
+    // itself: a paragraph of a document, a row of a list. Only the element under focus is
+    // asked, and the tree is flat, so the scroll is found by walking up the parent ids.
+    NSArray *siblings = nil;
+    id container = self.accessibilityContainer;
+    if ([container respondsToSelector:@selector(accessibilityElements)]) {
+        siblings = [container accessibilityElements];
     }
-    if (action == nil) return NO;
-    CN1PerformAccessibilityAction(self.cn1NodeId, action, nil);
-    return YES;
+    CN1AccessibilityElement *current = self;
+    for (int depth = 0; current != nil && depth < 64; depth++) {
+        NSString *action = CN1AccessibilityActionId(current.cn1Actions, wanted);
+        if (action != nil) {
+            CN1PerformAccessibilityAction(current.cn1NodeId, action, nil);
+            return YES;
+        }
+        long long parentId = current.cn1ParentId;
+        current = nil;
+        if (parentId > 0) {
+            for (id candidate in siblings) {
+                if ([candidate isKindOfClass:[CN1AccessibilityElement class]]
+                        && ((CN1AccessibilityElement *) candidate).cn1NodeId == parentId) {
+                    current = (CN1AccessibilityElement *) candidate;
+                    break;
+                }
+            }
+        }
+    }
+    return NO;
 #endif
 }
 
@@ -20539,6 +20563,7 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
             CN1AccessibilityElement *element = [[CN1AccessibilityElement alloc] initWithAccessibilityContainer:container];
             NSNumber *nodeId = [node objectForKey:@"id"];
             element.cn1NodeId = [nodeId longLongValue];
+            element.cn1ParentId = [CN1JSONValue(node, @"parent") longLongValue];
             element.cn1Actions = CN1JSONValue(node, @"actions");
             element.accessibilityLabel = CN1JSONValue(node, @"label");
             NSString *hint = CN1JSONValue(node, @"hint");

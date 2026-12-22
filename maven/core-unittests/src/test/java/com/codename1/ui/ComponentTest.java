@@ -260,6 +260,20 @@ class ComponentTest extends UITestBase {
     }
 
     @Test
+    void anEmptyFieldIsNamedByItsHint() {
+        TextField search = new TextField("", "Search files", 30, TextField.ANY);
+        assertEquals("Search files", search.getAccessibilityText(),
+                "a field with nothing in it is read by its hint, not as a bare text field");
+        search.setText("budget");
+        assertEquals("budget", search.getAccessibilityText(), "what is typed is still read");
+        TextField password = new TextField("hunter22", "Password", 30, TextField.PASSWORD);
+        assertEquals("Password", password.getAccessibilityText(), "a secret field is named, never read out");
+        search.setAccessibilityText("Find");
+        search.setText("");
+        assertEquals("Find", search.getAccessibilityText(), "a name the application gave still wins");
+    }
+
+    @Test
     void testDeinitializeImplClearsInitializationState() {
         StyleLifecycleComponent component = new StyleLifecycleComponent();
         Form form = new Form();

@@ -23,6 +23,7 @@
 package com.codename1.wordprocessing;
 
 import com.codename1.ui.ClipboardContent;
+import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.spellcheck.ProofIssue;
 import com.codename1.spellcheck.Proofreader;
@@ -36,17 +37,25 @@ import com.codename1.ui.TextInputClient;
 import com.codename1.ui.TextInputConfig;
 import com.codename1.ui.TextInputGeometry;
 import com.codename1.ui.TextInputState;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityChildProvider;
+import com.codename1.ui.accessibility.AccessibilityManager;
+import com.codename1.ui.accessibility.AccessibilityNode;
+import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.editor.TouchSelection;
 import com.codename1.ui.editor.WordCharacters;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.util.EventDispatcher;
 import com.codename1.ui.plaf.UIManager;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// Shows a document as pages and edits it, the way `DataGrid` shows and edits a `Sheet`.
 ///
@@ -216,7 +225,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     // count read in the full suite drifted by two with the same document), read by the tests:
     // headless graphics keep no pixels
     int marksPainted;
-    private final java.util.Set<String> marksSeen = new java.util.HashSet<String>();
+    private final Set<String> marksSeen = new HashSet<String>();
     private LayoutPainter painter;
     private boolean gridlines;
     private String markup = MARKUP_ALL;
@@ -266,6 +275,199 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         setUIID("DocumentView");
         setFocusable(true);
         setModel(model);
+        initSemantics();
+    }
+
+    // A screen reader cannot read painted text, so the view describes what is on screen: a
+    // node per paragraph in view, where it is painted, read as a heading with its level, a
+    // list item or text, and a node per picture, read by its alternative text, all in reading
+    // order. Activating one puts the caret at its start and, when the view is editable, opens
+    // the keyboard there, which is what a tap does. The view itself scrolls a screen at a time.
+    private void initSemantics() {
+        AccessibilityNode root = getSemantics();
+        root.setRole(AccessibilityRole.GENERIC).setChildProvider(new AccessibilityChildProvider() {
+            @Override
+            public List<AccessibilityNode> getAccessibilityChildren(Component host) {
+                return accessibilityParagraphs();
+            }
+        });
+        // what the whole view is called, until the application names it with setAccessibilityText
+        setAccessibilityText("Document");
+        root.addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                new AccessibilityAction.Handler() {
+                    @Override
+                    public boolean perform(Component component, Object argument) {
+                        editFromAccessibility(caret);
+                        return true;
+                    }
+                }));
+        root.addAction(scrollAction(AccessibilityAction.SCROLL_FORWARD, 1));
+        root.addAction(scrollAction(AccessibilityAction.SCROLL_BACKWARD, -1));
+    }
+
+    private AccessibilityAction scrollAction(String id, final int direction) {
+        return new AccessibilityAction(id, null, new AccessibilityAction.Handler() {
+            @Override
+            public boolean perform(Component component, Object argument) {
+                int from = getOffsetY();
+                // most of a screen, so the line that was last stays in view
+                int to = Math.max(0, Math.min(getMaxOffsetY(), from + direction * getBodyHeight() * 4 / 5));
+                if (to == from) {
+                    return false;
+                }
+                scrollTo(getOffsetX(), to);
+                return true;
+            }
+        });
+    }
+
+    // the caret at `at` (the first paragraph when null) and, editable, the keyboard there
+    private void editFromAccessibility(TextPosition at) {
+        TextPosition p = at;
+        for (int i = 0; p == null && i < model.size(); i++) {
+            Block b = model.getBlock(i);
+            if (b instanceof Paragraph) {
+                p = new TextPosition(((Paragraph) b).id, 0);
+            }
+        }
+        if (p != null) {
+            setCaret(p);
+        }
+        if (editable) {
+            if (!hasFocus()) {
+                requestFocus();
+            }
+            startInput();
+        }
+    }
+
+    // What the view describes changed: other paragraphs are in view, or other text is shown.
+    private void describedChanged() {
+        accessibilityChanged(AccessibilityManager.CHANGE_STRUCTURE | AccessibilityManager.CHANGE_BOUNDS
+                | AccessibilityManager.CHANGE_CONTENT);
+    }
+
+    private List<AccessibilityNode> accessibilityParagraphs() {
+        List<AccessibilityNode> out = new ArrayList<AccessibilityNode>();
+        if (getWidth() <= 0 || getHeight() <= 0) {
+            return out;
+        }
+        DocumentLayout l = getLayout();
+        // what is in view in reading order, each paragraph with the box around its visible lines;
+        // a picture is a stop of its own where it falls among them
+        // (a paragraph's id, or a picture's node)
+        List<Object> order = new ArrayList<Object>();
+        Map<String, int[]> boxes = new HashMap<String, int[]>();
+        Map<String, StringBuilder> painted = new HashMap<String, StringBuilder>();
+        int viewTop = getOffsetY();
+        int viewBottom = viewTop + getBodyHeight();
+        for (int page = 0; page < l.getPageCount(); page++) {
+            int top = pageTop(page);
+            if (top + pageHeightPx(page) < viewTop || top > viewBottom) {
+                continue;
+            }
+            for (LayoutItem it : l.getPage(page).getItems()) {
+                if (it.paragraphId == null || it.kind != LayoutItem.TEXT && it.kind != LayoutItem.PICTURE) {
+                    continue;
+                }
+                int[] b = itemBounds(page, it);
+                if (b[1] + b[3] <= 0 || b[1] >= getHeight()) {
+                    continue;
+                }
+                if (it.kind == LayoutItem.PICTURE) {
+                    String alt = it.picture == null ? null : it.picture.description;
+                    order.add(new AccessibilityNode("pic" + it.paragraphId + ":" + it.start)
+                            .setRole(AccessibilityRole.IMAGE)
+                            .setLabel(alt == null || alt.trim().length() == 0 ? "Picture" : alt.trim())
+                            .setBounds(new Rectangle(b[0], b[1], b[2], b[3])));
+                    continue;
+                }
+                int[] box = boxes.get(it.paragraphId);
+                if (box == null) {
+                    order.add(it.paragraphId);
+                    boxes.put(it.paragraphId, new int[] {b[0], b[1], b[0] + b[2], b[1] + b[3]});
+                    painted.put(it.paragraphId, new StringBuilder());
+                } else {
+                    box[0] = Math.min(box[0], b[0]);
+                    box[1] = Math.min(box[1], b[1]);
+                    box[2] = Math.max(box[2], b[0] + b[2]);
+                    box[3] = Math.max(box[3], b[1] + b[3]);
+                }
+                if (it.text != null) {
+                    painted.get(it.paragraphId).append(it.text);
+                }
+            }
+        }
+        Map<String, Paragraph> found = paragraphsById(boxes.keySet());
+        int at = 0;
+        for (Object next : order) {
+            if (next instanceof AccessibilityNode) {
+                out.add(((AccessibilityNode) next).setSortKey(at++));
+                continue;
+            }
+            final String id = (String) next;
+            Paragraph p = found.get(id);
+            // a header, a footer or a note is not in the body: what is painted is what it says
+            String text = p != null ? p.plainText() : painted.get(id).toString();
+            if (text.trim().length() == 0) {
+                continue;
+            }
+            int[] box = boxes.get(id);
+            AccessibilityNode n = new AccessibilityNode("p" + id);
+            n.setLabel(text.trim())
+                    .setBounds(new Rectangle(box[0], box[1], box[2] - box[0], box[3] - box[1]))
+                    .setSortKey(at++);
+            if (p != null && p.isHeading()) {
+                n.setRole(AccessibilityRole.HEADING).setHeadingLevel(Math.max(1, p.headingLevel()));
+            } else if (p != null && p.list != null && p.list.length() > 0) {
+                n.setRole(AccessibilityRole.LIST_ITEM);
+            } else {
+                n.setRole(AccessibilityRole.STATIC_TEXT);
+            }
+            if (p != null) {
+                n.addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                        new AccessibilityAction.Handler() {
+                            @Override
+                            public boolean perform(Component component, Object argument) {
+                                editFromAccessibility(new TextPosition(id, 0));
+                                return true;
+                            }
+                        }));
+            }
+            out.add(n);
+        }
+        return out;
+    }
+
+    // The paragraphs of the shown document with these ids, body and table cells. One walk of
+    // the blocks for every paragraph in view: a lookup each read every character of every
+    // paragraph before it, on every scroll.
+    private Map<String, Paragraph> paragraphsById(Set<String> ids) {
+        Map<String, Paragraph> out = new HashMap<String, Paragraph>();
+        if (!ids.isEmpty()) {
+            collectParagraphs(shownDocument().blocks, ids, out);
+        }
+        return out;
+    }
+
+    private static void collectParagraphs(List<Block> blocks, Set<String> wanted,
+            Map<String, Paragraph> out) {
+        for (int i = 0; i < blocks.size() && out.size() < wanted.size(); i++) {
+            Block b = blocks.get(i);
+            if (b instanceof Paragraph) {
+                Paragraph p = (Paragraph) b;
+                if (wanted.contains(p.id)) {
+                    out.put(p.id, p);
+                }
+            } else if (b instanceof Table) {
+                Table t = (Table) b;
+                for (int r = 0; r < t.rows(); r++) {
+                    for (int c = 0; c < t.columns(); c++) {
+                        collectParagraphs(t.cell(r, c), wanted, out);
+                    }
+                }
+            }
+        }
     }
 
     /// The model shown.
@@ -426,6 +628,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (!v.equals(markup)) {
             markup = v;
             layout = null;
+            describedChanged();
             repaint();
         }
     }
@@ -988,6 +1191,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     private void viewportMoved() {
+        describedChanged();
         if (viewportListener != null) {
             viewportListener.run();
         }

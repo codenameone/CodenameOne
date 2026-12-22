@@ -28,10 +28,18 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Stroke;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityChildProvider;
+import com.codename1.ui.accessibility.AccessibilityCollectionInfo;
+import com.codename1.ui.accessibility.AccessibilityCollectionItemInfo;
+import com.codename1.ui.accessibility.AccessibilityManager;
+import com.codename1.ui.accessibility.AccessibilityNode;
+import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.plaf.UIManager;
@@ -97,6 +105,7 @@ public class SlideView extends Container {
                 loadNotes();
             }
             thumbs.setShouldCalcPreferredSize(true);
+            describedChanged();
             revalidateLater();
             repaint();
         }
@@ -417,6 +426,7 @@ public class SlideView extends Container {
     }
 
     private void fireSelection() {
+        describedChanged();
         if (selectionListeners.hasListeners()) {
             selectionListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Other));
         }
@@ -692,6 +702,7 @@ public class SlideView extends Container {
         Presentation p = model.getPresentation();
         viewX = e != null ? e.x + e.width / 2 : p.width / 2;
         viewY = e != null ? e.y + e.height / 2 : p.height / 2;
+        describedChanged();
         canvas.repaint();
         fireZoomChanged();
     }
@@ -706,6 +717,7 @@ public class SlideView extends Container {
         Presentation p = model.getPresentation();
         viewX = (viewX < 0 ? p.width / 2 : viewX) + dx;
         viewY = (viewY < 0 ? p.height / 2 : viewY) + dy;
+        describedChanged();
         canvas.repaint();
     }
 
@@ -944,6 +956,188 @@ public class SlideView extends Container {
         return out;
     }
 
+    // ------------------------------------------------------------ screen readers
+
+    // A screen reader cannot read a painted slide. The slide being edited is read as "Slide 2
+    // of 5", and what is on it as a node per element where it is drawn: the title first as a
+    // heading, then the rest in the slide's own order, which is the order PowerPoint reads them
+    // in; text by what it says, a picture by its alternative text. Activating an element
+    // selects it and activating it again edits its text, as two taps do. Scrolling moves to
+    // the next or the previous slide. Each thumbnail is a stop of its own, and so is each
+    // slide in the sorter.
+
+    // What a screen reader is told changed: another slide, another selection, an edit, or
+    // the slide moved under a zoom or a pan.
+    private void describedChanged() {
+        int change = AccessibilityManager.CHANGE_STRUCTURE | AccessibilityManager.CHANGE_CONTENT
+                | AccessibilityManager.CHANGE_STATE | AccessibilityManager.CHANGE_BOUNDS;
+        canvas.accessibilityChanged(change);
+        thumbs.accessibilityChanged(change);
+        sorter.accessibilityChanged(change);
+    }
+
+    // "Slide 2 of 5: Results", what a slide is called in the editor, the strip and the sorter
+    private String slideName(int index) {
+        StringBuilder b = new StringBuilder("Slide ").append(index + 1).append(" of ").append(getSlideCount());
+        Slide s = model.getSlide(index);
+        for (SlideElement e : s.elements) {
+            String t = isTitle(e) ? e.plainText().trim() : "";
+            if (t.length() > 0) {
+                b.append(": ").append(t);
+                break;
+            }
+        }
+        if (s.hidden) {
+            b.append(", hidden");
+        }
+        return b.toString();
+    }
+
+    private static boolean isTitle(SlideElement e) {
+        return e instanceof ShapeElement && ShapeElement.TITLE.equals(((ShapeElement) e).placeholder);
+    }
+
+    private List<AccessibilityNode> elementNodes() {
+        List<AccessibilityNode> out = new ArrayList<AccessibilityNode>();
+        Slide s = currentSlide();
+        if (s == null || canvas.getWidth() <= 0 || canvas.getHeight() <= 0) {
+            return out;
+        }
+        float[] area = slideArea();
+        List<SlideElement> order = new ArrayList<SlideElement>(s.elements.size());
+        for (SlideElement e : s.elements) {
+            if (isTitle(e)) {
+                order.add(e);
+            }
+        }
+        for (SlideElement e : s.elements) {
+            if (!isTitle(e)) {
+                order.add(e);
+            }
+        }
+        int at = 0;
+        for (SlideElement e : order) {
+            // the text being edited is read from its editor, which is in the tree itself
+            if (textEdit == null || !textEdit.id.equals(e.id)) {
+                out.add(elementNode(e, area).setSortKey(at++));
+            }
+        }
+        return out;
+    }
+
+    private AccessibilityNode elementNode(final SlideElement e, float[] area) {
+        // the box round the element as drawn, turned
+        float[][] corners = handles(e, 0);
+        float minX = corners[0][0];
+        float minY = corners[0][1];
+        float maxX = minX;
+        float maxY = minY;
+        for (int i = 1; i < 8; i++) {
+            minX = Math.min(minX, corners[i][0]);
+            minY = Math.min(minY, corners[i][1]);
+            maxX = Math.max(maxX, corners[i][0]);
+            maxY = Math.max(maxY, corners[i][1]);
+        }
+        int x = Math.round(area[0] + minX * area[2]);
+        int y = Math.round(area[1] + minY * area[2]);
+        int w = Math.max(1, Math.round((maxX - minX) * area[2]));
+        int h = Math.max(1, Math.round((maxY - minY) * area[2]));
+        String text = e.plainText().trim();
+        AccessibilityNode n = new AccessibilityNode("el" + e.id);
+        if (isTitle(e)) {
+            n.setRole(AccessibilityRole.HEADING).setHeadingLevel(1)
+                    .setLabel(text.length() > 0 ? text : "Empty title");
+        } else if (e instanceof PictureElement) {
+            n.setRole(AccessibilityRole.IMAGE).setLabel(text.length() > 0 ? text
+                    : ((PictureElement) e).isMedia() ? "Movie" : "Picture");
+        } else if (e instanceof ChartElement) {
+            n.setRole(AccessibilityRole.IMAGE).setLabel(text.length() > 0 ? "Chart: " + text : "Chart");
+        } else if (e instanceof TableElement) {
+            n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text.length() > 0 ? "Table: " + text : "Table");
+        } else if (text.length() > 0) {
+            n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text);
+        } else {
+            n.setRole(AccessibilityRole.IMAGE).setLabel(unnamedElement(e));
+        }
+        n.setBounds(new Rectangle(x, y, w, h)).setSelected(Boolean.valueOf(selectedIds.contains(e.id)));
+        n.addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null, new AccessibilityAction.Handler() {
+            @Override
+            public boolean perform(Component component, Object argument) {
+                Slide now = currentSlide();
+                if (now == null || now.find(e.id) == null) {
+                    return false;
+                }
+                // a tap selects, and a second one on the only selection edits its text
+                if (e.id.equals(selection) && selectedIds.size() == 1 && beginTextEdit(e.id)) {
+                    return true;
+                }
+                setSelection(e.id);
+                return true;
+            }
+        }));
+        return n;
+    }
+
+    // an element with no text: by the name it was given, or by what it is
+    private static String unnamedElement(SlideElement e) {
+        if (e instanceof ShapeElement && ((ShapeElement) e).placeholder != null) {
+            return "Empty placeholder";
+        }
+        if (e.name != null && e.name.trim().length() > 0) {
+            return e.name.trim();
+        }
+        if (e instanceof ShapeElement && ((ShapeElement) e).isLine()) {
+            return "Line";
+        }
+        return e instanceof GroupElement ? "Group" : "Shape";
+    }
+
+    // moves to the next (1) or the previous (-1) slide, and says which it is now
+    private AccessibilityAction slideStep(String id, final int direction) {
+        return new AccessibilityAction(id, null, new AccessibilityAction.Handler() {
+            @Override
+            public boolean perform(Component component, Object argument) {
+                int to = slide + direction;
+                if (to < 0 || to >= getSlideCount()) {
+                    return false;
+                }
+                setSlideIndex(to);
+                component.announceForAccessibility(slideName(to));
+                return true;
+            }
+        });
+    }
+
+    // where a strip of slides scrolls to, most of its height on and keeping the last slide in
+    // view, or -1 when it is already at that end
+    private static int stripScrollTarget(Component strip, int direction) {
+        int max = Math.max(0, strip.getScrollDimension().getHeight() - strip.getHeight());
+        int from = strip.getScrollY();
+        int to = Math.max(0, Math.min(max, from + direction * strip.getHeight() * 4 / 5));
+        return to == from ? -1 : to;
+    }
+
+    // a node for a slide of a strip, `index` of `count`, at a place in the strip
+    private AccessibilityNode slideNode(String prefix, final int index, Rectangle bounds, final boolean edit) {
+        return new AccessibilityNode(prefix + index).setRole(AccessibilityRole.LIST_ITEM)
+                .setLabel(slideName(index)).setSelected(Boolean.valueOf(index == slide))
+                .setCollectionItemInfo(new AccessibilityCollectionItemInfo(index, 0)).setBounds(bounds)
+                .addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                        new AccessibilityAction.Handler() {
+                            @Override
+                            public boolean perform(Component component, Object argument) {
+                                if (index >= getSlideCount()) {
+                                    return false;
+                                }
+                                setSlideIndex(index);
+                                if (edit) {
+                                    setSorterShown(false);
+                                }
+                                return true;
+                            }
+                        }));
+    }
+
     private final class Canvas extends Container {
         private static final int NONE = -1;
         private static final int MOVE = 9;
@@ -965,6 +1159,24 @@ public class SlideView extends Container {
             setUIIDFinal("SlideViewCanvas");
             setFocusable(true);
             setGrabsPointerEvents(true);
+            getSemantics().setRole(AccessibilityRole.GENERIC).setChildProvider(new AccessibilityChildProvider() {
+                @Override
+                public List<AccessibilityNode> getAccessibilityChildren(Component host) {
+                    return elementNodes();
+                }
+            });
+            getSemantics().addAction(slideStep(AccessibilityAction.SCROLL_FORWARD, 1));
+            getSemantics().addAction(slideStep(AccessibilityAction.SCROLL_BACKWARD, -1));
+        }
+
+        // the slide being edited, unless the application named the editor itself
+        @Override
+        public String getAccessibilityText() {
+            String own = super.getAccessibilityText();
+            if (own != null) {
+                return own;
+            }
+            return getSlideCount() == 0 ? "No slides" : slideName(slide);
         }
 
         private float handleRadius() {
@@ -1427,6 +1639,45 @@ public class SlideView extends Container {
             // focusable so a click on a thumbnail leaves the arrow keys moving through the
             // slides, as a slide list does
             setFocusable(true);
+            setAccessibilityText("Slides");
+            getSemantics().setRole(AccessibilityRole.LIST).setChildProvider(new AccessibilityChildProvider() {
+                @Override
+                public List<AccessibilityNode> getAccessibilityChildren(Component host) {
+                    return thumbNodes();
+                }
+            });
+            getSemantics().addAction(scroll(AccessibilityAction.SCROLL_FORWARD, 1));
+            getSemantics().addAction(scroll(AccessibilityAction.SCROLL_BACKWARD, -1));
+        }
+
+        private AccessibilityAction scroll(String id, final int direction) {
+            return new AccessibilityAction(id, null, new AccessibilityAction.Handler() {
+                @Override
+                public boolean perform(Component component, Object argument) {
+                    int to = stripScrollTarget(ThumbStrip.this, direction);
+                    if (to < 0) {
+                        return false;
+                    }
+                    setScrollY(to);
+                    return true;
+                }
+            });
+        }
+
+        // the thumbnails in view, each where it is drawn
+        private List<AccessibilityNode> thumbNodes() {
+            List<AccessibilityNode> out = new ArrayList<AccessibilityNode>();
+            int n = getSlideCount();
+            getSemantics().setCollectionInfo(new AccessibilityCollectionInfo(n, 1));
+            int tw = thumbWidth();
+            int th = thumbHeight();
+            for (int i = 0; i < n; i++) {
+                int y = gap() + i * (th + gap()) - getScrollY();
+                if (y + th > 0 && y < getHeight()) {
+                    out.add(slideNode("thumb", i, new Rectangle(gap() * 2, y, tw, th), false));
+                }
+            }
+            return out;
         }
 
         // the arrows are the strip's own: without this the form also moved the focus on to
@@ -1606,6 +1857,50 @@ public class SlideView extends Container {
             // Component starts with it off, and a drag over it then scrolled nothing
             setSmoothScrolling(UIManager.getInstance().getLookAndFeel().isDefaultSmoothScrolling());
             setFocusable(true);
+            setAccessibilityText("Slide sorter");
+            getSemantics().setRole(AccessibilityRole.LIST).setChildProvider(new AccessibilityChildProvider() {
+                @Override
+                public List<AccessibilityNode> getAccessibilityChildren(Component host) {
+                    return sorterNodes();
+                }
+            });
+            getSemantics().addAction(scroll(AccessibilityAction.SCROLL_FORWARD, 1));
+            getSemantics().addAction(scroll(AccessibilityAction.SCROLL_BACKWARD, -1));
+        }
+
+        private AccessibilityAction scroll(String id, final int direction) {
+            return new AccessibilityAction(id, null, new AccessibilityAction.Handler() {
+                @Override
+                public boolean perform(Component component, Object argument) {
+                    int to = stripScrollTarget(Sorter.this, direction);
+                    if (to < 0) {
+                        return false;
+                    }
+                    setScrollY(to);
+                    return true;
+                }
+            });
+        }
+
+        // the slides in view, each where it is drawn; activating one opens it, as a tap does
+        private List<AccessibilityNode> sorterNodes() {
+            List<AccessibilityNode> out = new ArrayList<AccessibilityNode>();
+            int n = getSlideCount();
+            getSemantics().setCollectionInfo(new AccessibilityCollectionInfo(n, 1));
+            if (!sorterShown) {
+                return out;
+            }
+            int cols = columns();
+            int tw = thumbWidth();
+            int th = thumbHeight();
+            for (int i = 0; i < n; i++) {
+                int x = gap() + (i % cols) * (tw + gap());
+                int y = gap() + (i / cols) * (th + gap() * 2) - getScrollY();
+                if (y + th > 0 && y < getHeight()) {
+                    out.add(slideNode("sorted", i, new Rectangle(x, y, tw, th), true));
+                }
+            }
+            return out;
         }
 
         // as the strip: setScrollableY here once marked the enclosing SlideView instead

@@ -26,14 +26,23 @@ import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.util.EventDispatcher;
 import com.codename1.ui.Component;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityChildProvider;
+import com.codename1.ui.accessibility.AccessibilityManager;
+import com.codename1.ui.accessibility.AccessibilityNode;
+import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.Display;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.plaf.UIManager;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /// Shows an `ArtModel`'s document, with panning, pinch zoom, hit testing and the selection
 /// drawn over it.
@@ -137,6 +146,78 @@ public class ArtView extends Component implements ArtListener {
         // otherwise keeps from a component: Cmd+Z and Shift+Cmd+Z reach the view
         putClientProperty("cn1$shortcutKeys", Boolean.TRUE);
         setModel(model);
+        initSemantics();
+    }
+
+    // A screen reader cannot read a painted drawing. The view describes what a tap can pick:
+    // a node per visible element where it is drawn, back to front as it is painted, text by
+    // what it says and the rest by its name or by what it is, with whether it is selected.
+    // Activating one selects it, as a tap does; a locked one is read and cannot be picked.
+    private void initSemantics() {
+        // what the whole view is called, until the application names it with setAccessibilityText
+        setAccessibilityText("Drawing");
+        getSemantics().setRole(AccessibilityRole.GENERIC).setChildProvider(new AccessibilityChildProvider() {
+            @Override
+            public List<AccessibilityNode> getAccessibilityChildren(Component host) {
+                List<AccessibilityNode> out = new ArrayList<AccessibilityNode>();
+                if (getWidth() > 0 && getHeight() > 0) {
+                    describe(model.getDocument().getRoot(), out, new HashSet<String>());
+                }
+                return out;
+            }
+        });
+    }
+
+    private void describe(GroupNode g, List<AccessibilityNode> out, Set<String> keys) {
+        for (ArtNode c : g.getChildren()) {
+            if (!c.isVisible() || c instanceof AdjustmentNode) {
+                continue;
+            }
+            if (c instanceof GroupNode) {
+                describe((GroupNode) c, out, keys);
+                continue;
+            }
+            double[] b = viewBounds(c);
+            if (b == null || b[0] + b[2] <= 0 || b[1] + b[3] <= 0 || b[0] >= getWidth() || b[1] >= getHeight()) {
+                continue;
+            }
+            // by its id, so a reader keeps its place when another element comes or goes; an id
+            // is optional, and one seen twice would make two elements one
+            String key = c.getId() != null && keys.add("id:" + c.getId()) ? "id:" + c.getId() : "at:" + out.size();
+            out.add(describe(c, key, out.size(), b));
+        }
+    }
+
+    private AccessibilityNode describe(final ArtNode c, String key, int index, double[] b) {
+        String name = c.getName() == null ? "" : c.getName().trim();
+        AccessibilityNode n = new AccessibilityNode(key);
+        if (c instanceof TextNode) {
+            String text = ((TextNode) c).getText().trim();
+            n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text.length() > 0 ? text : "Empty text");
+        } else {
+            n.setRole(AccessibilityRole.IMAGE).setLabel(name.length() > 0 ? name
+                    : c instanceof RasterNode ? "Picture" : "Shape");
+        }
+        n.setSortKey(index).setSelected(Boolean.valueOf(model.isSelected(c)))
+                .setBounds(new Rectangle((int) Math.floor(b[0]), (int) Math.floor(b[1]),
+                        Math.max(1, (int) Math.ceil(b[2])), Math.max(1, (int) Math.ceil(b[3]))));
+        if (!c.isLocked()) {
+            n.addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null, new AccessibilityAction.Handler() {
+                @Override
+                public boolean perform(Component component, Object argument) {
+                    // an undo puts copies in the document, so the element is found again
+                    ArtNode now = c.getId() == null ? c : model.findById(c.getId());
+                    if (now == null || now.isLocked()) {
+                        return false;
+                    }
+                    model.select(now, false);
+                    return true;
+                }
+            }));
+        } else {
+            n.setReadOnly(Boolean.TRUE);
+        }
+        return n;
     }
 
     /// Sets what Cmd+Z (Ctrl+Z) and Shift+Cmd+Z (Ctrl+Y) do while the view has the focus. By
@@ -239,6 +320,8 @@ public class ArtView extends Component implements ArtListener {
         if (contentChanged) {
             invalidateCache();
         } else {
+            // another selection
+            accessibilityChanged(AccessibilityManager.CHANGE_STATE);
             repaint();
         }
     }
@@ -246,6 +329,9 @@ public class ArtView extends Component implements ArtListener {
     /// Renders the document again on the next paint.
     public void invalidateCache() {
         dirty = true;
+        // other elements, or the same ones moved under a pan or a zoom
+        accessibilityChanged(AccessibilityManager.CHANGE_STRUCTURE | AccessibilityManager.CHANGE_CONTENT
+                | AccessibilityManager.CHANGE_BOUNDS | AccessibilityManager.CHANGE_STATE);
         repaint();
     }
 

@@ -594,7 +594,7 @@ public class ArtEditor extends Container implements ArtListener {
                     brushSize = Math.max(1, brush.getProgress());
                 }
             });
-            inspector.add(new Label("Brush size", "ArtEditorField")).add(brush);
+            inspector.add(fieldLabel("Brush size", brush)).add(brush);
             return;
         }
         final TextField name = new TextField(n.getName() == null ? "" : n.getName(), "Name");
@@ -622,7 +622,7 @@ public class ArtEditor extends Container implements ArtListener {
                 view.invalidateCache();
             }
         });
-        inspector.add(new Label("Opacity", "ArtEditorField")).add(op);
+        inspector.add(fieldLabel("Opacity", op)).add(op);
         BlendMode[] modes = BlendMode.values();
         String[] modeNames = new String[modes.length];
         for (int i = 0; i < modes.length; i++) {
@@ -685,7 +685,7 @@ public class ArtEditor extends Container implements ArtListener {
                     view.invalidateCache();
                 }
             });
-            inspector.add(new Label("Outline width", "ArtEditorField")).add(sw);
+            inspector.add(fieldLabel("Outline width", sw)).add(sw);
         }
         if (n instanceof GroupNode && !((GroupNode) n).getChildren().isEmpty()) {
             Button ungroup = new Button("Ungroup", "ArtEditorAction");
@@ -787,6 +787,15 @@ public class ArtEditor extends Container implements ArtListener {
             default:
                 return null;
         }
+    }
+
+    // The visible name of a slider, which is also what a screen reader calls it: they were
+    // read as "slider" and nothing else. Only for a field with no text of its own, which an
+    // associated label would replace -- a text field would no longer read what is in it.
+    private static Label fieldLabel(String text, Slider field) {
+        Label l = new Label(text, "ArtEditorField");
+        field.setLabelForComponent(l);
+        return l;
     }
 
     private static Slider slider(int min, int max, int value) {
