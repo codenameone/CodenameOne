@@ -66,8 +66,9 @@ final class ExtensionPages {
         // The bundle of an extension-only build has been through the web packaging, which puts a
         // ?v= on every reference so that a browser cannot mix two builds. An extension's files are
         // read from its package and never from an HTTP cache, and the lines below look for the
-        // plain references, so the version comes off here.
-        html = externalize(VERSIONED.matcher(html).replaceAll("$1\""), app);
+        // plain references, so the version comes off here: after the inline scripts have moved
+        // out, whose text is not markup and stays as it was written.
+        html = VERSIONED.matcher(externalize(html, app)).replaceAll("$1\"");
         // The web application's offline support: a service worker and a web app manifest, which
         // an extension page neither needs nor may register (the extension has its own worker).
         html = html.replace("<script src=\"cn1-pwa.js\"></script>", "")

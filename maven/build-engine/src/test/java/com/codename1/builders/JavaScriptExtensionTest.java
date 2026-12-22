@@ -199,7 +199,7 @@ class JavaScriptExtensionTest {
         file(bundle, "style.css", "body { }");
         file(bundle, "index.html", "<html><head><link rel=\"stylesheet\" href=\"style.css\">"
                 + "<link rel=\"manifest\" href=\"manifest.json\"></head><body>"
-                + "<script>var q = 'a?v=0123456789ab';</script>"
+                + "<script>var q = '<link href=\"a?v=0123456789ab\">';</script>"
                 + "<script src=\"js/cn1-extension-host.js\"></script><script src=\"browser_bridge.js\"></script>"
                 + "<script src=\"cn1-pwa.js\"></script></body></html>");
         JavaScriptCacheBusting.apply(bundle);
@@ -217,7 +217,7 @@ class JavaScriptExtensionTest {
         assertTrue(page.contains("href=\"style.css\""), page);
         assertFalse(page.contains("cn1-pwa.js"), page);
         assertFalse(page.contains("manifest.json"), page);
-        assertEquals("var q = 'a?v=0123456789ab';", text(app, "inline-1.js").trim());
+        assertEquals("var q = '<link href=\"a?v=0123456789ab\">';", text(app, "inline-1.js").trim());
     }
 
     private static void file(File dir, String name, String content) throws Exception {
