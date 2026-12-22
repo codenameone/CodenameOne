@@ -153,6 +153,42 @@ final class JavaScriptCacheBusting {
         return out.toString();
     }
 
+    /// The inverse of [#versionScripts] and [#versionStylesheets]: drops the `?v=` this class
+    /// writes from exactly the references it writes it on, a script's `src` and a stylesheet
+    /// link's `href`. Anything else keeps its query, including an author's own `?v=` that is not
+    /// twelve lowercase hex digits (one this class would never have written, since it leaves a
+    /// reference that already has a query alone).
+    static String unversionScriptsAndStylesheets(String html) {
+        Matcher m = SCRIPT_SRC.matcher(html);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            m.appendReplacement(out, Matcher.quoteReplacement(
+                    m.group(1) + m.group(2) + unversioned(m.group(3)) + m.group(2)));
+        }
+        m.appendTail(out);
+        m = LINK_TAG.matcher(out.toString());
+        out = new StringBuffer();
+        while (m.find()) {
+            String tag = m.group();
+            if (STYLESHEET.matcher(tag).find()) {
+                Matcher h = HREF.matcher(tag);
+                if (h.find()) {
+                    tag = tag.substring(0, h.start()) + h.group(1) + h.group(2)
+                            + unversioned(h.group(3)) + h.group(2) + tag.substring(h.end());
+                }
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement(tag));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    private static final Pattern VERSION_SUFFIX = Pattern.compile("\\?v=[0-9a-f]{12}$");
+
+    private static String unversioned(String path) {
+        return VERSION_SUFFIX.matcher(path).replaceFirst("");
+    }
+
     static String stampVersion(String html, String version) {
         Matcher m = HTML_TAG.matcher(html);
         if (!m.find()) {

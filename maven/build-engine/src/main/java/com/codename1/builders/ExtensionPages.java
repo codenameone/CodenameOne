@@ -45,14 +45,6 @@ import java.util.regex.Pattern;
 final class ExtensionPages {
     private static final Pattern INLINE = Pattern.compile("<script>(.*?)</script>", Pattern.DOTALL);
     private static final String HOST_SCRIPT = "<script src=\"js/cn1-extension-host.js\"></script>";
-    /**
-     * The {@code ?v=<hex>} query {@link JavaScriptCacheBusting} puts on every script and stylesheet
-     * the bundle's {@code index.html} names, matched up to (not including) the closing quote. A
-     * URL with a scheme is left alone: the versioning never touches one, so its query is the
-     * author's.
-     */
-    private static final Pattern VERSION_QUERY = Pattern.compile(
-            "(\\b(?:src|href)\\s*=\\s*(['\"])[^'\"?#:]*)\\?v=[0-9A-Fa-f]+(?=\\2)", Pattern.CASE_INSENSITIVE);
 
     private ExtensionPages() {
     }
@@ -127,9 +119,12 @@ final class ExtensionPages {
      * each page's context scripts before it. Left versioned, the host script was not found and
      * every extension build failed, and the tag of the deleted {@code cn1-pwa.js} stayed in the
      * pages.</p>
+     *
+     * <p>Only what the versioning wrote is removed, by the writer's own patterns: an author's
+     * query, an image, a {@code data-src} or a non-stylesheet link keeps its URL as written.</p>
      */
     static String unversion(String html) {
-        return VERSION_QUERY.matcher(html).replaceAll("$1");
+        return JavaScriptCacheBusting.unversionScriptsAndStylesheets(html);
     }
 
     /** Moves every inline script into {@code inline-<n>.js}. */

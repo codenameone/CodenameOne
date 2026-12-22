@@ -11167,6 +11167,11 @@ JAVA_INT com_codename1_impl_ios_IOSNative_countLinkedContacts___int(CN1_THREAD_S
     POOL_BEGIN();
     ABAddressBookRef addressBook = getAddressBook();
     ABRecordRef i = cn1_parkedABGetPerson(addressBook, recId);
+    if(i == NULL) {
+        // The record is gone (deleted since its id was read); it has no linked people.
+        POOL_END();
+        return 0;
+    }
     NSArray *linkedRecordsArray = (__bridge NSArray *)cn1_parkedABCopyLinkedPeople(i);
     int numLinked = [linkedRecordsArray count];
     [linkedRecordsArray release];
@@ -11198,6 +11203,10 @@ void com_codename1_impl_ios_IOSNative_getLinkedContactIds___int_int_int_1ARRAY(C
 #endif
     ABAddressBookRef addressBook = getAddressBook();
     ABRecordRef i = cn1_parkedABGetPerson(addressBook, refId);
+    if(i == NULL) {
+        POOL_END();
+        return;
+    }
     NSArray *linkedRecordsArray = (__bridge NSArray *)cn1_parkedABCopyLinkedPeople(i);
     JAVA_INT minNum = MIN(num, [linkedRecordsArray count]);
     minNum = MIN(minNum, size);
@@ -11222,6 +11231,11 @@ void com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean(CN1_
     JAVA_ARRAY_INT* data = (JAVA_ARRAY_INT*)CN1_ARRAY_DATA((JAVA_ARRAY)intArray);
     int size = ((JAVA_ARRAY)intArray)->length;
 #endif
+    // Every slot starts invalid, so whatever is not filled below -- no permission, no store,
+    // fewer contacts than when the array was sized -- is dropped by getAllContacts.
+    for(int iter = 0 ; iter < size ; iter++) {
+        data[iter] = kABRecordInvalidID;
+    }
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
         POOL_END();
@@ -11252,7 +11266,8 @@ void com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean(CN1_
     // The Java side sized intArray from getContactCount, an earlier call; the store can gain or
     // lose contacts in between. Both loops are therefore bounded by the array we were given AND
     // by the copy we walk. Unbounded, a contact added in that window wrote past the end of a Java
-    // int[] (heap corruption), and one removed read past the end of the CFArray.
+    // int[] (heap corruption), and one removed read past the end of the CFArray. Slots left over
+    // when contacts were removed hold kABRecordInvalidID, which getAllContacts drops.
     CFIndex copied = CFArrayGetCount(allPeople);
     if(includeNumbers) {
         int responseCount = 0;
