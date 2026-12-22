@@ -709,7 +709,13 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                         a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
                 if (imm != null) {
                     imm.restartInput(v);
-                    imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                    // asked for explicitly, as an EditText asks on a tap: the input method
+                    // refuses an implicit request on a device that reports a hardware keyboard
+                    // (even a hidden one, as an emulator does) and when it would edit full
+                    // screen, so the first tap on a text left the keyboard down and only a
+                    // second tap (showSoftInputForActiveClient, already explicit) brought it up.
+                    // A keyboard that is attached and open still keeps the soft one away
+                    imm.showSoftInput(v, 0);
                 }
                 updateEditorAutofill(v, true);
             }
