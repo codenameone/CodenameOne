@@ -2618,6 +2618,13 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     @Override
     public void stopTextEditing(final Runnable onFinish) {
+        if (onFinish == null) {
+            // The callback is optional -- the Toolbar stops editing with none when it opens
+            // its side menu. Waiting on the next size change to call nothing threw a
+            // NullPointerException on the EDT once the keyboard went down.
+            stopEditing(true);
+            return;
+        }
         final Form f = Display.getInstance().getCurrent();
         f.addSizeChangedListener(new ActionListener() {
             @Override
