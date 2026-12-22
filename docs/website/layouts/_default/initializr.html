@@ -6,13 +6,13 @@
         <defs>
           <linearGradient id="cn1-loader-mark-fill" x1="0" y1="1" x2="1" y2="0">
             <stop offset="0" stop-color="#1f5fff"/>
-            <stop offset="1" stop-color="#3dc8d1"/>
+            <stop offset="1" stop-color="#4aa8ff"/>
           </linearGradient>
         </defs>
         <g class="cn1-loader-mark-turn">
-          <g transform="rotate(-30 50 50)" fill="none" stroke="url(#cn1-loader-mark-fill)" stroke-width="14">
-            <path class="cn1-loader-mark-body" pathLength="100" d="M47 22 H34 Q22 22 22 34 V66 Q22 78 34 78 H66 Q78 78 78 66 V58"/>
-            <path class="cn1-loader-mark-corner" d="M53 22 H66 Q78 22 78 34 V52"/>
+          <g transform="rotate(-30 50 50)" fill="none" stroke="url(#cn1-loader-mark-fill)" stroke-width="16">
+            <path class="cn1-loader-mark-body" pathLength="100" stroke-linejoin="round" d="M43 22 H38 Q22 22 22 38 V62 Q22 78 38 78 H62 Q78 78 78 62"/>
+            <path class="cn1-loader-mark-corner" stroke-linejoin="miter" d="M49 22 H78 V56"/>
           </g>
         </g>
       </svg>
@@ -312,7 +312,7 @@ body.cn1-initializr-page-body .main {
       "iOS builds translate your bytecode to C, then compile it with Xcode.",
       "Cloud builds sign and package iOS apps without a Mac.",
       "The simulator restyles the running app as you save its CSS.",
-      "Every project builds with Maven or Gradle, so any Java IDE opens it."
+      "Java and Kotlin projects build with Maven or Gradle, so any Java IDE opens them."
     ];
     var factEl = document.getElementById("cn1-initializr-fact");
     var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
