@@ -43,7 +43,7 @@ class InheritedStaticTest {
     @Test
     void anInheritedStaticIsCalledThroughItsDeclaringClass() throws Exception {
         File classes = new File(StaticSub.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        ClassPathReader cp = new ClassPathReader(Collections.singletonList(classes));
+        ClassPathReader cp = new ClassPathReader(com.codename1.python.transpiler.jvm.JvmClassSource.of(Collections.singletonList(classes)));
         Map<String, Node.Module> trees = new LinkedHashMap<String, Node.Module>();
         trees.put("app.py", Parser.parse("from java.com.codename1.python.transpiler.codegen.fixture import StaticSub\n"
                 + "print(StaticSub.helper('x'))\n", "app.py"));

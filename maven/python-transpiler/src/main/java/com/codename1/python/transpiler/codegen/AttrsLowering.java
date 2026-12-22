@@ -293,44 +293,33 @@ public final class AttrsLowering {
         if (!(o instanceof Node) || o instanceof FunctionDef && ((FunctionDef) o).dataclassInit) {
             return;
         }
-        for (Class<?> k = o.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-            for (java.lang.reflect.Field fl : k.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(fl.getModifiers())) {
-                    continue;
-                }
-                Object x;
-                try {
-                    x = fl.get(o);
-                } catch (IllegalAccessException e) {
-                    continue;
-                }
-                if (x instanceof List) {
-                    @SuppressWarnings("unchecked")
-                    List<Object> l = (List<Object>) x;
-                    for (int i = 0; i < l.size(); i++) {
-                        Object y = l.get(i);
-                        String f = y instanceof Node.ExprStmt ? rawField(((Node.ExprStmt) y).value, hooked) : null;
-                        if (f != null) {
-                            Call old = (Call) ((Node.ExprStmt) y).value;
-                            Call c = new Call(new Name(PRE + "raw_" + f));
-                            c.args.add(old.args.get(0));
-                            c.args.add(old.args.get(2));
-                            Node.ExprStmt st = new Node.ExprStmt(c);
-                            st.line = ((Node) y).line;
-                            c.line = st.line;
-                            c.func.line = st.line;
-                            l.set(i, st);
-                        } else if (y instanceof Expr && rawField((Expr) y, hooked) != null) {
-                            ((Node) y).refusal = REFUSE_RAW;
-                        } else {
-                            rawStores(y, hooked);
-                        }
+        for (Object x : Node.childrenOf(o)) {
+            if (x instanceof List) {
+                @SuppressWarnings("unchecked")
+                List<Object> l = (List<Object>) x;
+                for (int i = 0; i < l.size(); i++) {
+                    Object y = l.get(i);
+                    String f = y instanceof Node.ExprStmt ? rawField(((Node.ExprStmt) y).value, hooked) : null;
+                    if (f != null) {
+                        Call old = (Call) ((Node.ExprStmt) y).value;
+                        Call c = new Call(new Name(PRE + "raw_" + f));
+                        c.args.add(old.args.get(0));
+                        c.args.add(old.args.get(2));
+                        Node.ExprStmt st = new Node.ExprStmt(c);
+                        st.line = ((Node) y).line;
+                        c.line = st.line;
+                        c.func.line = st.line;
+                        l.set(i, st);
+                    } else if (y instanceof Expr && rawField((Expr) y, hooked) != null) {
+                        ((Node) y).refusal = REFUSE_RAW;
+                    } else {
+                        rawStores(y, hooked);
                     }
-                } else if (x instanceof Expr && rawField((Expr) x, hooked) != null) {
-                    ((Node) x).refusal = REFUSE_RAW;
-                } else if (x instanceof Node) {
-                    rawStores(x, hooked);
                 }
+            } else if (x instanceof Expr && rawField((Expr) x, hooked) != null) {
+                ((Node) x).refusal = REFUSE_RAW;
+            } else if (x instanceof Node) {
+                rawStores(x, hooked);
             }
         }
     }

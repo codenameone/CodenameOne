@@ -36,8 +36,9 @@ import java.util.Map;
 /// generated source holds the character itself and the runtime needs no
 /// name database.
 ///
-/// The table is the JDK's `Character.getName`, read backwards and built only
-/// the first time a source uses the escape. The names the Unicode standard
+/// The table is the JDK's `Character.getName`, written at build time by
+/// `com.codename1.python.transpiler.jvm.UnicodeNameTable` (a device has no
+/// `Character.getName`) and read the first time a source uses the escape. The names the Unicode standard
 /// derives by algorithm are computed instead, because the JDK spells them
 /// differently from Python ("CJK UNIFIED IDEOGRAPHS 4E00" rather than
 /// "CJK UNIFIED IDEOGRAPH-4E00"). Python also accepts the formal name
@@ -75,7 +76,7 @@ final class UnicodeNames {
     private static synchronized Map<String, Integer> aliases() {
         if (aliases == null) {
             Map<String, Integer> m = new HashMap<String, Integer>();
-            try (InputStream in = UnicodeNames.class.getResourceAsStream("NameAliases.txt")) {
+            try (InputStream in = com.codename1.python.transpiler.api.TranspilerResources.open("/com/codename1/python/transpiler/parser/NameAliases.txt")) {
                 if (in == null) {
                     throw new IllegalStateException("NameAliases.txt is missing from the transpiler");
                 }
@@ -128,14 +129,31 @@ final class UnicodeNames {
     private static synchronized Map<String, Integer> table() {
         if (table == null) {
             Map<String, Integer> m = new HashMap<String, Integer>();
-            for (int cp = 0; cp <= Character.MAX_CODE_POINT; cp++) {
-                String n = Character.getName(cp);
-                if (n != null && !m.containsKey(n)) {
-                    m.put(n, Integer.valueOf(cp));
+            try (InputStream in = com.codename1.python.transpiler.api.TranspilerResources.open(
+                    "/com/codename1/python/transpiler/parser/UnicodeNames.txt")) {
+                if (in == null) {
+                    throw new IllegalStateException("UnicodeNames.txt is missing from the transpiler");
                 }
+                readTable(in, m);
+            } catch (IOException e) {
+                throw new IllegalStateException("cannot read UnicodeNames.txt", e);
             }
             table = m;
         }
         return table;
+    }
+
+    private static void readTable(InputStream in, Map<String, Integer> m) throws IOException {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            for (String l = r.readLine(); l != null; l = r.readLine()) {
+                int sp = l.indexOf(' ');
+                if (sp > 0) {
+                    String n = l.substring(sp + 1);
+                    if (!m.containsKey(n)) {
+                        m.put(n, Integer.valueOf(Integer.parseInt(l.substring(0, sp), 16)));
+                    }
+                }
+            }
+        }
     }
 }

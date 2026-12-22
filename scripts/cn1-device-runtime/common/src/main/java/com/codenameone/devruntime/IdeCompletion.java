@@ -65,6 +65,25 @@ final class IdeCompletion implements CodeCompletionProvider {
         "throws", "true", "false", "try", "void", "volatile", "while", "var"
     };
 
+    /// Python's keywords and the builtins a program types most, offered in a
+    /// `.py` file instead of the Java keywords.
+    private static final String[] PY_KEYWORDS = {
+        "False", "None", "True", "and", "as", "assert", "async", "await", "break",
+        "class", "continue", "def", "del", "elif", "else", "except", "finally", "for",
+        "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or",
+        "pass", "raise", "return", "try", "while", "with", "yield",
+        "abs", "all", "any", "bool", "dict", "enumerate", "filter", "float", "input",
+        "int", "isinstance", "len", "list", "map", "max", "min", "print", "range",
+        "reversed", "round", "set", "sorted", "str", "sum", "super", "tuple", "type", "zip"
+    };
+
+    /// Whether the open file is Python; set by the editor as files change.
+    private boolean python;
+
+    void setPython(boolean python) {
+        this.python = python;
+    }
+
     /// Simple name to the internal names that carry it; built once, lazily.
     private static Map<String, List<String>> simpleNames;
     private static final Map<String, ClassInfo> CLASSES = new HashMap<String, ClassInfo>();
@@ -96,7 +115,7 @@ final class IdeCompletion implements CodeCompletionProvider {
             SuccessCallback<List<CodeCompletion>> results) {
         List<CodeCompletion> out;
         try {
-            out = complete(code, Math.max(0, Math.min(cursor, code.length())));
+            out = complete(code, Math.max(0, Math.min(cursor, code.length())), python);
         } catch (RuntimeException err) {
             // Completion is a convenience: a parse it cannot follow must never
             // take the editor down with it.
@@ -107,6 +126,13 @@ final class IdeCompletion implements CodeCompletionProvider {
 
     /// Visible for tests: the proposals at `cursor` in `code`.
     static List<CodeCompletion> complete(String code, int cursor) {
+        return complete(code, cursor, false);
+    }
+
+    /// Visible for tests: the proposals at `cursor` in `code`, Python's when
+    /// `python`. A Python value's type is not known to the editor, so after a
+    /// dot only a Java class named in the file gets its members.
+    static List<CodeCompletion> complete(String code, int cursor, boolean python) {
         int start = cursor;
         while (start > 0 && Character.isJavaIdentifierPart(code.charAt(start - 1))) {
             start--;
@@ -119,12 +145,13 @@ final class IdeCompletion implements CodeCompletionProvider {
         if (prefix.length() == 0 || isInCommentOrString(code, start)) {
             return new ArrayList<CodeCompletion>();
         }
-        return plainCompletions(code, start, prefix);
+        return plainCompletions(code, start, prefix, python ? PY_KEYWORDS : KEYWORDS);
     }
 
     // ---- plain identifiers ----
 
-    private static List<CodeCompletion> plainCompletions(String code, int start, String prefix) {
+    private static List<CodeCompletion> plainCompletions(String code, int start, String prefix,
+            String[] keywords) {
         List<CodeCompletion> out = new ArrayList<CodeCompletion>();
         Set<String> seen = new HashSet<String>();
         // regionMatches rather than toLowerCase: the latter folds I to a
@@ -139,7 +166,7 @@ final class IdeCompletion implements CodeCompletionProvider {
             }
         }
         if (!afterImport) {
-            for (String k : KEYWORDS) {
+            for (String k : keywords) {
                 if (k.startsWith(prefix) && k.length() > prefix.length() && seen.add(k)) {
                     out.add(new CodeCompletion(k).setType("keyword"));
                 }

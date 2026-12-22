@@ -1,5 +1,7 @@
-This is an educational Java editor (guideline 2.5.2). Users write Java in the
-app; it is compiled on the device and run in an interpreter. Every program that
+This is an educational Java and Python editor (guideline 2.5.2). Users write
+Java or Python in the app; it is compiled on the device and run in an
+interpreter. Python is translated to Java on the device first, by a translator
+built into the app. Every program that
 runs is source the user can read and edit in the app. The app downloads no code
 from any server.
 
@@ -9,6 +11,16 @@ No computer is needed to review it:
 3. Change the text in the source and tap Run again.
 4. Tap the title (iPhone) or the sidebar (iPad) for projects, new files,
    and About and help, which shows the version and build.
+
+Python:
+1. Tap "Python" in the Java | Python switch above the editor. The Python
+   starter opens; it builds the same screen as the Java starter.
+2. Tap Run: the screen is the same as the Java one.
+3. Tap the "Slow interpreted mode" label and choose "Stop the program". Back in
+   the editor, the console under it shows the program's print output.
+4. Tap the console icon (top right, Python projects only), type 6 * 7 and tap
+   Run: it prints 42.
+5. Tap "Java" to return to the Java starter.
 
 Running a program sent from a computer, without a computer:
 1. Tap the computer icon (top left), then "Try a sample push".

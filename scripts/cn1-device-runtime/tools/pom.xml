@@ -43,6 +43,14 @@
             <version>${cn1.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- BuildPythonPack reads the runtime's constant pools the way the
+             transpiler does in a build. -->
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-python-transpiler</artifactId>
+            <version>${cn1.version}</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm</artifactId>

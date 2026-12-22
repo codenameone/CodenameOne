@@ -90,11 +90,24 @@ public class DevicePushMojo extends AbstractCN1Mojo {
         List<String> args = new ArrayList<String>();
         args.add("--classes");
         args.add(classes.getAbsolutePath());
+        java.util.Set<String> roots = new java.util.LinkedHashSet<String>();
         for (Object root : project.getCompileSourceRoots()) {
-            File dir = new File(String.valueOf(root));
-            if (dir.isDirectory()) {
+            roots.add(new File(String.valueOf(root)).getAbsolutePath());
+        }
+        // A Python application: the .py files the person reads and edits on
+        // the device, and the Java made of them, which covers the classes.
+        // The generated root is added to the build only when the transpile
+        // goal runs in the same invocation, so `mvn cn1:push` after a compile
+        // would otherwise push classes with no source and be refused.
+        File python = new File(project.getBasedir(), "src/main/python");
+        if (python.isDirectory()) {
+            roots.add(python.getAbsolutePath());
+            roots.add(new File(project.getBuild().getDirectory(), "generated-sources/python").getAbsolutePath());
+        }
+        for (String root : roots) {
+            if (new File(root).isDirectory()) {
                 args.add("--source");
-                args.add(dir.getAbsolutePath());
+                args.add(root);
             }
         }
         addLibraries(args);
@@ -136,6 +149,9 @@ public class DevicePushMojo extends AbstractCN1Mojo {
         // src/main sources too, and pushing it failed with "no entry point".
         if (!new File(basedir, "codenameone_settings.properties").isFile()) {
             return false;
+        }
+        if (new File(basedir, "src/main/python").isDirectory()) {
+            return true;
         }
         for (Object root : compileSourceRoots) {
             File dir = new File(String.valueOf(root));

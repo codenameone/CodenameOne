@@ -63,7 +63,15 @@ final class TypedEmit {
         private static final long serialVersionUID = 1L;
 
         Unsupported(String why) {
-            super(why, null, false, false);
+            super(why);
+        }
+
+        /// Control flow, not an error: no stack trace. A method rather than the
+        /// four-argument constructor, which the device's class library lacks;
+        /// on the JVM it overrides `Throwable.fillInStackTrace`, on a device
+        /// it is never called.
+        public Throwable fillInStackTrace() { //NOPMD MissingOverride - the device's Throwable has no such method to override
+            return this;
         }
     }
 
