@@ -238,6 +238,12 @@ public final class JavaScriptSemanticOverlay {
             boolean nativeEditing = focusedOwner instanceof TextArea && ((TextArea) focusedOwner).isEditing();
             pendingFocus = null;
             HTMLElement nativeEditor = HTML5Implementation.visibleSelectionEditor(focusedOwner);
+            if (nativeEditor == null) {
+                // A Picker focused by the very press that opened its list: the list's <select>
+                // holds DOM focus, and focusing the Picker's element here blurred it, which the
+                // picker reads as a cancel -- the list closed as soon as it opened.
+                nativeEditor = HTML5Implementation.openPickerElement(focusedOwner);
+            }
             if (nativeEditor != null) {
                 nativeEditor.focus();
             } else if (!nativeEditing && control != null && opensEditorOnFocus(focusedOwner)) {

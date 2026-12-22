@@ -7666,6 +7666,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     private NativePicker activePicker;
+
+    /// The `<select>` of the native picker `c` has open, or null. Focus belongs there while
+    /// it is open: a blur closes the list as cancelled.
+    static HTMLElement openPickerElement(Component c) {
+        HTML5Implementation impl = getInstance();
+        NativePicker picker = impl == null ? null : impl.activePicker;
+        return picker != null && c != null && picker.source == c ? picker.el : null;
+    }
     
     @Override
     public Object showNativePicker(int type, Component source, Object currentValue, Object data) {

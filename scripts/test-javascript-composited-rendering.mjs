@@ -242,6 +242,14 @@ async function picker(name, page, press) {
   await boot(page, logs, '?screen=picker', 'picked nothing');
   const face = await span(page, 'One');
   check(!!face, `${name}: the Picker shows its value`);
+  // Focus starts on another control, so the press below also moves focus onto the Picker. The
+  // accessibility tree follows that change by focusing the Picker's own element, which blurred
+  // the <select> the same press had opened, and a blurred list closes as cancelled.
+  const other = await span(page, 'Elsewhere');
+  if (other) {
+    await press(Math.round(other.x), Math.round(other.y));
+    await page.waitForTimeout(300);
+  }
   if (face) {
     await press(Math.round(face.x), Math.round(face.y));
     const select = page.locator('select.cn1-string-picker');
@@ -255,9 +263,6 @@ async function picker(name, page, press) {
     check(shown, `${name}: a click on a string Picker puts its <select> on the page`,
       failed.length ? failed[0].slice(0, 200) : '');
     if (shown) {
-      const options = await select.locator('option').allTextContents();
-      check(options.join(',') === 'One,Two,Three', `${name}: the <select> lists the Picker's strings`, options.join(','));
-      check(await select.inputValue() === '0', `${name}: the <select> starts on the Picker's value`);
       // Browsers without showPicker() leave the list one more click away; where it exists it
       // has to succeed, since the click that asked for it is still a live gesture.
       // Attaching the select precedes layout/focus and showPicker in the worker. Wait for
@@ -271,6 +276,15 @@ async function picker(name, page, press) {
       const opened = await page.evaluate(() => ({ has: 'showPicker' in HTMLSelectElement.prototype, calls: window.__cn1ShowPicker }));
       check(!opened.has || (opened.calls.length === 1 && opened.calls[0] === 'opened'),
         `${name}: the list opens on the first click`, opened.has ? JSON.stringify(opened.calls) : 'no showPicker() in this browser');
+      // The focus change the press made reaches the accessibility tree a moment later.
+      await page.waitForTimeout(600);
+      shown = await select.count() === 1;
+      check(shown, `${name}: the list stays open after the press that focused the Picker`);
+    }
+    if (shown) {
+      const options = await select.locator('option').allTextContents();
+      check(options.join(',') === 'One,Two,Three', `${name}: the <select> lists the Picker's strings`, options.join(','));
+      check(await select.inputValue() === '0', `${name}: the <select> starts on the Picker's value`);
       await select.selectOption({ label: 'Two' });
       let chosen = true;
       try {

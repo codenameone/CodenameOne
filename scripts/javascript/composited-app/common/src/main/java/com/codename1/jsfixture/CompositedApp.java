@@ -69,8 +69,13 @@ public class CompositedApp extends Lifecycle {
     /// A string Picker left exactly as an application gets it: nothing forces the lightweight
     /// popup, so on this port it takes the native path and puts a `<select>` on the page. Kept
     /// off the default screen, whose layout the scrolling checks measure.
+    ///
+    /// The button ahead of it takes focus first, so the click that opens the Picker also moves
+    /// focus onto it, as on any form with more than one control. That focus change used to
+    /// close the list as soon as it opened.
     private void showPicker() {
         Form form = new Form("Picker", BoxLayout.y());
+        form.add(new Button("Elsewhere"));
         Picker picker = new Picker();
         picker.setType(Display.PICKER_TYPE_STRINGS);
         picker.setStrings("One", "Two", "Three");

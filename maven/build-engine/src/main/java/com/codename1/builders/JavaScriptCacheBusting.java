@@ -144,7 +144,7 @@ final class JavaScriptCacheBusting {
             while (q.find()) {
                 String path = q.group(2);
                 // Only what versioned() rewrote: a file of this bundle, under its own hash.
-                if (path.indexOf("?v=") > 0 && path.indexOf(':') < 0 && !path.startsWith("/")) {
+                if (path.contains("?v=") && !path.startsWith("?v=") && path.indexOf(':') < 0 && !path.startsWith("/")) {
                     out.add(path);
                 }
             }
