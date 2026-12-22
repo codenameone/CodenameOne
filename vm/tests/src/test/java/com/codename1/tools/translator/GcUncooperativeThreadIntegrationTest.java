@@ -240,39 +240,37 @@ class GcUncooperativeThreadIntegrationTest {
                         + " Output: " + tail(fixed.output));
 
         // SCREENSHOT HASH: the CN1SS harness hashes every multi-MB PNG on the EDT with a
-        // per-byte loop that reaches no safepoint (see fnv1a64Hex in the app). Unchunked,
+        // per-byte loop that reaches no safepoint (see fnv1a64Hex in the app). Unparked,
         // a collection that starts during a call waits for the call to end or for the
         // 250ms forced stop, and the allocating thread waits with it, so its worst stall
-        // tracks the length of one hash call (measured: 666ms stall for 240ms calls).
-        // The translator parks that loop (LoopParking: it allocates, calls and loads no
-        // reference), so the collector signal-stops it for its roots instead of waiting,
-        // and the stall is the baseline GC pause. Relative to this run's own hash time,
-        // never wall clock. Both stalls are medians over twelve per-call (per-window)
-        // maxima, so one descheduled chunk cannot fail -- or pass -- the comparison.
-        long hashCall = value(fixed.output, "HASHCALLMS=");
-        long hashStall = value(fixed.output, "HASHSTALL=");
-        long baseStall = value(fixed.output, "BASESTALL=");
-        System.out.println("[gc-uncooperative] hash baseline stall=" + baseStall + "ms");
-        System.out.println("[gc-uncooperative] hash: call=" + hashCall + "ms stall=" + hashStall
-                + "ms (share " + share(hashStall, hashCall) + ")");
-        assertTrue(hashCall >= 40,
-                "One hash call took " + hashCall + "ms, too short for the stall share below"
-                        + " to distinguish anything. Output: " + tail(fixed.output));
-        // The baseline is the same allocation loop with no hasher, i.e. this machine's own
-        // collection pause; the hash may add at most a quarter of one call to it.
-        assertTrue(hashStall <= baseStall + hashCall / 4,
-                "An allocating thread was stalled " + hashStall + "ms (baseline " + baseStall
-                        + "ms) while another thread"
-                        + " hashed a large byte[] in " + hashCall + "ms calls: the collector"
-                        + " waited for a loop that reaches no safepoint. Output: "
-                        + tail(fixed.output));
-
-        // And the mechanism: the parked hash never needed the 250ms forced stop.
-        int hashPhase = fixed.output.indexOf("HASHPHASE");
-        assertTrue(hashPhase >= 0, "No HASHPHASE marker. Output: " + tail(fixed.output));
-        assertFalse(fixed.output.substring(hashPhase).contains(FORCE_STOP_MARKER),
+        // tracks the length of one hash call. The translator parks that loop
+        // (LoopParking: it allocates, calls and loads no reference), so the collector
+        // signal-stops it for its roots instead of waiting, and the stall is the baseline
+        // GC pause. The app requests a collection at the start of every call (and of
+        // every baseline window), so every call holds one, and sizes the calls to
+        // outlive the forced-stop bound, so an unparked call is force-stopped every time.
+        Hash parked = hash("parked", fixed.output);
+        // The mechanism, and the assertion that discriminates: part 3 shows it FAILS on
+        // the same app translated with parking off.
+        assertFalse(parked.forced,
                 "The collector force-stopped a thread during the hash phase, so the hash"
                         + " loop was not parked. Output: " + tail(fixed.output));
+        // The outcome. The baseline is the same allocation loop and the same collections
+        // with no hasher, i.e. this machine's own pause; the hash may add a quarter of a
+        // call. NOT a discriminator on its own: translated with parking off, the excess
+        // over baseline measured 0.16 of a call at 172ms calls and 0.09-0.53 across five
+        // runs at 400ms+, so an unparked arm can pass this too. Only the forced-stop
+        // assertions separate the arms.
+        assertTrue(parked.stall <= parked.base + parked.call / 4,
+                "An allocating thread was stalled " + parked.stall + "ms (baseline " + parked.base
+                        + "ms) while another thread"
+                        + " hashed a large byte[] in " + parked.call + "ms calls: the collector"
+                        + " waited for a loop that reaches no safepoint. Output: "
+                        + tail(fixed.output));
+        // Last, so that a run translated with parking off fails on the outcome above
+        // rather than here: the loop this part is about really was bracketed.
+        assertTrue(hashBody(distDir).contains("CN1_LOOP_PARK("),
+                "fnv1a64Hex was not translated as a parked loop, so this arm measured nothing.");
 
         // ---- 2. proof that the gate can fail ----------------------------------
         Run faulted = run(build(distDir, tempDirs, "faulted", "-DCN1_GC_NO_FORCE_STOP"), distDir);
@@ -294,6 +292,111 @@ class GcUncooperativeThreadIntegrationTest {
                         + " wedge did not reproduce, so part 1 proved nothing -- the workload"
                         + " has stopped reaching the state it is meant to create. Output: "
                         + tail(faulted.output));
+
+        // ---- 3. proof that the hash gate can fail ------------------------------
+        // The same app translated with loop parking OFF, and nothing else different:
+        // the default C flags, so the forced stop is still compiled in. Its hash phase
+        // must be force-stopped -- otherwise part 1's "no forced stop" passes whether or
+        // not the loop is parked, and proves nothing.
+        Path unparkedOut = Files.createTempDirectory("gc-uncoop-output-unparked");
+        tempDirs.add(unparkedOut);
+        String savedPark = System.getProperty("parparvm.parkLoops");
+        System.setProperty("parparvm.parkLoops", "false");
+        try {
+            CleanTargetIntegrationTest.runTranslator(classesDir, unparkedOut, "GcUncooperativeThreadApp");
+        } finally {
+            if (savedPark == null) {
+                System.clearProperty("parparvm.parkLoops");
+            } else {
+                System.setProperty("parparvm.parkLoops", savedPark);
+            }
+        }
+        Path unparkedDist = unparkedOut.resolve("dist");
+        CleanTargetIntegrationTest.replaceLibraryWithExecutableTarget(
+                unparkedDist.resolve("CMakeLists.txt"), "GcUncooperativeThreadApp-src");
+        assertFalse(hashBody(unparkedDist).contains("CN1_LOOP_PARK("),
+                "-Dparparvm.parkLoops=false still parked fnv1a64Hex, so this arm is not a control.");
+        Run unparkedRun = run(build(unparkedDist, tempDirs, "unparked", ""), unparkedDist);
+        assertEquals(0, unparkedRun.exit, "The unparked build must finish. Output: "
+                + tail(unparkedRun.output));
+        assertEquals(javaResult, extractLine(unparkedRun.output, "RESULT="),
+                "JavaSE and the unparked ParparVM build should agree on the workload result");
+        Hash unparked = hash("unparked", unparkedRun.output);
+        assertTrue(unparked.forcedInPhase,
+                "With loop parking off no thread was force-stopped while " + unparked.minCall
+                        + "ms+ hash calls ran with a collection requested at each start, so part"
+                        + " 1's \"no forced stop\" would pass on an unparked loop too. Output: "
+                        + tail(unparkedRun.output));
+    }
+
+    /** One arm's screenshot-hash figures, printed on every run like the spin figures. */
+    private static final class Hash {
+        final long call;
+        final long base;
+        final long stall;
+        final long minCall;
+        // A forced stop anywhere after HASHPHASE / between HASHPHASE and HASHEND.
+        final boolean forced;
+        final boolean forcedInPhase;
+
+        Hash(long call, long base, long stall, long minCall, boolean forced, boolean forcedInPhase) {
+            this.call = call;
+            this.base = base;
+            this.stall = stall;
+            this.minCall = minCall;
+            this.forced = forced;
+            this.forcedInPhase = forcedInPhase;
+        }
+    }
+
+    /**
+     * Shortest call either arm may have: CN1_GC_SAFEPOINT_WAIT_MAX_US (250ms, the
+     * runtime's own bound) plus 100ms for the collection requested at the call's start
+     * to reach the hasher -- a cycle already running when it is requested delays it. At
+     * 257-316ms calls one unparked run saw no forced stop at all; at 405ms+ every run did. The app sizes its calls for this; a runner on which it could not is
+     * reported here rather than letting the forced-stop assertions pass vacuously.
+     */
+    private static final long MIN_HASH_CALL_MS = 350;
+
+    private Hash hash(String arm, String output) {
+        int phase = output.indexOf("HASHPHASE");
+        assertTrue(phase >= 0, "No HASHPHASE marker. Output: " + tail(output));
+        int end = output.indexOf("HASHEND", phase);
+        assertTrue(end >= 0, "No HASHEND marker. Output: " + tail(output));
+        Hash h = new Hash(value(output, "HASHCALLMS="), value(output, "BASESTALL="),
+                value(output, "HASHSTALL="), value(output, "HASHCALLMINMS="),
+                output.substring(phase).contains(FORCE_STOP_MARKER),
+                output.substring(phase, end).contains(FORCE_STOP_MARKER));
+        System.out.println("[GC-UNCOOP] hash arm=" + arm + " bytes=" + value(output, "HASHBYTES=")
+                + " callMs=" + h.minCall + ".." + h.call + " baseStallMs=" + h.base
+                + " stallMs=" + h.stall + " excess=" + share(h.stall - h.base, h.call)
+                + " forcedStop=" + h.forced);
+        assertTrue(h.minCall >= MIN_HASH_CALL_MS,
+                "The " + arm + " arm's shortest hash call took " + h.minCall + "ms, not clearly"
+                        + " longer than the 250ms forced-stop bound, so whether the collector"
+                        + " had to force-stop it says nothing. Output: " + tail(output));
+        return h;
+    }
+
+    /** The generated C body of fnv1a64Hex in a translated project. */
+    private static String hashBody(Path dist) throws Exception {
+        Path c;
+        try (java.util.stream.Stream<Path> walk = Files.walk(dist)) {
+            c = walk.filter(p -> p.getFileName().toString().equals("GcUncooperativeThreadApp.c"))
+                    .findFirst().orElse(null);
+        }
+        assertNotNull(c, "No GcUncooperativeThreadApp.c under " + dist);
+        String src = new String(Files.readAllBytes(c), StandardCharsets.UTF_8);
+        String name = "GcUncooperativeThreadApp_fnv1a64Hex___";
+        for (int at = src.indexOf(name); at >= 0; at = src.indexOf(name, at + 1)) {
+            int eol = src.indexOf('\n', at);
+            if (eol > 0 && src.substring(at, eol).trim().endsWith("{")) {
+                int end = src.indexOf("\n}\n", eol);
+                return src.substring(at, end < 0 ? src.length() : end);
+            }
+        }
+        fail("No definition of fnv1a64Hex in " + c);
+        return "";
     }
 
     /**

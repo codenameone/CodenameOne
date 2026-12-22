@@ -98,6 +98,41 @@ class LoopParkingAllowListTest {
                 + "c = 'r'; xreturn_ = 1; if (a) for(CN1_LOOP_RESUME_EXPR(threadStateData);;) return 3;", out);
     }
 
+    /// `o.next.x` reduces to ONE primitive GETFIELD whose fused receiver is the
+    /// reference GETFIELD `o.next`: a reference loaded from the heap inside the loop,
+    /// which a parked thread must never do. The disqualifier has to look through the
+    /// fusion and name that, rather than pass the outer access because it is primitive.
+    @Test
+    void fusedReferenceReceiverDisqualifies() {
+        java.util.List<com.codename1.tools.translator.bytecodes.Instruction> code =
+                new java.util.ArrayList<com.codename1.tools.translator.bytecodes.Instruction>();
+        code.add(new com.codename1.tools.translator.bytecodes.VarOp(
+                com.codename1.tools.translator.classfile.Opcodes.ALOAD, 1));
+        code.add(new com.codename1.tools.translator.bytecodes.Field(
+                com.codename1.tools.translator.classfile.Opcodes.GETFIELD, "N", "next", "LN;"));
+        code.add(new com.codename1.tools.translator.bytecodes.Field(
+                com.codename1.tools.translator.classfile.Opcodes.GETFIELD, "N", "x", "I"));
+        assertEquals(0, com.codename1.tools.translator.bytecodes.Field.tryReduce(code, 1), "o.next fuses");
+        assertEquals(0, com.codename1.tools.translator.bytecodes.Field.tryReduce(code, 1), "o.next.x fuses");
+        assertEquals(1, code.size());
+        com.codename1.tools.translator.bytecodes.Field outer =
+                (com.codename1.tools.translator.bytecodes.Field) code.get(0);
+        assertFalse(outer.isObject());
+        assertTrue(outer.getTargetOp() instanceof com.codename1.tools.translator.bytecodes.Field);
+        assertEquals("fused operand: reference field", LoopParking.disqualifier(outer));
+
+        // The same shape over a local receiver (`o.x`) is fine: only the fused operand
+        // decides, not the fact that something was fused.
+        java.util.List<com.codename1.tools.translator.bytecodes.Instruction> local =
+                new java.util.ArrayList<com.codename1.tools.translator.bytecodes.Instruction>();
+        local.add(new com.codename1.tools.translator.bytecodes.VarOp(
+                com.codename1.tools.translator.classfile.Opcodes.ALOAD, 1));
+        local.add(new com.codename1.tools.translator.bytecodes.Field(
+                com.codename1.tools.translator.classfile.Opcodes.GETFIELD, "N", "x", "I"));
+        assertEquals(0, com.codename1.tools.translator.bytecodes.Field.tryReduce(local, 1));
+        assertNull(LoopParking.disqualifier(local.get(0)));
+    }
+
     /// Fused code that reads the operand stack has a stack effect refCheck cannot
     /// state, so a loop containing it is not parked.
     @Test

@@ -284,7 +284,20 @@ final class LoopParking {
             if (f.getOpcode() != Opcodes.GETFIELD && f.getOpcode() != Opcodes.PUTFIELD) {
                 return "static field";
             }
-            return f.isObject() ? "reference field" : null;
+            if (f.isObject()) {
+                return "reference field";
+            }
+            // Field.tryReduce fuses the receiver (and a PUTFIELD's value) into the
+            // access, so `o.next.x` is ONE primitive GETFIELD whose target is the
+            // reference GETFIELD `o.next`, and a fused value can be an invoke. Those
+            // operands run inside the loop exactly as unfused ones would, so they
+            // answer to the same rules. (refCheck's stack effect ignores fusion and
+            // refuses such a loop too, but only by accident; this is the reason.)
+            String w = f.getTargetOp() == null ? null : disqualifier(f.getTargetOp());
+            if (w == null && f.getValueOp() != null) {
+                w = disqualifier(f.getValueOp());
+            }
+            return w == null ? null : "fused operand: " + w;
         }
         if (x instanceof ArrayLoadExpression) {
             ArrayLoadExpression a = (ArrayLoadExpression) x;
