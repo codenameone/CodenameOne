@@ -70,6 +70,16 @@ public class KeyButton extends Button {
         return super.isFocusable() && !isPointing() && (f == null || f.getFocused() != null);
     }
 
+    /// Answers for the button as it is, not for whether a press may focus it. The form runs
+    /// its press listeners, which mark a press under way, before it asks a layer whether
+    /// anything under the press responds; answering through the press-gated `isFocusable`,
+    /// a key button in a layer (the format bar over a selection) said no, and the press
+    /// went to the document under it, which put the caret there and lost the selection.
+    @Override
+    public boolean respondsToPointerEvents() {
+        return super.respondsToPointerEvents() || (isVisible() && isEnabled() && super.isFocusable());
+    }
+
     @Override
     protected void initComponent() {
         super.initComponent();

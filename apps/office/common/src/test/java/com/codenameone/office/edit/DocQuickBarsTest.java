@@ -87,6 +87,48 @@ public class DocQuickBarsTest {
         assertFalse(q.isSelectionBarShowing());
     }
 
+    /// A finger on the bar's Bold formats the selection. The form runs its press listeners
+    /// before it asks whether a layer has a button under the press, and a key button refused
+    /// to be focusable while a press was under way: the layer answered that nothing there
+    /// responded, the press went to the document under the bar, and the tap put the caret
+    /// there instead, losing the selection it was meant to format.
+    @Test
+    void pressingTheBarFormatsTheSelectionInsteadOfTheTextUnderIt() throws Exception {
+        DocumentView[] v = new DocumentView[1];
+        DocQuickBars q = open(v);
+        DocumentView view = v[0];
+        Paragraph p = (Paragraph) view.getModel().getBlock(0);
+        view.setCaret(view.getModel().insertText(new TextPosition(p.id, 0), "Quarterly report",
+                DocFormat.caretStyle(view)));
+        view.setSelection(new TextPosition(p.id, 0), new TextPosition(p.id, 9));
+        settle();
+        assertTrue(q.isSelectionBarShowing());
+        Component bold = null;
+        for (int i = 0; i < q.getSelectionBar().getComponentCount(); i++) {
+            Component c = q.getSelectionBar().getComponentAt(i);
+            if ("selection:format.bold".equals(c.getName())) {
+                bold = c;
+            }
+        }
+        assertNotNull(bold);
+        final Form f = view.getComponentForm();
+        final int x = bold.getAbsoluteX() + bold.getWidth() / 2;
+        final int y = bold.getAbsoluteY() + bold.getHeight() / 2;
+        assertTrue(bold.getWidth() > 0 && view.contains(x, y), "the bar floats over the document");
+        com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> {
+            f.pointerPressed(x, y);
+            f.pointerReleased(x, y);
+        });
+        settle();
+        TextPosition[] sel = view.getSelection();
+        assertNotNull(sel, "the press on the bar must not move the caret into the text");
+        assertEquals(0, sel[0].offset);
+        assertEquals(9, sel[1].offset);
+        Paragraph after = (Paragraph) view.getModel().getBlock(0);
+        assertTrue(after.text.styleAt(0).bold, "Bold formatted the selection");
+        assertFalse(after.text.styleAt(12).bold, "and nothing past it");
+    }
+
     @Test
     void onlyALoneSlashAsksForTheMenu() throws Exception {
         DocumentView[] v = new DocumentView[1];
