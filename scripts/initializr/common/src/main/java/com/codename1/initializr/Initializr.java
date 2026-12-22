@@ -68,14 +68,9 @@ public class Initializr extends Lifecycle {
      *  keeps an earlier form "current", so getCurrent() is not reliable in-test). */
     static Form lastBuiltForm;
 
-    /** The primary "Generate Project" button. Held so the website-theme poll can
-     *  nudge it left when the host page's Crisp chat launcher would cover it. */
+    /** The primary "Generate Project" button, enabled only for a template the
+     *  pinned release can build. */
     private Button generateButton;
-
-    /** Last chat-launcher clearance (pixels) applied to the generate button's
-     *  right margin. -1 forces the next poll to (re)apply it, e.g. after a theme
-     *  refresh reloads the button style and drops the margin override. */
-    private int lastChatClearance = -1;
 
     // UIIDs that have a "...Dark" variant in theme.css. Used to re-skin the whole
     // tree when the host website / system switches between light and dark.
@@ -278,14 +273,9 @@ public class Initializr extends Lifecycle {
         Container startStep = step(2, "Start from", startingPoints);
 
         Container fields = new Container(BoxLayout.y());
-        fields.add(labeledFieldWithHelp("Main class", appNameField, "Main Class",
-                "This is your app's entry point class. It is used in generated source files and build "
-                        + "configuration. Changing it later requires renaming code and updating references."));
+        fields.add(labeledFieldWithHelp("Main class", appNameField, "Main Class", HELP_MAIN_CLASS));
         fields.add(appNameError);
-        fields.add(labeledFieldWithHelp("Package", packageField, "Package Name",
-                "Use reverse-domain format, e.g. com.yourcompany.myapp. This namespace should be globally "
-                        + "unique. Unique package identifiers are critical for app store submissions because "
-                        + "they distinguish your app from others and prevent install/update conflicts."));
+        fields.add(labeledFieldWithHelp("Package", packageField, "Package Name", HELP_PACKAGE));
         fields.add(packageError);
         blocks[bLook] = createLookPanel(brandColor, roundedCorners, lookIcon, refresh);
         fields.add(blocks[bLook]);
@@ -367,7 +357,10 @@ public class Initializr extends Lifecycle {
         body.setScrollableY(false);
         form.getContentPane().setScrollableY(false);
         form.add(BorderLayout.CENTER, body);
-        form.add(BorderLayout.SOUTH, generateBar);
+        // At the top, not the bottom: the website's chat launcher floats over the
+        // bottom-right of the page, which is where a bottom bar's button sat. The
+        // bar does not scroll, so Generate is in reach from every step.
+        form.add(BorderLayout.NORTH, generateBar);
 
         final Container aside = new Container(BoxLayout.y());
         aside.setUIID("InitializrAside");
@@ -1132,7 +1125,7 @@ public class Initializr extends Lifecycle {
     // says it at the moment they are looking. It sits at the TOP of the column,
     // not in a dialog: it never blocks the form, scrolls with it on a small
     // screen, and stays clear of the host page's Crisp widget, which floats
-    // over the bottom-right (see applyChatLauncherClearance).
+    // over the bottom-right.
     void showNextSteps(Form form, Container column, GeneratorModel model) {
         if (nextStepsPanel != null && nextStepsPanel.getParent() != null) {
             nextStepsPanel.remove();
@@ -1312,13 +1305,41 @@ public class Initializr extends Lifecycle {
         return BoxLayout.encloseY(l, input);
     }
 
-    private Container labeledFieldWithHelp(String label, Component input, String helpTitle, String helpBody) {
+    static final int HELP_MAIN_CLASS = 0;
+    static final int HELP_PACKAGE = 1;
+
+    /// What a field means for the language being written. Both names outlive the
+    /// first store upload, and a Python developer never sees either in their own code,
+    /// so the Python text says where each one ends up.
+    static String fieldHelp(int field, int language) {
+        boolean python = language == PYTHON;
+        if (field == HELP_PACKAGE) {
+            return "Your app's identity in the stores: it becomes the Android application ID and, by default, "
+                    + "the iOS bundle identifier. Once the app is uploaded to Google Play or App Store Connect it "
+                    + "cannot change; a different package is a different app, with no reviews, ratings or "
+                    + "updates for existing users. Use a reverse domain you control, e.g. com.yourcompany.myapp."
+                    + (python ? " Your Python code never names it; the build puts the Java it generates "
+                    + "from your Python in this package." : "");
+        }
+        return (python
+                ? "Your code is Python, but the build translates it to Java and generates this class to start "
+                + "your main module; you never edit it. "
+                : "The class your app starts from, created in the package below. ")
+                + "Android names the app's launcher activity after it, and home-screen shortcuts point at "
+                + "that name, so keep it once the app is published. It is also the name shown under the "
+                + "app's icon until you set another"
+                + (python ? " (display-name in pyproject.toml, or codename1.displayName in a complete app)."
+                : " (codename1.displayName).");
+    }
+
+    private Container labeledFieldWithHelp(String label, Component input, String helpTitle, final int field) {
         Label l = new Label(label);
         l.setUIID("InitializrFieldLabel");
         Button help = new Button();
         help.setUIID("InitializrHelpButton");
         FontImage.setMaterialIcon(help, FontImage.MATERIAL_HELP_OUTLINE, 2.8f);
-        help.addActionListener(e -> showHelpPopup(help, helpTitle, helpBody));
+        // Read when the popup opens: the language can change after the form is built.
+        help.addActionListener(e -> showHelpPopup(help, helpTitle, fieldHelp(field, language)));
         Container header = new Container(new BorderLayout());
         header.add(BorderLayout.CENTER, l);
         header.add(BorderLayout.EAST, help);
@@ -1370,24 +1391,7 @@ public class Initializr extends Lifecycle {
             if (nowDark != darkMode) {
                 applyDarkMode(form, nowDark);
             }
-            applyChatLauncherClearance(form, websiteThemeNative.chatLauncherClearance());
         });
-    }
-
-    // The Crisp chat launcher floats over the bottom-right of the host page,
-    // directly on top of the generate button. The website reports how many
-    // pixels of horizontal clearance the launcher needs (0 when it is hidden);
-    // we add that as a right margin so the button slides left, clear of it. The
-    // JS port works in CSS pixels, so the reported value maps 1:1.
-    private void applyChatLauncherClearance(Form form, int clearancePx) {
-        if (generateButton == null || clearancePx < 0 || clearancePx == lastChatClearance) {
-            return;
-        }
-        lastChatClearance = clearancePx;
-        Style all = generateButton.getAllStyles();
-        all.setMarginUnitRight(Style.UNIT_TYPE_PIXELS);
-        all.setMarginRight(clearancePx);
-        form.revalidate();
     }
 
     private void applyDarkMode(Form form, boolean dark) {
@@ -1402,9 +1406,6 @@ public class Initializr extends Lifecycle {
         }
         applyTheme(form, dark);
         form.refreshTheme();
-        // refreshTheme reloads the button style from the theme, dropping the
-        // chat-launcher margin override; force the next poll to reapply it.
-        lastChatClearance = -1;
     }
 
     private void applyTheme(Component component, boolean dark) {

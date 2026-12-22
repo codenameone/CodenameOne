@@ -1219,9 +1219,27 @@ public class GeneratorModel {
             if ("gitignore".equals(name)) {
                 name = ".gitignore";
             }
+            if ("pyproject.toml".equals(name)) {
+                data = withMainClass(StringUtil.newString(data)).getBytes("UTF-8");
+            }
             out.put(name, data);
         }
         return out;
+    }
+
+    /// `cn1 new` has no main class to ask for, so cli.py derives one from the project
+    /// name -- here the main class in lower case, which would turn MyAppName into
+    /// Myappname. The page asks for the class by name, and Android names the launcher
+    /// activity after it, so the download says it outright.
+    private String withMainClass(String pyproject) {
+        String anchor = "display-name = \"" + appName + "\"";
+        int at = pyproject.indexOf(anchor);
+        if (at < 0 || pyproject.indexOf("main-class") >= 0) {
+            return pyproject;
+        }
+        int end = at + anchor.length();
+        return pyproject.substring(0, end) + "\n# The Java class the build generates to start the app.\nmain-class = \""
+                + appName + "\"" + pyproject.substring(end);
     }
 
     /// The `[project] name` of a Python project: what `cn1 new` takes from the

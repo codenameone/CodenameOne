@@ -35,12 +35,6 @@ public interface WebsiteThemeNative extends NativeInterface {
     /// same package. They do not influence the download.
     boolean downloadProject(String fileName, String dataUrl, String packageName, String template);
 
-    /// Horizontal clearance, in CSS pixels, that the host page's chat launcher
-    /// (Crisp) currently needs at the bottom-right, or 0 when it is hidden. The
-    /// generate button is shifted left by this amount so the launcher does not
-    /// cover it.
-    int chatLauncherClearance();
-
     /// Whether this Initializr is embedded in the Codename One website itself,
     /// the only page allowed to receive an email address from it. A third-party
     /// page can frame the public /initializr-app/ and would otherwise collect

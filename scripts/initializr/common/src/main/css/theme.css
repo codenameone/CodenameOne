@@ -570,13 +570,13 @@ InitializrHelpPopupBodyDark {
 /* ---------- Generate bar + primary button ---------- */
 InitializrGenerateBar {
     background-color: #F3F4F7;
-    border-top: 2px solid #D2D9E6;
+    border-bottom: 2px solid #D2D9E6;
     padding: 1.8mm 2.4mm;
 }
 
 InitializrGenerateBarDark {
     background-color: #071B4D;
-    border-top: 2px solid #20407D;
+    border-bottom: 2px solid #20407D;
     padding: 1.8mm 2.4mm;
 }
 

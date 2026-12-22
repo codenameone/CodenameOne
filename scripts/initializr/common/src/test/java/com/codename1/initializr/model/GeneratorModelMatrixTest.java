@@ -1460,6 +1460,8 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertContains(pyproject, "name = \"snakeapp\"", "pyproject.toml names the project");
         assertContains(pyproject, "package = \"com.acme.snake\"", "pyproject.toml carries the package");
         assertContains(pyproject, "display-name = \"SnakeApp\"", "pyproject.toml carries the display name");
+        // Without it cn1 derives the class from the lower-cased project name: Snakeapp.
+        assertContains(pyproject, "main-class = \"SnakeApp\"", "pyproject.toml carries the main class as typed");
         assertTrue(pyproject.indexOf("__") < 0, "no placeholder is left in pyproject.toml");
         assertTrue(entries.containsKey("src/main.py"), "the main module is src/main.py");
         assertTrue(entries.containsKey("css/theme.css"), "the theme is css/theme.css");

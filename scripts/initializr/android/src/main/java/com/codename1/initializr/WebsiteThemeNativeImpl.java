@@ -32,10 +32,6 @@ public class WebsiteThemeNativeImpl {
     }
     public void notifyUiReady() {}
 
-    public int chatLauncherClearance() {
-        return 0;
-    }
-
     public boolean canRequestSteps() {
         return false;
     }
