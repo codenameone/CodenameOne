@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// keep being read at every use.
 class ThisFieldHoistTest {
     private static final String HOST = "com/example/HfHost";
+    private static final String SUB = "com/example/HfSub";
 
     @BeforeEach
     void cleanParser() {
@@ -104,19 +105,39 @@ class ThisFieldHoistTest {
         assertTrue(body.contains("__cn1a_1"), "the other, untouched argument should still be, was:\n" + body);
     }
 
+    /// `((Sub) this).sarr[i]` in a method of the base class: the cast emits nothing, so the
+    /// read names `this`, but only a subclass instance has the field. Hoisted to the top of
+    /// the method it would read past the end of every plain base instance.
+    @Test
+    void subclassFieldThroughCastIsNotCached() throws Exception {
+        String code = translate(true);
+        String body = cFunctionBody(code, "_subSum___int_R_int(");
+        assertTrue(body.contains("get_field_com_example_HfSub_sarr(__cn1ThisObject)"),
+                "the test must read the subclass field through this, was:\n" + body);
+        assertFalse(body.contains("__cn1f_"), "a subclass field must not be cached in a base method, was:\n" + body);
+        // The same field in the subclass's own method is the subclass's: that one may be cached.
+        String own = cFunctionBody(code, "HfSub_ownSum___int_R_int(");
+        assertTrue(own.contains("__cn1f_com_example_HfSub_sarr_data"), "the subclass's own read should be cached, was:\n" + own);
+    }
+
     private String translate(boolean recordWrites) throws Exception {
         Path hostFile = writeHost();
         Parser.parse(hostFile.toFile());
+        Parser.parse(writeSub().toFile());
         ByteCodeClass objectClass = new ByteCodeClass("java_lang_Object", "java/lang/Object");
         ByteCodeClass host = Parser.getClassObject("com_example_HfHost");
         host.setBaseClassObject(objectClass);
         host.setBaseInterfacesObject(Collections.<ByteCodeClass>emptyList());
+        ByteCodeClass sub = Parser.getClassObject("com_example_HfSub");
+        sub.setBaseClassObject(host);
+        sub.setBaseInterfacesObject(Collections.<ByteCodeClass>emptyList());
         host.updateAllDependencies();
-        List<ByteCodeClass> classes = Arrays.asList(objectClass, host);
+        sub.updateAllDependencies();
+        List<ByteCodeClass> classes = Arrays.asList(objectClass, host, sub);
         if (recordWrites) {
             ThisFieldHoist.recordFieldWrites(classes);
         }
-        return host.generateCCode(classes);
+        return host.generateCCode(classes) + sub.generateCCode(classes);
     }
 
     private String cFunctionBody(String code, String marker) {
@@ -159,9 +180,10 @@ class ThisFieldHoistTest {
         reset.visitMaxs(0, 0);
         reset.visitEnd();
 
-        sumLoop(cw, "sumFinal", "arr");
-        sumLoop(cw, "sumPlain", "plain");
-        sumLoop(cw, "sumReassigned", "reassigned");
+        sumLoop(cw, "sumFinal", HOST, "arr", false);
+        sumLoop(cw, "sumPlain", HOST, "plain", false);
+        sumLoop(cw, "sumReassigned", HOST, "reassigned", false);
+        sumLoop(cw, "subSum", SUB, "sarr", true);
 
         argLoop(cw, "argSum", "([II)I", false);
         argLoop(cw, "argReassigned", "([I[II)I", true);
@@ -177,8 +199,33 @@ class ThisFieldHoistTest {
         first.visitEnd();
 
         cw.visitEnd();
+        return writeClass(HOST, cw);
+    }
+
+    /// `class HfSub extends HfHost { final int[] sarr = new int[8]; int ownSum(int n) {...} }`
+    private Path writeSub() throws Exception {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, SUB, null, HOST, null);
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "sarr", "[I", null, null).visitEnd();
+        MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, HOST, "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitIntInsn(Opcodes.BIPUSH, 8);
+        init.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_INT);
+        init.visitFieldInsn(Opcodes.PUTFIELD, SUB, "sarr", "[I");
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        sumLoop(cw, "ownSum", SUB, "sarr", false);
+        cw.visitEnd();
+        return writeClass(SUB, cw);
+    }
+
+    private Path writeClass(String name, ClassWriter cw) throws Exception {
         Path outputDir = Files.createTempDirectory("parparvm-this-field-hoist");
-        Path classFile = outputDir.resolve(HOST + ".class");
+        Path classFile = outputDir.resolve(name + ".class");
         Files.createDirectories(classFile.getParent());
         Files.write(classFile, cw.toByteArray());
         return classFile;
@@ -228,8 +275,9 @@ class ThisFieldHoistTest {
         mv.visitEnd();
     }
 
-    /// `int s = 0; for (int i = 0; i < n; i++) s += this.<field>[i]; return s;`
-    private void sumLoop(ClassWriter cw, String name, String field) {
+    /// `int s = 0; for (int i = 0; i < n; i++) s += this.<field>[i]; return s;`, or with
+    /// `((<owner>) this).<field>[i]` when `cast`.
+    private void sumLoop(ClassWriter cw, String name, String owner, String field, boolean cast) {
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, "(I)I", null, null);
         mv.visitCode();
         Label top = new Label();
@@ -244,7 +292,10 @@ class ThisFieldHoistTest {
         mv.visitJumpInsn(Opcodes.IF_ICMPGE, end);
         mv.visitVarInsn(Opcodes.ILOAD, 2);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitFieldInsn(Opcodes.GETFIELD, HOST, field, "[I");
+        if (cast) {
+            mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
+        }
+        mv.visitFieldInsn(Opcodes.GETFIELD, owner, field, "[I");
         mv.visitVarInsn(Opcodes.ILOAD, 3);
         mv.visitInsn(Opcodes.IALOAD);
         mv.visitInsn(Opcodes.IADD);

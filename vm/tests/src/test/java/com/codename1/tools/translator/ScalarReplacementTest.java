@@ -120,9 +120,16 @@ class ScalarReplacementTest {
      */
     @Test
     void valueStoredElsewhereStaysOnTheHeap() throws Exception {
-        String stored = cFunctionBody(translateHost(true), "_stored___");
+        String code = translateHost(true);
+        String stored = cFunctionBody(code, "_stored___");
         assertFalse(stored.contains("scalar-replaced"),
                 "a value object stored into a static escapes and must stay a heap object, was:\n" + stored);
+        // The same object as the VALUE of a PUTFIELD on another object. The PUTFIELD sits where
+        // a field store on the value object would, so this is the case the receiver walk exists for.
+        String inField = cFunctionBody(code, "_storedInField___");
+        assertFalse(inField.contains("scalar-replaced"),
+                "a value object stored into another object's field escapes and must stay a heap object, was:\n"
+                        + inField);
     }
 
     /**
@@ -305,6 +312,22 @@ class ScalarReplacementTest {
         stored.visitInsn(Opcodes.IRETURN);
         stored.visitMaxs(3, 2);
         stored.visitEnd();
+
+        // int storedInField(SrHost h, int v) { SrValue s = new SrValue(v); h.ref = s; return s.x; }
+        cw.visitField(Opcodes.ACC_PUBLIC, "ref", "Ljava/lang/Object;", null, null).visitEnd();
+        MethodVisitor inField = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "storedInField", "(L" + HOST_CLASS + ";I)I", null, null);
+        inField.visitCode();
+        newValue(inField, Opcodes.ILOAD, 1);
+        inField.visitVarInsn(Opcodes.ASTORE, 2);
+        inField.visitVarInsn(Opcodes.ALOAD, 0);
+        inField.visitVarInsn(Opcodes.ALOAD, 2);
+        inField.visitFieldInsn(Opcodes.PUTFIELD, HOST_CLASS, "ref", "Ljava/lang/Object;");
+        inField.visitVarInsn(Opcodes.ALOAD, 2);
+        inField.visitFieldInsn(Opcodes.GETFIELD, VALUE_CLASS, "x", "I");
+        inField.visitInsn(Opcodes.IRETURN);
+        inField.visitMaxs(3, 3);
+        inField.visitEnd();
 
         // int reused(int v) { { SrValue s = new SrValue(v); r = s.x; } int k = r + 2; return k; }
         // with s and k sharing slot 1, as javac allocates them.

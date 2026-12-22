@@ -121,17 +121,18 @@ final class ThisFieldHoist {
     }
 
     /// Rewrites the method body emitted into `b` from `start` on: the final fields of `this`
-    /// when `thisFields`, and the object arguments in `argSlots` (frame slots the bytecode
-    /// never stores to; `argArrays` says which are declared arrays). Does nothing unless the
-    /// body has a loop: without one each read runs once anyway.
-    static void apply(StringBuilder b, int start, boolean thisFields, int[] argSlots, boolean[] argArrays) {
+    /// when `thisClass` (the method's own class) is not null, and the object arguments in
+    /// `argSlots` (frame slots the bytecode never stores to; `argArrays` says which are
+    /// declared arrays). Does nothing unless the body has a loop: without one each read runs
+    /// once anyway.
+    static void apply(StringBuilder b, int start, String thisClass, int[] argSlots, boolean[] argArrays) {
         String body = b.substring(start);
         if (!hasBackwardJump(body)) {
             return;
         }
         StringBuilder decl = new StringBuilder();
-        if (thisFields && writesRecorded) {
-            body = hoistThisFields(body, decl);
+        if (thisClass != null && writesRecorded) {
+            body = hoistThisFields(body, decl, Parser.getClassObject(thisClass));
         }
         if (argSlots != null) {
             for (int i = 0; i < argSlots.length; i++) {
@@ -199,10 +200,10 @@ final class ThisFieldHoist {
         return rewritten;
     }
 
-    private static String hoistThisFields(String body, StringBuilder decl) {
+    private static String hoistThisFields(String body, StringBuilder decl, ByteCodeClass self) {
         // The eligibility test saw no ASTORE 0 in the raw bytecode; this also covers any
         // later pass that reassigns the receiver slot.
-        if (body.indexOf("__cn1ThisObject =") >= 0 || body.indexOf("__cn1ThisObject=") >= 0) {
+        if (self == null || body.indexOf("__cn1ThisObject =") >= 0 || body.indexOf("__cn1ThisObject=") >= 0) {
             return body;
         }
         Map<String, ByteCodeField> hoisted = new LinkedHashMap<String, ByteCodeField>();
@@ -221,7 +222,7 @@ final class ThisFieldHoist {
             if (hoisted.containsKey(member)) {
                 continue;
             }
-            ByteCodeField bf = hoistable(member);
+            ByteCodeField bf = hoistable(member, self);
             if (bf != null) {
                 hoisted.put(member, bf);
             }
@@ -242,9 +243,18 @@ final class ThisFieldHoist {
 
     /// The field behind `get_field_<member>`, if caching it is sound: a final, non-volatile
     /// instance field nothing but its own class's constructors write, whose getter is the
-    /// plain inline read. `<member>` is `<owner>_<name>` with underscores on both sides, so
-    /// every split is tried and an ambiguous one is left alone.
-    private static ByteCodeField hoistable(String member) {
+    /// plain inline read, declared by `self` (the method's class) or one of its superclasses.
+    /// `<member>` is `<owner>_<name>` with underscores on both sides, so every split is tried
+    /// and an ambiguous one is left alone.
+    ///
+    /// The declaring class matters because the cast is gone by the time this runs: ParparVM's
+    /// CHECKCAST emits nothing, so `if (this instanceof Sub) s += ((Sub) this).arr[i];` in a
+    /// method of `Base` reads `get_field_Sub_arr(__cn1ThisObject)`. Where it stands, that read
+    /// runs only for a `Sub`; hoisted to the top of the method it would run for every `Base`
+    /// too, reading past the end of a smaller object and then through whatever it found
+    /// there. A field of `self` or a superclass sits at the same offset in every object
+    /// `this` can be, so reading it early reads the very value the loop would.
+    private static ByteCodeField hoistable(String member, ByteCodeClass self) {
         ByteCodeField found = null;
         for (int u = member.indexOf('_'); u > 0; u = member.indexOf('_', u + 1)) {
             String owner = member.substring(0, u);
@@ -260,7 +270,8 @@ final class ThisFieldHoist {
             }
             found = bf;
         }
-        if (found == null || !found.isFinal() || found.isVolatile() || found.isWrittenOutsideConstructor()) {
+        if (found == null || !found.isFinal() || found.isVolatile() || found.isWrittenOutsideConstructor()
+                || !declaredBySelfOrSuper(found, self)) {
             return null;
         }
         // String.nsString is declared only for Objective-C translation units, and
@@ -270,6 +281,15 @@ final class ThisFieldHoist {
             return null;
         }
         return found;
+    }
+
+    private static boolean declaredBySelfOrSuper(ByteCodeField f, ByteCodeClass self) {
+        for (ByteCodeClass c = self; c != null; c = c.getBaseClassObject()) {
+            if (c.getClsName().equals(f.getClsName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static final String[] TYPES = {"INT", "BYTE", "FLOAT", "DOUBLE", "LONG", "OBJECT", "SHORT", "CHAR"};

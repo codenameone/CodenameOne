@@ -83,6 +83,13 @@ public class ThisFieldHoistIntegrationTest {
         assertTrue(generated.contains("if (__builtin_expect((unsigned int)(__cn1AjR_i) >= (unsigned int)(__cn1f_HoistApp_a_len), 0))"),
                 "an element compared in a loop condition is not checked against the cached length");
         assertTrue(!generated.contains("__cn1f_HoistApp_swap"), "the non-final field was hoisted");
+        // subSum() reads a subclass's final array through a cast of this, which emits
+        // nothing: it must stay where it is, or a plain HoistApp would read past its end.
+        String subSum = generated.substring(generated.indexOf("HoistApp_subSum___R_int(CODENAME_ONE_THREAD_STATE"));
+        subSum = subSum.substring(0, subSum.indexOf("\n}"));
+        assertTrue(subSum.contains("get_field_HoistSub_extra(__cn1ThisObject)"),
+                "subSum() must read the subclass field through this, or the check below proves nothing:\n" + subSum);
+        assertTrue(!generated.contains("__cn1f_HoistSub_extra"), "a subclass field was hoisted into a base method");
         String argSum = generated.substring(generated.indexOf("HoistApp_argSum___int_1ARRAY_int_R_int(CODENAME_ONE_THREAD_STATE"));
         assertTrue(argSum.substring(0, argSum.indexOf("\n}")).contains("__cn1a_0_data"), "the array argument was not hoisted");
         // compound() is the stack path of a replayed compound assignment: the right-hand
@@ -93,6 +100,13 @@ public class ThisFieldHoistIntegrationTest {
         compound = compound.substring(0, compound.indexOf("\n}"));
         assertTrue(!compound.contains("BC_DUP2"), "the compound operands were not replayed:\n" + compound);
         assertTrue(compound.contains("/* LALOAD */"), "the replayed load folded, so the stack path is untested:\n" + compound);
+        // replay(): both right-hand sides change the index after the element is read (an
+        // IINC, then a call that writes the field the index comes from). The arrays are
+        // fields, so the operands are pure and the DUP2 is replayed; the run checks that the
+        // load and the store still use the index from before the change.
+        String replay = generated.substring(generated.indexOf("HoistApp_replay___R_java_lang_String(CODENAME_ONE_THREAD_STATE"));
+        replay = replay.substring(0, replay.indexOf("\n}"));
+        assertTrue(!replay.contains("BC_DUP2"), "the replay() operands were not replayed:\n" + replay);
 
         Path cmakeLists = distDir.resolve("CMakeLists.txt");
         CleanTargetIntegrationTest.replaceLibraryWithExecutableTarget(cmakeLists, "HoistApp-src");
@@ -105,7 +119,7 @@ public class ThisFieldHoistIntegrationTest {
                 Arrays.asList(buildDir.resolve("HoistApp").toString()), buildDir);
         // The same lines a JVM prints for this program.
         for (String line : new String[] {"fill 135", "float 22.5", "len 135", "over aioobe", "writeOver aioobe 45", "cond 9", "condOver aioobe", "argSum 45", "argNull npe", "argOver aioobe", "argSwap 1466",
-                "mutable 45035", "null npe", "nullWrite npe", "compound 671"}) {
+                "mutable 45035", "null npe", "nullWrite npe", "compound 671", "subSum 4 10", "replay 3 3 2 11 9 2"}) {
             assertTrue(out.contains(line), "missing '" + line + "' in:\n" + out);
         }
     }
@@ -144,6 +158,21 @@ public class ThisFieldHoistIntegrationTest {
                 + "        for (int i = 0; i < n; i++) { t += swap[i]; }\n"
                 + "        return s * 1000 + t;\n"
                 + "    }\n"
+                + "    int subSum() {\n"
+                + "        int s = 0;\n"
+                + "        for (int i = 0; i < 4; i++) { if (this instanceof HoistSub) { s += ((HoistSub) this).extra[i]; } else { s++; } }\n"
+                + "        return s;\n"
+                + "    }\n"
+                + "    int idx = 1;\n"
+                + "    int bump() { idx = 2; return 5; }\n"
+                + "    final int[] r = {1, 2, 3, 4};\n"
+                + "    final int[] q = {5, 6, 9};\n"
+                + "    String replay() {\n"
+                + "        int i = 1;\n"
+                + "        r[i] += i++;\n"
+                + "        q[idx] += bump();\n"
+                + "        return r[1] + \" \" + r[2] + \" \" + i + \" \" + q[1] + \" \" + q[2] + \" \" + idx;\n"
+                + "    }\n"
                 + "    long compound(Integer v, int k) {\n"
                 + "        acc[0] += v.intValue(); acc[k] += v.intValue(); acc[6] += v.intValue();\n"
                 + "        ic[2] -= v.intValue(); ic[k] *= 3;\n"
@@ -171,12 +200,18 @@ public class ThisFieldHoistIntegrationTest {
                 + "        for (int i = 0; i < 12; i++) { big[i] = 200 + i; }\n"
                 + "        System.out.println(\"argSwap \" + argSwap(h.a, big));\n"
                 + "        System.out.println(\"compound \" + h.compound(Integer.valueOf(7), 1));\n"
+                + "        System.out.println(\"subSum \" + h.subSum() + \" \" + new HoistSub().subSum());\n"
+                + "        System.out.println(\"replay \" + h.replay());\n"
                 + "        HoistApp z = new HoistApp(4, true);\n"
                 + "        try { z.sum(); System.out.println(\"null none\"); }\n"
                 + "        catch (NullPointerException e) { System.out.println(\"null npe\"); }\n"
                 + "        try { z.nullWrite(); System.out.println(\"nullWrite none\"); }\n"
                 + "        catch (NullPointerException e) { System.out.println(\"nullWrite npe\"); }\n"
                 + "    }\n"
+                + "}\n"
+                + "class HoistSub extends HoistApp {\n"
+                + "    final int[] extra = {1, 2, 3, 4};\n"
+                + "    HoistSub() { super(4, false); }\n"
                 + "}\n";
     }
 }

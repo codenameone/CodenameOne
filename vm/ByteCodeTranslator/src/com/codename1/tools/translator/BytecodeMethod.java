@@ -1947,7 +1947,7 @@ public class BytecodeMethod implements SignatureSet {
         hoistBodyStart = -1;
         appendMethodCBody(b);
         if (hoistBodyStart >= 0) {
-            ThisFieldHoist.apply(b, hoistBodyStart, hoistThis, hoistArgSlots, hoistArgArrays);
+            ThisFieldHoist.apply(b, hoistBodyStart, hoistThis ? clsName : null, hoistArgSlots, hoistArgArrays);
         }
         if (iteratorFactoryBodyStart < 0) {
             return;
@@ -2334,6 +2334,25 @@ public class BytecodeMethod implements SignatureSet {
         // struct lives for the whole frame so the object's references stay valid
         // until it dies with the frame; the matching TypeInstruction NEW codegen
         // initializes the header and pushes its address instead of heap-allocating.
+        //
+        // A scalar-replaced struct follows the ordinary locals' setjmp rule. Exceptions are
+        // setjmp/longjmp, and a non-volatile C local changed between the setjmp and the
+        // longjmp is INDETERMINATE after the jump. The struct's fields are written by the
+        // constructor and by every PUTFIELD on the object, which can sit inside a try region
+        // whose handler, or the code after it, reads them -- `a.n += xs[i]` in a loop that
+        // ends on a caught ArrayIndexOutOfBoundsException, then `return a.n`. At -O1 and
+        // above the fields live in registers the longjmp restores to their setjmp-time
+        // values, so the sum came back as 0. In a method that catches anything, the struct
+        // is volatile; only member accesses ever name it, so the qualifier is all it needs.
+        boolean srVolatile = FORCE_VOLATILE_LOCALS || onDeviceDebug || synchronizedMethod;
+        if (!srVolatile) {
+            for (Instruction tcScan : instructions) {
+                if (tcScan instanceof TryCatch) {
+                    srVolatile = true;
+                    break;
+                }
+            }
+        }
         for(int saIter = 0 ; saIter < instructions.size() ; saIter++) {
             Instruction saInst = instructions.get(saIter);
             if(saInst instanceof TypeInstruction) {
@@ -2346,7 +2365,7 @@ public class BytecodeMethod implements SignatureSet {
                     // is stable (assigned during optimize), independent of list pos.
                     // Use the actual NEW'd type (scalar replacement is now per-usage, not gated on
                     // the @StackAllocate annotation, so getStackAllocType() may be null here).
-                    b.append("    struct obj__").append(srMangle(saTi.getTypeName()))
+                    b.append(srVolatile ? "    volatile struct obj__" : "    struct obj__").append(srMangle(saTi.getTypeName()))
                             .append(" __cn1sr_").append(saTi.getScalarStructId()).append(";\n");
                     continue;
                 }
@@ -5294,6 +5313,10 @@ public class BytecodeMethod implements SignatureSet {
             return;
         }
         int srId = 0;
+        // Entries are recorded while validating, including for candidates that are then
+        // rejected. A rejected slot is never rewritten, so those are never read, but a map
+        // carried into another run of this pass must not hold them.
+        srPutConsumers.clear();
         // (localN, structId) of every accepted site; field reads are rewritten in
         // a deferred pass (it removes the ALOAD, which shifts indices) so the
         // matching loop below -- which only uses index-stable set() edits -- stays
