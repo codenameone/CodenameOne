@@ -27,6 +27,7 @@ import com.codename1.junit.FormTest;
 import com.codename1.ui.Button;
 import com.codename1.ui.AccessibilityColorVisionDeficiency;
 import com.codename1.ui.CheckBox;
+import com.codename1.ui.ComboBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
@@ -228,18 +229,55 @@ class AccessibilitySemanticsTest extends UITestBase {
 
         search.setText("budget");
         AccessibilityNodeSnapshot typed = find(AccessibilityInspector.snapshot(form), search);
-        assertEquals("budget", typed.getLabel());
+        assertEquals("Search files", typed.getLabel(), "a field keeps its name when something is typed");
+        assertEquals("budget", typed.getValue(), "and what is typed is its value, as a native field reads both");
         assertNull(typed.getHint(), "typed text is not a placeholder");
 
         AccessibilityNodeSnapshot hidden = find(AccessibilityInspector.snapshot(form), secret);
         assertEquals("Password", hidden.getLabel(), "a secret field is named by its hint");
+        assertNull(hidden.getValue(), "and never publishes what is in it");
         assertNull(hidden.getHint(), "but it is not empty, so the name is not shown as a placeholder");
         assertEquals(Boolean.TRUE, hidden.getObscured());
 
         search.setText("");
         search.setAccessibilityText("Find");
-        assertNull(find(AccessibilityInspector.snapshot(form), search).getHint(),
-                "a name the application gave is not the placeholder");
+        AccessibilityNodeSnapshot renamed = find(AccessibilityInspector.snapshot(form), search);
+        assertEquals("Find", renamed.getLabel(), "a name the application gave is the name");
+        assertEquals("Search files", renamed.getHint(), "and the placeholder is still read, after it");
+    }
+
+    @FormTest
+    void aLabelledFieldIsReadByItsNameAndItsText() {
+        Form form = form();
+        Label caption = place(form, new Label("Name"), 10, 10, 200, 35);
+        TextField name = place(form, new TextField("Logo"), 10, 50, 200, 35);
+        name.setLabelForComponent(caption);
+        TextField bare = place(form, new TextField("Logo"), 10, 90, 200, 35);
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot named = find(tree, name);
+        assertEquals("Name", named.getLabel(), "the associated label names the field");
+        assertEquals("Logo", named.getValue(), "and what is in it is still read, as its value");
+        AccessibilityNodeSnapshot unnamed = find(tree, bare);
+        assertEquals("Logo", unnamed.getLabel(), "a field with no name is read by its text");
+        assertNull(unnamed.getValue(), "once");
+
+        name.setText("");
+        AccessibilityNodeSnapshot emptied = find(AccessibilityInspector.snapshot(form), name);
+        assertEquals("Name", emptied.getLabel());
+        assertNull(emptied.getValue());
+        assertEquals("Name", emptied.getHint(), "an empty field's name is shown as its placeholder, not as typed text");
+
+        Label modeCaption = place(form, new Label("Blend mode"), 10, 130, 200, 35);
+        ComboBox<Object> mode = place(form, new ComboBox<Object>("Normal", "Multiply"), 10, 170, 200, 35);
+        mode.setLabelForComponent(modeCaption);
+        AccessibilityNodeSnapshot picker = find(AccessibilityInspector.snapshot(form), mode);
+        assertEquals("Blend mode", picker.getLabel(), "a labelled picker is named by its label");
+        assertEquals("Normal", picker.getValue(), "and its choice is read too, as its value");
+        assertEquals(AccessibilityRole.COMBO_BOX, picker.getRole(), "it is a picker, not a list");
+        assertTrue(picker.getAction(AccessibilityAction.INCREMENT).perform(mode, null),
+                "adjusted to the next choice, as a native picker is");
+        assertEquals("Multiply", find(AccessibilityInspector.snapshot(form), mode).getValue());
     }
 
     @FormTest

@@ -952,6 +952,24 @@ public final class AccessibilityManager {
                 builder.actions.add(new AccessibilityAction(AccessibilityAction.SCROLL_BACKWARD, null,
                                                             new ListScrollHandler(list, -1)));
             }
+            if (list instanceof com.codename1.ui.ComboBox) {
+                // A picker is adjusted to its next or previous choice, as a native one is, and
+                // read by its name and its choice, "Blend mode, Normal": the choice is its value
+                // whenever something else names it.
+                if (list.size() > 0 && !hasAction(builder.actions, AccessibilityAction.INCREMENT)) {
+                    builder.actions.add(new AccessibilityAction(AccessibilityAction.INCREMENT, null,
+                                                                new ListScrollHandler(list, 1)));
+                }
+                if (list.size() > 0 && !hasAction(builder.actions, AccessibilityAction.DECREMENT)) {
+                    builder.actions.add(new AccessibilityAction(AccessibilityAction.DECREMENT, null,
+                                                                new ListScrollHandler(list, -1)));
+                }
+                int chosen = list.getSelectedIndex();
+                String choice = chosen < 0 || chosen >= list.size() ? null : list.getAccessibilityItemText(chosen);
+                if (builder.value == null && !isEmpty(choice) && !choice.equals(builder.label)) {
+                    builder.value = choice;
+                }
+            }
         }
         if (component instanceof TextArea) {
             final TextArea text = (TextArea) component;
@@ -997,6 +1015,10 @@ public final class AccessibilityManager {
         }
         if (component instanceof TextArea) {
             return AccessibilityRole.TEXT_FIELD;
+        }
+        if (component instanceof com.codename1.ui.ComboBox) {
+            // a closed picker showing one choice, not a list of them
+            return AccessibilityRole.COMBO_BOX;
         }
         if (component instanceof com.codename1.ui.List) {
             return AccessibilityRole.LIST;
@@ -1116,13 +1138,30 @@ public final class AccessibilityManager {
         if (builder.obscured == null) {
             builder.obscured = Boolean.valueOf((text.getConstraint() & TextArea.PASSWORD) != 0);
         }
-        // An empty field is named by its hint (Component.getAccessibilityText), and a port has to
-        // know that the name is a placeholder and not typed text to present it as its own field
-        // does: the hint says so, and only while the field is empty.
+        String content = text.getText();
         String placeholder = text.getHint();
-        if (builder.hint == null && isEmpty(text.getText()) && !isEmpty(placeholder)
-                && placeholder.equals(builder.label)) {
-            builder.hint = placeholder;
+        if (isEmpty(content)) {
+            // An empty field is read by its name -- its placeholder (Component.getAccessibilityText),
+            // an associated Label or one the application gave -- and a port has to know that the
+            // name is not typed text to present it as its own field does: a hint equal to the
+            // name says so, and only while the field is empty. A port reads such a hint once. A
+            // field named by something else still has its placeholder read, as its hint.
+            if (builder.hint == null && !isEmpty(builder.label)) {
+                builder.hint = isEmpty(placeholder) ? builder.label : placeholder;
+            }
+        } else if (builder.value == null && !Boolean.TRUE.equals(builder.obscured)) {
+            // A field with text in it that also has a name -- one the application gave, an
+            // associated Label, or its hint -- is read by both, "Name, Logo", as a native field
+            // is: the name is its label and the text its value. A field with no name is read by
+            // its text alone, and a secret one never publishes it.
+            if (!content.equals(builder.label)) {
+                if (!isEmpty(builder.label)) {
+                    builder.value = content;
+                }
+            } else if (!isEmpty(placeholder)) {
+                builder.label = placeholder;
+                builder.value = content;
+            }
         }
     }
 

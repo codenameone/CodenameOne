@@ -639,7 +639,7 @@ public class ArtEditor extends Container implements ArtListener {
                 }
             }
         });
-        inspector.add(new Label("Blend mode", "ArtEditorField")).add(blend);
+        inspector.add(fieldLabel("Blend mode", blend)).add(blend);
         final CheckBox locked = new CheckBox("Locked");
         locked.setSelected(n.isLocked());
         locked.addActionListener(new ActionListener() {
@@ -657,7 +657,7 @@ public class ArtEditor extends Container implements ArtListener {
                     model.setText((TextNode) n, text.getText());
                 }
             });
-            inspector.add(new Label("Text", "ArtEditorField")).add(text);
+            inspector.add(fieldLabel("Text", text)).add(text);
         }
         if (n instanceof ShapeNode) {
             final ShapeNode s = (ShapeNode) n;
@@ -789,10 +789,10 @@ public class ArtEditor extends Container implements ArtListener {
         }
     }
 
-    // The visible name of a slider, which is also what a screen reader calls it: they were
-    // read as "slider" and nothing else. Only for a field with no text of its own, which an
-    // associated label would replace -- a text field would no longer read what is in it.
-    private static Label fieldLabel(String text, Slider field) {
+    // The visible name of a field, which is also what a screen reader calls it: the sliders were
+    // read as "slider" and nothing else, and the text and the blend mode by what they held. The
+    // field's own text or choice is still read, after its name.
+    private static Label fieldLabel(String text, Component field) {
         Label l = new Label(text, "ArtEditorField");
         field.setLabelForComponent(l);
         return l;

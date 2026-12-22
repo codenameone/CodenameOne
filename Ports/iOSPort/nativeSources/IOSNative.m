@@ -20464,7 +20464,8 @@ static UIAccessibilityTraits CN1AccessibilityTraitsForNode(NSDictionary *node) {
     if ([role isEqualToString:@"SEARCH_FIELD"]) traits |= UIAccessibilityTraitSearchField;
     if ([role isEqualToString:@"HEADING"] || [CN1JSONValue(node, @"headingLevel") intValue] > 0)
         traits |= UIAccessibilityTraitHeader;
-    if ([role isEqualToString:@"SLIDER"] || [role isEqualToString:@"SPIN_BUTTON"])
+    if ([role isEqualToString:@"SLIDER"] || [role isEqualToString:@"SPIN_BUTTON"]
+            || [role isEqualToString:@"COMBO_BOX"])
         traits |= UIAccessibilityTraitAdjustable;
     if ([CN1JSONValue(node, @"selected") boolValue]) traits |= UIAccessibilityTraitSelected;
     id enabled = CN1JSONValue(node, @"enabled");

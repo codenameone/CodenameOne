@@ -165,14 +165,25 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         for (Long childId : node.getChildIds()) info.addChild(host, virtualIdFor(childId.longValue()));
 
         String label = node.getLabel();
-        if (usesText(node.getRole())) info.setText(label);
-        else info.setContentDescription(label);
-        if (Build.VERSION.SDK_INT >= 26 && node.getHint() != null) {
-            info.setHintText(node.getHint());
-            // An empty field is named by its hint. An EditText reports that hint as its text and
-            // says it is showing the hint, so TalkBack reads it as a placeholder, not as typed text.
-            boolean field = node.getRole() == AccessibilityRole.TEXT_FIELD || node.getRole() == AccessibilityRole.SEARCH_FIELD;
-            info.setShowingHintText(field && node.getHint().equals(label));
+        String value = node.getValue();
+        boolean hasValue = value != null && value.length() > 0;
+        boolean field = node.getRole() == AccessibilityRole.TEXT_FIELD || node.getRole() == AccessibilityRole.SEARCH_FIELD;
+        if (field && hasValue) {
+            // a named field with text in it: an EditText's text is what is typed, and its name
+            // is the hint TalkBack reads after it
+            info.setText(value);
+            if (Build.VERSION.SDK_INT >= 26) info.setHintText(node.getHint() != null ? node.getHint() : label);
+            else if (label != null && label.length() > 0) info.setContentDescription(label + ", " + value);
+        } else {
+            if (usesText(node.getRole())) info.setText(label);
+            else info.setContentDescription(!hasValue ? label : label == null || label.length() == 0 ? value
+                    : label + ", " + value);
+            if (Build.VERSION.SDK_INT >= 26 && node.getHint() != null) {
+                info.setHintText(node.getHint());
+                // An empty field is named by its hint. An EditText reports that hint as its text
+                // and says it is showing the hint, so TalkBack reads it as a placeholder.
+                info.setShowingHintText(field && node.getHint().equals(label));
+            }
         }
         info.setPassword(Boolean.TRUE.equals(node.getObscured()));
         if (Build.VERSION.SDK_INT >= 19 && node.getRoleDescription() != null) {
@@ -457,6 +468,7 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
             case SLIDER: return "android.widget.SeekBar";
             case PROGRESS_BAR: return "android.widget.ProgressBar";
             case LIST: return "android.widget.ListView";
+            case COMBO_BOX: return "android.widget.Spinner";
             case GRID: return "android.widget.GridView";
             case IMAGE: return "android.widget.ImageView";
             case TAB: return "android.app.ActionBar$Tab";

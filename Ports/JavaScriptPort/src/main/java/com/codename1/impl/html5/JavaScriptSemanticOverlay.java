@@ -1332,7 +1332,8 @@ public final class JavaScriptSemanticOverlay {
             out.put("aria-label", accessibleName);
         }
         String description = node.getDescription();
-        if (node.getHint() != null) {
+        // an empty field's hint is its name, which aria-label reads already
+        if (node.getHint() != null && !node.getHint().equals(accessibleName)) {
             description = description == null ? node.getHint() : description + ". " + node.getHint();
         }
         if (node.getValidationError() != null) {

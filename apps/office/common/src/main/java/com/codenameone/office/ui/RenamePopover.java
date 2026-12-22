@@ -236,6 +236,8 @@ public final class RenamePopover {
 
     private static Container row(String label, Component value) {
         Label l = new Label(label, "RenameLabel");
+        // what a screen reader calls the field, read before what is in it
+        value.setLabelForComponent(l);
         Container c = new Container(new BorderLayout(), "RenameRow");
         c.add(BorderLayout.WEST, l);
         c.add(BorderLayout.CENTER, value);

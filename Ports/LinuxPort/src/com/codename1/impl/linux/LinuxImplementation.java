@@ -1446,7 +1446,8 @@ public class LinuxImplementation extends CodenameOneImplementation {
 
     private String joinDescription(AccessibilityNodeSnapshot node) {
         StringBuilder out = new StringBuilder();
-        if (node.getHint() != null) out.append(node.getHint());
+        // an empty field's hint is its name, which is read already
+        if (node.getHint() != null && !node.getHint().equals(node.getLabel())) out.append(node.getHint());
         if (node.getDescription() != null) {
             if (out.length() > 0) out.append(". ");
             out.append(node.getDescription());

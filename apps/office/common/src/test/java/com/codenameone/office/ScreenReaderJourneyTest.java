@@ -52,6 +52,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -188,6 +189,24 @@ public class ScreenReaderJourneyTest {
         }
         assertNotNull(logo, "a shape is read by its name where it is drawn: " + named + tree.toJson());
         assertNotNull(logo.getAction(AccessibilityAction.ACTIVATE), "and can be picked: " + named);
+
+        final AccessibilityAction pick = logo.getAction(AccessibilityAction.ACTIVATE);
+        UserInput.onEdt(() -> pick.perform(v, null));
+        UserInput.settle();
+        // the inspector's field for that name: what it is, then what it holds -- it was read as
+        // "Logo, text field" and nothing said that it was the name
+        AccessibilityNodeSnapshot field = null;
+        StringBuilder fields = new StringBuilder();
+        for (AccessibilityNodeSnapshot n : tree().getNodes().values()) {
+            if (n.getRole() == AccessibilityRole.TEXT_FIELD) {
+                fields.append(n.getLabel()).append('=').append(n.getValue()).append("; ");
+                if ("Logo".equals(n.getValue())) {
+                    field = n;
+                }
+            }
+        }
+        assertNotNull(field, "the name field reads what it holds as its value: " + fields);
+        assertEquals("Name", field.getLabel(), "and is called by what it is: " + fields);
     }
 
     private static void open(PartKind kind, String title) {
