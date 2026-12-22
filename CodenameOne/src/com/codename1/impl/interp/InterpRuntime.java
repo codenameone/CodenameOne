@@ -1373,7 +1373,11 @@ public final class InterpRuntime {
                 // with an empty trace, which needs no stack to build. One frame
                 // up there is more room, and the cancel propagates normally.
                 if (cancelRequested) {
-                    throw new InterpThrowable(new InterpCancelled("stopped by request"), new String[0]);
+                    // The host throwable is replaced on purpose: it is the
+                    // overflow (or whatever else) the stop interrupted, and the
+                    // run ends as a cancellation, not as that failure.
+                    throw new InterpThrowable(new InterpCancelled("stopped by request"),  //NOPMD PreserveStackTrace - replaced on purpose, see above
+                            new String[0]);
                 }
                 int handler = findHandler(m, insn, hostThrown, false);
                 if (handler < 0) {
