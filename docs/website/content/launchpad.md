@@ -61,8 +61,8 @@ Make a launch page for this app with a waitlist, referral rewards and the web
 build running on the page. Show me the draft before you publish it.
 ```
 
-Publishing, exporting addresses and inviting testers each wait for your
-approval. See [Build and ship an app with an AI agent](/agents/) for connecting
+Over the MCP connection, publishing, exporting addresses and inviting testers
+each wait for your approval. See [Build and ship an app with an AI agent](/agents/) for connecting
 the agent.
 
 ## Or keep it in the project

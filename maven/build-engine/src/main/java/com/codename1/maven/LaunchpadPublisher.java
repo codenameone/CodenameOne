@@ -36,7 +36,9 @@ import org.json.JSONObject;
 /// Launchpad as code: the launch site of an app kept in the project as
 /// `launchpad/site.json` and sent to the build cloud, which serves it at
 /// `/launch/<slug>`. The file holds `slug` and `spec` (the content the agent
-/// skill's launchpad reference describes), and optionally `betaProgramId`.
+/// skill's launchpad reference describes), and optionally `betaProgramId`: a
+/// program's id links it, `null` unlinks it, and leaving the key out keeps
+/// whatever link the site has (one made in the console survives a push).
 ///
 /// A push creates the site the first time and replaces its content after that,
 /// matched by slug. A new site stays a draft, opened through the preview link it
@@ -143,6 +145,11 @@ public final class LaunchpadPublisher {
     /// Note that a run without `live` still changes a site that is already `LIVE`: its content is
     /// replaced in public at once. That is how a live page gets a fix; the log says so.
     ///
+    /// `live` publishes under the developer's own sign-in, as `cn1:metadata-push` changes a public
+    /// store listing. The approvals an agent waits for bound the token it holds over MCP, which
+    /// BuildCloud refuses on the routes this goal calls; they cannot bound a tool the developer runs
+    /// (or lets an agent run) with their own sign-in. The agent skill says to ask before adding it.
+    ///
     /// @param token a bearer token; see [StoreMetadata#resolveToken]
     /// @param pkg the app's package, so the waitlist shows in its analytics; may be null
     /// @return the site's preview (draft) or public URL
@@ -158,7 +165,10 @@ public final class LaunchpadPublisher {
             body.put("packageName", pkg.trim());
         }
         if (site.has("betaProgramId")) {
-            body.put("betaProgramId", site.get("betaProgramId"));
+            // The server keeps the stored link for a null and unlinks for a blank, so an explicit
+            // null in the file is sent as the blank that unlinks.
+            Object beta = site.get("betaProgramId");
+            body.put("betaProgramId", JSONObject.NULL.equals(beta) ? "" : beta);
         }
         String id = find(base, token, slug);
         StoreMetadata.HttpResult r;
@@ -177,10 +187,21 @@ public final class LaunchpadPublisher {
                     "{\"status\":\"LIVE\"}"), "publish the site");
             log.info("Published: the page is public now.");
         }
-        String url = base + ("LIVE".equals(saved.optString("status")) ? saved.optString("url")
-                : saved.optString("previewUrl"));
-        log.info(("LIVE".equals(saved.optString("status")) ? "Live at " : "Draft preview (only you can see it): ")
-                + url);
+        String status = saved.optString("status");
+        String url;
+        if ("LIVE".equals(status)) {
+            url = base + saved.optString("url");
+            log.info("Live at " + url);
+        } else if ("DRAFT".equals(status)) {
+            url = base + saved.optString("previewUrl");
+            log.info("Draft preview (only you can see it): " + url);
+        } else {
+            // A closed site shows visitors no page, and its preview key opens only a draft, so there
+            // is no link to print that works.
+            url = base + saved.optString("url");
+            log.warn("The site is " + status + ", so " + url + " shows no page. Publish again with"
+                    + " -Dlive=true (-Plive=true for Gradle) to reopen it.");
+        }
         return url;
     }
 

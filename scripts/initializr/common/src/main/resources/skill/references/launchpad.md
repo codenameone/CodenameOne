@@ -101,14 +101,15 @@ Block kinds: `hero`, `features`, `mock`, `waitlist`, `stats`, `rewards`,
 `midnight`, `paper`, `sunset`. Accents: `blue`, `violet`, `green`, `orange`,
 `pink`, `teal`.
 Field kinds: `text`, `select`, `checkbox`; the names `email`, `ref`, `variant`,
-`firstName`, `platform`, `website`, `stamp`, `title` and `body` are reserved. A variant without `blocks` keeps the
+`firstname`, `platform`, `website`, `stamp`, `title` and `body` are reserved. A variant without `blocks` keeps the
 base page's blocks; the base page is variant `a`.
 
 ### Keep it in the project
 
 For a launch the developer wants versioned with the app, write the site to
 `launchpad/site.json` in the Codename One project as
-`{"slug": "orbit", "spec": {...}}` (plus `betaProgramId` when linked) and run
+`{"slug": "orbit", "spec": {...}}` (plus `betaProgramId` when linked; `null`
+unlinks the program, and leaving it out keeps the current link) and run
 `mvn cn1:launchpad-publish` (`gradle cn1LaunchpadPublish`). The first run
 writes a starter file if none exists. Later runs create or update the site by
 slug and print the link. A new site stays a draft; a site that is already live

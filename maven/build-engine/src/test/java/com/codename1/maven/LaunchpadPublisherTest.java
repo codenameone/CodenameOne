@@ -54,6 +54,7 @@ class LaunchpadPublisherTest {
     private final List<String> auth = new ArrayList<String>();
     private String base;
     private String existing = "";
+    private String putStatus = "DRAFT";
 
     @BeforeEach
     void start() throws IOException {
@@ -72,7 +73,8 @@ class LaunchpadPublisherTest {
             } else {
                 reply(ex, new JSONObject(body).getJSONObject("spec").has("bad") ? 400 : 200,
                         new JSONObject(body).getJSONObject("spec").has("bad") ? "{\"message\":\"unknown block kind\"}"
-                                : "{\"id\":\"s1\",\"status\":\"DRAFT\",\"previewUrl\":\"/launch/orbit?preview=s1\"}");
+                                : "{\"id\":\"s1\",\"status\":\"" + putStatus + "\",\"url\":\"/launch/orbit\","
+                                        + "\"previewUrl\":\"/launch/orbit?preview=s1\"}");
             }
         });
         server.start();
@@ -143,6 +145,26 @@ class LaunchpadPublisherTest {
         for (String a : auth) {
             assertEquals("Bearer t", a, "every call carries the build client's token");
         }
+    }
+
+    @Test
+    void aClosedSiteGetsNoPreviewLinkAndANullBetaProgramUnlinks(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("site.json").toFile();
+        Files.write(file.toPath(), "{\"slug\":\"orbit\",\"spec\":{},\"betaProgramId\":null}"
+                .getBytes(StandardCharsets.UTF_8));
+        existing = "{\"id\":\"s1\",\"slug\":\"orbit\"}";
+        putStatus = "CLOSED";
+        // The preview key opens only a draft, so a closed site's preview link would be a 404.
+        assertEquals(base + "/launch/orbit", new LaunchpadPublisher(new SystemStreamLog())
+                .publish(base, "t", file, null, false));
+        JSONObject sent = new JSONObject(requests.get(1).substring(requests.get(1).indexOf('{')));
+        assertEquals("", sent.getString("betaProgramId"), "a blank is what the server reads as unlink");
+
+        requests.clear();
+        Files.write(file.toPath(), "{\"slug\":\"orbit\",\"spec\":{}}".getBytes(StandardCharsets.UTF_8));
+        new LaunchpadPublisher(new SystemStreamLog()).publish(base, "t", file, null, false);
+        assertFalse(new JSONObject(requests.get(1).substring(requests.get(1).indexOf('{'))).has("betaProgramId"),
+                "a file without the key keeps the link the site has");
     }
 
     @Test
