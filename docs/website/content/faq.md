@@ -8,7 +8,7 @@ ShowToc: true
 
 ## Start Here
 
-Codename One is a cross-platform framework for building native mobile and desktop apps with Java or Kotlin.
+Codename One is a cross-platform framework for building native mobile and desktop apps with Java, Kotlin or Python.
 
 > Looking for a fast answer? Start with **Pricing**, **Documentation**, or **Stack Overflow** below.
 

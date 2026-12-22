@@ -1,0 +1,64 @@
+actix SAMPLE POST 200 req_bytes 2519 resp_bytes 2543 lines 20 total 760.0 id 1001 hdr {'content-length': '2543', 'connection': 'close', 'content-type': 'application/json'} tail Widget number 19 for the difference engine","quantity":2,"unitPrice":28.5}],"total":760.0}
+actix SAMPLE GET 200 resp_bytes 2252
+actix SAMPLE LIST 200 resp_bytes 219757
+actix SAMPLE BAD qty0 400 b'sku must not be empty and quantity must be at least 1'
+actix SAMPLE BAD malformed 400 b'Json deserialize error: EOF while parsing an object at line '
+actix SAMPLE BAD truncated 400 b'Json deserialize error: EOF while parsing an object at line '
+actix SAMPLE BAD emptysku 400 b'sku must not be empty and quantity must be at least 1'
+actix POST c8 {"rps": 171635, "status": {"200": 686721}, "err": {"aborted due to deadline": 6}, "oha_bytes_per_resp": 2545, "p99_ms": 0.165, "n": 686721, "srv_cpu_s_per_100k": 0.89, "srv_cores_used": 1.4, "cli_cores_used": 0.77, "lo_bytes_per_req": 5463, "lo_pkts_per_req": 2.0, "lo_MBps": 856}
+actix threads (4, {'0-1': 4})
+actix GET c8 {"rps": 173988, "status": {"200": 696057}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 2252, "p99_ms": 0.104, "n": 696057, "srv_cpu_s_per_100k": 0.63, "srv_cores_used": 0.97, "cli_cores_used": 0.73, "lo_bytes_per_req": 2600, "lo_pkts_per_req": 2.0, "lo_MBps": 398}
+actix LIST c8 {"rps": 7281, "status": {"200": 29131}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 219757, "p99_ms": 1.347, "n": 29131, "srv_cpu_s_per_100k": 26.64, "srv_cores_used": 1.92, "cli_cores_used": 0.16, "lo_bytes_per_req": 220385, "lo_pkts_per_req": 6.08, "lo_MBps": 1585}
+actix HELLO c8 {"rps": 178586, "status": {"200": 714433}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 23, "p99_ms": 0.1, "n": 714433, "srv_cpu_s_per_100k": 0.36, "srv_cores_used": 0.57, "cli_cores_used": 0.71, "lo_bytes_per_req": 364, "lo_pkts_per_req": 2.0, "lo_MBps": 59}
+actix BAD c8 qty0 {"rps": 187976, "status": {"400": 752233}, "err": {"aborted due to deadline": 6}, "oha_bytes_per_resp": 53}
+actix BAD c8 malformed {"rps": 192770, "status": {"400": 771318}, "err": {"aborted due to deadline": 6}, "oha_bytes_per_resp": 73}
+actix BAD c8 truncated {"rps": 173795, "status": {"400": 695296}, "err": {"aborted due to deadline": 6}, "oha_bytes_per_resp": 73}
+actix LC POST c8 {"rps": 134924, "n": 539799, "non200": 0, "closed": 0, "resp_bytes_avg": 2656.0, "body_min": 2545, "body_max": 2546, "req_bytes": 2634, "srv_cpu_s_per_100k": 0.95, "srv_cores_used": 1.28, "cli_cores_used": 0.63, "lo_bytes_per_req": 5394, "lo_pkts_per_req": 2.0, "lo_MBps": 727}
+go-std SAMPLE POST 200 req_bytes 2519 resp_bytes 2542 lines 20 total 760 id 1001 hdr {'Content-Type': 'application/json', 'Connection': 'close', 'Transfer-Encoding': 'chunked'} tail "Widget number 19 for the difference engine","quantity":2,"unitPrice":28.5}],"total":760}
+
+go-std SAMPLE GET 200 resp_bytes 2251
+go-std SAMPLE LIST 200 resp_bytes 219558
+go-std SAMPLE BAD qty0 400 b'sku must not be empty and quantity must be at least 1\n'
+go-std SAMPLE BAD malformed 400 b'bad json\n'
+go-std SAMPLE BAD truncated 400 b'bad json\n'
+go-std SAMPLE BAD emptysku 400 b'sku must not be empty and quantity must be at least 1\n'
+go-std POST c8 {"rps": 49104, "status": {"200": 196460}, "err": {"aborted due to deadline": 7}, "oha_bytes_per_resp": 2544, "p99_ms": 0.575, "n": 196460, "srv_cpu_s_per_100k": 3.13, "srv_cores_used": 1.5, "cli_cores_used": 0.33, "lo_bytes_per_req": 5480, "lo_pkts_per_req": 2.0, "lo_MBps": 263}
+go-std threads (6, {'0-1': 6})
+go-std GET c8 {"rps": 138579, "status": {"200": 554562}, "err": {"aborted due to deadline": 7}, "oha_bytes_per_resp": 2251, "p99_ms": 0.199, "n": 554562, "srv_cpu_s_per_100k": 0.94, "srv_cores_used": 1.27, "cli_cores_used": 0.64, "lo_bytes_per_req": 2617, "lo_pkts_per_req": 2.0, "lo_MBps": 351}
+go-std LIST c8 {"rps": 6794, "status": {"200": 27183}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 219558, "p99_ms": 2.678, "n": 27183, "srv_cpu_s_per_100k": 28.29, "srv_cores_used": 1.89, "cli_cores_used": 0.17, "lo_bytes_per_req": 220274, "lo_pkts_per_req": 8.41, "lo_MBps": 1474}
+go-std HELLO c8 {"rps": 152298, "status": {"200": 609316}, "err": {"aborted due to deadline": 7}, "oha_bytes_per_resp": 24, "p99_ms": 0.178, "n": 609316, "srv_cpu_s_per_100k": 0.65, "srv_cores_used": 0.96, "cli_cores_used": 0.63, "lo_bytes_per_req": 365, "lo_pkts_per_req": 2.0, "lo_MBps": 54}
+go-std BAD c8 qty0 {"rps": 49048, "status": {"400": 196236}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 54}
+go-std BAD c8 malformed {"rps": 83347, "status": {"400": 333425}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 9}
+go-std BAD c8 truncated {"rps": 127605, "status": {"400": 510922}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 9}
+dotnet SAMPLE POST 200 req_bytes 2519 resp_bytes 2541 lines 20 total 760 id 1001 hdr {'Connection': 'close', 'Content-Type': 'application/json; charset=utf-8', 'Server': 'Kestrel', 'Transfer-Encoding': 'chunked'} tail :"Widget number 19 for the difference engine","quantity":2,"unitPrice":28.5}],"total":760}
+dotnet SAMPLE GET 200 resp_bytes 2250
+dotnet SAMPLE LIST 200 resp_bytes 219557
+dotnet SAMPLE BAD qty0 400 b''
+dotnet SAMPLE BAD malformed 400 b''
+dotnet SAMPLE BAD truncated 400 b''
+dotnet SAMPLE BAD emptysku 400 b''
+dotnet POST c8 {"rps": 61610, "status": {"200": 246767}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 2543, "p99_ms": 0.572, "n": 246767, "srv_cpu_s_per_100k": 2.53, "srv_cores_used": 1.54, "cli_cores_used": 0.34, "lo_bytes_per_req": 5511, "lo_pkts_per_req": 2.0, "lo_MBps": 334}
+dotnet threads (16, {'0-1': 13, '0': 2, '1': 1})
+dotnet GET c8 {"rps": 113944, "status": {"200": 456057}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 2250, "p99_ms": 0.15, "n": 456057, "srv_cpu_s_per_100k": 1.36, "srv_cores_used": 1.48, "cli_cores_used": 0.58, "lo_bytes_per_req": 2649, "lo_pkts_per_req": 2.01, "lo_MBps": 288}
+dotnet LIST c8 {"rps": 4044, "status": {"200": 16176}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 219557, "p99_ms": 4.338, "n": 16176, "srv_cpu_s_per_100k": 46.86, "srv_cores_used": 1.87, "cli_cores_used": 0.15, "lo_bytes_per_req": 220582, "lo_pkts_per_req": 10.62, "lo_MBps": 881}
+dotnet HELLO c8 {"rps": 127931, "status": {"200": 511863}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 23, "p99_ms": 0.131, "n": 511863, "srv_cpu_s_per_100k": 1.21, "srv_cores_used": 1.46, "cli_cores_used": 0.58, "lo_bytes_per_req": 416, "lo_pkts_per_req": 2.02, "lo_MBps": 50}
+dotnet BAD c8 qty0 {"rps": 68362, "status": {"400": 273489}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 0}
+dotnet BAD c8 malformed {"rps": 40602, "status": {"400": 162492}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 0}
+dotnet BAD c8 truncated {"rps": 42858, "status": {"400": 171498}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 0}
+dotnet LC POST c8 {"rps": 56004, "n": 224056, "non200": 0, "closed": 0, "resp_bytes_avg": 2703.0, "body_min": 2555, "body_max": 2555, "req_bytes": 2634, "srv_cpu_s_per_100k": 2.58, "srv_cores_used": 1.45, "cli_cores_used": 0.27, "lo_bytes_per_req": 5441, "lo_pkts_per_req": 2.0, "lo_MBps": 304}
+cn1 SAMPLE POST 200 req_bytes 2519 resp_bytes 2543 lines 20 total 760.0 id 1001 hdr {'Content-Type': 'application/json; charset=utf-8', 'Content-Length': '2543', 'Connection': 'close'} tail Widget number 19 for the difference engine","quantity":2,"unitPrice":28.5}],"total":760.0}
+cn1 SAMPLE GET 200 resp_bytes 2252
+cn1 SAMPLE LIST 200 resp_bytes 219757
+cn1 SAMPLE BAD qty0 400 b'{"status":400,"error":"Bad Request","errors":[{"field":"line'
+cn1 SAMPLE BAD malformed 400 b'The request body is not valid JSON'
+cn1 SAMPLE BAD truncated 400 b'The request body is not valid JSON'
+cn1 SAMPLE BAD emptysku 400 b'{"status":400,"error":"Bad Request","errors":[{"field":"line'
+cn1 POST c8 {"rps": 66827, "status": {"200": 267359}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 2545, "p99_ms": 1.474, "n": 267359, "srv_cpu_s_per_100k": 2.35, "srv_cores_used": 1.54, "cli_cores_used": 0.38, "lo_bytes_per_req": 5502, "lo_pkts_per_req": 2.0, "lo_MBps": 360}
+cn1 threads (5, {'0-1': 5})
+cn1 GET c8 {"rps": 186622, "status": {"200": 746729}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 2252, "p99_ms": 0.069, "n": 746729, "srv_cpu_s_per_100k": 0.91, "srv_cores_used": 1.61, "cli_cores_used": 0.75, "lo_bytes_per_req": 2639, "lo_pkts_per_req": 2.0, "lo_MBps": 469}
+cn1 LIST c8 {"rps": 9495, "status": {"200": 37988}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 219757, "p99_ms": 1.385, "n": 37988, "srv_cpu_s_per_100k": 19.9, "srv_cores_used": 1.86, "cli_cores_used": 0.18, "lo_bytes_per_req": 220427, "lo_pkts_per_req": 7.07, "lo_MBps": 2056}
+cn1 HELLO c8 {"rps": 213548, "status": {"200": 854564}, "err": {"aborted due to deadline": 5}, "oha_bytes_per_resp": 23, "p99_ms": 0.065, "n": 854564, "srv_cpu_s_per_100k": 0.81, "srv_cores_used": 1.63, "cli_cores_used": 0.79, "lo_bytes_per_req": 403, "lo_pkts_per_req": 2.0, "lo_MBps": 81}
+cn1 BAD c8 qty0 {"rps": 35484, "status": {"400": 141999}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 1857}
+cn1 BAD c8 malformed {"rps": 65760, "status": {"400": 263076}, "err": {"aborted due to deadline": 7}, "oha_bytes_per_resp": 34}
+cn1 BAD c8 truncated {"rps": 91920, "status": {"400": 367831}, "err": {"aborted due to deadline": 8}, "oha_bytes_per_resp": 34}
+cn1 LC POST c8 {"rps": 57910, "n": 231704, "non200": 0, "closed": 0, "resp_bytes_avg": 2694.0, "body_min": 2545, "body_max": 2545, "req_bytes": 2634, "srv_cpu_s_per_100k": 2.83, "srv_cores_used": 1.64, "cli_cores_used": 0.17, "lo_bytes_per_req": 5432, "lo_pkts_per_req": 2.0, "lo_MBps": 314}

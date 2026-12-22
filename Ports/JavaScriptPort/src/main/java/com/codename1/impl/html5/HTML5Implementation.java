@@ -5340,6 +5340,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         // Passkeys through the page's navigator.credentials.
         HTML5WebAuthn.install();
+        // The companion browser extension, when there is one. Started here rather than on first
+        // use: a tap in the extension's popup may be what opened this tab.
+        HTML5ExtensionBridge.install();
         // Set the locale
         installBeforeUnload();
         
@@ -13090,9 +13093,23 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @JSBody(script="return (typeof document !== 'undefined' && document.documentElement) ? document.documentElement.getAttribute('data-cn1-app-version') : null")
     private native static String getBuildVersion_();
     
+    private boolean bundleStamped;
+
+    /// True when the page carries the build's own version stamp rather than the AppVersion
+    /// fallback getBuildVersion() answers without one.
+    private boolean isBundleStamped() {
+        getBuildVersion();
+        return bundleStamped;
+    }
+
     public String getBuildVersion() {
         if (buildVersion == null) {
             buildVersion = getBuildVersion_();
+            bundleStamped = buildVersion != null && buildVersion.length() > 0
+                    && buildVersion.indexOf('{') == -1;
+            if (!bundleStamped) {
+                buildVersion = null;
+            }
         }
         if (buildVersion == null) {
             buildVersion = Display.getInstance().getProperty("AppVersion", "1.0");
@@ -13658,15 +13675,31 @@ public class HTML5Implementation extends CodenameOneImplementation {
             bundledAssetMissCache.add(url);
         }
 
-        if (isMediaResource(url)){
+        // Before the media branch, so bundled audio and video are versioned too; whether it is
+        // media is decided on the plain name, since the test reads the extension.
+        boolean media = isMediaResource(url);
+        // A packaged bundle stamps a hash of itself on <html data-cn1-app-version>
+        // (JavaScriptCacheBusting), and every file of the bundle is then fetched under it, so the
+        // HTTP cache cannot pair this build's code with an older build's theme or resource. That
+        // covers the root-level theme.res and CN1Resource.res as well as assets/, and leaves
+        // alone anything that is not a plain relative path (a scheme, an absolute path, a query).
+        // Without a stamp (a hand-written page) only assets/ is versioned, by AppVersion, as before:
+        // a constant query on every relative URL would bust nothing and only surprise a host.
+        if (url.length() > 0 && url.indexOf("?") == -1) {
+            if (isBundleStamped()) {
+                if (url.indexOf(':') == -1 && !url.startsWith("/") && !url.startsWith("#")) {
+                    url = url + "?v=" + getBuildVersion();
+                }
+            } else if (url.indexOf("assets/") == 0) {
+                url = url + "?v=" + getBuildVersion();
+            }
+        }
+        if (media){
             ArrayBufferInputStream out = new ArrayBufferInputStream(Uint8Array.create(0), null);
             out.setSrc(url);
             return out;
         }
         final XMLHttpRequest req = XMLHttpRequest.create();
-        if (url.indexOf("assets/") == 0 && url.indexOf("?") == -1) {
-            url = url + "?v=" + getBuildVersion();
-        }
         Uint8Array cachedBytes = assetByteCache.get(url);
         if (cachedBytes != null) {
             return new ArrayBufferInputStream(cachedBytes, "arraybuffer");
@@ -14863,6 +14896,19 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     private com.codename1.security.SecureStorage secureStorage;
+
+    /// Widgets and live activities render in the companion browser extension's popup.
+    @Override
+    public com.codename1.surfaces.spi.SurfaceBridge getSurfaceBridge() {
+        synchronized (this) {
+            if (extensionSurfaceBridge == null) {
+                extensionSurfaceBridge = new HTML5ExtensionSurfaceBridge();
+            }
+            return extensionSurfaceBridge;
+        }
+    }
+
+    private HTML5ExtensionSurfaceBridge extensionSurfaceBridge;
 
     /// The browser's device protection: an AES-GCM key kept in IndexedDB as a `CryptoKey` created
     /// with `extractable: false`. Overridden here because the portable fallback keeps its

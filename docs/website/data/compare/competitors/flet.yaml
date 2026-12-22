@@ -1,0 +1,137 @@
+name: Flet
+slug: flet
+category: python
+vendor: Flet project (open source)
+license: Apache-2.0
+languages:
+- Python
+website: https://flet.dev
+summary: Open-source Python framework that builds apps from ready-made controls rendered by Flutter, packaged with flet
+  build.
+blurb: Python UI on Flutter. Codename One builds Python apps for iOS, Android, desktop and the web, compiled ahead of time
+  and drawn by its own renderer.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the same CPython runs Python servers'
+    r: par
+    src: https://docs.python.org/3/library/http.server.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: ipa and ios-simulator targets in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: apk and aab targets in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web target in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: windows target in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macos target in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: linux target in flet build'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://github.com/flet-dev/flet
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: Python-only framework, no HTML, CSS or JavaScript'
+    r: par
+    src: https://github.com/flet-dev/flet
+    at: 2026-12-16
+  ui.model:
+    v: Flutter renders the controls with Impeller, Flutter's default renderer
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: Flutter draws the controls inside the app'
+    r: par
+    src: https://flet.dev/docs/publish/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: flet build for iOS can be run on macOS only'
+    r: win
+    src: https://flet.dev/docs/publish/ios/
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend
+abstract: |-
+  Flet is a Python framework that builds apps from ready-made controls rendered by Flutter, packaged with `flet build`. Codename One builds Python apps for the same targets, iOS, Android, desktop and web, compiled ahead of time and drawn by its own renderer. It builds the iOS app in the cloud, where `flet build` for iOS runs on macOS only.
+
+  A Codename One project is also a server. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Flet gives you the client; Codename One gives you the client and what it talks to.
+story:
+  - title: One vendor under your Python
+    body: |-
+      A Flet app is Python on top, with Flutter drawing the controls. Both Flet and Codename One draw their own UI, and both reach phones, desktops and the browser, so on reach the two are level.
+
+      What differs is what sits under the Python. In Codename One the compiler, the renderer and the ports to each platform come from one repository and one vendor. A new project has one framework dependency.
+  - title: Compiled ahead of time
+    body: |-
+      A Flet app is Python driving controls rendered by Flutter. Codename One takes another route and compiles the Python ahead of time, which leaves no interpreter in the app. We ran that compiler and the CPython and PyPy interpreters over the same programs in interleaved rounds. The compiled program started in **6.1 ms**; CPython 3.14 needed 18.1 ms and PyPy 16.5 ms. Its peak footprint was 4.5 MB, against 6.6 MB and 21.9 MB. Across the Are We Fast Yet suite, its geometric mean run time was 0.09 of CPython's and PyPy's was 0.13 (lower is faster).
+
+      Flet was not in that run, and the numbers should not be stretched to cover it. What they record is the speed of the Python code itself; drawing a user interface is a separate matter they do not measure.
+  - title: An iOS build from any machine
+    body: |-
+      `flet build` for iOS can be run on macOS only. Codename One builds iOS in the cloud, so a team on Windows or Linux ships an iPhone app without a Mac, and a Linux CI runner covers every target.
+  - title: The client and the server behind it
+    body: |-
+      Flet is a client framework. The client still has a server to call, and a product usually ends up with more screens than it started with: a phone, a browser, a desktop.
+
+      With Codename One both come from one build. Your Flask or FastAPI application is built into a native server executable, the same one a Codename One Java backend produces, and the Python for the screens goes through that build alongside the Python for the API. The foundation is the framework Java and Kotlin teams already use, a single codebase covering iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, with a same-language server whose entity and ORM classes the apps share.
+
+      If your team wants Flutter's control set from Python and already builds on Macs, Flet is a direct route to it. If you want one vendor from compiler to renderer, and the server in the same build, pick Codename One.

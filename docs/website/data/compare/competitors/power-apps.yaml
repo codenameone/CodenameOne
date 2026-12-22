@@ -1,0 +1,114 @@
+name: Microsoft Power Apps
+slug: power-apps
+category: lowcode
+license: Proprietary Microsoft subscription; apps run only with a Power Apps license
+website: https://www.microsoft.com/en-us/power-platform/products/power-apps
+summary: Microsoft low-code app builder whose canvas apps run in a web browser, on Windows, and on iOS and Android
+  through the Power Apps mobile player.
+blurb: Microsoft's hosted app builder. Codename One is code you own, compiled to a native binary that runs offline
+  on the device.
+cells:
+  reach.macos:
+    v: 'No: the wrap feature builds iOS and Android apps; desktops use the browser'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: the wrap feature builds iOS and Android apps; desktops use the browser'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS, through the Power Apps mobile app or a wrapped IPA'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android, through the Power Apps mobile app or a wrapped APK or AAB'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: canvas apps run in a web browser'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/user/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: canvas apps run on Windows through the Power Apps player'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/user/
+    at: 2026-12-16
+  dev.source:
+    v: Exported apps are .msapp or package files only Power Apps imports; editing an exported package is not supported
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package
+    at: '2026-12-17'
+  perf.runtime:
+    v: Wrapped apps download the published canvas app; republishing updates released wrapped apps automatically
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
+    at: 2026-12-16
+edge:
+- claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
+    locally or on BuildCloud; nothing runs on a vendor platform.
+  src: ev:doc-intro
+- claim: Browser-based canvas apps do not support offline use; offline needs the native Power Apps mobile player,
+    while a Codename One app runs as a native binary on the device
+  src: https://learn.microsoft.com/EN-us/power-apps/maker/canvas-apps/offline-apps
+  at: 2026-12-16
+- claim: Exported canvas apps are .msapp or package files that only Power Apps imports, and changes to an exported
+    package file are not supported
+  src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package
+  at: 2026-12-16
+abstract: |-
+  Power Apps is Microsoft's low-code app builder. Its canvas apps run in a web browser, on Windows, and on iOS and Android through the Power Apps mobile player. Codename One is code you own, compiled to a native binary that runs on the device, offline included. Browser-based canvas apps do not support offline use.
+
+  The alternative to Microsoft's hosted builder is a full stack kept as source. In Codename One the apps and the backend share one language and one set of entity classes, the backend is compiled to a native binary, and one build goes to phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: An app that is a binary on the device
+    body: |-
+      A Codename One app is compiled. On iOS and the desktop the bytecode becomes C and then a native executable, and on Android it runs on the OS's own ART runtime. It starts and works with no connection, because everything it needs is in the package the store delivered.
+
+      Power Apps works the other way. A wrapped app downloads the published canvas app, and republishing updates released wrapped apps automatically. That is convenient for rolling out a change. Offline is narrower: browser-based canvas apps do not support it, and it needs the native Power Apps mobile player.
+  - title: Source you can open anywhere
+    body: |-
+      A canvas app lives in Power Apps, while a Codename One app lives in your repository as Java or Kotlin source. You build it with Maven or Gradle on your own machine or on BuildCloud, and no part of the running app relies on a vendor platform remaining available.
+
+      An exported canvas app is a .msapp or package file that only Power Apps imports, and changes to an exported package file are not supported. The app can move between Power Apps environments. It cannot move out.
+  - title: Past the app builder
+    body: |-
+      Power Apps covers forms and workflows over business data, for people who are already inside Microsoft's tools. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
+
+      Codename One covers each of those from one build. The codebase is Java, Kotlin or Python and reaches iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux; the server uses the same language, is compiled to a native binary, and shares its entity and ORM classes with the apps. That means the model and validation exist once, JUnit tests them with no device, and the build runs on a Linux runner or on BuildCloud.
+
+      If you work in an organisation that already runs on Microsoft's tools and the people who use the app will build it, Power Apps is a sensible choice. If you are shipping a product to customers, to own as source and run offline, pick Codename One.

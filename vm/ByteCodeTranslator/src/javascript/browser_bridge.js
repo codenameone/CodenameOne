@@ -187,6 +187,12 @@
     }
   };
 
+  // The companion browser extension's page script (js/cn1-extension-host.js) loads before
+  // this file, so it cannot register itself; take its handler here, before the worker exists.
+  if (global.cn1ExtensionHost && typeof global.cn1ExtensionHost.handle === 'function') {
+    hostBridge.register('__cn1_ext__', global.cn1ExtensionHost.handle);
+  }
+
   // ---- Native interface dispatch -------------------------------------------------
   // Codename One NativeInterface calls arrive here (on the MAIN thread) from the
   // worker via the generated <Iface>Impl -> NativeInterfaceBridge.call* host-hooks.
@@ -4754,11 +4760,7 @@
   // host page's <html> element, which the worker can't read (no document). Used
   // for cache-busting resource URLs; returns null when absent.
   hostBridge.register('__cn1_build_version__', function() {
-    var doc = global.document || (global.window && global.window.document);
-    if (!doc || !doc.documentElement) {
-      return null;
-    }
-    return doc.documentElement.getAttribute('data-cn1-app-version');
+    return cn1BundleVersion();
   });
 
   // ======================== Web Bluetooth ========================
@@ -7341,6 +7343,12 @@
         if (fontUrl !== 'icon.png' && fontUrl.indexOf('assets/') !== 0) {
           fontUrl = 'assets/' + fontUrl;
         }
+        // A bundle file, so it is fetched under the build's version like every other one
+        // (data-cn1-app-version, stamped by the build's JavaScriptCacheBusting).
+        var fontVersion = cn1BundleVersion();
+        if (fontVersion && fontUrl.indexOf('?') < 0) {
+          fontUrl += '?v=' + encodeURIComponent(fontVersion);
+        }
       }
     }
     return new Promise(function(resolve) {
@@ -7931,13 +7939,38 @@
     }
   }
 
+  // The bundle version the build stamped on <html data-cn1-app-version> (JavaScriptCacheBusting),
+  // or null when the page has none. An unreplaced template placeholder ("{APP_VERSION}") is not a
+  // stamp: a constant query busts nothing. HTML5Implementation.getBuildVersion applies the same rule.
+  function cn1BundleVersion() {
+    try {
+      var doc = global.document || (global.window && global.window.document);
+      var v = doc && doc.documentElement ? doc.documentElement.getAttribute('data-cn1-app-version') : null;
+      return v && v.indexOf('{') < 0 ? v : null;
+    } catch (versionErr) {
+      return null;
+    }
+  }
+
   function installWorkerMode() {
     installNativeTextInteractions();
     log('worker-mode');
     diag('BOOT', 'bridgeMode', 'worker');
+    // The build stamps a hash of the whole bundle on <html data-cn1-app-version>, and
+    // worker.js names its scripts with their own content hashes, so a new build is a new
+    // worker URL and the browser cannot start a cached worker.js of an older one. The page's
+    // query is passed on after it: the worker reads its switches (cn1TextLayer=0, ...) there.
     var workerUrl = 'worker.js';
-    if (global.location && global.location.search) {
-      workerUrl += String(global.location.search);
+    var bundleVersion = cn1BundleVersion();
+    var workerQuery = global.location && global.location.search ? String(global.location.search).substring(1) : '';
+    if (bundleVersion) {
+      // v= is what versions this URL; cn1bundle= tells port.js the page was really stamped
+      // (cn1BundleUrl), since the page's own query that follows may carry a v of its own.
+      var stamp = encodeURIComponent(bundleVersion);
+      workerQuery = 'v=' + stamp + '&cn1bundle=' + stamp + (workerQuery ? '&' + workerQuery : '');
+    }
+    if (workerQuery) {
+      workerUrl += '?' + workerQuery;
     }
     var worker = new Worker(workerUrl);
     global.__parparWorker = worker;

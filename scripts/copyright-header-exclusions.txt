@@ -651,6 +651,7 @@ maven/rive-transcoder/src/main/java/com/codename1/rive/transcoder/RiveTranscoder
 CodenameOne/src/com/codename1/db/sql/Oracle.java | Rewrite of python-oracledb thin mode (UPL 1.0 / Apache-2.0), retaining its original Oracle notice
 vm/ByteCodeTranslator/src/com/codename1/tools/translator/classfile/tree/FieldNode.java | Rewrite of ASM org.objectweb.asm.tree.FieldNode for ParparVM, retaining ASM's BSD-3-Clause notice (INRIA, France Telecom)
 vm/ByteCodeTranslator/src/com/codename1/tools/translator/classfile/tree/InnerClassNode.java | Rewrite of ASM org.objectweb.asm.tree.InnerClassNode for ParparVM, retaining ASM's BSD-3-Clause notice (INRIA, France Telecom)
+scripts/compare/web-bench/htmx/src/main/resources/static/htmx-2.0.11.min.js | htmx 2.0.11, vendored unmodified for the web benchmark (0BSD, Big Sky Software)
 vm/ByteCodeTranslator/src/rpmalloc.c | rpmalloc (Mattias Jansson), public domain / MIT, keeps its upstream header
 vm/ByteCodeTranslator/src/rpmalloc.h | rpmalloc (Mattias Jansson), public domain / MIT, keeps its upstream header
 vm/ByteCodeTranslator/src/malloc.c | rpmalloc (Mattias Jansson), public domain / MIT, keeps its upstream header

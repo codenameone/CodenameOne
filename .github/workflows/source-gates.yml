@@ -53,6 +53,15 @@ jobs:
         shell: bash
         run: scripts/gen-capability-index.py --check
 
+      # Competitor grid (/vs/ on the website): every cell names a source, every
+      # ev: id points at a tracked file, rule-judged verdicts match the rules.
+      - name: Competitor grid data is sourced and consistent
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python3 -c "import yaml" 2>/dev/null || python3 -m pip install --quiet pyyaml
+          scripts/compare/compare.py validate
+
       # The support chat widget's scripts and styles are edited in
       # vm/backend/support-web and compiled into a Java file of constants.
       - name: Support widget pages match their sources

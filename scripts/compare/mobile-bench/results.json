@@ -1,0 +1,243 @@
+{
+ "rounds": 5,
+ "metrics": {
+  "APK size (MB)": {
+   "Codename One": {
+    "median": 1.957901,
+    "min": 1.957901,
+    "max": 1.957901
+   },
+   "Jetpack Compose": {
+    "median": 1.050876,
+    "min": 1.050876,
+    "max": 1.050876
+   },
+   "Flutter": {
+    "median": 15.745042,
+    "min": 15.745042,
+    "max": 15.745042
+   },
+   "React Native": {
+    "median": 18.705104,
+    "min": 18.705104,
+    "max": 18.705104
+   }
+  },
+  "Installed code dir, incl. odex/oat (MB)": {
+   "Codename One": {
+    "median": 4.2890625,
+    "min": 4.2890625,
+    "max": 4.2890625
+   },
+   "Jetpack Compose": {
+    "median": 2.80859375,
+    "min": 2.80859375,
+    "max": 2.80859375
+   },
+   "Flutter": {
+    "median": 15.5703125,
+    "min": 15.5703125,
+    "max": 15.5703125
+   },
+   "React Native": {
+    "median": 29.4609375,
+    "min": 29.4609375,
+    "max": 29.4609375
+   }
+  },
+  "App data dir after the runs (MB)": {
+   "Codename One": {
+    "median": 0.16796875,
+    "min": 0.16796875,
+    "max": 0.16796875
+   },
+   "Jetpack Compose": {
+    "median": 0.41015625,
+    "min": 0.41015625,
+    "max": 0.41015625
+   },
+   "Flutter": {
+    "median": 0.1875,
+    "min": 0.1875,
+    "max": 0.1875
+   },
+   "React Native": {
+    "median": 0.62890625,
+    "min": 0.62890625,
+    "max": 0.62890625
+   }
+  },
+  "Cold start, am start -W TotalTime (ms)": {
+   "Codename One": {
+    "median": 296,
+    "min": 275,
+    "max": 376
+   },
+   "Jetpack Compose": {
+    "median": 307,
+    "min": 257,
+    "max": 362
+   },
+   "Flutter": {
+    "median": 760,
+    "min": 640,
+    "max": 894
+   },
+   "React Native": {
+    "median": 310,
+    "min": 288,
+    "max": 512
+   }
+  },
+  "PSS at idle (MB)": {
+   "Codename One": {
+    "median": 27.1796875,
+    "min": 27.1689453125,
+    "max": 27.41015625
+   },
+   "Jetpack Compose": {
+    "median": 28.462890625,
+    "min": 28.232421875,
+    "max": 29.4609375
+   },
+   "Flutter": {
+    "median": 76.6328125,
+    "min": 73.2685546875,
+    "max": 77.1611328125
+   },
+   "React Native": {
+    "median": 69.6162109375,
+    "min": 69.4345703125,
+    "max": 71.6435546875
+   }
+  },
+  "PSS after 50 filters (MB)": {
+   "Codename One": {
+    "median": 35.1875,
+    "min": 34.0322265625,
+    "max": 36.7509765625
+   },
+   "Jetpack Compose": {
+    "median": 38.4267578125,
+    "min": 37.189453125,
+    "max": 40.6298828125
+   },
+   "Flutter": {
+    "median": 81.37109375,
+    "min": 80.748046875,
+    "max": 83.384765625
+   },
+   "React Native": {
+    "median": 136.552734375,
+    "min": 125.5849609375,
+    "max": 140.5537109375
+   }
+  },
+  "Scroll: frame interval p90, SurfaceFlinger (ms)": {
+   "Codename One": {
+    "median": 17.687249999959022,
+    "min": 17.185499999905005,
+    "max": 18.660957999993116
+   },
+   "Jetpack Compose": {
+    "median": 17.209207999985665,
+    "min": 17.113084000069648,
+    "max": 17.576666000066325
+   },
+   "Flutter": {
+    "median": 17.99866700009443,
+    "min": 17.808875000104308,
+    "max": 31.115499999839813
+   },
+   "React Native": {
+    "median": 17.47216699994169,
+    "min": 17.168667000019923,
+    "max": 17.61208299989812
+   }
+  },
+  "Scroll: frame interval p99, SurfaceFlinger (ms)": {
+   "Codename One": {
+    "median": 36.18641700013541,
+    "min": 33.39987499988638,
+    "max": 44.73679200001061
+   },
+   "Jetpack Compose": {
+    "median": 32.771375000011176,
+    "min": 18.36258399998769,
+    "max": 33.834290999919176
+   },
+   "Flutter": {
+    "median": 34.38229100010358,
+    "min": 33.819707999937236,
+    "max": 53.89233299996704
+   },
+   "React Native": {
+    "median": 19.106208000099286,
+    "min": 17.95424999995157,
+    "max": 23.074292000150308
+   }
+  },
+  "Scroll: frames over 1.5x the refresh period (%)": {
+   "Codename One": {
+    "median": 4.761904761904762,
+    "min": 1.5873015873015872,
+    "max": 7.142857142857143
+   },
+   "Jetpack Compose": {
+    "median": 1.5873015873015872,
+    "min": 0.7936507936507936,
+    "max": 3.9682539682539684
+   },
+   "Flutter": {
+    "median": 7.142857142857143,
+    "min": 6.349206349206349,
+    "max": 21.428571428571427
+   },
+   "React Native": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.7936507936507936
+   }
+  },
+  "Scroll: janky frames, gfxinfo (%) [n/a for Flutter]": {
+   "Codename One": {
+    "median": 5.25,
+    "min": 4.27,
+    "max": 8.72
+   },
+   "Jetpack Compose": {
+    "median": 3.02,
+    "min": 0.88,
+    "max": 4.24
+   },
+   "Flutter": null,
+   "React Native": {
+    "median": 0.59,
+    "min": 0.29,
+    "max": 0.6
+   }
+  },
+  "Application code (non-blank, non-comment lines)": {
+   "Codename One": {
+    "median": 67,
+    "min": 67,
+    "max": 67
+   },
+   "Jetpack Compose": {
+    "median": 40,
+    "min": 40,
+    "max": 40
+   },
+   "Flutter": {
+    "median": 59,
+    "min": 59,
+    "max": 59
+   },
+   "React Native": {
+    "median": 29,
+    "min": 29,
+    "max": 29
+   }
+  }
+ }
+}

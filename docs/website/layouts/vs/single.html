@@ -1,0 +1,177 @@
+{{- define "main" -}}
+{{- if .Params.approach }}{{ partial "vs/approach.html" . }}{{ else -}}
+{{- $slug := .Params.competitor -}}
+{{- $c := index hugo.Data.compare.competitors $slug -}}
+{{- $dims := hugo.Data.compare.dimensions -}}
+{{- $view := index ($dims.views | default dict) $c.category -}}
+{{- $cells := dict }}{{ range $k, $v := $c.cells | default dict }}{{ if and (or (not $view) (in $view $k)) (not (in (slice "biz.license" "biz.traction") $k)) }}{{ $cells = merge $cells (dict $k $v) }}{{ end }}{{ end -}}
+{{- $wins := 0 }}{{ $losses := 0 }}{{ $pars := 0 -}}
+{{- range $k, $v := $cells }}{{ if eq $v.r "win" }}{{ $wins = add $wins 1 }}{{ else if eq $v.r "loss" }}{{ $losses = add $losses 1 }}{{ else if eq $v.r "par" }}{{ $pars = add $pars 1 }}{{ end }}{{ end -}}
+<article class="cn1-compare-page cn1-vs-page">
+  <header class="cn1-compare-hero">
+    {{ partial "breadcrumbs.html" . }}
+    <p class="cn1-eyebrow">{{ index hugo.Data.compare.categories $c.category }}</p>
+    <h1>{{ .Title }}</h1>
+    {{- /* A web framework is compared with the Codename One that does the same job: a UI library
+           for pages (React, Angular) with the server-rendered HTML views, a way to run a whole
+           application in the browser (GWT, Vaadin, Blazor) with the JavaScript port. A PWA is not a
+           competitor at all but one of the targets that port builds. */ -}}
+    {{- with $c.cn1_web }}
+    <aside class="cn1-vs-webmode">
+      {{- if eq . "views" }}
+      <p><strong>Compared with Codename One's HTML views.</strong> {{ $c.name }} builds the pages of a web front end, so this page sets it against the Codename One feature for that job: <a href="/developer-guide/backend-views/">server-rendered HTML views</a>, HTML templates compiled into the Java or Python server, with htmx for partial updates. Codename One can also compile a whole app to run in the browser; that is the <a href="/developer-guide/working-with-javascript/">JavaScript port</a>, compared on the <a href="/vs/codename-one-vs-gwt/">GWT</a> and <a href="/vs/codename-one-vs-blazor/">Blazor</a> pages.</p>
+      {{- else if eq . "port" }}
+      <p><strong>Compared with Codename One's JavaScript port.</strong> {{ $c.name }} runs an application in the browser, so this page sets it against the Codename One feature for that job: the <a href="/developer-guide/working-with-javascript/">JavaScript port</a>, which compiles the whole app, UI toolkit included, to JavaScript and installs it as a progressive web app. For light pages rendered by the server, Codename One has <a href="/developer-guide/backend-views/">HTML views</a>, compared on the <a href="/vs/codename-one-vs-react/">React</a> page.</p>
+      {{- else if eq . "target" }}
+      <p><strong>A PWA is a Codename One target, not a competitor.</strong> Every Codename One <a href="/developer-guide/working-with-javascript/#pwa_deployment">web build is a progressive web app</a>: the build writes the manifest, the icons and a service worker that caches the app for offline use, and the browser installs it like any other PWA. This page compares writing a PWA by hand with web tooling against building one, along with the store apps, from a Codename One codebase.</p>
+      {{- end }}
+    </aside>
+    {{- end }}
+    {{- with $c.abstract }}<div class="cn1-vs-abstract">{{ $.RenderString (dict "display" "block") . }}</div>{{ else }}<p>{{ $c.summary }}</p>{{ end }}
+    {{- with $c.deep_dive }}<p class="cn1-vs-deep-dive">The long-form comparison, with screenshots and the full benchmark write-up: <a href="{{ .url }}">{{ .label }}</a>.</p>{{ end }}
+    <div class="cn1-action-row">
+      {{ partial "cn1-cta.html" (dict "label" "Create a project" "href" "/initializr/" "event" (printf "vs-%s-project" $slug)) }}
+      {{ partial "cn1-cta.html" (dict "label" "See every comparison" "href" "/vs/" "variant" "secondary") }}
+    </div>
+  </header>
+
+  {{- partial "vs/features.html" (dict "slug" $slug) }}
+  {{- $charts := slice }}{{ range (hugo.Data.compare.charts.charts | default slice) }}{{ $hit := false }}{{ range .series }}{{ if eq .slug $slug }}{{ $hit = true }}{{ end }}{{ end }}{{ if $hit }}{{ $charts = $charts | append . }}{{ end }}{{ end -}}
+  {{- $placed := slice }}{{ range $c.story }}{{ range .charts }}{{ $placed = $placed | append . }}{{ end }}{{ end }}
+  {{- $rest := slice }}{{ range $charts }}{{ if not (in $placed .id) }}{{ $rest = $rest | append . }}{{ end }}{{ end }}
+  {{- $last := sub (len ($c.story | default slice)) 1 }}
+  {{- with $charts }}
+  <section class="cn1-compare-detail cn1-vs-section" id="at-a-glance">
+    {{ partial "vs/page-radar.html" (dict "charts" . "slug" $slug "name" $c.name) }}
+    {{ partial "vs/coverage-radar.html" (dict "c" $c "name" $c.name "only" (slice "Where it runs")) }}
+    <p class="cn1-vs-deep-dive">Why the numbers come out this way, and where they cost us: <a href="/how-we-win/">How Codename One wins, and what it costs</a>. What the frameworks above leave to other vendors: <a href="/where-we-win/">What only Codename One ships</a>.</p>
+  </section>
+  {{- else }}
+  <section class="cn1-compare-detail cn1-vs-section" id="at-a-glance">{{ partial "vs/coverage-radar.html" (dict "c" $c "name" $c.name) }}</section>
+  {{- end }}
+  {{- range $i, $sec := $c.story }}
+  {{- if and (eq $i $last) $rest }}
+  <section class="cn1-compare-detail cn1-vs-section" id="measurements">
+    <h2>Other benchmarks with {{ $c.name }} in them</h2>
+    <p>These come from separate benchmarks of different services, so their figures are not the ones above; each chart names what it ran.</p>
+    {{- range $rest }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}
+  </section>
+  {{- end }}
+  <section class="cn1-compare-detail cn1-vs-section" id="story-{{ add $i 1 }}">
+    <h2>{{ $sec.title }}</h2>
+    <div class="cn1-vs-story">{{ $.RenderString (dict "display" "block") $sec.body }}</div>
+    {{- range $id := $sec.charts }}{{ range $charts }}{{ if eq .id $id }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}{{ end }}{{ end }}
+  </section>
+  {{- end }}
+  {{- if and (not $c.story) $rest }}
+  <section class="cn1-compare-detail cn1-vs-section" id="measurements">
+    <h2>Measured side by side</h2>
+    {{- range $rest }}{{ partial "vs/chart.html" (dict "chart" . "slug" $slug "name" $c.name) }}{{ end }}
+  </section>
+  {{- end }}
+
+  {{- with $c.edge }}
+  <section class="cn1-compare-detail" id="where-codename-one-is-ahead">
+    <h2>{{ if $c.story }}The case in brief, with sources{{ else }}Why choose Codename One over {{ $c.name }}{{ end }}</h2>
+    <ul>{{ range . }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
+  </section>
+  {{- end }}
+
+  <section class="cn1-compare-matrix" id="grid">
+    <h2>Codename One and {{ $c.name }}, row by row</h2>
+    <div class="cn1-compare-table-wrap" tabindex="0" role="region" aria-label="Codename One compared with {{ $c.name }}">
+      <table>
+        <thead><tr><th scope="col">Row</th><th scope="col">Codename One</th><th scope="col">{{ $c.name }}</th></tr></thead>
+        {{- range $g := $dims.groups }}
+          {{- $rows := slice }}{{ range $dims.dimensions }}{{ if and (eq .group $g.id) (index $cells .id) }}{{ $rows = $rows | append . }}{{ end }}{{ end }}
+          {{- with $rows }}
+        <tbody>
+          <tr class="cn1-vs-group"><th colspan="3" scope="rowgroup">{{ $g.label }}</th></tr>
+          {{- range . }}{{ $cell := index $cells .id }}
+          <tr>
+            <th scope="row">{{ .label }}</th>
+            <td>{{ with (index (.by_category | default dict) $c.category) | default .cn1 }}{{ .v | markdownify }} {{ partial "vs/src.html" .src }}{{ end }}</td>
+            <td>{{ $cell.v | markdownify }} {{ partial "vs/src.html" $cell.src }}</td>
+          </tr>
+          {{- end }}
+        </tbody>
+          {{- end }}
+        {{- end }}
+      </table>
+    </div>
+  </section>
+
+  {{- with $c.features }}{{ $f := . }}
+  <section class="cn1-compare-matrix" id="features">
+    <h2>Feature by feature</h2>
+    <p>What Codename One's backend ships in the framework, and what {{ $c.name }} offers for the same job.</p>
+    <div class="cn1-compare-table-wrap" tabindex="0" role="region" aria-label="Backend features, Codename One and {{ $c.name }}">
+      <table>
+        <thead><tr><th scope="col">Capability</th><th scope="col">Codename One</th><th scope="col">{{ $c.name }}</th></tr></thead>
+        {{- range hugo.Data.compare.backend_features.groups }}
+        <tbody>
+          <tr class="cn1-vs-group"><th colspan="3" scope="rowgroup">{{ .label }}</th></tr>
+          {{- range .rows }}{{ $row := . }}{{ $a := index $f .id }}
+          <tr>
+            <th scope="row">{{ .label }}</th>
+            <td>Built in <a class="cn1-vs-src" href="{{ with .url }}{{ . }}{{ else }}{{ partial "vs/repo-url.html" (printf "docs/developer-guide/%s" $row.guide) }}{{ end }}">docs</a></td>
+            <td>{{ with $a }}{{ .v | markdownify }} {{ partial "vs/src.html" .src }}{{ else }}&ndash;{{ end }}</td>
+          </tr>
+          {{- end }}
+        </tbody>
+        {{- end }}
+      </table>
+    </div>
+  </section>
+  {{- end }}
+
+  {{- $why := slice }}
+  {{- range hugo.Data.compare.approaches.approaches }}
+    {{- $r := .applies_to }}{{ $hit := false }}
+    {{- if in ($r.slugs | default slice) $slug }}{{ $hit = true }}{{ end }}
+    {{- with $r.cell }}{{ $v := (index $cells .dim | default dict).v | default "" | string }}{{ range .starts }}{{ if hasPrefix $v . }}{{ $hit = true }}{{ end }}{{ end }}{{ end }}
+    {{- if $hit }}{{ $why = $why | append . }}{{ end }}
+  {{- end }}
+  {{- with $why }}
+  <section class="cn1-compare-detail" id="why-built-differently">
+    <h2>Why Codename One is built differently</h2>
+    <ul>{{ range . }}<li><a href="/vs/why/{{ .id }}/">{{ .title }}</a>: {{ .question }}</li>{{ end }}</ul>
+  </section>
+  {{- end }}
+
+  {{- with $c.strengths }}
+  <section class="cn1-compare-detail" id="where-they-are-ahead">
+    <h2>What {{ $c.name }} does well</h2>
+    <ul>{{ range . }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
+    {{- with $c.when_they_win }}
+    <h3>When {{ $c.name }} is the better choice</h3>
+    <ul>{{ range . }}<li>{{ . | markdownify }}</li>{{ end }}</ul>
+    {{- end }}
+  </section>
+  {{- end }}
+
+  {{- with $c.faq }}
+  <section class="cn1-compare-detail" id="faq">
+    <h2>Questions</h2>
+    {{ range . }}<h3>{{ .q }}</h3><p>{{ .a | markdownify }}</p>{{ end }}
+    <script type="application/ld+json">
+    {{- $items := slice }}{{ range . }}{{ $items = $items | append (dict "@type" "Question" "name" .q "acceptedAnswer" (dict "@type" "Answer" "text" .a)) }}{{ end }}
+    {{ dict "@context" "https://schema.org" "@type" "FAQPage" "mainEntity" $items | jsonify | safeJS }}
+    </script>
+  </section>
+  {{- end }}
+
+  {{- $same := slice }}{{ range $s, $o := hugo.Data.compare.competitors }}{{ if and (ne $s $slug) (eq $o.category $c.category) }}{{ $same = $same | append (dict "slug" $s "name" $o.name) }}{{ end }}{{ end }}
+  {{- with $same }}
+  <nav class="cn1-compare-detail cn1-vs-related" aria-label="Related comparisons">
+    <h2>Also compared</h2>
+    <ul>{{ range . }}<li><a href="/vs/codename-one-vs-{{ .slug }}/">Codename One vs {{ .name }}</a></li>{{ end }}</ul>
+  </nav>
+  {{- end }}
+  <section class="cn1-compare-detail" id="license">
+    <h2>License</h2>
+    <p>Codename One is GPL version 2 with the Classpath Exception, the JDK's license: your application stays yours, and the framework cannot be taken into a closed fork. <a href="/vs/why/gpl-license/">Why Codename One uses this license</a>.</p>
+  </section>
+</article>
+{{- end }}
+{{- end -}}

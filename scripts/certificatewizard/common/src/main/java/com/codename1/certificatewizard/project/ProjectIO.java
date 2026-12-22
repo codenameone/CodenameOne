@@ -64,6 +64,87 @@ public final class ProjectIO {
         }
     }
 
+    /// Whether the project carries a browser extension that its macOS and iOS apps embed as a
+    /// Safari web extension, so automatic setup has to provision the extension's App ID too.
+    ///
+    /// The builder decides this from the compiled classes (a subclass of ExtensionApplication,
+    /// or a use of BrowserExtension); the wizard has only the sources, so it looks for the same
+    /// two names there. A project whose main class is itself the ExtensionApplication has no
+    /// app to carry the extension -- the native builds refuse it -- and `javascript.extension`
+    /// set to false turns the extension off, so neither gets an App ID.
+    ///
+    /// @param projectDir      the common module
+    /// @param mainSourceName  the main class's file name, such as `MyApp.java`
+    /// @param extensionHint   the `codename1.arg.javascript.extension` setting, or null
+    public static boolean hasSafariExtension(String projectDir, String mainSourceName, String extensionHint) {
+        if (projectDir == null || projectDir.trim().isEmpty() || "false".equals(extensionHint)) {
+            return false;
+        }
+        boolean[] found = new boolean[2];
+        for (String root : new String[] {"/src/main/java", "/src/main/kotlin"}) {
+            scanForExtension(fsUrl(projectDir + root), mainSourceName, found, 0);
+        }
+        return found[0] && !found[1];
+    }
+
+    // found[0]: some source names the extension API; found[1]: the main class is the extension.
+    private static void scanForExtension(String dirUrl, String mainSourceName, boolean[] found, int depth) {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        if (depth > 32 || !fs.exists(dirUrl) || !fs.isDirectory(dirUrl)) {
+            return;
+        }
+        String[] names;
+        try {
+            names = fs.listFiles(dirUrl);
+        } catch (IOException ex) {
+            return;
+        }
+        if (names == null) {
+            return;
+        }
+        String base = dirUrl.endsWith("/") ? dirUrl : dirUrl + "/";
+        for (String n : names) {
+            String child = base + n;
+            if (fs.isDirectory(child)) {
+                scanForExtension(child, mainSourceName, found, depth + 1);
+            } else if (n.endsWith(".java") || n.endsWith(".kt")) {
+                String text = readText(child);
+                boolean extendsIt = extendsExtensionApplication(text);
+                if (extendsIt || text.indexOf("BrowserExtension") >= 0) {
+                    found[0] = true;
+                }
+                if (extendsIt && n.equals(mainSourceName)) {
+                    found[1] = true;
+                }
+            }
+        }
+    }
+
+    // `extends ExtensionApplication`, Kotlin's `: ExtensionApplication()`, and either written
+    // fully qualified.
+    static boolean extendsExtensionApplication(String text) {
+        for (String lead : new String[] {"extends ", ": "}) {
+            for (String name : new String[] {"ExtensionApplication", "com.codename1.extension.ExtensionApplication"}) {
+                if (text.indexOf(lead + name) >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String readText(String url) {
+        InputStream in = null;
+        try {
+            in = FileSystemStorage.getInstance().openInputStream(url);
+            return Util.readToString(in, "UTF-8");
+        } catch (IOException ex) {
+            return "";
+        } finally {
+            Util.cleanup(in);
+        }
+    }
+
     public static final class SurfacesManifest {
         private final String appGroup;
 

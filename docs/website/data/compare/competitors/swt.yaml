@@ -1,0 +1,135 @@
+name: Eclipse SWT
+slug: swt
+category: desktop
+vendor: Eclipse Foundation
+license: EPL-2.0
+languages:
+- Java
+website: https://eclipse.dev/eclipse/swt/
+summary: Java widget toolkit that wraps the user-interface facilities of Windows, macOS and Linux GTK
+  through a separate implementation per OS.
+blurb: Java widget toolkit over each OS's controls. Codename One draws its own UI from the same Java and
+  also builds for phones, the web and a native server.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Java servers run on the same JVM'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/module-summary.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-21
+  reach.windows:
+    v: 'Yes: Win32 implementation, shipped as a platform-specific jar'
+    r: par
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: Mac/Cocoa implementation'
+    r: par
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux/GTK implementation, x86 64-bit and ppcle 64-bit'
+    r: par
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the listed platforms are Windows, Mac/Cocoa and Linux/GTK; no iOS implementation is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the listed platforms are Windows, Mac/Cocoa and Linux/GTK; no Android implementation is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no web implementation is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  lang.primary:
+    v: Java
+    r: par
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: a Java library; no Python binding is listed'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  ui.model:
+    v: 'Native OS widgets: designed to give portable access to the user-interface facilities of the operating
+      systems'
+    r: loss
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: widgets are the operating system''s own controls, so an OS theme or update can restyle them'
+    r: win
+    src: https://eclipse.dev/eclipse/swt/
+    at: 2026-12-16
+edge:
+- claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
+    with no VM, browser engine or interpreter inside.
+  src: ev:casts-parparvm
+- claim: One codebase, more targets. The same Java, Kotlin or Python source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
+    one framework artifact instead of a package tree.
+  src: ev:cap-index
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend
+- claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
+    app, the backend and the build service.
+  src: ev:doc-buildcloud-mcp
+abstract: |-
+  SWT is a Java widget toolkit that wraps the user-interface facilities of Windows, macOS and Linux GTK, with a separate implementation for each. Codename One starts from the same language and goes further: one Java, Kotlin or Python codebase builds for the three desktops and also for iOS, Android and the web, none of which SWT lists.
+
+  SWT gives you a desktop window. Codename One gives you that window, the phone and web apps beside it, and a server in the same language compiled to a native binary.
+story:
+  - title: Three desktops against every screen
+    body: |-
+      SWT lists Win32, Mac/Cocoa and Linux/GTK implementations, each shipped as a platform-specific jar. There is no iOS, Android or web implementation. An SWT team that needs a phone app writes it again in another toolkit, and usually in another language.
+
+      Codename One keeps the language. The same Java source builds for Windows, macOS and Linux, and for iOS, Android, the web, watches and TV. The people who wrote the desktop application can write the phone app, because it is the same application.
+  - title: One renderer, one look
+    body: |-
+      This is where the two differ by design. SWT hands drawing to each operating system's own controls, so the application looks like its host, and that is the reason to pick it. It also means an OS theme or update can restyle a shipped application, and each platform's implementation behaves a little differently.
+
+      Codename One draws its own UI. A screen is the same pixels on every target and stays that way across OS releases, and the styling is CSS that you control. You give up the host's exact controls and get one behaviour to test.
+  - title: No runtime to ship
+    body: |-
+      Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside. An SWT application runs on a Java runtime that has to be on the machine or packaged with it, along with the right SWT jar for that platform.
+
+      An SWT developer already works in Java, and Codename One keeps the setup small. A single repository holds the runtime, the UI and every port, which makes the framework one artifact for a new project to resolve, not a package tree. Every project comes with an agent skill, and MCP servers drive the backend, the build service and the running app, so a coding assistant has the whole product to work on.
+  - title: The desktop app is one part of the product
+    body: |-
+      SWT is a widget toolkit, and a good one for tools that should feel like the desktop they run on. The entity and ORM classes a Codename One desktop app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you are building a desktop tool that should look exactly like each host desktop, SWT is the right choice. If the product also needs phones, a browser and a backend, Codename One builds all of them from the Java you already write.

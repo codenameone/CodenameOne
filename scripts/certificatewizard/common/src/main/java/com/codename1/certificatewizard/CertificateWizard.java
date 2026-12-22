@@ -2200,7 +2200,8 @@ public class CertificateWizard extends Lifecycle {
                         () -> autoSetupMacStages(
                                 () -> autoSetupWidgetExtension(bundleIdentifier, appName,
                                         () -> autoSetupDocumentProviderExtension(bundleIdentifier, appName,
-                                                () -> finishAutoSetup("Automatic signing setup completed."))))));
+                                                () -> autoSetupSafariExtension(bundleIdentifier, appName,
+                                                        () -> finishAutoSetup("Automatic signing setup completed.")))))));
     }
 
     /// The Mac half of a run: the store and Developer ID profiles, in that order.
@@ -2251,6 +2252,8 @@ public class CertificateWizard extends Lifecycle {
     private void autoSetupMacProject(String profileType, Runnable next) {
         ProjectDefaults defaults = projectDefaults();
         final String macBundleId = macBundleIdentifier();
+        final Runnable withExt = () -> autoSetupMacSafariExtension(profileType, macBundleId,
+                defaults.appName, next);
         if (!state.credential.configured()) {
             showPageMessage("Connect an App Store Connect API key before generating Mac signing assets.", true);
             go(Section.CREDENTIAL);
@@ -2286,11 +2289,28 @@ public class CertificateWizard extends Lifecycle {
                     return;
                 }
                 refreshForAutoSetup(() -> autoSetupCertificate(macBundleId, defaults.appName,
-                        profileType, next));
+                        profileType, withExt));
             });
         } else {
-            autoSetupCertificate(macBundleId, defaults.appName, profileType, next);
+            autoSetupCertificate(macBundleId, defaults.appName, profileType, withExt);
         }
+    }
+
+    /// The Safari extension's Mac App ID (the app's Mac identifier plus `.SafariExtension`,
+    /// which MacOSNativeBuilder derives from `macos.bundleId`) and its profile for this channel.
+    private void autoSetupMacSafariExtension(String profileType, String macBundleId, String appName,
+            Runnable next) {
+        if (!safariExtensionRequested() || macBundleId == null || macBundleId.trim().isEmpty()) {
+            next.run();
+            return;
+        }
+        final String distribution = PROFILE_MAC_DIRECT.equals(profileType) ? "developerID" : "appStore";
+        autoSetupExtension(new ExtensionSigning(SAFARI_EXTENSION_SUFFIX, "Mac Safari extension",
+                macBundleId.trim() + ".SafariExtension", null,
+                (d, path, unused) -> SigningAssetInstaller.applyMacSafariExtensionSigning(
+                        binding.settings(), distribution, path),
+                "MAC_OS", profileType),
+                macBundleId, appName, next);
     }
 
     /// `platform` is the one the App ID was registered for, and it has to be carried here:
@@ -2395,8 +2415,22 @@ public class CertificateWizard extends Lifecycle {
         /// Which App Group this extension shares with the app.
         final AppGroupResolver appGroup;
 
+        /// "IOS", or "MAC_OS" for the Safari extension of a native Mac app.
+        final String platform;
+        /// For a Mac extension, the one profile type to issue (store or Developer ID); null on
+        /// iOS, where a distribution and a development profile are issued together.
+        final String macProfileType;
+
         ExtensionSigning(String extensionName, String label, String bundleIdentifier,
                 AppGroupResolver appGroup, SigningInstaller installer) {
+            this(extensionName, label, bundleIdentifier, appGroup, installer, "IOS", null);
+        }
+
+        ExtensionSigning(String extensionName, String label, String bundleIdentifier,
+                AppGroupResolver appGroup, SigningInstaller installer, String platform,
+                String macProfileType) {
+            this.platform = platform;
+            this.macProfileType = macProfileType;
             this.extensionName = extensionName;
             this.label = label;
             this.bundleIdentifier = bundleIdentifier;
@@ -2455,9 +2489,51 @@ public class CertificateWizard extends Lifecycle {
                 bundleIdentifier, appName, next);
     }
 
+    /// Whether the project has a browser extension its native Apple builds embed in Safari.
+    private boolean safariExtensionRequested() {
+        if (binding == null) {
+            return false;
+        }
+        String main = readSetting(binding.settings(), "codename1.mainName");
+        return ProjectIO.hasSafariExtension(binding.projectDir(),
+                main == null ? null : main.trim() + ".java",
+                readSetting(binding.settings(), "codename1.arg.javascript.extension"));
+    }
+
+    /// The Safari web extension's iOS App ID and profiles. Its identifier and target name are
+    /// the ones IPhoneBuilder generates: the package name plus `.SafariExtension`, and the
+    /// main class name plus `SafariExtension`. It shares no App Group with the app.
+    private void autoSetupSafariExtension(String bundleIdentifier, String appName, Runnable next) {
+        if (!safariExtensionRequested()) {
+            next.run();
+            return;
+        }
+        ProjectDefaults defaults = projectDefaults();
+        String main = readSetting(binding.settings(), "codename1.mainName");
+        if (defaults.packageName == null || main == null || main.trim().isEmpty()) {
+            next.run();
+            return;
+        }
+        final String target = main.trim() + SAFARI_EXTENSION_SUFFIX;
+        autoSetupExtension(new ExtensionSigning(target, "Safari extension",
+                defaults.packageName + ".SafariExtension", null,
+                (d, release, debug) -> SigningAssetInstaller.applySafariExtensionSigning(
+                        binding.settings(), target, release, debug)),
+                bundleIdentifier, appName, next);
+    }
+
+    private static final String SAFARI_EXTENSION_SUFFIX = "SafariExtension";
+
     private void autoSetupExtension(ExtensionSigning ext, String bundleIdentifier, String appName,
             Runnable next) {
         ProjectDefaults defaults = projectDefaults();
+        if (ext.appGroup == null) {
+            // An extension with no App Group (the Safari one): straight to its App ID and
+            // profiles. Going through the group resolver would answer null and skip it silently.
+            showPageMessage("Setting up " + ext.label + " signing...", false);
+            ensureExtensionBundle(ext, appName, defaults, new ArrayList<String>(), next);
+            return;
+        }
         // The group that gets created and enabled must be the one the installer will write, or
         // the project ends up pointed at a container nothing provisioned.
         final String groupId = ext.appGroup.resolve(defaults);
@@ -2485,7 +2561,7 @@ public class CertificateWizard extends Lifecycle {
 
     private void ensureExtensionBundle(ExtensionSigning ext, String appName,
             ProjectDefaults defaults, List<String> groupIds, Runnable next) {
-        SigningState.BundleId existing = findBundleByIdentifier(ext.bundleIdentifier, "IOS");
+        SigningState.BundleId existing = findBundleByIdentifier(ext.bundleIdentifier, ext.platform);
         if (existing != null) {
             enableExtensionGroupAndProfile(ext, appName, defaults, groupIds, next);
             return;
@@ -2494,7 +2570,7 @@ public class CertificateWizard extends Lifecycle {
         // Without push: a widget or document provider extension is not what a push
         // notification is delivered to, so the capability would be on the App ID of a
         // target that can never use it (issue #5657).
-        service.createBundleId(ext.bundleIdentifier, appName + " " + ext.extensionName, false, r -> {
+        service.createBundleId(ext.bundleIdentifier, appName + " " + ext.extensionName, ext.platform, false, r -> {
             if (!r.ok) {
                 showPageMessage(r.message, true);
                 return;
@@ -2506,10 +2582,14 @@ public class CertificateWizard extends Lifecycle {
 
     private void enableExtensionGroupAndProfile(ExtensionSigning ext, String appName,
             ProjectDefaults defaults, List<String> groupIds, Runnable next) {
-        SigningState.BundleId bundle = findBundleByIdentifier(ext.bundleIdentifier, "IOS");
+        SigningState.BundleId bundle = findBundleByIdentifier(ext.bundleIdentifier, ext.platform);
         if (bundle == null) {
             showPageMessage(capitalize(ext.label) + " bundle ID could not be found after refresh.",
                     true);
+            return;
+        }
+        if (groupIds.isEmpty()) {
+            createExtensionProfile(ext, appName, defaults, next);
             return;
         }
         service.enableAppGroupCapability(bundle.id(), groupIds, r -> {
@@ -2528,6 +2608,11 @@ public class CertificateWizard extends Lifecycle {
         // codename1.ios.debug.provision on the app itself. The App Store profile is
         // required; the development profile is skipped gracefully when no development
         // certificate or registered device is available.
+        if (ext.macProfileType != null) {
+            ensureExtensionProfile(ext, appName, ext.macProfileType, path ->
+                    installExtensionSigning(ext, defaults, path, null, next));
+            return;
+        }
         ensureExtensionProfile(ext, appName, PROFILE_APP_STORE, releasePath ->
                 ensureExtensionProfile(ext, appName, PROFILE_DEVELOPMENT, debugPath ->
                         installExtensionSigning(ext, defaults, releasePath, debugPath, next)));
@@ -2562,7 +2647,7 @@ public class CertificateWizard extends Lifecycle {
             downloadExtensionProfile(ext, existing, profileType, onPath);
             return;
         }
-        SigningState.BundleId bundle = findBundleByIdentifier(ext.bundleIdentifier, "IOS");
+        SigningState.BundleId bundle = findBundleByIdentifier(ext.bundleIdentifier, ext.platform);
         List<SigningState.Certificate> compatible = WizardDecisions.compatibleCertificates(state, profileType);
         boolean development = PROFILE_DEVELOPMENT.equals(profileType);
         if (bundle == null || compatible.isEmpty()) {
@@ -2584,7 +2669,8 @@ public class CertificateWizard extends Lifecycle {
             return;
         }
         String profileName = appName + " " + ext.extensionName + " "
-                + (development ? "Development" : "App Store");
+                + (development ? "Development" : ext.macProfileType != null
+                        ? profileTypeLabel(profileType) : "App Store");
         showPageMessage("Creating " + ext.label + " provisioning profile " + profileName + "...", false);
         service.createProfile(profileName, profileType, bundle.id(), certs, devices, r -> {
             if (!r.ok) {
@@ -2615,7 +2701,11 @@ public class CertificateWizard extends Lifecycle {
             String profileType, com.codename1.util.OnComplete<String> onPath) {
         String fileName = PROFILE_DEVELOPMENT.equals(profileType)
                 ? ext.extensionName + "_Development.mobileprovision"
-                : ext.extensionName + ".mobileprovision";
+                : ext.macProfileType != null
+                        // One file per Mac channel, so installing Developer ID does not
+                        // overwrite the App Store profile the project also points at.
+                        ? ext.extensionName + "_" + ext.macProfileType + ".provisionprofile"
+                        : ext.extensionName + ".mobileprovision";
         service.downloadProfile(profile.id(), fileName, r -> {
             if (!r.ok) {
                 showPageMessage(r.message, true);

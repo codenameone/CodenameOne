@@ -1,0 +1,228 @@
+{
+ "runs": [
+  {
+   "cold_ms": 716.3190841674805,
+   "idle_mb": 46.0,
+   "after_mb": 82.0,
+   "round": 0,
+   "app": "Codename One"
+  },
+  {
+   "cold_ms": 896.8093395233154,
+   "idle_mb": 48.0,
+   "after_mb": 54.0,
+   "round": 0,
+   "app": "SwiftUI"
+  },
+  {
+   "cold_ms": 754.19020652771,
+   "idle_mb": 74.0,
+   "after_mb": 111.0,
+   "round": 0,
+   "app": "React Native"
+  },
+  {
+   "cold_ms": 901.6010761260986,
+   "idle_mb": 49.0,
+   "after_mb": 54.0,
+   "round": 1,
+   "app": "SwiftUI"
+  },
+  {
+   "cold_ms": 749.4208812713623,
+   "idle_mb": 73.0,
+   "after_mb": 103.0,
+   "round": 1,
+   "app": "React Native"
+  },
+  {
+   "cold_ms": 731.046199798584,
+   "idle_mb": 47.0,
+   "after_mb": 83.0,
+   "round": 1,
+   "app": "Codename One"
+  },
+  {
+   "cold_ms": 776.2699127197266,
+   "idle_mb": 77.0,
+   "after_mb": 117.0,
+   "round": 2,
+   "app": "React Native"
+  },
+  {
+   "cold_ms": 743.7970638275146,
+   "idle_mb": 46.0,
+   "after_mb": 82.0,
+   "round": 2,
+   "app": "Codename One"
+  },
+  {
+   "cold_ms": 918.1721210479736,
+   "idle_mb": 50.0,
+   "after_mb": 55.0,
+   "round": 2,
+   "app": "SwiftUI"
+  },
+  {
+   "cold_ms": 744.020938873291,
+   "idle_mb": 47.0,
+   "after_mb": 83.0,
+   "round": 3,
+   "app": "Codename One"
+  },
+  {
+   "cold_ms": 919.0678596496582,
+   "idle_mb": 48.0,
+   "after_mb": 51.0,
+   "round": 3,
+   "app": "SwiftUI"
+  },
+  {
+   "cold_ms": 771.3861465454102,
+   "idle_mb": 75.0,
+   "after_mb": 110.0,
+   "round": 3,
+   "app": "React Native"
+  },
+  {
+   "cold_ms": 884.9349021911621,
+   "idle_mb": 48.0,
+   "after_mb": 51.0,
+   "round": 4,
+   "app": "SwiftUI"
+  },
+  {
+   "cold_ms": 761.9850635528564,
+   "idle_mb": 71.0,
+   "after_mb": 112.0,
+   "round": 4,
+   "app": "React Native"
+  },
+  {
+   "cold_ms": 731.8301200866699,
+   "idle_mb": 46.0,
+   "after_mb": 82.0,
+   "round": 4,
+   "app": "Codename One"
+  }
+ ],
+ "medians": {
+  "App size, device Release, unsigned (MB)": {
+   "Codename One": [
+    11.964958,
+    11.964958,
+    11.964958
+   ],
+   "SwiftUI": [
+    0.324798,
+    0.324798,
+    0.324798
+   ],
+   "Flutter": [
+    14.954852,
+    14.954852,
+    14.954852
+   ],
+   "React Native": [
+    14.268635,
+    14.268635,
+    14.268635
+   ]
+  },
+  ".ipa-equivalent zip (MB)": {
+   "Codename One": [
+    4.633523,
+    4.633523,
+    4.633523
+   ],
+   "SwiftUI": [
+    0.041299,
+    0.041299,
+    0.041299
+   ],
+   "Flutter": [
+    6.340201,
+    6.340201,
+    6.340201
+   ],
+   "React Native": [
+    4.839605,
+    4.839605,
+    4.839605
+   ]
+  },
+  "Cold start to first frame, host marker (ms)": {
+   "Codename One": [
+    731.8301200866699,
+    716.3190841674805,
+    744.020938873291
+   ],
+   "SwiftUI": [
+    901.6010761260986,
+    884.9349021911621,
+    919.0678596496582
+   ],
+   "React Native": [
+    761.9850635528564,
+    749.4208812713623,
+    776.2699127197266
+   ]
+  },
+  "Physical footprint at idle (MB)": {
+   "Codename One": [
+    46.0,
+    46.0,
+    47.0
+   ],
+   "SwiftUI": [
+    48.0,
+    48.0,
+    50.0
+   ],
+   "React Native": [
+    74.0,
+    71.0,
+    77.0
+   ]
+  },
+  "Physical footprint after 50 filters (MB)": {
+   "Codename One": [
+    82.0,
+    82.0,
+    83.0
+   ],
+   "SwiftUI": [
+    54.0,
+    51.0,
+    55.0
+   ],
+   "React Native": [
+    111.0,
+    103.0,
+    117.0
+   ]
+  },
+  "Application code (non-blank, non-comment, non-import lines)": {
+   "Codename One": [
+    78,
+    78,
+    78
+   ],
+   "SwiftUI": [
+    50,
+    50,
+    50
+   ],
+   "Flutter": [
+    56,
+    56,
+    56
+   ],
+   "React Native": [
+    39,
+    39,
+    39
+   ]
+  }
+ }
+}

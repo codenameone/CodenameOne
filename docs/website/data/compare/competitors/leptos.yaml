@@ -1,0 +1,139 @@
+name: Leptos
+slug: leptos
+category: web
+license: MIT
+languages:
+- Rust
+website: https://book.leptos.dev
+summary: Leptos is a Rust web framework whose applications run in the browser as WebAssembly, with optional server-side
+  rendering.
+cn1_web: views
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser-extension target; its web build can only be copied into an extension page by hand'
+    r: win
+    src: https://developer.chrome.com/docs/extensions/get-started
+    at: 2026-12-21
+  reach.web:
+    v: 'Yes: Rust compiled to WebAssembly runs in the browser'
+    r: par
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: Leptos builds web applications and names no iOS app target'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Leptos builds web applications and names no Android app target'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: server-side rendering of the same components, which outputs HTML that the browser makes interactive'
+    r: par
+    src: https://book.leptos.dev/server/index.html
+    at: 2026-12-16
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Rust is the application language and no Python application target is named'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+  ui.model:
+    v: Renders to the browser DOM from Rust compiled to WebAssembly
+    r: par
+    src: https://book.leptos.dev/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: there is no iOS build target; a phone opens the web page in its browser'
+    r: win
+    src: https://github.com/leptos-rs/leptos
+    at: 2026-12-16
+edge:
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+- claim: 'Java with a garbage collector: no ownership or lifetimes to learn, and while you work the server runs on the
+    JVM under any Java debugger; the native binary is a deployment step.'
+  src: ev:doc-backend
+- claim: 'The trade: every filter is a server round trip. On loopback its median matched the client-side apps (12.0 ms
+    against React''s 11.8) and its p99 was 31 ms against 15; on a real network each filter also pays the network round
+    trip, while a client-side app filters offline.'
+  src: ev:web-bench-html-views-2026-12
+- claim: 'Codename One also has a JavaScript port, a different tool: it runs the whole Java app, UI toolkit and renderer
+    included, in the browser, and the same code ships to iOS, Android and desktop. Its runtime is a fixed cost of about
+    1.2 MB brotli, so for web pages the comparison is HTML views.'
+  src: ev:web-bench-js-port-2026-12
+- claim: One Java codebase for the page, the controller and the data layer, compiled to one native server; the same entity
+    classes run in Codename One's iOS, Android and desktop apps.
+  src: ev:doc-backend
+blurb: Rust compiled to WebAssembly with server rendering. Codename One serves pages as server-rendered HTML views with
+  htmx, measured at 22 KB and 192 ms to interactive on Slow 4G, written in garbage-collected Java.
+abstract: |-
+  Leptos is a Rust web framework that compiles to WebAssembly and renders on the server as well. Codename One serves pages as server-rendered HTML views with htmx, written in garbage-collected Java, and on our 1,000-row list app such a page was 22 KB and interactive in 192 ms on Slow 4G.
+
+  Leptos covers the web. Codename One compiles the same codebase to the browser and to iOS, Android and desktop apps, and its server is a native binary in the same language, sharing entity classes with every app.
+story:
+  - title: Small pages from a native server
+    body: |-
+      Codename One's web pages are HTML rendered on the server and updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap.
+
+      The server is compiled too. It was a 13.9 MB native binary that idled at 8.6 MB RSS and spent 0.34 ms on each filter fragment, so choosing Java here does not mean running a JVM in production.
+  - title: Java while you work
+    body: |-
+      Codename One is Java with a garbage collector. There is no ownership model or lifetime annotation to learn before the first page renders. While you work, the server runs on the JVM under any Java debugger, and the native binary is a deployment step.
+
+      Leptos renders to the browser DOM from Rust compiled to WebAssembly, which keeps one language on both sides of the wire. Codename One keeps one language too, and extends it to the installed apps.
+  - title: The trade is a round trip
+    body: |-
+      Every filter in an HTML view is a request to the server. On loopback the median was 12.0 ms and the p99 was 31 ms. On a real network each filter also pays the network round trip, while an app that runs in the browser filters offline.
+
+      When the app does belong in the browser, Codename One's JavaScript port runs the whole Java app there, UI toolkit and renderer included, for a fixed runtime cost of about 1.2 MB of brotli.
+  - title: Past the browser
+    body: |-
+      Leptos builds web applications. Its output runs in a browser, and it names no iOS, Android or desktop app target, so a phone opens the web page.
+
+      A Codename One codebase in Java, Kotlin or Python builds the web app plus apps for Android, iOS, macOS, Windows, Linux, watches, TV and embedded Linux. Their server is compiled to a native binary and is Java, Kotlin or Python as well. One set of entity and validation classes serves both the server and every app.
+
+      If you are a Rust team that wants its web front end in Rust, Leptos is a strong option. If you are building a product with web pages, store apps, desktop apps and a server, pick Codename One and write all of them in one Java codebase.

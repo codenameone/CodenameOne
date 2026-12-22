@@ -1,0 +1,160 @@
+name: Go
+slug: go
+category: jvm-native
+vendor: Go project (golang)
+license: BSD-3-Clause
+languages:
+- Go
+website: https://go.dev
+summary: Compiled language with a garbage-collected runtime, a standard toolchain and a module system; the supported
+  GOOS and GOARCH values are listed on the install source page.
+blurb: Compiled language with a garbage collector. On a two-core JSON service Codename One served 2.1 times Go's
+  peak and started sooner; Go's binary is smaller and it idles in less memory.
+cells:
+  reach.ios:
+    v: 'Community: GOOS ios with GOARCH arm64 is a listed value; the install page names no iOS UI toolkit or iOS
+      host toolchain'
+    r: win
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.android:
+    v: 'Community: GOOS android with GOARCH 386, amd64, arm and arm64 is a listed value; the page names no Android
+      UI toolkit'
+    r: win
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.web:
+    v: 'Community: GOOS js with GOARCH wasm is a listed value; the page names no browser UI toolkit'
+    r: win
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: GOOS windows with GOARCH 386, amd64, arm and arm64 is listed'
+    r: par
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: GOOS darwin with GOARCH amd64 and arm64 is listed'
+    r: par
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: GOOS linux with 13 GOARCH values, including amd64 and arm64, is listed'
+    r: par
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: the GOOS list has no watchOS value and no separate Wear OS value'
+    r: win
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: the GOOS list has no tvOS value and no separate Android TV target'
+    r: win
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.embedded:
+    v: 'Yes: GOOS linux with GOARCH arm, arm64, mips, mipsle, riscv64 and loong64 is listed'
+    r: par
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: GOOS linux with GOARCH amd64 and arm64 is listed'
+    r: par
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  lang.primary:
+    v: Go
+    r: par
+    src: https://go.dev/ref/spec
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the Go specification and standard toolchain define Go only; the page names no Python target'
+    r: win
+    src: https://go.dev/ref/spec
+    at: 2026-12-16
+  ui.model:
+    v: No standard UI toolkit; third-party libraries
+    r: win
+    src: https://pkg.go.dev/std
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the standard library has no GUI package, so any UI ships inside the application'
+    r: par
+    src: https://pkg.go.dev/std
+    at: 2026-12-16
+  perf.runtime:
+    v: Native executables; the runtime library ships with every application
+    r: par
+    src: https://go.dev/doc/gc-guide
+    at: 2026-12-16
+  perf.gc:
+    v: 'Yes: the runtime library includes a garbage collector'
+    r: par
+    src: https://go.dev/doc/gc-guide
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the install source page lists prerequisites for Linux, macOS and Windows and names no iOS build host'
+    r: win
+    src: https://go.dev/doc/install/source
+    at: 2026-12-16
+  backend.startup:
+    v: Go net/http starts in 48 ms against Codename One's 40 ms in the embedded JSON service (same arm64 container, 2 pinned cores)
+    r: win
+    src: ev:embedded-json-service-2026
+  backend.rss:
+    v: Go idles at 5.2 MB against Codename One's 9.2 MB in the embedded JSON service, and grows to 12 MB at peak against 23 MB
+    r: loss
+    src: ev:embedded-json-service-2026
+  backend.throughput:
+    v: Go net/http peaks at 178,900 requests/s against Codename One's 379,900 in the embedded JSON service; p99 0.59 ms against 0.22 ms
+    r: win
+    src: ev:embedded-json-service-2026
+  backend.image:
+    v: 'Static binary, stripped: 5.05 MB for Go'
+    r: loss
+    src: ev:backend-go-readme
+  supply.deps:
+    v: Dependencies are modules listed in go.mod and fetched through GOPROXY
+    r: par
+    src: https://go.dev/ref/mod
+    at: 2026-12-16
+edge:
+- claim: On a two-core JSON service (same arm64 container, 2 pinned cores) Codename One served 379,900 requests
+    per second against Go net/http's 178,900, with a p99 of 0.22 ms against 0.59 ms.
+  src: ev:embedded-json-service-2026
+- claim: 'Start: 40 ms against 48 ms. Go idled at 5.2 MB PSS against 9.2 MB and grew to about 12 MB at peak against
+    about 23 MB.'
+  src: ev:embedded-json-service-2026
+- claim: A stripped static Go binary is 5.05 MB, against 8.18 MB for Codename One's.
+  src: ev:backend-go-readme
+- claim: A UI on every client. The same language builds iOS, Android, desktop and web apps; Go's standard library
+    has no UI toolkit.
+  src: ev:doc-intro
+abstract: |-
+  Go is a compiled language with a garbage collector, and its standard library is a common choice for network services. On a two-core JSON service Codename One served 379,900 requests a second against Go net/http's 178,900, which is 2.1 times Go's peak, and it started sooner. Go's binary is smaller and it idles in less memory.
+
+  Go is a language and a toolchain, and its standard library has no UI toolkit. Codename One is the framework, the UI, the build and the server in one: the same language builds iOS, Android, desktop and web apps, and they share entity classes with the backend.
+story:
+  - title: Twice the requests from the same two cores
+    body: |-
+      Both servers ran in the same arm64 container on two pinned cores. Codename One peaked at **379,900 requests a second** with a p99 of 0.22 ms. Go net/http peaked at 178,900 with a p99 of 0.59 ms.
+
+      At a steady load Codename One used 3.1% of the processor and Go 8.3%. Codename One accepted its first request 40 ms after start, and Go 48 ms. Rust with axum, in the same run, peaked at 290,200, so Codename One led both on throughput. Go and Java are both garbage collected, so the two are compared on equal terms.
+  - title: Where Go is ahead
+    body: |-
+      Go is lighter at rest. It idled at 5.2 MB PSS against Codename One's 9.2 MB, and at peak load it grew to about 12 MB against about 23 MB. A stripped static Go binary is 5.05 MB, against 8.18 MB for Codename One's.
+
+      Go is built to produce one small static file with almost nothing around it, and it does. Codename One spends a few megabytes more and returns over twice the throughput with a lower tail. On a server sized in hundreds of megabytes, both fit many times over.
+  - title: Go stops at the server
+    body: |-
+      Go's toolchain lists iOS, Android and WebAssembly as values it can compile for, and names no UI toolkit for any of them. The standard library has no GUI package, so any UI comes from third-party libraries and ships inside the application. Its target list has no watchOS or tvOS value, and it names no host that builds for iOS.
+
+      A Go backend is usually paired with clients written in something else: Swift, Kotlin, TypeScript. Each has its own copy of the model and its own validation.
+  - title: One language for the server and its apps
+    body: |-
+      A language gives you a toolchain. A product needs an application framework: screens, a build for each platform, signing, and a server.
+
+      Codename One has them in one build. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux with its own UI framework, and the server in the same language, compiled to a native binary. The entity and validation classes on the server are the same classes in every app, so a model change is a compile error everywhere at once.
+
+      If you are writing infrastructure, a command line tool or a service with no client of your own, Go is a fine choice. If the service exists to feed apps you also have to build, Codename One serves more requests and writes the apps too.

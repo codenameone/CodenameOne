@@ -1,0 +1,9 @@
+{
+  "name": "benchapp",
+  "version": "1.0.0",
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "42.11.16",
+    "@electron/packager": "18.3.6"
+  }
+}

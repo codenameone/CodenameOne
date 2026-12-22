@@ -1,0 +1,125 @@
+name: Avalonia UI
+slug: avalonia
+category: mobile
+vendor: AvaloniaUI
+license: MIT
+languages:
+- C#
+- XAML
+website: https://docs.avaloniaui.net/docs/welcome
+summary: Open-source .NET UI framework that draws its own controls with the Skia rendering engine.
+blurb: C# and XAML with its own renderer. Codename One brings the same model to Java and Kotlin, with cloud iOS
+  builds and a backend.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: Linux framebuffer and DRM backends run without a desktop'
+    r: par
+    src: https://github.com/AvaloniaUI/Avalonia
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: ASP.NET Core runs C# servers on the same .NET runtime'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: WebAssembly'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows 10, 11'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: Apple Silicon and Intel'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: X11 and Wayland'
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  lang.primary:
+    v: C# and XAML
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+  ui.model:
+    v: Draws its own controls with its own rendering engine; Skia is the default backend; no native control wrappers
+    r: par
+    src: https://docs.avaloniaui.net/docs/welcome
+    at: 2026-12-16
+edge:
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Avalonia is a .NET UI framework that draws its own controls with Skia, the same architecture as Codename One in a different language. We built one desktop app with both. The Codename One build unpacked to 7.9 MB against 32.3 MB and idled in 40.4 MB of memory against 75.3 MB.
+
+  Avalonia gives you the client. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: Under a third of the size, about half the memory
+    body: |-
+      The app is one window with 1,000 records, a filter field and a detail pane, built with nine toolkits on Linux. Codename One unpacks to **7.9 MB against Avalonia's 32.3 MB**, and compresses to 2.8 MB against 12.6 MB.
+
+      Memory follows. At idle the Codename One app holds 40.4 MB against 75.3 MB, and after 50 filter operations 54.3 MB against 82.0 MB, counting every process each app starts. Both are single-process apps.
+
+      Avalonia is in the lighter half of that chart. JavaFX idles at 187.1 MB and Electron at 260.4 MB. Start times in this run were taken under heavy host load, so we do not quote them.
+    charts: [desktop-footprint]
+  - title: The same idea, for Java and Kotlin
+    body: |-
+      Avalonia and Codename One agree on the important decision: the toolkit draws the UI, not the operating system, so the app looks the same on every platform. Both reach iOS, Android, the web, Windows, macOS and Linux.
+
+      The choice between them starts with the language. Avalonia is C# and XAML. Codename One is Java, Kotlin or Python, with Python apps on the same targets, and it adds Apple Watch, Wear OS, Apple TV and Android TV.
+  - title: Building and testing it
+    body: |-
+      Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. Screenshot suites run on every target in CI, which is how a toolkit that draws its own UI proves the pixels match. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      Avalonia is a UI framework. The server is another project in another framework.
+
+      Codename One ships the server in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
+
+      If your team writes C# and has XAML skills, Avalonia is a strong fit. If you write Java, Kotlin or Python, pick Codename One: the same model in a smaller footprint, with the build service and the server included, and watches, TV and embedded Linux from the same project.

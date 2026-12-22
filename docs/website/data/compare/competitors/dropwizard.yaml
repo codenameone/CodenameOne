@@ -1,0 +1,100 @@
+name: Dropwizard
+slug: dropwizard
+category: backend
+license: Apache-2.0
+languages:
+- Java
+website: https://www.dropwizard.io
+summary: Java framework for production-ready RESTful web services, bundling configuration, application metrics and logging.
+blurb: Opinionated Jetty and Jersey bundle. Codename One ships the same kind of service as one native binary with no third-party
+  packages.
+cells:
+  lang.primary:
+    v: 'Java: Dropwizard requires Java 17 or higher'
+    r: par
+    src: https://www.dropwizard.io/en/stable/getting-started.html
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Dropwizard is a Java framework; its documentation names no Python API'
+    r: win
+    src: https://www.dropwizard.io/en/stable/
+    at: 2026-12-16
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Run the fat jar and restart on change; debug with any Java debugger; no built-in live reload'
+    r: win
+    src: https://www.dropwizard.io/en/stable/getting-started.html
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS through Jetty connectors'
+    r: par
+    src: https://www.dropwizard.io/en/stable/
+    at: 2026-12-21
+  backend.included:
+    v: 'Jetty, Jersey, Jackson, Hibernate, metrics, health checks and migrations; no DI container of its own beyond Jersey HK2'
+    r: par
+    src: https://www.dropwizard.io/en/stable/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Dropwizard serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/dropwizard/dropwizard
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Runs where Dropwizard could not. In an interleaved 128 MB run Dropwizard on the JVM ran out of memory in every round and never served the 64-connection cells; at 8 connections it served 506 GETs and 71 validated POSTs a second. With its JIT stopped at the first tier it served 17,487 and 9,225 but still failed for memory in every round. Codename One served 165,762 and 62,605 and never failed.
+  src: ev:orders-samerun-jvm-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Dropwizard bundles configuration, metrics and logging with an embedded server for production-ready REST services on the JVM. Codename One ships the same kind of service as a single 12.5 MB native binary with no third-party runtime packages and a first response 21 ms after launch. What separates them is what each bundles and how it deploys. In one interleaved run of our orders benchmark in a 128 MB container, Dropwizard on the JVM idled at 111.7 MB and barely served, and even with its JIT limited to the first tier it ran out of memory in every round; Codename One idled at 30.8 MB.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Dropwizard gives you a REST service; Codename One gives you the service and the apps that call it, in the same Java.
+story:
+  - title: Dropwizard in 128 MB
+    body: |-
+      We ran the same orders service on Dropwizard 4 (Jetty, Jersey and Jackson, on the JVM, request log off) in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others.
+
+      Every JVM server in this benchmark gets the same 128 MB container and the same 96 MB cap on its heap, the memory that holds the program's objects. A JVM needs memory beyond the heap: class metadata for every loaded class, the machine code its JIT compiler produces, the compiler's own working memory while it compiles, and a shared archive of preloaded classes. We read the JVM's own memory tracker after warm-up, with the cap lifted so the process survived: Dropwizard used 131.6 MB in total, of which the heap was 26.9 MB, class metadata 28.1 MB, compiled code 32.2 MB, compiler working memory 11.3 MB and the class archive 13.7 MB. That is more than the container. At the limit the kernel kills the process, or it spends its time reclaiming memory instead of serving.
+
+      So we ran Dropwizard twice in a second interleaved run of five rounds with Codename One. Plain, it started in 1,505 ms, idled at 111.7 MB, failed for memory in 15 of 50 cells, at least once in every round, and never served the 64-connection cells; at eight connections it served 506 GETs of a 2.4 KB order, 71 validated POSTs and 85 lists of 100 orders a second. With `-XX:TieredStopAtLevel=1` the JIT stops at its first, quick tier (C1) and never runs the optimizing compiler, which cut compiled code to 11.3 MB and compiler memory to almost nothing, 93.8 MB in total. The code is less optimized, but far more of it ran: 17,487, 9,225 and 935 a second at eight connections. It still failed for memory in 8 of 50 cells, **at least once in each of the five rounds**, and POST at 64 connections was served in only one round. Codename One started in 25 ms, idled at 30.8 MB, never failed and served **165,762**, 62,605 and 9,542, 8.9, 6.3 and 9.6 times the C1 figures by the median of per-round ratios. Dropwizard's documentation recommends no setting that shrinks the process. These numbers measure a JVM application that barely fits in 128 MB, not Dropwizard's request handling.
+
+      What you deploy is a 12.5 MB static binary that contains its runtime, against a 19.1 MB jar plus a JDK.
+    charts: [orders-samerun-jvm]
+  - title: One framework where Dropwizard bundles several
+    body: |-
+      Dropwizard's idea was a good one: pick proven libraries for HTTP, REST, configuration, metrics and logging, and ship them as one opinionated bundle. Codename One follows the same instinct and goes a step further. The pieces are not third-party libraries chosen for you; they are one framework, compiled with your code into one executable.
+
+      The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+
+      Day to day, a Codename One backend is developed the way a Dropwizard service is: on the JVM, with any Java debugger attached and the usual Java edit and run loop. The native binary is produced by a build step at deployment time, so you do not wait for it after each change.
+  - title: What is in the box
+    body: |-
+      Dropwizard's core bundles configuration, metrics and logging around a REST service, with modules for more. The single Codename One dependency carries the whole list: web controllers, dependency injection, an ORM with migrations, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. HTTP/1.1, HTTP/2 and TLS need no extra module, and every connection gets its own virtual thread.
+
+      A Codename One backend has no third-party runtime dependency. Maven Central is still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+  - title: The same Java runs in the apps
+    body: |-
+      Dropwizard is a framework for REST services. The mobile and web apps that call them are other projects, usually in other languages, each with its own copy of the model.
+
+      A Dropwizard service is already Java, and with Codename One that Java does not stop at the server. This is a full stack: a single Java, Kotlin or Python codebase produces the server plus apps for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux. The server's entity and ORM classes are the ones the apps compile against. You write validation rules once, and when the model changes, one build reports a compile error everywhere it matters.
+
+      If you have Dropwizard services in production on hosts with memory for a JVM, they will keep doing their job. For a new service that should fit a small container, with the apps built from the same Java, choose Codename One.

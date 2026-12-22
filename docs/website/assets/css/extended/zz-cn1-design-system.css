@@ -1804,3 +1804,32 @@ body.dark .cn1-footer-logo {
   background: var(--cn1-accent);
   color: #fff;
 }
+
+.cn1-home-compare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin: 0 0 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--cn1-border);
+  border-radius: var(--cn1-radius);
+  background: var(--cn1-surface);
+  box-shadow: var(--cn1-shadow-sm);
+  color: inherit;
+  text-decoration: none;
+}
+.cn1-home-compare strong { font-size: 1.1rem; }
+.cn1-home-compare span { flex: 1 1 320px; color: var(--cn1-muted, inherit); }
+.cn1-home-compare em { font-style: normal; font-weight: 600; color: var(--cn1-accent, inherit); white-space: nowrap; }
+.cn1-home-compare:hover { border-color: var(--cn1-accent, currentColor); }
+
+.cn1-vs-feature-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 0 0 20px; }
+.cn1-vs-feature-links a { display: block; padding: 18px 20px; border: 1px solid var(--cn1-border); border-radius: var(--cn1-radius); background: var(--cn1-surface); box-shadow: var(--cn1-shadow-sm); color: inherit; text-decoration: none; }
+.cn1-vs-feature-links a:hover { border-color: var(--cn1-accent); }
+.cn1-vs-feature-links strong { display: block; font-size: 1.15rem; margin-bottom: 6px; color: var(--cn1-accent); }
+.cn1-vs-feature-links span { color: var(--cn1-muted); }
+.cn1-vs-measured { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; vertical-align: middle; background: var(--cn1-accent); color: #fff; }
+.cn1-vs-legend-note { margin: 0 0 8px; color: var(--cn1-muted); }
+
+.cn1-vs-index-top { max-width: var(--cn1-shell); margin: 0 auto 24px; padding: 0 24px; }
