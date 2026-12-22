@@ -987,11 +987,18 @@ def _cond_wait_on(m, text, own_target):
     if 'pthread_cond_' in g:
         args = text[m.end():text.find(')', m.end())].split(',')
         return len(args) > 1 and re.sub(r'[\s&()*]', '', args[1]) == own_target
-    if 'waitUntilDate' in g or g.strip().endswith(']') or 'wait' in g:
-        b = text.rfind('[', 0, m.start() + 1)
-        words = text[b + 1:m.end()].split() if b >= 0 else []
-        return bool(words) and words[0] == own_target
-    return False
+    # Only an Objective-C `[cond wait]` / `[cond waitUntilDate:...]` send, and only
+    # when the `[` found is the one enclosing the match: a C call such as
+    # dispatch_semaphore_wait( never releases the lock, and an earlier, already
+    # closed `[self foo]` must not be read as the wait's receiver.
+    sel = g.strip()
+    if sel.endswith('(') or not (sel.startswith('waitUntilDate') or re.match(r'wait\s*\]$', sel)):
+        return False
+    b = text.rfind('[', 0, m.start() + 1)
+    if b < 0 or ']' in text[b:m.start()]:
+        return False
+    words = text[b + 1:m.end()].split()
+    return bool(words) and words[0] == own_target
 
 
 def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None):
@@ -1306,6 +1313,9 @@ def self_test():
             'a.m': '- (void)add:(id)o {\n @synchronized([C instance]) { %s\n  [q addObject:o];\n }\n}\n' % g,
             'b.m': '- (void)drain {\n @synchronized([C instance]) { %s\n  [self flush];\n }\n}\n'
                    '- (void)flush {\n dispatch_semaphore_wait(s, DISPATCH_TIME_FOREVER); // cn1-blocking: main thread only\n}\n' % g}),
+        ('rule 5: a C wait after a closed [self ...] send is not a condition wait on self', 5, {
+            'a.m': '- (void)add:(id)o {\n @synchronized(self) { %s\n  [self foo];\n'
+                   '  dispatch_semaphore_wait(s, DISPATCH_TIME_FOREVER);\n }\n}\n' % g}),
         ('rule 5: a holder enters Java', 5, {
             'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n com_x_Y_cb__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);\n'
                    ' pthread_mutex_unlock(&m);\n}\n' % g}),
@@ -1324,7 +1334,8 @@ def self_test():
                    '  [nc addObserverForName:n object:nil queue:nil usingBlock:^(NSNotification *x) {\n'
                    '   com_x_Y_cb__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);\n  }];\n }\n}\n' % g,
             'b.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n while (!d) { pthread_cond_wait(&c, &m); }\n'
-                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+                   ' pthread_mutex_unlock(&m);\n}\n' % g,
+            'c.m': '- (void)g {\n @synchronized(cv) { %s\n  while (!d) { [cv wait]; }\n }\n}\n' % g}),
         ('rule 6: the main-thread claim holds when the entry dispatches async', {
             'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n dispatch_async(q, ^{ h(); });\n}\n'}),

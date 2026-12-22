@@ -247,7 +247,8 @@ class GcUncooperativeThreadIntegrationTest {
         // The translator parks that loop (LoopParking: it allocates, calls and loads no
         // reference), so the collector signal-stops it for its roots instead of waiting,
         // and the stall is the baseline GC pause. Relative to this run's own hash time,
-        // never wall clock.
+        // never wall clock. Both stalls are medians over twelve per-call (per-window)
+        // maxima, so one descheduled chunk cannot fail -- or pass -- the comparison.
         long hashCall = value(fixed.output, "HASHCALLMS=");
         long hashStall = value(fixed.output, "HASHSTALL=");
         long baseStall = value(fixed.output, "BASESTALL=");

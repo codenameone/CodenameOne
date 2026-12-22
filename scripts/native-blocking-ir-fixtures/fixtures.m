@@ -27,16 +27,25 @@
 #import <UIKit/UIKit.h>
 #include <pthread.h>
 
-struct ThreadLocalData { int threadActive; };
+// threadActive is not the first field: the gate derives its index from the resume path.
+struct ThreadLocalData { long threadId; int parkCaptured; int threadActive; };
 extern struct ThreadLocalData* getThreadLocalData(void);
-extern int cn1GcTryResumeActive(struct ThreadLocalData* t);
+static inline int cn1GcTryResumeActive(struct ThreadLocalData* t) {
+    __atomic_store_n(&t->threadActive, 1, __ATOMIC_SEQ_CST);
+    return 1;
+}
 extern void com_codename1_Java_callback__(void* t);
+extern void cn1FixMissingHelper(void* t);
 #define YIELD(t) __atomic_store_n(&(t)->threadActive, 0, __ATOMIC_RELEASE)
 #define RESUME(t) while(!cn1GcTryResumeActive(t)) {}
 
 static dispatch_semaphore_t sem;
 static pthread_mutex_t heldMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t javaMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t quietMutex = PTHREAD_MUTEX_INITIALIZER;
+static NSLock* nsl;
+static int quietCount;
+static int otherFlag;
 static char cn1MainQueueSpecificKey;
 
 @interface FixView : UIView
@@ -89,3 +98,48 @@ void com_codename1_Fix_uikitGuarded__(FixView* v) {
 }
 // clean: documented thread-safe UIKit
 void com_codename1_Fix_uikitSafe__(void) { [UIColor redColor]; [UIImage imageNamed:@"x"]; }
+// unknown external: a helper with no body in the IR
+void com_codename1_Fix_missingHelper__(void* t) { cn1FixMissingHelper(t); }
+// A: a release store of 0 into ANOTHER ThreadLocalData field, or into a global,
+// is not a yield; the wait after it is still active
+void com_codename1_Fix_otherReleaseStore__(void) {
+    struct ThreadLocalData* t = getThreadLocalData();
+    __atomic_store_n(&t->parkCaptured, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&otherFlag, 0, __ATOMIC_RELEASE);
+    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+}
+// clean (rules B and C): a contended lock whose every holder neither waits nor enters Java
+static void quietHolder(void) { pthread_mutex_lock(&quietMutex); quietCount++; pthread_mutex_unlock(&quietMutex); }
+void com_codename1_Fix_quietLock__(void) { pthread_mutex_lock(&quietMutex); quietCount--; pthread_mutex_unlock(&quietMutex); quietHolder(); }
+// A through [super block]: the superclass's method is the one walked
+@interface FixBase : NSObject
+- (void)block;
+@end
+@implementation FixBase
+- (void)block { dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER); }
+@end
+@interface FixSub : FixBase
+@end
+@implementation FixSub
+- (void)block { [super block]; }
+@end
+void com_codename1_Fix_superSend__(FixSub* s) { [s block]; }
+// B: NSLock selectors are locks; this holder waits (parked) while holding nsl ...
+static void nslHolder(void) {
+    [nsl lock];
+    struct ThreadLocalData* t = getThreadLocalData();
+    YIELD(t);
+    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+    RESUME(t);
+    [nsl unlock];
+}
+void com_codename1_Fix_nslHolder__(void) { nslHolder(); }
+// ... so the contender waits unparked behind it
+void com_codename1_Fix_nslContender__(void) { [nsl lock]; [nsl unlock]; }
+// A: waitUntilDone:YES waits for the main thread; NO does not
+void com_codename1_Fix_waitDone__(NSObject* o) {
+    [o performSelectorOnMainThread:@selector(description) withObject:nil waitUntilDone:YES];
+}
+void com_codename1_Fix_notWaitDone__(NSObject* o) {
+    [o performSelectorOnMainThread:@selector(description) withObject:nil waitUntilDone:NO];
+}

@@ -132,8 +132,11 @@ public class GcUncooperativeThreadApp {
     // nothing and calls nothing, i.e. reaches no safepoint until it returns. Keep the
     // three copies identical.
     private static final int HASH_BYTES = 64 * 1024 * 1024;
-    private static final int HASH_CALLS = 6;
+    // Enough calls that the gate can take a median of per-call worst stalls: one
+    // OS-descheduled chunk must not decide the comparison either way.
+    private static final int HASH_CALLS = 12;
     private static volatile long hashCallMillis;
+    private static volatile int hashCallsDone;
     private static volatile String hashResult;
 
     static String fnv1a64Hex(byte[] bytes) {
@@ -164,6 +167,7 @@ public class GcUncooperativeThreadApp {
             for (int c = 0; c < HASH_CALLS; c++) {
                 long t0 = System.currentTimeMillis();
                 r = fnv1a64Hex(data);
+                hashCallsDone = c + 1;
                 long dt = System.currentTimeMillis() - t0;
                 if (dt > worst) {
                     worst = dt;
@@ -195,6 +199,13 @@ public class GcUncooperativeThreadApp {
             spinMillis = System.currentTimeMillis() - t0;
             spinResult = r;
         }
+    }
+
+    private static long median(long[] v) {
+        long[] s = new long[v.length];
+        System.arraycopy(v, 0, s, 0, v.length);
+        java.util.Arrays.sort(s);
+        return s[s.length / 2];
     }
 
     public static void main(String[] args) throws Exception {
@@ -245,8 +256,9 @@ public class GcUncooperativeThreadApp {
         spinner.join();
 
         // Screenshot-hash phase: one thread hashes a large byte[] the way the harness
-        // hashes a PNG while this thread allocates. HASHSTALL is the longest this thread
-        // waited for a chunk of allocations; HASHCALLMS the longest single hash call. The
+        // hashes a PNG while this thread allocates. HASHSTALL is the median over hash calls
+        // of the longest this thread waited for a chunk of allocations during that call;
+        // HASHCALLMS the longest single hash call. The
         // gate compares the two, so it is relative to this machine's speed.
         System.out.println("HASHPHASE");
         byte[] png = new byte[HASH_BYTES];
@@ -255,11 +267,15 @@ public class GcUncooperativeThreadApp {
         }
         Thread hasher = new Thread(new Hasher(png));
         hasher.start();
-        long hashStall = 0;
+        // The worst chunk stall WITHIN each hash call, then the median across calls:
+        // a stall the collector spends waiting for an unparked hash recurs in every
+        // call, while a one-off (an OS deschedule, one slow cycle) moves one entry only.
+        long[] hashCallStall = new long[HASH_CALLS];
         int hchunk = 0;
         Node[] hashLive = new Node[64];
         while (hasher.isAlive()) {
             long t0 = System.currentTimeMillis();
+            int call = hashCallsDone;
             Node head = null;
             for (int i = 0; i < CHUNK_OBJECTS; i++) {
                 head = new Node(head, hchunk * 31L + i);
@@ -267,17 +283,29 @@ public class GcUncooperativeThreadApp {
             hashLive[hchunk & 63] = head;
             hchunk++;
             long dt = System.currentTimeMillis() - t0;
-            if (dt > hashStall) {
-                hashStall = dt;
+            // Charge the stall to every call it overlapped: a chunk the collector held
+            // across several unparked calls is the hazard in each of them, and a call
+            // that started no chunk of its own must not read as a 0ms stall.
+            int last = hashCallsDone;
+            for (int c = call; c <= last && c < HASH_CALLS; c++) {
+                if (dt > hashCallStall[c]) {
+                    hashCallStall[c] = dt;
+                }
             }
         }
         hasher.join();
-        // Baseline: the same allocation loop for as long again with nothing to wait for,
-        // so the gate compares the hash phase's worst stall to this machine's own GC pause.
-        long baseStall = 0;
-        long baseEnd = System.currentTimeMillis() + hashCallMillis * HASH_CALLS;
-        while (System.currentTimeMillis() < baseEnd) {
-            long t0 = System.currentTimeMillis();
+        long hashStall = median(hashCallStall);
+        // Baseline: the same allocation loop with nothing to wait for, in HASH_CALLS
+        // windows of one hash call each, reduced the same way, so the gate compares the
+        // hash phase to this machine's own GC pause.
+        long[] baseWindowStall = new long[HASH_CALLS];
+        long window = hashCallMillis < 1 ? 1 : hashCallMillis;
+        long baseStart = System.currentTimeMillis();
+        long baseEnd = baseStart + window * HASH_CALLS;
+        long now;
+        while ((now = System.currentTimeMillis()) < baseEnd) {
+            int w = (int) ((now - baseStart) / window);
+            long t0 = now;
             Node head = null;
             for (int i = 0; i < CHUNK_OBJECTS; i++) {
                 head = new Node(head, hchunk * 31L + i);
@@ -285,10 +313,11 @@ public class GcUncooperativeThreadApp {
             hashLive[hchunk & 63] = head;
             hchunk++;
             long dt = System.currentTimeMillis() - t0;
-            if (dt > baseStall) {
-                baseStall = dt;
+            if (w < HASH_CALLS && dt > baseWindowStall[w]) {
+                baseWindowStall[w] = dt;
             }
         }
+        long baseStall = median(baseWindowStall);
         System.out.println("BASESTALL=" + baseStall);
         System.out.println("HASHCALLMS=" + hashCallMillis);
         System.out.println("HASHSTALL=" + hashStall);

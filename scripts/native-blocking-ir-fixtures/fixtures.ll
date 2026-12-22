@@ -1,3 +1,4 @@
+; fixtures.m sha256: 7a824dec36f7d52addd1022b328f81c17a7ee618d7829837d0a83a3f9a4c9f38 ir sha256: ec025ff23531ba34574b58e7eabac0c57f08a4b98eeb5262abedcaccd86d4022
 ; ModuleID = 'fixtures.m'
 source_filename = "fixtures.m"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
@@ -10,7 +11,8 @@ target triple = "arm64-apple-ios15.0.0"
 %struct._opaque_pthread_mutex_t = type { i64, [56 x i8] }
 %struct.__NSConstantString_tag = type { ptr, i32, ptr, i64 }
 %struct.dispatch_queue_s = type opaque
-%struct.ThreadLocalData = type { i32 }
+%struct.ThreadLocalData = type { i64, i32, i32 }
+%struct._objc_super = type { ptr, ptr }
 
 @_objc_empty_cache = external global %struct._objc_cache
 @"OBJC_METACLASS_$_NSObject" = external global %struct._class_t
@@ -42,9 +44,31 @@ target triple = "arm64-apple-ios15.0.0"
 @__CFConstantStringClassReference = external global [0 x i32]
 @.str.4 = private unnamed_addr constant [2 x i8] c"x\00", section "__TEXT,__cstring,cstring_literals", align 1
 @_unnamed_cfstring_ = private global %struct.__NSConstantString_tag { ptr @__CFConstantStringClassReference, i32 1992, ptr @.str.4, i64 1 }, section "__DATA,__cfstring", align 8 #0
+@otherFlag = internal global i32 0, align 4
+@quietMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
+@quietCount = internal global i32 0, align 4
+@OBJC_CLASS_NAME_.5 = private unnamed_addr constant [8 x i8] c"FixBase\00", section "__TEXT,__objc_classname,cstring_literals", align 1
+@"_OBJC_METACLASS_RO_$_FixBase" = internal global %struct._class_ro_t { i32 1, i32 40, i32 40, ptr null, ptr @OBJC_CLASS_NAME_.5, ptr null, ptr null, ptr null, ptr null, ptr null }, section "__DATA, __objc_const", align 8
+@"OBJC_METACLASS_$_FixBase" = global %struct._class_t { ptr @"OBJC_METACLASS_$_NSObject", ptr @"OBJC_METACLASS_$_NSObject", ptr @_objc_empty_cache, ptr null, ptr @"_OBJC_METACLASS_RO_$_FixBase" }, section "__DATA, __objc_data", align 8
+@"OBJC_CLASS_$_NSObject" = external global %struct._class_t
+@OBJC_METH_VAR_NAME_.6 = private unnamed_addr constant [6 x i8] c"block\00", section "__TEXT,__objc_methname,cstring_literals", align 1
+@"_OBJC_$_INSTANCE_METHODS_FixBase" = internal global { i32, i32, [1 x %struct._objc_method] } { i32 24, i32 1, [1 x %struct._objc_method] [%struct._objc_method { ptr @OBJC_METH_VAR_NAME_.6, ptr @OBJC_METH_VAR_TYPE_, ptr @"\01-[FixBase block]" }] }, section "__DATA, __objc_const", align 8
+@"_OBJC_CLASS_RO_$_FixBase" = internal global %struct._class_ro_t { i32 0, i32 8, i32 8, ptr null, ptr @OBJC_CLASS_NAME_.5, ptr @"_OBJC_$_INSTANCE_METHODS_FixBase", ptr null, ptr null, ptr null, ptr null }, section "__DATA, __objc_const", align 8
+@"OBJC_CLASS_$_FixBase" = global %struct._class_t { ptr @"OBJC_METACLASS_$_FixBase", ptr @"OBJC_CLASS_$_NSObject", ptr @_objc_empty_cache, ptr null, ptr @"_OBJC_CLASS_RO_$_FixBase" }, section "__DATA, __objc_data", align 8
+@"OBJC_CLASS_$_FixSub" = global %struct._class_t { ptr @"OBJC_METACLASS_$_FixSub", ptr @"OBJC_CLASS_$_FixBase", ptr @_objc_empty_cache, ptr null, ptr @"_OBJC_CLASS_RO_$_FixSub" }, section "__DATA, __objc_data", align 8
+@"OBJC_CLASSLIST_SUP_REFS_$_" = private global ptr @"OBJC_CLASS_$_FixSub", section "__DATA,__objc_superrefs,regular,no_dead_strip", align 8
+@OBJC_SELECTOR_REFERENCES_ = internal externally_initialized global ptr @OBJC_METH_VAR_NAME_.6, section "__DATA,__objc_selrefs,literal_pointers,no_dead_strip", align 8
+@OBJC_CLASS_NAME_.7 = private unnamed_addr constant [7 x i8] c"FixSub\00", section "__TEXT,__objc_classname,cstring_literals", align 1
+@"_OBJC_METACLASS_RO_$_FixSub" = internal global %struct._class_ro_t { i32 1, i32 40, i32 40, ptr null, ptr @OBJC_CLASS_NAME_.7, ptr null, ptr null, ptr null, ptr null, ptr null }, section "__DATA, __objc_const", align 8
+@"OBJC_METACLASS_$_FixSub" = global %struct._class_t { ptr @"OBJC_METACLASS_$_NSObject", ptr @"OBJC_METACLASS_$_FixBase", ptr @_objc_empty_cache, ptr null, ptr @"_OBJC_METACLASS_RO_$_FixSub" }, section "__DATA, __objc_data", align 8
+@"_OBJC_$_INSTANCE_METHODS_FixSub" = internal global { i32, i32, [1 x %struct._objc_method] } { i32 24, i32 1, [1 x %struct._objc_method] [%struct._objc_method { ptr @OBJC_METH_VAR_NAME_.6, ptr @OBJC_METH_VAR_TYPE_, ptr @"\01-[FixSub block]" }] }, section "__DATA, __objc_const", align 8
+@"_OBJC_CLASS_RO_$_FixSub" = internal global %struct._class_ro_t { i32 0, i32 8, i32 8, ptr null, ptr @OBJC_CLASS_NAME_.7, ptr @"_OBJC_$_INSTANCE_METHODS_FixSub", ptr null, ptr null, ptr null, ptr null }, section "__DATA, __objc_const", align 8
+@nsl = internal global ptr null, align 8
+@OBJC_METH_VAR_NAME_.8 = private unnamed_addr constant [12 x i8] c"description\00", section "__TEXT,__objc_methname,cstring_literals", align 1
+@OBJC_SELECTOR_REFERENCES_.9 = internal externally_initialized global ptr @OBJC_METH_VAR_NAME_.8, section "__DATA,__objc_selrefs,literal_pointers,no_dead_strip", align 8
 @_dispatch_main_q = external global %struct.dispatch_queue_s, align 1
-@"OBJC_LABEL_CLASS_$" = private global [1 x ptr] [ptr @"OBJC_CLASS_$_FixView"], section "__DATA,__objc_classlist,regular,no_dead_strip", align 8
-@llvm.compiler.used = appending global [9 x ptr] [ptr @OBJC_CLASS_NAME_, ptr @OBJC_METH_VAR_NAME_, ptr @OBJC_METH_VAR_TYPE_, ptr @"_OBJC_$_INSTANCE_METHODS_FixView", ptr @"OBJC_CLASSLIST_REFERENCES_$_", ptr @"OBJC_CLASSLIST_REFERENCES_$_.1", ptr @"OBJC_CLASSLIST_REFERENCES_$_.2", ptr @"OBJC_CLASSLIST_REFERENCES_$_.3", ptr @"OBJC_LABEL_CLASS_$"], section "llvm.metadata"
+@"OBJC_LABEL_CLASS_$" = private global [3 x ptr] [ptr @"OBJC_CLASS_$_FixView", ptr @"OBJC_CLASS_$_FixBase", ptr @"OBJC_CLASS_$_FixSub"], section "__DATA,__objc_classlist,regular,no_dead_strip", align 8
+@llvm.compiler.used = appending global [18 x ptr] [ptr @OBJC_CLASS_NAME_, ptr @OBJC_METH_VAR_NAME_, ptr @OBJC_METH_VAR_TYPE_, ptr @"_OBJC_$_INSTANCE_METHODS_FixView", ptr @"OBJC_CLASSLIST_REFERENCES_$_", ptr @"OBJC_CLASSLIST_REFERENCES_$_.1", ptr @"OBJC_CLASSLIST_REFERENCES_$_.2", ptr @"OBJC_CLASSLIST_REFERENCES_$_.3", ptr @OBJC_CLASS_NAME_.5, ptr @OBJC_METH_VAR_NAME_.6, ptr @"_OBJC_$_INSTANCE_METHODS_FixBase", ptr @"OBJC_CLASSLIST_SUP_REFS_$_", ptr @OBJC_SELECTOR_REFERENCES_, ptr @OBJC_CLASS_NAME_.7, ptr @"_OBJC_$_INSTANCE_METHODS_FixSub", ptr @OBJC_METH_VAR_NAME_.8, ptr @OBJC_SELECTOR_REFERENCES_.9, ptr @"OBJC_LABEL_CLASS_$"], section "llvm.metadata"
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
 define internal void @"\01-[FixView paint]"(ptr noundef %0, ptr noundef %1) #1 {
@@ -76,7 +100,7 @@ define void @com_codename1_Fix_waitParked__() #1 {
   %3 = call ptr @getThreadLocalData()
   store ptr %3, ptr %1, align 8
   %4 = load ptr, ptr %1, align 8
-  %5 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %4, i32 0, i32 0
+  %5 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %4, i32 0, i32 2
   store i32 0, ptr %2, align 4
   %6 = load i32, ptr %2, align 4
   store atomic i32 %6, ptr %5 release, align 4
@@ -100,7 +124,18 @@ define void @com_codename1_Fix_waitParked__() #1 {
 
 declare ptr @getThreadLocalData() #4
 
-declare i32 @cn1GcTryResumeActive(ptr noundef) #4
+; Function Attrs: noinline nounwind optnone ssp uwtable(sync)
+define internal i32 @cn1GcTryResumeActive(ptr noundef %0) #2 {
+  %2 = alloca ptr, align 8
+  %3 = alloca i32, align 4
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %4, i32 0, i32 2
+  store i32 1, ptr %3, align 4
+  %6 = load i32, ptr %3, align 4
+  store atomic i32 %6, ptr %5 seq_cst, align 4
+  ret i32 1
+}
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
 define void @com_codename1_Fix_holder__() #1 {
@@ -116,7 +151,7 @@ define internal void @holderWaits() #1 {
   %4 = call ptr @getThreadLocalData()
   store ptr %4, ptr %1, align 8
   %5 = load ptr, ptr %1, align 8
-  %6 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %5, i32 0, i32 0
+  %6 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %5, i32 0, i32 2
   store i32 0, ptr %2, align 4
   %7 = load i32, ptr %2, align 4
   store atomic i32 %7, ptr %6 release, align 4
@@ -164,15 +199,6 @@ define void @com_codename1_Fix_javaUnderLock__(ptr noundef %0) #1 {
 declare void @com_codename1_Java_callback__(ptr noundef) #4
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
-; An entry calling a helper with no body in the module: walked as returning at once,
-; so it must be counted as an unknown external (SELF_TEST_UNKNOWN).
-define void @com_codename1_Fix_missingHelper__(ptr noundef %0) #1 {
-  call void @cn1FixMissingHelper(ptr noundef %0)
-  ret void
-}
-
-declare void @cn1FixMissingHelper(ptr noundef) #4
-
 define void @com_codename1_Fix_uikitDirect__(ptr noundef %0) #1 {
   %2 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8
@@ -307,6 +333,174 @@ declare ptr @"objc_msgSend$redColor"(ptr, ptr, ...)
 
 declare ptr @"objc_msgSend$imageNamed:"(ptr, ptr, ...)
 
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_missingHelper__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  call void @cn1FixMissingHelper(ptr noundef %3)
+  ret void
+}
+
+declare void @cn1FixMissingHelper(ptr noundef) #4
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_otherReleaseStore__() #1 {
+  %1 = alloca ptr, align 8
+  %2 = alloca i32, align 4
+  %3 = alloca i32, align 4
+  %4 = call ptr @getThreadLocalData()
+  store ptr %4, ptr %1, align 8
+  %5 = load ptr, ptr %1, align 8
+  %6 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %5, i32 0, i32 1
+  store i32 0, ptr %2, align 4
+  %7 = load i32, ptr %2, align 4
+  store atomic i32 %7, ptr %6 release, align 8
+  store i32 0, ptr %3, align 4
+  %8 = load i32, ptr %3, align 4
+  store atomic i32 %8, ptr @otherFlag release, align 4
+  %9 = load ptr, ptr @sem, align 8
+  %10 = call i64 @dispatch_semaphore_wait(ptr noundef %9, i64 noundef -1) #9
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_quietLock__() #1 {
+  %1 = call i32 @pthread_mutex_lock(ptr noundef @quietMutex)
+  %2 = load i32, ptr @quietCount, align 4
+  %3 = add nsw i32 %2, -1
+  store i32 %3, ptr @quietCount, align 4
+  %4 = call i32 @pthread_mutex_unlock(ptr noundef @quietMutex)
+  call void @quietHolder()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @quietHolder() #1 {
+  %1 = call i32 @pthread_mutex_lock(ptr noundef @quietMutex)
+  %2 = load i32, ptr @quietCount, align 4
+  %3 = add nsw i32 %2, 1
+  store i32 %3, ptr @quietCount, align 4
+  %4 = call i32 @pthread_mutex_unlock(ptr noundef @quietMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @"\01-[FixBase block]"(ptr noundef %0, ptr noundef %1) #1 {
+  %3 = alloca ptr, align 8
+  %4 = alloca ptr, align 8
+  store ptr %0, ptr %3, align 8
+  store ptr %1, ptr %4, align 8
+  %5 = load ptr, ptr @sem, align 8
+  %6 = call i64 @dispatch_semaphore_wait(ptr noundef %5, i64 noundef -1) #9
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @"\01-[FixSub block]"(ptr noundef %0, ptr noundef %1) #1 {
+  %3 = alloca ptr, align 8
+  %4 = alloca ptr, align 8
+  %5 = alloca %struct._objc_super, align 8
+  store ptr %0, ptr %3, align 8
+  store ptr %1, ptr %4, align 8
+  %6 = load ptr, ptr %3, align 8
+  %7 = getelementptr inbounds nuw %struct._objc_super, ptr %5, i32 0, i32 0
+  store ptr %6, ptr %7, align 8
+  %8 = load ptr, ptr @"OBJC_CLASSLIST_SUP_REFS_$_", align 8
+  %9 = getelementptr inbounds nuw %struct._objc_super, ptr %5, i32 0, i32 1
+  store ptr %8, ptr %9, align 8
+  %10 = load ptr, ptr @OBJC_SELECTOR_REFERENCES_, align 8, !invariant.load !15
+  call void @objc_msgSendSuper2(ptr noundef %5, ptr noundef %10)
+  ret void
+}
+
+declare ptr @objc_msgSendSuper2(ptr, ptr, ...)
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_superSend__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  call void @"objc_msgSend$block"(ptr noundef %3, ptr noundef undef)
+  ret void
+}
+
+declare ptr @"objc_msgSend$block"(ptr, ptr, ...)
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_nslHolder__() #1 {
+  call void @nslHolder()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @nslHolder() #1 {
+  %1 = alloca ptr, align 8
+  %2 = alloca i32, align 4
+  %3 = load ptr, ptr @nsl, align 8
+  call void @"objc_msgSend$lock"(ptr noundef %3, ptr noundef undef)
+  %4 = call ptr @getThreadLocalData()
+  store ptr %4, ptr %1, align 8
+  %5 = load ptr, ptr %1, align 8
+  %6 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %5, i32 0, i32 2
+  store i32 0, ptr %2, align 4
+  %7 = load i32, ptr %2, align 4
+  store atomic i32 %7, ptr %6 release, align 4
+  %8 = load ptr, ptr @sem, align 8
+  %9 = call i64 @dispatch_semaphore_wait(ptr noundef %8, i64 noundef -1) #9
+  br label %10
+
+10:                                               ; preds = %15, %0
+  %11 = load ptr, ptr %1, align 8
+  %12 = call i32 @cn1GcTryResumeActive(ptr noundef %11)
+  %13 = icmp ne i32 %12, 0
+  %14 = xor i1 %13, true
+  br i1 %14, label %15, label %16
+
+15:                                               ; preds = %10
+  br label %10, !llvm.loop !16
+
+16:                                               ; preds = %10
+  %17 = load ptr, ptr @nsl, align 8
+  call void @"objc_msgSend$unlock"(ptr noundef %17, ptr noundef undef)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_nslContender__() #1 {
+  %1 = load ptr, ptr @nsl, align 8
+  call void @"objc_msgSend$lock"(ptr noundef %1, ptr noundef undef)
+  %2 = load ptr, ptr @nsl, align 8
+  call void @"objc_msgSend$unlock"(ptr noundef %2, ptr noundef undef)
+  ret void
+}
+
+declare ptr @"objc_msgSend$lock"(ptr, ptr, ...)
+
+declare ptr @"objc_msgSend$unlock"(ptr, ptr, ...)
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_waitDone__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  %4 = load ptr, ptr @OBJC_SELECTOR_REFERENCES_.9, align 8, !invariant.load !15
+  call void @"objc_msgSend$performSelectorOnMainThread:withObject:waitUntilDone:"(ptr noundef %3, ptr noundef undef, ptr noundef %4, ptr noundef null, i1 noundef zeroext true)
+  ret void
+}
+
+declare ptr @"objc_msgSend$performSelectorOnMainThread:withObject:waitUntilDone:"(ptr, ptr, ...)
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_notWaitDone__(ptr noundef %0) #1 {
+  %2 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %3 = load ptr, ptr %2, align 8
+  %4 = load ptr, ptr @OBJC_SELECTOR_REFERENCES_.9, align 8, !invariant.load !15
+  call void @"objc_msgSend$performSelectorOnMainThread:withObject:waitUntilDone:"(ptr noundef %3, ptr noundef undef, ptr noundef %4, ptr noundef null, i1 noundef zeroext false)
+  ret void
+}
+
 attributes #0 = { "objc_arc_inert" }
 attributes #1 = { noinline optnone ssp uwtable(sync) "frame-pointer"="non-leaf" "no-trapping-math"="true" "probe-stack"="__chkstk_darwin" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+aes,+fp-armv8,+neon,+perfmon,+sha2,+v8a" }
 attributes #2 = { noinline nounwind optnone ssp uwtable(sync) "frame-pointer"="non-leaf" "no-trapping-math"="true" "probe-stack"="__chkstk_darwin" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+aes,+fp-armv8,+neon,+perfmon,+sha2,+v8a" }
@@ -337,3 +531,5 @@ attributes #10 = { nounwind willreturn memory(read) }
 !12 = distinct !{!12, !13}
 !13 = !{!"llvm.loop.mustprogress"}
 !14 = distinct !{!14, !13}
+!15 = !{}
+!16 = distinct !{!16, !13}

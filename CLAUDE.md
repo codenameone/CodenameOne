@@ -971,11 +971,23 @@ whose holder anywhere waits, takes another lock or enters Java, (C) Java --
 allocation included -- entered under a native lock, and (D) UIKit/AppKit
 called from a Java thread instead of through the main queue. Code under an
 `[NSThread isMainThread]` or `dispatch_get_specific(&cn1MainQueueSpecificKey)`
-guard is main-only and skipped. Reviewed exceptions live in its `EXEMPT` table
-and the pre-existing UIKit debt in `UI_BASELINE`, a ratchet; a stale row fails.
+guard is main-only and skipped. Reviewed exceptions live in its `EXEMPT` table,
+keyed by rule, function AND the primitive, lock or callee (a new wait in an
+exempt function is reported), and the pre-existing UIKit debt in `UI_BASELINE`,
+a ratchet; a stale row fails. A park is only a release store of 0 into
+`threadActive`, whose field index is read off `cn1GcTryResumeActive`.
+
+It fails closed. A callee with no body in the IR that is in neither
+`BLOCKING_FUNCS` nor `KNOWN_EXTERNALS` (nor a narrow prefix) is an *unknown
+external*, and one reached while active fails the run: classify it as blocking
+or not, with the reason, after reading whether it can wait. File and socket
+I/O, DNS, `sqlite3_step` and friends count as blocking. A real run also fails
+below parse floors (entries, yields, resumes, locks, sends), so a broken regex
+cannot pass as a clean port.
 It needs the iOS SDK and a generated project, so it runs in `scripts-ios.yml`
-right after the project is built (~10 s); its `--self-test` (committed IR
-fixtures, no compiler) runs in `source-gates.yml`.
+right after the project is built; its `--self-test` (committed IR fixtures, no
+compiler, stamped with the hash of `fixtures.m` so an un-regenerated edit fails)
+runs in `source-gates.yml`.
 
 ```bash
 scripts/check-ios-native-blocking-ir.py --self-test

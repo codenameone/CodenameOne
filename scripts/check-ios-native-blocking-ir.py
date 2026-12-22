@@ -99,32 +99,81 @@ BLOCKING_FUNCS = {
     "dispatch_semaphore_wait", "dispatch_group_wait", "dispatch_block_wait",
     "pthread_cond_wait", "pthread_cond_timedwait", "pthread_join", "sem_wait",
     "usleep", "sleep", "nanosleep", "CFRunLoopRun", "CFRunLoopRunInMode",
+    # I/O that can wait on a peer, a pipe, a child, a name server or another
+    # process's file lock. File read/write on a regular file is counted too,
+    # conservatively: a slow or network-backed volume stalls the same way, so each
+    # such site is parked or carries a reviewed EXEMPT row.
+    "read", "write", "pread", "pwrite", "readv", "writev", "open", "openat",
+    "fread", "fwrite", "fgets", "fgetc", "getc", "fopen", "fsync",
+    "recv", "recvfrom", "recvmsg", "send", "sendto", "sendmsg", "accept", "connect",
+    "getaddrinfo", "gethostbyname", "gethostbyname2", "getnameinfo", "poll", "select",
+    "kevent", "kevent64", "waitpid", "wait", "system", "popen", "pclose", "flock",
+    "CFReadStreamRead", "CFWriteStreamWrite", "CFReadStreamOpen", "CFWriteStreamOpen",
+    "SCNetworkReachabilityGetFlags",
+    # dispatch_apply returns when every iteration, on other threads, has finished.
+    "dispatch_apply", "dispatch_apply_f",
+    # These wait for the GPU to finish the queued work.
+    "glFinish", "glReadPixels", "glClientWaitSync", "glClientWaitSyncAPPLE",
+    # Keychain calls are an IPC round trip to securityd and can stall for seconds.
+    "SecItemCopyMatching", "SecItemAdd", "SecItemUpdate", "SecItemDelete",
+    # Key operations that may run on the Secure Enclave, an IPC round trip.
+    "SecKeyCreateRandomKey", "SecKeyCreateSignature", "SecKeyCreateDecryptedData",
+    "SecKeyCopyKeyExchangeResult",
+    # The AddressBook store is a database behind an IPC to the contacts daemon.
+    "ABAddressBookCreateWithOptions", "ABAddressBookSave", "ABAddressBookCopyArrayOfAllPeople",
+    "ABAddressBookGetPersonCount", "ABAddressBookGetPersonWithRecordID", "ABAddressBookAddRecord",
+    "ABAddressBookRemoveRecord", "ABPersonCopyArrayOfAllLinkedPeople", "ABPersonCopyImageData",
+    "ABPersonCopyImageDataWithFormat", "ABPersonHasImageData",
+    # Synchronous stop/dispose wait for the audio queue's own thread to finish.
+    "AudioQueueStop", "AudioQueueDispose",
+    # Asks the Wi-Fi daemon over IPC.
+    "CNCopyCurrentNetworkInfo",
+    # SQLite reads the file and, behind a busy handler, sleeps for another
+    # connection's lock; the column/bind accessors are in-memory (prefix below).
+    "sqlite3_step", "sqlite3_exec", "sqlite3_open", "sqlite3_open_v2", "sqlite3_close",
+    "sqlite3_close_v2", "sqlite3_prepare_v2", "sqlite3_prepare", "sqlite3_key", "sqlite3_rekey",
 }
+# Called with this second argument, fcntl waits for another process's lock.
+F_SETLKW = "9"
 # SDK and libc functions with no body in the IR that do not wait. A name matching
 # neither these nor a defined function is an "unknown external" (see unknown_external).
+# Prefixes are kept to families that are pure computation or a call into the
+# Objective-C runtime; a broad family (NS, CF, Sec, str ...) is listed by name so
+# that a new call from it is classified by someone who has read whether it waits.
 KNOWN_EXTERNAL_PREFIXES = (
     "llvm.", "objc_", "_objc_", "class_", "object_", "sel_", "method_", "ivar_", "protocol_",
-    "CF", "CG", "CT", "CV", "CA", "CM", "CC_", "CCCrypt", "CCHmac", "CCKey", "Sec", "NS", "UI", "AV",
-    "MT", "GLK", "gl", "vDSP_", "vImage", "dispatch_", "os_", "_os_", "pthread_", "atomic_",
-    "__atomic", "__sync", "__cxa_", "_Unwind", "__stack_chk", "__memcpy", "__memset", "__memmove",
-    "__strcpy", "__strcat", "__sprintf", "__snprintf", "__vsnprintf", "mem", "str", "wcs", "mb",
-    "sqlite3_", "xml", "inflate", "deflate", "crc32", "adler32", "arc4random", "mach_",
-    "SC", "_dyld", "dlsym", "dlopen", "notify_", "Audio", "MK", "CL", "LA", "WK", "PH", "JS",
-    "AB", "CNCopy", "UTType",
-    # The port's own C rasterizer (Renderer.c / Stroker.c): pure computation.
-    "Renderer_", "Stroker_",
-    # The prebuilt llama bridge: accessors and inference compute, nothing waits on
-    # another thread.
+    "CG", "CT", "CC_", "CCCrypt", "CCHmac", "CCKey", "MT", "GLK", "gl", "vDSP_", "vImage",
+    "os_unfair_lock_", "os_log", "_os_log", "os_signpost", "_os_signpost", "atomic_",
+    "__atomic", "__sync", "__cxa_", "_Unwind", "__stack_chk", "__memcpy", "__memset",
+    "__memmove", "__strcpy", "__strcat", "__sprintf", "__snprintf", "__vsnprintf",
+    "inflate", "deflate", "crc32", "adler32", "arc4random", "mach_absolute_time",
+    "CFString", "CFArray", "CFDictionary", "CFData", "CFNumber", "CFBoolean", "CFUUID",
+    "CFAttributedString", "CFCharacterSet", "CFSet", "CFBag",
+    "sqlite3_column_", "sqlite3_bind_", "sqlite3_errmsg", "sqlite3_changes", "sqlite3_reset",
+    "sqlite3_finalize", "sqlite3_last_insert_rowid", "sqlite3_free", "sqlite3_data_count",
+    "sqlite3_result_", "sqlite3_value_", "sqlite3_create_function", "sqlite3_db_handle",
+    "sqlite3_errstr", "sqlite3_get_autocommit",
+    # Core Media / Core Video buffer and time arithmetic: in-memory.
+    "CMBlockBuffer", "CMSampleBuffer", "CMTime", "CMAudioFormatDescription", "CVPixelBuffer",
+    # Accessibility settings reads: a cached flag.
+    "UIAccessibility",
+    # Translated field accessors: a load or store, no Java code runs.
+    "get_field_", "set_field_",
+    "_dyld_",
+    # The prebuilt llama bridge (no body here): accessors and inference compute,
+    # nothing waits on another thread.
     "cn1llama_",
     # Translated static accessors: Java code, judged as such.
     "get_static_", "set_static_",
 )
 KNOWN_EXTERNALS = {
+    # printf/fprintf/puts/fputs/fflush: the runtime's diagnostic logging to stdout and
+    # stderr, never a data file (data file I/O -- fopen/fread/fwrite -- is blocking).
+    "fputs", "fflush",
     "malloc", "calloc", "realloc", "free", "posix_memalign", "abort", "exit", "printf", "fprintf",
     "sprintf", "snprintf", "vsnprintf", "vsprintf", "asprintf", "vasprintf", "puts", "putchar",
-    "fputs", "fflush", "fwrite", "fread", "fopen", "fclose", "fseek", "ftell", "fileno", "open",
-    "close", "read", "write", "lseek", "stat", "fstat", "lstat", "unlink", "rename", "mkdir",
-    "rmdir", "opendir", "readdir", "closedir", "access", "getpid", "gettimeofday",
+    "fclose", "fseek", "ftell", "fileno", "close", "lseek", "stat", "fstat", "lstat", "unlink",
+    "rename", "mkdir", "rmdir", "opendir", "readdir", "closedir", "access", "getpid", "gettimeofday",
     "clock_gettime", "time", "localtime_r", "gmtime_r", "mktime", "timegm", "strftime", "qsort",
     "bsearch", "abs", "labs", "llabs", "atoi", "atol", "atof", "isnan", "isinf", "sin", "cos",
     "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "exp", "log", "log10", "pow",
@@ -133,14 +182,74 @@ KNOWN_EXTERNALS = {
     "hypot", "hypotf", "log1p", "expm1", "frexp", "ldexp", "modf", "nextafter", "nextafterf",
     "getenv", "setenv", "uname", "sysctlbyname", "sysctl", "raise", "signal", "sigaction",
     "backtrace", "backtrace_symbols", "syslog", "sched_yield", "isatty", "random", "rand",
-    "srand", "drand48", "bzero", "fcntl", "ioctl", "getsockopt", "setsockopt", "socket",
+    "srand", "drand48", "bzero", "ioctl", "getsockopt", "setsockopt", "socket",
     "inet_ntop", "inet_pton", "htons", "ntohs", "htonl", "ntohl", "getifaddrs", "freeifaddrs",
     "if_nametoindex", "uuid_generate", "uuid_unparse", "compress", "uncompress", "toupper",
     "tolower", "isspace", "isdigit", "isalpha", "isalnum", "setjmp", "longjmp", "_setjmp",
     "_longjmp", "sigsetjmp", "siglongjmp", "_Block_copy", "_Block_release",
     "_Block_object_assign", "_Block_object_dispose", "getThreadLocalData", "__error",
     "__isPlatformVersionAtLeast", "bind", "listen", "dladdr", "dup", "dup2", "pipe", "getfsstat",
-    "getpagesize", "inet_ntoa", "realpath$DARWIN_EXTSN", "statfs", "syscall",
+    "getpagesize", "inet_ntoa", "realpath$DARWIN_EXTSN", "statfs", "shutdown", "syscall",
+    "getcwd", "ldiv", "mmap", "munmap", "sysconf", "task_info", "pthread_getschedparam",
+    "pthread_setschedparam",
+    # AddressBook value objects (a record in memory), and the access request, which is
+    # asynchronous (its completion runs later).
+    "ABAddressBookCopyLocalizedLabel", "ABAddressBookRequestAccessWithCompletion",
+    "ABMultiValueAddValueAndLabel", "ABMultiValueCopyLabelAtIndex", "ABMultiValueCopyValueAtIndex",
+    "ABMultiValueCreateMutable", "ABMultiValueGetCount", "ABPersonCreate", "ABPersonGetSortOrdering",
+    "ABRecordCopyValue", "ABRecordGetRecordID", "ABRecordSetValue",
+    # Asynchronous: the queue runs on its own thread, the sound plays without waiting.
+    "AudioQueueAllocateBuffer", "AudioQueueEnqueueBuffer", "AudioQueueNewInput", "AudioQueueStart",
+    "AudioServicesPlayAlertSound",
+    # Stream and run-loop object setup; nothing here connects, reads or writes.
+    "CFErrorGetCode", "CFRunLoopGetMain", "CFReadStreamSetProperty", "CFWriteStreamSetProperty",
+    "CFWriteStreamCopyProperty", "CFStreamCreatePairWithSocketToHost", "CNCopySupportedInterfaces",
+    # Address-based reachability (no name lookup) is set up and scheduled on a run loop;
+    # the flags read itself, SCNetworkReachabilityGetFlags, is blocking above.
+    "SCNetworkReachabilityCreateWithAddress", "SCNetworkReachabilityScheduleWithRunLoop",
+    "SCNetworkReachabilitySetCallback", "SCNetworkReachabilityUnscheduleFromRunLoop",
+    # Software key handling and random bytes, computed in process.
+    "SecKeyCopyExternalRepresentation", "SecKeyCopyPublicKey", "SecKeyCreateEncryptedData",
+    "SecKeyCreateWithData", "SecKeyVerifySignature", "SecRandomCopyBytes",
+    "NSGetUncaughtExceptionHandler", "NSSetUncaughtExceptionHandler",
+    # UIApplicationMain runs on the main thread only; UIRectFill draws into the
+    # calling thread's current context.
+    "UIApplicationMain", "UIRectFill",
+    # UTType tag lookups read the in-process type database.
+    "UTTypeCopyPreferredTagWithClass", "UTTypeCreatePreferredIdentifierForTag",
+    "memcpy", "memset", "memmove", "memcmp", "memchr", "strlen", "strnlen", "strcmp", "strncmp",
+    "strcpy", "strncpy", "strcat", "strncat", "strchr", "strrchr", "strstr", "strdup", "strndup",
+    "strtol", "strtoul", "strtoll", "strtoull", "strtod", "strtof", "strcasecmp", "strncasecmp",
+    "strlcpy", "strlcat", "strerror", "strsep", "strtok_r", "strspn", "strcspn", "strpbrk",
+    "CFRelease", "CFRetain", "CFBridgingRelease", "CFBridgingRetain", "CFGetTypeID",
+    "CFAbsoluteTimeGetCurrent", "CFHash", "CFEqual",
+    "dispatch_async", "dispatch_async_f", "dispatch_after", "dispatch_get_main_queue",
+    "dispatch_get_global_queue", "dispatch_queue_create", "dispatch_semaphore_create",
+    "dispatch_semaphore_signal", "dispatch_group_create", "dispatch_group_enter",
+    "dispatch_group_leave", "dispatch_group_async", "dispatch_group_notify", "dispatch_once",
+    "dispatch_once_f", "dispatch_time", "dispatch_walltime", "dispatch_get_specific",
+    "dispatch_queue_set_specific", "dispatch_release", "dispatch_retain", "dispatch_barrier_async",
+    "dispatch_source_create", "dispatch_source_set_event_handler", "dispatch_source_set_timer",
+    "dispatch_resume", "dispatch_suspend", "dispatch_source_cancel",
+    "pthread_self", "pthread_mutex_init", "pthread_mutex_destroy", "pthread_mutex_trylock",
+    "pthread_cond_init", "pthread_cond_destroy", "pthread_cond_signal", "pthread_cond_broadcast",
+    "pthread_create", "pthread_detach", "pthread_attr_init", "pthread_attr_destroy",
+    "pthread_attr_setstacksize", "pthread_attr_setdetachstate", "pthread_getspecific",
+    "pthread_setspecific", "pthread_key_create", "pthread_mutexattr_init",
+    "pthread_mutexattr_settype", "pthread_mutexattr_destroy", "pthread_equal",
+    "pthread_get_stackaddr_np", "pthread_get_stacksize_np", "pthread_mach_thread_np",
+    "pthread_setname_np", "pthread_threadid_np", "pthread_kill", "pthread_once",
+    "mach_thread_self", "mach_task_self", "mach_port_deallocate", "thread_suspend",
+    "thread_resume", "thread_get_state", "mach_timebase_info",
+    "NSLog", "NSStringFromClass", "NSClassFromString", "NSStringFromSelector",
+    "NSSelectorFromString", "NSTemporaryDirectory", "NSHomeDirectory",
+    "NSSearchPathForDirectoriesInDomains", "NSStringFromCGRect", "NSStringFromCGSize",
+    "NSStringFromCGPoint", "NSStringFromRange", "NSGetSizeAndAlignment",
+    "UIGraphicsGetCurrentContext", "UIGraphicsPushContext", "UIGraphicsPopContext",
+    "UIGraphicsBeginImageContextWithOptions", "UIGraphicsBeginImageContext",
+    "UIGraphicsGetImageFromCurrentImageContext", "UIGraphicsEndImageContext",
+    "UIImagePNGRepresentation", "UIImageJPEGRepresentation", "UIEdgeInsetsMake",
+    "UIAccessibilityIsVoiceOverRunning", "UIAccessibilityPostNotification",
 }
 # Unknown externals reached while active (see unknown_external) above which the
 # check fails: more means a helper of ours lost its body, or a new SDK family needs
@@ -168,7 +277,8 @@ IGNORED = {"cn1VirtualThreadYieldIfVirtual"}
 # the pure crypto kernels are leaf C with no CN1 thread state and are left out.
 RUNTIME_SOURCES = ("cn1_globals.m", "nativeMethods.m", "cn1_reflect.m", "java_io_File.m",
                    "cn1_virtual_thread.c", "cn1_crypto_gpu_metal.m")
-JAVA_CALL = re.compile(r"^(?:com|java|javax|net|org)_|^__NEW_|^virtual_")
+# __STATIC_INITIALIZER_* runs a class's <clinit>: Java code.
+JAVA_CALL = re.compile(r"^(?:com|java|javax|net|org)_|^__NEW_|^virtual_|^__STATIC_INITIALIZER_")
 NATIVE_ENTRY = re.compile(r"^(?:com|java|javax|net|org)_")
 
 # --- rule D: UIKit / AppKit from a Java thread ----------------------------
@@ -209,22 +319,89 @@ UIKIT_SELECTORS = {
     "setNetworkActivityIndicatorVisible:", "applicationState", "makeKeyAndVisible",
 }
 
+# Blocking-but-bounded I/O the natives do without parking (see BLOCKING_FUNCS): each
+# claim was checked against the code, and parking these natives is the real fix.
+SQLITE = ("local SQLite file in the app sandbox; the port installs no busy timeout or handler, so a "
+          "locked database returns SQLITE_BUSY at once rather than sleeping for another connection")
+KEYCHAIN = "Keychain IPC to securityd: local and bounded; it never waits for the main thread or a Java thread"
+ENCLAVE = "Secure Enclave key operation over IPC: bounded; it never waits for an application thread"
+CONTACTS = "AddressBook store IPC to the contacts daemon: local and bounded; waits for no application thread"
+WIFI = "Wi-Fi daemon IPC: local and bounded; waits for no application thread"
+REACH = "address-based reachability (no name lookup): a local routing query, bounded"
+
 # Reviewed findings that are not hazards, per (rule, function where it is
-# reported). A stale entry (never matched) fails the run, so the table cannot
+# reported, text the finding must contain: the primitive, lock or callee). A new
+# wait in an exempt function is therefore reported, not excused by the old row. A stale entry (never matched) fails the run, so the table cannot
 # outlive the code it excuses.
 EXEMPT = {
-    ("A", "java_lang_Thread_interrupt0__"):
+    ("A", "cn1LoopResumeSlow", "usleep"):
+        "reached only from an exception thrown inside a loop the translator parked (CN1_LOOP_UNPARK_IF_PARKED): "
+        "the thread is parked on entry by translated code this tool does not read, and this is its resume wait",
+    ("A", "cn1ReadNetworkType", "SCNetworkReachabilityGetFlags"): REACH,
+    ("A", "cn1SqlApplyCipherProfile", "sqlite3_exec"): SQLITE,
+    ("A", "cn1SqlOpen", "sqlite3_close_v2"): SQLITE,
+    ("A", "cn1SqlOpen", "sqlite3_open_v2"): SQLITE,
+    ("A", "cn1SqlProbeKey", "sqlite3_exec"): SQLITE,
+    ("A", "cn1_crypto_ec_generate", "SecKeyCreateRandomKey"): ENCLAVE,
+    ("A", "cn1_crypto_ecdh", "SecKeyCopyKeyExchangeResult"): ENCLAVE,
+    ("A", "cn1_crypto_generate_rsa_keypair", "SecKeyCreateRandomKey"): ENCLAVE,
+    ("A", "cn1_seckey_op", "SecKeyCreateDecryptedData"): ENCLAVE,
+    ("A", "cn1_seckey_op", "SecKeyCreateSignature"): ENCLAVE,
+    ("A", "com_codename1_impl_ios_IOSNative_countLinkedContacts___int", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_countLinkedContacts___int", "ABPersonCopyArrayOfAllLinkedPeople"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_createContact___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String", "ABAddressBookAddRecord"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_createContact___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String", "ABAddressBookSave"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_createPersonPhotoImage___long", "ABPersonCopyImageData"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_createPersonPhotoImage___long", "ABPersonHasImageData"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_deleteContact___int", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_deleteContact___int", "ABAddressBookRemoveRecord"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_getContactCount___boolean", "ABAddressBookCopyArrayOfAllPeople"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_getContactCount___boolean", "ABAddressBookGetPersonCount"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean", "ABAddressBookCopyArrayOfAllPeople"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean", "ABAddressBookGetPersonCount"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_getLinkedContactIds___int_int_int_1ARRAY", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_getLinkedContactIds___int_int_int_1ARRAY", "ABPersonCopyArrayOfAllLinkedPeople"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_getPersonWithRecordID___int", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageAddPlain___java_lang_String_java_lang_String_R_int", "SecItemAdd"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageEntryStatePlain___java_lang_String_R_int", "SecItemCopyMatching"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_String_R_java_lang_String", "SecItemAdd"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_String_R_java_lang_String", "SecItemCopyMatching"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_String_R_java_lang_String", "SecItemDelete"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageRemovePlain___java_lang_String_R_boolean", "SecItemDelete"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageSetPlain___java_lang_String_java_lang_String_R_boolean", "SecItemAdd"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageSetPlain___java_lang_String_java_lang_String_R_boolean", "SecItemDelete"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_secureStorageSetPlain___java_lang_String_java_lang_String_R_boolean", "SecItemUpdate"): KEYCHAIN,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlCursorFirst___long", "sqlite3_step"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbApplyKeyStatus___long_java_lang_String", "sqlite3_key"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbApplyKey___long_java_lang_String", "sqlite3_key"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbClose___long", "sqlite3_close_v2"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbExecQuery___long_java_lang_String_java_lang_String_1ARRAY", "sqlite3_prepare_v2"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbExecScript___long_java_lang_String", "sqlite3_exec"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lang_String_1ARRAY", "sqlite3_exec"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lang_String_1ARRAY", "sqlite3_prepare_v2"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lang_String_1ARRAY", "sqlite3_step"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlDbRekey___long_java_lang_String", "sqlite3_rekey"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlStmtExecuteAndFinalize___long", "sqlite3_step"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlStmtPrepare___long_java_lang_String", "sqlite3_prepare_v2"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_sqlStmtStep___long", "sqlite3_step"): SQLITE,
+    ("A", "com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codename1_contacts_Contact_boolean_boolean_boolean_boolean_boolean", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codename1_contacts_Contact_boolean_boolean_boolean_boolean_boolean", "ABPersonCopyImageDataWithFormat"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codename1_contacts_Contact_boolean_boolean_boolean_boolean_boolean", "ABPersonHasImageData"): CONTACTS,
+    ("A", "com_codename1_impl_ios_IOSNative_wifiCurrentBSSID___R_java_lang_String", "CNCopyCurrentNetworkInfo"): WIFI,
+    ("A", "com_codename1_impl_ios_IOSNative_wifiCurrentSSID___R_java_lang_String", "CNCopyCurrentNetworkInfo"): WIFI,
+    ("A", "getAddressBook", "ABAddressBookCreateWithOptions"): CONTACTS,
+    ("A", "java_lang_Thread_interrupt0__", "usleep"):
         "50us retry under no lock, bounded to 2000 attempts (100 ms) by the monitor-owner check",
-    ("A", "cn1GcHandshakeSleep"):
+    ("A", "cn1GcHandshakeSleep", "usleep"):
         "rung of cn1GcHandshakeBackoff; every spin that calls it polls threadBlockedByGC and parks "
         "itself (cn1BuilderLock, the pacing and park loops), so the collector is never stranded",
-    ("B", "cn1GcGenBlockDeferFree"):
+    ("B", "cn1GcGenBlockDeferFree", "cn1GcBlockRsetMutex"):
         "cn1GcBlockRsetMutex is collector-internal: its other holder is the collector marking "
         "(cn1GcMark* are the collector's own C, not Java). Helpers are not walked, so that the "
         "marker never waits for a mutator under it is a reviewed claim, not one this tool proves",
-    ("C", "cn1GcBlockRsetScan"):
+    ("C", "cn1GcBlockRsetScan", "cn1GcBlockRsetMutex"):
         "the collector thread marking under its own remembered-set mutex; cn1GcMark* is C, not Java",
-    ("C", "cn1CreateThreadLocalData"):
+    ("C", "cn1CreateThreadLocalData", "enters Java"):
         "runs while the thread is being attached: it is not yet in allThreads, so no collector waits on it",
 }
 
@@ -325,7 +502,7 @@ SELREF = re.compile(r'^@(OBJC_SELECTOR_REFERENCES_[\w.]*) = .*ptr @(OBJC_METH_VA
 CLASSREF = re.compile(r'^@"?(OBJC_CLASSLIST_REFERENCES_\$_[\w.]*)"? = .*ptr @"OBJC_(?:METACLASS|CLASS)_\$_(\w+)"')
 ASSIGN = re.compile(r'^\s*(%[\w.]+) = (.*)$')
 CALL = re.compile(r'\b(?:call|invoke)\b[^@%]*?(@"(?:[^"\\]|\\.)*"|@[\w.$]+|%[\w.]+)\((.*)\)')
-ARG = re.compile(r'(?:ptr|i\d+)\s+(?:noundef\s+)?(?:nonnull\s+)?(?:align \d+\s+)?(%[\w.]+|@"?[\w.$]+"?|-?\d+|null|true|false)')
+ARG = re.compile(r'(?:ptr|i\d+)\s+(?:noundef\s+)?(?:(?:zeroext|signext)\s+)?(?:nonnull\s+)?(?:align \d+\s+)?(%[\w.]+|@"?[\w.$]+"?|-?\d+|null|true|false)')
 METHOD_NAME = re.compile(r'^\\01([-+])\[(\w+)(?:\(\w*\))? ([^\]]+)\]$')
 CLASSDEF = re.compile(r'^@"OBJC_CLASS_\$_(\w+)" = .*?\{ ptr @"OBJC_METACLASS_\$_\w+", ptr @"OBJC_CLASS_\$_(\w+)"')
 LABEL = re.compile(r'^([\w.$]+):')
@@ -452,13 +629,32 @@ def parse_module(path, fns, supers):
                         pol = None
                     if pol is not None:
                         vals[lhs] = ("ismain", pol)
+        if a:
+            # a field of struct ThreadLocalData, by its index in the IR type
+            gm = re.match(r'getelementptr inbounds (?:nuw )?%struct\.ThreadLocalData, ptr %[\w.]+, i32 0, i32 (\d+)$', rhs)
+            if gm:
+                vals[lhs] = ("tldfield", int(gm.group(1)))
+            # -O0 passes an __atomic_store_n value through a temporary
+            cm = re.match(r'load i\d+, ptr (%[\w.]+)', rhs)
+            if cm and ("const", cm.group(1)) in vals:
+                vals[lhs] = vals[("const", cm.group(1))]
         sm = re.match(r'\s*store (?:ptr|i\d+) (%[\w.]+), ptr (%[\w.]+)', ln)
         if sm and sm.group(1) in vals:
             vals[("slot", sm.group(2))] = vals[sm.group(1)]
-        # CN1_YIELD_THREAD_TS's threadActive store is the only non-volatile
-        # release store the macros make (the park-stable stores are volatile).
-        if re.match(r"\s*store atomic i\d+ [^,]+, ptr %[\w.]+ release", ln):
-            cur["events"].append(("yield",))
+        sm = re.match(r'\s*store i\d+ (-?\d+|true|false), ptr (%[\w.]+)', ln)
+        if sm:
+            vals[("const", sm.group(2))] = ("const", {"true": 1, "false": 0}.get(sm.group(1), sm.group(1)))
+        # An atomic store into a ThreadLocalData field. Which field is threadActive
+        # is settled after parsing (threadactive_index): a yield is a release store
+        # of 0 into it, never just any release store -- cn1AoStore, the builder
+        # lock and the park-capture stores are release stores too.
+        am = re.match(r"\s*store atomic i\d+ ([^,]+), ptr (%[\w.]+) (\w+)", ln)
+        if am:
+            fld = vals.get(am.group(2))
+            v = am.group(1).split()[-1]
+            v = vals.get(v, ("const", v))[1] if v.startswith("%") else {"true": 1, "false": 0}.get(v, v)
+            if fld and fld[0] == "tldfield":
+                cur["events"].append(("tldstore", fld[1], str(v), am.group(3)))
             continue
         c = CALL.search(ln)
         if not c:
@@ -579,7 +775,8 @@ class Analysis:
         if NATIVE_ENTRY.match(name) or self.java(("call", name)):
             # Translated Java: no body in the natives' IR by design, judged as "enters Java".
             return False
-        if name in BLOCKING_FUNCS or name in LOCK_FUNCS or name in KNOWN_EXTERNALS:
+        if name in BLOCKING_FUNCS or name in LOCK_FUNCS or name in UNLOCK_FUNCS or name in KNOWN_EXTERNALS \
+                or name == "fcntl":
             return False
         return not name.startswith(KNOWN_EXTERNAL_PREFIXES)
 
@@ -587,6 +784,8 @@ class Analysis:
         """Description when the event itself waits, else None."""
         if ev[0] == "call" and ev[1] in BLOCKING_FUNCS:
             return ev[1]
+        if ev[0] == "call" and ev[1] == "fcntl" and len(ev[2]) > 1 and ev[2][1] == F_SETLKW:
+            return "fcntl(F_SETLKW)"
         if ev[0] == "send":
             sel, rc = ev[1], ev[2]
             if sel in BLOCKING_SELECTORS or (rc, sel) in CLASS_BLOCKING_SELECTORS:
@@ -760,6 +959,7 @@ def shadow_runtime(project_dir, work_dir):
     The project may come from an older build; its cn1_globals.h then lacks a
     macro the natives use (CN1_YIELD_THREAD_IF_ATTACHED), which compiles as an
     implicit call and would hide exactly the parking this tool reads."""
+    project_dir = os.path.abspath(project_dir)   # the links below must not be relative
     shadow = os.path.join(work_dir, "project")
     if os.path.isdir(shadow):
         return shadow
@@ -779,7 +979,8 @@ def compile_ir(pa, deltas, clang, sdk, project_dir, work_dir, jobs):
     if not prefix:
         pa.fail("no *-Prefix.pch in %s" % project_dir)
     prefix_header = os.path.join(project_dir, prefix[0])
-    sources = sorted(n for n in os.listdir(pa.NATIVE_SOURCES) if n.endswith(".m"))
+    # Every port native, C included: the rasterizer and debugger helpers are C files.
+    sources = sorted(n for n in os.listdir(pa.NATIVE_SOURCES) if n.endswith((".m", ".c")))
     arc = set(n for n in sources if "requires ARC" in open(os.path.join(pa.NATIVE_SOURCES, n), errors="replace").read())
     stub_dir = os.path.join(work_dir, "stubs")
     os.makedirs(stub_dir, exist_ok=True)
@@ -829,6 +1030,11 @@ SELF_TEST_EXPECT = {
     ("C", "com_codename1_Fix_javaUnderLock__"),
     ("D", "-[FixView paint]"),
     ("D", "com_codename1_Fix_uikitDirect__"),
+    ("A", "com_codename1_Fix_otherReleaseStore__"),  # not a threadActive store: no yield
+    ("A", "-[FixBase block]"),                      # reached through [super block]
+    ("B", "com_codename1_Fix_nslContender__"),       # NSLock lock/unlock selectors
+    ("B", "nslHolder"),
+    ("A", "com_codename1_Fix_waitDone__"),           # waitUntilDone:YES
 }
 
 
@@ -836,10 +1042,39 @@ SELF_TEST_EXPECT = {
 SELF_TEST_UNKNOWN = {"cn1FixMissingHelper"}
 
 
+RESUME_FN = "cn1GcTryResumeActive"
+
+
+def threadactive_index(fns):
+    """The IR field index of ThreadLocalData.threadActive, read off the resume path.
+
+    cn1GcTryResumeActive (a static inline in cn1_globals.h, so its body is in every
+    module that resumes) publishes the thread with an atomic store of TRUE into
+    threadActive; no other field gets one there. Reading the index from the code
+    instead of hardcoding it keeps it right when a field is added to the struct."""
+    f = fns.get(RESUME_FN)
+    idx = {e[1] for e in (f["events"] if f else ()) if e[0] == "tldstore" and e[2] == "1"}
+    return idx.pop() if len(idx) == 1 else None
+
+
+def mark_yields(fns):
+    """Turn the release store of 0 into threadActive into a yield; drop other field stores."""
+    idx = threadactive_index(fns)
+    for f in fns.values():
+        f["events"] = [("yield",) if (e[0] == "tldstore" and e[1] == idx and e[2] == "0" and e[3] == "release")
+                       else e for e in f["events"] if e[0] != "tldstore" or e[1] == idx]
+        f["events"] = [e for e in f["events"] if e[0] != "tldstore"]
+    return idx
+
+
 def analyse(lls, helpers, entry_re):
     fns, supers = {}, {}
     for p in sorted(lls):
         parse_module(p, fns, supers)
+    if mark_yields(fns) is None:
+        print("ERROR: could not find the threadActive field: %s has no single atomic store of 1 "
+              "into a ThreadLocalData field" % RESUME_FN)
+        sys.exit(2)
     an = Analysis(fns, helpers, supers)
     entries = sorted(n for n in fns if re.search(entry_re, n) and NATIVE_ENTRY.match(n))
     findings = {}
@@ -853,11 +1088,55 @@ def analyse(lls, helpers, entry_re):
     return fns, an, entries, findings, stats
 
 
+def judge(findings, exempt, baseline):
+    """(unexcused findings, rows used, stale rows).
+
+    An EXEMPT row is (rule, function, what it waits on / locks / enters): the third
+    part must appear in the finding's text, so a NEW wait in an exempt function is
+    reported rather than excused by the row written for the old one. A UI_BASELINE
+    row is (function, API) and matches that exact API only."""
+    real, used = [], set()
+    for (kind, fn, what), path in sorted(findings.items()):
+        row = next((r for r in exempt if r[0] == kind and r[1] == fn and r[2] in what), None)
+        if row:
+            used.add(row)
+            continue
+        um = re.match(r"calls main-thread-only (.*) from a Java thread$", what) if kind == "D" else None
+        if um and (fn, um.group(1)) in baseline:
+            used.add((fn, um.group(1)))
+            continue
+        real.append((kind, fn, what, path))
+    return real, used, sorted((set(exempt) | set(baseline)) - used)
+
+
+# judge() fixtures: a row matching the wait is used, a row for another wait in the
+# same function excuses nothing and is stale, a row for a finding that is gone is stale.
+SELF_TEST_EXEMPT = {
+    ("A", "com_codename1_Fix_waitActive__", "dispatch_semaphore_wait"): "matches",
+    ("A", "com_codename1_Fix_waitDone__", "dispatch_sync"): "other wait: excuses nothing",
+    ("A", "com_codename1_Fix_gone__", "usleep"): "stale",
+}
+SELF_TEST_BASELINE = {
+    ("com_codename1_Fix_uikitDirect__", "+[UIApplication sharedApplication]"): "matches",
+    ("com_codename1_Fix_uikitDirect__", "+[UIDevice currentDevice]"): "stale",
+}
+
+
 def self_test(helpers):
     fns, an, entries, findings, stats = analyse([os.path.join(FIXTURE_DIR, "fixtures.ll")],
                                                 helpers, r"^com_codename1_")
     got = set((k, fn) for (k, fn, _w) in findings)
     ok = True
+    import hashlib
+    with open(os.path.join(FIXTURE_DIR, "fixtures.m"), "rb") as fh:
+        want = hashlib.sha256(fh.read()).hexdigest()
+    with open(os.path.join(FIXTURE_DIR, "fixtures.ll"), "rb") as fh:
+        stamp = fh.readline().decode().strip()
+        body = hashlib.sha256(fh.read()).hexdigest()
+    if stamp != "; fixtures.m sha256: %s ir sha256: %s" % (want, body):
+        print("SELF-TEST FAIL: fixtures.ll is not what regenerate.sh makes of this fixtures.m "
+              "(source edited, or IR edited by hand); run regenerate.sh")
+        ok = False
     for miss in sorted(SELF_TEST_EXPECT - got):
         print("SELF-TEST FAIL: expected %s finding in %s" % miss)
         ok = False
@@ -867,7 +1146,14 @@ def self_test(helpers):
     if set(an.unknown) != SELF_TEST_UNKNOWN:
         print("SELF-TEST FAIL: unknown externals %s, expected %s" % (sorted(an.unknown), sorted(SELF_TEST_UNKNOWN)))
         ok = False
-    for k, floor in (("entries", 8), ("yields", 2), ("resumes", 2), ("locks", 3), ("main-only events", 3)):
+    real, used, stale = judge(findings, SELF_TEST_EXEMPT, SELF_TEST_BASELINE)
+    want_used = {("A", "com_codename1_Fix_waitActive__", "dispatch_semaphore_wait"),
+                 ("com_codename1_Fix_uikitDirect__", "+[UIApplication sharedApplication]")}
+    if used != want_used or set(stale) != (set(SELF_TEST_EXEMPT) | set(SELF_TEST_BASELINE)) - want_used \
+            or not any(k == "A" and fn == "com_codename1_Fix_waitDone__" for k, fn, _w, _p in real):
+        print("SELF-TEST FAIL: exemption matching: used %s, stale %s" % (sorted(used), stale))
+        ok = False
+    for k, floor in (("entries", 15), ("yields", 2), ("resumes", 2), ("locks", 3), ("main-only events", 3)):
         if stats[k] < floor:
             print("SELF-TEST FAIL: %d %s parsed from the fixtures, expected >= %d" % (stats[k], k, floor))
             ok = False
@@ -914,21 +1200,13 @@ def main():
             print("ERROR: %d %s, expected >= %d; the harness is broken" % (v, k, f))
         if low:
             return 2
-    used = set()
-    real = 0
-    for (kind, fn, what), path in sorted(findings.items()):
-        if (kind, fn) in EXEMPT:
-            used.add((kind, fn))
-            continue
-        um = re.match(r"calls main-thread-only (.*) from a Java thread$", what) if kind == "D" else None
-        if um and (fn, um.group(1)) in UI_BASELINE:
-            used.add((fn, um.group(1)))
-            continue
-        real += 1
+    real, used, stale = judge(findings, EXEMPT, UI_BASELINE)
+    for kind, fn, what, path in real:
         print("%s: %s: %s\n    path: %s" % (kind, fns[fn]["file"] + ":" + fn, what, " -> ".join(path)))
-    stale = sorted((set(EXEMPT) | set(UI_BASELINE)) - used) if args.entry == ap.get_default("entry") else []
-    for a, b in stale:
-        print("STALE EXEMPTION: %s %s no longer reported; remove it from EXEMPT / UI_BASELINE" % (a, b))
+    if args.entry != ap.get_default("entry"):
+        stale = []
+    for row in stale:
+        print("STALE EXEMPTION: %s no longer reported; remove it from EXEMPT / UI_BASELINE" % (row,))
     for fn, what, active in sorted(an.blind):
         if active:
             print("BLIND (active): %s: %s" % (fn, what))
@@ -938,11 +1216,12 @@ def main():
         print("UNKNOWN EXTERNAL (active): %s, first from %s" % (name, caller))
     too_many = len(an.unknown) > UNKNOWN_EXTERNAL_MAX
     if too_many:
-        print("ERROR: %d unknown external callees reached while active, limit %d: classify each in "
-              "KNOWN_EXTERNALS / BLOCKING_FUNCS after checking whether it can wait"
+        print("ERROR: %d unknown external callees reached while active, limit %d. Read what each one "
+              "does and classify it: BLOCKING_FUNCS if it can wait (on I/O, another thread, a process "
+              "or a server), else KNOWN_EXTERNALS, with a comment giving the reason either way"
               % (len(an.unknown), UNKNOWN_EXTERNAL_MAX))
     print("%d unresolved sends, %d findings, %d exempted or baselined, %d unknown externals"
-          % (an.unresolved, real, len(used), len(an.unknown)))
+          % (an.unresolved, len(real), len(used), len(an.unknown)))
     return 1 if (real or stale or too_many) else 0
 
 

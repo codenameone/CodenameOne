@@ -279,6 +279,21 @@ jobs:
       # turns on. So this compiles EVERY port native with EVERY gate on, from pristine
       # sources, and fails on any import that is exported but undeclared. The linked
       # binary is checked the same way in ios-packaging.yml.
+      - name: Check the port references no private Apple API
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        env:
+          CN1_XCODE_VERSION_PIN: '27.1'
+          IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
+        run: |
+          set -euo pipefail
+          # shellcheck source=/dev/null
+          source scripts/lib/xcode.sh
+          cn1_select_xcode || exit 1
+          scripts/check-ios-private-api.py \
+            --developer-dir "$DEVELOPER_DIR" \
+            --project-dir "$(dirname "${{ steps.build-metal.outputs.workspace }}")"/*-src
+        timeout-minutes: 15
+
       # Interprocedural: compiles every port native AND the VM runtime
       # (vm/ByteCodeTranslator/src) to LLVM IR with the project's settings and
       # walks every Java native entry. Fails on a wait while the Java thread is
@@ -287,7 +302,7 @@ jobs:
       # the screenshot suite below (the collector cannot stop the thread), so it
       # runs before the simulator boots. It cannot run on Linux in source-gates:
       # it needs the iOS SDK and the translated headers of a generated project.
-      # About 10 s with a warm module cache.
+      # A cold run (no module cache) measured 11 s on an M-series Mac.
       - name: Check natives park for the collector (IR)
         if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
@@ -308,21 +323,6 @@ jobs:
           scripts/check-ios-native-blocking-ir.py \
             --developer-dir "$DEVELOPER_DIR" \
             --project-dir "${srcs[0]}"
-        timeout-minutes: 10
-
-      - name: Check the port references no private Apple API
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
-        env:
-          CN1_XCODE_VERSION_PIN: '27.1'
-          IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
-        run: |
-          set -euo pipefail
-          # shellcheck source=/dev/null
-          source scripts/lib/xcode.sh
-          cn1_select_xcode || exit 1
-          scripts/check-ios-private-api.py \
-            --developer-dir "$DEVELOPER_DIR" \
-            --project-dir "$(dirname "${{ steps.build-metal.outputs.workspace }}")"/*-src
         timeout-minutes: 15
 
       # Apple can deprecate an API, or change a behaviour for anything LINKED
