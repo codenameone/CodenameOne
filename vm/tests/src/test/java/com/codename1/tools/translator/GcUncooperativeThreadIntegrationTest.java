@@ -252,7 +252,10 @@ class GcUncooperativeThreadIntegrationTest {
         Hash parked = hash("parked", fixed.output);
         // The mechanism, and the assertion that discriminates: part 3 shows it FAILS on
         // the same app translated with parking off.
-        assertFalse(parked.forced,
+        // Between HASHPHASE and HASHEND only: the baseline after HASHEND has no hasher, and
+        // an allocating thread the OS deschedules for 250ms there would be force-stopped on
+        // a loaded runner whatever the translator did.
+        assertFalse(parked.forcedInPhase,
                 "The collector force-stopped a thread during the hash phase, so the hash"
                         + " loop was not parked. Output: " + tail(fixed.output));
         // The outcome. The baseline is the same allocation loop and the same collections
@@ -335,16 +338,14 @@ class GcUncooperativeThreadIntegrationTest {
         final long base;
         final long stall;
         final long minCall;
-        // A forced stop anywhere after HASHPHASE / between HASHPHASE and HASHEND.
-        final boolean forced;
+        // A forced stop between HASHPHASE and HASHEND.
         final boolean forcedInPhase;
 
-        Hash(long call, long base, long stall, long minCall, boolean forced, boolean forcedInPhase) {
+        Hash(long call, long base, long stall, long minCall, boolean forcedInPhase) {
             this.call = call;
             this.base = base;
             this.stall = stall;
             this.minCall = minCall;
-            this.forced = forced;
             this.forcedInPhase = forcedInPhase;
         }
     }
@@ -365,12 +366,11 @@ class GcUncooperativeThreadIntegrationTest {
         assertTrue(end >= 0, "No HASHEND marker. Output: " + tail(output));
         Hash h = new Hash(value(output, "HASHCALLMS="), value(output, "BASESTALL="),
                 value(output, "HASHSTALL="), value(output, "HASHCALLMINMS="),
-                output.substring(phase).contains(FORCE_STOP_MARKER),
                 output.substring(phase, end).contains(FORCE_STOP_MARKER));
         System.out.println("[GC-UNCOOP] hash arm=" + arm + " bytes=" + value(output, "HASHBYTES=")
                 + " callMs=" + h.minCall + ".." + h.call + " baseStallMs=" + h.base
                 + " stallMs=" + h.stall + " excess=" + share(h.stall - h.base, h.call)
-                + " forcedStop=" + h.forced);
+                + " forcedStop=" + h.forcedInPhase);
         assertTrue(h.minCall >= MIN_HASH_CALL_MS,
                 "The " + arm + " arm's shortest hash call took " + h.minCall + "ms, not clearly"
                         + " longer than the 250ms forced-stop bound, so whether the collector"
