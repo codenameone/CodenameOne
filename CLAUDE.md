@@ -961,6 +961,27 @@ scripts/check-native-blocking-calls.py            # every tracked native
 scripts/check-native-blocking-calls.py PATH ...   # just these
 ```
 
+That gate reads one function at a time and trusts a reason such as "holders
+never wait", a claim about other functions. `scripts/check-ios-native-blocking-ir.py`
+checks the claims: it compiles every iOS port native **and the VM runtime**
+(`cn1_globals.m`, `nativeMethods.m`, ...) to LLVM IR with the generated
+project's settings and walks every Java native entry interprocedurally. It
+fails on (A) a wait while the thread is active, (B) a lock taken while active
+whose holder anywhere waits, takes another lock or enters Java, (C) Java --
+allocation included -- entered under a native lock, and (D) UIKit/AppKit
+called from a Java thread instead of through the main queue. Code under an
+`[NSThread isMainThread]` or `dispatch_get_specific(&cn1MainQueueSpecificKey)`
+guard is main-only and skipped. Reviewed exceptions live in its `EXEMPT` table
+and the pre-existing UIKit debt in `UI_BASELINE`, a ratchet; a stale row fails.
+It needs the iOS SDK and a generated project, so it runs in `scripts-ios.yml`
+right after the project is built (~10 s); its `--self-test` (committed IR
+fixtures, no compiler) runs in `source-gates.yml`.
+
+```bash
+scripts/check-ios-native-blocking-ir.py --self-test
+scripts/check-ios-native-blocking-ir.py --project-dir <...-ios-source/...-src>
+```
+
 #### The right name is not enough in C++
 
 A native defined in a `.cpp` or `.mm` file gets its name **mangled** unless it is

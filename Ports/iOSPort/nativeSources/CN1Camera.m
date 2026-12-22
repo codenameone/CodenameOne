@@ -26,6 +26,7 @@
 
 #if defined(INCLUDE_CN1_CAMERA) && !TARGET_OS_TV
 #import "java_lang_String.h"
+extern void cn1RunSyncOnMainQueue(void (^block)(void));
 #import "com_codename1_impl_ios_IOSCameraImpl.h"
 #import <QuartzCore/QuartzCore.h>
 
@@ -834,9 +835,20 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_cn1CameraCreatePreviewView___long_R_l
 #else
     CN1Camera *cam = (__bridge CN1Camera *)(void *)sessionPeer;
 #endif
-    CN1View *v = [cam createPreviewView];
+    // The preview is a UIView, and UIKit is main-thread-only: this runs on a
+    // Java thread, so the view is made on the main queue. cn1RunSyncOnMainQueue
+    // parks this thread for the wait, so the collector is never stranded
+    // (check-ios-native-blocking-ir.py rules A and D).
+    __block CN1View *v = nil;
+    cn1RunSyncOnMainQueue(^{
 #ifndef CN1_USE_ARC
-    return (JAVA_LONG)[v retain];
+        v = [[cam createPreviewView] retain]; // mrr: owned; the +1 is the Java peer's, returned below
+#else
+        v = [cam createPreviewView];
+#endif
+    });
+#ifndef CN1_USE_ARC
+    return (JAVA_LONG)v;
 #else
     return (JAVA_LONG)(__bridge_retained void *)v;
 #endif

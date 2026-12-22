@@ -12774,7 +12774,13 @@ void com_codename1_impl_ios_IOSNative_dial___java_lang_String(CN1_THREAD_STATE_M
 #else
 #if !TARGET_OS_WATCH
     POOL_BEGIN();
-    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:toNSString(CN1_THREAD_STATE_PASS_ARG phone)] options:@{} completionHandler:nil];
+    // UIApplication is main-thread-only and this runs on a Java thread: convert
+    // the Java string here, hand the URL to the main queue (check-ios-native-
+    // blocking-ir.py rule D). Asynchronous, so nothing waits; the block's copy retains url.
+    NSURL *url = [NSURL URLWithString:toNSString(CN1_THREAD_STATE_PASS_ARG phone)];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    });
     POOL_END();
 #else
     // watchOS has no UIApplication openURL dialer.

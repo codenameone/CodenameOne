@@ -20897,18 +20897,34 @@ static pthread_mutex_t constantPoolMutex = PTHREAD_MUTEX_INITIALIZER;
 /**
  * Builds the String for a literal the first time anything asks for it.
  *
- * Serialised and double-checked so that a literal has exactly ONE String for
- * the life of the process: Java guarantees `"x" == "x"`, and generated code
- * compares literals by identity. The new object is reachable from this thread's
+ * A literal has exactly ONE String for the life of the process: Java guarantees
+ * `"x" == "x"`, and generated code compares literals by identity. The first
+ * String published into the pool wins; a thread that loses the race drops its
+ * copy and returns the winner. The new object is reachable from this thread's
  * pending allocations until it is stored into the pool array, which is itself a
  * GC root, so there is no window in which it can be collected.
+ *
+ * NOTHING ALLOCATES UNDER constantPoolMutex. It used to build the String while
+ * holding the mutex, and an allocation is a GC safepoint: it can park in the
+ * allocation pacer or wait out a collection. A second thread asking for a
+ * literal meanwhile blocked in pthread_mutex_lock with threadActive still TRUE,
+ * so the collector waited for it forever while the holder waited for the
+ * collector. The EDT materializes literals constantly while painting (the
+ * screenshot suite's captures), which is how the suite hung with the EDT as
+ * the thread the GC could not stop. scripts/check-ios-native-blocking-ir.py
+ * reports Java (allocation) entered under a native lock as rule C.
  */
 JAVA_OBJECT cn1MaterializeConstantPoolString(int off) {
     struct ThreadLocalData* threadStateData = getThreadLocalData();
-    pthread_mutex_lock(&constantPoolMutex);
     JAVA_OBJECT o = (JAVA_OBJECT)__atomic_load_n(&constantPoolObjects[off], __ATOMIC_ACQUIRE);
+    if(o != JAVA_NULL) {
+        return o;
+    }
+    JAVA_OBJECT created = newStringFromCString(threadStateData, constantPool[off]);
+    pthread_mutex_lock(&constantPoolMutex);
+    o = (JAVA_OBJECT)__atomic_load_n(&constantPoolObjects[off], __ATOMIC_ACQUIRE);
     if(o == JAVA_NULL) {
-        o = newStringFromCString(threadStateData, constantPool[off]);
+        o = created;
         // RELEASE so a reader that sees this pointer also sees the String's
         // fields. The mutex orders writers against each other and nothing else:
         // the fast path in STRING_FROM_CONSTANT_POOL_OFFSET never acquires it.

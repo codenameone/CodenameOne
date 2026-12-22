@@ -53,7 +53,18 @@ reports, with the full call path:
   B. a lock taken while active, when ANY holder of the same lock, anywhere in
      the port and on any thread, waits, takes another lock, or enters Java
      while holding it (the contender waits unparked behind it);
-  C. Java entered while a native lock is held.
+  C. Java entered while a native lock is held (allocation included: it is a
+     GC safepoint that can wait for the collector);
+  D. UIKit/AppKit (main-thread-only) messaged from a Java thread rather than
+     through the main queue.
+
+The VM runtime (vm/ByteCodeTranslator/src: cn1_globals.m, nativeMethods.m ...)
+is compiled and walked with the port. Code a Java thread cannot run -- the
+taken side of an `[NSThread isMainThread]` or
+`dispatch_get_specific(&cn1MainQueueSpecificKey)` test -- is dropped.
+--self-test runs committed IR fixtures (scripts/native-blocking-ir-fixtures)
+and needs no compiler; a real run also fails below parse floors (entries,
+yields, resumes, locks, sends) so a broken parse cannot pass silently.
 
 The order of events inside a function is the IR's instruction order, which at
 -O0 follows the source; branches are read as straight-line code. Unresolved
@@ -62,6 +73,7 @@ messages are counted and printed, never silently treated as safe.
 Usage:
   check-ios-native-blocking-ir.py --project-dir <generated ...-ios-source/...-src>
                                   [--work-dir DIR] [--jobs N] [--entry REGEX]
+  check-ios-native-blocking-ir.py --self-test
 """
 
 import argparse
@@ -103,8 +115,161 @@ UNLOCK_SELECTORS = {"unlock", "unlockWithCondition:"}
 WAIT_DONE_SELECTORS = ("waitUntilDone:", "waitUntilFinished:")
 CLASS_BLOCKING_SELECTORS = {("CATransaction", "flush")}
 IGNORED = {"cn1VirtualThreadYieldIfVirtual"}
+# The VM runtime the translated project compiles beside the port natives
+# (vm/ByteCodeTranslator/src): Object.wait, Thread.sleep, the monitors, string
+# and array natives, the GC itself. The allocator, SQLite, the Windows shim and
+# the pure crypto kernels are leaf C with no CN1 thread state and are left out.
+RUNTIME_SOURCES = ("cn1_globals.m", "nativeMethods.m", "cn1_reflect.m", "java_io_File.m",
+                   "cn1_virtual_thread.c", "cn1_crypto_gpu_metal.m")
 JAVA_CALL = re.compile(r"^(?:com|java|javax|net|org)_|^__NEW_|^virtual_")
 NATIVE_ENTRY = re.compile(r"^(?:com|java|javax|net|org)_")
+
+# --- rule D: UIKit / AppKit from a Java thread ----------------------------
+# UIKit and AppKit are main-thread-only (Xcode's Main Thread Checker enforces
+# it): a Java thread calling into them races UIKit's own state and can block on
+# its internal locks while active, which strands the collector exactly like a
+# wait. Work for them goes through dispatch to the main queue (a block, which
+# this tool never walks from the caller) or runs under an isMainThread guard.
+MAIN_ONLY_PREFIXES = ("UI",)
+APPKIT_CLASSES = {"NSApplication", "NSView", "NSWindow", "NSViewController", "NSWindowController",
+                  "NSResponder", "NSOpenGLView", "NSTextField", "NSTextView", "NSScrollView",
+                  "NSAlert", "NSOpenPanel", "NSSavePanel", "NSMenu", "NSMenuItem", "NSStatusBar",
+                  "NSCursor", "NSScreen", "MTKView"}
+# Classes Apple documents (or designs) as usable from any thread. Reason per entry.
+THREAD_SAFE_UI = {
+    "UIImage": "immutable; UIImage reference: 'you can create and use image objects from any thread'",
+    "UIColor": "immutable value object, documented thread-safe",
+    "UIFont": "immutable; thread-safe since iOS 4 (UIKit release notes)",
+    "UIBezierPath": "plain path object, no view or screen state",
+    "UIGraphicsImageRenderer": "documented for use off the main thread",
+    "UIGraphicsImageRendererFormat": "value object of UIGraphicsImageRenderer",
+    "UIGraphicsImageRendererContext": "context of a renderer drawing on the calling thread",
+    "UIGraphicsPDFRenderer": "documented for use off the main thread, like the image renderer",
+    "UIImageSymbolConfiguration": "immutable value object",
+    "UIEdgeInsets": "struct helper",
+}
+# Selectors that exist only on UIView/UIViewController/UIApplication/UIWindow,
+# reported when the receiver's class is unknown and no port class defines them.
+UIKIT_SELECTORS = {
+    "addSubview:", "removeFromSuperview", "setNeedsDisplay", "setNeedsDisplayInRect:",
+    "setNeedsLayout", "layoutIfNeeded", "layoutSubviews", "bringSubviewToFront:",
+    "sendSubviewToBack:", "insertSubview:atIndex:", "becomeFirstResponder",
+    "resignFirstResponder", "presentViewController:animated:completion:",
+    "dismissViewControllerAnimated:completion:", "keyWindow", "rootViewController",
+    "setRootViewController:", "endEditing:", "drawViewHierarchyInRect:afterScreenUpdates:",
+    "snapshotViewAfterScreenUpdates:", "setUserInteractionEnabled:", "superview", "subviews",
+    "openURL:options:completionHandler:", "setStatusBarStyle:", "setIdleTimerDisabled:",
+    "setNetworkActivityIndicatorVisible:", "applicationState", "makeKeyAndVisible",
+}
+
+# Reviewed findings that are not hazards, per (rule, function where it is
+# reported). A stale entry (never matched) fails the run, so the table cannot
+# outlive the code it excuses.
+EXEMPT = {
+    ("A", "java_lang_Thread_interrupt0__"):
+        "50us retry under no lock, bounded to 2000 attempts (100 ms) by the monitor-owner check",
+    ("A", "cn1GcHandshakeSleep"):
+        "rung of cn1GcHandshakeBackoff; every spin that calls it polls threadBlockedByGC and parks "
+        "itself (cn1BuilderLock, the pacing and park loops), so the collector is never stranded",
+    ("B", "cn1GcGenBlockDeferFree"):
+        "cn1GcBlockRsetMutex is collector-internal: its other holder is the collector marking "
+        "(cn1GcMark* are the collector's own C, not Java), which never waits for a mutator",
+    ("C", "cn1GcBlockRsetScan"):
+        "the collector thread marking under its own remembered-set mutex; cn1GcMark* is C, not Java",
+    ("C", "cn1CreateThreadLocalData"):
+        "runs while the thread is being attached: it is not yet in allThreads, so no collector waits on it",
+}
+
+# Rule D debt that predates the rule: (function, API) -> triage. A RATCHET, not
+# an allow-list: a new entry means new UIKit work on a Java thread, which goes
+# to the main queue instead. Delete a row when its native is fixed; a row that
+# no longer matches fails the run. None of these is on a paint path.
+UI_BASELINE = {
+    ('CN1DragOutsideAppSupported',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('UI_USER_INTERFACE_IDIOM',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('cn1ClipboardTypes',
+     '+[UIPasteboard generalPasteboard]'):
+        'clipboard access off main; should move to the main queue',
+    ('cn1IsStatusBarTapProxyInstalled',
+     '-[? superview] (UIKit-only selector)'):
+        'UIKit query off main; should move to the main queue',
+    ('cn1nbApplyLocalName',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('com_codename1_impl_ios_IOSFeatureNative_getBatteryLevel___R_int',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('com_codename1_impl_ios_IOSFeatureNative_getBatteryState___R_int',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('com_codename1_impl_ios_IOSFeatureNative_getScreenBrightness___R_float',
+     '+[UIScreen mainScreen]'):
+        'reads screen scale, brightness or traits',
+    ('com_codename1_impl_ios_IOSNative_beginBackgroundTask__',
+     '+[UIApplication sharedApplication]'):
+        'Apple documents background-task begin/end as safe off the main thread',
+    ('com_codename1_impl_ios_IOSNative_endBackgroundTask___long',
+     '+[UIApplication sharedApplication]'):
+        'Apple documents background-task begin/end as safe off the main thread',
+    ('com_codename1_impl_ios_IOSNative_getClipboardContent___java_lang_String_R_java_lang_String',
+     '+[UIPasteboard generalPasteboard]'):
+        'clipboard access off main; should move to the main queue',
+    ('com_codename1_impl_ios_IOSNative_getClipboardFileUris___R_java_lang_String',
+     '+[UIPasteboard generalPasteboard]'):
+        'clipboard access off main; should move to the main queue',
+    ('com_codename1_impl_ios_IOSNative_getClipboardImage___R_byte_1ARRAY',
+     '+[UIPasteboard generalPasteboard]'):
+        'clipboard access off main; should move to the main queue',
+    ('com_codename1_impl_ios_IOSNative_getClipboardRepresentation___java_lang_String_R_byte_1ARRAY',
+     '+[UIPasteboard generalPasteboard]'):
+        'clipboard access off main; should move to the main queue',
+    ('com_codename1_impl_ios_IOSNative_getClipboardString___R_java_lang_String',
+     '+[UIPasteboard generalPasteboard]'):
+        'clipboard access off main; should move to the main queue',
+    ('com_codename1_impl_ios_IOSNative_getDeviceName__',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('com_codename1_impl_ios_IOSNative_getOSVersion__',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('com_codename1_impl_ios_IOSNative_homeOpenEcosystemApp___R_boolean',
+     '+[UIApplication sharedApplication]'):
+        'UIApplication property or query off main; should move to the main queue',
+    ('com_codename1_impl_ios_IOSNative_isDarkMode___R_boolean',
+     '+[UIScreen mainScreen]'):
+        'reads screen scale, brightness or traits',
+    ('com_codename1_impl_ios_IOSNative_isPrintingAvailable___R_boolean',
+     '+[UIPrintInteractionController isPrintingAvailable]'):
+        'class query, no view state',
+    ('com_codename1_impl_ios_IOSNative_nativeCreateSFSymbol___java_lang_String_int_float_int_int_1ARRAY_R_long',
+     '+[UIScreen mainScreen]'):
+        'reads screen scale, brightness or traits',
+    ('com_codename1_impl_ios_IOSNative_setClipboardContent___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_byte_1ARRAY_java_lang_String',
+     '+[UIPasteboard generalPasteboard]'):
+        'clipboard access off main; should move to the main queue',
+    ('com_codename1_impl_ios_IOSNative_setClipboardString___java_lang_String',
+     '+[UIPasteboard generalPasteboard]'):
+        'clipboard access off main; should move to the main queue',
+    ('com_codename1_impl_ios_IOSNative_setPreferredBackgroundFetchInterval___int',
+     '+[UIApplication sharedApplication]'):
+        'UIApplication property or query off main; should move to the main queue',
+    ('isIOS7',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('isIOS8',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('isIOS8_2',
+     '+[UIDevice currentDevice]'):
+        'reads device facts (version, model, idiom, battery)',
+    ('isVKBAlwaysOpen',
+     '+[UIApplication sharedApplication]'):
+        'UIApplication property or query off main; should move to the main queue',
+}
 
 DEFINE = re.compile(r'^define\b[^@]*@("(?:[^"\\]|\\.)*"|[\w.$]+)\((.*)\)[^{]*\{\s*$')
 SELNAME = re.compile(r'^@(OBJC_METH_VAR_NAME_[\w.]*) = .*c"([^"]*)\\00"')
@@ -114,10 +279,42 @@ ASSIGN = re.compile(r'^\s*(%[\w.]+) = (.*)$')
 CALL = re.compile(r'\b(?:call|invoke)\b[^@%]*?(@"(?:[^"\\]|\\.)*"|@[\w.$]+|%[\w.]+)\((.*)\)')
 ARG = re.compile(r'(?:ptr|i\d+)\s+(?:noundef\s+)?(?:nonnull\s+)?(?:align \d+\s+)?(%[\w.]+|@"?[\w.$]+"?|-?\d+|null|true|false)')
 METHOD_NAME = re.compile(r'^\\01([-+])\[(\w+)(?:\(\w*\))? ([^\]]+)\]$')
+CLASSDEF = re.compile(r'^@"OBJC_CLASS_\$_(\w+)" = .*?\{ ptr @"OBJC_METACLASS_\$_\w+", ptr @"OBJC_CLASS_\$_(\w+)"')
+LABEL = re.compile(r'^([\w.$]+):')
+SUCC = re.compile(r'label %([\w.$]+)')
 
 
-def parse_module(path, fns, selectors, classrefs):
-    """Read one .ll into fns[name] = {'events': [...], 'class': cls, 'kind': '-'/'+'}."""
+def main_only_blocks(succs, guards):
+    """Blocks a thread reaches only through a guard edge that holds on the main thread."""
+    cut = set(guards)
+    reach, todo = set(), ["^entry"]
+    while todo:
+        b = todo.pop()
+        if b in reach:
+            continue
+        reach.add(b)
+        todo.extend(t for t in succs.get(b, ()) if (b, t) not in cut)
+    return set(succs) - reach
+
+
+def end_function(cur, succs, guards, block):
+    while len(cur["evb"]) < len(cur["events"]):
+        cur["evb"].append(block)
+    if guards:
+        main = main_only_blocks(succs, guards)
+        kept = [e for e, b in zip(cur["events"], cur["evb"]) if b not in main]
+        cur["main_only"] = len(cur["events"]) - len(kept)
+        cur["events"] = kept
+    del cur["evb"]
+
+
+def parse_module(path, fns, supers):
+    """Read one .ll into fns[name] = {'events': [...], 'class': cls, 'kind': '-'/'+'}.
+
+    Events inside blocks that only the main thread can reach -- the taken side
+    of `[NSThread isMainThread]` or `dispatch_get_specific(&cn1MainQueueSpecificKey)`
+    -- are dropped: no Java thread runs them. A guard is followed through the
+    -O0 spills, `icmp`, `xor ..., true`, and short-circuit `||`."""
     sels, cls_refs = {}, {}
     names = {}
     lines = open(path, errors="replace").read().split("\n")
@@ -132,6 +329,9 @@ def parse_module(path, fns, selectors, classrefs):
         m = CLASSREF.match(ln)
         if m:
             cls_refs[m.group(1)] = m.group(2)
+        m = CLASSDEF.match(ln)
+        if m:
+            supers[m.group(1)] = m.group(2)
     cur = None
     for ln in lines:
         if cur is None:
@@ -150,10 +350,28 @@ def parse_module(path, fns, selectors, classrefs):
             fns.setdefault(name, cur)
             if fns[name] is not cur:
                 cur = {"events": [], "class": None, "kind": None, "file": cur["file"]}  # duplicate static
+            cur["evb"] = []
+            block, succs, guards = "^entry", {"^entry": []}, []
             continue
         if ln.startswith("}"):
+            end_function(cur, succs, guards, block)
             cur = None
             continue
+        while len(cur["evb"]) < len(cur["events"]):
+            cur["evb"].append(block)
+        lb = LABEL.match(ln)
+        if lb:
+            block = lb.group(1)
+            succs.setdefault(block, [])
+            continue
+        st = ln.strip()
+        if st.startswith(("br ", "switch ", "indirectbr ")) or (" invoke " in ln and " to label " in ln):
+            succs[block].extend(SUCC.findall(ln))
+            bm = re.match(r'br i1 (%[\w.]+), label %([\w.$]+), label %([\w.$]+)', st)
+            if bm and vals.get(bm.group(1), ("",))[0] == "ismain":
+                guards.append((block, bm.group(2) if vals[bm.group(1)][1] else bm.group(3)))
+            if not st.startswith("invoke"):
+                continue
         a = ASSIGN.match(ln)
         if a:
             lhs, rhs = a.groups()
@@ -170,10 +388,23 @@ def parse_module(path, fns, selectors, classrefs):
                 vals[lhs] = ("self", cur["class"])
             else:
                 # -O0 spills every value: follow `store %v, %slot` / `load %slot`
-                lm = re.match(r'load ptr, ptr (%[\w.]+)', rhs)
+                lm = re.match(r'load (?:ptr|i\d+), ptr (%[\w.]+)', rhs)
                 if lm and ("slot", lm.group(1)) in vals:
                     vals[lhs] = vals[("slot", lm.group(1))]
-        sm = re.match(r'\s*store ptr (%[\w.]+), ptr (%[\w.]+)', ln)
+                # a main-thread test, through comparisons and negations
+                gm = re.match(r'(icmp (ne|eq)|xor|zext|trunc) (?:ptr|i\d+) (%[\w.]+)(.*)$', rhs)
+                if gm and vals.get(gm.group(3), ("",))[0] == "ismain":
+                    pol = vals[gm.group(3)][1]
+                    rest = gm.group(4)
+                    if gm.group(2) == "eq" and re.match(r', (0|null|false)\b', rest):
+                        pol = not pol
+                    elif gm.group(1) == "xor" and re.match(r', (true|1|-1)\b', rest):
+                        pol = not pol
+                    elif gm.group(1).startswith("icmp") and not re.match(r', (0|null|false)\b', rest):
+                        pol = None
+                    if pol is not None:
+                        vals[lhs] = ("ismain", pol)
+        sm = re.match(r'\s*store (?:ptr|i\d+) (%[\w.]+), ptr (%[\w.]+)', ln)
         if sm and sm.group(1) in vals:
             vals[("slot", sm.group(2))] = vals[sm.group(1)]
         # CN1_YIELD_THREAD_TS's threadActive store is the only non-volatile
@@ -201,10 +432,17 @@ def parse_module(path, fns, selectors, classrefs):
                 rc = recv[1]
             if lhs and recv and recv[0] == "class" and sel in ("instance", "sharedInstance", "getInstance"):
                 vals[lhs] = ("inst", recv[1])
+            if lhs and sel == "isMainThread":
+                vals[lhs] = ("ismain", True)
             if sel in LOCK_SELECTORS or sel in UNLOCK_SELECTORS:
                 # [lockObject lock]: keyed like a C lock, by the global or class it names
                 key = (recv[1] if recv and recv[0] in ("global", "self", "inst", "class") else "?") + ".nslock"
                 cur["events"].append(("lock" if sel in LOCK_SELECTORS else "unlock", key, sel))
+                continue
+            if callee.startswith("objc_msgSendSuper"):
+                # [super sel]: the superclass's method, never every implementer
+                ev = ("send", sel, cur["class"], "super", args[2:])
+                cur["events"].append(ev)
                 continue
             ev = ("send", sel, rc, recv[0] if recv else None, args[2:])
             cur["events"].append(ev)
@@ -223,6 +461,8 @@ def parse_module(path, fns, selectors, classrefs):
             continue
         # CN1_RESUME_THREAD waits for the collector (parked) and becomes active
         # in cn1GcTryResumeActive; its usleep loop runs before that, parked.
+        if callee == "dispatch_get_specific" and lhs and args and args[0].strip('@"') == "cn1MainQueueSpecificKey":
+            vals[lhs] = ("ismain", True)
         if callee == "cn1GcTryResumeActive":
             cur["events"].append(("resume",))
             continue
@@ -231,9 +471,10 @@ def parse_module(path, fns, selectors, classrefs):
 
 
 class Analysis:
-    def __init__(self, fns, helpers):
+    def __init__(self, fns, helpers, supers=None):
         self.fns = fns
         self.helpers = helpers
+        self.supers = supers or {}
         self.by_sel = {}
         for n, f in fns.items():
             m = re.match(r"^[-+]\[(\w+) (.+)\]$", n)
@@ -248,9 +489,22 @@ class Analysis:
     def resolve(self, ev):
         """Candidate defined functions for a call/send event."""
         if ev[0] == "call":
+            # A runtime helper (allocation, string conversion, exception throw) is
+            # a GC safepoint that parks itself: it is judged as "enters Java" at the
+            # call, never walked as straight-line code.
+            if ev[1] in IGNORED or ev[1] in self.helpers:
+                return []
             return [ev[1]] if ev[1] in self.fns else []
         sel, rc, rkind = ev[1], ev[2], ev[3]
         cands = self.by_sel.get(sel, [])
+        if rkind == "super":
+            cls = self.supers.get(rc)
+            while cls:
+                exact = [c for c in cands if c[1:].startswith("[" + cls + " ")]
+                if exact:
+                    return exact
+                cls = self.supers.get(cls)
+            return []
         if rc:
             want = "+" if rkind == "class" else "-"
             exact = [c for c in cands if c.startswith(want + "[" + rc + " ")]
@@ -274,7 +528,40 @@ class Analysis:
                     return "-[%s %s] (YES)" % (rc or "?", sel)
         return None
 
+    def ui_class(self, cls):
+        """The main-thread-only framework class cls is (or inherits from), else None."""
+        seen = 0
+        while cls and seen < 20:
+            if cls in THREAD_SAFE_UI:
+                return None
+            if cls.startswith(MAIN_ONLY_PREFIXES) or cls in APPKIT_CLASSES:
+                return cls
+            cls = self.supers.get(cls)
+            seen += 1
+        return None
+
+    def uikit(self, ev):
+        """Description when the event messages main-thread-only UIKit/AppKit API."""
+        if ev[0] != "send":
+            return None
+        sel, rc, rkind = ev[1], ev[2], ev[3]
+        if rkind == "super":
+            return None   # the subclass's own entry is what reaches here, and is judged there
+        if rc:
+            ui = self.ui_class(rc)
+            if not ui:
+                return None
+            want = "+" if rkind == "class" else "-"
+            if any(c.startswith(want + "[" + rc + " ") for c in self.by_sel.get(sel, [])):
+                return None   # the port's own method, walked instead
+            return "%s[%s %s]%s" % (want, rc, sel, "" if ui == rc else " (a %s)" % ui)
+        if sel in UIKIT_SELECTORS and not self.by_sel.get(sel):
+            return "-[? %s] (UIKit-only selector)" % sel
+        return None
+
     def java(self, ev):
+        if ev[0] == "call" and ev[1] in IGNORED:
+            return None
         if ev[0] == "call" and (ev[1] in self.helpers or (ev[1] not in self.fns and JAVA_CALL.match(ev[1]))):
             return ev[1]
         if ev[0] == "call" and ev[1] in self.fns and JAVA_CALL.match(ev[1]) and not NATIVE_ENTRY.match(ev[1]):
@@ -365,6 +652,9 @@ class Analysis:
                 p = self.primitive(ev)
                 if p and active:
                     out.append(("A", path + [fn], "waits in %s while the Java thread is active" % p))
+                u = self.uikit(ev)
+                if u:
+                    out.append(("D", path + [fn], "calls main-thread-only %s from a Java thread" % u))
                 lk = self.lock_of(ev)
                 if lk:
                     if active:
@@ -429,7 +719,10 @@ def compile_ir(pa, deltas, clang, sdk, project_dir, work_dir, jobs):
     os.makedirs(os.path.join(work_dir, "ir"), exist_ok=True)
     cache = os.path.join(work_dir, "modules")
 
+    runtime_dir = os.path.join(REPO_ROOT, "vm", "ByteCodeTranslator", "src")
+
     def one(name):
+        src_dir = runtime_dir if name in RUNTIME_SOURCES else pa.NATIVE_SOURCES
         out = os.path.join(work_dir, "ir", name + ".ll")
         cmd = [clang, "-S", "-emit-llvm", "-O0", "-arch", "arm64", "-target", pa.TRIPLE_PREFIX + deltas.CN1_DEFAULT_DEPLOYMENT_TARGET,
                "-isysroot", sdk, "-fmodules", "-fmodules-cache-path=" + cache,
@@ -439,12 +732,12 @@ def compile_ir(pa, deltas, clang, sdk, project_dir, work_dir, jobs):
                "-I", pa.NATIVE_SOURCES, "-I", project_dir, "-I", stub_dir, "-include", prefix_header]
         for d in defines:
             cmd += ["-D", d]
-        cmd += [os.path.join(pa.NATIVE_SOURCES, name), "-o", out]
+        cmd += [os.path.join(src_dir, name), "-o", out]
         return name, out, pa.run(cmd)
 
     outs, failed = [], []
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        for name, out, res in pool.map(one, sources):
+        for name, out, res in pool.map(one, sources + list(RUNTIME_SOURCES)):
             if res.returncode == 0:
                 outs.append(out)
             else:
@@ -456,20 +749,79 @@ def compile_ir(pa, deltas, clang, sdk, project_dir, work_dir, jobs):
     return outs
 
 
+FIXTURE_DIR = os.path.join(REPO_ROOT, "scripts", "native-blocking-ir-fixtures")
+# (rule, reporting function) the fixtures must produce -- and nothing else.
+SELF_TEST_EXPECT = {
+    ("A", "com_codename1_Fix_waitActive__"),
+    ("B", "com_codename1_Fix_contender__"),
+    ("B", "holderWaits"),                       # every holder is also a contender
+    ("B", "com_codename1_Fix_javaUnderLock__"), # its own holder enters Java
+    ("C", "com_codename1_Fix_javaUnderLock__"),
+    ("D", "-[FixView paint]"),
+    ("D", "com_codename1_Fix_uikitDirect__"),
+}
+
+
+def analyse(lls, helpers, entry_re):
+    fns, supers = {}, {}
+    for p in sorted(lls):
+        parse_module(p, fns, supers)
+    an = Analysis(fns, helpers, supers)
+    entries = sorted(n for n in fns if re.search(entry_re, n) and NATIVE_ENTRY.match(n))
+    findings = {}
+    for e in entries:
+        for kind, path, what in an.walk(e):
+            findings.setdefault((kind, path[-1], what), path)
+    stats = {"modules": len(lls), "functions": len(fns), "entries": len(entries)}
+    for k in ("yield", "resume", "lock", "send"):
+        stats[k + "s"] = sum(1 for f in fns.values() for e in f["events"] if e[0] == k)
+    stats["main-only events"] = sum(f.get("main_only", 0) for f in fns.values())
+    return fns, an, entries, findings, stats
+
+
+def self_test(helpers):
+    fns, an, entries, findings, stats = analyse([os.path.join(FIXTURE_DIR, "fixtures.ll")],
+                                                helpers, r"^com_codename1_")
+    got = set((k, fn) for (k, fn, _w) in findings)
+    ok = True
+    for miss in sorted(SELF_TEST_EXPECT - got):
+        print("SELF-TEST FAIL: expected %s finding in %s" % miss)
+        ok = False
+    for extra in sorted(got - SELF_TEST_EXPECT):
+        print("SELF-TEST FAIL: unexpected %s finding in %s (a clean fixture was reported)" % extra)
+        ok = False
+    for k, floor in (("entries", 8), ("yields", 2), ("resumes", 2), ("locks", 3), ("main-only events", 3)):
+        if stats[k] < floor:
+            print("SELF-TEST FAIL: %d %s parsed from the fixtures, expected >= %d" % (stats[k], k, floor))
+            ok = False
+    print("self-test: %s (%s)" % ("ok" if ok else "FAILED", ", ".join("%d %s" % (v, k) for k, v in stats.items())))
+    return 0 if ok else 1
+
+
+# A real port parses to far more than this; less means the harness or a regex broke.
+FLOORS = {"modules": 85, "entries": 1500, "yields": 100, "resumes": 90, "locks": 200,
+          "sends": 10000, "main-only events": 50}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--project-dir")
     ap.add_argument("--ir-dir", help="reuse .ll files already produced")
     ap.add_argument("--work-dir")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
-    ap.add_argument("--entry", default=r"^com_codename1_")
+    ap.add_argument("--entry", default=r"^(?:com_codename1_|java_)")
     ap.add_argument("--developer-dir")
+    ap.add_argument("--self-test", action="store_true", help="run the committed IR fixtures; needs no compiler")
     args = ap.parse_args()
     gate = _load("cn1_native_blocking", "check-native-blocking-calls.py")
     helpers = set(gate.load_helpers())
+    if args.self_test:
+        return self_test(helpers)
     if args.ir_dir:
         lls = [os.path.join(args.ir_dir, n) for n in os.listdir(args.ir_dir) if n.endswith(".ll")]
     else:
+        if not args.project_dir:
+            ap.error("--project-dir or --ir-dir is required")
         pa = _load("cn1_ios_private_api", "check-ios-private-api.py")
         deltas = pa.deltas
         clang = pa.find_clang(args.developer_dir)
@@ -477,28 +829,36 @@ def main():
         work = args.work_dir or tempfile.mkdtemp(prefix="cn1-native-blocking-ir-")
         lls = compile_ir(pa, deltas, clang, sdk, args.project_dir, work, args.jobs)
         print("IR written to     : %s" % os.path.join(work, "ir"))
-    fns = {}
-    for p in sorted(lls):
-        parse_module(p, fns, None, None)
-    an = Analysis(fns, helpers)
-    entries = sorted(n for n in fns if re.search(args.entry, n) and NATIVE_ENTRY.match(n))
-    if len(lls) < 50 or (len(entries) < 500 and args.entry == ap.get_default('entry')):
-        print("ERROR: %d modules / %d entries; the harness is broken" % (len(lls), len(entries)))
-        return 2
-    findings = {}
-    for e in entries:
-        for kind, path, what in an.walk(e):
-            findings.setdefault((kind, path[-1], what), path)
+    fns, an, entries, findings, stats = analyse(lls, helpers, args.entry)
+    print(", ".join("%d %s" % (v, k) for k, v in stats.items()))
+    if args.entry == ap.get_default("entry"):
+        low = [(k, stats[k], f) for k, f in FLOORS.items() if stats[k] < f]
+        for k, v, f in low:
+            print("ERROR: %d %s, expected >= %d; the harness is broken" % (v, k, f))
+        if low:
+            return 2
+    used = set()
+    real = 0
     for (kind, fn, what), path in sorted(findings.items()):
+        if (kind, fn) in EXEMPT:
+            used.add((kind, fn))
+            continue
+        um = re.match(r"calls main-thread-only (.*) from a Java thread$", what) if kind == "D" else None
+        if um and (fn, um.group(1)) in UI_BASELINE:
+            used.add((fn, um.group(1)))
+            continue
+        real += 1
         print("%s: %s: %s\n    path: %s" % (kind, fns[fn]["file"] + ":" + fn, what, " -> ".join(path)))
+    stale = sorted((set(EXEMPT) | set(UI_BASELINE)) - used) if args.entry == ap.get_default("entry") else []
+    for a, b in stale:
+        print("STALE EXEMPTION: %s %s no longer reported; remove it from EXEMPT / UI_BASELINE" % (a, b))
     for fn, what, active in sorted(an.blind):
         if active:
             print("BLIND (active): %s: %s" % (fn, what))
     for fn in sorted(an.too_deep):
         print("BLIND (depth): %s" % fn)
-    print("%d modules, %d functions, %d entries, %d unresolved sends, %d findings"
-          % (len(lls), len(fns), len(entries), an.unresolved, len(findings)))
-    return 1 if findings else 0
+    print("%d unresolved sends, %d findings, %d exempted or baselined" % (an.unresolved, real, len(used)))
+    return 1 if (real or stale) else 0
 
 
 if __name__ == "__main__":

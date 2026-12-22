@@ -145,6 +145,15 @@ jobs:
         shell: bash
         run: scripts/check-native-blocking-calls.py
 
+      # The interprocedural iOS check (check-ios-native-blocking-ir.py) needs
+      # the iOS SDK and a generated project, so it runs in scripts-ios.yml right
+      # after the project is generated. Its parser and rules are exercised here
+      # on committed IR fixtures, which needs no compiler.
+      - name: Self-test the iOS native blocking IR check
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-ios-native-blocking-ir.py --self-test
+
       # The release workflow's Instant TestFlight job runs only on a tag, so
       # nothing else exercises it before a release: test its build picking,
       # settings stamping and secret handling here, offline, on every PR.
