@@ -463,6 +463,9 @@ public final class DatabaseConformanceSuite {
             r.check(!multiThrew && created == 2,
                     "execute(String) runs every statement of a script, got " + created + " of 2");
         }
+        if (mode == MODE_STRICT && db.supportsFunctions()) {
+            checkScriptOutlivesFunction(db, r);
+        }
 
         // ---- the parameterized forms take exactly one statement
         if (mode == MODE_STRICT) {
@@ -2157,6 +2160,57 @@ public final class DatabaseConformanceSuite {
         } finally {
             deleteQuietly(probeName);
         }
+    }
+
+    /// A SQL function that calls into the platform partway through a script must not cut the
+    /// rest of the script short.
+    ///
+    /// The native ports hand the script to sqlite3_exec as UTF-8 that they encode into a scratch
+    /// buffer the thread reuses for every string it passes to native code, and sqlite3_exec reads
+    /// each statement from it only when it reaches that statement. The function runs between two of
+    /// them, on the same thread, and `Database#exists(String)` passes a path down. A path longer
+    /// than the text already run and shorter than the script is written over the statements still
+    /// to come, in place, so a port that runs the script from that buffer fails here every time;
+    /// one longer than the script would free the buffer instead, which reads back intact often
+    /// enough to pass. Hence the path's length and the script's padding.
+    private static void checkScriptOutlivesFunction(Database db, Reporter r) throws IOException {
+        db.execute("DROP TABLE IF EXISTS conf_f1");
+        db.execute("DROP TABLE IF EXISTS conf_f2");
+        StringBuilder name = new StringBuilder("cn1-conformance-no-such-database-");
+        while (name.length() < 120) {
+            name.append('n');
+        }
+        String home = FileSystemStorage.getInstance().getAppHomePath();
+        final String probe = home + (home.endsWith("/") ? "" : "/") + name + ".db";
+        db.createFunction("conf_probe", 0, new java.util.function.Function<Object[], Object>() {
+            @Override
+            public Object apply(Object[] args) {
+                try {
+                    return Integer.valueOf(Database.exists(probe) ? 1 : 0);
+                } catch (RuntimeException err) {
+                    return Integer.valueOf(-1);
+                }
+            }
+        });
+        StringBuilder pad = new StringBuilder();
+        while (pad.length() < 4000) {
+            pad.append('p');
+        }
+        // The function runs in the second statement, about 80 characters in; the padding is a
+        // literal in the third, so the script is far longer than the path.
+        String script = "CREATE TABLE conf_f1 (a INTEGER); "
+                + "INSERT INTO conf_f1 (a) VALUES (conf_probe()); "
+                + "CREATE TABLE conf_f2 (a TEXT DEFAULT '" + pad + "')";
+        String threw = null;
+        try {
+            db.execute(script);
+        } catch (IOException err) {
+            threw = err.getMessage();
+        }
+        int created = countTables(db, "conf_f1", "conf_f2");
+        r.check(threw == null && created == 2,
+                "a script runs whole when a SQL function inside it calls into the platform, threw="
+                + threw + " created=" + created + " of 2");
     }
 
     private static int countTables(Database db, String first, String second) throws IOException {
