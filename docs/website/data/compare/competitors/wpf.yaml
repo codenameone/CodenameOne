@@ -1,0 +1,139 @@
+name: WPF
+slug: wpf
+category: native
+vendor: Microsoft
+license: MIT (dotnet/wpf repository)
+languages:
+- C#
+- Visual Basic
+website: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+summary: Microsoft's XAML-based UI framework for Windows desktop apps, part of .NET, with vector rendering and data
+  binding.
+blurb: Windows-only .NET desktop UI. One Codename One codebase covers Windows, macOS, Linux, mobile and the web.
+cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-21
+  reach.ios:
+    v: 'No: WPF is Windows-only'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  reach.android:
+    v: 'No: WPF is Windows-only'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no browser target in the WPF overview'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: WPF runs on Windows'
+    r: par
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: WPF only runs on Windows'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: WPF only runs on Windows'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: no watch target'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: no TV target'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  reach.server:
+    v: 'No: WPF is a desktop UI framework with no server target'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  lang.primary:
+    v: C# and Visual Basic, with XAML markup for the UI
+    r: par
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the WPF overview''s examples are C# and Visual Basic'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  ui.model:
+    v: XAML controls with templates and styles, drawn by WPF's rendering engine inside the app; default look follows
+      Windows themes
+    r: par
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the default look follows Windows themes, so an OS update can restyle the shipped UI'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: WPF builds Windows apps only, so there is no iOS build to run without a Mac'
+    r: win
+    src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+    at: 2026-12-16
+edge:
+- claim: 'One Java, Kotlin or Python codebase replaces a native codebase per platform: the same source builds for iOS, Android,
+    Windows, macOS, Linux and the web.'
+  src: ev:doc-intro
+- claim: Codename One builds for iOS, Android, the web, macOS, Linux, the server, watches and TV from the same codebase;
+    WPF's own documentation lists no such target.
+  src: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  WPF is Microsoft's XAML desktop framework in .NET, with vector rendering and data binding, and it runs on Windows only. The comparison is one codebase for every platform against one codebase for Windows, with a UI that an operating system update cannot restyle.
+
+  Windows is the single target WPF covers. Codename One takes one codebase in Java, Kotlin or Python to Windows, macOS, Linux, iOS, Android, the web, watches, TV and embedded Linux. The server is in the same language and compiled to a native binary, and it shares its entity and validation classes with the apps.
+story:
+  - title: One codebase against one per platform
+    body: |-
+      WPF has no macOS, Linux, iOS, Android, web, watch, TV or server target. Many WPF applications are years of work, and the day the business asks for a Mac version, a phone version or a browser version, WPF takes none of that UI code along.
+
+      The executable Codename One builds for Windows is native. The same source also produces a Linux executable, a native macOS .app, the web app and the Android and iOS apps.
+  - title: A UI that stays as shipped
+    body: |-
+      WPF draws its controls with its own rendering engine, as Codename One does, but its default look follows Windows themes, so an OS update can restyle a shipped app. Codename One's UI is drawn by a renderer linked into the app and styled by CSS compiled at build time. It does not change until you change it.
+  - title: The same behaviour everywhere, tested
+    body: |-
+      Screenshot suites run on every target in CI, so the Windows build, the Mac build and the phone builds are held to the same pixels. Java, Kotlin or Python replaces C#, Visual Basic and XAML, and Python apps run on the same targets. A project resolves one framework dependency from one repository.
+  - title: More than a desktop client
+    body: |-
+      WPF, as a Windows toolkit, delivers a Windows client. Most products also need a server, a web front end and phone apps.
+
+      All of those come out of one Codename One build. Its server uses annotated controllers, dependency injection and an ORM, is written in the Java, Kotlin or Python of the apps and compiled to a native binary, and the entity classes in it are the apps' own. A .NET team on Windows does not need a Mac to reach iPhones, because the hosted build compiles and signs the iOS app.
+
+      If you maintain a WPF application that will only ever run on Windows, WPF remains a sound home for it. If you are starting something that has to reach other platforms, pick Codename One: phones, the web, macOS, Linux, watches, TV and embedded Linux come from one codebase, and so does the server.

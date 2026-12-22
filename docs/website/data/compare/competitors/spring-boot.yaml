@@ -1,0 +1,118 @@
+name: Spring Boot
+slug: spring-boot
+category: backend
+vendor: Spring project (spring-projects)
+license: Apache-2.0
+languages:
+- Java
+website: https://docs.spring.io/spring-boot/reference/
+summary: Java framework for standalone server applications, with Spring Ahead-of-Time processing for GraalVM native images.
+blurb: Java's default server framework. Codename One keeps the Spring-style API and compiles it to a 12.5 MB native binary that served 3 to 6 times Spring's native image in one run, in a 128 MB container where Spring on the JVM never started.
+cells:
+  backend.startup:
+    v: 'JVM: never came up inside the 128 MB cap, 0 of 6 rounds; GraalVM native image: 182 ms to first response; Codename One 21 ms in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.rss:
+    v: 'JVM: 112.8 MB at a 128 MB cap; native image: 97.3 MB idle; Codename One 28.8 MB in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.throughput:
+    v: 'Native image: GET 25,895 req/s, POST 14,516, list of 100 2,198 at 8 connections, where Codename One served 6.3, 5.3 and 3.6 times those in the same run; JVM: 0, never started at 128 MB'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.image:
+    v: Native image 91.4 MB; JVM jar 20.6 MB plus a JDK
+    r: win
+    src: ev:orders-grid-2026-12
+  lang.primary:
+    v: 'Java; Kotlin supported'
+    r: par
+    src: https://docs.spring.io/spring-boot/reference/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://docs.spring.io/spring-boot/reference/
+    at: 2026-12-21
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'DevTools automatic restart and any Java debugger; native image is a separate GraalVM build'
+    r: par
+    src: https://docs.spring.io/spring-boot/reference/using/devtools.html
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS on Tomcat, Jetty, Undertow or Netty; virtual threads with a property'
+    r: par
+    src: https://docs.spring.io/spring-boot/reference/
+    at: 2026-12-21
+  backend.included:
+    v: 'MVC controllers, Spring Data ORM, DI, security, sessions and scheduling; migrations through Flyway or Liquibase'
+    r: par
+    src: https://docs.spring.io/spring-boot/reference/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Spring Boot serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/spring-projects/spring-boot
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Survives a small container. In one run in a 128 MB container Spring Boot on the JVM never came up, in 0 of 6 rounds. Its GraalVM native image did, and Codename One was ahead of it on all nine cells, by 3.1 to 6.3 times. At 8 connections the native image served 25.9k GETs, 14.5k POSTs and 2.2k lists of 100 a second; Codename One served 156k, 76k and 7.3k.
+  src: ev:orders-samerun-2026-12
+- claim: Lighter and quicker to start. In the same run Codename One idled at 28.8 MB and answered 21 ms after launch; Spring's native image idled at 97.3 MB and answered after 182 ms.
+  src: ev:orders-samerun-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Spring
+    Boot resolved 39.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Spring Boot is the default way to write a Java server. Codename One keeps the programming model Java developers know from it, annotated controllers, dependency injection, security and tests, and compiles the result to a 12.5 MB native binary. In one run in a 128 MB container Spring Boot on the JVM never came up, and Codename One served 3 to 6 times what Spring's GraalVM native image did on every cell, with 156,483 reads a second at eight connections to its 25,895.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Spring Boot gives you a server; Codename One gives you one with the same style of API, and the apps that call it in the same Java.
+story:
+  - title: A 128 MB container is enough
+    body: |-
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with every server in one interleaved run of six rounds. Spring Boot on the JVM sat at 112.8 MB under that cap and never came up. It served **0 of 6 rounds**.
+
+      Spring's GraalVM native image did run, and Codename One was ahead of it on all nine cells, by **3.1 to 6.3 times**. At eight connections the native image served 25,895 GETs of a 2.4 KB order, 14,516 validated POSTs and 2,198 lists of 100 orders a second. Codename One served 156,483, 76,028 and 7,284.
+
+      The host was busy during the run, so each ratio is taken inside a round and the median is reported.
+    charts: [orders-samerun]
+  - title: Smaller, and answering in 21 ms
+    body: |-
+      Codename One's deployable is a 12.5 MB static binary with the runtime inside it. In the same run it idled at 28.8 MB and answered its first request **21 ms** after launch. Spring's native image is 91.4 MB, idled at 97.3 MB and answered after 182 ms. The JVM form is a 20.6 MB jar plus a JDK.
+
+      A separate benchmark, an embedded JSON service on two cores, shows Spring Boot on the JVM when it has the memory to start: Spring Boot 3.5 on JDK 21 took 1,340 ms to start, idled at 164 MB and peaked at 33,300 requests a second. Codename One started in 40 ms, idled at 9.2 MB and peaked at 379,900.
+  - title: The Spring you know, without the reflection
+    body: |-
+      The reader of this page writes Java, so the practical point is how little changes. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+
+      The orders service, written for Codename One, comes to 73 lines in 5 files, with four Java records as its request and response types. The framework turns their `@Valid`, `@Min` and `@NotEmpty` checks and their JSON codecs into plain code at build time. Reflection plays no part, and the build fails when a constraint lands on a type with no way to carry it.
+
+      The development routine stays familiar. You run the backend on the JVM, use any Java debugger, and edit and run in the loop Java developers have today. The native binary appears at deployment as a build step, never as a pause after a change, and both are built from the same code.
+
+      The Codename One orders service has **no third-party runtime packages**. The same service on Spring Boot resolved 39. Spring's breadth is its strength, and a team that depends on a particular Spring module should check that what it needs is covered. In Codename One, web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The same Java runs in the apps
+    body: |-
+      A Spring Boot project is the server and nothing else. Each mobile or web app calling it lives in another project, usually in another language, with the model copied into it.
+
+      Spring Boot developers keep their language and gain the client side. Codename One is a full stack in which one Java, Kotlin or Python codebase builds apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux alongside the server. The server's ORM and entity classes are the classes in those apps. Validation rules live in one place, and a model change turns into a compile error everywhere it matters, in one build.
+
+      If you have a large Spring estate and servers with memory to spare, Spring Boot remains the safe choice. If you are starting a product that needs a server and apps, or you want Java services that fit small containers, Codename One lets your Java team write all of it.

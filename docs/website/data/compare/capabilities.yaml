@@ -1,0 +1,436 @@
+# Capability matrix: what an app gets from the framework itself, against the
+# UI frameworks in the competitor roster (data/compare/competitors/<slug>.yaml).
+#
+# Rendered by layouts/partials/vs/features.html (one column on each listed
+# competitor's page, every column on /where-we-win/). Validated by
+# `scripts/compare/compare.py validate`.
+#
+# Named capabilities.yaml, not features.yaml: data/compare/features.json is the
+# generated capability inventory and Hugo would read both as one key.
+#
+# Every Codename One cell names the package or class it rests on under
+# CodenameOne/src (validate checks the path exists). Every other cell is
+# [value, source URL]; for "none" the source is the framework's own list of
+# APIs or plugins, where the capability is absent.
+levels:
+  built-in: {label: Built in, rank: 4}
+  official: {label: Official package, rank: 3}
+  native: {label: Platform APIs only, rank: 2}
+  third-party: {label: Third-party only, rank: 1}
+  none: {label: None, rank: 0}
+legend: >-
+  "Built in" ships with the framework. "Official package" is published by the
+  framework's own vendor. "Platform APIs only" means the framework can call the
+  operating system's API, but you write that code once per platform. "Third-party
+  only" means a community or vendor package. "None" means we found no package
+  listed in the framework's own documentation or plugin index.
+columns: [flutter, react-native, dotnet-maui, avalonia, uno-platform, kotlin-multiplatform, qt, electron, tauri, ionic-capacitor]
+legend_rn: For React Native, "official package" counts Expo's SDK, which the React Native docs recommend.
+checked: 2026-12-20
+groups:
+- id: media
+  title: Media
+  rows:
+  - id: 3d
+    label: 3D scenes (glTF models, materials, lights)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/gpu/GltfScene.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/flutter_scene"]
+      react-native: [official, "https://docs.expo.dev/versions/latest/sdk/gl-view/"]
+      dotnet-maui: [third-party, "https://www.nuget.org/packages/Evergine.Targets.Maui"]
+      avalonia: [third-party, "https://www.nuget.org/packages/Ab4d.SharpEngine.AvaloniaUI"]
+      uno-platform: [native, "https://platform.uno/docs/articles/platform-specific-csharp.html"]
+      kotlin-multiplatform: [third-party, "https://github.com/kool-engine/kool"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qtquick3d-index.html"]
+      electron: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API"]
+      tauri: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API"]
+      ionic-capacitor: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API"]
+  - id: spatial-audio
+    label: Spatial and surround sound (HRTF panning, 5.1 mixing)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/media/audio/Hrtf.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/flutter_soloud"]
+      react-native: [third-party, "https://docs.swmansion.com/react-native-audio-api/"]
+      dotnet-maui: [third-party, "https://github.com/dotnet/Silk.NET"]
+      avalonia: [third-party, "https://github.com/dotnet/Silk.NET"]
+      uno-platform: [third-party, "https://github.com/dotnet/Silk.NET"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qtspatialaudio-index.html"]
+      electron: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/PannerNode"]
+      tauri: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/PannerNode"]
+      ionic-capacitor: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/PannerNode"]
+  - id: camera
+    label: Camera preview and photo capture
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/camera}
+    cells:
+      flutter: [official, "https://pub.dev/packages/camera"]
+      react-native: [official, "https://docs.expo.dev/versions/latest/sdk/camera/"]
+      dotnet-maui: [built-in, "https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/device-media/picker"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [built-in, "https://platform.uno/docs/articles/features/windows-media-capture.html"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qcamera.html"]
+      electron: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia"]
+      tauri: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia"]
+      ionic-capacitor: [official, "https://capacitorjs.com/docs/apis/camera"]
+  - id: video-recording
+    label: Video recording
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/media/MediaRecorderBuilder.java}
+    cells:
+      flutter: [official, "https://pub.dev/packages/camera"]
+      react-native: [official, "https://docs.expo.dev/versions/latest/sdk/camera/"]
+      dotnet-maui: [built-in, "https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/device-media/picker"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [built-in, "https://platform.uno/docs/articles/features/windows-media-capture.html"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qmediarecorder.html"]
+      electron: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder"]
+      tauri: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder"]
+      ionic-capacitor: [third-party, "https://github.com/capacitor-community/video-recorder"]
+  - id: video-editing
+    label: Video editing (frame access, clips, export)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/ai/edit/VideoExporter.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/video_editor"]
+      react-native: [third-party, "https://www.npmjs.com/package/react-native-video-trim"]
+      dotnet-maui: [native, "https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/invoke-platform-code"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://platform.uno/docs/articles/platform-specific-csharp.html"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmultimedia-index.html"]
+      electron: [third-party, "https://ffmpegwasm.netlify.app/"]
+      tauri: [third-party, "https://ffmpegwasm.netlify.app/"]
+      ionic-capacitor: [third-party, "https://ffmpegwasm.netlify.app/"]
+- id: hardware
+  title: Hardware and platform reach
+  rows:
+  - id: sensors
+    label: Motion sensors (accelerometer, gyroscope)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/sensors/MotionSensorManager.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/sensors_plus"]
+      react-native: [official, "https://docs.expo.dev/versions/latest/sdk/sensors/"]
+      dotnet-maui: [built-in, "https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/device/sensors"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [built-in, "https://platform.uno/docs/articles/features/windows-devices-sensors.html"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qtsensors-index.html"]
+      electron: [none, "https://www.electronjs.org/docs/latest/api/app"]
+      tauri: [none, "https://v2.tauri.app/plugin/"]
+      ionic-capacitor: [official, "https://capacitorjs.com/docs/apis/motion"]
+  - id: ble
+    label: Bluetooth LE
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/bluetooth}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/flutter_blue_plus"]
+      react-native: [third-party, "https://github.com/dotintent/react-native-ble-plx"]
+      dotnet-maui: [third-party, "https://github.com/dotnet-bluetooth-le/dotnet-bluetooth-le"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://platform.uno/docs/articles/platform-specific-csharp.html"]
+      kotlin-multiplatform: [third-party, "https://github.com/JuulLabs/kable"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qtbluetooth-index.html"]
+      electron: [built-in, "https://www.electronjs.org/docs/latest/tutorial/devices#web-bluetooth-api"]
+      tauri: [third-party, "https://github.com/MnlPhlp/tauri-plugin-blec"]
+      ionic-capacitor: [third-party, "https://github.com/capacitor-community/bluetooth-le"]
+  - id: nfc
+    label: NFC
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/nfc}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/nfc_manager"]
+      react-native: [third-party, "https://github.com/revtel/react-native-nfc-manager"]
+      dotnet-maui: [third-party, "https://github.com/franckbour/Plugin.NFC"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://platform.uno/docs/articles/platform-specific-csharp.html"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qtnfc-index.html"]
+      electron: [none, "https://www.electronjs.org/docs/latest/tutorial/devices"]
+      tauri: [official, "https://v2.tauri.app/plugin/nfc/"]
+      ionic-capacitor: [third-party, "https://github.com/capawesome-team/capacitor-plugins"]
+  - id: card-terminals
+    label: Card payment terminals and POS hardware
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/payment/terminal}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/mek_stripe_terminal"]
+      react-native: [third-party, "https://github.com/stripe/stripe-terminal-react-native"]
+      dotnet-maui: [native, "https://docs.stripe.com/terminal/payments/setup-integration"]
+      avalonia: [none, "https://docs.stripe.com/terminal/payments/setup-integration"]
+      uno-platform: [native, "https://docs.stripe.com/terminal/payments/setup-integration"]
+      kotlin-multiplatform: [native, "https://docs.stripe.com/terminal/payments/setup-integration"]
+      qt: [none, "https://docs.stripe.com/terminal/payments/setup-integration"]
+      electron: [third-party, "https://docs.stripe.com/terminal/payments/setup-integration"]
+      tauri: [third-party, "https://docs.stripe.com/terminal/payments/setup-integration"]
+      ionic-capacitor: [third-party, "https://github.com/capacitor-community/stripe"]
+  - id: uwb
+    label: Ultra-wideband ranging
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/nearby}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/uwb"]
+      react-native: [none, "https://docs.expo.dev/versions/latest/"]
+      dotnet-maui: [native, "https://learn.microsoft.com/en-us/dotnet/api/nearbyinteraction"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://learn.microsoft.com/en-us/dotnet/api/nearbyinteraction"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmodules.html"]
+      electron: [none, "https://www.electronjs.org/docs/latest/tutorial/devices"]
+      tauri: [none, "https://v2.tauri.app/plugin/"]
+      ionic-capacitor: [none, "https://capacitorjs.com/docs/apis"]
+  - id: health
+    label: Health data (HealthKit, Health Connect)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/health/HealthStore.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/health"]
+      react-native: [third-party, "https://github.com/agencyenterprise/react-native-health"]
+      dotnet-maui: [native, "https://learn.microsoft.com/en-us/dotnet/api/healthkit"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://learn.microsoft.com/en-us/dotnet/api/healthkit"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmodules.html"]
+      electron: [none, "https://www.electronjs.org/docs/latest/api/app"]
+      tauri: [none, "https://v2.tauri.app/plugin/"]
+      ionic-capacitor: [third-party, "https://github.com/mley/capacitor-health"]
+  - id: car
+    label: CarPlay and Android Auto
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/car/CarApplication.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/flutter_carplay"]
+      react-native: [third-party, "https://github.com/birkir/react-native-carplay"]
+      dotnet-maui: [native, "https://learn.microsoft.com/en-us/dotnet/api/carplay"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://learn.microsoft.com/en-us/dotnet/api/carplay"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmodules.html"]
+      electron: [none, "https://www.electronjs.org/docs/latest/api/app"]
+      tauri: [none, "https://v2.tauri.app/plugin/"]
+      ionic-capacitor: [none, "https://capacitorjs.com/docs/apis"]
+  - id: smart-home
+    label: Smart home accessories (HomeKit, Matter)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/home/Accessory.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/flutter_matter"]
+      react-native: [none, "https://docs.expo.dev/versions/latest/"]
+      dotnet-maui: [native, "https://learn.microsoft.com/en-us/dotnet/api/homekit"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://learn.microsoft.com/en-us/dotnet/api/homekit"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmodules.html"]
+      electron: [none, "https://www.electronjs.org/docs/latest/api/app"]
+      tauri: [none, "https://v2.tauri.app/plugin/"]
+      ionic-capacitor: [none, "https://capacitorjs.com/docs/apis"]
+- id: ai
+  title: AI
+  rows:
+  - id: llm
+    label: LLM clients (cloud models and on-device models, tool calls)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/ai/LocalLlmClient.java}
+    cells:
+      flutter: [official, "https://pub.dev/packages/firebase_ai"]
+      react-native: [third-party, "https://executorch.swmansion.com/"]
+      dotnet-maui: [official, "https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai"]
+      avalonia: [official, "https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai"]
+      uno-platform: [official, "https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai"]
+      kotlin-multiplatform: [official, "https://docs.koog.ai/"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmodules.html"]
+      electron: [third-party, "https://www.npmjs.com/package/openai"]
+      tauri: [third-party, "https://www.npmjs.com/package/openai"]
+      ionic-capacitor: [third-party, "https://www.npmjs.com/package/openai"]
+  - id: vision
+    label: On-device vision (barcodes, text, faces, pose)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/ai/vision}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/google_ml_kit"]
+      react-native: [third-party, "https://visioncamera.margelo.com/"]
+      dotnet-maui: [native, "https://learn.microsoft.com/en-us/dotnet/api/vision"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://learn.microsoft.com/en-us/dotnet/api/vision"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmodules.html"]
+      electron: [third-party, "https://www.npmjs.com/package/@mediapipe/tasks-vision"]
+      tauri: [third-party, "https://www.npmjs.com/package/@mediapipe/tasks-vision"]
+      ionic-capacitor: [third-party, "https://github.com/capawesome-team/capacitor-mlkit"]
+- id: documents
+  title: Documents and rich components
+  rows:
+  - id: pdf
+    label: PDF create, view and sign
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/pdf/PdfDocument.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/pdf"]
+      react-native: [official, "https://docs.expo.dev/versions/latest/sdk/print/"]
+      dotnet-maui: [third-party, "https://www.nuget.org/packages/Syncfusion.Maui.PdfViewer"]
+      avalonia: [third-party, "https://www.nuget.org/packages/Avalonia.Controls.PdfViewer"]
+      uno-platform: [third-party, "https://www.nuget.org/packages/PDFsharp"]
+      kotlin-multiplatform: [third-party, "https://github.com/dshatz/pdfmp"]
+      qt: [built-in, "https://doc-snapshots.qt.io/qtpdf/qtpdf-index.html"]
+      electron: [built-in, "https://www.electronjs.org/docs/latest/api/web-contents#contentsprinttopdfoptions"]
+      tauri: [third-party, "https://mozilla.github.io/pdf.js/"]
+      ionic-capacitor: [third-party, "https://mozilla.github.io/pdf.js/"]
+  - id: spreadsheet
+    label: Spreadsheet with formulas, XLSX and ODS files
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/spreadsheet/XlsxWriter.java}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/syncfusion_flutter_xlsio"]
+      react-native: [third-party, "https://sheetjs.com/"]
+      dotnet-maui: [third-party, "https://github.com/ClosedXML/ClosedXML"]
+      avalonia: [third-party, "https://github.com/ClosedXML/ClosedXML"]
+      uno-platform: [third-party, "https://github.com/ClosedXML/ClosedXML"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [third-party, "https://github.com/QtExcel/QXlsx"]
+      electron: [third-party, "https://sheetjs.com/"]
+      tauri: [third-party, "https://sheetjs.com/"]
+      ionic-capacitor: [third-party, "https://sheetjs.com/"]
+  - id: rich-text
+    label: Rich text editing and word processing
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/wordprocessing}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/flutter_quill"]
+      react-native: [third-party, "https://github.com/software-mansion/react-native-enriched-html"]
+      dotnet-maui: [none, "https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [built-in, "https://platform.uno/docs/articles/implemented-views.html"]
+      kotlin-multiplatform: [third-party, "https://github.com/MohamedRejeb/compose-rich-editor"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qtextdocument.html"]
+      electron: [third-party, "https://quilljs.com/"]
+      tauri: [third-party, "https://quilljs.com/"]
+      ionic-capacitor: [third-party, "https://quilljs.com/"]
+  - id: charts
+    label: Charts
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/charts}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/fl_chart"]
+      react-native: [third-party, "https://github.com/FormidableLabs/victory-native-xl"]
+      dotnet-maui: [third-party, "https://livecharts.dev/"]
+      avalonia: [third-party, "https://livecharts.dev/"]
+      uno-platform: [third-party, "https://livecharts.dev/"]
+      kotlin-multiplatform: [third-party, "https://github.com/patrykandpatrick/vico"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qtgraphs-index.html"]
+      electron: [third-party, "https://www.chartjs.org/"]
+      tauri: [third-party, "https://www.chartjs.org/"]
+      ionic-capacitor: [third-party, "https://www.chartjs.org/"]
+  - id: maps
+    label: Maps
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/maps}
+    cells:
+      flutter: [official, "https://pub.dev/packages/google_maps_flutter"]
+      react-native: [official, "https://docs.expo.dev/versions/latest/sdk/maps/"]
+      dotnet-maui: [built-in, "https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/map"]
+      avalonia: [third-party, "https://github.com/Mapsui/Mapsui"]
+      uno-platform: [official, "https://platform.uno/docs/articles/controls/map-control-support.html"]
+      kotlin-multiplatform: [third-party, "https://github.com/software-mansion/kmp-maps"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qtlocation-index.html"]
+      electron: [third-party, "https://leafletjs.com/"]
+      tauri: [third-party, "https://leafletjs.com/"]
+      ionic-capacitor: [official, "https://capacitorjs.com/docs/apis/google-maps"]
+  - id: kanban
+    label: Kanban board
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/kanban}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/appflowy_board"]
+      react-native: [third-party, "https://www.npmjs.com/package/react-native-kanban"]
+      dotnet-maui: [third-party, "https://www.nuget.org/packages/Syncfusion.Maui.Kanban"]
+      avalonia: [third-party, "https://www.nuget.org/packages/Flowery.NET.Kanban"]
+      uno-platform: [none, "https://platform.uno/docs/articles/implemented-views.html"]
+      kotlin-multiplatform: [none, "https://kotlinlang.org/compose-multiplatform/"]
+      qt: [none, "https://doc.qt.io/qt-6/qtquickcontrols-index.html"]
+      electron: [third-party, "https://github.com/asseinfo/react-kanban"]
+      tauri: [third-party, "https://github.com/asseinfo/react-kanban"]
+      ionic-capacitor: [third-party, "https://github.com/asseinfo/react-kanban"]
+  - id: node-graph
+    label: Node graph editor with automatic layout
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/graph}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/graphview"]
+      react-native: [none, "https://docs.expo.dev/versions/latest/"]
+      dotnet-maui: [third-party, "https://www.nuget.org/packages/Shiny.Maui.Controls.Diagram"]
+      avalonia: [third-party, "https://github.com/miroiu/nodify"]
+      uno-platform: [none, "https://platform.uno/docs/articles/implemented-views.html"]
+      kotlin-multiplatform: [none, "https://kotlinlang.org/compose-multiplatform/"]
+      qt: [third-party, "https://github.com/paceholder/nodeeditor"]
+      electron: [third-party, "https://reactflow.dev/"]
+      tauri: [third-party, "https://reactflow.dev/"]
+      ionic-capacitor: [third-party, "https://reactflow.dev/"]
+- id: security
+  title: Security
+  rows:
+  - id: attestation
+    label: App attestation (App Attest, Play Integrity)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/security/shield}
+    cells:
+      flutter: [official, "https://pub.dev/packages/firebase_app_check"]
+      react-native: [third-party, "https://rnfirebase.io/app-check/usage"]
+      dotnet-maui: [native, "https://learn.microsoft.com/en-us/dotnet/api/devicecheck"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://learn.microsoft.com/en-us/dotnet/api/devicecheck"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmodules.html"]
+      electron: [none, "https://www.electronjs.org/docs/latest/tutorial/security"]
+      tauri: [none, "https://v2.tauri.app/plugin/"]
+      ionic-capacitor: [third-party, "https://github.com/capawesome-team/capacitor-firebase"]
+  - id: pinning
+    label: Certificate pinning
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/security/shield/PinSet.java}
+    cells:
+      flutter: [built-in, "https://api.dart.dev/dart-io/SecurityContext-class.html"]
+      react-native: [third-party, "https://github.com/frw/react-native-ssl-public-key-pinning"]
+      dotnet-maui: [built-in, "https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.servercertificatecustomvalidationcallback"]
+      avalonia: [built-in, "https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.servercertificatecustomvalidationcallback"]
+      uno-platform: [built-in, "https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.servercertificatecustomvalidationcallback"]
+      kotlin-multiplatform: [official, "https://ktor.io/docs/client-ssl.html"]
+      qt: [built-in, "https://doc.qt.io/qt-6/qsslconfiguration.html"]
+      electron: [built-in, "https://www.electronjs.org/docs/latest/api/session#sessetcertificateverifyprocproc"]
+      tauri: [none, "https://v2.tauri.app/plugin/http-client/"]
+      ionic-capacitor: [third-party, "https://www.npmjs.com/package/@capgo/capacitor-ssl-pinning"]
+  - id: secure-storage
+    label: Secure storage (Keychain, Keystore)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/security}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/flutter_secure_storage"]
+      react-native: [official, "https://docs.expo.dev/versions/latest/sdk/securestore/"]
+      dotnet-maui: [built-in, "https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/storage/secure-storage"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [built-in, "https://platform.uno/docs/articles/features/PasswordVault.html"]
+      kotlin-multiplatform: [third-party, "https://github.com/Liftric/KVault"]
+      qt: [third-party, "https://github.com/frankosterfeld/qtkeychain"]
+      electron: [built-in, "https://www.electronjs.org/docs/latest/api/safe-storage"]
+      tauri: [official, "https://v2.tauri.app/plugin/stronghold/"]
+      ionic-capacitor: [official, "https://ionic.io/docs/identity-vault"]
+  - id: passkeys
+    label: Passkeys (WebAuthn)
+    cn1: {v: built-in, path: CodenameOne/src/com/codename1/security}
+    cells:
+      flutter: [third-party, "https://pub.dev/packages/passkeys"]
+      react-native: [third-party, "https://github.com/f-23/react-native-passkey"]
+      dotnet-maui: [native, "https://learn.microsoft.com/en-us/dotnet/api/authenticationservices"]
+      avalonia: [none, "https://docs.avaloniaui.net/docs/reference/controls/"]
+      uno-platform: [native, "https://learn.microsoft.com/en-us/dotnet/api/authenticationservices"]
+      kotlin-multiplatform: [native, "https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html"]
+      qt: [none, "https://doc.qt.io/qt-6/qtmodules.html"]
+      electron: [built-in, "https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API"]
+      tauri: [none, "https://v2.tauri.app/plugin/"]
+      ionic-capacitor: [third-party, "https://www.npmjs.com/package/@capawesome/capacitor-passkeys"]
+
+# Built-in UI controls. Codename One's count is public, concrete classes that
+# extend com.codename1.ui.Component in com.codename1.ui, its subpackages and
+# com.codename1.components (counted from CodenameOne/src, checked by validate
+# against the `list` below). Other frameworks' figures are approximate counts of
+# their official control lists, rounded, and say what they count.
+widgets:
+  cn1:
+    count: 136
+    framework_total: 168
+    path: CodenameOne/src/com/codename1/ui
+    note: >-
+      Codename One ships 136 UI components in its core, and 168 counting the
+      components in its maps, media, PDF and payments packages. The full list
+      is on the "What only Codename One ships" page.
+    list: [Accordion, ActivityTimeline, Ads, AnimatedNumber, AudioRecorderComponent, AudioWaveform, AutoCompleteTextComponent, AutoCompleteTextField, Avatar, AvatarGroup, Banner, Breadcrumbs, BrowserComponent, Button, Calendar, Carousel, Chart, ChatBubble, ChatInput, ChatView, CheckBox, CheckBoxList, Chip, ChipInput, CircularProgress, CircularSlider, ClearableTextField, CodeEditor, CodeView, ColorPicker, ComboBox, ComponentGroup, Container, ContainerList, ConversationList, CountryPicker, CreditCardField, DataGrid, DateSpinner, DateSpinner3D, DateTimeSpinner, DateTimeSpinner3D, DefaultListCellRenderer, Dialog, DurationSpinner3D, EditField, EditorView, EmbeddedContainer, EmojiPicker, EmptyState, ExpandableText, FileTree, FloatingActionButton, FloatingHint, Form, Gantt, GenericSpinner, GraphPalette, GroupBox, HTMLComponent, IconMorph, ImageViewer, InfiniteProgress, InterFormContainer, InteractionDialog, InviteButton, KanbanBoard, Label, List, MailComposer, MailReader, MaterialDatePicker, MaterialTimePicker, MediaPlayer, MentionField, MenuBar, MultiButton, MultiList, NodeGraph, NumericSpinner, OnOffSwitch, OtpField, PageIndicator, Paginator, PeerComponent, PhoneNumberField, PhoneVerification, Picker, PickerComponent, Progress, RSSReader, RadioButton, RadioButtonList, RangeSlider, RatingBar, RichTextArea, RichTextComponent, RichView, ScaleImageButton, ScaleImageLabel, Scheduler, Separator, ShareButton, SideMenuBar, SignatureComponent, SlideToConfirm, Slider, SliderBridge, Sparkline, SpanButton, SpanLabel, SpanMultiButton, Spinner3D, SplitButton, SplitPane, StepFlow, Stepper, StickyHeaderContainer, SwipeDeck, SwipeableContainer, Switch, SwitchList, Table, Tabs, TextArea, TextComponent, TextComponentPassword, TextField, TimeSpinner, TimeSpinner3D, Toolbar, Tree, TypewriterLabel, WebBrowser, Window, ZoomContainer]
+  others:
+    flutter: {count: "about 45", what: Material 3 components (plus a Cupertino set and layout widgets), src: "https://docs.flutter.dev/ui/widgets/material"}
+    react-native: {count: "about 20", what: core components, src: "https://reactnative.dev/docs/components-and-apis"}
+    dotnet-maui: {count: "about 30", what: controls and layouts, src: "https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/"}
+    avalonia: {count: "about 60", what: built-in controls, src: "https://docs.avaloniaui.net/docs/reference/controls/"}
+    uno-platform: {count: "about 80", what: WinUI controls implemented, src: "https://platform.uno/docs/articles/implemented-views.html"}
+    kotlin-multiplatform: {count: "about 45", what: Material 3 components in Compose Multiplatform, src: "https://developer.android.com/develop/ui/compose/components"}
+    qt: {count: "about 40", what: Qt Quick Controls (Qt Widgets adds a desktop set), src: "https://doc.qt.io/qt-6/qtquickcontrols-index.html"}
+    electron: {count: "HTML only", what: the browser's form elements; no component set of its own, src: "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements"}
+    tauri: {count: "HTML only", what: the system web view's form elements; no component set of its own, src: "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements"}
+    ionic-capacitor: {count: "about 80", what: Ionic UI components, src: "https://ionicframework.com/docs/components"}

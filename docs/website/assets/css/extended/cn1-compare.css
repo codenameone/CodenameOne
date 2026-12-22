@@ -287,3 +287,92 @@
     width: 100%;
   }
 }
+
+/* Competitor grid (/vs/) */
+.cn1-vs-verdict { display: inline-block; margin-left: .25rem; padding: 0 .4rem; border-radius: 999px; font-size: .75rem; white-space: nowrap; }
+.cn1-vs-verdict--win { background: color-mix(in srgb, #1a7f37 18%, transparent); color: #1a7f37; }
+.cn1-vs-verdict--loss { background: color-mix(in srgb, #b42318 16%, transparent); color: #b42318; }
+.cn1-vs-verdict--par { background: color-mix(in srgb, #6b7280 18%, transparent); color: inherit; }
+.cn1-vs-src { font-size: .75rem; opacity: .75; }
+.cn1-vs-group th { text-transform: uppercase; letter-spacing: .04em; font-size: .78rem; }
+.cn1-vs-self { font-weight: 600; }
+.cn1-vs-features { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: .25rem 1rem; }
+@media (max-width: 640px) { .cn1-vs-features { grid-template-columns: 1fr; } }
+/* /vs/ pages: headings sit on the same left edge as their lists, and keep a gap above tables. */
+.cn1-vs-page .cn1-compare-detail h2,
+.cn1-vs-page .cn1-compare-matrix h2 { margin: 0 0 24px; }
+.cn1-vs-page .cn1-compare-detail ul { margin: 0; padding-left: 1.25em; }
+.cn1-vs-page .cn1-compare-detail li { margin: 0 0 .6em; line-height: 1.6; }
+.cn1-vs-page .cn1-compare-detail h3 { margin: 32px 0 12px; }
+.cn1-vs-list { margin: 0; }
+.cn1-vs-list dt { margin-top: 1.1em; font-weight: 600; }
+.cn1-vs-list dd { margin: .25em 0 0; color: var(--cn1-muted); line-height: 1.6; max-width: 820px; }
+
+/* Comparison pages as articles: abstract, prose sections, benchmark charts. */
+.cn1-vs-page, .cn1-vs-inline { --cn1-vs-cn1: #2457e6; --cn1-vs-them: #d9650a; --cn1-vs-other: #78829a; }
+body.dark .cn1-vs-page, body.dark .cn1-vs-inline { --cn1-vs-cn1: #5b8af5; --cn1-vs-them: #d9742a; --cn1-vs-other: #5d6b8c; }
+.cn1-vs-abstract { max-width: 46rem; font-size: 1.2rem; line-height: 1.65; color: var(--cn1-text); }
+.cn1-vs-abstract p { margin: 0 0 1em; }
+.cn1-vs-story { max-width: 46rem; }
+.cn1-vs-story p, .cn1-vs-story li { font-size: 1.08rem; line-height: 1.75; }
+.cn1-vs-story p { margin: 0 0 1.1em; }
+.cn1-vs-page .cn1-vs-story + .cn1-vs-chart { margin-top: 32px; }
+.cn1-vs-chart { margin: 0 0 40px; }
+.cn1-vs-chart figcaption { margin-bottom: 12px; color: var(--cn1-muted); }
+.cn1-vs-chart figcaption strong { display: block; font-size: 1.2rem; color: var(--cn1-text); }
+.cn1-vs-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 16px !important; padding: 0 !important; list-style: none; font-size: .85rem; color: var(--cn1-muted); }
+.cn1-vs-legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.cn1-vs-bar--cn1 { background: var(--cn1-vs-cn1); }
+.cn1-vs-bar--them { background: var(--cn1-vs-them); }
+.cn1-vs-bar--other { background: var(--cn1-vs-other); }
+.cn1-vs-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.cn1-vs-panel { padding: 16px; border: 1px solid var(--cn1-border); border-radius: var(--cn1-radius); background: var(--cn1-surface); }
+.cn1-vs-panel h4 { margin: 0 0 12px; font-size: 1rem; }
+.cn1-vs-panel h4 small { display: block; font-weight: 400; font-size: .78rem; color: var(--cn1-muted); }
+.cn1-vs-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 5px 0; font-size: .88rem; }
+.cn1-vs-row__name { color: var(--cn1-text); }
+.cn1-vs-row__value { font-variant-numeric: tabular-nums; color: var(--cn1-muted); }
+.cn1-vs-row--best .cn1-vs-row__value { font-weight: 700; color: var(--cn1-text); }
+.cn1-vs-row__track { grid-column: 1 / -1; grid-row: 2; display: block; height: 10px; }
+.cn1-vs-row__track i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; }
+.cn1-vs-row:hover .cn1-vs-row__value { color: var(--cn1-text); }
+.cn1-vs-numbers td { font-variant-numeric: tabular-nums; text-align: right; }
+.cn1-vs-numbers thead th:not(:first-child) { text-align: right; }
+.cn1-vs-abstract { margin-top: 28px; }
+.cn1-compare-table-wrap table.cn1-vs-numbers th, .cn1-compare-table-wrap table.cn1-vs-numbers td { padding: 9px 16px; }
+
+/* Asterisk on a chart value that has an explanation under the chart. */
+.cn1-vs-note-ref { margin-left: 0.15em; text-decoration: none; font-weight: 600; }
+.cn1-vs-notes { list-style: none; margin: 0.75rem 0 0; padding: 0; font-size: 0.85rem; color: var(--secondary, inherit); }
+.cn1-vs-notes li { margin: 0.25rem 0; }
+.cn1-vs-notes li p { display: inline; margin: 0; }
+
+/* The radar of every measurement on one comparison page. */
+.cn1-vs-radar { margin: 0 auto; max-width: 640px; }
+.cn1-vs-radar figcaption strong { display: block; margin-bottom: .25rem; }
+.cn1-vs-radar figcaption { font-weight: 600; margin-bottom: 0.25rem; }
+.cn1-vs-radar figcaption span { font-weight: 400; }
+.cn1-vs-radar figcaption small { font-weight: 400; color: var(--secondary, inherit); margin-left: 0.35em; }
+.cn1-vs-radar svg { width: 100%; height: auto; overflow: hidden; }
+.cn1-vs-radar__ring { fill: none; stroke: var(--border, #d0d4dc); stroke-width: 1; }
+.cn1-vs-radar__spoke { stroke: var(--border, #d0d4dc); stroke-width: 1; }
+.cn1-vs-radar__label { font-size: 11px; fill: var(--secondary, #555); }
+.cn1-vs-radar__shape { stroke-width: 2; stroke-linejoin: round; }
+.cn1-vs-radar__shape--cn1 { fill: var(--cn1-vs-cn1); fill-opacity: 0.18; stroke: var(--cn1-vs-cn1); }
+.cn1-vs-radar__shape--field { fill: var(--cn1-vs-them); fill-opacity: 0.14; stroke: var(--cn1-vs-them); stroke-width: 2.5; stroke-dasharray: 6 4; }
+.cn1-vs-radar__hit { fill: transparent; }
+
+/* Capability matrix (layouts/partials/vs/features.html) */
+.cn1-vs-features-table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.cn1-vs-features-table th, .cn1-vs-features-table td { padding: 8px 12px; border-bottom: 1px solid var(--cn1-border); text-align: left; white-space: nowrap; }
+.cn1-vs-features-table tbody th[scope="row"] { white-space: normal; min-width: 200px; font-weight: 500; }
+.cn1-vs-features-group th { background: var(--cn1-border); font-weight: 700; }
+.cn1-vs-lv a { color: inherit; text-decoration: none; }
+.cn1-vs-lv--built-in { font-weight: 700; }
+.cn1-vs-lv--none { color: var(--cn1-muted); }
+.cn1-vs-features-legend { color: var(--cn1-muted); font-size: 14px; }
+.cn1-vs-inbox h3 { margin-top: 32px; }
+.cn1-vs-inbox > p { max-width: 760px; }
+
+.cn1-vs-webmode { max-width: 72ch; margin: 16px 0 8px; padding: 12px 16px; border-left: 3px solid var(--cn1-vs-cn1); background: color-mix(in srgb, var(--cn1-vs-cn1) 8%, transparent); border-radius: 0 6px 6px 0; }
+.cn1-vs-webmode p { margin: 0; }

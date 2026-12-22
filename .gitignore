@@ -146,6 +146,9 @@ dependency-reduced-pom.xml
 package-lock.json
 package.json
 !/scripts/package.json
+!/scripts/compare/desktop-bench/electron/package.json
+!/scripts/compare/backend-bench/grid/express/package.json
+!/scripts/compare/backend-bench/grid/nest/package.json
 !/scripts/package-lock.json
 
 # Local screenshot/perf bench output

@@ -1,0 +1,163 @@
+name: Qt
+slug: qt
+category: mobile
+vendor: The Qt Company
+license: Commercial, or LGPLv3 and GPLv3 (open source); some framework parts are GPL only
+languages:
+- C++
+- QML
+- Python
+website: https://www.qt.io
+summary: C++ application and UI framework with Qt Widgets and Qt Quick (QML), targeting desktop, mobile, web and
+  embedded systems.
+blurb: C++ and QML with its own renderer. Codename One measured less memory and a faster start on the embedded gauge,
+  in Java.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: embedded Linux with the EGLFS and LinuxFB platform plugins, no desktop needed'
+    r: par
+    src: https://doc.qt.io/qt-6/embedded-linux.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the Qt HTTP Server module'
+    r: par
+    src: https://doc.qt.io/qt-6/qthttpserver-index.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS 18 or higher, including iOS 26, built with Xcode 16'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android 9 (API 28) to 17 (API 37)'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: WebAssembly'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux desktop'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  lang.primary:
+    v: C++ and QML
+    r: par
+    src: https://www.qt.io/product/framework
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: official Qt for Python bindings (PySide6)'
+    r: par
+    src: https://www.qt.io/product/framework
+    at: 2026-12-16
+  ui.model:
+    v: Qt draws its own widgets through QStyle; the styles are designed to match native controls
+    r: par
+    src: https://doc.qt.io/qt-6/qtwidgets-index.html
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: Qt Widgets draw inside the application through QStyle, so the look ships with the app''s Qt version'
+    r: par
+    src: https://doc.qt.io/qt-6/qtwidgets-index.html
+    at: 2026-12-16
+  perf.app_size:
+    v: Files mapped 4.9 times Codename One's (51 files against 15) on the embedded gauge (Qt 6.4 Widgets, raster
+      engine; same arm64 container, 2 pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+  perf.startup:
+    v: Cold first frame 1.6 times Codename One's, warm 1.9 times, on the embedded gauge (Qt 6.4 Widgets, raster
+      engine; same arm64 container, 2 pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+  perf.memory:
+    v: PSS 1.3 times Codename One's, private memory 1.3 times, on the embedded gauge (Qt 6.4 Widgets, raster engine;
+      same arm64 container, 2 pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+    at: 2026-12-16
+  dev.ide:
+    v: 'Yes: Qt Creator, a cross-platform IDE offered as a commercial or open source version'
+    r: par
+    src: https://doc.qt.io/qtcreator/index.html
+    at: 2026-12-16
+edge:
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Qt is the C++ and QML framework behind a great deal of desktop and embedded software, and like Codename One it draws its own UI. We measured both twice. On a board with no GPU, Codename One drew its first frame in 46 ms against Qt's 73 ms and mapped 15 MB of files against 73 MB. On the desktop its app was 7.9 MB on disk against 56.0 MB.
+
+  Qt supplies the client side in C++ and QML. Codename One is a Java, Kotlin or Python codebase that reaches iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, together with a server in the same language. That server is compiled to a native binary, and its entity and validation classes are shared with the apps.
+story:
+  - title: An animated gauge with no GPU
+    body: |-
+      The test is one animated gauge drawn with software rendering in an arm64 Linux container on two pinned cores, standing in for a board without a GPU. Qt is Qt 6.4 Widgets on its raster engine.
+
+      From a cold start Codename One showed its first frame in **46 ms against 73 ms**, and warm in 53 ms against 100 ms. It used 18 MB PSS against 23 MB, and mapped 15 MB from 15 files against 73 MB from 51 files. On a device with a small flash chip that last number is the one that decides what fits.
+
+      Qt held the higher frame rate, 62 frames a second against 57, with both at 6% of a core. JavaFX, a Chromium kiosk and flutter-pi are in the chart for scale, and they need several times the memory of either.
+    charts: [embedded-gauge-footprint]
+  - title: "On the desktop: smaller on disk, more in memory"
+    body: |-
+      One window with 1,000 records, a filter and a detail pane, on Linux. The Codename One app unpacks to **7.9 MB against 56.0 MB** for Qt 6, and compresses to 2.8 MB against 22.2 MB.
+
+      Qt used less memory here: 27.3 MB at idle and 27.4 MB after 50 filters (every filter drawn), against 40.4 MB and 54.3 MB for Codename One. Code and libraries cost about the same: Qt's three libraries and Codename One's binary plus GTK are each roughly 22 to 24 MB of file-backed memory. The roughly 12 MB gap is private anonymous memory, which for Codename One is its garbage-collected object heap and thread stacks, while Qt's C++ widgets reuse malloc'd memory, so it barely grows while filtering. That gap is the cost of writing the app in Java, Kotlin or Python, and Codename One is still the second lowest of the nine toolkits in the chart, below Avalonia, Swing, Fyne, Flutter, JavaFX, Electron and Tauri.
+    charts: [desktop-footprint]
+  - title: Java instead of C++
+    body: |-
+      Both toolkits draw their own UI, so an OS update restyles neither, and both reach iOS, Android, the web and the three desktops. Both run Python apps.
+
+      The difference is what you write and how you build it. Codename One is Java or Kotlin with Maven or Gradle. Its hosted build compiles and signs the iOS app without a Mac, screenshot suites run on every target in CI, and a project resolves one framework dependency from one repository.
+  - title: The client is half of a product
+    body: |-
+      Qt is an application and UI framework for the client. The server behind a connected device or app is another project.
+
+      Codename One ships the server in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once.
+
+      If you have a C++ team, existing Qt code, or a desktop memory budget that tight, Qt is the right tool. If you want a managed language, a smaller image, and the phones, the web, watches, TV and the server from the same codebase as the embedded screen, pick Codename One.

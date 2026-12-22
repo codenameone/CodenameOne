@@ -1,0 +1,128 @@
+name: Cocos Creator
+slug: cocos
+category: game
+vendor: Cocos
+license: MIT
+languages:
+- TypeScript
+- JavaScript
+website: https://www.cocos.com/en/creator
+summary: Open-source game engine with an editor, TypeScript and JavaScript scripting, and a 2D and 3D renderer, publishing
+  to mobile, web, desktop and mini-game platforms.
+blurb: Game engine for 2D and 3D. Codename One writes games in Java, Kotlin or Python, imports Unity 2D
+  projects, and builds the menus and the server in the same project.
+cells:
+  reach.linux:
+    v: 'No: Cocos Creator publishes no Linux desktop target'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: the engine README lists iOS as a supported platform'
+    r: par
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: the engine README lists Android as a supported platform'
+    r: par
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: the engine README lists Web as a supported platform'
+    r: par
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: the engine README lists Windows as a supported platform'
+    r: par
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the engine README lists Mac as a supported platform'
+    r: par
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-16
+  lang.primary:
+    v: TypeScript and JavaScript, per the scripting manual
+    r: par
+    src: https://docs.cocos.com/creator/manual/en/scripting/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the scripting manual names JavaScript and TypeScript as the supported languages'
+    r: win
+    src: https://docs.cocos.com/creator/manual/en/scripting/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the iOS publishing example lists a macOS device with Xcode installed as a prerequisite'
+    r: win
+    src: https://docs.cocos.com/creator/manual/en/editor/publish/ios/build-example-ios.html
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: Java, Kotlin or Python. Game code is written in a mainstream language with a garbage collector, and the same project
+    builds the app's menus, store screens and its server.
+  src: ev:doc-python
+- claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables
+- claim: Moving a Cocos game over. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
+    and prefabs are compiled to Java classes at build time, with no reflection at run time.
+  src: ev:doc-unity-interop
+- claim: Measured on a 2D game benchmark against libGDX, Godot (in GDScript and C#) and Bevy, Codename One used the least memory (46 to 71 MB
+    PSS) and the least disk (8.6 MB). Cocos was not in that run.
+  src: ev:game-bench-2026-12
+abstract: |-
+  Cocos is a game engine with an editor, TypeScript and JavaScript scripting, and a 2D and 3D renderer, publishing to mobile, web, desktop and mini-game platforms. Codename One writes games in Java, Kotlin or Python, builds the iOS version in the cloud without a Mac, and builds for Apple Watch, Wear OS, Apple TV and Android TV from the same code.
+
+  A game engine covers the game. Codename One is an application framework with a game layer: the same project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: Java, Kotlin or Python, and an iOS build from any machine
+    body: |-
+      Cocos scripts are JavaScript or TypeScript; its scripting manual names those two as the supported languages. Codename One game code is Java, Kotlin or Python, compiled to native code on iOS and the desktop.
+
+      Cocos's iOS publishing example lists a macOS device with Xcode installed as a prerequisite. Codename One builds iOS in the cloud, so a team on Windows or Linux ships to the App Store without a Mac.
+
+      Both cover iOS, Android, the web, Windows and macOS. Cocos also publishes to mini-game platforms, and it has a 3D renderer and an editor. Codename One's list goes on to Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux from the same code.
+  - title: What has been measured, and what has not
+    body: |-
+      We have not measured Cocos. Codename One's 2D game benchmark ran against libGDX, Godot (in GDScript and C#) and Bevy, and Cocos was not in that run. For what it says about Codename One alone: with 1,000 to 20,000 moving entities it used the least memory of the four, **46 to 71 MB** PSS, and the least disk, 8.6 MB unpacked. Its slowest simulation step in a minute was 8.94 ms at 5,000 entities and 26.32 ms at 20,000, a figure that ranged from 9 to 111 ms between rounds.
+  - title: Moving a Cocos game over
+    body: |-
+      Codename One has no importer for Cocos projects, so moving a game over is a port. The TypeScript game logic is rewritten in Java, Kotlin or Python. Most of the art carries over: PNG and JPEG images, TrueType fonts and audio files load in Codename One as they are. Sprite atlases and bitmap fonts are repacked as single images or TrueType fonts. A studio that also has Unity 2D work can bring that in directly, because `cn1:import-unity-project` compiles a Unity 2D project's C# scripts, scenes and prefabs to Java classes at build time.
+  - title: The game is one part of the product
+    body: |-
+      Cocos covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+
+      Because Codename One is an application framework with a game layer, one project produces those along with the game. Where Cocos scripts are TypeScript or JavaScript, the game code here is Java, Kotlin or Python, and the codebase that holds it builds menus and store screens from the framework's own components. The server, in the same language and compiled to a native binary, provides security, sessions and an ORM, and shares the ORM's entity classes with the apps. iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux all come from one build.
+
+      If you are targeting mini-game platforms or 3D, or your team works in TypeScript and a visual editor, pick Cocos. If you are writing a 2D game in Java, Kotlin or Python that sits inside an app with screens and a server, pick Codename One.

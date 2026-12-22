@@ -8,7 +8,7 @@ ShowToc: true
 
 ## Introduction
 
-Part of what makes Codename One unique is its architecture. You write your app in Java or Kotlin, using the Codename One cross-platform, extensible class library, which includes a rich set of UI widgets and APIs for nearly everything a mobile app could need: location, contacts, maps, audio/video, and more.
+Part of what makes Codename One unique is its architecture. You write your app in Java, Kotlin or Python, using the Codename One cross-platform, extensible class library, which includes a rich set of UI widgets and APIs for nearly everything a mobile app could need: location, contacts, maps, audio/video, and more.
 
 ![Codename One Intro Illustration](/uploads/Group-2326.svg)
 

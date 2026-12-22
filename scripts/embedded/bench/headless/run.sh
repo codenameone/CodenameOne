@@ -23,8 +23,9 @@
 # private from /proc/<pid>/smaps_rollup, summed over the process tree; mapped is
 # every distinct file the tree maps, counted once at full size.
 set -uo pipefail
-RUNS="${2:-3}"
-RUNTIMES="${RUNTIMES:-codenameone go rust node python spring}"
+RUNS="${2:-5}"
+WARMUP_S="${WARMUP_S:-45}"
+RUNTIMES="${RUNTIMES:-codenameone go rust node python spring quarkus quarkus-native micronaut micronaut-native spring-native aspnet-core}"
 PORT=8080
 URL="http://127.0.0.1:$PORT/json"
 SERVER_CPUS=0-1
@@ -32,6 +33,10 @@ LOAD_CPUS=2-$(( $(nproc) - 1 ))
 
 # Read from the container's own disk, not a bind mount (see ../run.sh).
 mkdir -p /opt/cn1 && cp "$1" /opt/cn1/server
+
+# One JDK (Temurin 25) and one heap cap for every JVM arm. Native arms have no heap flag.
+JAVA="/opt/jdk/bin/java -Xmx256m"
+echo "# host: $(nproc) vCPU container on $(uname -m); server pinned to cores $SERVER_CPUS; JAVA=$JAVA"
 
 now() { date +%s%3N; }
 
@@ -70,7 +75,19 @@ run_one() {
     local name="$1" mode="$2"; shift 2
     case " $RUNTIMES " in *" $name "*) ;; *) return ;; esac
     local t0 pid start pids idle fp c0 c1 steady peak rps p99
-    [ "$mode" = cold ] && drop_caches
+    if [ "$mode" = cold ]; then
+        drop_caches
+        # The harness's own tools were just evicted too. Their first exec would be
+        # billed to the server's start (curl alone pulls in libcurl, TLS and
+        # a dozen more libraries from disk), the same fixed charge for every
+        # arm that hid the real difference between a 3 MB binary and a 130 MB
+        # JDK. Page them back in; the server's files stay cold.
+        curl -s -o /dev/null --max-time 1 "http://127.0.0.1:1/" ; sleep 0.001; date +%s%3N >/dev/null; taskset -c 0 true
+    fi
+    # A fixed bit of CPU work on a server core and on a load core, timed before every
+    # run: the host (a laptop VM) is shared, so a run that overlapped other work shows
+    # up as a slow calibration, and summary.py drops it rather than average it in.
+    echo "# calib $name $mode $(c0=$(now); taskset -c 0 awk 'BEGIN{for(i=0;i<3000000;i++)s+=i}'; echo $(( $(now) - c0 ))) $(c0=$(now); taskset -c $LOAD_CPUS awk 'BEGIN{for(i=0;i<3000000;i++)s+=i}'; echo $(( $(now) - c0 )))"
     t0=$(now)
     PORT=$PORT taskset -c $SERVER_CPUS "$@" >/tmp/server.log 2>&1 &
     pid=$!
@@ -91,6 +108,10 @@ run_one() {
     fi
     fp=$(footprint $pids)
 
+    # JIT warm-up for every arm (the native ones just idle through it equally):
+    # load for WARMUP_S seconds before anything below is measured. A cold run is
+    # about start-up, so it skips the warm-up and its load figures are unwarmed.
+    [ "$mode" = warm ] && taskset -c $LOAD_CPUS oha -z ${WARMUP_S}s --no-tui -c 32 "$URL" >/dev/null 2>&1
     c0=$(cpu_ticks $(tree $pid))
     taskset -c $LOAD_CPUS oha -q 200 -z 10s --no-tui -c 4 "$URL" >/dev/null 2>&1
     c1=$(cpu_ticks $(tree $pid))
@@ -113,6 +134,8 @@ run_one() {
 }
 
 for i in $(seq "$RUNS"); do
+    # The host is never quiet: record its load average with every round (summary.py prints them).
+    echo "# round $i loadavg $(cut -d' ' -f1-3 /proc/loadavg)"
     for mode in cold warm; do
         # The demo's handler is written as an application's is, with no switches.
         run_one codenameone $mode /opt/cn1/server
@@ -120,6 +143,12 @@ for i in $(seq "$RUNS"); do
         run_one rust $mode /bench/rust/target/release/axumbench
         run_one node $mode node /bench/node/server.js
         run_one python $mode /opt/py/bin/uvicorn --app-dir /bench/python --host 127.0.0.1 --port $PORT --log-level warning app:app
-        run_one spring $mode /opt/jdk/bin/java -jar /bench/spring/target/springbench.jar --server.port=$PORT
+        run_one spring $mode $JAVA -jar /bench/spring/target/springbench.jar --server.port=$PORT
+        run_one quarkus $mode $JAVA -jar /bench/quarkus/target/quarkus-app/quarkus-run.jar
+        run_one quarkus-native $mode /bench/quarkus/target/quarkusbench-1-runner
+        run_one micronaut $mode $JAVA -jar /bench/micronaut/target/microbench.jar
+        run_one micronaut-native $mode /bench/micronaut-native/target/microbench
+        run_one spring-native $mode /bench/spring-native/target/springnative --server.port=$PORT
+        run_one aspnet-core $mode /opt/dotnet/dotnet /bench/aspnet-core/out/aspnetbench.dll
     done
 done

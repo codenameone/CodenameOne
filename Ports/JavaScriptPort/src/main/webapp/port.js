@@ -3762,6 +3762,21 @@ bindCiFallback("NetworkManager.addErrorListener", [
   return null;
 });
 
+// A script this worker loads on demand is versioned like the ones worker.js imports: the build
+// puts the bundle's version on the worker's own URL (worker.js?v=<hash>&cn1bundle=<hash>, from
+// browser_bridge.js),
+// and the same query goes on the lazy load so a cached copy from an older build is never used.
+function cn1BundleUrl(path) {
+  try {
+    // cn1bundle, not v: the page's own query is forwarded on the same URL and may carry a v of
+    // its own, which must not switch versioning on for an unstamped page.
+    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(self.location && self.location.search || ""));
+    return match && match[1] ? path + "?v=" + match[1] : path;
+  } catch (e) {
+    return path;
+  }
+}
+
 // Load a TTF into the WORKER's own FontFaceSet (self.fonts) and return a promise
 // that resolves once it is added. The worker-side OffscreenCanvas that
 // HTML5Graphics.stringWidthOffscreen() measures against has its OWN font set,
@@ -3794,6 +3809,7 @@ function cn1WorkerFontFacePromise(fontName, rawPath, fontFormat) {
       if (url !== "icon.png" && url.indexOf("assets/") !== 0) {
         url = "assets/" + url;
       }
+      url = cn1BundleUrl(url);
     }
     // Cache the in-flight/settled load per (family,url) so repeated
     // createTrueTypeFont calls for the same font share one fetch and the
@@ -7351,14 +7367,14 @@ function cn1SqliteStartInit() {
     // unavailable in the ordinary way.
     try {
       // Classic worker, so importScripts is the load mechanism and is synchronous.
-      importScripts("js/sqlite3mc.js");
+      importScripts(cn1BundleUrl("js/sqlite3mc.js"));
       // locateFile is not optional here. importScripts does not change the worker's base URL, so
       // the loader resolves its .wasm against the worker script's directory rather than its own
       // and fetches /sqlite3.wasm from the site root - a 404, and then a fifteen second wait for
       // the init timeout before the engine reports itself unavailable. The bundle keeps both
       // files together under js/, so that is where the payload is.
       cn1Sqlite = await cn1SqliteWithin(sqlite3InitModule({
-        locateFile: function(path) { return "js/" + path; }
+        locateFile: function(path) { return cn1BundleUrl("js/" + path); }
       }), CN1_SQLITE_INIT_TIMEOUT_MS, "loading the SQLite WebAssembly module");
     } catch (err) {
       console.warn("Codename One: the SQLite engine could not be loaded, so databases are "
@@ -8281,7 +8297,7 @@ function cn1CryptoGpuOpen() {
         return false;
       }
       if (typeof CN1_CRYPTO_GPU_WGSL === "undefined") {
-        importScripts("js/cn1_crypto_gpu.js");
+        importScripts(cn1BundleUrl("js/cn1_crypto_gpu.js"));
       }
       const adapter = await gpu.requestAdapter();
       if (!adapter) {
