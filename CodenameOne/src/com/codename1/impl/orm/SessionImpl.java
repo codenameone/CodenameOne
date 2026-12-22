@@ -32,6 +32,7 @@ import com.codename1.orm.session.SchemaReport;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -2786,8 +2787,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     continue;
                 }
                 if (relation.element) {
-                    for (T entity : unloaded) {
-                        initialize(entity, i);
+                    if (unloaded.size() > 1 && owner.idIndexes().length == 1) {
+                        loadElementBatches(owner, relation, i, unloaded);
+                    } else {
+                        for (T entity : unloaded) {
+                            initialize(entity, i);
+                        }
                     }
                     continue;
                 }
@@ -3002,13 +3007,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         EntityModel model = model(entity.getClass());
         Relationship relation = model.relationships()[index];
         if (relation.element) {
-            Object value = loadElements(model, entity, relation);
-            entity = install(model, entity, index, value);
-            state.loaded[index] = true;
-            Entry entry = entries.get(entity);
-            if (entry != null) {
-                entry.collections[index] = elementRows(relation, value);
-            }
+            installElements(model, entity, index, relation, loadElements(model, entity, relation));
             return;
         }
         EntityModel target = model(relation.target);
@@ -3282,6 +3281,64 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             foreignKeys.add(key);
         }
         write(definition.append(')').toString(), new Object[0]);
+    }
+    private void installElements(EntityModel model, Object entity, int index, Relationship relation, Object value) {
+        EntityState state = state(entity);
+        entity = install(model, entity, index, value);
+        state.loaded[index] = true;
+        Entry entry = entries.get(entity);
+        if (entry != null) {
+            entry.collections[index] = elementRows(relation, value);
+        }
+    }
+    /// Loads one element collection for many owners at once: one
+    /// `SELECT ... WHERE owner IN (...)` per 400 owners instead of one query
+    /// per owner. Rows come back ordered by owner and then by the same column
+    /// [#loadElements] orders by, so each owner's elements keep their order.
+    /// Owners with no rows get an empty collection, as [#loadElements] gives.
+    ///
+    /// Why: a query returning N entities with an eager element collection used
+    /// to issue N more queries, each a prepare and an execute; against a remote
+    /// database that is the whole cost of the request (a 2 s list of a few
+    /// builds, two collections each, in production).
+    private <T> void loadElementBatches(EntityModel<T> owner, Relationship relation, int index, List<T> entities) {
+        boolean map = relation.mapKey.length() > 0;
+        String ownerColumn = q(joinColumns(relation.joinColumn, owner)[0]);
+        String selection = ownerColumn + ", " + q(relation.inverseJoinColumn) + (map ? ", " + q(relation.mapKey) : "");
+        String order = q(keyedByValue(relation) ? relation.inverseJoinColumn : relation.orderColumn);
+        int idKind = owner.attributes()[owner.idIndex()].kind;
+        int[] kinds = map ? new int[] {idKind, Elements.kind(relation.target), Attribute.TEXT}
+                          : new int[] {idKind, Elements.kind(relation.target)};
+        for (int start = 0; start < entities.size(); start += 400) {
+            List<T> chunk = entities.subList(start, Math.min(start + 400, entities.size()));
+            Object[] keys = new Object[chunk.size()];
+            // Keyed by string form: the bound key and the key read back may
+            // differ in boxing (Integer vs Long) while naming the same owner.
+            Map<String, Object> values = new HashMap<String, Object>();
+            StringBuilder in = new StringBuilder();
+            for (int k = 0; k < keys.length; k++) {
+                keys[k] = owner.keyValues(owner.identifier(chunk.get(k)))[0];
+                values.put(String.valueOf(keys[k]), map ? (Object) new LinkedHashMap() : new ArrayList());
+                in.append(k == 0 ? "?" : ", ?");
+            }
+            List<Object[]> rows = read("SELECT " + selection + " FROM " + q(relation.joinTable) + " WHERE " +
+                    ownerColumn + " IN (" + in + ") ORDER BY " + ownerColumn + ", " + order, keys, kinds);
+            for (Object[] row : rows) {
+                Object target = values.get(String.valueOf(row[0]));
+                if (target == null) {
+                    continue;
+                }
+                Object value = Elements.read(relation.target, row[1]);
+                if (map) {
+                    ((Map) target).put(row[2], value);
+                } else {
+                    ((List) target).add(value);
+                }
+            }
+            for (int k = 0; k < keys.length; k++) {
+                installElements(owner, chunk.get(k), index, relation, values.get(String.valueOf(keys[k])));
+            }
+        }
     }
     private Object loadElements(EntityModel owner, Object entity, Relationship relation) {
         boolean map = relation.mapKey.length() > 0;
