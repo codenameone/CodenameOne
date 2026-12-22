@@ -812,10 +812,13 @@ public class GeneratorModelMatrixTest extends AbstractTest {
     private void validatePythonEditionGate() throws Exception {
         assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.LEDGE_PYTHON, "OldPython",
                 "com.acme.oldpython", ProjectOptions.defaults().forFullStack(), GeneratorModel.LEDGE_SINCE),
-                GeneratorModel.PYTHON_EDITION_SINCE, "A Python edition is not generated before the Python runtime");
+                GeneratorModel.PYTHON_SINCE, "A Python edition is not generated before the Python runtime");
         assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
-                GeneratorModel.PYTHON_EDITION_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.LEDGE_PYTHON)),
+                GeneratorModel.PYTHON_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.LEDGE_PYTHON)),
                 "The page offers the Python editions from their gate on");
+        assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
+                GeneratorModel.PYTHON_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.PYTHON)),
+                "The page offers the empty Python app from the same gate: cn1 builds it against the runtime too");
         for (Template template : Template.values()) {
             if (template.isPythonEdition()) {
                 assertTrue(template.base().isFullStack() && template.BASE.MODULES_ZIP.equals(template.MODULES_ZIP),

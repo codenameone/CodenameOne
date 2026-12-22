@@ -47,10 +47,20 @@ public class LanguageJourneyTest extends AbstractTest {
         app.chooseLanguage(Initializr.KOTLIN);
         assertEqual(Template.KOTLIN, app.selectedTemplate(), "Kotlin starts from its empty app");
 
+        assertTrue(app.canGenerate(), "Kotlin's empty app can be generated");
+
         app.chooseLanguage(Initializr.PYTHON);
         assertEqual(Template.PYTHON, app.selectedTemplate(), "Python starts from its empty app");
+        // Every Python project builds against the Python runtime, so the empty app is
+        // gated with the editions: Generate is refused until the pinned release has it.
+        assertEqual(Boolean.valueOf(GeneratorModel.isPythonOffered()), Boolean.valueOf(app.canGenerate()),
+                "Generate follows whether the pinned release can build Python");
+        assertEqual(Boolean.valueOf(GeneratorModel.isPythonOffered()),
+                Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.PYTHON)),
+                "the empty Python app is offered with the editions");
 
         app.chooseLanguage(Initializr.JAVA);
+        assertTrue(app.canGenerate(), "back in Java, Generate is enabled again");
         app.selectTemplate(Template.BASTION);
         app.chooseLanguage(Initializr.PYTHON);
         Template edition = Initializr.pythonEdition(Template.BASTION);

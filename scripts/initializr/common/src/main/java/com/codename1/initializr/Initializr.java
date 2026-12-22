@@ -242,8 +242,13 @@ public class Initializr extends Lifecycle {
 
                 String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
                 // The name the download is saved under (GeneratorModel lower-cases it).
-                bundleInfo.setText(toLowerCaseAscii(appName.length() == 0 ? "App" : appName) + ".zip: "
+                boolean offered = GeneratorModel.isTemplateOffered(template);
+                bundleInfo.setText(!offered ? PYTHON_NOT_YET
+                        : toLowerCaseAscii(appName.length() == 0 ? "App" : appName) + ".zip: "
                         + summaryLine(template, selectedIde[0], options));
+                if (Initializr.this.generateButton != null) {
+                    Initializr.this.generateButton.setEnabled(offered);
+                }
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 form.revalidate();
             }
@@ -313,6 +318,12 @@ public class Initializr extends Lifecycle {
         generateButton.putClientProperty(MATERIAL_ICON, Character.valueOf(FontImage.MATERIAL_DOWNLOAD));
         this.generateButton = generateButton;
         generateButton.addActionListener(e -> {
+            if (!GeneratorModel.isTemplateOffered(selected)) {
+                // Only a Python template can be selected and not offered, and the
+                // button is disabled then; a key press must not get past it either.
+                ToastBar.showErrorMessage(PYTHON_NOT_YET);
+                return;
+            }
             if (!validateInputs(appNameField, packageField)) {
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 ToastBar.showErrorMessage("Please fix validation errors before generating.");
@@ -532,15 +543,11 @@ public class Initializr extends Lifecycle {
         return null;
     }
 
-    /// Whether the release the Initializr generates against can build any Python edition.
-    static boolean pythonAppsOffered() {
-        for (Template t : Template.values()) {
-            if (t.isPythonEdition() && GeneratorModel.isTemplateOffered(t)) {
-                return true;
-            }
-        }
-        return false;
-    }
+    /// Why nothing can be created in Python yet: said above the Python cards, on the
+    /// generate bar and by Generate itself while the pinned release has no Python runtime.
+    static final String PYTHON_NOT_YET = "Python projects build against the Codename One Python runtime, "
+            + "which no release has published yet. These templates turn on with the first release "
+            + "that does; until then you can look through them here.";
 
     /// The complete apps, in the order they are listed. Games are listed apart.
     private static final Template[] APPS = {Template.WAYLINE, Template.SAVOR, Template.BAZAAR, Template.PARLEY,
@@ -570,13 +577,13 @@ public class Initializr extends Lifecycle {
         }
         Template empty = language == KOTLIN ? Template.KOTLIN : language == PYTHON ? Template.PYTHON
                 : Template.BAREBONES;
-        startingPoints.add(templateCard(empty, "Empty app", emptyDescription(language), true));
-        if (language == PYTHON && !pythonAppsOffered()) {
+        if (language == PYTHON && !GeneratorModel.isPythonOffered()) {
             // The cards are shown so the choice is visible before it exists; the
-            // reason is said once, above both grids.
-            startingPoints.add(tip("The Python editions of these apps and games are enabled from the "
-                    + "Codename One release that publishes the Python runtime."));
+            // reason is said once, above all of them.
+            startingPoints.add(tip(PYTHON_NOT_YET));
         }
+        startingPoints.add(templateCard(empty, "Empty app", emptyDescription(language),
+                GeneratorModel.isTemplateOffered(empty)));
         if (language != KOTLIN) {
             addCardGrid("Complete apps, each with its server", APPS);
             addCardGrid("Games, each with its server", GAMES);
@@ -706,14 +713,21 @@ public class Initializr extends Lifecycle {
         return selected;
     }
 
+    /// Whether Generate is enabled for the chosen template.
+    boolean canGenerate() {
+        return generateButton != null && generateButton.isEnabled();
+    }
+
     /// Paints the chosen card as chosen. The cards are not toggle buttons, so the
     /// page says which one is chosen itself, in the current light or dark style.
     private void restyleCards() {
         for (Container card : cards) {
             Object t = card.getClientProperty(CARD_TEMPLATE);
             boolean enabled = Boolean.TRUE.equals(card.getClientProperty(CARD_ENABLED));
-            String uiid = t == selected ? "InitializrTemplateCardSelected"
-                    : enabled ? "InitializrTemplateCard" : "InitializrTemplateCardDisabled";
+            // A card that cannot be chosen never reads as chosen, even when its
+            // language falls back to it (the empty Python app before the runtime).
+            String uiid = !enabled ? "InitializrTemplateCardDisabled"
+                    : t == selected ? "InitializrTemplateCardSelected" : "InitializrTemplateCard";
             card.setUIID(darkMode ? uiid + "Dark" : uiid);
         }
     }
