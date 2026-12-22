@@ -20,9 +20,9 @@ pattern.** Copy the shape, not the domain.
   Lingo, Papercut, Parley, Plaza, Skirmish, Slate, Tells): the same project with the app
   written in Python (`scripts/<demo>/python`, run by `common/src/main/python`) and the
   server in Python too (`scripts/<demo>/python-backend`, Flask, under FastAPI where it has live sockets).
-  `shared` and the Java `backend` are the Java template's own. The Initializr lists them
-  once Python is the chosen language, and `cn1 new --template <demo>` creates one,
-  both from the release that publishes the Python runtime. `scripts/python-template.py <demo> <dir>` assembles the same project from the source.
+  `shared` and the Java `backend` are the Java template's own. The Initializr shows them
+  once Python is the chosen language, and both it and `cn1 new --template <demo>`
+  create them from the release that publishes the Python runtime. `scripts/python-template.py <demo> <dir>` assembles the same project from the source.
 - Each demo has an implementor's guide in the developer guide
   (`docs/developer-guide/<Demo>-Implementors-Guide.asciidoc` in the same repository).
   It explains *why* the code is laid out the way it is -- read it before making a
