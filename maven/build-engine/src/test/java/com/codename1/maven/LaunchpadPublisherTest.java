@@ -292,6 +292,11 @@ class LaunchpadPublisherTest {
         assertEquals(1, warnings.size(), String.valueOf(warnings));
         assertTrue(warnings.get(0).contains("\"theme\"") && warnings.get(0).contains("inside \"spec\""),
                 warnings.get(0));
+        warnings.clear();
+        File scaffolded = dir.resolve("launchpad/site.json").toFile();
+        lp.scaffold(scaffolded, "orbit-two", "Orbit");
+        lp.publish(base, "t", scaffolded, null, false);
+        assertTrue(warnings.isEmpty(), "the file the goal writes is read whole: " + warnings);
     }
 
     @Test
