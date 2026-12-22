@@ -52,7 +52,9 @@ output on any HTTPS address except `cloud.codenameone.com` and use that
 1. Write the content as JSON (below). It is content, not markup: every
    string is escaped, so HTML in it shows as text.
 2. `call_api` `POST /api/v2/console/launchpad/sites` with
-   `{"slug": "orbit", "spec": {...}, "packageName": "com.example.orbit"}`.
+   `{"slug": "orbit", "spec": {...}, "packageName": "com.example.orbit"}`,
+   with a slug made from the app's name: slugs are unique across every
+   account, and one held by another answers 409 "That address is taken".
    The site starts as a `DRAFT`; the answer has `previewUrl`, a path on
    `https://cloud.codenameone.com` (as are `url` and `embedUrl`).
 3. Open the preview address and look at it, at phone width too. Add `&v=<key>` to see a

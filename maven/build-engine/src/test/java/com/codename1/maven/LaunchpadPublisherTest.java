@@ -57,6 +57,7 @@ class LaunchpadPublisherTest {
     private String putStatus = "DRAFT";
     private String htmlAnswer;
     private boolean refusePublish;
+    private boolean createRaced;
 
     @BeforeEach
     void start() throws IOException {
@@ -79,6 +80,10 @@ class LaunchpadPublisherTest {
                 reply(ex, 403, "{\"message\":\"Confirm your email address before a site goes live.\"}");
             } else if (path.endsWith("/status")) {
                 reply(ex, 200, "{\"id\":\"s1\",\"status\":\"LIVE\",\"url\":\"/launch/orbit\"}");
+            } else if ("POST".equals(ex.getRequestMethod()) && createRaced) {
+                // Another run created it after this one listed: the server's create says the slug is taken.
+                existing = "{\"id\":\"s1\",\"slug\":\"orbit\",\"status\":\"DRAFT\"}";
+                reply(ex, 409, "{\"message\":\"That address is taken; choose another slug.\"}");
             } else if ("POST".equals(ex.getRequestMethod())) {
                 reply(ex, 201, "{\"id\":\"s1\",\"status\":\"DRAFT\",\"previewUrl\":\"/launch/orbit?preview=s1\"}");
             } else {
@@ -239,6 +244,33 @@ class LaunchpadPublisherTest {
         assertTrue(e.getMessage().contains("Confirm your email address"), e.getMessage());
         assertTrue(lines.toString().contains(base + "/launch/orbit?preview=s1"),
                 "the site was created as a draft; the run must say where it is: " + lines);
+    }
+
+    @Test
+    void aCreateRacedByAnotherRunOfTheSameDeveloperUpdatesTheSiteItMade(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("launchpad/site.json").toFile();
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());
+        lp.scaffold(file, "orbit", "Orbit");
+        createRaced = true;
+        assertEquals(base + "/launch/orbit?preview=s1", lp.publish(base, "t", file, null, false));
+        assertEquals(4, requests.size(), String.valueOf(requests));
+        assertTrue(requests.get(1).startsWith("POST /appsec/7.0/launchpad/sites "));
+        assertTrue(requests.get(2).startsWith("GET /appsec/7.0/launchpad/sites"));
+        assertTrue(requests.get(3).startsWith("PUT /appsec/7.0/launchpad/sites/s1 "));
+        assertFalse(requests.get(3).contains("\"slug\""), "an edit never sends the slug: " + requests.get(3));
+    }
+
+    @Test
+    void aListingThatIsNotTheBuildCloudsFailsAsABuildError(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("site.json").toFile();
+        Files.write(file.toPath(), "{\"slug\":\"orbit\",\"spec\":{}}".getBytes(StandardCharsets.UTF_8));
+        LaunchpadPublisher lp = new LaunchpadPublisher(new SystemStreamLog());
+        existing = "{\"slug\":\"orbit\"}";
+        assertTrue(assertThrows(BuildException.class, () -> lp.publish(base, "t", file, null, false))
+                .getMessage().contains("has no id"));
+        existing = "5";
+        assertTrue(assertThrows(BuildException.class, () -> lp.publish(base, "t", file, null, false))
+                .getMessage().contains("not a list of sites"));
     }
 
     @Test

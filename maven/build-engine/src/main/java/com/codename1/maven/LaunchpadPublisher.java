@@ -189,16 +189,24 @@ public final class LaunchpadPublisher {
             body.put("betaProgramId", JSONObject.NULL.equals(beta) ? "" : beta);
         }
         JSONObject found = find(base, token, slug);
-        String id = found == null ? null : found.getString("id");
-        if (found != null && !live && "LIVE".equals(found.optString("status"))) {
-            throw new BuildException("/launch/" + slug + " is live, so saving this file would change the"
-                    + " public page at once. Run again with -Dlive=true (-Plive=true for Gradle) to update it,"
-                    + " or give the file another slug to try the change on a draft.");
-        }
+        String id = found == null ? null : idOf(found, base);
+        refuseLiveEdit(found, live, slug);
         StoreMetadata.HttpResult r;
         if (id == null) {
-            body.put("slug", slug);
-            r = http.httpJson("POST", base + API + "/sites", token, body.toString());
+            JSONObject create = new JSONObject(body.toString());
+            create.put("slug", slug);
+            r = http.httpJson("POST", base + API + "/sites", token, create.toString());
+            if (r.code == 409) {
+                // Two runs at once (the IDE and a terminal) both listed no site and both created it:
+                // the loser's 409 says the slug is taken, by this developer. Found now, it is edited;
+                // a slug another account holds is still not in the listing, and its 409 is the answer.
+                JSONObject raced = find(base, token, slug);
+                if (raced != null) {
+                    refuseLiveEdit(raced, live, slug);
+                    id = idOf(raced, base);
+                    r = http.httpJson("PUT", base + API + "/sites/" + enc(id), token, body.toString());
+                }
+            }
         } else {
             r = http.httpJson("PUT", base + API + "/sites/" + enc(id), token, body.toString());
         }
@@ -271,6 +279,23 @@ public final class LaunchpadPublisher {
         return sb.toString();
     }
 
+    private static void refuseLiveEdit(JSONObject found, boolean live, String slug) throws BuildException {
+        if (found != null && !live && "LIVE".equals(found.optString("status"))) {
+            throw new BuildException("/launch/" + slug + " is live, so saving this file would change the"
+                    + " public page at once. Run again with -Dlive=true (-Plive=true for Gradle) to update it,"
+                    + " or give the file another slug to try the change on a draft.");
+        }
+    }
+
+    private static String idOf(JSONObject site, String base) throws BuildException {
+        String id = site.optString("id", "");
+        if (id.isEmpty()) {
+            throw new BuildException("A launch site in the listing has no id; check that " + base
+                    + " is the Codename One build cloud.");
+        }
+        return id;
+    }
+
     private JSONObject find(String base, String token, String slug) throws BuildException {
         JSONObject listing = answer(http.httpJson("GET", base + API + "/sites", token, null), "list launch sites");
         JSONArray sites = listing.optJSONArray("sites");
@@ -280,8 +305,12 @@ public final class LaunchpadPublisher {
             throw new BuildException("The answer to listing launch sites has no site list; check that "
                     + base + " is the Codename One build cloud.");
         }
-        for (int i = 0; sites != null && i < sites.length(); i++) {
-            JSONObject s = sites.getJSONObject(i);
+        for (int i = 0; i < sites.length(); i++) {
+            JSONObject s = sites.optJSONObject(i);
+            if (s == null) {
+                throw new BuildException("The answer to listing launch sites is not a list of sites; check that "
+                        + base + " is the Codename One build cloud.");
+            }
             if (slug.equals(s.optString("slug"))) {
                 return s;
             }

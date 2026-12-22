@@ -169,7 +169,9 @@ final class ToolSupport {
                     .getProperty("codename1.displayName")));
             t.getPackageName().set(project.provider(() -> AppSettings.read(layout.settingsFile())
                     .getProperty("codename1.packageName")));
-            t.getLive().set(project.getProviders().gradleProperty("live").map(Boolean::parseBoolean));
+            // A bare -Plive is an empty string; it means true, as a bare -Dlive does for Maven.
+            t.getLive().set(project.getProviders().gradleProperty("live")
+                    .map(v -> v.trim().isEmpty() || Boolean.parseBoolean(v.trim())));
             t.getToken().set(project.getProviders().gradleProperty("token"));
             t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl"));
             t.getOutputs().upToDateWhen(x -> false);

@@ -300,7 +300,9 @@ changes it only with `-Dlive=true`. An agent makes the same edits through
 ===== Step 1: The smallest site
 
 A site needs a slug, a title and some blocks. A hero and a waitlist form are
-enough to start collecting addresses:
+enough to start collecting addresses. The slug is the page's address and no
+two accounts can share one, so use your app's name rather than `orbit`; a
+slug another account holds is refused with "That address is taken":
 
 [source,json]
 ----
