@@ -165,15 +165,19 @@ InitializrRootDark {
     background-color: #071B4D;
 }
 
+/* The bottom padding is space at the end of each scroll, so its last lines can be
+   scrolled clear of the chat launcher the website floats over the page's
+   bottom-right corner (about 21 mm with its margin). Nothing measures or moves
+   for the launcher. */
 InitializrColumn {
     background-color: transparent;
-    padding: 0;
+    padding: 0 0 22mm 0;
     margin: 0;
 }
 
 InitializrColumnDark {
     background-color: transparent;
-    padding: 0;
+    padding: 0 0 22mm 0;
     margin: 0;
 }
 
@@ -957,13 +961,13 @@ InitializrStepNumberDark {
 /* ---------- The preview beside the form, on a wide page ---------- */
 InitializrAside {
     background-color: transparent;
-    padding: 0;
+    padding: 0 0 22mm 0;
     margin: 0;
 }
 
 InitializrAsideDark {
     background-color: transparent;
-    padding: 0;
+    padding: 0 0 22mm 0;
     margin: 0;
 }
 

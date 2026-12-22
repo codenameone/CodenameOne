@@ -174,8 +174,8 @@ public class Initializr extends Lifecycle {
         show(appNameError, false);
         show(packageError, false);
 
-        // Wraps rather than truncating: on a phone it is the only line saying
-        // what Generate produces.
+        // What Generate produces, on a wide page; a phone shows the steps' own
+        // choices and keeps the bar to its buttons (see arrange below).
         final SpanLabel bundleInfo = new SpanLabel("MyAppName.zip");
         bundleInfo.setUIID("InitializrGenerateInfo");
         bundleInfo.setTextUIID("InitializrGenerateInfo");
@@ -238,12 +238,13 @@ public class Initializr extends Lifecycle {
                 String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
                 // The name the download is saved under (GeneratorModel lower-cases it).
                 boolean offered = GeneratorModel.isTemplateOffered(template);
-                bundleInfo.setText(!offered ? PYTHON_NOT_YET
+                bundleInfo.setText(!offered ? PYTHON_NOT_YET_BAR
                         : toLowerCaseAscii(appName.length() == 0 ? "App" : appName) + ".zip: "
                         + summaryLine(template, selectedIde[0], options));
                 if (Initializr.this.generateButton != null) {
                     Initializr.this.generateButton.setEnabled(offered);
                 }
+                show(bundleInfo, wide || !offered);
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 form.revalidate();
             }
@@ -315,9 +316,10 @@ public class Initializr extends Lifecycle {
                 return;
             }
             if (!validateInputs(appNameField, packageField)) {
-                updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
-                ToastBar.showErrorMessage("Please fix validation errors before generating.");
+                updateValidationErrorLabels(appNameField, packageField, appNameError, packageError, true);
                 form.revalidate();
+                revealInvalidField(column, appNameField, appNameError, packageField, packageError);
+                ToastBar.showErrorMessage("Please fix validation errors before generating.");
                 return;
             }
             String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
@@ -337,9 +339,10 @@ public class Initializr extends Lifecycle {
         });
         browserButton.addActionListener(e -> {
             if (!validateInputs(appNameField, packageField)) {
-                updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
-                ToastBar.showErrorMessage("Please fix validation errors before opening the project.");
+                updateValidationErrorLabels(appNameField, packageField, appNameError, packageError, true);
                 form.revalidate();
+                revealInvalidField(column, appNameField, appNameError, packageField, packageError);
+                ToastBar.showErrorMessage("Please fix validation errors before opening the project.");
                 return;
             }
             String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
@@ -367,9 +370,10 @@ public class Initializr extends Lifecycle {
         aside.setScrollableY(true);
 
         // Wide: the preview stays beside the form while it scrolls, and the bar
-        // says what the download holds. Narrow: the preview closes the column and
-        // the summary sits above the buttons, which wrap onto a second row on the
-        // narrowest phones.
+        // says what the download holds. Narrow: the preview closes the column, and
+        // the bar is the buttons alone (they wrap onto a second row on most phones)
+        // unless it has to say why Generate is off: a summary above them made the
+        // fixed bar a quarter of a phone's height.
         final Runnable arrange = () -> {
             wide = isWideLayout();
             preview.remove();
@@ -386,6 +390,7 @@ public class Initializr extends Lifecycle {
                 generateBar.add(BorderLayout.NORTH, bundleInfo);
                 generateBar.add(BorderLayout.CENTER, actions);
             }
+            show(bundleInfo, wide || !GeneratorModel.isTemplateOffered(selected));
             rebuildStartingPoints();
         };
         arrange.run();
@@ -536,11 +541,15 @@ public class Initializr extends Lifecycle {
         return null;
     }
 
-    /// Why nothing can be created in Python yet: said above the Python cards, on the
-    /// generate bar and by Generate itself while the pinned release has no Python runtime.
+    /// Why nothing can be created in Python yet: said above the Python cards and by
+    /// Generate itself while the pinned release has no Python runtime.
     static final String PYTHON_NOT_YET = "Python projects build against the Codename One Python runtime, "
             + "which no release has published yet. These templates turn on with the first release "
             + "that does; until then you can look through them here.";
+
+    /// The same, short enough for the generate bar: the bar never scrolls, and on a
+    /// phone in landscape the full text took half of what the page could show.
+    static final String PYTHON_NOT_YET_BAR = "Python templates turn on once a release ships the Python runtime.";
 
     /// The complete apps, in the order they are listed. Games are listed apart.
     private static final Template[] APPS = {Template.WAYLINE, Template.SAVOR, Template.BAZAAR, Template.PARLEY,
@@ -1483,18 +1492,27 @@ public class Initializr extends Lifecycle {
     }
 
     private void updateValidationErrorLabels(TextField appNameField, TextField packageField, Label appNameError, Label packageError) {
+        updateValidationErrorLabels(appNameField, packageField, appNameError, packageError, false);
+    }
+
+    /// Shows why each field is refused. An empty field says nothing while it is being
+    /// typed into, and is named only when Generate or Open in browser is pressed.
+    private void updateValidationErrorLabels(TextField appNameField, TextField packageField, Label appNameError,
+            Label packageError, boolean submitting) {
         String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
         String packageName = packageField.getText() == null ? "" : packageField.getText().trim();
 
-        String appNameMessage = isValidClassName(appName) || appName.length() == 0
-                ? ""
+        String appNameMessage = isValidClassName(appName) ? ""
+                : appName.length() == 0 ? (submitting ? "Enter a main class name." : "")
                 : isReservedWord(appName) || isRestrictedTypeName(appName)
-                ? "Main class cannot be a Java reserved word such as " + appName + "."
+                ? "Main class cannot be " + appName + ": Java reserves that name."
+                : isKotlinKeyword(appName)
+                ? "Main class cannot be " + appName + ": Kotlin reserves that name."
                 : "Main class must start with a letter and use only letters and digits.";
-        String packageMessage = isValidPackageName(packageName) || packageName.length() == 0
-                ? ""
-                : "Package must use dot-separated identifiers with letters and digits only, none of them a "
-                + "Java reserved word.";
+        String packageMessage = isValidPackageName(packageName) ? ""
+                : packageName.length() == 0 ? (submitting ? "Enter a package name, such as com.example.myapp." : "")
+                : "Package must be two or more dot-separated names of letters and digits, none of them a word "
+                + (language == KOTLIN ? "Java or Kotlin" : "Java") + " reserves.";
 
         appNameError.setText(appNameMessage);
         appNameError.setHidden(appNameMessage.length() == 0);
@@ -1518,7 +1536,44 @@ public class Initializr extends Lifecycle {
                 return false;
             }
         }
-        return !isReservedWord(value) && !isRestrictedTypeName(value);
+        return !isReservedWord(value) && !isRestrictedTypeName(value) && !isKotlinKeyword(value);
+    }
+
+    /// Kotlin's hard keywords, refused only while Kotlin is chosen: a Kotlin project's
+    /// package and main class are written into a .kt file, where `package com.fun.app`
+    /// does not compile. The ones Java also reserves are already refused for every language.
+    private static final String[] KOTLIN_KEYWORDS = {
+        "as", "fun", "in", "is", "object", "typealias", "typeof", "val", "var", "when"
+    };
+
+    private boolean isKotlinKeyword(String value) {
+        if (language != KOTLIN) {
+            return false;
+        }
+        for (String word : KOTLIN_KEYWORDS) {
+            if (word.equals(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Brings the first refused field into view with its caption and reason, and focuses
+    /// it. Generate is at the top of the page and the fields are in step 3, so a press
+    /// from anywhere else left the reason out of sight.
+    private void revealInvalidField(Container column, TextField appNameField, Label appNameError,
+            TextField packageField, Label packageError) {
+        String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
+        boolean nameRefused = !isValidClassName(appName);
+        TextField field = nameRefused ? appNameField : packageField;
+        Label reason = nameRefused ? appNameError : packageError;
+        // The caption row and the field share a parent; the reason is the next sibling.
+        Component row = field.getParent() != null ? field.getParent() : field;
+        int top = row.getAbsoluteY();
+        int bottom = reason.isHidden() ? field.getAbsoluteY() + field.getHeight()
+                : reason.getAbsoluteY() + reason.getHeight();
+        column.scrollRectToVisible(row.getX(), row.getY(), row.getWidth(), Math.max(row.getHeight(), bottom - top), row);
+        field.requestFocus();
     }
 
     /// Names Java 10 and later refuse for a type, though a package may use them.
@@ -1587,7 +1642,8 @@ public class Initializr extends Lifecycle {
                 return false;
             }
         }
-        return !isReservedWord(value.substring(start, end));
+        String part = value.substring(start, end);
+        return !isReservedWord(part) && !isKotlinKeyword(part);
     }
 
     private boolean isAsciiLetter(char c) {

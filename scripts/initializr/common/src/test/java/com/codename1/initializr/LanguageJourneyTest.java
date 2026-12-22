@@ -101,18 +101,39 @@ public class LanguageJourneyTest extends AbstractTest {
         // The main class is a Java class in every language, a Python project's included, so
         // a reserved word is refused there and in any part of the package.
         TextField mainClass = (TextField) find(Display.getInstance().getCurrent(), "Main Class Name");
+        TextField packageName = (TextField) find(Display.getInstance().getCurrent(), "Package Name");
         assertNotNull(mainClass, "the main class field");
+        assertNotNull(packageName, "the package field");
         mainClass.setText("class");
-        assertNotNull(findLabel(Display.getInstance().getCurrent(), "reserved word such as class"),
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "cannot be class: Java reserves"),
                 "a reserved word is named as the reason");
         mainClass.setText("MyAppName");
-        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserved word such as") == null,
+        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserves that name") == null,
                 "a valid name clears the reason");
         assertTrue(Initializr.isReservedWord("int") && !Initializr.isReservedWord("Int"),
                 "only the exact word is reserved");
         mainClass.setText("record");
-        assertNotNull(findLabel(Display.getInstance().getCurrent(), "reserved word such as record"),
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "cannot be record: Java reserves"),
                 "a name Java refuses for a type is refused for the main class");
+        mainClass.setText("MyAppName");
+
+        // A Kotlin project writes both names into a .kt file, so Kotlin's own keywords are
+        // refused while Kotlin is chosen, and only then.
+        mainClass.setText("val");
+        packageName.setText("com.fun.app");
+        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserves that name") == null
+                && findLabel(Display.getInstance().getCurrent(), "none of them a word") == null,
+                "Kotlin's keywords are ordinary names in a Java project");
+        app.chooseLanguage(Initializr.KOTLIN);
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "cannot be val: Kotlin reserves"),
+                "a Kotlin keyword is refused as a Kotlin project's main class");
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "Java or Kotlin reserves"),
+                "a Kotlin keyword is refused in a Kotlin project's package");
+        app.chooseLanguage(Initializr.JAVA);
+        assertTrue(findLabel(Display.getInstance().getCurrent(), "reserves that name") == null
+                && findLabel(Display.getInstance().getCurrent(), "none of them a word") == null,
+                "leaving Kotlin clears the reasons");
+        packageName.setText("com.example.myapp");
         mainClass.setText("MyAppName");
         return true;
     }
