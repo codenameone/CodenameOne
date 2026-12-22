@@ -14212,9 +14212,17 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbLastInsertRowid___long_R_long(CN
 void com_codename1_impl_ios_IOSNative_sqlDbExecScript___long_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer, JAVA_OBJECT sql) {
     sqlite3* db = (sqlite3*)dbPeer;
     const char* chrs = stringToUTF8(CN1_THREAD_STATE_PASS_ARG sql);
+    // sqlite3_exec reads the script as it goes, and a SQL function written in Java
+    // (Database.createFunction, cn1JavaSqlFunction below) runs inside it on this
+    // thread. Anything that function does that reaches stringToUTF8 rewrites this
+    // thread's buffer -- or frees it for a larger one -- under the statements
+    // sqlite3_exec has not reached yet, and the read of the rest is a use after free.
+    // So the script runs from a copy of its own (the source buffer if the copy fails).
+    char* script = chrs == NULL ? NULL : strdup(chrs);
     char* errInfo = NULL;
     int execRc;
-    CN1_PARKED_TS(threadStateData, execRc = sqlite3_exec(db, chrs, NULL, NULL, &errInfo));
+    CN1_PARKED_TS(threadStateData, execRc = sqlite3_exec(db, script != NULL ? script : chrs, NULL, NULL, &errInfo));
+    free(script);
     if (execRc != SQLITE_OK) {
         NSString* message = errInfo != NULL
                 ? [NSString stringWithFormat:@"SQL error: %s", errInfo]
@@ -14450,9 +14458,12 @@ void com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lan
     sqlite3* db = (sqlite3*)dbPeer;
     const char* chrs = stringToUTF8(CN1_THREAD_STATE_PASS_ARG sql);
     if (args == JAVA_NULL) {
+        // A copy of its own, as in sqlDbExecScript above.
+        char* script = chrs == NULL ? NULL : strdup(chrs);
         char* errInfo = NULL;
         int execRc;
-        CN1_PARKED_TS(threadStateData, execRc = sqlite3_exec(db, chrs, NULL, NULL, &errInfo));
+        CN1_PARKED_TS(threadStateData, execRc = sqlite3_exec(db, script != NULL ? script : chrs, NULL, NULL, &errInfo));
+        free(script);
         if (execRc != SQLITE_OK) {
             NSString* message = errInfo != NULL
                     ? [NSString stringWithFormat:@"SQL error: %s", errInfo]
