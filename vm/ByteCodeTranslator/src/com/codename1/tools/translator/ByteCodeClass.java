@@ -153,18 +153,51 @@ public class ByteCodeClass {
         return false;
     }
 
-    /// Maps each plain reference setter onto cn1InlSetRefField (cn1_globals.h), so a
-    /// store is inlined at the call site instead of being a call: with both barrier
+    /// Maps each plain field accessor onto code at the call site instead of a call.
+    ///
+    /// Reference setters go to cn1InlSetRefField (cn1_globals.h): with both barrier
     /// macros in its body a setter is far over clang's -inline-threshold=50, and every
-    /// reference store in the program was a call. Volatile fields, a Reference's
-    /// referent and builds with field null checks keep the out-of-line setter, whose
-    /// stores are atomic or checked. Emitted after the struct, for offsetof.
-    private void appendInlineRefSetters(StringBuilder b) {
+    /// reference store in the program was a call.
+    ///
+    /// Getters and primitive setters become a direct load or store. They are defined in
+    /// the owning class's .c, so without LTO -- gcc, and zig cc, which is what ships on
+    /// Linux -- every read of ANOTHER class's field was a call, however small the body:
+    /// no compiler inlines across files on its own. A loop over a small value object
+    /// (`p.x`, `p.y`) paid a call per field per iteration. The macro is a single load
+    /// or store, smaller than the call it replaces.
+    ///
+    /// Volatile fields, a Reference's referent and builds with field null checks keep
+    /// the out-of-line accessors, whose loads and stores are atomic, barriered or
+    /// checked. Emitted after the struct, for offsetof and the member access.
+    private void appendInlineFieldAccessors(StringBuilder b) {
         if (Util.getProperty("fieldNullChecks", "false").equals("true")) {
             return;
         }
         for (ByteCodeField fld : fullFieldList) {
-            if (!fld.isObjectType() || fld.isVolatile() || isReferenceReferent(clsName, fld)) {
+            if (fld.isVolatile() || isReferenceReferent(clsName, fld)) {
+                continue;
+            }
+            String member = fld.getClsName() + "_" + fld.getFieldName();
+            String getGuard = targetGuardFor(fld.getClsName().replace('/', '_').replace('$', '_').replace('-', '_'),
+                    fld.getFieldName());
+            if (getGuard == null) {
+                getGuard = targetGuardFor(clsName, fld.getFieldName());
+            }
+            if (getGuard != null) {
+                b.append("#if ").append(getGuard).append("\n");
+            }
+            b.append("#define get_field_").append(clsName).append("_").append(fld.getFieldName())
+                    .append("(cn1__t) (((struct obj__").append(clsName).append("*)(cn1__t))->")
+                    .append(member).append(")\n");
+            if (!fld.isObjectType()) {
+                b.append("#define set_field_").append(clsName).append("_").append(fld.getFieldName())
+                        .append("(cn1__v, cn1__t) ((void)(((struct obj__").append(clsName)
+                        .append("*)(cn1__t))->").append(member).append(" = (cn1__v)))\n");
+            }
+            if (getGuard != null) {
+                b.append("#endif\n");
+            }
+            if (!fld.isObjectType()) {
                 continue;
             }
             String declGuard = targetGuardFor(fld.getClsName().replace('/', '_').replace('$', '_').replace('-', '_'),
@@ -1572,12 +1605,15 @@ public class ByteCodeClass {
             if(fldGuard != null) {
                 b.append("#if ").append(fldGuard).append("\n");
             }
+            // Parenthesized: the header maps a plain getter onto a direct load with a
+            // function-like macro (appendInlineFieldAccessors), which must not rewrite
+            // the definition itself.
             b.append(fld.getCDefinition());
-            b.append(" get_field_");
+            b.append(" (get_field_");
             b.append(clsName);
             b.append("_");
             b.append(fld.getFieldName());
-            b.append("(JAVA_OBJECT __cn1T) {\n ").append(nullCheck).append("    ");
+            b.append(")(JAVA_OBJECT __cn1T) {\n ").append(nullCheck).append("    ");
             if(isReferenceReferent(clsName, fld)) {
                 // Reference.get() compiles into this accessor, and reading a weak referent
                 // while a concurrent mark is running needs a barrier an ordinary field read
@@ -1633,7 +1669,7 @@ public class ByteCodeClass {
             // Instance field setters don't use thread context directly.
             // CN1_SETTER_INLINE: see its definition in cn1_globals.h.
             // Parenthesized: the header may map this name onto cn1InlSetRefField with a
-            // function-like macro (appendInlineRefSetters), which must not rewrite the
+            // function-like macro (appendInlineFieldAccessors), which must not rewrite the
             // definition itself.
             b.append("CN1_SETTER_INLINE void (set_field_");
             b.append(clsName);
@@ -1644,7 +1680,7 @@ public class ByteCodeClass {
             boolean mapped = fld.isObjectType() && !fld.isVolatile() && nullCheck.length() == 0
                     && !isReferenceReferent(clsName, fld);
             if(mapped) {
-                // The header maps this setter onto cn1InlSetRefField (appendInlineRefSetters),
+                // The header maps this setter onto cn1InlSetRefField (appendInlineFieldAccessors),
                 // so nothing calls the function; it is the same code, and not a second
                 // expansion of both barriers -- 320 bytes a field, 12 MB of a program with
                 // forty thousand of them.
@@ -3362,17 +3398,17 @@ public class ByteCodeClass {
                 b.append("#if ").append(declGuard).append("\n");
             }
             b.append(fld.getCDefinition());
-            b.append(" get_field_");
+            b.append(" (get_field_");
             b.append(clsName);
             b.append("_");
             b.append(fld.getFieldName());
-            b.append("(JAVA_OBJECT t);\n");
+            b.append(")(JAVA_OBJECT t);\n");
 
-            b.append("void set_field_");
+            b.append("void (set_field_");
             b.append(clsName);
             b.append("_");
             b.append(fld.getFieldName());
-            b.append("(");
+            b.append(")(");
             b.append(fld.getCDefinition());
             b.append(" __cn1Val, JAVA_OBJECT __cn1T);\n");
             if(declGuard != null) {
@@ -3403,7 +3439,7 @@ public class ByteCodeClass {
             b.append("    unsigned char __cn1InlineStorage[16] __attribute__((aligned(16)));\n");
         }
         b.append("};\n\n");
-        appendInlineRefSetters(b);
+        appendInlineFieldAccessors(b);
                      
         
         b.append("\n\n#endif //__");

@@ -527,6 +527,7 @@ public class Parser extends ClassVisitor {
         classes.clear();
         IteratorEscape.resetCaches();
         LambdaCarriers.reset();
+        ThisFieldHoist.reset();
         // classes is cleared in place (same List reference), so the name index's
         // (reference, size) guard cannot detect a subsequent same-size refill across
         // translation runs in the same JVM (e.g. the unit tests). Invalidate it here.
@@ -1813,6 +1814,9 @@ public class Parser extends ClassVisitor {
                 // the object, so EVERY body has to be raw while ANY candidate is
                 // decided. See BytecodeMethod.freezeRetireCandidates.
                 if (ByteCodeTranslator.output != ByteCodeTranslator.OutputType.OUTPUT_TYPE_JAVASCRIPT) {
+                    // Also on raw bodies: which final fields some method other than a
+                    // constructor writes, so ThisFieldHoist never caches one of them.
+                    ThisFieldHoist.recordFieldWrites(classes);
                     for (ByteCodeClass retireCls : classes) {
                         for (BytecodeMethod retireMtd : retireCls.getMethods()) {
                             retireMtd.freezeRetireCandidates();

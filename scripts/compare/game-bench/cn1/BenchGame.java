@@ -149,6 +149,10 @@ public class BenchGame extends Component {
 
     public static void main(String[] args) {
         Display.init(null);
+        // Uncapped, as every other arm is configured (libGDX setForegroundFPS(0), Godot max_fps=0, Bevy
+        // AutoNoVsync): the EDT otherwise sleeps out Display's frame-rate lock between cycles. BENCH_CAPPED=1
+        // keeps that default pacing (about 16 ms a frame); only this arm reads it.
+        if (!"1".equals(System.getenv("BENCH_CAPPED"))) Display.getInstance().setNoSleep(true);
         Display.getInstance().callSerially(new Runnable() {
             public void run() {
                 int n = envInt("BENCH_N", 1000);

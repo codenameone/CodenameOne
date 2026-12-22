@@ -8,7 +8,13 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROUNDS=${1:-5}; DUR=${2:-60}
 ENGINE=$(command -v podman || command -v docker)
-[ -d "$HERE/build/out/dist" ] || "$HERE/build-cn1.sh"
+ROOT=$(cd "$HERE/../../.." && pwd)
+# Re-translate when the translator (which carries the C runtime) or the game is newer than the dist:
+# reusing a stale one measures the old generated C and runtime without a word.
+if [ ! -f "$HERE/build/out/dist/CMakeLists.txt" ] || [ -n "$(find "$ROOT/vm/ByteCodeTranslator/target/ByteCodeTranslator-1.0-SNAPSHOT.jar" \
+        "$HERE/cn1/BenchGame.java" -newer "$HERE/build/out/dist/CMakeLists.txt" 2>/dev/null)" ]; then
+    "$HERE/build-cn1.sh"
+fi
 "$ENGINE" build --platform linux/arm64 --build-arg HOSTDIST="$HERE/build/out/dist" -t cn1-game-bench -f "$HERE/Containerfile" "$HERE"
 CTL=$(mktemp -d "$HERE/build/ctl.XXXX")
 (while :; do if [ -e "$CTL/req" ]; then rm -f "$CTL/req"

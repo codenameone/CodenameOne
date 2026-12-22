@@ -98,6 +98,46 @@ class ScalarReplacementTest {
     }
 
     /**
+     * {@code v.x = v.x + 1} is a field WRITE on a value object that never escapes. HotSpot's
+     * escape analysis removes that allocation, and so must this pass: the write becomes a
+     * store into the struct member.
+     */
+    @Test
+    void fieldWritesAreScalarReplaced() throws Exception {
+        for (boolean valueClassFirst : new boolean[]{true, false}) {
+            Parser.cleanup();
+            String written = cFunctionBody(translateHost(valueClassFirst), "_written___");
+            assertTrue(written.contains("scalar-replaced PUTFIELD"),
+                    "a PUTFIELD on a non-escaping value object should become a struct store, was:\n" + written);
+            assertFalse(written.contains("__NEW_com_example_SrValue") || written.contains("CN1_FAST_NEW"),
+                    "a written but non-escaping value object must not be allocated, was:\n" + written);
+        }
+    }
+
+    /**
+     * The receiver walk must accept only a PUTFIELD whose receiver IS the value object.
+     * Storing the object itself somewhere is an escape and keeps the allocation.
+     */
+    @Test
+    void valueStoredElsewhereStaysOnTheHeap() throws Exception {
+        String stored = cFunctionBody(translateHost(true), "_stored___");
+        assertFalse(stored.contains("scalar-replaced"),
+                "a value object stored into a static escapes and must stay a heap object, was:\n" + stored);
+    }
+
+    /**
+     * javac reuses a local slot once a variable's scope ends; an int stored into the slot the
+     * value object used is a different C variable and must not cost the scalar replacement.
+     */
+    @Test
+    void primitiveReuseOfTheSlotKeepsScalarReplacement() throws Exception {
+        String reused = cFunctionBody(translateHost(true), "_reused___");
+        assertTrue(reused.contains("NEW scalar-replaced"),
+                "an ISTORE/ILOAD on the slot after the object's scope must not block scalar replacement, was:\n"
+                        + reused);
+    }
+
+    /**
      * The value class carries the constructor and the getter whose shapes decide
      * whether the host's allocations are scalar replaced. Parsing it after the
      * host means it has already been optimized by the time the host is, so a
@@ -170,12 +210,12 @@ class ScalarReplacementTest {
         return code.substring(start, end);
     }
 
-    /** {@code final class SrValue { final int x; SrValue(int) ; int getX(); }} */
+    /** {@code final class SrValue { int x; SrValue(int) ; int getX(); }} */
     private Path writeValueClass() throws Exception {
         ClassWriter cw = new ClassWriter(0);
         cw.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
                 VALUE_CLASS, null, "java/lang/Object", null);
-        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "x", "I", null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "x", "I", null, null).visitEnd();
 
         MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(I)V", null, null);
         init.visitCode();
@@ -232,6 +272,58 @@ class ScalarReplacementTest {
         viaGetter.visitInsn(Opcodes.IRETURN);
         viaGetter.visitMaxs(3, 2);
         viaGetter.visitEnd();
+
+        // int written(int v) { SrValue s = new SrValue(v); s.x = s.x + 1; return s.x; }
+        MethodVisitor written = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "written", "(I)I", null, null);
+        written.visitCode();
+        newValue(written, Opcodes.ILOAD, 0);
+        written.visitVarInsn(Opcodes.ASTORE, 1);
+        written.visitVarInsn(Opcodes.ALOAD, 1);
+        written.visitVarInsn(Opcodes.ALOAD, 1);
+        written.visitFieldInsn(Opcodes.GETFIELD, VALUE_CLASS, "x", "I");
+        written.visitInsn(Opcodes.ICONST_1);
+        written.visitInsn(Opcodes.IADD);
+        written.visitFieldInsn(Opcodes.PUTFIELD, VALUE_CLASS, "x", "I");
+        written.visitVarInsn(Opcodes.ALOAD, 1);
+        written.visitFieldInsn(Opcodes.GETFIELD, VALUE_CLASS, "x", "I");
+        written.visitInsn(Opcodes.IRETURN);
+        written.visitMaxs(4, 2);
+        written.visitEnd();
+
+        // int stored(int v) { SrValue s = new SrValue(v); sink = s; return s.x; }
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "sink", "Ljava/lang/Object;", null, null).visitEnd();
+        MethodVisitor stored = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "stored", "(I)I", null, null);
+        stored.visitCode();
+        newValue(stored, Opcodes.ILOAD, 0);
+        stored.visitVarInsn(Opcodes.ASTORE, 1);
+        stored.visitVarInsn(Opcodes.ALOAD, 1);
+        stored.visitFieldInsn(Opcodes.PUTSTATIC, HOST_CLASS, "sink", "Ljava/lang/Object;");
+        stored.visitVarInsn(Opcodes.ALOAD, 1);
+        stored.visitFieldInsn(Opcodes.GETFIELD, VALUE_CLASS, "x", "I");
+        stored.visitInsn(Opcodes.IRETURN);
+        stored.visitMaxs(3, 2);
+        stored.visitEnd();
+
+        // int reused(int v) { { SrValue s = new SrValue(v); r = s.x; } int k = r + 2; return k; }
+        // with s and k sharing slot 1, as javac allocates them.
+        MethodVisitor reused = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "reused", "(I)I", null, null);
+        reused.visitCode();
+        newValue(reused, Opcodes.ILOAD, 0);
+        reused.visitVarInsn(Opcodes.ASTORE, 1);
+        reused.visitVarInsn(Opcodes.ALOAD, 1);
+        reused.visitFieldInsn(Opcodes.GETFIELD, VALUE_CLASS, "x", "I");
+        reused.visitVarInsn(Opcodes.ISTORE, 2);
+        reused.visitVarInsn(Opcodes.ILOAD, 2);
+        reused.visitInsn(Opcodes.ICONST_2);
+        reused.visitInsn(Opcodes.IADD);
+        reused.visitVarInsn(Opcodes.ISTORE, 1);
+        reused.visitVarInsn(Opcodes.ILOAD, 1);
+        reused.visitInsn(Opcodes.IRETURN);
+        reused.visitMaxs(3, 3);
+        reused.visitEnd();
 
         MethodVisitor ternary = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 "ternary", "(Z)I", null, null);

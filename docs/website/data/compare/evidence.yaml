@@ -468,19 +468,19 @@ evidence:
   - {id: contributing, kind: doc, title: "CONTRIBUTING.md: how to contribute; no contributor license agreement or copyright assignment is requested", path: CONTRIBUTING.md}
   - id: game-bench-2026-12
     kind: benchmark
-    title: "2D game benchmark: 1,000 to 20,000 bouncing rectangles with grid collision, Codename One (native Linux build, ordinary 2D drawing, not GameView) vs libGDX, Godot 4.3 GDScript, Godot 4.3 C# (.NET 8) and Bevy 0.14, arm64 Linux with software GL, medians of 4 interleaved rounds"
+    title: "2D game benchmark: 1,000 to 20,000 bouncing rectangles with grid collision, Codename One (native Linux build, ordinary 2D drawing, not GameView) vs libGDX, Godot 4.3 GDScript, Godot 4.3 C# (.NET 8) and Bevy 0.14, every engine uncapped, arm64 Linux with software GL, medians of 4 interleaved rounds"
     path: scripts/compare/game-bench/RESULTS.md
     harness: scripts/compare/game-bench
-    date: 2026-12-20
+    date: 2026-12-22
     competitors: [libgdx, godot, bevy]
     numbers:
-      - "Load average inside the podman VM at each round's start: 4.05, 4.21, 2.96, 4.22 (1 minute)"
-      - "PSS mid-run: Codename One 46-71 MB, libGDX 167-229 MB, Godot GDScript 172-193 MB, Godot C# 213-238 MB, Bevy 128-203 MB"
-      - "Unpacked size: Codename One 8.6 MB, libGDX 13.1 MB plus a JDK, Bevy 40.0 MB; Godot measured as its editor binaries (98.8 MB, C# 153.8 MB without the .NET runtime), an upper bound"
-      - "Slowest step at 5k and 20k: Codename One 8.94 and 26.32 ms (20k ranged 9.0 to 111 ms over rounds), libGDX 13.99 and 16.26 ms, Godot GDScript 19.67 and 62.47 ms, Godot C# 2.42 and 7.52 ms, Bevy 1.73 and 6.07 ms"
-      - "Median step at 5k and 20k: Codename One 0.625 and 2.495 ms, libGDX 0.19 and 1.63 ms, Godot GDScript 9.075 and 45.53 ms, Godot C# 0.19 and 1.575 ms, Bevy 0.175 and 1.10 ms"
-      - "Median step at 1k: Codename One 0.23 ms, libGDX 0.035, Godot GDScript 2.12, Godot C# 0.035, Bevy 0.05; Godot GDScript 9x to 18x slower than Codename One, Godot C# 6.6x (1k), 3.3x (5k) and 1.6x (20k) faster"
-      - "Cold start (first run of each round, page cache drop requested): Bevy 205 ms, Codename One 276 ms, libGDX 730 ms, Godot GDScript 759 ms, Godot C# 971 ms"
+      - "Load average inside the podman VM at each round's start: 8.64, 7.05, 9.41, 16.48 (1 minute), with self-hosted CI runner containers running beside it"
+      - "PSS mid-run: Codename One 37-43 MB, libGDX 154-159 MB, Godot GDScript 172-196 MB, Godot C# 212-239 MB, Bevy 128-203 MB"
+      - "Unpacked size: Codename One 7.1 MB, libGDX 13.1 MB plus a JDK, Bevy 40.0 MB; Godot measured as its editor binaries (98.8 MB, C# 153.8 MB without the .NET runtime), an upper bound"
+      - "Median step at 1k, 5k and 20k: Codename One 0.03, 0.19 and 1.40 ms, libGDX 0.105, 0.41 and 3.09 ms, Godot GDScript 4.64, 18.515 and 95.555 ms, Godot C# 0.105, 0.41 and 3.205 ms, Bevy 0.095, 0.35 and 2.26 ms; Codename One the lowest in every round at every size"
+      - "Step p99 at 5k and 20k: Codename One 7.43 and 61.9 ms, libGDX 6.46 and 30.9 ms, Godot C# 2.91 and 15.0 ms, Bevy 3.89 and 21.4 ms"
+      - "Slowest step at 5k and 20k: Codename One 155.00 and 149.05 ms (20k ranged 118.6 to 186.3 ms over rounds), libGDX 103.63 and 119.58 ms, Godot GDScript 138.63 and 658.63 ms, Godot C# 58.24 and 84.48 ms, Bevy 24.12 and 84.03 ms"
+      - "Cold start (first run of each round, page cache dropped and the drop awaited): Bevy 1,547 ms, Codename One 2,088 ms, libGDX 3,971 ms, Godot C# 5,929 ms, Godot GDScript 9,032 ms; warm start (N=5000): Bevy 298 ms, Codename One 353 ms"
   - id: python-awfy-2026
     kind: benchmark
     title: "Python on CPython 3.14, PyPy 3.11, GraalPy and Codename One: startup and the Are We Fast Yet suite, interleaved rounds"

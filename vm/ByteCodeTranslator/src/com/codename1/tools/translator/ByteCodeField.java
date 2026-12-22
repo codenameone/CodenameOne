@@ -192,6 +192,18 @@ public class ByteCodeField {
     public boolean isFinal() {
         return finalField;
     }
+
+    /// Set by ThisFieldHoist.recordFieldWrites when a method other than a constructor of
+    /// the declaring class writes this final field, which makes caching it unsound.
+    private boolean writtenOutsideConstructor;
+
+    void markWrittenOutsideConstructor() {
+        writtenOutsideConstructor = true;
+    }
+
+    public boolean isWrittenOutsideConstructor() {
+        return writtenOutsideConstructor;
+    }
     
     public boolean shouldRemoveFromHeapCollection() {
         if(finalField && isObjectType()) {
