@@ -5389,6 +5389,11 @@ global.cn1_ivs2 = cn1_ivs2;
 global.cn1_ivs3 = cn1_ivs3;
 global.cn1_ivs4 = cn1_ivs4;
 global.cn1_ivsN = cn1_ivsN;
+// port.js drives a Java body it calls from inside a host callback, where nothing can
+// suspend (DatabaseImpl.callFunction, which SQLite runs while a statement steps). Port scripts
+// see only what is exported here: without this line that call was a ReferenceError, so every
+// Database.createFunction body failed its statement on the JavaScript port.
+global.cn1_ivsDrive = cn1_ivsDrive;
 global.cn1_iv0 = cn1_iv0;
 global.cn1_iv1 = cn1_iv1;
 global.cn1_iv2 = cn1_iv2;
