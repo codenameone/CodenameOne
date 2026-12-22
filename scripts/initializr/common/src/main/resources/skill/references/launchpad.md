@@ -42,7 +42,8 @@ output on any HTTPS address except `cloud.codenameone.com` and use that
   analytics, so funnels and goals see the waitlist. A webhook receives every
   confirmed signup, signed `X-Launchpad-Signature: sha256=<HMAC of the body>`.
 - **Export and import.** CSV export with every custom answer; import addresses
-  collected elsewhere (they join unconfirmed and are never mailed).
+  collected elsewhere (they join unconfirmed and are never mailed). An import
+  may bring a site's list to at most 50,000 addresses.
 - **Embed.** `/launch/<slug>/embed` is the form alone, the one page another site
   may put in an iframe.
 
@@ -107,7 +108,9 @@ Block kinds: `hero`, `features`, `mock`, `waitlist`, `stats`, `rewards`,
 `pink`, `teal`.
 Field kinds: `text`, `select`, `checkbox`; the names `email`, `ref`, `variant`,
 `firstname`, `platform`, `website`, `stamp`, `title` and `body` are reserved. A variant without `blocks` keeps the
-base page's blocks; the base page is variant `a`.
+base page's blocks; the base page is variant `a`. Every title (the site's,
+a variant's, a reward's, an item's) is one line: the site's title is the
+subject of the confirmation mail.
 
 ### Keep it in the project
 
@@ -163,8 +166,9 @@ Launchpad is free, so it guards against being used for spam or phishing:
   organization. A site whose mail is seldom confirmed stops sending.
   A visitor refused this way reads "try again later". Don't import a bought
   or scraped list.
-- A block covers every launch site and beta program of the organization. A
-  blocked address that signs up again is told it worked and is never mailed.
+- A block covers every launch site and beta program of the organization, and
+  the whole mailbox: blocking `pe.st+1@gmail.com` also blocks `pest@gmail.com`.
+  A blocked address that signs up again is told it worked and is never mailed.
 
 For an A/B test, read the report after a few hundred views per variant at the
 least. With fewer, say the result is directional. Keep the winner by copying its

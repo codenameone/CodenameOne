@@ -41,7 +41,11 @@ import org.apache.maven.plugins.annotations.Parameter;
 @Mojo(name = "launchpad-publish", requiresProject = true)
 public class LaunchpadPublishMojo extends AbstractCN1Mojo {
 
-    /** Base URL of the Codename One build cloud. */
+    /**
+     * Base URL of the Codename One build cloud. baseUrl and token are unprefixed because every cloud
+     * goal of this plugin takes them by those names (metadata-push, aso-report, aso-track): one
+     * command line serves all of them, and a cn1.launchpad prefix would make this goal the odd one.
+     */
     @Parameter(property = "baseUrl", defaultValue = StoreMetadata.DEFAULT_BASE_URL)
     private String baseUrl;
 
@@ -53,7 +57,10 @@ public class LaunchpadPublishMojo extends AbstractCN1Mojo {
     @Parameter(property = "siteFile")
     private File siteFile;
 
-    /** Publish the site, not just preview it. */
+    /**
+     * Publish the site, not just preview it. No other goal reads a property named live, so -Dlive
+     * reaches this goal alone even in a command that runs several.
+     */
     @Parameter(property = "live", defaultValue = "false")
     private boolean live;
 
