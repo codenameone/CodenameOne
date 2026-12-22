@@ -2057,6 +2057,20 @@ public class Toolbar extends Container {
         }
     }
 
+    /// Holds an on-top side menu to the theme constant `sideMenuMaxWidthMMInt`, in millimetres,
+    /// when the theme sets one. The size constants are shares of the display, so on a desktop
+    /// window or a large tablet a menu of a few short entries opened across most of the screen.
+    private int capSideMenuWidth(int width) {
+        int maxMM = getUIManager().getThemeConstant("sideMenuMaxWidthMMInt", 0);
+        if (maxMM > 0) {
+            int max = Display.getInstance().convertToPixels(maxMM);
+            if (max > 0 && width > max) {
+                return max;
+            }
+        }
+        return width;
+    }
+
     void showOnTopSidemenuImpl(int draggedX, boolean fromCurrent) {
         int v = 0;
         int dw = Display.getInstance().getDisplayWidth();
@@ -2093,6 +2107,7 @@ public class Toolbar extends Container {
                 }
             }
         }
+        v = capSideMenuWidth(v);
         int actualV = v;
         if (draggedX > 0) {
             v = Math.min(v, draggedX);
@@ -2228,6 +2243,7 @@ public class Toolbar extends Container {
                 }
             }
         }
+        v = capSideMenuWidth(v);
         int actualV = v;
         if (draggedX > 0) {
             v = Math.min(v, draggedX);

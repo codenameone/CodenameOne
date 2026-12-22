@@ -497,8 +497,20 @@ public final class AppMenus {
         }
     }
 
+    /// Whether the desktop draws the menus as a menu bar. A desktop browser draws one only when
+    /// the `javascript.titleBar=html` hint asks for it, and then reports a native title; without
+    /// it the desktop commands went into the side menu as they were, every separator a "-" row
+    /// and Hide and Quit beside the rest, so a browser without one gets the device's menu.
+    ///
+    /// #### Returns
+    ///
+    /// false in a desktop browser that has no menu bar
+    static boolean hasMenuBar() {
+        return !"HTML5".equals(CN.getPlatformName()) || com.codename1.ui.Display.getInstance().isNativeTitle();
+    }
+
     /// Installs the entries on a form: its menu bar on the desktop, its side menu on a
-    /// device.
+    /// device and in a browser with no menu bar.
     ///
     /// #### Parameters
     ///
@@ -517,7 +529,7 @@ public final class AppMenus {
                 }
             });
         }
-        if (!CN.isDesktop()) {
+        if (!CN.isDesktop() || !hasMenuBar()) {
             installSideMenu(form);
             return;
         }

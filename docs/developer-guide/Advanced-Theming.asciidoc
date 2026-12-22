@@ -552,6 +552,9 @@ SoftKey, Touch, Bar, Title, Right, Native
 |sideMenuSizeLandscapeInt
 |The size of the side menu when expanded in a phone in landscape mode
 
+|sideMenuMaxWidthMMInt
+|The widest an on-top side menu opens, in millimetres. The size constants above are shares of the display, so on a desktop window or a large tablet a menu otherwise opens across most of the screen. Unset or 0 leaves the menu at its share
+
 |sideMenuTensileDragBool
 |Enables/disables the tensile drag behavior within the opened side menu
 

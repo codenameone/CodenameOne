@@ -115,6 +115,64 @@ class ToolbarTest extends UITestBase {
         }
     }
 
+    /// A desktop window is a landscape tablet to the side menu, which opened across three
+    /// quarters of it; `sideMenuMaxWidthMMInt` holds the menu to a menu's width.
+    @FormTest
+    void sideMenuMaxWidthMMCapsTheOnTopSideMenus() throws Exception {
+        implementation.setBuiltinSoundsEnabled(false);
+        implementation.setTablet(true);
+        implementation.setPortrait(false);
+        implementation.setDisplaySize(2000, 1200);
+        Toolbar.setOnTopSideMenu(true);
+        assertEquals(1500, openedSideMenuWidth(false),
+                "unset, a landscape tablet's left menu is three quarters of the display");
+        assertEquals(500, openedSideMenuWidth(true),
+                "and its right menu a quarter");
+
+        java.util.Hashtable props = new java.util.Hashtable();
+        props.put("@sideMenuMaxWidthMMInt", "80");
+        UIManager.getInstance().addThemeProps(props);
+        // the test implementation converts one millimetre to one pixel
+        assertEquals(80, openedSideMenuWidth(false), "the constant caps the left menu");
+        assertEquals(80, openedSideMenuWidth(true), "and the right one");
+
+        props.put("@sideMenuMaxWidthMMInt", "1800");
+        UIManager.getInstance().addThemeProps(props);
+        assertEquals(1500, openedSideMenuWidth(false), "a cap wider than the menu leaves it alone");
+    }
+
+    private int openedSideMenuWidth(boolean right) throws Exception {
+        Form form = new Form("Menu", new BorderLayout());
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        form.show();
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        if (right) {
+            toolbar.addCommandToRightSideMenu("Entry", null, evt -> { });
+            toolbar.openRightSideMenu();
+        } else {
+            toolbar.addCommandToSideMenu("Entry", null, evt -> { });
+            toolbar.openSideMenu();
+        }
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        awaitAnimations(form);
+        String field = right ? "rightSidemenuDialog" : "sidemenuDialog";
+        java.lang.reflect.Field dialogField = Toolbar.class.getDeclaredField(field);
+        dialogField.setAccessible(true);
+        int width = ((Component) dialogField.get(toolbar)).getWidth();
+        disableSideMenuAnimation(toolbar, field);
+        if (right) {
+            toolbar.closeRightSideMenu();
+        } else {
+            toolbar.closeSideMenu();
+        }
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        return width;
+    }
+
     @FormTest
     void theSideMenuButtonHasAnAccessibleLabel() {
         Toolbar.setOnTopSideMenu(true);
