@@ -285,6 +285,18 @@
             <properties>
                 <codename1.targetPlatform>javase</codename1.targetPlatform>
             </properties>
+            <dependencies>
+                <!-- spelling in the simulator: a device build adds the dictionary itself
+                     (SpellcheckDictionaries), and a run on the JVM finds it only on the
+                     class path. Here and not in the module's dependencies, so the device
+                     jar does not carry a second copy and the tests' pages stay unmarked -->
+                <dependency>
+                    <groupId>com.codenameone</groupId>
+                    <artifactId>codenameone-spellcheck-dictionaries</artifactId>
+                    <version>${cn1.version}</version>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
             <build>
                 <plugins>
                     <plugin>
