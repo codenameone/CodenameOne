@@ -10895,7 +10895,10 @@ ABAddressBookRef getAddressBook() {
     if(globalAddressBook == nil) {
         if (ABAddressBookRequestAccessWithCompletion != nil) {
             CFErrorRef error = nil;
+            // Opening the store is IPC to the contacts daemon; parked like the store calls below.
+            CN1_YIELD_THREAD_IF_ATTACHED(cn1AbOpenTs);
             globalAddressBook = ABAddressBookCreateWithOptions(NULL,&error);
+            CN1_RESUME_THREAD_IF_ATTACHED(cn1AbOpenTs);
             // This spun on wait(10) -- libc's wait(int*) for a child process, which
             // returns at once -- with the Java thread active, so every collection
             // waited out the permission prompt. Found by the unknown-external count of
@@ -10923,6 +10926,83 @@ ABAddressBookRef getAddressBook() {
         }
     }
     return globalAddressBook;
+}
+
+// The AddressBook store calls of the contacts natives, each made with the Java thread parked.
+// Every one is IPC to the contacts daemon, which answers on its own schedule -- a store being
+// synced or migrated keeps the caller waiting -- and a Java thread active in that wait holds up
+// every collection. While parked nothing may touch Java, so these take only AddressBook values;
+// the natives convert Java arguments before the call, and read or write Java objects (a Contact,
+// an int[] result) only after it returns. Pass getAddressBook()'s result in, never call it from
+// inside a region: it parks and resumes on its own. _IF_ATTACHED so a nested use is a no-op.
+static ABRecordRef cn1_parkedABGetPerson(ABAddressBookRef addressBook, JAVA_INT recId) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    ABRecordRef person = ABAddressBookGetPersonWithRecordID(addressBook, recId);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return person;
+}
+
+static CFIndex cn1_parkedABPersonCount(ABAddressBookRef addressBook) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFIndex count = ABAddressBookGetPersonCount(addressBook);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return count;
+}
+
+static CFArrayRef cn1_parkedABCopyAllPeople(ABAddressBookRef addressBook) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFArrayRef people = ABAddressBookCopyArrayOfAllPeople(addressBook);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return people;
+}
+
+static bool cn1_parkedABAddRecord(ABAddressBookRef addressBook, ABRecordRef record, CFErrorRef *error) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    bool added = ABAddressBookAddRecord(addressBook, record, error);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return added;
+}
+
+static bool cn1_parkedABRemoveRecord(ABAddressBookRef addressBook, ABRecordRef record, CFErrorRef *error) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    bool removed = ABAddressBookRemoveRecord(addressBook, record, error);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return removed;
+}
+
+static bool cn1_parkedABSave(ABAddressBookRef addressBook, CFErrorRef *error) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    bool saved = ABAddressBookSave(addressBook, error);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return saved;
+}
+
+static CFArrayRef cn1_parkedABCopyLinkedPeople(ABRecordRef person) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFArrayRef linked = ABPersonCopyArrayOfAllLinkedPeople(person);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return linked;
+}
+
+static bool cn1_parkedABHasImageData(ABRecordRef person) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    bool has = ABPersonHasImageData(person);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return has;
+}
+
+static CFDataRef cn1_parkedABCopyImageData(ABRecordRef person) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFDataRef data = ABPersonCopyImageData(person);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return data;
+}
+
+static CFDataRef cn1_parkedABCopyThumbnailData(ABRecordRef person) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFDataRef data = ABPersonCopyImageDataWithFormat(person, kABPersonImageFormatThumbnail);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return data;
 }
 #endif
 JAVA_VOID com_codename1_impl_ios_IOSNative_refreshContacts__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
@@ -10998,9 +11078,9 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createContact___java_lang_String_ja
         ABRecordSetValue(person, kABPersonPhoneProperty, phoneVal, &error);
         throwError(error);
     }
-    ABAddressBookAddRecord(addressBook, person, &error);
+    cn1_parkedABAddRecord(addressBook, person, &error);
     throwError(error);
-    ABAddressBookSave(addressBook, &error);
+    cn1_parkedABSave(addressBook, &error);
     throwError(error);
     JAVA_OBJECT o = fromNSString(CN1_THREAD_STATE_PASS_ARG [NSString stringWithFormat:@"%i", ABRecordGetRecordID(person)]);
     POOL_END();
@@ -11017,9 +11097,9 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_deleteContact___int(CN1_THREAD_STA
     if(!grantedPermission) {
         return 0;
     }
-    ABRecordRef ref = ABAddressBookGetPersonWithRecordID(addressBook, i);
+    ABRecordRef ref = cn1_parkedABGetPerson(addressBook, i);
     if(ref != nil) {
-        ABAddressBookRemoveRecord(addressBook, ref, nil);
+        cn1_parkedABRemoveRecord(addressBook, ref, nil);
     }
     POOL_END();
     return ref != nil;
@@ -11036,10 +11116,10 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getContactCount___boolean(CN1_THREAD_S
     if(!grantedPermission) {
         return 0;
     }
-    CFIndex nPeople = ABAddressBookGetPersonCount(addressBook);
+    CFIndex nPeople = cn1_parkedABPersonCount(addressBook);
     
     if(includeNumbers) {
-        CFArrayRef allPeople = ABAddressBookCopyArrayOfAllPeople(addressBook);
+        CFArrayRef allPeople = cn1_parkedABCopyAllPeople(addressBook);
         int responseCount = 0;
         for(int iter = 0 ; iter < nPeople ; iter++) {
             ABRecordRef ref = CFArrayGetValueAtIndex(allPeople, iter);
@@ -11064,8 +11144,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getContactCount___boolean(CN1_THREAD_S
 JAVA_INT com_codename1_impl_ios_IOSNative_countLinkedContacts___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT recId) {
 #ifdef INCLUDE_CONTACTS_USAGE
     POOL_BEGIN();
-    ABRecordRef i = ABAddressBookGetPersonWithRecordID(getAddressBook(), recId);
-    NSArray *linkedRecordsArray = (__bridge NSArray *)ABPersonCopyArrayOfAllLinkedPeople(i);
+    ABAddressBookRef addressBook = getAddressBook();
+    ABRecordRef i = cn1_parkedABGetPerson(addressBook, recId);
+    NSArray *linkedRecordsArray = (__bridge NSArray *)cn1_parkedABCopyLinkedPeople(i);
     int numLinked = [linkedRecordsArray count];
     [linkedRecordsArray release];
     POOL_END();
@@ -11094,8 +11175,9 @@ void com_codename1_impl_ios_IOSNative_getLinkedContactIds___int_int_int_1ARRAY(C
     JAVA_ARRAY_INT* data = (JAVA_ARRAY_INT*)CN1_ARRAY_DATA((JAVA_ARRAY)out);
     int size = ((JAVA_ARRAY)out)->length;
 #endif
-    ABRecordRef i = ABAddressBookGetPersonWithRecordID(getAddressBook(), refId);
-    NSArray *linkedRecordsArray = (__bridge NSArray *)ABPersonCopyArrayOfAllLinkedPeople(i);
+    ABAddressBookRef addressBook = getAddressBook();
+    ABRecordRef i = cn1_parkedABGetPerson(addressBook, refId);
+    NSArray *linkedRecordsArray = (__bridge NSArray *)cn1_parkedABCopyLinkedPeople(i);
     JAVA_INT minNum = MIN(num, [linkedRecordsArray count]);
     minNum = MIN(minNum, size);
     for (int iter=0; iter < minNum; iter++) {
@@ -11123,7 +11205,7 @@ void com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean(CN1_
     if(!grantedPermission) {
         return;
     }
-    CFArrayRef allPeople = ABAddressBookCopyArrayOfAllPeople(addressBook);
+    CFArrayRef allPeople = cn1_parkedABCopyAllPeople(addressBook);
     CFMutableArrayRef peopleMutable = CFArrayCreateMutableCopy(
         kCFAllocatorDefault,
         CFArrayGetCount(allPeople),
@@ -11142,7 +11224,7 @@ void com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean(CN1_
     allPeople = peopleMutable;
     
     if(includeNumbers) {
-        CFIndex nPeople = ABAddressBookGetPersonCount(addressBook);
+        CFIndex nPeople = cn1_parkedABPersonCount(addressBook);
         int responseCount = 0;
         for(int iter = 0 ; iter < nPeople ; iter++) {
             ABRecordRef ref = CFArrayGetValueAtIndex(allPeople, iter);
@@ -11283,8 +11365,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPersonPhotoImage___long(CN1_THR
     POOL_BEGIN();
     ABRecordRef i = (ABRecordRef)peer;
     GLUIImage* g = nil;
-    if(ABPersonHasImageData(i)){
-        CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)ABPersonCopyImageData(i)];
+    if(cn1_parkedABHasImageData(i)){
+        CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)cn1_parkedABCopyImageData(i)];
         g = [[GLUIImage alloc] initWithImage:img];
     }
     POOL_END();
@@ -11323,7 +11405,10 @@ void com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codenam
                                                                                                                                  JAVA_BOOLEAN includesFullName, JAVA_BOOLEAN includesPicture, JAVA_BOOLEAN includesNumbers, JAVA_BOOLEAN includesEmail, JAVA_BOOLEAN includeAddress) {
 #ifdef INCLUDE_CONTACTS_USAGE     
     POOL_BEGIN();
-    ABRecordRef i = ABAddressBookGetPersonWithRecordID(getAddressBook(), recId);
+    // Parked for the store calls only (here and the photo below): everything between them reads
+    // or writes the Java Contact, which must happen with the thread active.
+    ABAddressBookRef addressBook = getAddressBook();
+    ABRecordRef i = cn1_parkedABGetPerson(addressBook, recId);
     
     if(includeAddress) {
         ABMultiValueRef addresses = (ABMultiValueRef)ABRecordCopyValue(i, kABPersonAddressProperty);
@@ -11470,8 +11555,8 @@ void com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codenam
     
     if(includesPicture) {
         GLUIImage* g = nil;
-        if(ABPersonHasImageData(i)){
-            CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)ABPersonCopyImageDataWithFormat(i, kABPersonImageFormatThumbnail)];
+        if(cn1_parkedABHasImageData(i)){
+            CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)cn1_parkedABCopyThumbnailData(i)];
             g = [[GLUIImage alloc] initWithImage:img];
 #ifndef NEW_CODENAME_ONE_VM
             com_codename1_impl_ios_IOSImplementation_NativeImage* nativeImage = (com_codename1_impl_ios_IOSImplementation_NativeImage*)__NEW_com_codename1_impl_ios_IOSImplementation_NativeImage();
@@ -12636,7 +12721,8 @@ void com_codename1_impl_ios_IOSNative_screenshot__(CN1_THREAD_STATE_MULTI_ARG JA
 JAVA_LONG com_codename1_impl_ios_IOSNative_getPersonWithRecordID___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT recId) {
 #ifdef INCLUDE_CONTACTS_USAGE
     POOL_BEGIN();
-    ABRecordRef i = ABAddressBookGetPersonWithRecordID(getAddressBook(), recId);
+    ABAddressBookRef addressBook = getAddressBook();
+    ABRecordRef i = cn1_parkedABGetPerson(addressBook, recId);
 #ifndef CN1_USE_ARC
     [i retain];
 #endif
@@ -24003,6 +24089,46 @@ static NSMutableDictionary *cn1_secureStoragePlainQuery(NSString *account, NSStr
     return q;
 }
 
+// The keychain calls of the plain natives below, each made with the Java thread parked.
+//
+// A plain item is not guaranteed to answer without the user. The legacy plain service is the
+// display-name service the biometric items are written under (secureStorageSet above, with a
+// SecAccessControl), so a plain read of an account that also has a biometric item can fall
+// through to the legacy query, match the protected item with kSecReturnData, and wait in
+// securityd on a Face ID / passcode prompt for as long as the user takes. Active, that wait
+// stalled every collection. Parked, the collector scans this thread's Java stack and goes on.
+//
+// While parked nothing here may touch Java: every argument is a CF object built beforehand from
+// NSStrings, and the callers create their Java results only after the call returns. _IF_ATTACHED
+// so a nested use (a thread already parked) neither yields twice nor resumes what it did not park.
+static OSStatus cn1_parkedSecItemCopyMatching(CFDictionaryRef query, CFTypeRef *result) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1KcTs);
+    OSStatus status = SecItemCopyMatching(query, result);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1KcTs);
+    return status;
+}
+
+static OSStatus cn1_parkedSecItemAdd(CFDictionaryRef attributes) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1KcTs);
+    OSStatus status = SecItemAdd(attributes, NULL);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1KcTs);
+    return status;
+}
+
+static OSStatus cn1_parkedSecItemUpdate(CFDictionaryRef query, CFDictionaryRef changes) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1KcTs);
+    OSStatus status = SecItemUpdate(query, changes);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1KcTs);
+    return status;
+}
+
+static OSStatus cn1_parkedSecItemDelete(CFDictionaryRef query) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1KcTs);
+    OSStatus status = SecItemDelete(query);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1KcTs);
+    return status;
+}
+
 // SecureStorage.set/get/remove are the non-biometric API. They must not invoke
 // LocalAuthentication or block on a prompt, so they use a plain generic-password
 // keychain item while the async biometric methods below continue to use their
@@ -24028,7 +24154,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_secureStorageEntryStatePlain___java_la
     [q setObject:@NO forKey:(__bridge id)kSecReturnData];
     [q setObject:(__bridge id)kSecMatchLimitOne forKey:(__bridge id)kSecMatchLimit];
 
-    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)q, NULL);
+    OSStatus status = cn1_parkedSecItemCopyMatching((__bridge CFDictionaryRef)q, NULL);
     if (status == errSecItemNotFound && cn1_secureStorageHasLegacyService(service, legacy)) {
         // Nothing under the stable service, so ask under the name an earlier build used. Absence
         // there is the only thing that means absence: reporting it from the first query alone
@@ -24037,7 +24163,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_secureStorageEntryStatePlain___java_la
                 cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
         [legacyQuery setObject:@NO forKey:(__bridge id)kSecReturnData];
         [legacyQuery setObject:(__bridge id)kSecMatchLimitOne forKey:(__bridge id)kSecMatchLimit];
-        status = SecItemCopyMatching((__bridge CFDictionaryRef)legacyQuery, NULL);
+        status = cn1_parkedSecItemCopyMatching((__bridge CFDictionaryRef)legacyQuery, NULL);
     }
     if (status == errSecSuccess || status == errSecInteractionNotAllowed) {
         // The second one is an item that is there but locked, which is presence, not absence.
@@ -24069,7 +24195,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_S
     [q setObject:(__bridge id)kSecMatchLimitOne forKey:(__bridge id)kSecMatchLimit];
 
     CFTypeRef dataRef = NULL;
-    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)q, &dataRef);
+    OSStatus status = cn1_parkedSecItemCopyMatching((__bridge CFDictionaryRef)q, &dataRef);
     BOOL fromLegacy = NO;
     if (status == errSecItemNotFound && cn1_secureStorageHasLegacyService(service, legacy)) {
         // Written by a build that keyed these by display name. Read it rather than reporting
@@ -24078,14 +24204,13 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_S
                 cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
         [legacyQuery setObject:@YES forKey:(__bridge id)kSecReturnData];
         [legacyQuery setObject:(__bridge id)kSecMatchLimitOne forKey:(__bridge id)kSecMatchLimit];
-        status = SecItemCopyMatching((__bridge CFDictionaryRef)legacyQuery, &dataRef);
+        status = cn1_parkedSecItemCopyMatching((__bridge CFDictionaryRef)legacyQuery, &dataRef);
         fromLegacy = (status == errSecSuccess);
     }
     if (status == errSecSuccess && dataRef != NULL) {
         NSData *d = (__bridge NSData *)dataRef;
         NSString *value = [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease];
         if (value != nil) {
-            result = fromNSString(CN1_THREAD_STATE_PASS_ARG value);
             if (fromLegacy) {
                 // Moved to the stable service as it is read, so the next rename does not have to
                 // find it again. Copy first and only then delete: a delete that ran before the
@@ -24095,15 +24220,19 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_S
                 [moved setObject:d forKey:(__bridge id)kSecValueData];
                 [moved setObject:(__bridge id)kSecAttrAccessibleAfterFirstUnlock
                           forKey:(__bridge id)kSecAttrAccessible];
-                OSStatus copied = SecItemAdd((__bridge CFDictionaryRef)moved, NULL);
+                OSStatus copied = cn1_parkedSecItemAdd((__bridge CFDictionaryRef)moved);
                 if (copied == errSecSuccess || copied == errSecDuplicateItem) {
                     NSMutableDictionary *old =
                             cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
-                    SecItemDelete((__bridge CFDictionaryRef)old);
+                    cn1_parkedSecItemDelete((__bridge CFDictionaryRef)old);
                 }
                 // A failed copy is not an error to report: the value was read, and the entry it
                 // came from is still there to be read again next time.
             }
+            // The Java string is made only after the parked migration above. Made before it, it
+            // would sit in a C local while the thread is parked, where the collector cannot see
+            // it, and could be freed before it is returned.
+            result = fromNSString(CN1_THREAD_STATE_PASS_ARG value);
         }
         CFRelease(dataRef);
     }
@@ -24127,17 +24256,17 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_secureStorageSetPlain___java_lang_
     [item setObject:data forKey:(__bridge id)kSecValueData];
     [item setObject:(__bridge id)kSecAttrAccessibleAfterFirstUnlock forKey:(__bridge id)kSecAttrAccessible];
 
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, nil);
+    OSStatus status = cn1_parkedSecItemAdd((__bridge CFDictionaryRef)item);
     if (status == errSecDuplicateItem) {
         NSMutableDictionary *q = cn1_secureStoragePlainQuery(nsAccount, service, cn1_keychainAccessGroup);
         NSDictionary *changes = [NSDictionary dictionaryWithObject:data forKey:(__bridge id)kSecValueData];
-        status = SecItemUpdate((__bridge CFDictionaryRef)q, (__bridge CFDictionaryRef)changes);
+        status = cn1_parkedSecItemUpdate((__bridge CFDictionaryRef)q, (__bridge CFDictionaryRef)changes);
     }
     if (status == errSecSuccess && cn1_secureStorageHasLegacyService(service, legacy)) {
         // Only once the new value is stored. Leaving the old entry behind would have a later read
         // find a stale value under the legacy name if the stable one were ever removed.
         NSMutableDictionary *old = cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
-        SecItemDelete((__bridge CFDictionaryRef)old);
+        cn1_parkedSecItemDelete((__bridge CFDictionaryRef)old);
     }
     result = (status == errSecSuccess) ? JAVA_TRUE : JAVA_FALSE;
     POOL_END();
@@ -24165,7 +24294,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_secureStorageAddPlain___java_lang_Stri
     [item setObject:data forKey:(__bridge id)kSecValueData];
     [item setObject:(__bridge id)kSecAttrAccessibleAfterFirstUnlock forKey:(__bridge id)kSecAttrAccessible];
 
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    OSStatus status = cn1_parkedSecItemAdd((__bridge CFDictionaryRef)item);
     if (status == errSecSuccess) {
         result = 1;
     } else if (status == errSecDuplicateItem) {
@@ -24191,12 +24320,12 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_secureStorageRemovePlain___java_la
     NSString *service = cn1_secureStoragePlainService(CN1_THREAD_STATE_PASS_SINGLE_ARG);
     NSString *legacy = cn1_secureStorageLegacyPlainService(CN1_THREAD_STATE_PASS_SINGLE_ARG);
     NSMutableDictionary *q = cn1_secureStoragePlainQuery(nsAccount, service, cn1_keychainAccessGroup);
-    OSStatus status = SecItemDelete((__bridge CFDictionaryRef)q);
+    OSStatus status = cn1_parkedSecItemDelete((__bridge CFDictionaryRef)q);
     if (cn1_secureStorageHasLegacyService(service, legacy)) {
         // Both, or a remove would leave the entry an earlier build wrote to be read back later --
         // and for a managed key that is a key the caller believes it has destroyed.
         NSMutableDictionary *old = cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
-        OSStatus legacyStatus = SecItemDelete((__bridge CFDictionaryRef)old);
+        OSStatus legacyStatus = cn1_parkedSecItemDelete((__bridge CFDictionaryRef)old);
         if (status == errSecItemNotFound) {
             status = legacyStatus;
         }

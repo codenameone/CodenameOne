@@ -323,9 +323,7 @@ UIKIT_SELECTORS = {
 # claim was checked against the code, and parking these natives is the real fix.
 SQLITE = ("local SQLite file in the app sandbox; the port installs no busy timeout or handler, so a "
           "locked database returns SQLITE_BUSY at once rather than sleeping for another connection")
-KEYCHAIN = "Keychain IPC to securityd: local and bounded; it never waits for the main thread or a Java thread"
 ENCLAVE = "Secure Enclave key operation over IPC: bounded; it never waits for an application thread"
-CONTACTS = "AddressBook store IPC to the contacts daemon: local and bounded; waits for no application thread"
 WIFI = "Wi-Fi daemon IPC: local and bounded; waits for no application thread"
 REACH = "address-based reachability (no name lookup): a local routing query, bounded"
 
@@ -347,30 +345,6 @@ EXEMPT = {
     ("A", "cn1_crypto_generate_rsa_keypair", "SecKeyCreateRandomKey"): ENCLAVE,
     ("A", "cn1_seckey_op", "SecKeyCreateDecryptedData"): ENCLAVE,
     ("A", "cn1_seckey_op", "SecKeyCreateSignature"): ENCLAVE,
-    ("A", "com_codename1_impl_ios_IOSNative_countLinkedContacts___int", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_countLinkedContacts___int", "ABPersonCopyArrayOfAllLinkedPeople"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_createContact___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String", "ABAddressBookAddRecord"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_createContact___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String", "ABAddressBookSave"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_createPersonPhotoImage___long", "ABPersonCopyImageData"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_createPersonPhotoImage___long", "ABPersonHasImageData"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_deleteContact___int", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_deleteContact___int", "ABAddressBookRemoveRecord"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_getContactCount___boolean", "ABAddressBookCopyArrayOfAllPeople"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_getContactCount___boolean", "ABAddressBookGetPersonCount"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean", "ABAddressBookCopyArrayOfAllPeople"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean", "ABAddressBookGetPersonCount"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_getLinkedContactIds___int_int_int_1ARRAY", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_getLinkedContactIds___int_int_int_1ARRAY", "ABPersonCopyArrayOfAllLinkedPeople"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_getPersonWithRecordID___int", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageAddPlain___java_lang_String_java_lang_String_R_int", "SecItemAdd"): KEYCHAIN,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageEntryStatePlain___java_lang_String_R_int", "SecItemCopyMatching"): KEYCHAIN,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_String_R_java_lang_String", "SecItemAdd"): KEYCHAIN,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_String_R_java_lang_String", "SecItemCopyMatching"): KEYCHAIN,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_String_R_java_lang_String", "SecItemDelete"): KEYCHAIN,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageRemovePlain___java_lang_String_R_boolean", "SecItemDelete"): KEYCHAIN,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageSetPlain___java_lang_String_java_lang_String_R_boolean", "SecItemAdd"): KEYCHAIN,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageSetPlain___java_lang_String_java_lang_String_R_boolean", "SecItemDelete"): KEYCHAIN,
-    ("A", "com_codename1_impl_ios_IOSNative_secureStorageSetPlain___java_lang_String_java_lang_String_R_boolean", "SecItemUpdate"): KEYCHAIN,
     ("A", "com_codename1_impl_ios_IOSNative_sqlCursorFirst___long", "sqlite3_step"): SQLITE,
     ("A", "com_codename1_impl_ios_IOSNative_sqlDbApplyKeyStatus___long_java_lang_String", "sqlite3_key"): SQLITE,
     ("A", "com_codename1_impl_ios_IOSNative_sqlDbApplyKey___long_java_lang_String", "sqlite3_key"): SQLITE,
@@ -384,12 +358,8 @@ EXEMPT = {
     ("A", "com_codename1_impl_ios_IOSNative_sqlStmtExecuteAndFinalize___long", "sqlite3_step"): SQLITE,
     ("A", "com_codename1_impl_ios_IOSNative_sqlStmtPrepare___long_java_lang_String", "sqlite3_prepare_v2"): SQLITE,
     ("A", "com_codename1_impl_ios_IOSNative_sqlStmtStep___long", "sqlite3_step"): SQLITE,
-    ("A", "com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codename1_contacts_Contact_boolean_boolean_boolean_boolean_boolean", "ABAddressBookGetPersonWithRecordID"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codename1_contacts_Contact_boolean_boolean_boolean_boolean_boolean", "ABPersonCopyImageDataWithFormat"): CONTACTS,
-    ("A", "com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codename1_contacts_Contact_boolean_boolean_boolean_boolean_boolean", "ABPersonHasImageData"): CONTACTS,
     ("A", "com_codename1_impl_ios_IOSNative_wifiCurrentBSSID___R_java_lang_String", "CNCopyCurrentNetworkInfo"): WIFI,
     ("A", "com_codename1_impl_ios_IOSNative_wifiCurrentSSID___R_java_lang_String", "CNCopyCurrentNetworkInfo"): WIFI,
-    ("A", "getAddressBook", "ABAddressBookCreateWithOptions"): CONTACTS,
     ("A", "java_lang_Thread_interrupt0__", "usleep"):
         "50us retry under no lock, bounded to 2000 attempts (100 ms) by the monitor-owner check",
     ("A", "cn1GcHandshakeSleep", "usleep"):
