@@ -2230,6 +2230,9 @@ public class IOSNative {
 
     native void updateNativeEditorText(String text);
 
+    /// Selects the whole text of the native editor, as Select All does.
+    native void selectAllNativeEditorText();
+
     native void fireUIBackgroundFetchResultNoData();
 
     native void fireUIBackgroundFetchResultNewData();

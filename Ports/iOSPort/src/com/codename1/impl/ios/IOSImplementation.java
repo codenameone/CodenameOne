@@ -2334,6 +2334,15 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     @Override
+    public void selectAllNativeEditorText(Component c) {
+        // A rename field opens with its name selected, so typing replaces it. With no
+        // override here the request did nothing and the typing went after the old name.
+        if (isEditingText(c)) {
+            nativeInstance.selectAllNativeEditorText();
+        }
+    }
+
+    @Override
     public boolean nativeEditorPaintsHint() {
         return true;
     }

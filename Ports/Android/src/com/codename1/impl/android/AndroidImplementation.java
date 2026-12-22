@@ -2562,6 +2562,16 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         return super.isNativeEditorVisible(c) && !InPlaceEditView.isActiveTextEditorHidden();
     }
 
+    @Override
+    public void selectAllNativeEditorText(Component c) {
+        // A rename field opens with its name selected, so typing replaces it. With no
+        // override here the request did nothing on Android and the typing went after
+        // the old name.
+        if (c instanceof TextArea && isEditingText(c)) {
+            InPlaceEditView.selectAll(this, (TextArea) c);
+        }
+    }
+
     public static void stopEditing() {
         stopEditing(false);
     }

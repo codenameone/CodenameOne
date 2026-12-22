@@ -16998,11 +16998,31 @@ void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(
 
 #endif
 }
+
+void com_codename1_impl_ios_IOSNative_selectAllNativeEditorText__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if !TARGET_OS_OSX
+    // The editor is created synchronously on the main queue when editing starts, so this
+    // lands after it. Setting the range, rather than sending selectAll:, selects without
+    // raising the edit menu.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        POOL_BEGIN();
+        if (editingComponent != nil && [editingComponent conformsToProtocol:@protocol(UITextInput)]) {
+            id<UITextInput> input = (id<UITextInput>)editingComponent;
+            UITextRange *all = [input textRangeFromPosition:input.beginningOfDocument toPosition:input.endOfDocument];
+            if (all != nil) {
+                input.selectedTextRange = all;
+            }
+        }
+        POOL_END();
+    });
+#endif
+}
 #else // TARGET_OS_WATCH: no inline native text-editing peer on the watch.
 void com_codename1_impl_ios_IOSNative_foldVKB__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {}
 void com_codename1_impl_ios_IOSNative_hideTextEditing__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {}
 void com_codename1_impl_ios_IOSNative_setNativeEditingComponentVisible___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN b) {}
 void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT text) {}
+void com_codename1_impl_ios_IOSNative_selectAllNativeEditorText__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {}
 #endif // !TARGET_OS_WATCH (native text-editing peer functions)
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_connectSocket___java_lang_String_int_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT host, JAVA_INT port, JAVA_INT connectTimeout) {

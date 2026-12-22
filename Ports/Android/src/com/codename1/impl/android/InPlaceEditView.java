@@ -1160,7 +1160,9 @@ public class InPlaceEditView extends FrameLayout{
         }
 
         // Set to true if TextField should be selected automatically on focus
-        if (Boolean.TRUE.equals(textArea.getClientProperty("autoSelectOnFocus"))) {
+        boolean selectWhole = selectAllOnStart == textArea.textArea;
+        selectAllOnStart = null;
+        if (selectWhole || Boolean.TRUE.equals(textArea.getClientProperty("autoSelectOnFocus"))) {
             Editable spannable = mEditText.getText();
             Selection.setSelection(spannable, 0, spannable.length());
         }
@@ -1794,6 +1796,38 @@ public class InPlaceEditView extends FrameLayout{
                 }
             });
         }
+    }
+
+    /**
+     * The field whose editor is to open with its whole text selected, set by
+     * selectAll(...) when the editor is not on that field yet and taken by the next
+     * startEditing. Owned by the Android UI thread, as sInstance is.
+     */
+    private static TextArea selectAllOnStart;
+
+    /**
+     * Selects the whole text of the editor editing textArea, as Select All does: typing
+     * replaces it. Editing starts on the UI thread, so this goes there too and lands after
+     * the edit that was started before it. When the editor is still on another field -- a
+     * switch waits for that one to close first -- the selection is made as this field's
+     * editing starts.
+     */
+    static void selectAll(AndroidImplementation impl, final TextArea textArea) {
+        if (impl.getActivity() == null) {
+            return;
+        }
+        impl.getActivity().runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                EditView editView = getCurrentEditView();
+                if (editView != null && editView.mTextArea == textArea) {
+                    selectAllOnStart = null;
+                    editView.selectAll();
+                } else {
+                    selectAllOnStart = textArea;
+                }
+            }
+        });
     }
 
     private static TextArea getCurrentTextArea() {
