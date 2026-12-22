@@ -6,9 +6,9 @@ track: "python"
 
 The Codename One templates, written in Python: each is full-stack, a Python app and a Flask server, under FastAPI where it has live sockets.
 The rules both halves run (a game's simulation, a ledger's invariants) stay in the template's shared Java module,
-so the contract between the two is checked by the compiler. Create any of them from the [Initializr](/initializr/)
-(choose Python as the language, then a complete app; the cards are enabled from the release that publishes the
-Python runtime), or from a terminal:
+so the contract between the two is checked by the compiler. From the release that publishes the Python runtime,
+create any of them from the [Initializr](/initializr/) (choose Python as the language, then a complete app) or
+from a terminal:
 
 ```bash
 cn1 new --list-templates
@@ -26,7 +26,7 @@ one the app is built and tested against. [The Python getting-started guide](/pyt
 
 A platform game with accounts, leaderboards, a shop and an admin console, a level editor and replay-verified scores. The app and its server are Python; the deterministic rules both run are the shared Java module.
 
-*Full-stack: Python app + Flask/FastAPI server.*
+*Full-stack: Python app + Flask server.*
 
 ![Ledge's Python edition running its first level](/python/img/ledge-python-level.png)
 
@@ -56,7 +56,7 @@ A 3D runner with voice-chat races, real-map city runs and server-verified leader
 
 A cut-paper arena shooter on a notebook page with honest leaderboards, a daily sheet, a shop and an admin console, the app and its server in Python.
 
-*Full-stack: Python app + Flask/FastAPI server.*
+*Full-stack: Python app + Flask server.*
 
 ![Papercut arena, from the Java edition](/developer-guide/img/papercut-arena.png)
 
@@ -86,7 +86,7 @@ Chats, groups, voice and video calls and an administration console, the app and 
 
 Customer accounts, transfers and a staff console over a double-entry ledger, the app and its server in Python. Money and markets are simulated.
 
-*Full-stack: Python app + Flask/FastAPI server.*
+*Full-stack: Python app + Flask server.*
 
 ![Bastion account balances and dashboard, from the Java edition](/developer-guide/img/bastion-dashboard.png)
 

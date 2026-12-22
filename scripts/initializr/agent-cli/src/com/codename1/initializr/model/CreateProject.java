@@ -82,8 +82,7 @@ public final class CreateProject {
             case PLAZA: return "Social network (microblog, friends feed, pin board or forum) configured by schema, with a CDN-friendly Java backend.";
             default:
                 return t.isPythonEdition()
-                        ? describe(t.base()) + " The app is written in Python"
-                        + (t == Template.PLAZA_PYTHON ? "." : ", with the server in Python too.")
+                        ? describe(t.base()) + " The app is written in Python, with the server in Python too."
                         : t.name();
         }
     }
