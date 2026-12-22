@@ -133,6 +133,35 @@ class LoopParkingAllowListTest {
         assertNull(LoopParking.disqualifier(local.get(0)));
     }
 
+    /// A label reached only after a GOTO is walked at depth 0; a back-edge reaching it
+    /// later at another depth must refuse the loop, not pass unchecked.
+    @Test
+    void aBackEdgeToALabelWalkedAfterAGotoIsHeldToItsDepth() {
+        com.codename1.tools.translator.classfile.Label l0 = new com.codename1.tools.translator.classfile.Label();
+        com.codename1.tools.translator.classfile.Label l1 = new com.codename1.tools.translator.classfile.Label();
+        com.codename1.tools.translator.classfile.Label l2 = new com.codename1.tools.translator.classfile.Label();
+        java.util.List<com.codename1.tools.translator.bytecodes.Instruction> code =
+                new java.util.ArrayList<com.codename1.tools.translator.bytecodes.Instruction>();
+        code.add(new com.codename1.tools.translator.bytecodes.LabelInstruction(l0));
+        code.add(new com.codename1.tools.translator.bytecodes.Jump(
+                com.codename1.tools.translator.classfile.Opcodes.GOTO, l2));
+        code.add(new com.codename1.tools.translator.bytecodes.LabelInstruction(l1));
+        code.add(new com.codename1.tools.translator.bytecodes.Jump(
+                com.codename1.tools.translator.classfile.Opcodes.GOTO, l2));
+        code.add(new com.codename1.tools.translator.bytecodes.LabelInstruction(l2));
+        code.add(new com.codename1.tools.translator.bytecodes.VarOp(
+                com.codename1.tools.translator.classfile.Opcodes.ILOAD, 1));
+        code.add(new com.codename1.tools.translator.bytecodes.Jump(
+                com.codename1.tools.translator.classfile.Opcodes.GOTO, l1));
+        java.util.Map<com.codename1.tools.translator.classfile.Label, Integer> labelAt =
+                new java.util.HashMap<com.codename1.tools.translator.classfile.Label, Integer>();
+        labelAt.put(l0, 0);
+        labelAt.put(l1, 2);
+        labelAt.put(l2, 4);
+        assertEquals("stack depth mismatch", LoopParking.refCheck(null, code, labelAt, 0, code.size() - 1,
+                new java.util.HashSet<String>()));
+    }
+
     /// Fused code that reads the operand stack has a stack effect refCheck cannot
     /// state, so a loop containing it is not parked.
     @Test

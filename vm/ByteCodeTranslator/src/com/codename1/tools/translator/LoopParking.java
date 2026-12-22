@@ -650,13 +650,18 @@ final class LoopParking {
         for (int i = entry; i <= end; i++) {
             Instruction x = ins.get(i);
             if (x instanceof LabelInstruction) {
-                Integer d = depthAt.get(((LabelInstruction) x).getLabel());
+                Label l = ((LabelInstruction) x).getLabel();
+                Integer d = depthAt.get(l);
                 if (!live) {
                     depth = d == null ? 0 : d;
                     live = true;
                 } else if (d != null && d != depth) {
                     return "stack depth mismatch";
                 }
+                // Recorded, so a back-edge reaching this label later is held to the depth
+                // walked here. A label reached only after a GOTO is taken at depth 0, and
+                // without this a back-edge arriving at another depth went unchecked.
+                depthAt.put(l, depth);
                 continue;
             }
             if (!live) {
