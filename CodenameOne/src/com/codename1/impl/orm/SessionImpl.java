@@ -32,6 +32,7 @@ import com.codename1.orm.session.SchemaReport;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -2786,8 +2787,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     continue;
                 }
                 if (relation.element) {
-                    for (T entity : unloaded) {
-                        initialize(entity, i);
+                    if (unloaded.size() > 1 && owner.idIndexes().length == 1) {
+                        loadElementBatches(owner, relation, i, unloaded);
+                    } else {
+                        for (T entity : unloaded) {
+                            initialize(entity, i);
+                        }
                     }
                     continue;
                 }
@@ -3002,13 +3007,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         EntityModel model = model(entity.getClass());
         Relationship relation = model.relationships()[index];
         if (relation.element) {
-            Object value = loadElements(model, entity, relation);
-            entity = install(model, entity, index, value);
-            state.loaded[index] = true;
-            Entry entry = entries.get(entity);
-            if (entry != null) {
-                entry.collections[index] = elementRows(relation, value);
-            }
+            installElements(model, entity, index, relation, loadElements(model, entity, relation));
             return;
         }
         EntityModel target = model(relation.target);
@@ -3282,6 +3281,111 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             foreignKeys.add(key);
         }
         write(definition.append(')').toString(), new Object[0]);
+    }
+    private void installElements(EntityModel model, Object entity, int index, Relationship relation, Object value) {
+        EntityState state = state(entity);
+        entity = install(model, entity, index, value);
+        state.loaded[index] = true;
+        Entry entry = entries.get(entity);
+        if (entry != null) {
+            entry.collections[index] = elementRows(relation, value);
+        }
+    }
+    /// Loads one element collection for many owners at once: one
+    /// `SELECT ... WHERE owner IN (...)` per 400 owners instead of one query
+    /// per owner. Rows come back ordered by owner and then by the same column
+    /// [#loadElements] orders by, so each owner's elements keep their order.
+    /// Owners with no rows get an empty collection, as [#loadElements] gives.
+    ///
+    /// Why: a query returning N entities with an eager element collection used
+    /// to issue N more queries, each a prepare and an execute; against a remote
+    /// database that is the whole cost of the request (a 2 s list of a few
+    /// builds, two collections each, in production).
+    private <T> void loadElementBatches(EntityModel<T> owner, Relationship relation, int index, List<T> entities) {
+        boolean map = relation.mapKey.length() > 0;
+        String ownerColumn = q(joinColumns(relation.joinColumn, owner)[0]);
+        String selection = ownerColumn + ", " + q(relation.inverseJoinColumn) + (map ? ", " + q(relation.mapKey) : "");
+        String order = q(keyedByValue(relation) ? relation.inverseJoinColumn : relation.orderColumn);
+        int idKind = owner.attributes()[owner.idIndex()].kind;
+        int[] kinds = map ? new int[] {idKind, Elements.kind(relation.target), Attribute.TEXT}
+                          : new int[] {idKind, Elements.kind(relation.target)};
+        for (int start = 0; start < entities.size(); start += 400) {
+            List<T> chunk = entities.subList(start, Math.min(start + 400, entities.size()));
+            Object[] keys = new Object[chunk.size()];
+            Map<String, Object> values = new HashMap<String, Object>();
+            StringBuilder in = new StringBuilder();
+            boolean distinct = true;
+            for (int k = 0; k < keys.length; k++) {
+                keys[k] = owner.keyValues(owner.identifier(chunk.get(k)))[0];
+                distinct &= values.put(canonicalKey(keys[k]), map ? (Object) new LinkedHashMap() : new ArrayList()) == null;
+                in.append(k == 0 ? "?" : ", ?");
+            }
+            boolean placed = distinct;
+            if (placed) {
+                List<Object[]> rows = read("SELECT " + selection + " FROM " + q(relation.joinTable) + " WHERE " +
+                        ownerColumn + " IN (" + in + ") ORDER BY " + ownerColumn + ", " + order, keys, kinds);
+                for (Object[] row : rows) {
+                    Object target = values.get(canonicalKey(row[0]));
+                    if (target == null) {
+                        // The database matched this row to an owner whose key
+                        // reads back differently (a case- or accent-insensitive
+                        // collation, a padded or scaled value). Equality the
+                        // database applied cannot be reproduced here, and a row
+                        // dropped now would be a collection that later saves
+                        // delete, so this chunk loads owner by owner instead.
+                        placed = false;
+                        break;
+                    }
+                    Object value = Elements.read(relation.target, row[1]);
+                    if (map) {
+                        ((Map) target).put(row[2], value);
+                    } else {
+                        ((List) target).add(value);
+                    }
+                }
+            }
+            for (int k = 0; k < keys.length; k++) {
+                if (placed) {
+                    installElements(owner, chunk.get(k), index, relation, values.get(canonicalKey(keys[k])));
+                } else {
+                    initialize(chunk.get(k), index);
+                }
+            }
+        }
+    }
+    /// The form an owner key is grouped by: binary keys by content, numbers by
+    /// value (1, 1L and 1.00 are one owner), anything else by its text. Keys
+    /// the database considers equal but that differ here are caught by
+    /// [#loadElementBatches], which then falls back to per-owner loading.
+    private static String canonicalKey(Object key) {
+        if (key instanceof byte[]) {
+            StringBuilder hex = new StringBuilder("b:");
+            for (byte b : (byte[]) key) {
+                hex.append(Integer.toHexString((b & 0xff) | 0x100).substring(1));
+            }
+            return hex.toString();
+        }
+        if (key instanceof Number) {
+            Number n = (Number) key;
+            if (n instanceof Double || n instanceof Float) {
+                double d = n.doubleValue();
+                if (d == Math.rint(d) && !Double.isInfinite(d) && Math.abs(d) < 9.0E15) {
+                    return "n:" + (long) d;
+                }
+                return "n:" + d;
+            }
+            String text = n.toString();
+            int dot = text.indexOf('.');
+            if (dot >= 0) {
+                int end = text.length();
+                while (end > dot + 1 && text.charAt(end - 1) == '0') {
+                    end--;
+                }
+                text = end == dot + 1 ? text.substring(0, dot) : text.substring(0, end);
+            }
+            return "n:" + text;
+        }
+        return "s:" + key;
     }
     private Object loadElements(EntityModel owner, Object entity, Relationship relation) {
         boolean map = relation.mapKey.length() > 0;
