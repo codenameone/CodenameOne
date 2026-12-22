@@ -34,6 +34,17 @@
         </Or>
         <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
     </Match>
+    <!-- The same contract on the interface the reader reads through, and on
+         its build-time implementation: null is "no such class file" (and,
+         from poolNames, "no class under that prefix"). -->
+    <Match>
+        <Or>
+            <Class name="com.codename1.python.transpiler.api.ClassSource"/>
+            <Class name="com.codename1.python.transpiler.api.ClassSource$1"/>
+            <Class name="com.codename1.python.transpiler.jvm.JvmClassSource"/>
+        </Or>
+        <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+    </Match>
     <!-- null is "not at hand": no long version for these arguments
          (IntRanges.longArgs), no int index (TypedEmit.index). Every caller
          tests for it, and an empty array would read as zero arguments. -->

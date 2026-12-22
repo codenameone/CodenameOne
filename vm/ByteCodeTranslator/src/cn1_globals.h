@@ -1891,7 +1891,15 @@ struct TryBlock {
  * number attached to a thread, so it is a knob rather than a literal.
  */
 #ifndef CN1_THREAD_STACK_BYTES
+#if defined(__APPLE__)
+/* Apple gives a secondary pthread 512KB. 4MB is eight times that and holds the
+ * deepest work measured (Codename One Instant's on-device Python transpiler),
+ * while an app with a hundred threads still reserves only 400MB of the
+ * process's address space, which iOS caps without the extended VA entitlement. */
+#define CN1_THREAD_STACK_BYTES (4 * 1024 * 1024)
+#else
 #define CN1_THREAD_STACK_BYTES (16 * 1024 * 1024)
+#endif
 #endif
 
 // THE OBJECT-STORE WRITE BARRIER IS THE SATB INSERTION HALF.

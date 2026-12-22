@@ -28,8 +28,6 @@ import com.codename1.python.transpiler.ast.Node;
 import com.codename1.python.transpiler.codegen.ClassPathReader.ClassInfo;
 import com.codename1.python.transpiler.codegen.ClassPathReader.Member;
 import com.codename1.python.transpiler.parser.Parser;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -2019,18 +2017,8 @@ public final class JavaInteropGenerator {
                 return;
             }
             out.add((Node) o);
-            for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || f.getType() == String.class) {
-                        continue;
-                    }
-                    try {
-                        f.setAccessible(true); //NOPMD AvoidAccessibilityAlteration - build-time walk of the transpiler's own AST, never device code
-                        walk(f.get(o), out, seen);
-                    } catch (IllegalAccessException e) {
-                        throw new IllegalStateException(e);
-                    }
-                }
+            for (Object x : Node.childrenOf(o)) {
+                walk(x, out, seen);
             }
         } else if (o instanceof Collection) {
             for (Object x : (Collection<?>) o) {
