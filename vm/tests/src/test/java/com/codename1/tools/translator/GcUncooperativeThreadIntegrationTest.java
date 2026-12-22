@@ -254,7 +254,12 @@ class GcUncooperativeThreadIntegrationTest {
         // the same app translated with parking off.
         // Between HASHPHASE and HASHEND only: the baseline after HASHEND has no hasher, and
         // an allocating thread the OS deschedules for 250ms there would be force-stopped on
-        // a loaded runner whatever the translator did.
+        // a loaded runner whatever the translator did. The same can happen to the allocating
+        // thread inside the phase, and is not filtered: the marker names the native thread
+        // id, which Java cannot read. It is rare twice over -- the collector prints a marker
+        // only when its running count of forced stops reaches a power of two, so one stray
+        // stop shows only if it lands on one, while an unparked hasher's dozen always cross
+        // one (part 3 holds that).
         assertFalse(parked.forcedInPhase,
                 "The collector force-stopped a thread during the hash phase, so the hash"
                         + " loop was not parked. Output: " + tail(fixed.output));

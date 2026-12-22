@@ -2174,7 +2174,8 @@ public final class DatabaseConformanceSuite {
     /// that buffer fails here every time; one longer than the script would free the buffer
     /// instead, which reads back intact often enough to pass. Hence the name's length and the
     /// script's padding. A port with no implementation installed (the JavaSE unit test) throws
-    /// from `exists`, which the function swallows: that port has no such buffer.
+    /// from `exists`, which the function swallows: that port has no such buffer. Nothing removes
+    /// a registered function, so `conf_probe` stays on the connection; no other check names it.
     private static void checkScriptOutlivesFunction(Database db, Reporter r) throws IOException {
         db.execute("DROP TABLE IF EXISTS conf_f1");
         db.execute("DROP TABLE IF EXISTS conf_f2");
@@ -2186,9 +2187,11 @@ public final class DatabaseConformanceSuite {
         db.createFunction("conf_probe", 0, new java.util.function.Function<Object[], Object>() {
             @Override
             public Object apply(Object[] args) {
+                // Whatever exists() does on a port -- answer, throw, or refuse a call made from
+                // inside a running statement -- the check is about the rest of the script.
                 try {
                     return Integer.valueOf(Database.exists(probe) ? 1 : 0);
-                } catch (RuntimeException err) {
+                } catch (Throwable err) {
                     return Integer.valueOf(-1);
                 }
             }
@@ -2209,6 +2212,8 @@ public final class DatabaseConformanceSuite {
             threw = err.getMessage();
         }
         int created = countTables(db, "conf_f1", "conf_f2");
+        db.execute("DROP TABLE IF EXISTS conf_f1");
+        db.execute("DROP TABLE IF EXISTS conf_f2");
         r.check(threw == null && created == 2,
                 "a script runs whole when a SQL function inside it calls into the platform, threw="
                 + threw + " created=" + created + " of 2");
