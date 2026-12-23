@@ -97,6 +97,10 @@ final class LoopParking {
         // CN1_LOOP_KEEP(ref); for every reference local the loop reads, emitted at
         // every exit. Filled when the region's entry is emitted.
         String keep = "";
+        // Backward jumps inside the region whose cycle reaches no exit, return or
+        // fall-through, so none of the keeps above: the keep goes on them too
+        // (cycleKeeps). Filled with keep.
+        java.util.Set<Integer> cycleKeeps = java.util.Collections.emptySet();
         // The C names of the reference locals the region reads, found at the
         // INSTRUCTION level by refCheck (every ALOAD, nested or not). keepAlive keeps
         // these whatever the rendered C looks like.
@@ -547,6 +551,7 @@ final class LoopParking {
         }
         if (i == r.entry) {
             r.keep = keepAlive(r, ins);
+            r.cycleKeeps = cycleKeeps(r, ins);
             b.append("    CN1_LOOP_PARK(threadStateData); /* parked loop ").append(r.id).append(" */\n");
         }
         // Render, then point exit branches at the trampolines and resume before every
@@ -559,11 +564,13 @@ final class LoopParking {
         if (!r.exits.isEmpty() && jumpTarget(x) != null) {
             text = redirect(r, text);
         }
-        if (i == r.end && r.exits.isEmpty() && !r.fallsThrough && r.keep.length() > 0) {
+        if (r.keep.length() > 0 && (r.cycleKeeps.contains(i)
+                || (i == r.end && r.exits.isEmpty() && !r.fallsThrough))) {
             // No exit and no fall-through: the loop leaves only by a throw (an index or a
             // null check inside it), so there is no exit for keepAlive's uses. Use the
             // locals on the back-edge instead, which every iteration passes. It still emits
-            // no instruction; it only keeps each object pointer in a register.
+            // no instruction; it only keeps each object pointer in a register. An inner
+            // cycle of an exiting loop can be the same (cycleKeeps).
             b.append("    ").append(r.keep).append('\n');
         }
         b.append(resumeBeforeReturn(text, r.keep));
@@ -580,6 +587,59 @@ final class LoopParking {
                 b.append("cn1lp_").append(r.id).append("_done: ;\n");
             }
         }
+    }
+
+    /// The backward jumps inside a region, other than its own back-edge, from which no
+    /// keep is reachable: `for (k...) { if (c) { for (;;) { s += a[i++]; } } ... }`
+    /// leaves its inner cycle only by the index check's throw, so from inside that
+    /// cycle no path reaches the outer loop's exits, and nothing there uses `a`: clang
+    /// may then hold only a pointer into its data, as for a loop with no exit at all.
+    ///
+    /// Every cycle in a list of instructions contains a backward jump, so a keep on
+    /// each such jump that reaches no keep covers every cycle that needs one. A loop
+    /// whose inner cycles reach an exit -- every ordinary nest -- gets none, and its
+    /// output is unchanged. A region holds no switch, no throw and no reference store
+    /// (disqualifier), so its control flow is jumps, returns and fall-through, and its
+    /// reference locals are never reassigned: reaching a use is being live. An edge
+    /// this misses (a return fused into another instruction) only adds a keep.
+    static java.util.Set<Integer> cycleKeeps(Region r, List<Instruction> ins) {
+        Map<Label, Integer> at = new HashMap<Label, Integer>();
+        for (int i = r.entry; i <= r.end; i++) {
+            if (ins.get(i) instanceof LabelInstruction) {
+                at.put(((LabelInstruction) ins.get(i)).getLabel(), i);
+            }
+        }
+        int n = r.end - r.entry + 1;
+        boolean[] reaches = new boolean[n];
+        for (int i = r.entry; i <= r.end; i++) {
+            Label t = jumpTarget(ins.get(i));
+            reaches[i - r.entry] = (t != null && !at.containsKey(t)) || isReturn(ins.get(i))
+                    || (i == r.end && (r.fallsThrough || r.exits.isEmpty()));
+        }
+        for (boolean changed = true; changed; ) {
+            changed = false;
+            for (int i = r.end; i >= r.entry; i--) {
+                if (reaches[i - r.entry]) {
+                    continue;
+                }
+                Instruction x = ins.get(i);
+                Label t = jumpTarget(x);
+                boolean goes = t != null && at.containsKey(t) && reaches[at.get(t) - r.entry];
+                boolean falls = !(x instanceof Jump && x.getOpcode() == Opcodes.GOTO) && i < r.end;
+                if (goes || (falls && reaches[i + 1 - r.entry])) {
+                    reaches[i - r.entry] = true;
+                    changed = true;
+                }
+            }
+        }
+        java.util.Set<Integer> out = new java.util.TreeSet<Integer>();
+        for (int i = r.entry; i < r.end; i++) {
+            Label t = jumpTarget(ins.get(i));
+            if (t != null && at.containsKey(t) && at.get(t) <= i && !reaches[i - r.entry]) {
+                out.add(i);
+            }
+        }
+        return out;
     }
 
     /// The reference locals a region reads, as CN1_LOOP_KEEP statements for its exits.

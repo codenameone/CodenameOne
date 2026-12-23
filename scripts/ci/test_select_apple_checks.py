@@ -48,6 +48,27 @@ class AppleSelectionTest(unittest.TestCase):
             self.assertEqual('true', apple.select(['scripts/ios/screenshots-metal-27/a.png'], event)['packaging'])
             self.assertEqual('true', apple.select(['scripts/ios/create-shared-scheme.py'], event)['packaging'])
 
+    def test_every_path_that_selects_scripts_ios_selects_a_suite(self):
+        # ci.yml calls scripts-ios when a path in its ci-members.json entry
+        # changed, and this selector then picks the suites. A path only the
+        # first lists starts the workflow and runs nothing: the theme bridges'
+        # compile check was wired into the Apple job that way, and a change to
+        # that test alone would have skipped it. Each glob is checked through a
+        # path it matches that the entry itself does not exclude.
+        import json
+        members = json.loads((apple.ROOT / '.github/ci/ci-members.json').read_text())
+        for event in ['pull_request', 'push']:
+            patterns = members['scripts-ios'][event]['paths']
+            for pattern in patterns:
+                if pattern.startswith('!'):
+                    continue
+                sample = (pattern.replace('**/', 'cn1-sample/').replace('**', 'cn1-sample/f.java')
+                          .replace('*', 'cn1sample').replace('?', 'q'))
+                self.assertTrue(apple.matches(sample, pattern), (pattern, sample))
+                if not apple.affected([sample], patterns):
+                    continue
+                self.assertEqual('true', apple.select([sample], event)['any'], (event, pattern, sample))
+
     def test_globs_match_github_path_semantics(self):
         self.assertTrue(apple.matches('foo.java', '**/*.java'))
         self.assertTrue(apple.matches('a/b/foo.java', '**/*.java'))

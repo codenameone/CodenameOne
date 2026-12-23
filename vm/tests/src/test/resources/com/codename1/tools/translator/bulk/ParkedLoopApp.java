@@ -157,6 +157,24 @@ public class ParkedLoopApp {
         }
     }
 
+    /// Parked as ONE region, and the loop exits, but the inner cycle `k == trap` enters
+    /// has no exit of its own: the index check is its only way out, so no path from it
+    /// reaches the outer loop's exit keeps. Its back-edge needs a CN1_LOOP_KEEP too.
+    /// (`trap` is an int: an array compare there fuses into a check the region refuses.)
+    static int scanToEnd(int[] a, int trap, int n) {
+        int s = 0;
+        for (int k = 0; k < n; k++) {
+            if (k == trap) {
+                int i = 0;
+                for (;;) {
+                    s += a[i++];
+                }
+            }
+            s += a[k];
+        }
+        return s;
+    }
+
     public static void fixtureMain(String[] args) throws Exception {
         byte[] b = new byte[100];
         for (int i = 0; i < b.length; i++) {
@@ -185,6 +203,12 @@ public class ParkedLoopApp {
             System.out.println("sumToEnd=" + sumToEnd(a));
         } catch (ArrayIndexOutOfBoundsException e) {
             System.out.println("sumToEnd ran off the end " + new StringBuilder("ok").append(a.length));
+        }
+        System.out.println("scanToEnd=" + scanToEnd(a, -1, 4));
+        try {
+            System.out.println("scanToEnd=" + scanToEnd(a, 2, 4));
+        } catch (ArrayIndexOutOfBoundsException e) {
+            System.out.println("scanToEnd ran off the end " + new StringBuilder("ok").append(a.length));
         }
         System.out.println("nested=" + nested(a, 40) + "," + nested(a, 1000));
         try {

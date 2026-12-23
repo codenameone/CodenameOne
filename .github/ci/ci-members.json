@@ -71,11 +71,9 @@
         "!docs/**",
         "scripts/build-fidelity-app.sh",
         "scripts/run-ios-fidelity-tests.sh",
-        "scripts/run-android-fidelity-tests.sh",
         "scripts/fidelity-app/**",
         "!scripts/fidelity-app/*-native-ref/**",
-        "CodenameOne/src/com/codename1/ui/plaf/**",
-        "native-themes/android-material/**"
+        "CodenameOne/src/com/codename1/ui/plaf/**"
       ]
     },
     "push": {
@@ -141,12 +139,9 @@
         "Ports/MacPort/**",
         "!maven/core-unittests/**",
         "scripts/build-fidelity-app.sh",
-        "scripts/run-android-fidelity-tests.sh",
         "scripts/run-ios-fidelity-tests.sh",
         "scripts/fidelity-app/**",
-        "!scripts/fidelity-app/*-native-ref/**",
-        "native-themes/android-material/**",
-        "Ports/Android/**"
+        "!scripts/fidelity-app/*-native-ref/**"
       ],
       "branches": [
         "master"

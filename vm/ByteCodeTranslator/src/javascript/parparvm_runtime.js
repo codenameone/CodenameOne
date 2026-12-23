@@ -5156,17 +5156,51 @@ function cn1_ivsDrive(r, mid) {
       step = r.next();
     }
     if (!step.done) {
-      const op = step.value;
-      if (op && op.op === "monitor_enter" && op.monitor && op.monitor.__monitor) {
-        const q = op.monitor.__monitor.entrants;
-        const at = q.indexOf(op.entrant);
-        if (at >= 0) q.splice(at, 1);
-      }
-      throw new Error("cn1_ivs: sync virtual dispatch reached a blocking method: " + mid);
+      const err = new Error("cn1_ivs: sync virtual dispatch reached a blocking method: " + mid);
+      cn1_ivsUnwind(r, step, err);
+      throw err;
     }
     return step.value;
   }
   return r;
+}
+// A suspension the scheduler will never see. Only a contended monitor_enter
+// registers anything before it gets there (its entrant), so that is withdrawn; a
+// wait has already released its monitor, and sleep, await and host calls register
+// nothing until handleYield.
+function cn1_ivsWithdraw(op) {
+  if (op && op.op === "monitor_enter" && op.monitor && op.monitor.__monitor) {
+    const q = op.monitor.__monitor.entrants;
+    const at = q.indexOf(op.entrant);
+    if (at >= 0) q.splice(at, 1);
+  }
+}
+// The body of a failed synchronous dispatch never resumes, so it is unwound as if
+// the blocking call had thrown `err`: every frame's catch-any handler runs on the
+// way out -- the monitorexit of a synchronized BLOCK, a Java finally -- and so does
+// the JavaScript finally a synchronized METHOD releases its monitor in. return()
+// would run only that last kind, and a body left suspended runs none: a
+// synchronized hashCode() that slept kept its monitor for good, and the next thread
+// to lock the object waited for ever (JsDrivenHashSleepApp). A body that catches
+// the error and blocks again gets it again; after a bounded number it is closed
+// with return(). Nothing that comes out of the body replaces the caller's error.
+function cn1_ivsUnwind(r, step, err) {
+  try {
+    for (let thrown = 0; thrown < 16;) {
+      if (step.value === _Yv) {
+        step = r.next();
+      } else {
+        cn1_ivsWithdraw(step.value);
+        step = r.throw(err);
+        thrown++;
+      }
+      if (step.done) return;
+    }
+  } catch (ignored) {
+    return;
+  }
+  cn1_ivsWithdraw(step.value);
+  try { r.return(undefined); } catch (ignored) { }
 }
 // Integer division and remainder by zero throw java.lang.ArithmeticException.
 // A JS division never throws -- 10 / 0 is Infinity, and | 0 makes it 0 -- so a

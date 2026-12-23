@@ -670,6 +670,16 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
                 stats['locks'] += 1
             if found_wrappers is not None and (not marker(ln, REASON) or marker(ln, WRAPPER_REASON)):
                 found_wrappers.add((name, cls))
+            if kind == 'lock' and holder_waits_reason(raw_lines[ln - 1] if ln <= len(raw_lines) else '') \
+                    and not marker(ln, THREAD_REASON) and name not in wrappers:
+                # A reason that says the holder waits is excluded from rule 5's "never wait"
+                # claims (guard_claim) because it is why the acquirer parks. Taken unparked, it
+                # is the opposite: the contender waits unparked behind a holder that blocks.
+                # It stands only where the line also says this thread never runs Java (rule 6
+                # verifies that) or the function is a wrapper (its callers are checked).
+                add(gpos, 5, 'lock `%s` is taken unparked, but its reason says the holder blocks; a Java'
+                    ' thread waiting here stalls the collector behind that holder -- park the acquirer'
+                    ' with CN1_YIELD_THREAD, or say on the line that this thread never runs Java' % text)
             what = {'block': 'blocking call', 'lock': 'lock', 'wrap': 'call to blocking wrapper'}[kind]
             add(gpos, 1, '%s `%s` outside a CN1_YIELD_THREAD/CN1_RESUME_THREAD region' % (what, text))
 
@@ -1005,6 +1015,12 @@ SOCKET_IO = re.compile(r'(?:send|sendto|recv|recvfrom|connect|accept|SSL_read|SS
 def guard_claim(line):
     """True when a `// cn1-blocking:` reason claims a lock's holders never wait."""
     return bool(GUARD_REASON.search(line)) and not HOLDER_WAITS.search(line)
+
+
+def holder_waits_reason(line):
+    """True when the line's `// cn1-blocking:` reason says a holder of the lock waits."""
+    m = REASON.search(line)
+    return m is not None and HOLDER_WAITS.search(line, m.start()) is not None
 THREAD_REASON = re.compile(r'//\s*cn1-blocking:.*(?:\bmain thread|\bnever r[au]ns? Java|\bnative[- ]only'
                            r'|\bnot a Java thread|\bonly (?:runs|reached) off a Java thread)', re.I)
 OBJC_METHOD = re.compile(r'^[ \t]*[-+]\s*\([^)]*\)\s*([A-Za-z_]\w*)', re.M)
@@ -1782,6 +1798,14 @@ SELF_TEST = [
      ' prepare(); pthread_mutex_unlock(&m); }'),
     ('rule 1: std::lock_guard', 1,
      'void f(void) { std::lock_guard<std::mutex> g(m); }'),
+    # The active contender of rule 5's "a reason that says the holder blocks" passing case:
+    # the same wording on an acquisition that is NOT parked.
+    ('rule 5: an unparked acquirer whose reason says the holder blocks', 5,
+     'void com_x_Y_a__(CODENAME_ONE_THREAD_STATE) {\n'
+     ' pthread_mutex_lock(&m); // cn1-blocking: the holder may block in usleep\n'
+     ' n++;\n pthread_mutex_unlock(&m);\n}\n'
+     'void h(void) {\n CN1_YIELD_THREAD;\n pthread_mutex_lock(&m);\n usleep(5);\n'
+     ' pthread_mutex_unlock(&m);\n CN1_RESUME_THREAD;\n}\n'),
 ]
 SELF_TEST_PASS = [
     ('I/O in an early exit that has unlocked',
@@ -1801,6 +1825,15 @@ SELF_TEST_PASS = [
      ' pthread_mutex_unlock(&m); if (x) { CN1_RESUME_THREAD_IF_ATTACHED(v); log(); CN1_YIELD_THREAD_IF_ATTACHED(v); }\n'
      ' CN1_RESUME_THREAD_IF_ATTACHED(v); }\n'
      'void g(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n n++; pthread_mutex_unlock(&m); send(s, b, n, 0); }\n'),
+    ('a holder-blocks reason on a parked acquirer, off a Java thread, and in a wrapper',
+     'void f(void) { CN1_YIELD_THREAD; pthread_mutex_lock(&m); // cn1-blocking: parked above; the holder blocks in send\n'
+     ' n++; pthread_mutex_unlock(&m); CN1_RESUME_THREAD; }\n'
+     'static void worker(void) { pthread_mutex_lock(&m); // cn1-blocking: worker thread, never runs Java;'
+     ' the holder may block in send\n n++; pthread_mutex_unlock(&m); }\n'
+     'static void stop(void) { pthread_join(t, 0); // cn1-blocking: wrapper; callers are checked\n'
+     ' pthread_mutex_lock(&m); // cn1-blocking: callers hold this thread parked; holders may block in send\n'
+     ' n++; pthread_mutex_unlock(&m); }\n'
+     'void g(void) { CN1_YIELD_THREAD; stop(); CN1_RESUME_THREAD; }\n'),
     ('a parking helper and a reasoned wrapper called inside a region',
      'static void yieldIt(void) { CN1_YIELD_THREAD; // cn1-parking-helper: callers pair it\n}\n'
      'static void w(void) { pthread_join(t, 0); // cn1-blocking: wrapper; callers are checked\n}\n'

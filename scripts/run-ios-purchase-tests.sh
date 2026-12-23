@@ -107,12 +107,13 @@ if [ -z "$DESTINATION" ]; then
   DESTINATION="platform=iOS Simulator,name=iPhone 16"
 fi
 
+# The simulator is booted after build-for-testing below, not here: xcodebuild
+# builds for a shut-down simulator by id. Booted during the cold build, it
+# starved the xcode-27 runner the StoreKit 2 leg uses, as it did the UI tests'
+# Metal leg (run-ios-ui-tests.sh): 445 of the app's 1,791 compile units in 49
+# minutes, until the step's limit, on master's nightly and on pull requests
+# alike. The diagnostics step after it then took 8 minutes just to start.
 SIMULATOR_ID="$(printf "%s" "$DESTINATION" | sed -n 's/.*id=\([^,]*\).*/\1/p')"
-if [ -n "$SIMULATOR_ID" ]; then
-  ri_log "Booting simulator $SIMULATOR_ID"
-  xcrun simctl boot "$SIMULATOR_ID" >/dev/null 2>&1 || true
-  xcrun simctl bootstatus "$SIMULATOR_ID" -b >/dev/null 2>&1 || true
-fi
 
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-$REPO_ROOT/artifacts}"
 mkdir -p "$ARTIFACTS_DIR"
@@ -198,6 +199,12 @@ ri_log "build-for-testing exit code: $BUILD_RC after $(( $(date +%s) - BUILD_STA
 if [ "$BUILD_RC" -ne 0 ]; then
   grep -E "error:|\*\* " "$BUILD_LOG" | tail -n 40 || true
   exit "$BUILD_RC"
+fi
+
+if [ -n "$SIMULATOR_ID" ]; then
+  ri_log "Booting simulator $SIMULATOR_ID"
+  xcrun simctl boot "$SIMULATOR_ID" >/dev/null 2>&1 || true
+  xcrun simctl bootstatus "$SIMULATOR_ID" -b >/dev/null 2>&1 || true
 fi
 
 # On a simulator that has never run StoreKit 2, the app's first launch

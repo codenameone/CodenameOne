@@ -272,6 +272,31 @@ final class BulkGeneratedCodeChecks {
         return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     }
 
+    /// The backward `goto label_X;` lines of a function body that a CN1_LOOP_KEEP line
+    /// directly precedes. An exit trampoline (`cn1lp_...: CN1_LOOP_KEEP(...)...; goto`)
+    /// is one line of its own and is not counted.
+    static int keptBackEdges(String body) {
+        String[] lines = body.split("\n");
+        int count = 0;
+        int offset = 0;
+        String previous = "";
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.startsWith("goto label_") && t.endsWith(";")) {
+                String label = t.substring("goto ".length(), t.length() - 1);
+                int defined = body.indexOf("\n" + label + ":\n");
+                if (defined >= 0 && defined < offset && previous.startsWith("CN1_LOOP_KEEP(")) {
+                    count++;
+                }
+            }
+            if (!t.isEmpty()) {
+                previous = t;
+            }
+            offset += line.length() + 1;
+        }
+        return count;
+    }
+
     /// LoopParking brackets exactly the loops that cannot change what the collector
     /// sees: present in the primitive loops, absent where the loop allocates or loads
     /// a reference from the heap.
@@ -288,6 +313,7 @@ final class BulkGeneratedCodeChecks {
             {"ParkedLoopApp_pickHash___", "true"},
             {"ParkedLoopApp_pickLength___", "true"},
             {"ParkedLoopApp_sumToEnd___", "true"},
+            {"ParkedLoopApp_scanToEnd___", "true"},
             {"ParkedLoopApp_allocating___", "false"},
             {"ParkedLoopApp_walk___", "false"},
         };
@@ -329,6 +355,17 @@ final class BulkGeneratedCodeChecks {
             // No exit to keep the array at: the keep must be on the back-edge.
             if (parked && e[0].contains("sumToEnd") && !body.contains("CN1_LOOP_KEEP(")) {
                 failures.add("ParkedLoopApp.c: sumToEnd parks with no exit and keeps nothing live");
+            }
+            // scanToEnd's inner cycle reaches none of the outer loop's exits, so its
+            // back-edge carries the keep; nested's inner cycles all reach an exit, so an
+            // ordinary nest gets none (its output is unchanged).
+            int keptBackEdges = keptBackEdges(body);
+            if (parked && e[0].contains("scanToEnd") && keptBackEdges == 0) {
+                failures.add("ParkedLoopApp.c: scanToEnd's exitless inner cycle keeps nothing live");
+            }
+            if (parked && e[0].contains("nested") && keptBackEdges != 0) {
+                failures.add("ParkedLoopApp.c: nested keeps on " + keptBackEdges
+                        + " inner back-edges, whose cycles all reach an exit");
             }
             if (parked && e[0].contains("pickHash")) {
                 java.util.Set<String> kept = new java.util.HashSet<>();
