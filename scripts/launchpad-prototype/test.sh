@@ -45,7 +45,8 @@ MVN=(mvn -B -ntp)
 if [ -n "${MAVEN_REPO_LOCAL:-}" ]; then
   MVN+=("-Dmaven.repo.local=$MAVEN_REPO_LOCAL")
 fi
-(cd "$WORK/app" && "${MVN[@]}" cn1:launchpad-prototype "-Dcn1.design=$DESIGN" -Dcn1.prototype=week)
+# The platform is named because this small application has a module for the browser alone.
+(cd "$WORK/app" && "${MVN[@]}" -Dcodename1.platform=javascript cn1:launchpad-prototype "-Dcn1.design=$DESIGN" -Dcn1.prototype=week)
 
 P="$WORK/app/common/launchpad/prototypes/week"
 unzip -q "$P/app.zip" -d "$WORK/bundle"
@@ -57,4 +58,4 @@ for f in "$P/prototype.json" "$P/shots/01-home.png" "$WORK/bundle/index.html" "$
   fi
 done
 # 390x844, the size the pages are drawn for: the first card, then the button over the last one.
-node "$HERE/../test-javascript-sandboxed-frame.mjs" "$WORK/bundle" 195,250 195,690
+node "$HERE/../test-javascript-sandboxed-frame.mjs" "$WORK/bundle" 195,245 195,730

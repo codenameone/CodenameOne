@@ -110,7 +110,8 @@ const address = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch();
 const failures = [];
 try {
-  const page = await browser.newPage();
+  // As high as the frame: a tap under the window's edge reaches nothing.
+  const page = await browser.newPage({ viewport: { width: 480, height: 900 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(address + '/');
