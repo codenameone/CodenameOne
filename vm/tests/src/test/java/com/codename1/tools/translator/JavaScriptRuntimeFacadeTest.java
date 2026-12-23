@@ -795,8 +795,12 @@ class JavaScriptRuntimeFacadeTest {
             return null;
         });
 
-        adapterClass.getMethod("handleKeyDown", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass)
-                .invoke(null, editingState, backsideHooks, keyDispatch, tabEvent);
+        Class<?> pressedKeysClass = loader.loadClass("com.codename1.impl.html5.JavaScriptKeyboardInteractionAdapter$PressedKeys");
+        java.lang.reflect.Constructor<?> pressedKeysConstructor = pressedKeysClass.getDeclaredConstructor();
+        pressedKeysConstructor.setAccessible(true);
+        Object pressedKeys = pressedKeysConstructor.newInstance();
+        adapterClass.getMethod("handleKeyDown", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
+                .invoke(null, editingState, backsideHooks, keyDispatch, tabEvent, pressedKeys);
         assertTrue(calls.contains("preventDefault"));
         assertTrue(calls.contains("setLastCharCode:65"));
         assertTrue(calls.contains("keyPressed:123"));
@@ -808,8 +812,8 @@ class JavaScriptRuntimeFacadeTest {
             if ("isShiftKey".equals(method.getName())) return true;
             throw new UnsupportedOperationException(method.getName());
         });
-        adapterClass.getMethod("handleKeyUp", backsideHooksClass, keyDispatchClass, eventViewClass)
-                .invoke(null, backsideHooks, keyDispatch, shiftEvent);
+        adapterClass.getMethod("handleKeyUp", backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
+                .invoke(null, backsideHooks, keyDispatch, shiftEvent, pressedKeys);
         assertTrue(calls.contains("setShiftKeyDown:false"));
         assertTrue(calls.contains("keyReleased:123"));
 
@@ -817,6 +821,110 @@ class JavaScriptRuntimeFacadeTest {
         adapterClass.getMethod("handleKeyPress", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass)
                 .invoke(null, editingState, backsideHooks, keyDispatch, tabEvent);
         assertTrue(calls.contains("editFocusedTextArea:arg"));
+    }
+
+    /// Two keys down at once -- ordinary fast typing -- must each come up as themselves. A
+    /// keyup carries no character, and the port reads a letter's code from the last character
+    /// typed, so the first key up was reported as the second. This drives the adapter in the
+    /// order a browser delivers the events: keydown, then keypress with the character, and the
+    /// queued handlers after both.
+    @Test
+    void keyboardAdapterReleasesEachOverlappingKeyWithTheCodeItWentDownWith() throws Exception {
+        Path sourceDir = Files.createTempDirectory("js-keyboard-release-src");
+        Path classesDir = Files.createTempDirectory("js-keyboard-release-classes");
+        Path packageDir = sourceDir.resolve(Paths.get("com", "codename1", "impl", "html5"));
+        Files.createDirectories(packageDir);
+        Files.copy(KEYBOARD_INTERACTION_ADAPTER_SOURCE, packageDir.resolve("JavaScriptKeyboardInteractionAdapter.java"));
+        CompilerHelper.CompilerConfig config = CompilerHelper.getAvailableCompilers("1.8").get(0);
+        assertEquals(0, CompilerHelper.compile(config.jdkHome, java.util.Arrays.asList(
+                "-source", config.targetVersion,
+                "-target", config.targetVersion,
+                "-d", classesDir.toString(),
+                packageDir.resolve("JavaScriptKeyboardInteractionAdapter.java").toString())));
+
+        URLClassLoader loader = new URLClassLoader(new URL[]{classesDir.toUri().toURL()});
+        String prefix = "com.codename1.impl.html5.JavaScriptKeyboardInteractionAdapter";
+        Class<?> adapterClass = loader.loadClass(prefix);
+        Class<?> eventViewClass = loader.loadClass(prefix + "$KeyEventView");
+        Class<?> editingStateClass = loader.loadClass(prefix + "$EditingState");
+        Class<?> backsideHooksClass = loader.loadClass(prefix + "$BacksideHooks");
+        Class<?> keyDispatchClass = loader.loadClass(prefix + "$KeyDispatch");
+        Class<?> pressedKeysClass = loader.loadClass(prefix + "$PressedKeys");
+        java.lang.reflect.Constructor<?> pressedKeysConstructor = pressedKeysClass.getDeclaredConstructor();
+        pressedKeysConstructor.setAccessible(true);
+        Object pressedKeys = pressedKeysConstructor.newInstance();
+
+        final java.util.List<Runnable> queued = new java.util.ArrayList<Runnable>();
+        final int[] lastCharCode = {0};
+        final java.util.List<Integer> pressed = new java.util.ArrayList<Integer>();
+        final java.util.List<Integer> released = new java.util.ArrayList<Integer>();
+        Object editingState = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{editingStateClass}, (proxy, method, args) -> false);
+        Object backsideHooks = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{backsideHooksClass}, (proxy, method, args) -> null);
+        Object keyDispatch = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{keyDispatchClass}, (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "nativeCallSerially":
+                case "callSerially":
+                    queued.add((Runnable) args[0]);
+                    return null;
+                case "setLastCharCode":
+                    lastCharCode[0] = (Integer) args[0];
+                    return null;
+                case "translateKeyCode": {
+                    // HTML5Implementation.getCode: a letter is its character, which keydown
+                    // and keyup do not carry, so the last one typed stands in
+                    java.lang.reflect.Method keyCode = eventViewClass.getMethod("getKeyCode");
+                    java.lang.reflect.Method charCode = eventViewClass.getMethod("getCharCode");
+                    int code = (Integer) keyCode.invoke(args[0]);
+                    if (code >= 'A' && code <= 'Z') {
+                        int c = (Integer) charCode.invoke(args[0]);
+                        return c != 0 ? c : lastCharCode[0];
+                    }
+                    return code;
+                }
+                case "keyPressed":
+                    pressed.add((Integer) args[0]);
+                    return null;
+                case "keyReleased":
+                    released.add((Integer) args[0]);
+                    return null;
+                default:
+                    return null;
+            }
+        });
+        java.lang.reflect.Method keyDown = adapterClass.getMethod("handleKeyDown", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass);
+        java.lang.reflect.Method keyPress = adapterClass.getMethod("handleKeyPress", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass);
+        java.lang.reflect.Method keyUp = adapterClass.getMethod("handleKeyUp", backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass);
+
+        // T down, h down, T up, h up
+        int[][] keys = {{'T', 'T'}, {'H', 'h'}};
+        for (int[] key : keys) {
+            keyDown.invoke(null, editingState, backsideHooks, keyDispatch, keyEvent(loader, eventViewClass, key[0], 0), pressedKeys);
+            keyPress.invoke(null, editingState, backsideHooks, keyDispatch, keyEvent(loader, eventViewClass, key[0], key[1]));
+            runQueued(queued);
+        }
+        for (int[] key : keys) {
+            keyUp.invoke(null, backsideHooks, keyDispatch, keyEvent(loader, eventViewClass, key[0], 0), pressedKeys);
+            runQueued(queued);
+        }
+
+        assertEquals(java.util.Arrays.asList((int) 'T', (int) 'h'), pressed);
+        assertEquals(java.util.Arrays.asList((int) 'T', (int) 'h'), released,
+                "T came up as T, not as the last character typed");
+    }
+
+    private static Object keyEvent(ClassLoader loader, Class<?> eventViewClass, final int keyCode, final int charCode) {
+        return java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{eventViewClass}, (proxy, method, args) -> {
+            if ("getKeyCode".equals(method.getName())) return keyCode;
+            if ("getCharCode".equals(method.getName())) return charCode;
+            if ("isShiftKey".equals(method.getName())) return keyCode == 'T';
+            throw new UnsupportedOperationException(method.getName());
+        });
+    }
+
+    private static void runQueued(java.util.List<Runnable> queued) {
+        while (!queued.isEmpty()) {
+            queued.remove(0).run();
+        }
     }
 
     @Test

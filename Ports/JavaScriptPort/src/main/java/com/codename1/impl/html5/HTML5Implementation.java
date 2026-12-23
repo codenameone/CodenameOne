@@ -253,6 +253,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // in keypressed because the charcode isn't passed to keydown and keyup
     // listeners -- only keypressed.
     private int lastCharCode;
+
+    // The code each held key went down with, which its keyup is reported with:
+    // JavaScriptKeyboardInteractionAdapter.PressedKeys says why lastCharCode cannot be used.
+    private final JavaScriptKeyboardInteractionAdapter.PressedKeys pressedKeys =
+            new JavaScriptKeyboardInteractionAdapter.PressedKeys();
     
     private List<ActionListener> mouseUpListeners = new ArrayList<ActionListener>();
     
@@ -3578,7 +3583,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     public boolean isShiftKey() {
                         return kevt.isShiftKey();
                     }
-                });
+                }, pressedKeys);
                 
             }
             
@@ -3661,7 +3666,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     public boolean isShiftKey() {
                         return kevt.isShiftKey();
                     }
-                }); 
+                }, pressedKeys);
                 
             }
             
