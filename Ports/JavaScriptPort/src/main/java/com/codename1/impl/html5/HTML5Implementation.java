@@ -11410,9 +11410,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
         return g(graphics).getFontDescent(resolveNativeFont(nativeFont));
     }
 
-    // Font.getDefaultFont() initially wraps null. Null is the platform's default
-    // font, including during native-theme initialization before a theme sets one.
-    // Android's ComboBox material icon measures it during startup (#5943).
     /// Gives the element that edits a text area the font and the rows of the text under it. The
     /// font shorthand has a line height of its own, so the row's is written after it.
     private static void setEditorFont(HTMLElement el, NativeFont font, TextArea ta) {
@@ -11422,6 +11419,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
     }
 
+    // Font.getDefaultFont() initially wraps null. Null is the platform's default
+    // font, including during native-theme initialization before a theme sets one.
+    // Android's ComboBox material icon measures it during startup (#5943).
     private NativeFont resolveNativeFont(Object nativeFont) {
         return nativeFont == null ? defaultFont : (NativeFont) nativeFont;
     }

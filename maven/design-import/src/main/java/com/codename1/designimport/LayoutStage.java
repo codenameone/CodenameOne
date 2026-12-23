@@ -24,6 +24,7 @@
 package com.codename1.designimport;
 
 import com.codename1.art.ArtNode;
+import com.codename1.art.GroupNode;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -412,8 +413,7 @@ final class LayoutStage {
                 sides(n, widens);
             } else if (n.layout == DNode.Layout.BOX_X && n.role != DNode.Role.TABS && n.right() <= root.right() + 1) {
                 if (widens) {
-                    n.padding[1] = own(n, "paddingRight");
-                    n.padding[3] = own(n, "paddingLeft");
+                    ownSides(n);
                     spread(n);
                 } else {
                     asDrawn(n);
@@ -423,6 +423,7 @@ final class LayoutStage {
         for (DNode c : n.children) {
             place(root, c, widens && (n.layout == DNode.Layout.BOX_Y ? c.align == DNode.Align.FILL
                     : n.layout == DNode.Layout.BORDER ? !"WEST".equals(c.slot) && !"EAST".equals(c.slot)
+                            && (n.role != DNode.Role.TOOLBAR || FormWalker.fillsNaturally(c))
                     : n.layout == DNode.Layout.GRID || n.layout == DNode.Layout.LAYERED && c.w >= n.w * 0.6));
         }
     }
@@ -431,8 +432,7 @@ final class LayoutStage {
     /// room the widest of them leaves, and Figma leaves out a padding of zero.
     private void sides(DNode n, boolean widens) {
         if (widens) {
-            n.padding[1] = own(n, "paddingRight");
-            n.padding[3] = own(n, "paddingLeft");
+            ownSides(n);
         } else {
             double left = n.w;
             double right = n.w;
@@ -444,8 +444,8 @@ final class LayoutStage {
             n.padding[3] = left;
         }
         double inner = n.w - n.padding[1] - n.padding[3];
-        String side = n.flow.getAttribute("counterAxisAlignItems");
         for (DNode c : n.children) {
+            String side = n.flow.getAttribute("counterAxisAlignItems");
             ImportSession.Override o = session.overrides.get(c.id);
             if (o != null && o.align != null) {
                 continue;
@@ -453,18 +453,45 @@ final class LayoutStage {
             if (c.w >= inner - 2 || c.source != null && ("STRETCH".equals(c.source.getAttribute("layoutAlign"))
                     || "FILL".equals(c.source.getAttribute("layoutSizingHorizontal")))) {
                 c.align = DNode.Align.FILL;
-            } else if ("CENTER".equals(side)) {
-                c.align = session.fillWidth && c.w >= inner * 0.8 ? DNode.Align.FILL : DNode.Align.CENTER;
             } else {
-                c.align = "MAX".equals(side) ? DNode.Align.RIGHT : DNode.Align.LEFT;
+                // What stands for a frame the import has left out is where it was in that frame,
+                // which is what the column has at its middle or its end.
+                if (c.source != null && !holds(n.flow, c.source)) {
+                    side = null;
+                }
+                if ("CENTER".equals(side)) {
+                    c.align = session.fillWidth && c.w >= inner * 0.8 ? DNode.Align.FILL : DNode.Align.CENTER;
+                } else {
+                    c.align = "MAX".equals(side) ? DNode.Align.RIGHT : DNode.Align.LEFT;
+                }
             }
             c.indent = Math.max(0, c.x - n.x - n.padding[3]);
         }
     }
 
-    /// Keeps the free space of a row that is as wide as it was drawn on every screen.
-    private static void asDrawn(DNode n) {
-        for (int i = 1; i < n.children.size(); i++) {
+    /// Whether a layer is directly in another.
+    private static boolean holds(ArtNode parent, ArtNode layer) {
+        if (parent instanceof GroupNode) {
+            for (ArtNode a : ((GroupNode) parent).getChildren()) {
+                if (a == layer) { // NOPMD CompareObjectsWithEquals - identity
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// The padding the design gives a node at its sides.
+    private static void ownSides(DNode n) {
+        n.padding[1] = own(n, "paddingRight") + n.insetRight;
+        n.padding[3] = own(n, "paddingLeft") + n.insetLeft;
+    }
+
+    /// Keeps the free space of a row that is as wide as it was drawn on every screen, and the
+    /// distances between its children unless the user set them.
+    private void asDrawn(DNode n) {
+        ImportSession.Override o = session.overrides.get(n.id);
+        for (int i = 1; i < n.children.size() && (o == null || o.gap == null); i++) {
             n.children.get(i).before = Math.max(0, n.children.get(i).x - n.children.get(i - 1).right());
         }
         n.padding[1] = Math.max(0, n.right() - n.children.get(n.children.size() - 1).right());
@@ -666,7 +693,7 @@ final class LayoutStage {
     /// Lays out a row whose free space is before its children or between them: "Cancel, Save" at
     /// the right, or a title and "See all" at the two ends. The sides stay at the edges at any
     /// width, and what is between them stays in the middle.
-    private static void spread(DNode n) {
+    private void spread(DNode n) {
         int count = n.children.size();
         double left = n.padding[3];
         double right = n.padding[1];
@@ -852,10 +879,12 @@ final class LayoutStage {
             root.centerCross = c.centerCross;
             root.freeAfter = c.freeAfter;
             root.flow = c.source;
+            root.insetLeft = Math.max(0, c.x - root.x);
+            root.insetRight = Math.max(0, root.right() - c.right());
             root.padding[0] = c.padding[0] + Math.max(0, c.y - root.y);
-            root.padding[1] = c.padding[1] + Math.max(0, root.right() - c.right());
+            root.padding[1] = c.padding[1] + root.insetRight;
             root.padding[2] = c.padding[2] + Math.max(0, root.bottom() - c.bottom());
-            root.padding[3] = c.padding[3] + Math.max(0, c.x - root.x);
+            root.padding[3] = c.padding[3] + root.insetLeft;
         }
     }
 
@@ -943,6 +972,8 @@ final class LayoutStage {
         content.reason = "the screen between its bars";
         new StructureStage(session).column(content);
         content.flow = root.flow;
+        content.insetLeft = root.insetLeft;
+        content.insetRight = root.insetRight;
         content.freeAfter = south == null && root.freeAfter;
         if (!middle.isEmpty()) {
             if (middle.get(0).freeBefore || content.freeAfter) {

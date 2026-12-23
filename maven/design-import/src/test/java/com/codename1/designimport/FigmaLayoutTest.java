@@ -149,6 +149,50 @@ class FigmaLayoutTest {
         assertTrue(placed.get("b")[0] >= placed.get("a")[0] + placed.get("a")[1] - 1, "b is beside a, not over it");
     }
 
+    @Test
+    void aGapTheUserSetIsKept() throws Exception {
+        String hugs = frame("row", "HORIZONTAL", "HUG", null, 0, 24, 148, chip("a", 24, 70), chip("b", 102, 70));
+        assertAt(place(column("MIN", hugs), 390, "node", "row", "gap", 40), "a", 24, "b", 134);
+        String end = frame("row", "HORIZONTAL", "FILL", "MAX", 0, 24, 342, chip("a", 218, 70), chip("b", 296, 70));
+        assertAt(place(column("MIN", end), 390, "node", "row", "gap", 40), "a", 186, "b", 296);
+    }
+
+    /// The screen's one frame gives its layout to the screen, and stays 16 from its edges.
+    @Test
+    void aFrameThatIsTheWholeScreenKeepsItsPlace() throws Exception {
+        String rows = frame("one", "HORIZONTAL", "HUG", null, 0, 274, 100, chip("a", 274, 46), chip("b", 328, 46)).replace("'y':0", "'y':80")
+                + "," + frame("two", "HORIZONTAL", "HUG", null, 0, 226, 148, chip("c", 226, 70), chip("d", 304, 70)).replace("'y':0", "'y':400")
+                + "," + text("words", 340).replace("'y':0", "'y':700");
+        String frame = "{'id':'body','type':'FRAME','name':'Body','fills':[],'layoutMode':'VERTICAL','counterAxisAlignItems':'MAX',"
+                + box(16, 0, 358, 844) + ",'children':[" + rows + "]}";
+        Map<String, double[]> placed = place(frame, 390);
+        assertAt(placed, "a", 274, "b", 328, "c", 226, "d", 304);
+        assertEquals(374, placed.get("words")[0] + placed.get("words")[1], 8, "words end where the frame does, whatever font draws them");
+    }
+
+    /// A plain frame with one thing in it is left out, and what was in it stays where it was.
+    @Test
+    void whatIsNotInTheMiddleIsNotCentred() throws Exception {
+        String frame = "{'id':'wide','type':'FRAME','name':'Frame 12','fills':[]," + box(45, 0, 300, 40)
+                + ",'children':[" + chip("a", 45, 120) + "]}";
+        assertAt(place(column("CENTER", frame, chip("b", 145, 100)), 390), "a", 45, "b", 145);
+    }
+
+    @Test
+    void aLoneItemAtTheEndOfARowKeepsItsHeight() throws Exception {
+        String tall = "'height':110";
+        String inner = frame("inner", "HORIZONTAL", "FILL", "MAX", 0, 92, 274,
+                chip("skip", 290, 76).replace("'height':40", "'height':32").replace("'y':0", "'y':119"))
+                .replace("'itemSpacing':8", "'itemSpacing':8,'layoutGrow':1,'layoutAlign':'STRETCH','paddingTop':4,'paddingBottom':4,"
+                        + "'counterAxisAlignItems':'CENTER'").replace("'y':0", "'y':80").replaceFirst("'height':40", tall);
+        String row = frame("row", "HORIZONTAL", "FILL", null, 0, 24, 342, chip("tall", 24, 60).replace("'height':40", tall), inner)
+                .replaceFirst("'height':40", tall);
+        Map<String, double[]> placed = place(column("MIN", row).replace("'height':40,'children'", tall + ",'children'"), 390);
+        assertAt(placed, "skip", 290);
+        assertEquals(32, placed.get("skip")[3], 8, "as high as it was drawn");
+        assertEquals(39, placed.get("skip")[2] - placed.get("tall")[2], 12, "in the middle of the row");
+    }
+
     /// Asserts where the parts begin: id, x, id, x. A pixel of the test's screen is more than one
     /// of the design's, and each width and padding is rounded to one.
     private static void assertAt(Map<String, double[]> placed, Object... expected) {
@@ -158,7 +202,7 @@ class FigmaLayoutTest {
     }
 
     /// Every part's x, width, y and height in the design's pixels, on a screen this wide.
-    private static Map<String, double[]> place(String column, int width) throws Exception {
+    private static Map<String, double[]> place(String column, int width, Object... set) throws Exception {
         File f = File.createTempFile("figma-layout", ".fig");
         Map<String, double[]> placed = new LinkedHashMap<String, double[]>();
         try {
@@ -169,13 +213,19 @@ class FigmaLayoutTest {
             DesignImportService s = new DesignImportService();
             Map<String, Object> path = new LinkedHashMap<String, Object>();
             path.put("path", f.getPath());
-            for (String op : new String[]{"open", "run"}) {
-                Map<String, Object> r = new DesignImportMcpTools(s).invokeOnEdt(op, "open".equals(op) ? path : new LinkedHashMap<String, Object>());
+            Map<String, Object> change = new LinkedHashMap<String, Object>();
+            for (int i = 0; i < set.length; i += 2) {
+                change.put((String) set[i], set[i + 1]);
+            }
+            for (String op : set.length > 0 ? new String[]{"open", "run", "set"} : new String[]{"open", "run"}) {
+                Map<String, Object> r = new DesignImportMcpTools(s).invokeOnEdt(op, "open".equals(op) ? path
+                        : "set".equals(op) ? change : new LinkedHashMap<String, Object>());
                 assertEquals(Boolean.TRUE, r.get("success"), op + " failed: " + r.get("error"));
             }
             CN.callSeriallyAndWait(() -> {
                 Preview p = Preview.build(s.getSession(), width);
                 double dp = Fidelity.dpPixels();
+                p.hideScrollBars();
                 p.snapshot((int) Math.round(width * dp), (int) Math.round(844 * dp));
                 for (Map.Entry<String, Component> e : p.components.entrySet()) {
                     Component c = e.getValue();

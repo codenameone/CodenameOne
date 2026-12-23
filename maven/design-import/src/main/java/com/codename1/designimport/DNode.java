@@ -78,6 +78,10 @@ public final class DNode {
     public double gap;
     /// top, right, bottom, left.
     public double[] padding = new double[4];
+    /// Where the frame whose layout this has taken over begins, from the left, and ends, from the
+    /// right: the frame's own padding comes after that.
+    double insetLeft;
+    double insetRight;
     public int columns;
     public Align align = Align.LEFT;
     /// Left offset inside the parent's padding, for a LEFT aligned child.

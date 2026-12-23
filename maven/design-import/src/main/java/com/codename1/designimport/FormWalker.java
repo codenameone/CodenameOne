@@ -193,7 +193,7 @@ final class FormWalker {
                 return false;
             }
         }
-        return n.children.size() > 1;
+        return n.children.size() > 1 || n.children.size() == 1 && "EAST".equals(n.children.get(0).slot);
     }
 
     /// How a child shorter than its row is kept to its height, which the row's layout would
