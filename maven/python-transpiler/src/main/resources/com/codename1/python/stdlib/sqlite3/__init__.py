@@ -674,7 +674,7 @@ class Cursor:
             dml = _kind(stmt)[2]
             conn = self.connection
             if dml and conn._autocommit == LEGACY_TRANSACTION_CONTROL \
-                    and conn._isolation_level is not None and not conn.in_transaction:
+                    and conn._isolation_level is not None and not conn._in_transaction:
                 conn._begin()
             total = 0
             for params in rows:
@@ -699,7 +699,7 @@ class Cursor:
             raise TypeError("executescript() argument must be str, not " + type(sql_script).__name__)
         self._check()
         conn = self.connection
-        if conn._autocommit == LEGACY_TRANSACTION_CONTROL and conn.in_transaction:
+        if conn._autocommit == LEGACY_TRANSACTION_CONTROL and conn._in_transaction:
             conn.commit()
         # CPython runs a script beside the cursor's own statement, so what the
         # last execute() left -- rowcount, description, the rows still to fetch,
@@ -852,7 +852,7 @@ class Cursor:
         # A script's statements run as written: CPython's executescript never
         # opens an implicit transaction, so an INSERT in one autocommits.
         if not script and dml and conn._autocommit == LEGACY_TRANSACTION_CONTROL \
-                and conn._isolation_level is not None and not conn.in_transaction:
+                and conn._isolation_level is not None and not conn._in_transaction:
             conn._begin()
         try:
             cols, rows, changes, rowid = _cn1sql.run(conn._handle, stmt, bound, query)
@@ -861,7 +861,7 @@ class Cursor:
         if ddl:
             conn._decltypes = {}
         if dml:
-            conn.total_changes += max(changes, 0)
+            conn._total_changes += max(changes, 0)
         if cols:
             self.description = tuple((self._colname(c), None, None, None, None, None, None) for c in cols)
             self._rows = self._convert(stmt, cols, rows)
@@ -995,8 +995,8 @@ class Connection:
         self.detect_types = detect_types
         self.row_factory = None
         self.text_factory = str
-        self.total_changes = 0
-        self.in_transaction = False
+        self._total_changes = 0
+        self._in_transaction = False
         # The names of the open savepoints, outermost first, while a SAVEPOINT
         # opened the transaction; None otherwise (see _savepoint).
         self._savepoints = None
@@ -1026,59 +1026,99 @@ class Connection:
         if self._closed:
             raise ProgrammingError("Cannot operate on a closed database.")
 
+    # These answer only while the connection is open, as CPython's do.
+    @property
+    def in_transaction(self):
+        self._check()
+        return self._in_transaction
+
+    @property
+    def total_changes(self):
+        self._check()
+        return self._total_changes
+
     @property
     def isolation_level(self):
+        self._check()
         return self._isolation_level
 
     @isolation_level.setter
     def isolation_level(self, value):
         if value is not None and str(value).upper() not in ("", "DEFERRED", "IMMEDIATE", "EXCLUSIVE"):
             raise ValueError("isolation_level string must be '', 'DEFERRED', 'IMMEDIATE', or 'EXCLUSIVE'")
-        if value is None and self.in_transaction and self._autocommit == LEGACY_TRANSACTION_CONTROL:
-            self.commit()
         self._isolation_level = value
+        if value is None:
+            # CPython commits whatever the autocommit mode, so under False the
+            # transaction ends and the next begins (and a closed connection
+            # refuses here, in commit()).
+            self.commit()
 
     @property
     def autocommit(self):
+        self._check()
         return self._autocommit
 
     @autocommit.setter
     def autocommit(self, value):
+        self._check()
         if value not in (True, False, LEGACY_TRANSACTION_CONTROL):
             raise ValueError("autocommit must be True, False, or sqlite3.LEGACY_TRANSACTION_CONTROL")
-        if value is True and self.in_transaction:
+        if value is True and self._in_transaction:
             self._commit_raw()
         self._autocommit = value
-        if value is False and not self.in_transaction:
+        if value is False and not self._in_transaction:
             self._begin()
 
     def _begin(self):
-        if self.in_transaction:
+        if self._in_transaction:
             raise OperationalError("cannot start a transaction within a transaction")
         try:
             _cn1sql.begin(self._handle)
         except OSError as e:
             raise _engine_error(e) from None
-        self.in_transaction = True
+        self._in_transaction = True
 
     def _commit_raw(self):
-        if not self.in_transaction:
+        if not self._in_transaction:
             raise OperationalError("cannot commit - no transaction is active")
         try:
             _cn1sql.commit(self._handle)
         except OSError as e:
+            # Whether the transaction outlives a commit that failed depends on
+            # the engine. SQLite keeps it, so a commit refused as locked can be
+            # tried again, and the server's Database does too; the device ports
+            # roll it back (Database.abandonFailedCommit). Ask, rather than
+            # assume either: left True over an ended one, rollback() failed and
+            # the next INSERT got no implicit BEGIN and committed at once.
+            if self._engine_idle():
+                self._in_transaction = False
+                self._savepoints = None
             raise _engine_error(e) from None
-        self.in_transaction = False
+        self._in_transaction = False
         self._savepoints = None
 
+    def _engine_idle(self):
+        # Whether the engine has no transaction open: a BEGIN it accepts says
+        # so, and is rolled back at once. One it refuses says one is open, or
+        # that the engine cannot tell us, and either way the flag stays.
+        try:
+            _cn1sql.begin(self._handle)
+        except OSError:
+            return False
+        try:
+            _cn1sql.rollback(self._handle)
+        except OSError:
+            pass
+        return True
+
     def _rollback_raw(self):
-        if not self.in_transaction:
+        if not self._in_transaction:
             raise OperationalError("cannot rollback - no transaction is active")
         try:
             _cn1sql.rollback(self._handle)
         except OSError as e:
             raise _engine_error(e) from None
-        self.in_transaction = False
+        self._in_transaction = False
         self._savepoints = None
 
     def _savepoint(self, control, stmt, bound):
@@ -1098,8 +1138,8 @@ class Connection:
         name = _savepoint_name(stmt)
         opened = self._savepoints
         if control == 4:
-            if not self.in_transaction:
-                self.in_transaction = True
+            if not self._in_transaction:
+                self._in_transaction = True
                 self._savepoints = [name]
             elif opened is not None:
                 opened.append(name)
@@ -1117,7 +1157,7 @@ class Connection:
             # one's commits the transaction it opened.
             del opened[i:]
             if not opened:
-                self.in_transaction = False
+                self._in_transaction = False
                 self._savepoints = None
         else:
             # ROLLBACK TO keeps the savepoint it names, and drops the ones inside it.
@@ -1174,24 +1214,37 @@ class Connection:
         # end. The context manager calls them, so it leaves it open too.
         if self._autocommit is True:
             return
-        if self.in_transaction:
-            self._commit_raw()
         if self._autocommit is False:
-            self._begin()
+            self._end(self._commit_raw)
+        elif self._in_transaction:
+            self._commit_raw()
 
     def rollback(self):
         self._check()
         if self._autocommit is True:
             return
-        if self.in_transaction:
-            self._rollback_raw()
         if self._autocommit is False:
-            self._begin()
+            self._end(self._rollback_raw)
+        elif self._in_transaction:
+            self._rollback_raw()
+
+    def _end(self, end):
+        # Under autocommit False, CPython runs COMMIT or ROLLBACK and then BEGIN.
+        # The first is run even with no transaction open -- a COMMIT in the SQL
+        # ended it -- so that case raises, and nothing begins. Once the
+        # transaction has ended, the next begins even when ending it raised (a
+        # commit that failed on a device port): the mode always has one open.
+        was_open = self._in_transaction
+        try:
+            end()
+        finally:
+            if was_open and not self._in_transaction:
+                self._begin()
 
     def close(self):
         if self._closed:
             return
-        if self._autocommit is False and self.in_transaction:
+        if self._autocommit is False and self._in_transaction:
             self._rollback_raw()
         self._closed = True
         _cn1sql.close(self._handle)
@@ -1203,7 +1256,14 @@ class Connection:
         if self._closed:
             raise ProgrammingError("Cannot operate on a closed database.")
         if exc_type is None:
-            self.commit()
+            try:
+                self.commit()
+            except BaseException:
+                # A commit that failed is rolled back, as CPython's context
+                # manager does, and its error is the one raised; a rollback
+                # that fails too raises its own, over it.
+                self.rollback()
+                raise
         else:
             self.rollback()
         return False

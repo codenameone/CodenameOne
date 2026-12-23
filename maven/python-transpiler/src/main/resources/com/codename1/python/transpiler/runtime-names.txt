@@ -342,6 +342,7 @@ _getframe
 _getstate
 _grouper
 _handle
+_in_transaction
 _init
 _is_flag_
 _is_protocol
@@ -366,6 +367,7 @@ _tee
 _text
 _thread
 _time
+_total_changes
 _tuplegetter
 _unhashable_values_
 _value2member_map_

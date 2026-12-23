@@ -1076,7 +1076,7 @@ public final class StdModules {
     /// in the last cursor and connection classes seen: resolved once per
     /// class rather than matched by name on every call.
     private static final String[] CURSOR_ATTRS = {"_closed", "connection", "_rows", "_pos", "description", "rowcount", "lastrowid", "row_factory"};
-    private static final String[] CONN_ATTRS = {"detect_types", "_autocommit", "in_transaction", "_isolation_level", "_handle", "_closed", "text_factory", "total_changes", "row_factory"};
+    private static final String[] CONN_ATTRS = {"detect_types", "_autocommit", "_in_transaction", "_isolation_level", "_handle", "_closed", "text_factory", "_total_changes", "row_factory"};
     private static final int C_CLOSED = 0;
     private static final int C_CONNECTION = 1;
     private static final int C_ROWS = 2;
@@ -1178,7 +1178,7 @@ public final class StdModules {
         int[] kf = connFields(conn);
         Object detect = conn.ownAt(kf[K_DETECT_TYPES], "detect_types");
         Object autocommit = conn.ownAt(kf[K_AUTOCOMMIT], "_autocommit");
-        Object inTransaction = conn.ownAt(kf[K_IN_TRANSACTION], "in_transaction");
+        Object inTransaction = conn.ownAt(kf[K_IN_TRANSACTION], "_in_transaction");
         Object isolation = conn.ownAt(kf[K_ISOLATION_LEVEL], "_isolation_level");
         Object handle = conn.ownAt(kf[K_HANDLE], "_handle");
         if (!isFalse(conn.ownAt(kf[K_CLOSED], "_closed")) || !(detect instanceof Long) || ((Long) detect).longValue() != 0
@@ -1232,7 +1232,7 @@ public final class StdModules {
                 cursor.storeAt(cf[C_ROWS], "_rows", PyTuple.EMPTY);
                 return failed;
             }
-            conn.storeAt(kf[K_IN_TRANSACTION], "in_transaction", Py.TRUE);
+            conn.storeAt(kf[K_IN_TRANSACTION], "_in_transaction", Py.TRUE);
         }
         PySql.Result r = c.runStatus(plan.stmt, bound, plan.query);
         if (r == null) {
@@ -1240,7 +1240,7 @@ public final class StdModules {
             return c.statusMessage();
         }
         if (plan.dml) {
-            Object total = conn.ownAt(kf[K_TOTAL_CHANGES], "total_changes");
+            Object total = conn.ownAt(kf[K_TOTAL_CHANGES], "_total_changes");
             long add = Math.max(r.changes, 0);
             Object sum;
             if (total instanceof Long && ((Long) total).longValue() < Long.MAX_VALUE - add) {
@@ -1249,7 +1249,7 @@ public final class StdModules {
             } else {
                 sum = Py.add(total, PyInt.of(add));
             }
-            conn.storeAt(kf[K_TOTAL_CHANGES], "total_changes", sum);
+            conn.storeAt(kf[K_TOTAL_CHANGES], "_total_changes", sum);
         }
         if (r.columns.length > 0) {
             Object[] rows = sqlRows(r);
