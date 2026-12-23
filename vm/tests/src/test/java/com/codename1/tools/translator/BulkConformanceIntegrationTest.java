@@ -362,6 +362,7 @@ class BulkConformanceIntegrationTest {
         "com/codename1/script/PyParser.java",
         "com/codename1/script/Range.java",
         "com/codename1/script/Scope.java",
+        "com/codename1/script/ScriptDebugger.java",
         "com/codename1/script/ScriptEngine.java",
         "com/codename1/script/ScriptError.java",
         "com/codename1/script/ScriptException.java",
