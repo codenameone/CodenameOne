@@ -97,9 +97,19 @@ static simd_float4x4 CN1MacOrtho(float left, float right, float bottom, float to
 - (void)cn1SendEditorKeyCommand:(int)command;
 @end
 
+/// Hardware key codes with a slot in pressedCodes. AppKit's virtual key codes
+/// are all below 128; a code past the table is released by its character.
+#define CN1_MAC_KEY_SLOTS 256
+
 @implementation METALView {
     NSTrackingArea *cn1TrackingArea;
     NSMutableIndexSet *consumedKeys;
+    /// The code each held key's press was delivered with, by hardware key code,
+    /// so that its release is delivered with the same one. The character changes
+    /// with the modifiers between down and up: a capital typed with Shift let go
+    /// first went down as 'T' and came up as 't', and Display drops a release
+    /// whose press it never saw, so the capital was never released.
+    int pressedCodes[CN1_MAC_KEY_SLOTS];
     NSUInteger selectionAnchor;
     BOOL selectionAnchorValid;
     /// The magnify gesture's factor since it began. AppKit reports increments;
@@ -1954,6 +1964,9 @@ static int CN1MacKeyCode(NSEvent *event) {
     if (code == 0) {
         return;
     }
+    if (event.keyCode < CN1_MAC_KEY_SLOTS) {
+        pressedCodes[event.keyCode] = code;
+    }
     if (self.cn1WindowId >= 0) {
         CN1MacWindowDeliverKey(self.cn1WindowId, code, YES);
         return;
@@ -2707,10 +2720,17 @@ static NSUInteger cn1ActiveEdge(NSRange sel, NSUInteger anchor) {
         [[self cn1ConsumedKeys] removeIndex:event.keyCode];
         return;
     }
+    // Taken before anything can return, so a release that is not delivered
+    // leaves nothing behind for the next one.
+    int pressed = 0;
+    if (event.keyCode < CN1_MAC_KEY_SLOTS) {
+        pressed = pressedCodes[event.keyCode];
+        pressedCodes[event.keyCode] = 0;
+    }
     if (!self.cn1InputEnabled) {
         return;
     }
-    int code = CN1MacKeyCode(event);
+    int code = pressed != 0 ? pressed : CN1MacKeyCode(event);
     if (code == 0) {
         return;
     }
