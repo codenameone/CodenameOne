@@ -7937,7 +7937,7 @@ public final class HttpServer {
             // `buffer` anew after each fill().
             for (int iter = kept.size() - 1 ; iter >= 0 ; iter--) {
                 byte[] old = (byte[]) kept.get(iter);
-                if (liveRequest == null || liveRequest.raw != old) {
+                if (liveRequest == null || liveRequest.raw != old) { //NOPMD CompareObjectsWithEquals - whether the request still reads this very array
                     kept.remove(iter);
                     ServerSocket.returnThreadBuffer(old);
                 }
