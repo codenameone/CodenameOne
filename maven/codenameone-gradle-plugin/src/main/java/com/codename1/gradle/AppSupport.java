@@ -303,7 +303,6 @@ final class AppSupport {
             t.getOutputs().upToDateWhen(x -> false);
         });
 
-        final File cssOutput = new File(layout.buildDir(), "generated/resources/cn1-css");
         TaskProvider<Cn1CssTask> css = project.getTasks().register("cn1Css", Cn1CssTask.class, t -> {
             common(t, project, layout, ext, userProperties);
             t.setDescription("Compiles src/main/css into theme.res");
@@ -322,7 +321,7 @@ final class AppSupport {
             t.getSources().from(project.provider(
                     () -> com.codename1.maven.CssImportDependencies.outside(layout.cssDir())));
             t.getCompilerClasspath().from(cssCompiler);
-            t.getOutputDirectory().set(cssOutput);
+            t.getOutputDirectory().set(cssOutputDir(layout));
             t.getWorkDirectory().set(cssWorkDir(layout));
             Provider<Set<ResolvedArtifactResult>> resolved = project.getConfigurations().getByName("compileClasspath")
                     .getIncoming().artifactView(v -> v.setLenient(true)).getArtifacts().getResolvedArtifacts();
@@ -341,7 +340,7 @@ final class AppSupport {
         // same one, whichever order the resource directories were declared in.
         project.getTasks().named(main.getProcessResourcesTaskName(),
                 org.gradle.language.jvm.tasks.ProcessResources.class,
-                t -> CssOutputWins.install(t, cssOutput));
+                t -> CssOutputWins.install(t, cssOutputDir(layout)));
 
         final Provider<List<String>> compileArtifacts = project.getConfigurations()
                 .getByName(main.getCompileClasspathConfigurationName()).getIncoming()
@@ -1446,6 +1445,14 @@ final class AppSupport {
     /// cn1Css's work directory, which the simulator reads its CSS inputs from.
     static File cssWorkDir(ProjectLayout layout) {
         return new File(layout.buildDir(), "css");
+    }
+
+    /// Where cn1Css writes. Read when a task is configured, never when the plugin is
+    /// applied: the build script, which runs after that, can move the build directory
+    /// (`layout.buildDirectory.set(file("out"))`), and a path taken earlier writes into
+    /// the old one.
+    static File cssOutputDir(ProjectLayout layout) {
+        return new File(layout.buildDir(), "generated/resources/cn1-css");
     }
 
     /// The simulator's live CSS reload inputs: what cn1Css recorded when it ran,
