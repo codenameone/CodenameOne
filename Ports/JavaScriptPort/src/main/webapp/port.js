@@ -2923,6 +2923,14 @@ bindNative([
   return reason == null ? null : jvm.createStringLiteral(String(reason));
 });
 
+bindNative([
+  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeOpenDialog_com_codename1_html5_js_dom_HTMLInputElement_R_int",
+  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeOpenDialog___com_codename1_html5_js_dom_HTMLInputElement_R_int"
+], function*(el) {
+  const opened = yield jvm.invokeHostNative("__cn1_open_input_file__", [{ el: jvm.unwrapJsValue(el) }]);
+  return opened | 0;
+});
+
 // Live camera (com.codename1.camera.Camera): getUserMedia, the <video> preview
 // and the capture <canvas> are all main-thread only -- and a MediaStream can't
 // cross the worker boundary -- so the whole media session runs on the host and

@@ -35,12 +35,12 @@ import com.codename1.html5.js.browser.Window;
 import com.codename1.html5.js.dom.Event;
 import com.codename1.html5.js.dom.EventListener;
 import com.codename1.html5.js.dom.HTMLButtonElement;
-import com.codename1.html5.js.dom.HTMLCanvasElement;
 import com.codename1.html5.js.dom.HTMLInputElement;
 import static com.codename1.impl.html5.HTML5Implementation.scaleCoord;
 import com.codename1.io.Log;
 import com.codename1.ui.Button;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.plaf.UIManager;
 public class FileChooser {
 
     
@@ -63,7 +63,7 @@ public class FileChooser {
     @JSBody(params={}, script="return jQuery('<input type=\"file\" multiple/>').get(0);")
     private static native HTMLInputElement createMultiFileInput_();
     
-    // The input lives on the page and fileEl only refers to it, so these three
+    // The input lives on the page and fileEl only refers to it, so these four
     // are bound in port.js and answered by the page (browser_bridge.js).
     private static native int nativeSelectedFileCount(HTMLInputElement el);
 
@@ -72,6 +72,14 @@ public class FileChooser {
     // Copies a selected file into the file store under the given key. Returns
     // null, or the reason why the file was not stored.
     private static native String nativeStoreSelectedFile(HTMLInputElement el, int index, String key);
+
+    // Opens the browser's file dialog: OPENED, NEEDS_CLICK when the page has no
+    // user activation or the browser refused, UNKNOWN when it cannot tell.
+    private static native int nativeOpenDialog(HTMLInputElement el);
+
+    private static final int OPENED = 1;
+    private static final int NEEDS_CLICK = 0;
+    private static final int UNKNOWN = -1;
 
     private static int captureSeq = 0;
 
@@ -199,29 +207,36 @@ public class FileChooser {
         createFileInput();
 
         final Window win = Window.current();
+        win.getDocument().getBody().appendChild(fileEl);
+        // The click that led here usually still allows it. Otherwise only a new
+        // click does, so the user gets a button to click.
+        if (nativeOpenDialog(fileEl) == OPENED) {
+            return;
+        }
         EventListener l = new EventListener() {
 
             @Override
             public void handleEvent(Event evt) {
-                fileEl.click();
-                if (clickBtn != null) {
-                    clickBtn.getParentNode().removeChild(clickBtn);
-                    clickBtn = null;
+                int opened = nativeOpenDialog(fileEl);
+                if (opened == NEEDS_CLICK) {
+                    // This click came through too late; the button stays for another.
+                    return;
                 }
+                if (opened == UNKNOWN) {
+                    fileEl.click();
+                }
+                removeButton();
             }
 
         };
-        //((HTMLCanvasElement)win.getDocument().getElementById("codenameone-canvas")).getStyle().setProperty("cursor", "pointer");
-        //((HTMLCanvasElement)win.getDocument().getElementById("codenameone-canvas")).addEventListener("click", l);
-        HTMLCanvasElement canvas = (HTMLCanvasElement)win.getDocument().getElementById("codenameone-canvas");
-        win.getDocument().getBody().appendChild(fileEl);
-        String browseText = "Click to browse...";
+        String browseText;
         Button nativeButton = new Button();
         if (this.capture != null) {
-            browseText = "Click to Access Camera";
+            browseText = UIManager.getInstance().localize("FileChooser.Camera", "Click to Access Camera");
             nativeButton.setText(browseText);
             nativeButton.setMaterialIcon(FontImage.MATERIAL_CAMERA);
         } else {
+            browseText = UIManager.getInstance().localize("FileChooser.Browse", "Click to browse...");
             nativeButton.setText(browseText);
             nativeButton.setMaterialIcon(FontImage.MATERIAL_FILE_UPLOAD);
         }
@@ -242,16 +257,10 @@ public class FileChooser {
                 (HTML5Implementation.NativeImage)nativeButton.toImage().getImage(), btn,
                 scaleCoord(nativeButton.getWidth())+"px", scaleCoord(nativeButton.getHeight())+"px");
 
+        // The text above is an image, so a screen reader needs it here.
+        btn.setAttribute("aria-label", browseText);
+
         clickBtn = btn;
-        
-        // WARNING:  While it is tempting to try to programmatically try to click the button 
-        // to initiate the file dialog without user intervention, this is NOT advisable as 
-        // some browsers block this file dialog opening and there's no good way to detect
-        // when this happens.  So, unfortunately, the best thing to do here is just
-        // suck it up and require the user to click twice.
-        //btn.click();
-        
-        
     }
     
     @JSBody(params={"label","l"}, script="return jQuery('<button class=\"btn btn-default\">'+label+'</button>').click(l).appendTo(jQuery('body')).get(0);")

@@ -798,6 +798,19 @@ The browser stores a file when its stream is flushed or closed. When there is no
 
 Some private windows have no IndexedDB. Files are then kept in local storage and share its limit.
 
+`Display.openGallery()`, `Display.openFileChooser()` and the camera open the browser's dialog directly when they're called in response to a click or a key press. A browser doesn't open the dialog without one, so a call from a timer or after a long request first shows a button for the user to click. Its text comes from these keys of the resource bundle:
+
+[cols="1,2"]
+|===
+|Key |Default text
+
+|`FileChooser.Browse`
+|Click to browse...
+
+|`FileChooser.Camera`
+|Click to Access Camera
+|===
+
 A file that the browser can't store isn't reported as picked. The listener is always called: its event has no source when the user cancels the dialog, or when no file could be stored.
 
 [id="browsercomponent-lifecycle", reftext="BrowserComponent Lifecycle"]

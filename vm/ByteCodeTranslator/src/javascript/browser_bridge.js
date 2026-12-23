@@ -5525,6 +5525,31 @@
     });
   });
 
+  // Opens the dialog of a file input: 1 when it opened, 0 when the user has to
+  // click first (no user activation, or the browser refused), -1 in a browser
+  // that cannot tell. Asked here and now, because the click that led to this
+  // call reached the worker first and its activation may have run out.
+  hostBridge.register('__cn1_open_input_file__', function(request) {
+    var el = resolveHostRef(request && request.el);
+    var activation = global.navigator && global.navigator.userActivation;
+    if (!el || !activation) {
+      return -1;
+    }
+    if (!activation.isActive) {
+      return 0;
+    }
+    try {
+      if (typeof el.showPicker === 'function') {
+        el.showPicker();
+      } else {
+        el.click();
+      }
+      return 1;
+    } catch (refused) {
+      return 0;
+    }
+  });
+
   // Live camera (com.codename1.camera.Camera). The whole getUserMedia/<video>/
   // capture-<canvas> session runs here on the main thread; the worker only holds
   // the opaque <video> host-ref.
