@@ -27,7 +27,9 @@ mvn cn1:launchpad-publish
 
 The first command imports every screen of a Figma, Sketch, PSD, SVG or HTML
 design, turns the links you drew between them into taps, and builds the result
-for the browser. The second puts it on your launch page. No product, server or
+for the browser. The second writes a starter launch page around it, a small file
+to put your own words in; run it again for a private preview, and with
+`-Dlive=true` to publish. No product, server or
 hosting is needed, and no design tool either: a folder of simple HTML pages,
 written by you or by a coding agent, is a design too.
 

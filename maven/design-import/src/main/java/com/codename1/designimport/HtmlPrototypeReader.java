@@ -528,7 +528,8 @@ public final class HtmlPrototypeReader {
         if (to != null && !"back".equals(to)) {
             String file;
             try {
-                file = URLDecoder.decode(to, "UTF-8");
+                // A plus sign is itself in a path; only a form's query has it for a space.
+                file = URLDecoder.decode(to.replace("+", "%2B"), "UTF-8");
             } catch (IOException ex) {
                 file = to;
             } catch (IllegalArgumentException ex) {

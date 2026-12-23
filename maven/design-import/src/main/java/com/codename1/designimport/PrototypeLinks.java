@@ -129,6 +129,8 @@ final class PrototypeLinks {
         final List<Link> links = new ArrayList<Link>();
         /// Components the links file says must not be linked.
         private final Set<String> unlinked = new HashSet<String>();
+        /// Whether a link of the whole frame was given to a component.
+        private boolean frameLinked;
 
         Screen(String name, String className) {
             this.name = name;
@@ -400,10 +402,13 @@ final class PrototypeLinks {
             Screen to = back ? null : screenOf(target);
             if (back || to != null && to != s) { // NOPMD CompareObjectsWithEquals - identity
                 // A link on the frame itself (tap anywhere, or go on after a delay) is given
-                // to the main button: a form has no component that is all of it.
-                Element e = s.frames.get(variant) == n ? mainButton(s) : elementFor(s, n, variant); // NOPMD CompareObjectsWithEquals - identity
+                // to the main button: a form has no component that is all of it. Once, since a
+                // phone's frame and a tablet's are one form and the second would take the next best.
+                boolean whole = s.frames.get(variant) == n; // NOPMD CompareObjectsWithEquals - identity
+                Element e = !whole ? elementFor(s, n, variant) : s.frameLinked ? null : mainButton(s);
                 if (e != null) {
                     s.add(e.tap(), to, Source.DESIGN);
+                    s.frameLinked |= whole;
                 }
             } else if (to == null) {
                 String line = "\"" + TreeBuilder.label(n) + "\" on \"" + s.name + "\" opens something that is not one of the screens.";

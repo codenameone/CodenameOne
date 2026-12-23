@@ -514,8 +514,9 @@ final class LayoutStage {
     }
 
     /// Lays out a row in which something takes the free space. A row holds one component that
-    /// does; several share the row when they are equal parts of it, and tabs do whatever they
-    /// measure, since each is a component of the bar and none may be put in a group.
+    /// does, with what is beside it on its sides. Several share the row when they are equal
+    /// parts of it, or tabs about as wide as each other. Each tab is a component of the bar, so
+    /// none may be put in a group with others.
     private static void growingRow(DNode n) {
         int count = n.children.size();
         int growing = 0;
@@ -527,14 +528,28 @@ final class LayoutStage {
             }
         }
         boolean tabs = n.role == DNode.Role.TABS;
-        if (growing > 1 && (tabs || growing == count && equalParts(n))) {
+        // A side of the row holds one component.
+        boolean groups = first > 1 || count - first > 2;
+        if (growing > 1 && (tabs && alike(n) || growing == count && equalParts(n))) {
             columns(n);
-        } else if (tabs || growing > 1 && (count > 3 || count == 3 && first == 0)) {
+        } else if ((tabs || growing > 1) && groups) {
             n.layout = DNode.Layout.BOX_X;
         } else if (growing > 0) {
             n.layout = DNode.Layout.BORDER;
             assignRowSlots(n, first);
         }
+    }
+
+    /// Whether no child of a row is more than twice as wide as another, as tabs around a round
+    /// button are, and an icon beside two buttons is not.
+    private static boolean alike(DNode n) {
+        double least = Double.MAX_VALUE;
+        double most = 0;
+        for (DNode c : n.children) {
+            least = Math.min(least, c.w);
+            most = Math.max(most, c.w);
+        }
+        return most <= 2 * least;
     }
 
     /// Makes a row's children its columns, each as wide as the others.

@@ -463,6 +463,36 @@ class PrototypeTest {
                 play(project, "com.example.shop.PrototypeTwo", "tap", "visitButton", "turn", "tap", "moreTablet", "tap", "leave"));
     }
 
+    /// The phone's frame and the tablet's both go on to Home by themselves. That is the main
+    /// button's link once, and not also the next button's.
+    @Test
+    void aLinkOfTheWholeFrameIsOneLink(@TempDir Path tmp) throws Exception {
+        String blue = fill("\"r\":0.1,\"g\":0.3,\"b\":0.9");
+        String goesOn = ",\"interactions\":[{\"trigger\":{\"type\":\"AFTER_TIMEOUT\"},\"actions\":[{\"type\":\"NODE\","
+                + "\"destinationId\":\"3:1\",\"navigation\":\"NAVIGATE\"}]}]";
+        List<String> frames = new ArrayList<String>();
+        for (int i = 1; i < 3; i++) {
+            double x = i == 1 ? 0 : 1500;
+            double w = i == 1 ? 390 : 834;
+            frames.add(node(i + ":1", "FRAME", i == 1 ? "Welcome / Phone" : "Welcome / Tablet", x, 0, w, i == 1 ? 844 : 1112,
+                    fill("\"r\":1,\"g\":1,\"b\":1") + goesOn + ",\"children\":[" + words(i + ":2", "Hello", x + 24, 100, 60, "") + ","
+                    + node(i + ":3", "FRAME", "Get started button", x + 24, 500, w - 48, 60, blue + ",\"children\":["
+                            + words(i + ":4", "Get started", x + 150, 520, 90, "") + "]") + ","
+                    + node(i + ":5", "FRAME", "Sign in button", x + 24, 600, w - 48, 48, blue + ",\"children\":["
+                            + words(i + ":6", "Sign in", x + 160, 614, 60, "") + "]") + "]"));
+        }
+        frames.add(frame("3:1", "Home", 450, "", words("3:2", "Your week", 24, 100, 100, "")));
+        frames.add(frame("4:1", "Sign in", 900, "", words("4:2", "Your address", 24, 100, 100, "")));
+        String json = "{\"name\":\"Whole\",\"document\":{\"id\":\"0:0\",\"type\":\"DOCUMENT\",\"name\":\"d\",\"children\":[{\"id\":\"0:1\","
+                + "\"type\":\"CANVAS\",\"name\":\"Page 1\",\"children\":[" + String.join(",", frames) + "]}]}}";
+        File out = new File(tmp.toFile(), "out");
+        String[] r = run("whole", project(tmp), write(new File(tmp.toFile(), "whole.fig"), json), out);
+        assertEquals("0", r[0], r[1]);
+        List<String> l = links(out);
+        assertTrue(l.contains("Welcome getStartedButton Home design"), l + "\n" + r[1]);
+        assertTrue(l.contains("Welcome signInButton Sign in name"), l + "\n" + r[1]);
+    }
+
     private static String tablet(String id, double x, String content) {
         return "<g id=\"" + id + "\" transform=\"translate(" + x + ",950)\"><rect width=\"834\" height=\"1112\" fill=\"#ffffff\"/>"
                 + content + "</g>";
@@ -518,7 +548,7 @@ class PrototypeTest {
     void aLinkMayNameItsOwnFolder(@TempDir Path tmp) throws Exception {
         File week = new File(tmp.toFile(), "week");
         List<File> pages = new ArrayList<File>();
-        for (String f : new String[]{"index.html", "task one.html"}) {
+        for (String f : new String[]{"index.html", "task one.html", "a+b.html"}) {
             write(new File(week, f), "x");
             pages.add(new File(week, f));
         }
@@ -527,15 +557,16 @@ class PrototypeTest {
             "../../task%20one.html", "/../task%20one.html", "https://example.com/task%20one.html", "/", ""};
         List<String> all = new ArrayList<String>(Arrays.asList(here));
         all.addAll(Arrays.asList(elsewhere));
+        all.add("a+b.html");
         for (String to : all) {
             List<List<Map<String, Object>>> dumps = new ArrayList<List<Map<String, Object>>>();
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 3; i++) {
                 dumps.add(Collections.singletonList(HtmlPrototypeReader.parseJson("{\"w\":390,\"h\":844,\"bg\":4294967295,\"root\":{\"ch\":["
                         + "{\"t\":\"a\",\"href\":\"" + to + "\",\"x\":10,\"y\":10,\"w\":100,\"h\":40,\"s\":{\"bg\":4278190335}}]}}")));
             }
             com.codename1.art.ArtNode page = HtmlPrototypeReader.buildPages(pages, dumps, null).getRoot().getChildren().get(0);
             List<com.codename1.art.ArtNode> in = ((com.codename1.art.GroupNode) ((com.codename1.art.GroupNode) page).getChildren().get(0)).getChildren();
-            assertEquals(Arrays.asList(here).contains(to) ? "page:task one.html" : null, in.get(in.size() - 1).getAttribute("linkTarget"), to);
+            assertEquals(Arrays.asList(here).contains(to) ? "page:task one.html" : to.startsWith("a+") ? "page:a+b.html" : null, in.get(in.size() - 1).getAttribute("linkTarget"), to);
         }
     }
 

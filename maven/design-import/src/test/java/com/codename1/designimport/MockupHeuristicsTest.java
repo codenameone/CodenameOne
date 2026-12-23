@@ -138,7 +138,17 @@ class MockupHeuristicsTest {
     void tabsThatShareTheBarAreAllItsOwn() {
         assertEquals("GRID A B C D", laidOut(autoLayout(DNode.Role.TABS, "ABCD", 90, 90, 90, 90)));
         assertEquals("GRID A B c D E", laidOut(autoLayout(DNode.Role.TABS, "ABcDE", 76, 76, 56, 76, 76)));
-        assertEquals("BOX_X a B c", laidOut(autoLayout(DNode.Role.TABS, "aBc", 60, 240, 60)));
+        assertEquals("BOX_X A b c", laidOut(autoLayout(DNode.Role.TABS, "Abc", 240, 60, 60)));
+        assertEquals("BOX_X a b C", laidOut(autoLayout(DNode.Role.TABS, "abC", 60, 60, 240)));
+        assertEquals("BORDER WEST=a CENTER=B EAST=C", laidOut(autoLayout(DNode.Role.TABS, "aBC", 40, 160, 160)));
+    }
+
+    /// A bar at the bottom of a screen is taken for tabs, and is often one wide button.
+    @Test
+    void theOnePartOfABarThatFillsItStretches() {
+        assertEquals("BORDER CENTER=A", laidOut(autoLayout(DNode.Role.TABS, "A", 360)));
+        assertEquals("BORDER WEST=a CENTER=B", laidOut(autoLayout(DNode.Role.TABS, "aB", 60, 300)));
+        assertEquals("BORDER WEST=a CENTER=B EAST=c", laidOut(autoLayout(DNode.Role.TABS, "aBc", 60, 240, 60)));
     }
 
     @Test
