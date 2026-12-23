@@ -62,7 +62,8 @@ public class OpenCodeVisualizerMojo extends AbstractCN1Mojo {
     @Parameter(defaultValue = "${plugin}", readonly = true)
     private PluginDescriptor guardPlugin;
 
-    /// The revision the branch is compared against; none shows the code alone.
+    /// The revision the branch is compared against. The default is what `cn1:ui-diff` last compared the
+    /// screens with; without such a comparison the code is shown alone.
     @Parameter(property = "codevisualizer.base", required = false)
     private String base;
 

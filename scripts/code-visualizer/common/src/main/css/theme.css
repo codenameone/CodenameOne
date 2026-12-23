@@ -506,6 +506,10 @@ VizCardTitle { cn1-derive: Label; font-family: "native:MainBold"; font-size: 3.2
 VizCardBody { background-color: transparent; padding: 1.6mm 0 0 0; margin: 0; }
 VizRow { background-color: transparent; border-bottom: 1px solid var(--separator-color, #ececec); padding: 1.2mm 0.6mm 1.2mm 0.6mm; margin: 0; }
 VizRowOn { cn1-derive: VizRow; background-color: rgba(47,107,255,0.10); }
+VizLegendChip { cn1-derive: Button; border: none; font-size: 2.5mm; color: var(--text-secondary-color, #5f5f5f); background-color: transparent; border-radius: 1.3mm; padding: 0.8mm 1.8mm 0.8mm 1.8mm; margin: 0 0.6mm 0 0.6mm; }
+VizLegendChip.pressed { background-color: rgba(127,127,127,0.14); }
+VizLegendChipOn { cn1-derive: VizLegendChip; color: var(--text-color, #1a1a1a); }
+VizCompare { background-color: var(--window-bg-color, #f3f3f3); font-family: "native:MainRegular"; font-size: 2.6mm; color: var(--text-secondary-color, #5f5f5f); padding: 0; margin: 0; }
 VizRowTitle { cn1-derive: Button; border: none; font-size: 2.8mm; color: var(--text-color, #1a1a1a); background-color: transparent; text-align: left; padding: 0; margin: 0; }
 
 @media (prefers-color-scheme: dark) {
@@ -528,10 +532,12 @@ VizRowTitle { cn1-derive: Button; border: none; font-size: 2.8mm; color: var(--t
     VizAction { color: var(--accent-color-dark); border: 1px solid var(--separator-color-dark); }
     VizLegend { background-color: var(--window-bg-color-dark); border: 1px solid var(--separator-color-dark); }
     VizSegButtonOn { background-color: var(--control-bg-color-dark); }
+    VizLegendChip { color: var(--text-secondary-color-dark); }
+    VizLegendChipOn { color: var(--text-color-dark); }
     VizCommitPicker { border: 1px solid var(--separator-color-dark); }
     VizCommitPickerOn { color: #ffffff; background-color: var(--accent-color-dark); }
     VizPopup { background-color: var(--control-bg-color-dark); }
-    VizSummary { background-color: var(--window-bg-color-dark); }
+    VizSummary, VizCompare { background-color: var(--window-bg-color-dark); }
     VizRow { border-bottom: 1px solid var(--separator-color-dark); }
     VizSnippet { border: 1px solid var(--separator-color-dark); }
     TreeNode { color: var(--text-color-dark); }

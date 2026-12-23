@@ -237,38 +237,11 @@ public class OpenSettingsMojo extends AbstractCN1Mojo {
         return properties == null ? null : properties.getProperty(key);
     }
 
-    /// Forward resolved session options rather than reparsing a shell command.
     /// Each argument is encoded separately so whitespace, newlines and equals
     /// signs in paths/property values survive the line-oriented binding.
     private String mavenArgumentsBinding() {
-        MavenSession session = getSession();
-        if (session == null || session.getRequest() == null) return "";
-        org.apache.maven.execution.MavenExecutionRequest request = session.getRequest();
-        java.util.List<String> args = new java.util.ArrayList<>();
-        if (request.getUserSettingsFile() != null && request.getUserSettingsFile().isFile()) {
-            args.add("--settings");
-            args.add(request.getUserSettingsFile().getAbsolutePath());
-        }
-        if (request.getGlobalSettingsFile() != null && request.getGlobalSettingsFile().isFile()) {
-            args.add("--global-settings");
-            args.add(request.getGlobalSettingsFile().getAbsolutePath());
-        }
-        if (request.isOffline()) args.add("--offline");
-        if (request.isUpdateSnapshots()) args.add("--update-snapshots");
-        if (request.isNoSnapshotUpdates()) args.add("--no-snapshot-updates");
-        for (String profile : request.getActiveProfiles()) args.add("-P" + profile);
-        for (String profile : request.getInactiveProfiles()) args.add("-P!" + profile);
-        java.util.Properties user = session.getUserProperties();
-        if (user != null) {
-            for (String key : new java.util.TreeSet<String>(user.stringPropertyNames())) {
-                args.add("-D" + key + "=" + user.getProperty(key));
-            }
-        }
-        if (request.getLocalRepositoryPath() != null) {
-            args.add("-Dmaven.repo.local=" + request.getLocalRepositoryPath().getAbsolutePath());
-        }
         StringBuilder out = new StringBuilder();
-        for (String arg : args) {
+        for (String arg : childMavenArguments()) {
             out.append(bindingValue("mavenArgument", java.util.Base64.getEncoder()
                     .encodeToString(arg.getBytes(StandardCharsets.UTF_8))));
         }

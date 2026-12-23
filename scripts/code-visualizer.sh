@@ -65,15 +65,16 @@ jar="$app/javase/target/codenameone-code-visualizer-$version.jar"
 # the jar: running a stale build is how an edit seems to "not work".
 # code-model reads Java through the in-tree compiler (maven/javac), so an edit there counts too.
 model_src="$here/maven/code-model/src/main"
+screens_src="$here/maven/ui-model/src/main"
 javac_src="$here/vm/JavaCompiler/src"
 if [ ! -f "$jar" ]; then
   ( source "$here/tools/env.sh" >/dev/null
     cd "$here/maven" && mvn -q -B -Plocal-dev-javase -Dmaven.repo.local="$repo" -DskipTests \
-      -pl code-model,javase -am install
+      -pl code-model,ui-model,javase -am install
     cd "$app" && mvn -q -B -Pexecutable-jar -Dmaven.repo.local="$repo" -DskipTests install )
-elif [ -n "$(find "$model_src" "$javac_src" "$app/common/src" "$app/javase/src" -newer "$jar" -type f | head -1)" ]; then
+elif [ -n "$(find "$model_src" "$screens_src" "$javac_src" "$app/common/src" "$app/javase/src" -newer "$jar" -type f | head -1)" ]; then
   ( source "$here/tools/env.sh" >/dev/null
-    cd "$here/maven" && mvn -q -B -Dmaven.repo.local="$repo" -DskipTests -pl code-model -am install
+    cd "$here/maven" && mvn -q -B -Dmaven.repo.local="$repo" -DskipTests -pl code-model,ui-model -am install
     cd "$app" && mvn -q -B -Pexecutable-jar -Dmaven.repo.local="$repo" -DskipTests install )
 fi
 java_bin="java"

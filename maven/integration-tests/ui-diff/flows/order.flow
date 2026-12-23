@@ -1,0 +1,7 @@
+# What the application starts with: a flow without a `form` line begins there.
+shot First
+# An order needs an email address and a tap, which no constructor can stand in for.
+form com.example.CartForm
+type Email = me@example.com
+tap Pay now
+shot Placed

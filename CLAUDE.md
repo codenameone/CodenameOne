@@ -180,7 +180,7 @@ build plugins share), `project-model` (the project-layout API),
 `design-import` (the Design Import engine),
 `android-res-compiler` and `android-compat` (the Android compatibility
 runtime), `codenameone-gradle-plugin`, `javac` (the in-tree Java compiler,
-`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer), `db-model` (DB Studio's ORM and schema analyzer) and `python-transpiler`, plus `python-runtime` in a step of
+`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer), `db-model` (DB Studio's ORM and schema analyzer), `ui-model` (the engine of `cn1:ui-diff`) and `python-transpiler`, plus `python-runtime` in a step of
 its own on JDK 17 (it compiles at release 17), then enforces the result in
 `.github/scripts/generate-quality-report.py`. `cil-translator` and
 `unity-compat` (the Unity compatibility translator and runtime) are held to the
@@ -199,7 +199,7 @@ it runs only when the Unity tree itself changes, so a change to the core's
   `vm/ByteCodeTranslator/`, `maven/codenameone-maven-plugin/`,
   `maven/build-engine/`, `maven/project-model/`, `maven/design-import/`,
   `maven/android-res-compiler/`, `maven/android-compat/`,
-  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`, `maven/db-model/`,
+  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`, `maven/db-model/`, `maven/ui-model/`,
   `maven/python-transpiler/`, `maven/python-runtime/`,
   `maven/cil-translator/`, `maven/unity-compat/`), scoped to the
   class or method it applies to and with a comment explaining why. Keep the
@@ -214,7 +214,7 @@ To reproduce the SpotBugs gate locally:
 ```bash
 source tools/env.sh   # JDK 8
 cd maven && mvn -B -DskipTests=true -Pcompile-android \
-  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model,db-model -am verify
+  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model,db-model,ui-model -am verify
 mvn -B -DunitTests -DskipTests=true -pl core-unittests verify
 mvn -B -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify
 ```
@@ -1756,6 +1756,76 @@ caught real regressions there: `pr.yml`, the `scripts-*` device suites, the
 ParparVM tests, `linux-build-run`, the docs and source gates.
 `scripts/check-cn1lib-native-coverage.py` accepts a cn1lib as covered when
 its module is in the `pull_request` paths and the workflow runs nightly.
+
+### UI diff: every screen before and after a change
+
+`mvn cn1:ui-diff` (Gradle `cn1UiDiff`) builds the merge base and the working tree,
+captures every screen of both and reports what changed, down to the CSS rule or class
+behind it. `maven/ui-model` is the engine; the goal, the Gradle task, the `ui-diff.jar`
+a run leaves behind and the Code Visualizer's Screens view all read its `report.json`
+and share one review file, `ui-review.jsonl`.
+
+- **It is bound to no phase and never fails on a difference** unless `expect` is set.
+- **There are no goldens.** Do not add an image to compare with: the base is a commit.
+- **The capture tools are the skill's own** `DumpForm.java` and `UiShots.java`, packed
+  into the engine's jar by its pom. They also run against the base's release, so they
+  may only use API old releases have. `FormModelWriter` in the JavaSE port writes the
+  same lines for `sim_screen_capture`, and `FormModelWriterTest` holds the two equal: a
+  new field goes into both.
+- **An answer to an agent leaves nothing out.** Approved, unstable and uncaptured
+  screens are always in the report; only the visualizer's window hides approved ones.
+- **A change's id comes from the base side** (`Change.key`), so an approval survives a
+  second rewording as "reopened". Building it from the current side loses the approval. An
+  added component has no base side: its id is the base key of the parent it was put into and
+  its own part.
+- **What a run builds is cached by commit and settings.** A change to what `Project`
+  builds needs a higher `UiDiffRun.CACHE_FORMAT`, or old captures of the base are compared.
+- **A change that moved everything explains the moving and nothing else.** `Shown` lays each
+  component over itself wherever it went, so a swapped picture is found under a new row, and
+  a move or a resize only follows from changes that add up to it (`Layout`): a label that
+  got a letter longer does not explain a button sixty pixels taller, and neither does noise.
+  The list names the resizes it files under another change: that they follow is worked out.
+- **A picture in another size cannot be laid over itself.** `Shown.isAnother` gives a
+  custom-painted component that was resized a line of its own, and never "follows".
+- **The same change in light and dark is one**, also when an app has its own style names for
+  dark mode (`ScreenDiff.isOtherMode`): the place in the tree tells, not the style.
+- **A wrong pointer to code is worse than none** (`SourceChanges`). A line that was only put
+  elsewhere explains a component that moved, came or went, and nothing about how one reads; a
+  line that says something else makes another component of that style. The trees are needed
+  for this: `ScreenDiff.letGo` comes after the causes are known.
+- **One window is about one change.** Opened without a base, the Code Visualizer compares the code
+  with the commit the screens were compared with (`UiModelSession.comparedWith`, `ui follow`), so
+  Summary, Highlights and Graph are there beside Screens.
+- **Every capture has storage and preferences of its own** (`DumpForm --stable`). The simulator
+  keeps SecureStorage in `java.util.prefs`, and a sign-in there reached the next capture.
+- **Noise is judged for each size and mode, kind and property**, by a second capture of
+  the same code. Never drop a change because its component is noisy elsewhere, and list
+  what is dropped: a reported difference nobody made and a hidden one are both bugs.
+  Of what varies, the part both captures agree on is still compared (`Noise.steady`): the
+  words around a number, the size of a random picture. What varies cannot explain the size or
+  place of what does not (`Layout.isApart`).
+- **What only moved has the state of the change that moved it** (`Report.settle`), whatever
+  state it had with an earlier verdict, unless somebody rejected it by its own id. That never
+  goes for a new resize.
+- **A print has two halves** (`Change.Sighting.print`): all that was seen, and that without
+  what depends on the moment (`Unsteady`). A verdict holds while either is the same. With
+  one half, an approval of "Updated 10:01" ends a minute later, or one of a screen whose
+  second capture found something random by chance. Whatever goes into one half needs its
+  counterpart in the other. A component that is new also says where it stands
+  (`FormDiff.standing`): its pixels do not.
+- **A text like a date is in neither half but in a list after them** (`ClockText.dated`), with
+  how the date is written: "Open Mon to Fri" is today on two days of the week. What such a
+  text can push around is another on those days, so `Unsteady` works out both and
+  `Change.either` keeps them; the wider one counts only when other texts are the day's.
+- **A capture sets the look of the simulated system, not only the application's** (`DumpForm.systemLook`):
+  one that follows the system calls `setDarkMode(null)` at its start and was captured light twice. Dark
+  pictures that are the light ones are said to be (`Report.AS_LIGHT`, and a note when all are).
+- **What could not be compared is said**, never read as "no difference": a missing
+  screen, a missing size (`gaps`), an unknown base revision, an unchecked rejection. A new
+  form that crashes is `added`, never `uncovered`: the change did that.
+- `maven/integration-tests/ui-diff-test.sh` (`archetype-smoke.yml`) makes one change of
+  each kind to a generated project and audits the result from the shell. The engine's
+  unit tests run in `code-visualizer.yml`.
 
 ### Integration Tests
 
