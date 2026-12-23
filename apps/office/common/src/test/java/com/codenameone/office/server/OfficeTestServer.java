@@ -54,6 +54,14 @@ public final class OfficeTestServer {
                 new KeyApiExchange(ServerStorageEndToEndTest.keys(server, user), user), new KeyPins()));
     }
 
+    /// A provider for the device whose keys are `id`'s: the same device again, as an app
+    /// that started again is.
+    public ServerStorageProvider device(DeviceIdentity id) {
+        String user = id.getMember();
+        return new ServerStorageProvider(api(user), new E2eeClient(id,
+                new KeyApiExchange(ServerStorageEndToEndTest.keys(server, user), user), new KeyPins()));
+    }
+
     /// Holds every create and save answer from now until [#release()], or stops holding.
     public void hold(boolean on) {
         holding = on;

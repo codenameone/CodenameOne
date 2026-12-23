@@ -30,6 +30,7 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
+import com.codenameone.office.e2ee.DeviceIdentity;
 import com.codenameone.office.e2ee.RecoveryKey;
 import com.codenameone.office.server.OfficeTestServer;
 import com.codenameone.office.server.ServerStorageProvider;
@@ -193,6 +194,35 @@ public class DeviceSetupPagesTest {
         final int[] state = new int[1];
         UserInput.onEdt(() -> state[0] = setup(next));
         assertEquals(ServerStorageProvider.DEVICE_TRUSTED, state[0]);
+    }
+
+    /// The order it happens in: a new device signs in and says to open the app on a device
+    /// already signed in, and that app starts. Starting, it published its own keys over the
+    /// account's one record, where the new device had left its keys to be approved: it never
+    /// asked, and the new device waited for good.
+    @Test
+    public void aTrustedDeviceStartedAfterTheNewOneSignedInStillAsksToApproveIt() {
+        OfficeTestServer server = new OfficeTestServer();
+        String user = user();
+        final DeviceIdentity phone = DeviceIdentity.generate(user);
+        final ServerStorageProvider before = server.device(phone);
+        UserInput.onEdt(() -> recoveryKeyOf(before));
+        final ServerStorageProvider next = server.withKeys(user);
+        final String[] code = new String[1];
+        UserInput.onEdt(() -> {
+            assertEquals(ServerStorageProvider.DEVICE_WAITING, setup(next));
+            code[0] = next.ownApprovalCode();
+        });
+        // the same phone, its app started again
+        Ran ran = show(server.device(phone));
+        assertOnAPage("New device");
+        assertEquals(code[0].substring(0, 3) + " " + code[0].substring(3),
+                ((Label) UserInput.byName("device.code")).getText());
+        press("device.approve");
+        assertEquals(1, ran.count);
+        final int[] state = new int[1];
+        UserInput.onEdt(() -> state[0] = setup(next));
+        assertEquals(ServerStorageProvider.DEVICE_TRUSTED, state[0], "the new device is still waiting");
     }
 
     @Test

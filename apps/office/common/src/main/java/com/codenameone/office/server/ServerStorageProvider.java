@@ -610,6 +610,13 @@ public final class ServerStorageProvider implements StorageProvider {
             // asked again while waiting: re-read the chain, or an approval made on
             // another device is never seen and this one waits forever
             e2ee().load();
+        } else if (awaitsApproval()) {
+            // the account has one published record, and a new device of it left its keys
+            // there to be approved. Publishing this device's keys would replace them: the
+            // request the person opened this device to approve was gone before it was
+            // asked, and the new device waited for good. Approving publishes for it; not
+            // publishing again this run keeps a save or an open from replacing it either
+            published = true;
         } else {
             publishOnce();
         }
@@ -665,6 +672,13 @@ public final class ServerStorageProvider implements StorageProvider {
         }
         e2ee().approve(k);
         return true;
+    }
+
+    // a device the account's chain vouches for, starting, while another device of the
+    // account waits for approval
+    private boolean awaitsApproval() throws IOException {
+        e2ee().load();
+        return e2ee().isTrusted() && e2ee().pendingDevice() != null;
     }
 
     private void publishOnce() throws IOException {
