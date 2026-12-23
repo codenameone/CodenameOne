@@ -2661,15 +2661,27 @@
 
   // BrowserComponent messages. Only the main thread can compare the window a message came
   // from with the window of an iframe, so one listener here hands each message to the
-  // component whose page posted it. A message from any other window belongs to none.
+  // component whose page posted it: the page itself, a frame in it, or a window it opened,
+  // such as the one of a payment provider. A message from any other window belongs to none.
   var browserMessageListeners = [];
+
+  function belongsToPage(source, page) {
+    // These two properties can be read whatever the origin is. The limit is there because
+    // windows can be made to open each other in a circle.
+    for (var win = source, i = 0; win && i < 32; i++) {
+      if (win === page) return true;
+      win = win.parent && win.parent !== win ? win.parent : win.opener;
+    }
+    return false;
+  }
 
   function deliverBrowserMessage(event) {
     if (!event.source) {
       return;
     }
     for (var i = 0; i < browserMessageListeners.length; i++) {
-      if (browserMessageListeners[i].iframe.contentWindow === event.source) {
+      var page = browserMessageListeners[i].iframe.contentWindow;
+      if (page && belongsToPage(event.source, page)) {
         var data = event.data;
         browserMessageListeners[i].callback(data == null || typeof data === 'object' ? null : String(data));
         return;

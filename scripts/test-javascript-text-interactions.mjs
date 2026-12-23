@@ -346,3 +346,26 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
   assert.equal(send('pointerdown', screen).stopped, false, 'a missing answer does not block the page for good');
   console.log('PASS keys typed while a text field is left reach the next one');
 }
+
+// Which component a posted message belongs to.
+vm.runInContext(extract('belongsToPage'), context);
+const appWindow = { opener: null };
+appWindow.parent = appWindow;
+const pageWindow = { parent: appWindow }, otherPage = { parent: appWindow };
+const nested = { parent: { parent: pageWindow } };
+const popup = opener => { const win = { opener }; win.parent = win; return win; };
+for (const [source, expected, what] of [
+  [pageWindow, true, 'the page'],
+  [nested, true, 'a frame in a frame of the page'],
+  [popup(pageWindow), true, 'a window the page opened'],
+  [popup(nested), true, 'a window a frame of the page opened'],
+  [otherPage, false, 'the page of another component'],
+  [appWindow, false, 'the application'],
+  [popup(appWindow), false, 'a window the application opened'],
+  [{ parent: null, opener: null }, false, 'a closed window']
+]) {
+  assert.equal(context.belongsToPage(source, pageWindow), expected, what);
+}
+const circle = popup(null);
+circle.opener = popup(circle);
+assert.equal(context.belongsToPage(circle, pageWindow), false, 'windows that opened each other');

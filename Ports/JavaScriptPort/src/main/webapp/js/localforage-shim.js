@@ -408,7 +408,8 @@
   // Files written by a build that knew only localStorage are moved over when the
   // store is first used. One that could not be moved stays where it is, and a
   // copy in localStorage always wins over IndexedDB: only an older build, or a
-  // page that had no IndexedDB, writes one, so it is never the older of the two.
+  // page that had no IndexedDB, writes one, so it is not the older of the two --
+  // unless the page ended between the two steps of writeFileValue().
   var FILE_PREFIX = "cn1fs/";
   var INFO_SUFFIX = ".cn1fileinfo";
   var FILE_DB = "cn1files";
