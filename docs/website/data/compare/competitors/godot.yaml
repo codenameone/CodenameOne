@@ -69,11 +69,15 @@ cells:
     src: https://docs.godotengine.org/en/stable/about/faq.html
     at: 2026-12-16
   reach.tv:
-    v: 'No: the export platform list names no TV target; the Godot home page says consoles are supported through third-party
-      publishers'
+    v: 'No: the export platform list names no TV target'
     r: win
     src: https://docs.godotengine.org/en/stable/about/faq.html
     at: 2026-12-16
+  reach.console:
+    v: 'Third party: the home page says Godot supports consoles through third-party publishers'
+    r: loss
+    src: https://godotengine.org/
+    at: 2026-12-23
   lang.primary:
     v: GDScript, C# and C++, with GDScript recommended by the FAQ
     r: par
@@ -158,7 +162,7 @@ story:
     charts: [game-step]
   - title: What Godot gives you in exchange
     body: |-
-      Godot is an engine with an editor. It has a scene system, a 3D renderer, and a language of its own made for it. Its home page says consoles are supported through third-party publishers. Codename One has no console targets and no scene editor of its own.
+      Godot is an engine with an editor. It has a scene system, a 3D renderer, and a language of its own made for it. Its home page says Godot supports consoles through third-party publishers, so a Godot game can ship on one today. Codename One reaches the Steam Deck and the Steam Machine, which run Linux, with its native Linux build and Steam upload, and builds Xbox packages for Developer Mode, which is for testing, not a store. It has no retail PlayStation, Xbox or Nintendo target yet. Those need each platform holder's licensed SDK. Codename One will add them as soon as it is given that access, and because of those licences they won't be open source or part of the Free plan. Codename One also has no scene editor of its own.
 
       What Codename One offers instead is Java, Kotlin or Python on every target, the web included, where Godot's FAQ says C# support is missing, and targets Godot's export list does not name: Apple Watch, Wear OS, Apple TV and Android TV.
   - title: The game is one part of the product

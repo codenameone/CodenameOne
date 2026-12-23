@@ -107,7 +107,7 @@ story:
     body: |-
       MonoGame and Codename One both build for iOS, Android, Windows, macOS and Linux. MonoGame's README platform list names no web or browser target, and no watch or TV target. Codename One compiles the same game to JavaScript for the browser and builds it for Apple Watch, Wear OS, Apple TV and Android TV.
 
-      Consoles go the other way. MonoGame supports PlayStation 4 and 5, Xbox and Nintendo Switch 1 and 2 for registered developers, and Codename One has no console targets.
+      Consoles go the other way. MonoGame supports PlayStation 4 and 5, Xbox and Nintendo Switch 1 and 2 for registered developers, so a MonoGame game can ship on a console today. Codename One reaches the Steam Deck and the Steam Machine, which run Linux, with its native Linux build and Steam upload, and builds Xbox packages for Developer Mode, which is for testing, not a store. It has no retail PlayStation, Xbox or Nintendo target yet. Those need each platform holder's licensed SDK. Codename One will add them as soon as it is given that access, and because of those licences they won't be open source or part of the Free plan.
 
       MonoGame is a C# framework and names no Python API. Codename One game code is Java, Kotlin or Python.
   - title: What has been measured, and what has not

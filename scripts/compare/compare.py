@@ -462,7 +462,8 @@ def rule_verdict(dim, value, category=None):
         # that as a win would pad every server page's tally.
         return "na"
     if dim == "reach.console":
-        # Codename One has no console target, so here the rule runs the other way.
+        # Codename One has no retail console target (Steam and Xbox Developer Mode are
+        # not one), so here the rule runs the other way.
         if ABSENT.match(v):
             return "par"
         return "loss" if (FIRST_PARTY.match(v) or PARTIAL.match(v)) else None

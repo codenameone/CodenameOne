@@ -441,6 +441,7 @@ evidence:
   - {id: casts-parparvm, kind: doc, title: "ParparVM: Java bytecode to C, concurrent GC", path: vm/README.md}
   - {id: ci-screenshots, kind: doc, title: "CI: screenshot suites on every target", path: .github/workflows/ci.yml}
   - {id: doc-intro, kind: doc, title: "Developer guide: introduction (cloud builds)", path: docs/developer-guide/Introduction.asciidoc}
+  - {id: doc-gaming-consoles, kind: doc, title: "Developer guide: gaming consoles (Steam, Xbox Developer Mode)", path: docs/developer-guide/Gaming-Consoles.asciidoc}
   - {id: doc-gradle, kind: doc, title: "Developer guide: project workflow and hot reload", path: docs/developer-guide/Gradle-Project-Workflow.asciidoc}
   - id: server-frameworks-2026-12
     kind: benchmark
