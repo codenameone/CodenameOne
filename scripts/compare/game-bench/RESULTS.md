@@ -12,8 +12,9 @@ Every arm is set to run uncapped. Bevy is still paced by wgpu presenting through
 
 The Godot arm draws in `_draw`.
 
-ParparVM's translator turns the step's `new Vec(...)` into a C struct local (scalar replacement), so the Codename One step allocates
-nothing. HotSpot's escape analysis can do the same for libGDX; Rust never heap-allocates it; .NET allocates it.
+ParparVM's translator turns the step's `new Vec(...)` into a C struct local (scalar replacement), so after the first step, which
+allocates the cell cursor buffer once, the Codename One step allocates nothing. HotSpot's escape analysis can do the same for
+libGDX; Rust never heap-allocates it; .NET allocates it.
 
 Load average inside the podman VM at the start of each round (1 minute): 8.64, 7.05, 9.41, 16.48. The VM also hosts seven
 self-hosted GitHub Actions runner containers and other containers, none of them stopped. The Mac that runs the VM was
@@ -235,8 +236,14 @@ This series did not record exit statuses, so a run that crashed at exit is not s
     against Bevy's 2.53 in the first batch, and at 2.31 ms at the default pacing against Godot C#'s 3.63 and libGDX's 4.09 in the
     second.
   - Render-limited numbers are suspect under software GL, so the in-app simulation step time is reported separately.
-  - Every arm measures the step the same way: a monotonic clock around the step, 10 microsecond histogram buckets, p50 and p99
-    from the histogram, max exact.
+  - Every arm reads the step from a monotonic clock, into 10 microsecond histogram buckets, with p50 and p99 from the histogram
+    and the max exact. The interval is not the same work in every arm. libGDX's runs from the top of `render()`, so it also
+    covers two reads of the JVM's collection count (`gcCountNow()`, a walk of the GC MXBeans), one of them never used, and on a
+    frame over 16.7 ms a third. Measured on this image's OpenJDK 17, with the same two garbage collector beans, warm, the pair
+    took 2.0 microseconds at the median and 2.8 to 12 at p99: about 2% of libGDX's 1k median step, 0.5% at 5k and under 0.1%
+    at 20k, and less than one histogram bucket at every N. Taken whole off libGDX's medians, it would move the libGDX ratio from
+    3.5x to 3.4x at 1k and from 2.2x to 2.1x at 5k, and not at 20k. The series was measured with those reads in place, so they
+    stay in the source.
 - **Every arm runs uncapped.**
   - libGDX: `setForegroundFPS(0)`, vsync off.
   - Godot: `max_fps=0`, vsync off.
@@ -288,9 +295,9 @@ This series did not record exit statuses, so a run that crashed at exit is not s
 - **Memory** is sampled 20 s after the first frame, for the whole process tree: PSS and RSS from smaps_rollup.
 - **libGDX GC attribution.** A frame over 16.7 ms counts as GC-attributed when the JVM collection count changed since the previous
   frame (`gc_over`).
-- **The Codename One step allocates nothing.** ParparVM's translator scalar-replaces the per-entity `Vec`, so the step's only
-  allocation is the one-time cursor buffer. `tail-probes/run.sh gc` rebuilds the arm with `-DCN1_GC_CONFORM` and charges every
-  stop of the step thread to a cause:
+- **After its first, the Codename One step allocates nothing.** ParparVM's translator scalar-replaces the per-entity `Vec`, so
+  the step's only allocation is the cell cursor buffer, made once, by the first step. `tail-probes/run.sh gc` rebuilds the arm
+  with `-DCN1_GC_CONFORM` and charges every stop of the step thread to a cause:
   - Uncapped, 20 s at 1k and at 20k: 1 collection each, 5 and 2 ms of stall in total, the largest single stop 0.9 and 1.2 ms.
     The slowest steps were 39 and 98 ms anyway.
   - At the default pacing, 20k for 60 s: 2 collections, 10 ms of stall in total, the largest single stop 4.0 ms. The step p99

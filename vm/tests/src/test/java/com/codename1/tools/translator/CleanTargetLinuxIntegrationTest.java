@@ -586,6 +586,13 @@ class CleanTargetLinuxIntegrationTest {
             // 128+N is signal N: 139 is a SIGSEGV during exit's teardown, after the
             // last screenshot, which no screenshot comparison can see.
             if (finished.get()) {
+                // The loop can end on the screenshot window just before the marker arrives;
+                // the marker then lands while the capture is copied, after the wait above
+                // was skipped. Take the status here too, or a clean exit reads as null.
+                if (exitStatus == null && app.waitFor(60, TimeUnit.SECONDS)) {
+                    exitStatus = app.exitValue();
+                    System.out.println("CN1SS:HARNESS: suite process exited with status " + exitStatus);
+                }
                 assertEquals(Integer.valueOf(0), exitStatus,
                         "the suite finished but System.exit(0) from the EDT did not end the process"
                         + " with status 0 (null: still running 60 s later)");

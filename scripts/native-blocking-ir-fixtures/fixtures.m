@@ -220,6 +220,19 @@ void com_codename1_Fix_switchWait__(int k) {
         default: break;
     }
 }
+// A: a wait after a call inside @try, in a function with a main-thread guard. LLVM prints
+// an invoke's successors on the line after it; read as edges, or every block after the
+// invoke looks unreachable and its wait main-only. The call's result is kept, so the
+// invoke is the `%x = invoke` form
+static int fixQuiet(void) { return 1; }
+void com_codename1_Fix_invokeWait__(void) {
+    if ([NSThread isMainThread]) { return; }
+    @try {
+        otherFlag = fixQuiet();
+        dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+    } @catch (id e) {
+    }
+}
 // E: a parked native calls a C helper that calls ANOTHER native, which allocates;
 // the inner native is walked in its caller's (parked) state
 void* com_codename1_Fix_innerAlloc__(void* t) { return __NEW_ARRAY_JAVA_BYTE(t, 4); }

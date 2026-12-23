@@ -6495,7 +6495,7 @@ public class BytecodeMethod implements SignatureSet {
         }
     }
 
-    /** X extends java.lang.Object directly and every instance field is primitive (no static initializer). */
+    /** X extends java.lang.Object directly, every instance field is primitive, and it has no static initializer or finalizer. */
     private boolean srPrimitiveOnlyDirectObject(ByteCodeClass x) {
         ByteCodeClass base = x.getBaseClassObject();
         if (base == null || !"java_lang_Object".equals(base.getClsName())) {
@@ -6511,7 +6511,9 @@ public class BytecodeMethod implements SignatureSet {
                 return false; // an object field must stay heap/GC-visible
             }
         }
-        return true;
+        // A scalar-replaced instance is never allocated, so it is never collected and its
+        // finalize() would never run. HotSpot's escape analysis leaves such a class alone too.
+        return !x.hasFinalizer();
     }
 
     /**

@@ -5243,8 +5243,8 @@ function cn1_ivsRelease(ledger) {
 }
 // A suspension the scheduler will never see. Only a contended monitor_enter
 // registers anything before it gets there (its entrant), so that is withdrawn; a
-// wait has already released its monitor, and sleep, await and host calls register
-// nothing until handleYield.
+// wait inside a drive suspends before it releases its monitor, and sleep, await and
+// host calls register nothing until handleYield.
 function cn1_ivsWithdraw(op) {
   if (op && op.op === "monitor_enter" && op.monitor && op.monitor.__monitor) {
     const q = op.monitor.__monitor.entrants;
@@ -6296,6 +6296,19 @@ bindNative([
       throw new Error("IllegalMonitorStateException");
     }
     yield* throwInterruptedException();
+  }
+  // Inside a synchronous dispatch (cn1_ivsDrive) a wait can never resume: the drive
+  // fails at the first suspension it sees. waitOn would already have given the monitor
+  // up -- one the dispatch's caller may hold, and maybe to the next entrant -- and
+  // nothing hands it back when the drive unwinds, so the caller's own monitorexit
+  // threw IllegalMonitorStateException. So the wait suspends here with the monitor
+  // untouched, and the drive unwinds the body from this point.
+  if (jvm.ivsDepth !== 0) {
+    const monitor = __cn1ThisObject.__monitor;
+    if (!monitor || !current || monitor.owner !== current.id) {
+      throw new Error("IllegalMonitorStateException");
+    }
+    yield { op: "wait_in_sync_dispatch" };
   }
   const resumed = yield jvm.waitOn(jvm.currentThread, __cn1ThisObject, timeout || 0);
   if (resumed && resumed.interrupted) {

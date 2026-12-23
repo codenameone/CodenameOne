@@ -12,8 +12,9 @@ Every arm is set to run uncapped. Bevy is still paced by wgpu presenting through
 
 The Godot arm draws in `_draw`.
 
-ParparVM's translator turns the step's `new Vec(...)` into a C struct local (scalar replacement), so the Codename One step allocates
-nothing. HotSpot's escape analysis can do the same for libGDX; Rust never heap-allocates it; .NET allocates it.
+ParparVM's translator turns the step's `new Vec(...)` into a C struct local (scalar replacement), so after the first step, which
+allocates the cell cursor buffer once, the Codename One step allocates nothing. HotSpot's escape analysis can do the same for
+libGDX; Rust never heap-allocates it; .NET allocates it.
 
 Load average inside the podman VM at the start of each round (1 minute): 8.64, 7.05, 9.41, 16.48. The VM also hosts seven
 self-hosted GitHub Actions runner containers and other containers, none of them stopped. The Mac that runs the VM was

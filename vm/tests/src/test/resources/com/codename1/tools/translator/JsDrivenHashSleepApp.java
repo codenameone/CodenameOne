@@ -41,8 +41,13 @@
  *  32  another thread could lock the key whose synchronized block kept catching
  *      the driver's error and sleeping again -- more often than the driver throws
  *      it, so the frame is abandoned with its catch-any handler never run
+ *  64  a hashCode() that wait()s on a monitor its CALLER holds fails with the
+ *      driver's message, and the caller still owns that monitor afterwards: a wait
+ *      that released it first left the caller's notifyAll and monitorexit to throw
+ *      IllegalMonitorStateException
+ * 128  another thread could lock that monitor afterwards
  *
- * result == 63 means all held.
+ * result == 255 means all held.
  */
 public class JsDrivenHashSleepApp {
     public static volatile int result;
@@ -107,6 +112,32 @@ public class JsDrivenHashSleepApp {
     }
 
     static volatile boolean catchingLocked;
+
+    /// Waits on a monitor the code calling hashCode() already holds.
+    static final class WaitKey {
+        final Object outer;
+
+        WaitKey(Object outer) {
+            this.outer = outer;
+        }
+
+        public int hashCode() {
+            synchronized (outer) {
+                try {
+                    outer.wait(1);
+                } catch (InterruptedException e) {
+                    return 0;
+                }
+                return 45;
+            }
+        }
+
+        public boolean equals(Object o) {
+            return o == this;
+        }
+    }
+
+    static volatile boolean outerLocked;
 
     public static void main(String[] args) throws Exception {
         final Key key = new Key();
@@ -180,6 +211,42 @@ public class JsDrivenHashSleepApp {
         }
         if (catchingLocked) {
             result |= 32;
+        }
+        final Object outer = new Object();
+        boolean waitFailed = false;
+        boolean stillOwned = false;
+        try {
+            synchronized (outer) {
+                try {
+                    map.put(new WaitKey(outer), "v");
+                } catch (Throwable t) {
+                    String message = t.getMessage();
+                    waitFailed = message != null
+                            && message.indexOf("sync virtual dispatch reached a blocking method") >= 0;
+                }
+                outer.notifyAll();
+                stillOwned = true;
+            }
+        } catch (Throwable t) {
+            stillOwned = false;
+        }
+        if (waitFailed && stillOwned) {
+            result |= 64;
+        }
+        Thread outerOther = new Thread() {
+            public void run() {
+                synchronized (outer) {
+                    outerLocked = true;
+                }
+            }
+        };
+        outerOther.setDaemon(true);
+        outerOther.start();
+        for (int i = 0; i < 500 && !outerLocked; i++) {
+            Thread.sleep(2);
+        }
+        if (outerLocked) {
+            result |= 128;
         }
     }
 }

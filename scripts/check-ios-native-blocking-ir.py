@@ -681,6 +681,7 @@ LABEL = re.compile(r'^([\w.$]+):')
 GLOBAL_BLOCK = re.compile(r'^@"?(__block_literal_global[\w.]*)"? = .*?ptr @"?(__[\w.$]+_block_invoke[\w.$]*)"?')
 JFIELD = re.compile(r'getelementptr inbounds (?:nuw )?%struct\.obj__(\w+), ptr')
 SUCC = re.compile(r'label %([\w.$]+)')
+INVOKE = re.compile(r'(?:%[\w.]+\s*=\s*)?invoke\b')
 
 
 def main_only_blocks(succs, guards):
@@ -784,15 +785,23 @@ def parse_module(path, fns, supers):
             succs.setdefault(block, [])
             continue
         st = ln.strip()
-        if st.startswith(("br ", "switch ", "indirectbr ")) or (" invoke " in ln and " to label " in ln):
+        if st.startswith("to label "):
+            # LLVM prints an invoke's `to label %ok unwind label %lpad` on the line after the
+            # call. Those are the block's edges: left out, every block after an invoke looks
+            # unreachable, and in a function with a main-thread guard end_function drops its
+            # events as main-only.
+            succs[block].extend(SUCC.findall(ln))
+            continue
+        invoke = INVOKE.match(st) is not None
+        if st.startswith(("br ", "switch ", "indirectbr ")) or (invoke and " to label " in ln):
             succs[block].extend(SUCC.findall(ln))
             if st.startswith("switch ") and "[" in st and "]" not in st:
                 switch_block = block
             bm = re.match(r'br i1 (%[\w.]+), label %([\w.$]+), label %([\w.$]+)', st)
             if bm and vals.get(bm.group(1), ("",))[0] == "ismain":
                 guards.append((block, bm.group(2) if vals[bm.group(1)][1] else bm.group(3)))
-            if not st.startswith("invoke"):
-                continue
+            if not invoke:
+                continue   # an invoke is also a call, `%x = invoke` included
         a = ASSIGN.match(ln)
         if a:
             lhs, rhs = a.groups()
@@ -1356,6 +1365,7 @@ SELF_TEST_EXPECT = {
     ("A", "__com_codename1_Fix_onceWait___block_invoke"),  # dispatch_once runs its block now
     ("A", "__com_codename1_Fix_enumWait___block_invoke"),  # so does enumerateObjectsUsingBlock:
     ("A", "com_codename1_Fix_switchWait__"),         # a switch case is an edge, not main-only
+    ("A", "com_codename1_Fix_invokeWait__"),         # so is an invoke's next line
     ("E", "com_codename1_Fix_innerAlloc__"),         # a native walked in its parked caller's state
     ("C", "com_codename1_Fix_innerJava__"),          # ... and holding its caller's lock
     ("B", "com_codename1_Fix_lockCallsNative__"),    # that holder enters Java
@@ -1594,8 +1604,11 @@ def self_test(helpers):
 
 
 # A real port parses to far more than this; less means the harness or a regex broke.
+# Main-only events were once 70 on the port, of which 48 sat in blocks after an invoke whose
+# successors went unread (its `to label` line) and were dropped as main-only by mistake;
+# read as edges, the same IR has 22.
 FLOORS = {"modules": 85, "entries": 1500, "yields": 100, "resumes": 90, "locks": 200,
-          "sends": 10000, "main-only events": 50}
+          "sends": 10000, "main-only events": 15}
 
 
 def main():

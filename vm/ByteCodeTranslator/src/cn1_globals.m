@@ -47,6 +47,7 @@
 #endif
 #if defined(__APPLE__) || defined(__linux__)
 #include <fcntl.h>     // O_NONBLOCK: cn1GcWriteStderrNoWait's private pipe never waits
+#include <poll.h>      // the diagnostic copier waits for a nonblocking stderr to drain
 #endif
 #if defined(__APPLE__)
 #include <mach/mach.h>
@@ -17433,11 +17434,26 @@ static void* cn1GcDiagCopy(void* unused) {
             if(w < 0 && errno == EINTR) {
                 continue;
             }
+            if(w < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                // Another process sharing stderr's open file description made it nonblocking,
+                // and the terminal or pipe behind it is full: wait for room and write the rest,
+                // or the exit flush would count bytes nobody received as delivered.
+                struct pollfd room;
+                room.fd = 2;
+                room.events = POLLOUT;
+                room.revents = 0;
+                if(poll(&room, 1, -1) < 0 && errno != EINTR) { // cn1-blocking: a C thread that never runs Java
+                    break;
+                }
+                continue;
+            }
             if(w <= 0) {
-                break;
+                break; // stderr is gone (closed, EPIPE): nothing that waits can deliver the rest
             }
             off += w;
         }
+        // The whole chunk is done: written, or refused for good by a stderr that no longer
+        // exists. Either way the exit flush has nothing left to wait for.
         __atomic_add_fetch(&cn1GcDiagCopied, (long)n, __ATOMIC_RELEASE);
     }
 }

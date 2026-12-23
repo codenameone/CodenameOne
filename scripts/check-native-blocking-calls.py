@@ -91,7 +91,9 @@ Rules:
      is followed by CN1_KEEP_ALIVE of that object after the region and after
      the last use of what was taken from it (through
      `x = (cast)y` aliases, fields, messages sent to the holder, the file's
-     helpers' parameters and what its helpers return); and in every file that calls
+     helpers' parameters and what its helpers return). The keep-alive's name
+     must still hold that object there: after `a = b;` neither `a` nor `b`
+     keeps the array `a` held before, an alias made before still does; and in every file that calls
      sqlite3_* (SQLITE_PARKED_FILES -- cn1_db_sqlite_impl.h, which the Linux
      and Windows ports share, and IOSNative.m -- with parse floors, and any
      other outside SQLITE_EXEMPT_DIRS) every call that takes the connection's
@@ -1139,7 +1141,10 @@ def derive_wrappers(sources, helpers=frozenset(), java_macros=frozenset()):
 # not reached from a Java thread. Rule 6 fails it when the function is a Java
 # native entry, or is called (in the same file, not through a deferred block)
 # from one.
-GUARD_REASON = re.compile(r'//\s*cn1-blocking:.*\b(?:guards?|monitor|holders?|critical section)\b', re.I)
+# Every claim pattern reads the same comment forms as REASON: a line comment to the end of the
+# line, or a block comment (the only kind a #define body can hold) up to its close.
+CLAIM_TEXT = r'(?://\s*cn1-blocking:.*|/\*\s*cn1-blocking:(?:(?!\*/).)*)'
+GUARD_REASON = re.compile(CLAIM_TEXT + r'\b(?:guards?|monitor|holders?|critical section)\b', re.I)
 # A reason that says the holder DOES wait ("parked above; the holder blocks in send") is
 # why the acquirer parks, the opposite of a "never wait" claim, and is not read as one.
 HOLDER_WAITS = re.compile(r'\bholders?\s+(?:may\s+|can\s+)?(?:block|blocks|stat|stats)\b', re.I)
@@ -1162,7 +1167,7 @@ def holder_waits_reason(line):
     """True when the line's `// cn1-blocking:` reason says a holder of the lock waits."""
     m = REASON.search(line)
     return m is not None and HOLDER_WAITS.search(line, m.start()) is not None
-THREAD_REASON = re.compile(r'//\s*cn1-blocking:.*(?:\bmain thread|\bnever r[au]ns? Java|\bnative[- ]only'
+THREAD_REASON = re.compile(CLAIM_TEXT + r'(?:\bmain thread|\bnever r[au]ns? Java|\bnative[- ]only'
                            r'|\bnot a Java thread|\bonly (?:runs|reached) off a Java thread)', re.I)
 OBJC_METHOD = re.compile(r'^[ \t]*[-+]\s*\([^)]*\)\s*([A-Za-z_]\w*)', re.M)
 OBJC_SEND = re.compile(r'\[\s*(?:self|super|[A-Za-z_]\w*|\[[^\[\]]*\])\s+([A-Za-z_]\w*)\s*[:\]]')
@@ -2075,6 +2080,32 @@ def _alias_groups(code, lo, hi):
     return group
 
 
+# Any assignment to a bare name (not `s->p =`, `s.p =`, `a[i] =`, `==`, `<=`, `!=`).
+ASSIGNED = re.compile(r'(?<![\w.>])(\w+)\s*=(?!=)')
+
+
+def _bindings(code, lo, hi):
+    """name, pos -> the object the name holds at pos, replaying [lo, hi)'s assignments in text
+    order: `x = (cast)y;` hands x what y holds, any other assignment gives x an object of its own,
+    and a name not yet assigned holds the one it came in with. A keep-alive of a name keeps alive
+    only what the name holds where the keep-alive is: after `a = b;` keeping `b` or `a` alive does
+    nothing for the array `a` held before. Text order, like the rest of the keep-alive check."""
+    events = []
+    for m in ASSIGNED.finditer(code, lo, hi):
+        a = ALIAS_OF.match(code, m.start())
+        events.append((m.end(), m.group(1), a.group(2) if a and a.group(1) == m.group(1) else None,
+                       m.start()))
+
+    def held(name, pos):
+        state = {}
+        for at, target, source, start in events:
+            if at > pos:
+                break
+            state[target] = state.get(source, ('in', source)) if source else ('new', start)
+        return state.get(name, ('in', name))
+    return held
+
+
 def _peer_holder(code, pos):
     """The variable assigned the NSString toNSString answers at pos, or a message sent to it:
     `p = toNSString(...)`, `q = x ? nil : toNSString(...)`, `c = [toNSString(...) UTF8String]`.
@@ -2287,7 +2318,7 @@ def _keep_alive_findings(code, path, fns, spans, parked):
     rcall = _name_re(returns)
     out = []
     for n, s, e in fns:
-        groups = None
+        holds = None
         for lo, hi, _ in spans:
             if not s < lo < e:
                 continue
@@ -2320,9 +2351,15 @@ def _keep_alive_findings(code, path, fns, spans, parked):
                 held = _derived(code, where, lo, held, messages)
                 if not any(re.search(r'\b%s\b' % re.escape(h), code[lo:hi]) for h in held):
                     continue   # nothing taken reaches the region
-                if groups is None:
-                    groups = _alias_groups(code, s, e)
-                keep = groups.get(obj, {obj})
+                if holds is None:
+                    holds = _bindings(code, s, e)
+                # A keep-alive counts when its name holds, where it is, the object `obj` held
+                # where the storage was taken: the name itself, or a stable alias of it.
+                if re.match(r'\w+$', obj):
+                    target = holds(obj, where)
+                    keeps = lambda k: holds(k.group(1), k.start()) == target
+                else:
+                    keeps = lambda k: k.group(1) == obj
                 # Kept alive past the last use of what was taken, not just past the region: a use
                 # after the keep-alive (an error log of the path) reads it once nothing holds the
                 # object, and a forced stop can collect it there. What is taken from the holder after
@@ -2330,9 +2367,9 @@ def _keep_alive_findings(code, path, fns, spans, parked):
                 after = _derived(code, where, e, held, messages)
                 last = max([hi] + [hi + u.end() for h in after
                                    for u in re.finditer(r'\b%s\b' % re.escape(h), code[hi:e])])
-                if any(k.group(1) in keep for k in KEPT_ALIVE.finditer(code, last, e)):
+                if any(keeps(k) for k in KEPT_ALIVE.finditer(code, last, e)):
                     continue
-                early = [k for k in KEPT_ALIVE.finditer(code, hi, last) if k.group(1) in keep]
+                early = [k for k in KEPT_ALIVE.finditer(code, hi, last) if keeps(k)]
                 if early:
                     out.append((path, line_of(code, where), 8,
                                 '%s of %s is used at line %d, after CN1_KEEP_ALIVE(%s) at line %d: nothing keeps'
@@ -2745,6 +2782,14 @@ def self_test():
         ('rule 6: "main thread only" in a function a native entry calls', 6, {
             'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n h();\n}\n'}),
+        ('rule 6: a block-comment "main thread only" claim in a native entry', 6, {
+            'a.m': 'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n'
+                   ' usleep(5); /* cn1-blocking: main thread only */\n}\n'}),
+        ('rule 5: a holder of a block-comment "never wait" lock blocks', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); /* cn1-blocking: holders never wait */\n'
+                   ' n++;\n pthread_mutex_unlock(&m);\n}\n',
+            'b.m': 'void h(void) {\n CN1_YIELD_THREAD;\n pthread_mutex_lock(&m);\n usleep(5);\n'
+                   ' pthread_mutex_unlock(&m);\n CN1_RESUME_THREAD;\n}\n'}),
     ]
     # A spin that reaches a wait is still one; only the named backoffs are leaves (SPIN_BACKOFFS).
     spin = ('#if defined(__aarch64__)\n __asm__ volatile("yield" ::: "memory");\n#else\n'
@@ -2990,6 +3035,14 @@ def self_test():
         ('rule 8: kept alive, through an alias of the array', False, False,
          'void f(JAVA_OBJECT a, int n) {\n JAVA_ARRAY arr = (JAVA_ARRAY)a;\n void* p = CN1_ARRAY_DATA(arr);\n'
          ' CN1_PARKED(g(p, n));\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: the name kept alive no longer holds the array the storage came from', [2, 8], False,
+         'void f(JAVA_OBJECT a, JAVA_OBJECT b) {\n void* p = CN1_ARRAY_DATA(a);\n a = b;\n'
+         ' CN1_PARKED(g(p));\n CN1_KEEP_ALIVE(b);\n}\n'
+         'void h(JAVA_OBJECT a, JAVA_OBJECT b) {\n void* p = CN1_ARRAY_DATA(a);\n a = b;\n'
+         ' CN1_PARKED(g(p));\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: kept alive through an alias that still holds the array the name gave up', False, False,
+         'void f(JAVA_OBJECT a, JAVA_OBJECT b) {\n JAVA_OBJECT keep = a;\n void* p = CN1_ARRAY_DATA(a);\n'
+         ' a = b;\n CN1_PARKED(g(p));\n CN1_KEEP_ALIVE(keep);\n}\n'),
         ('rule 8: storage carried into the region by an expression', [2], False,
          'void f(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(a);\n'
          ' const void* q = n > 0 ? (const void*)p : "";\n CN1_PARKED(g(q, n));\n}\n'),

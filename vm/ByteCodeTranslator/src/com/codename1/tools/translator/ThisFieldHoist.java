@@ -57,13 +57,16 @@ import java.util.Set;
 /// that spins on `ready` and only then reads `arr`, set by a constructor that published
 /// `this` first and wrote `ready` last. Happens-before would order a NON-final field there,
 /// and caching it across the volatile read would be wrong. A final field is the case the
-/// memory model carves out: JLS 17.5 promises a final field's value only to a thread that
-/// first sees the object after its constructor finishes, and JLS 17.5.3 lets a compiler
-/// "keep the value of a final field cached in a register and not reload it from memory in
-/// situations where a non-final field would have to be reloaded". So reading `arr` at the
-/// top of the worker's method, before the volatile, is a behaviour the JLS allows. It is
-/// not something to fix by refusing every method that reads a volatile or calls out: any
-/// call can read one, so that would refuse nearly every loop.
+/// memory model carves out. JLS 17.5 promises a final field's value only to a thread that
+/// first sees the object after its constructor finishes, and its introduction gives
+/// compilers "a great deal of freedom to move reads of final fields across synchronization
+/// barriers and calls to arbitrary or unknown methods", and lets them keep the value "cached
+/// in a register" where a non-final field would have to be reloaded. That is the passage
+/// relied on here, not 17.5.3, whose permission to reorder covers only writes made outside
+/// the constructor. So reading `arr` at the top of the worker's method, before the volatile,
+/// is a behaviour the JLS allows, though not the one HotSpot shows: it reloads an instance
+/// final at the use site. It is not something to fix by refusing every method that reads a
+/// volatile or calls out: any call can read one, so that would refuse nearly every loop.
 /// Natives write final fields only into objects they have just allocated (`String`'s
 /// `count`), never into one Java code already holds. Why an argument cannot: the caller
 /// ([BytecodeMethod]) offers only slots the raw bytecode never ASTOREs, and [#writesSlot]

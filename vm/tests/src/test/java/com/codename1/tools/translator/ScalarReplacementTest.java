@@ -115,6 +115,21 @@ class ScalarReplacementTest {
     }
 
     /**
+     * A scalar-replaced object is never allocated, so nothing ever collects it and its
+     * {@code finalize()} would never run. HotSpot's escape analysis leaves a finalizable class
+     * on the heap for the same reason; so must this pass, for reads and writes alike.
+     */
+    @Test
+    void finalizableValueStaysOnTheHeap() throws Exception {
+        String code = translateHost(true, true);
+        for (String marker : new String[]{"_simple___", "_viaGetter___", "_written___"}) {
+            String body = cFunctionBody(code, marker);
+            assertFalse(body.contains("scalar-replaced"),
+                    "a value object with a finalizer must stay a heap object, was:\n" + body);
+        }
+    }
+
+    /**
      * The receiver walk must accept only a PUTFIELD whose receiver IS the value object.
      * Storing the object itself somewhere is an escape and keeps the allocation.
      */
@@ -175,7 +190,11 @@ class ScalarReplacementTest {
      * for the host class.
      */
     private String translateHost(boolean valueClassFirst) throws Exception {
-        Path valueFile = writeValueClass();
+        return translateHost(valueClassFirst, false);
+    }
+
+    private String translateHost(boolean valueClassFirst, boolean valueHasFinalizer) throws Exception {
+        Path valueFile = writeValueClass(valueHasFinalizer);
         Path hostFile = writeHostClass();
         if (valueClassFirst) {
             Parser.parse(valueFile.toFile());
@@ -217,8 +236,8 @@ class ScalarReplacementTest {
         return code.substring(start, end);
     }
 
-    /** {@code final class SrValue { int x; SrValue(int) ; int getX(); }} */
-    private Path writeValueClass() throws Exception {
+    /** {@code final class SrValue { int x; SrValue(int) ; int getX(); }}, and {@code finalize()} if asked. */
+    private Path writeValueClass(boolean withFinalizer) throws Exception {
         ClassWriter cw = new ClassWriter(0);
         cw.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
                 VALUE_CLASS, null, "java/lang/Object", null);
@@ -242,6 +261,14 @@ class ScalarReplacementTest {
         getX.visitInsn(Opcodes.IRETURN);
         getX.visitMaxs(1, 1);
         getX.visitEnd();
+
+        if (withFinalizer) {
+            MethodVisitor fin = cw.visitMethod(Opcodes.ACC_PROTECTED, "finalize", "()V", null, null);
+            fin.visitCode();
+            fin.visitInsn(Opcodes.RETURN);
+            fin.visitMaxs(0, 1);
+            fin.visitEnd();
+        }
 
         cw.visitEnd();
         return writeClassFile(VALUE_CLASS, cw);
