@@ -496,6 +496,30 @@ public final class HtmlPrototypeReader {
         return "page:" + file;
     }
 
+    /// Whether an anchor in a page beside `page` leads to it: by its name, or through their own
+    /// folder's, `../week/task.html`. The top of the site is that folder or the one above it.
+    private static boolean names(String path, File page) {
+        File folder = page.getAbsoluteFile().getParentFile();
+        String own = folder == null ? "" : folder.getName();
+        List<String> at = new ArrayList<String>();
+        if (!path.startsWith("/")) {
+            at.add(own);
+        }
+        for (String step : path.split("/")) {
+            if ("..".equals(step)) {
+                if (at.isEmpty()) {
+                    return false;
+                }
+                at.remove(at.size() - 1);
+            } else if (!step.isEmpty() && !".".equals(step)) {
+                at.add(step);
+            }
+        }
+        int last = at.size() - 1;
+        return last >= 0 && last <= 1 && at.get(last).equalsIgnoreCase(page.getName())
+                && (last == 1 ? at.get(0).equalsIgnoreCase(own) : path.startsWith("/"));
+    }
+
     /// Turns the page an anchor names into the id of that page's artboard, and drops the
     /// anchors to pages that are not here: `../index.html` is another folder's page, whatever
     /// this one has of that name.
@@ -504,7 +528,7 @@ public final class HtmlPrototypeReader {
         if (to != null && !"back".equals(to)) {
             String file;
             try {
-                file = URLDecoder.decode(to.startsWith("./") ? to.substring(2) : to.startsWith("/") ? to.substring(1) : to, "UTF-8");
+                file = URLDecoder.decode(to, "UTF-8");
             } catch (IOException ex) {
                 file = to;
             } catch (IllegalArgumentException ex) {
@@ -513,7 +537,7 @@ public final class HtmlPrototypeReader {
             }
             String id = null;
             for (File p : pages) {
-                if (p.getName().equalsIgnoreCase(file)) {
+                if (names(file, p)) {
                     id = boardId(p.getName());
                 }
             }

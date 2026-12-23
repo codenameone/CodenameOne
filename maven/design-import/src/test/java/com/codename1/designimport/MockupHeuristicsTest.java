@@ -93,6 +93,62 @@ class MockupHeuristicsTest {
         assertTrue(ClassifyStage.isIllustration(backdrop, 0), "a backdrop showing around the picture");
     }
 
+    /// A row of Figma's auto layout, 360 wide: a letter for each child, capital when it fills.
+    private static DNode autoLayout(DNode.Role role, String children, double... widths) {
+        DNode row = node("Row", 0, 700, 360, 60);
+        row.role = role;
+        com.codename1.art.GroupNode source = new com.codename1.art.GroupNode();
+        source.setAttribute("layoutMode", "HORIZONTAL");
+        row.source = source;
+        double x = 0;
+        for (int i = 0; i < widths.length; i++) {
+            DNode c = node(children.substring(i, i + 1), x, 700, widths[i], 60);
+            c.role = DNode.Role.LABEL;
+            c.text = c.name;
+            c.source = new com.codename1.art.GroupNode();
+            if (Character.isUpperCase(children.charAt(i))) {
+                c.source.setAttribute("layoutSizingHorizontal", "FILL");
+            }
+            x += widths[i];
+            row.children.add(c);
+        }
+        DNode screen = node("Screen", 0, 0, 360, 760);
+        DNode title = node("Title", 0, 40, 360, 30);
+        title.role = DNode.Role.LABEL;
+        title.text = "Title";
+        screen.children.add(title);
+        screen.children.add(row);
+        new LayoutStage(new ImportSession(new com.codename1.art.ArtDocument(360, 760), "rows")).run(screen);
+        return row;
+    }
+
+    private static String laidOut(DNode row) {
+        StringBuilder b = new StringBuilder(row.layout.name());
+        for (DNode c : row.children) {
+            b.append(' ').append(c.slot == null ? "" : c.slot + "=");
+            for (DNode in : c.children) {
+                b.append(in.name);
+            }
+            b.append(c.children.isEmpty() ? c.name : "");
+        }
+        return b.toString();
+    }
+
+    @Test
+    void tabsThatShareTheBarAreAllItsOwn() {
+        assertEquals("GRID A B C D", laidOut(autoLayout(DNode.Role.TABS, "ABCD", 90, 90, 90, 90)));
+        assertEquals("GRID A B c D E", laidOut(autoLayout(DNode.Role.TABS, "ABcDE", 76, 76, 56, 76, 76)));
+        assertEquals("BOX_X a B c", laidOut(autoLayout(DNode.Role.TABS, "aBc", 60, 240, 60)));
+    }
+
+    @Test
+    void aRowGivesItsFreeSpaceToWhatFillsIt() {
+        assertEquals("GRID A B C", laidOut(autoLayout(DNode.Role.CONTAINER, "ABC", 120, 120, 120)));
+        assertEquals("BORDER WEST=ab CENTER=C EAST=de", laidOut(autoLayout(DNode.Role.CONTAINER, "abCde", 40, 40, 200, 40, 40)));
+        assertEquals("BORDER CENTER=A EAST=bc", laidOut(autoLayout(DNode.Role.CONTAINER, "Abc", 280, 40, 40)));
+        assertEquals("BOX_X A b C d", laidOut(autoLayout(DNode.Role.CONTAINER, "AbCd", 140, 40, 140, 40)));
+    }
+
     @Test
     void tabBarAdoptsTheBackdropItIsWrappedIn() {
         DNode bar = node("Tab Bar", 0, 730, 375, 82);

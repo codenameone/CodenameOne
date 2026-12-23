@@ -170,7 +170,7 @@ final class LayoutStage {
 
     /// Decides what scrolls when the window is lower than the screen: the container that fills
     /// it, or each of the panes that share its width, a side menu and what it opens. A header or
-    /// a footer stays, and nothing scrolls inside what scrolls.
+    /// a footer stays, unless there is nothing else, and nothing scrolls inside what scrolls.
     private static void scroll(DNode n) {
         if (n.scrolls || !n.isContainer() || n.role == DNode.Role.BUTTON || n.layout == DNode.Layout.LAYERED) {
             return;
@@ -183,7 +183,7 @@ final class LayoutStage {
         }
         for (int i = 0; i < n.children.size(); i++) {
             DNode c = n.children.get(i);
-            if (!"NORTH".equals(c.slot) && !"SOUTH".equals(c.slot)) {
+            if (n.children.size() == 1 || !"NORTH".equals(c.slot) && !"SOUTH".equals(c.slot)) {
                 scroll(c);
             }
         }
@@ -465,13 +465,7 @@ final class LayoutStage {
                 n.layout = DNode.Layout.LAYERED;
             }
             if (n.layout == DNode.Layout.BOX_X) {
-                for (int i = 0; i < n.children.size(); i++) {
-                    if (n.children.get(i).grow) {
-                        n.layout = DNode.Layout.BORDER;
-                        assignRowSlots(n, i);
-                        break;
-                    }
-                }
+                growingRow(n);
             }
             session.log("layout: " + n.name + " uses the design's auto layout (" + Text.lower(n.layout.name()) + ")");
             return;
@@ -491,14 +485,9 @@ final class LayoutStage {
         }
         n.centerCross = "CENTER".equals(s.getAttribute("counterAxisAlignItems"));
         int growing = 0;
-        int first = -1;
-        for (int i = 0; i < n.children.size(); i++) {
-            DNode c = n.children.get(i);
+        for (DNode c : n.children) {
             c.grow = c.source != null && "1".equals(c.source.getAttribute("layoutGrow"));
-            if (c.grow) {
-                growing++;
-                first = first < 0 ? i : first;
-            }
+            growing += c.grow ? 1 : 0;
         }
         if (n.layout == DNode.Layout.BOX_Y && n.role != DNode.Role.BUTTON) {
             // Free height before the first child or after the last is not the column's padding.
@@ -514,18 +503,46 @@ final class LayoutStage {
         }
         int count = n.children.size();
         boolean grid = s.getAttribute("gridColumns") != null;
-        if (count > 1 && (growing == count || grid) && equalParts(n)) {
-            n.layout = DNode.Layout.GRID;
-            n.columns = count;
-            n.fixedColumns = true;
-            n.gap = n.children.get(1).before;
+        if (count > 1 && grid && equalParts(n)) {
+            columns(n);
         } else if (growing > 0) {
-            n.layout = DNode.Layout.BORDER;
-            assignRowSlots(n, first);
+            growingRow(n);
         } else if ("WRAP".equals(s.getAttribute("layoutWrap")) && !grid) {
             n.layout = DNode.Layout.FLOW;
         }
         session.log("layout: " + n.name + " uses the page's own layout (" + Text.lower(n.layout.name()) + ")");
+    }
+
+    /// Lays out a row in which something takes the free space. A row holds one component that
+    /// does; several share the row when they are equal parts of it, and tabs do whatever they
+    /// measure, since each is a component of the bar and none may be put in a group.
+    private static void growingRow(DNode n) {
+        int count = n.children.size();
+        int growing = 0;
+        int first = -1;
+        for (int i = 0; i < count; i++) {
+            if (n.children.get(i).grow) {
+                growing++;
+                first = first < 0 ? i : first;
+            }
+        }
+        boolean tabs = n.role == DNode.Role.TABS;
+        if (growing > 1 && (tabs || growing == count && equalParts(n))) {
+            columns(n);
+        } else if (tabs || growing > 1 && (count > 3 || count == 3 && first == 0)) {
+            n.layout = DNode.Layout.BOX_X;
+        } else if (growing > 0) {
+            n.layout = DNode.Layout.BORDER;
+            assignRowSlots(n, first);
+        }
+    }
+
+    /// Makes a row's children its columns, each as wide as the others.
+    private static void columns(DNode n) {
+        n.layout = DNode.Layout.GRID;
+        n.columns = n.children.size();
+        n.fixedColumns = true;
+        n.gap = n.children.get(1).before;
     }
 
     /// Whether a row's children are as wide as each other and as far apart, and fill it.

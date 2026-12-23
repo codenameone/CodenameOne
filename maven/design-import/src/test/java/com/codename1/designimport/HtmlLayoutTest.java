@@ -86,6 +86,40 @@ class HtmlLayoutTest {
         assertFalse(pane.contains(saying(p, "Files")));
     }
 
+    /// What keeps to the bottom of the page is all there is of it, so on a phone too low for it
+    /// that is what scrolls.
+    @Test
+    void contentAtTheBottomScrollsOnALowerPhone() throws Exception {
+        Preview p = preview("../tall/end.html");
+        double dp = com.codename1.ui.CN.convertToPixels(100f) * StyleStage.MM_PER_DP / 100;
+        p.snapshot((int) Math.round(390 * dp), (int) Math.round(844 * dp));
+        com.codename1.ui.Component end = saying(p, "Card 6");
+        assertEquals(844 - 24 - 50, (end.getAbsoluteY() + end.getHeight() / 2.0) / dp, 4);
+        p.snapshot((int) Math.round(390 * dp), (int) Math.round(400 * dp));
+        com.codename1.ui.Container c = saying(p, "Card 6").getParent();
+        while (c != null && !c.isScrollableY()) {
+            c = c.getParent();
+        }
+        assertTrue(c != null, "nothing scrolls");
+        assertTrue(c.getScrollDimension().getHeight() > c.getHeight() && c.contains(saying(p, "Card 1")));
+    }
+
+    /// A bar whose tabs share its width around a button of a fixed one: every tab is a component
+    /// of the bar, about where the browser has it.
+    @Test
+    void everyTabOfABarStays() throws Exception {
+        Preview p = preview("../tabs/index.html");
+        double dp = com.codename1.ui.CN.convertToPixels(100f) * StyleStage.MM_PER_DP / 100;
+        p.snapshot((int) Math.round(390 * dp), (int) Math.round(844 * dp));
+        String[] tabs = {"Home", "Search", "Add", "Orders", "Profile"};
+        com.codename1.ui.Container bar = saying(p, tabs[0]).getParent();
+        for (int i = 0; i < tabs.length; i++) {
+            com.codename1.ui.Component c = saying(p, tabs[i]);
+            assertTrue(bar == c.getParent(), tabs[i] + " is not in the bar");
+            assertEquals(390 * (i + 0.5) / tabs.length, (c.getAbsoluteX() + c.getWidth() / 2.0) / dp, 10, tabs[i]);
+        }
+    }
+
     /// The one container that scrolls to `words`, which are under the edge of the screen.
     private static com.codename1.ui.Container scroller(Preview p, String words) {
         double dp = com.codename1.ui.CN.convertToPixels(100f) * StyleStage.MM_PER_DP / 100;

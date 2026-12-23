@@ -218,6 +218,11 @@
     return pieces <= 1 && b !== null && b.h < px(getComputedStyle(el).fontSize) * 2.2;
   }
 
+  // Chrome 159 answers flow-end where every one before it, and the style sheet, has flex-end.
+  function aligned(v) {
+    return v.replace(/^(un)?safe /, '').replace(/^flow-/, 'flex-');
+  }
+
   // The computed style has the pixels an automatic margin came to; only this has the word.
   function autoTop(el) {
     try {
@@ -250,7 +255,7 @@
         shadow: s.boxShadow === 'none' ? null : s.boxShadow, op: parseFloat(s.opacity),
         display: s.display, fd: s.flexDirection, fw: s.flexWrap, rg: px(s.rowGap), cg: px(s.columnGap),
         pt: px(s.paddingTop), pr: px(s.paddingRight), pb: px(s.paddingBottom), pl: px(s.paddingLeft),
-        jc: s.justifyContent, ai: s.alignItems, gtc: s.gridTemplateColumns, pos: s.position,
+        jc: aligned(s.justifyContent), ai: aligned(s.alignItems), gtc: s.gridTemplateColumns, pos: s.position,
         ox: s.overflowX, oy: s.overflowY, ta: s.textAlign, lh: s.lineHeight, ws: s.whiteSpace,
         fg: s.flexGrow, mta: autoTop(el)
       }

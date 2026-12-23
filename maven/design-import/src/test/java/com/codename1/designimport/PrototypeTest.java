@@ -513,6 +513,32 @@ class PrototypeTest {
         assertEquals(Arrays.asList("page:index.html page:order-details.htm", "page:order-details.htm null", "page:plans.html back"), targets);
     }
 
+    /// However an anchor spells the way to a page of its own folder, and no page of another.
+    @Test
+    void aLinkMayNameItsOwnFolder(@TempDir Path tmp) throws Exception {
+        File week = new File(tmp.toFile(), "week");
+        List<File> pages = new ArrayList<File>();
+        for (String f : new String[]{"index.html", "task one.html"}) {
+            write(new File(week, f), "x");
+            pages.add(new File(week, f));
+        }
+        String[] here = {"task%20one.html", "./task%20one.html", "../week/task%20one.html", "/task%20one.html", "/week/Task%20One.html"};
+        String[] elsewhere = {"../task%20one.html", "../month/task%20one.html", "/month/task%20one.html", "old/task%20one.html",
+            "../../task%20one.html", "/../task%20one.html", "https://example.com/task%20one.html", "/", ""};
+        List<String> all = new ArrayList<String>(Arrays.asList(here));
+        all.addAll(Arrays.asList(elsewhere));
+        for (String to : all) {
+            List<List<Map<String, Object>>> dumps = new ArrayList<List<Map<String, Object>>>();
+            for (int i = 0; i < 2; i++) {
+                dumps.add(Collections.singletonList(HtmlPrototypeReader.parseJson("{\"w\":390,\"h\":844,\"bg\":4294967295,\"root\":{\"ch\":["
+                        + "{\"t\":\"a\",\"href\":\"" + to + "\",\"x\":10,\"y\":10,\"w\":100,\"h\":40,\"s\":{\"bg\":4278190335}}]}}")));
+            }
+            com.codename1.art.ArtNode page = HtmlPrototypeReader.buildPages(pages, dumps, null).getRoot().getChildren().get(0);
+            List<com.codename1.art.ArtNode> in = ((com.codename1.art.GroupNode) ((com.codename1.art.GroupNode) page).getChildren().get(0)).getChildren();
+            assertEquals(Arrays.asList(here).contains(to) ? "page:task one.html" : null, in.get(in.size() - 1).getAttribute("linkTarget"), to);
+        }
+    }
+
     @Test
     void htmlPagesAreScreensAndTheirAnchorsLinks(@TempDir Path tmp) throws Exception {
         Assumptions.assumeTrue(HtmlPrototypeReader.findChrome() != null, "no Chrome installed");
