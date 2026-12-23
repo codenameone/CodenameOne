@@ -518,6 +518,70 @@ class DataGridTest extends UITestBase {
         }
     }
 
+    // Typing overlaps: the next key goes down before the last one comes up. The grid kept only
+    // the last key pressed, so the first release matched nothing and "Qu" typed that way opened
+    // no edit and lost both letters, and a pair overlapping once the edit was open lost both.
+    @FormTest
+    void overlappingKeysTypeEveryLetterInTheOrderTheyWentDown() {
+        implementation.setHardwareGameKeysSupported(false);
+        try {
+            DefaultTableModel m = people();
+            DataGrid g = show(new DataGrid(m));
+            tap(g, at(g, 0, 0));
+            g.keyPressed('Q');
+            g.keyPressed('u');
+            g.keyReleased('Q');
+            g.keyReleased('u');
+            assertTrue(g.isEditing(), "the first release opens the cell");
+            // and once it is open, before the editor has the focus, released the other way
+            g.keyPressed('a');
+            g.keyPressed('r');
+            g.keyReleased('r');
+            g.keyReleased('a');
+            TextField t = findEditor();
+            assertNotNull(t);
+            assertEquals("Quar", t.getText());
+            g.commitEdit();
+            assertEquals("Quar", m.getValueAt(0, 0));
+
+            // the edit opens on the first key up, with every key down by then
+            tap(g, at(g, 1, 0));
+            g.keyPressed('x');
+            g.keyPressed('y');
+            g.keyReleased('y');
+            assertTrue(g.isEditing());
+            g.keyReleased('x');
+            TextField second = findEditor();
+            assertNotNull(second);
+            assertEquals("xy", second.getText());
+            g.commitEdit();
+
+            // a key still down when an edit ends opens no new one when it comes up
+            tap(g, at(g, 0, 1));
+            g.keyPressed('k');
+            g.keyReleased('k');
+            g.keyPressed('m');
+            g.commitEdit();
+            assertFalse(g.isEditing());
+            g.keyReleased('m');
+            assertFalse(g.isEditing(), "the release of a key typed into an edit that ended");
+
+            // a held key repeats, going down again without coming up: typed once per repeat
+            tap(g, at(g, 2, 1));
+            g.keyPressed('z');
+            g.keyRepeated('z');
+            assertTrue(g.isEditing());
+            TextField held = findEditor();
+            assertNotNull(held);
+            assertEquals("z", held.getText(), "the repeat that opened the cell typed it once");
+            g.keyRepeated('z');
+            g.keyReleased('z');
+            assertEquals("zz", held.getText());
+        } finally {
+            implementation.setHardwareGameKeysSupported(true);
+        }
+    }
+
     @FormTest
     void typingOnASelectedCellReplacesItWhereLettersAreNoGameKeys() {
         // iOS and the Mac answer -1, not 0, for a key that is no game key: every letter then

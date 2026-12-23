@@ -2988,8 +2988,9 @@ public class DataGrid extends ScrollSurface {
     @Override
     public void keyPressed(int keyCode) {
         if (editor != null && typedAhead != null && isTypedAhead(keyCode)) {
-            // paired with its release, as the key that opened the edit is
-            pendingTypedKey = keyCode;
+            // typed as it goes down, as a field types it; its release is the grid's to swallow
+            typeAhead(keyCode);
+            pressTyped(keyCode);
             return;
         }
         if (editor != null || rows.size() == 0) {
@@ -3096,11 +3097,54 @@ public class DataGrid extends ScrollSurface {
         }
         // the edit starts on the release: started on the press, the release would reach the
         // new editor, and an editor that types on the release would type the key twice
-        pendingTypedKey = keyCode;
+        pressTyped(keyCode);
         return true;
     }
 
-    private int pendingTypedKey;
+    // The typed keys that went down here and have not come up, in the order they went down.
+    // Typing overlaps -- the next key goes down before the last comes up -- and keeping only
+    // the last key pressed made the first release match nothing: "Qu" typed that way opened
+    // no edit and lost both letters. An edit opens on the first release and takes every
+    // letter down by then; the releases still to come are swallowed.
+    private int[] typedKeysDown = new int[8];
+    private int typedKeysDownCount;
+
+    private void pressTyped(int keyCode) {
+        if (typedKeyDownIndex(keyCode) >= 0) {
+            // a key repeating, which goes down again without coming up (Component.keyRepeated)
+            return;
+        }
+        if (typedKeysDownCount == typedKeysDown.length) {
+            // more keys down than a hand holds: a release went elsewhere, and the oldest is it
+            System.arraycopy(typedKeysDown, 1, typedKeysDown, 0, typedKeysDownCount - 1);
+            typedKeysDownCount--;
+        }
+        typedKeysDown[typedKeysDownCount++] = keyCode;
+    }
+
+    // Where a key that came up went down among the typed keys down, or -1
+    private int typedKeyDownIndex(int keyCode) {
+        for (int i = 0; i < typedKeysDownCount; i++) {
+            if (typedKeysDown[i] == keyCode) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void removeTypedKeyDown(int index) {
+        System.arraycopy(typedKeysDown, index + 1, typedKeysDown, index, typedKeysDownCount - index - 1);
+        typedKeysDownCount--;
+    }
+
+    private void typeAhead(int keyCode) {
+        if (keyCode != 8) {
+            typedAhead = typedAhead + (char) keyCode;
+        } else if (typedAhead.length() > 0) {
+            typedAhead = typedAhead.substring(0, typedAhead.length() - 1);
+        }
+        showTyped(typedAhead);
+    }
 
     // What was typed into an edit that a typed key opened, while the editor has not yet taken
     // the focus: an editor starts on a later EDT cycle, and the keys typed meanwhile reached
@@ -3136,6 +3180,8 @@ public class DataGrid extends ScrollSurface {
     @Override
     protected void focusLost() {
         typedAhead = null;
+        // their releases go to whatever has the focus now
+        typedKeysDownCount = 0;
         super.focusLost();
     }
 
@@ -3149,26 +3195,31 @@ public class DataGrid extends ScrollSurface {
 
     @Override
     public void keyReleased(int keyCode) {
-        int typed = pendingTypedKey;
-        pendingTypedKey = 0;
-        if (typed != 0 && typed == keyCode && editor != null && typedAhead != null) {
-            if (keyCode != 8) {
-                typedAhead = typedAhead + (char) keyCode;
-            } else if (typedAhead.length() > 0) {
-                typedAhead = typedAhead.substring(0, typedAhead.length() - 1);
-            }
-            showTyped(typedAhead);
-            return;
-        }
-        if (typed == 0 || typed != keyCode || editor != null || lead < 0 || leadColumn < 0
-                || leadColumn >= vis.length) {
+        int down = typedKeyDownIndex(keyCode);
+        if (down < 0) {
             super.keyReleased(keyCode);
             return;
         }
-        if (!editCellAt(lead, leadColumn)) {
+        if (editor != null) {
+            // typed when it went down, or when the edit it was down through opened
+            removeTypedKeyDown(down);
             return;
         }
-        typedAhead = String.valueOf((char) keyCode);
+        if (lead < 0 || leadColumn < 0 || leadColumn >= vis.length) {
+            typedKeysDownCount = 0;
+            super.keyReleased(keyCode);
+            return;
+        }
+        StringBuilder typed = new StringBuilder();
+        for (int i = 0; i < typedKeysDownCount; i++) {
+            typed.append((char) typedKeysDown[i]);
+        }
+        removeTypedKeyDown(down);
+        if (!editCellAt(lead, leadColumn)) {
+            typedKeysDownCount = 0;
+            return;
+        }
+        typedAhead = typed.toString();
         showTyped(typedAhead);
     }
 
@@ -3405,6 +3456,8 @@ public class DataGrid extends ScrollSurface {
         Component ed = editor;
         Container holder = editorHolder;
         typedAhead = null;
+        // a key still down was typed into the edit that ended; its release opens nothing
+        typedKeysDownCount = 0;
         editor = null;
         editorHolder = null;
         editorSource = null;
