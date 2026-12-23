@@ -140,6 +140,12 @@ static void SignalHandler(int sig)
         }
         return;
     }
+    // A fault can come from inside a loop the translator parked (CN1_LOOP_PARK): a
+    // null array there faults rather than checking. Resume before building the
+    // exception -- its constructor runs the class initializer, then allocates, and
+    // throwException resumes only after both. This handler replaces the runtime's
+    // cn1FaultHandler, whose landing pad already does this.
+    CN1_LOOP_UNPARK_IF_PARKED(getThreadLocalData());
     if (sig == 11) {
         // We received an EXEC_BAD_ACCESS.  This generally happens if we try to use an object
         // that is null, so let's convert it into a null pointer exception.

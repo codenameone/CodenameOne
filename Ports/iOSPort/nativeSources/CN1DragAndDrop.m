@@ -885,13 +885,13 @@ static void cn1TrimDroppedFileCopies(void) {
             // Best effort by design: a file that will not delete is one the system reclaims
             // when it next purges the directory, which is what the directory is for.
             NSString* path = [oldest objectAtIndex:iter];
-            [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+            CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:path error:nil]);
             // And the directory it was given to itself, which is empty once its one file
             // is gone. Only ours, tested by name: nothing else in the temporary directory
             // is this code's to remove.
             NSString* holder = [path stringByDeletingLastPathComponent];
             if ([[holder lastPathComponent] hasPrefix:CN1_DROP_COPY_PREFIX]) {
-                [[NSFileManager defaultManager] removeItemAtPath:holder error:nil];
+                CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:holder error:nil]);
             }
         }
         [cn1DroppedFileCopies removeObjectAtIndex:index];

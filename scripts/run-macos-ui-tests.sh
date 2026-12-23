@@ -404,13 +404,64 @@ fi
 # signal 11" spam seen in device-runner.log when the suite "hangs". A
 # process sample taken at timeout therefore contains the exact faulting
 # stack (and, for genuine deadlocks, every thread's wait state).
+# Bounded versions of the steps that run after a hang, as in run-ios-ui-tests.sh
+# (ri_bounded): that suite's 2026-12-21 nightly sat 61 minutes after "Sampling
+# hung app" with no line saying which command it was in, and the stalled
+# artifact upload then lost the sample. Usage: rm_bounded <seconds> <label>
+# <output> cmd... Returns the command's status, or 124 on the deadline.
+rm_bounded() {
+  local limit="$1" label="$2" output="$3" pid start waited=0 status=0
+  shift 3
+  start="$(date +%s)"
+  "$@" >"$output" 2>/dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$waited" -ge "$limit" ]; then
+      rm_log "${label} exceeded ${limit}s; killing it"
+      kill -9 "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  wait "$pid" || status=$?
+  rm_log "${label} took $(( $(date +%s) - start ))s (status ${status})"
+  return "$status"
+}
+
+# Stops a background child and waits at most 30s for it before SIGKILL.
+rm_stop_pid() {
+  local pid="$1"
+  [ "${pid:-0}" -ne 0 ] || return 0
+  kill "$pid" >/dev/null 2>&1 || true
+  for _ in $(seq 1 30); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+  done
+  kill -9 "$pid" >/dev/null 2>&1 || true
+  wait "$pid" 2>/dev/null || true
+}
+
+# Samples a hung app and prints the call graph into the job log, which
+# survives when the artifact upload does not.
+rm_sample() {
+  local pid="$1" seconds="$2"
+  rm_bounded 90 "sample" /dev/null sample "$pid" "$seconds" -mayDie -file "$ARTIFACTS_DIR/app-hang-sample.txt" || true
+  if [ -s "$ARTIFACTS_DIR/app-hang-sample.txt" ]; then
+    echo "::group::app-hang-sample.txt (call graph)"
+    awk '/^Binary Images:/ { exit } { print }' "$ARTIFACTS_DIR/app-hang-sample.txt" | head -n 400 || true
+    echo "::endgroup::"
+  fi
+}
+
 capture_hang_diagnostics() {
   local pid spam
   report_inflight_test
   pid="$(pgrep -x "$APP_PROCESS_NAME" 2>/dev/null | head -n 1 || true)"
   if [ -n "$pid" ]; then
     rm_log "Sampling hung app (pid=$pid) -> app-hang-sample.txt"
-    sample "$pid" 5 -file "$ARTIFACTS_DIR/app-hang-sample.txt" >/dev/null 2>&1 || true
+    rm_sample "$pid" 5
   else
     rm_log "No live $APP_PROCESS_NAME process found to sample"
   fi
@@ -453,7 +504,7 @@ capture_crash_diagnostics() {
   pid="$(pgrep -x "$APP_PROCESS_NAME" 2>/dev/null | head -n 1 || true)"
   if [ -n "$pid" ]; then
     rm_log "A $APP_PROCESS_NAME process is still alive (pid=$pid); sampling -> app-hang-sample.txt"
-    sample "$pid" 3 -file "$ARTIFACTS_DIR/app-hang-sample.txt" >/dev/null 2>&1 || true
+    rm_sample "$pid" 3
   fi
   if [ -s "$TEST_LOG" ]; then
     rm_log "---- last 25 lines of app stdout ($TEST_LOG) ----"
@@ -545,16 +596,14 @@ echo "Test Execution : $(( (END_TIME - START_TIME) * 1000 )) ms" >> "$ARTIFACTS_
 sleep 2
 
 # Drain the unified-log fallback before tearing it down.
-kill "$LOG_STREAM_PID" >/dev/null 2>&1 || true
-wait "$LOG_STREAM_PID" 2>/dev/null || true
+rm_stop_pid "$LOG_STREAM_PID"
 LOG_STREAM_PID=0
 
 # Belt-and-suspenders: run `log show` for the last 30 minutes filtered to
 # CN1SS so any late messages that the stream didn't get are captured.
 LATE_FALLBACK_LOG="$ARTIFACTS_DIR/device-runner-late-fallback.log"
-log show --style syslog --last 30m \
-  --predicate "(composedMessage CONTAINS \"CN1SS\") OR (eventMessage CONTAINS \"CN1SS\")" \
-  > "$LATE_FALLBACK_LOG" 2>/dev/null || true
+rm_bounded 300 "log show (late fallback log)" "$LATE_FALLBACK_LOG" log show --style syslog --last 30m \
+  --predicate "(composedMessage CONTAINS \"CN1SS\") OR (eventMessage CONTAINS \"CN1SS\")" || true
 
 BASE64_STATS_FILE="$ARTIFACTS_DIR/base64-performance-stats.txt"
 extract_base64_stats "$BASE64_STATS_FILE" "$TEST_LOG" "$FALLBACK_LOG" "$LATE_FALLBACK_LOG"
@@ -570,10 +619,7 @@ fi
 # Tear down the app process if it's still running (it sometimes is,
 # especially when the test suite finishes but the NSApplication run loop
 # keeps the process alive until SIGTERM).
-if kill -0 "$APP_PID" >/dev/null 2>&1; then
-  kill "$APP_PID" >/dev/null 2>&1 || true
-fi
-wait "$APP_PID" 2>/dev/null || true
+rm_stop_pid "$APP_PID"
 APP_PID=0
 
 # Collect any crash reports the OS wrote for the app during this run (covers

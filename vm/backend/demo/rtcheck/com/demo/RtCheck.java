@@ -56,22 +56,33 @@ public final class RtCheck {
 
         @Override
         public void setup() {
-            state = new double[256];
+            state = new double[STEADY_LENGTH];
             for (int i = 0; i < state.length; i++) {
                 state[i] = i;
             }
         }
 
+        // The array in a local, as such a loop is usually written: the translator then
+        // parks it (LoopParking), so this run goes through CN1_LOOP_PARK's refusal to park
+        // a real-time thread. A parked loop has no capture, and a collection that found
+        // the thread in one would signal-stop it mid-period. Without the refusal that was
+        // one stop per 5s run at 131072 elements (2 runs of 2; 0 in 3 with it). At this
+        // length the loop is a few percent of each period, so the workflow's gate on the
+        // collector's "signal-stopped real-time thread" line catches a lost refusal only
+        // sometimes. A longer loop pushed the release latency past the workflow's bound.
         @Override
         public void cycle() {
+            double[] s = state;
             double acc = 0;
-            for (int i = 0; i < state.length; i++) {
-                state[i] = state[i] * 0.999 + 0.001 * i;
-                acc += state[i];
+            for (int i = 0; i < s.length; i++) {
+                s[i] = s[i] * 0.999 + 0.001 * i;
+                acc += s[i];
             }
             checksum += (long) acc;
         }
     }
+
+    private static final int STEADY_LENGTH = 16384;
 
     interface Sample {
         Object take();

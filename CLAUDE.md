@@ -950,6 +950,12 @@ a branch that does not leave, fails a call to a function that parks with the
 plain pair from inside a region, and fails a lock whose critical section does
 blocking I/O (`send`, `SSL_read`, `fwrite`, `writeToFile:` ...) outside a
 region -- no reason excuses that; park the acquirers or move the I/O out.
+A "holders never wait" reason is checked as well: every holder of that lock
+expression in the same port, followed through the calls the gate can resolve,
+must not wait, do blocking I/O, enter Java or take an unverified lock. A reason
+saying the holder does block ("parked above; the holder blocks in send") is not
+that claim, and "a non-blocking descriptor" excuses socket and TLS calls only
+in a file that sets `O_NONBLOCK` or `FIONBIO`.
 
 `scripts/check-native-blocking-calls.py` (`source-gates.yml`) enforces it over
 the port natives, `vm/backend/native` and the runtime's native entry points.
@@ -959,6 +965,50 @@ No baseline and no exclusions; the helper list is read from the headers.
 scripts/check-native-blocking-calls.py --self-test
 scripts/check-native-blocking-calls.py            # every tracked native
 scripts/check-native-blocking-calls.py PATH ...   # just these
+```
+
+That gate reads one function at a time and trusts a reason such as "holders
+never wait", a claim about other functions. `scripts/check-ios-native-blocking-ir.py`
+checks the claims: it compiles every iOS port native **and the VM runtime**
+(`cn1_globals.m`, `nativeMethods.m`, ...) to LLVM IR with the generated
+project's settings and walks every Java native entry interprocedurally. It
+fails on (A) a wait while the thread is active, (B) a lock taken while active
+whose holder anywhere waits, takes another lock or enters Java, (C) Java --
+allocation included -- entered under a native lock, and (D) UIKit/AppKit
+called from a Java thread instead of through the main queue, and (E) the Java
+heap touched while parked -- a call into Java, an allocation or a `struct obj__*`
+field between a yield and the resume (convert arguments before the yield, make
+results after the resume). Code under an
+`[NSThread isMainThread]` or `dispatch_get_specific(&cn1MainQueueSpecificKey)`
+guard is main-only and skipped. Reviewed exceptions live in its `EXEMPT` table,
+keyed by rule, function AND the primitive, lock or callee (a new wait in an
+exempt function is reported), and the pre-existing UIKit debt in `UI_BASELINE`,
+a ratchet; a stale row fails. A park is only a release store of 0 into
+`threadActive`, whose field index is read off `cn1GcTryResumeActive`.
+
+It fails closed. A callee with no body in the IR that is in neither
+`BLOCKING_FUNCS` nor `KNOWN_EXTERNALS` (nor a narrow prefix) is an *unknown
+external*, and one reached while active fails the run: classify it as blocking
+or not, with the reason, after reading whether it can wait. File and socket
+I/O, DNS, `sqlite3_step` and friends count as blocking. A real run also fails
+below parse floors (entries, yields, resumes, locks, sends), so a broken regex
+cannot pass as a clean port. Objective-C sends to the SDK fail closed too, by
+selector name: a wait when `SDK_BLOCKING_SELECTORS`/`SDK_BLOCKING_FAMILIES` names
+it, not one when `SDK_NONBLOCKING_SELECTORS` does, and the ~870 left unclassified
+when this was made fail closed are a ratchet
+(`scripts/native-blocking-ir-fixtures/sdk-selector-baseline.txt`): a selector in
+none of them, or a baseline row no longer sent, fails the run. Indirect calls reached while active are a ratchet,
+`BLIND_BASELINE`, counted per function so a second site in a reviewed one fails too,
+and an `EXEMPT` row on a helper is bound to the callers reviewed
+with it (`EXEMPT_CALLERS`): a new site or caller fails until reviewed.
+It needs the iOS SDK and a generated project, so it runs in `scripts-ios.yml`
+right after the project is built; its `--self-test` (committed IR fixtures, no
+compiler, stamped with the hash of `fixtures.m` so an un-regenerated edit fails)
+runs in `source-gates.yml`.
+
+```bash
+scripts/check-ios-native-blocking-ir.py --self-test
+scripts/check-ios-native-blocking-ir.py --project-dir <...-ios-source/...-src>
 ```
 
 #### The right name is not enough in C++

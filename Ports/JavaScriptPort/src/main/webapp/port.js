@@ -7750,7 +7750,7 @@ bindNative(["cn1_com_codename1_impl_html5_database_SQLiteNative_isCipherAvailabl
 function cn1SqliteCallJavaFunction(id, args, kinds) {
   const fn = global.cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction_int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY
       || global.cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction___int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY;
-  return cn1_ivsDrive(fn(id, args, kinds), "DatabaseImpl.callFunction");
+  return global.cn1_ivsDrive(fn(id, args, kinds), "DatabaseImpl.callFunction");
 }
 
 bindNative(["cn1_com_codename1_impl_html5_database_SQLiteNative_createFunction_long_java_lang_String_int_int_R_boolean", "cn1_com_codename1_impl_html5_database_SQLiteNative_createFunction___long_java_lang_String_int_int_R_boolean"],

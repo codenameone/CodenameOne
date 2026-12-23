@@ -2451,7 +2451,11 @@ public class BytecodeMethod implements SignatureSet {
         for(Instruction i : instructions) {
             i.setMethod(this);
             i.setMaxes(maxStack, maxLocals);
-            i.appendInstruction(b, instructions);
+        }
+        // Loops that cannot change what the collector sees run parked (LoopParking).
+        List<LoopParking.Region> parkedLoops = LoopParking.find(this, instructions);
+        for(int ii = 0 ; ii < instructions.size() ; ii++) {
+            LoopParking.emit(parkedLoops, instructions, ii, b);
         }
         if(instructions.size() == 0) {
             if(returnType.isVoid()) {
