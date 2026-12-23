@@ -430,6 +430,13 @@ class Project(object):
         props = {
             "org.gradle.configuration-cache": "true",
             "org.gradle.caching": "true",
+            # javac compiles the transpiled modules inside the daemon, and at
+            # Gradle's default 512 MiB a server with FastAPI and pydantic (Dash's,
+            # 155 modules) stopped it with "the JVM garbage collector is
+            # thrashing". Maven, which builds the same tree for the Maven edition,
+            # starts with a quarter of the machine. A gradle.properties in
+            # GRADLE_USER_HOME still overrides this.
+            "org.gradle.jvmargs": "-Xmx2g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8",
             "codename1.python.sourceDir": "../" + SOURCE_DIR,
             "codename1.python.javaDir": "../" + JAVA_DIR,
             "codename1.cssDir": "../" + CSS_DIR,

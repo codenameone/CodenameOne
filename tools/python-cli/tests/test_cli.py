@@ -220,6 +220,8 @@ class ProjectTest(unittest.TestCase):
             self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\njava = ["shared"]\n')
             self.assertNotIn("compileOnly", project.Project(tmp)._build_gradle())
             self.assertNotIn("backendOrm", project.Project(tmp)._gradle_properties(None))
+            self.assertIn("org.gradle.jvmargs=-Xmx2g -XX\\:MaxMetaspaceSize\\=512m -Dfile.encoding\\=UTF-8\n",
+                          project.Project(tmp)._gradle_properties(None))
             self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\n')
             gradle = project.Project(tmp)._build_gradle()
             self.assertNotIn("cn1JavaImports", gradle)
