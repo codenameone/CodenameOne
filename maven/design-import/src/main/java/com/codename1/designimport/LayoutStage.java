@@ -400,8 +400,12 @@ final class LayoutStage {
     /// A distance of the node's own auto layout. Figma leaves out what is zero, and the node's
     /// measured padding is then its free space.
     private static double own(DNode n, String attribute) {
-        boolean auto = n.flow != null && n.flow.getAttribute("layoutMode") != null && n.flow.getAttribute("html.tag") == null;
-        return auto ? ImportSession.dbl(n.flow.getAttribute(attribute), 0) : 0;
+        return auto(n) ? ImportSession.dbl(n.flow.getAttribute(attribute), 0) : 0;
+    }
+
+    /// Whether the design itself lays the node out, and says how: not a page, nor only measured.
+    static boolean auto(DNode n) {
+        return n.flow != null && n.flow.getAttribute("layoutMode") != null && n.flow.getAttribute("html.tag") == null;
     }
 
     private static String primary(DNode n) {
@@ -738,6 +742,7 @@ final class LayoutStage {
         d.children.addAll(items);
         d.layout = DNode.Layout.BOX_X;
         d.gap = n.gap;
+        d.flow = n.flow;
         d.centerCross = n.centerCross;
         d.reason = "what is beside the part of a row that grows";
         // Nothing in it grows: what does is beside it.

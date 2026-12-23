@@ -86,6 +86,27 @@ class FigmaLayoutTest {
         assertAt(place(column("MAX", right), 390), "e", 166, "f", 270);
     }
 
+    /// A number beside a tall picture is at its top, and a title and subtitle at its middle, as
+    /// the row says.
+    @Test
+    void whatIsBesideATallItemIsWhereTheRowHasIt() throws Exception {
+        for (String primary : new String[]{null, "SPACE_BETWEEN"}) {
+            for (String side : new String[]{"MIN", "CENTER", "MAX"}) {
+                int y = "MIN".equals(side) ? 80 : "MAX".equals(side) ? 150 : 115;
+                String lines = "{'id':'lines','type':'FRAME','name':'Lines','fills':[],'layoutMode':'VERTICAL'," + box(180, y, 34, 40)
+                        + ",'children':[" + text("title", 180).replace("'y':0", "'y':" + y).replace("'height':40", "'height':20") + ","
+                        + text("subtitle", 180).replace("'y':0", "'y':" + (y + 20)).replace("'height':40", "'height':20") + "]}";
+                String row = frame("row", "HORIZONTAL", "FILL", primary, 0, 24, 342, chip("tall", 24, 60).replace("'height':40", "'height':110"),
+                        lines, text("number", 332).replace("'y':0", "'y':" + y)).replaceFirst("'height':40", "'height':110");
+                row = row.replace("'itemSpacing':8", "'itemSpacing':8,'counterAxisAlignItems':'" + side + "'");
+                Map<String, double[]> placed = place(column("MIN", row).replace("'height':40,'children'", "'height':110,'children'"), 390);
+                assertEquals(y - 80, placed.get("title")[2] - placed.get("tall")[2], 14, primary + " " + side + " title");
+                assertEquals(y - 80 + 20, placed.get("number")[2] + placed.get("number")[3] / 2 - placed.get("tall")[2], 14,
+                        primary + " " + side + " number");
+            }
+        }
+    }
+
     /// Asserts where the parts begin: id, x, id, x. A pixel of the test's screen is more than one
     /// of the design's, and each width and padding is rounded to one.
     private static void assertAt(Map<String, double[]> placed, Object... expected) {
@@ -94,7 +115,7 @@ class FigmaLayoutTest {
         }
     }
 
-    /// Every part's x and width in the design's pixels, on a screen this wide.
+    /// Every part's x, width, y and height in the design's pixels, on a screen this wide.
     private static Map<String, double[]> place(String column, int width) throws Exception {
         File f = File.createTempFile("figma-layout", ".fig");
         Map<String, double[]> placed = new LinkedHashMap<String, double[]>();
@@ -116,7 +137,8 @@ class FigmaLayoutTest {
                 p.snapshot((int) Math.round(width * dp), (int) Math.round(844 * dp));
                 for (Map.Entry<String, Component> e : p.components.entrySet()) {
                     Component c = e.getValue();
-                    placed.put(e.getKey(), new double[]{(c.getAbsoluteX() - p.root.getAbsoluteX()) / dp, c.getWidth() / dp});
+                    placed.put(e.getKey(), new double[]{(c.getAbsoluteX() - p.root.getAbsoluteX()) / dp, c.getWidth() / dp,
+                            (c.getAbsoluteY() - p.root.getAbsoluteY()) / dp, c.getHeight() / dp});
                 }
             });
         } finally {

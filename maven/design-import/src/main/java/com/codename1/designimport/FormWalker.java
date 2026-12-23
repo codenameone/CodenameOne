@@ -200,7 +200,7 @@ final class FormWalker {
                 || ch.h >= n.h - n.padding[0] - n.padding[2] - 2) {
             return 0;
         }
-        if (ch.background == null && ch.borderColor == null && !LayoutStage.measured(n)) {
+        if (ch.background == null && ch.borderColor == null && !LayoutStage.measured(n) && !LayoutStage.auto(n)) {
             // A drawing has the words' own height, which says nothing of their component's.
             return 0;
         }
