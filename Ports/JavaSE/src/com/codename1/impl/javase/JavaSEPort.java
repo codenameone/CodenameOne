@@ -5894,6 +5894,12 @@ public class JavaSEPort extends CodenameOneImplementation {
         // are taking action when the key is released... so we need to track whether the
         // control key was down while a key was pressed.
         private HashSet<Integer> ignorePressedKeys = new HashSet<Integer>();
+        // The code each held key delivered on its press, keyed by its virtual key code, which
+        // does not change with the modifiers. A release delivers the code its press did: the
+        // key character is read when the key comes up, so Shift let go before T released a
+        // 't' after pressing a 'T', and Codename One -- which drops a release whose press it
+        // did not see, and enters characters on the release -- lost the capital letter.
+        private final HashMap<Integer, Integer> pressedKeyCodes = new HashMap<Integer, Integer>();
         private boolean isShortcutKeysFocused() {
             com.codename1.ui.TopLevelContainer f = canvasTopLevel();
             com.codename1.ui.Component c = f == null ? null : f.getFocused();
@@ -6052,6 +6058,9 @@ public class JavaSEPort extends CodenameOneImplementation {
                 }
             }
             code = gridKeyCode(e, code);
+            if (e.getKeyCode() != KeyEvent.VK_UNDEFINED) {
+                pressedKeyCodes.put(e.getKeyCode(), code);
+            }
             if (testRecorder != null) {
                 testRecorder.eventKeyPressed(code);
             }
@@ -6065,6 +6074,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             // modifiers here typed the shortcut's letter into the focused field. Stale records are
             // cleared by the next unblocked press of the same key instead.
             boolean ignore = ignorePressedKeys.remove(e.getKeyCode());
+            Integer pressedCode = e.getKeyCode() == KeyEvent.VK_UNDEFINED ? null : pressedKeyCodes.remove(e.getKeyCode());
             if (!isEnabled()) {
                 return;
             }
@@ -6093,6 +6103,9 @@ public class JavaSEPort extends CodenameOneImplementation {
                 }
             }
             code = gridKeyCode(e, code);
+            if (pressedCode != null) {
+                code = pressedCode.intValue();
+            }
             if (testRecorder != null) {
                 testRecorder.eventKeyReleased(code);
             }
