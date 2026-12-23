@@ -172,6 +172,20 @@ public final class ProjectNames {
         private final boolean kotlin;
         /// Set when a Kotlin string's template uses the name.
         private boolean found;
+        /// Java's code tokens since its statement or block began, by offset, which
+        /// [#isMethodName(int, int)] reads backwards. Comments and literals are not among
+        /// them, so the token before a word is the one that says what the word is.
+        private int[] tokenStart = new int[32];
+        private int[] tokenEnd = new int[32];
+        private int tokens;
+        private int braces;
+        private int parens;
+        /// After the word `enum`, until its body opens.
+        private boolean enumPending;
+        /// The brace and parenthesis depth of each enum body whose constants are being
+        /// read, innermost last: a constant's class body may declare an enum of its own.
+        private int[] enumBodies = new int[8];
+        private int enums;
 
         NameScan(String source, String name, boolean kotlin) {
             this.source = source;
@@ -198,7 +212,7 @@ public final class ProjectNames {
                     }
                 } else if (c == '\'') {
                     i = quotedEnd(source, i);
-                } else if (c == ';' || c == '\n') {
+                } else if (c == '\n') {
                     statement = 0;
                     i++;
                 } else if (isIdentifierPart(c)) {
@@ -213,43 +227,201 @@ public final class ProjectNames {
                         statement = 2;
                     } else if (length == name.length() && source.startsWith(name, start)) {
                         if (statement == 1 ? endsImport(source, i)
-                                : statement == 0 && !afterDot(source, start) && !(!kotlin && isMethodName(start, i))) {
+                                : statement == 0 && !afterDot(source, start)
+                                && (kotlin || !afterColons() && !isMethodName(start, i))) {
                             return true;
                         }
+                    } else if (length == 4 && source.startsWith("enum", start)) {
+                        enumPending = true;
                     }
+                    push(start, i);
                 } else {
+                    if (c == ';') {
+                        statement = 0;
+                    }
+                    if (!kotlin && !Character.isWhitespace(c)) {
+                        symbol(c, i);
+                    }
                     i++;
                 }
             }
             return false;
         }
 
-        /// Whether the Java word from `start` to `end` names a method: a call or a declaration,
-        /// the word followed by `(`. Not after `new` (a constructor), `@` (an annotation),
-        /// `record` (its declaration) or `case` and `instanceof` (a record pattern), which name
-        /// a type. In Kotlin `start()` may construct a class, so this is asked of Java only.
+        /// Records a Java symbol outside comments and literals. A block's braces and a
+        /// statement's `;` begin the next statement; one in a `for` header does not.
+        private void symbol(char c, int at) {
+            if (c == '{') {
+                braces++;
+                tokens = 0;
+                if (enumPending) {
+                    enumPending = false;
+                    if (enums * 2 == enumBodies.length) {
+                        enumBodies = grow(enumBodies, enums * 2);
+                    }
+                    enumBodies[enums * 2] = braces;
+                    enumBodies[enums * 2 + 1] = parens;
+                    enums++;
+                }
+            } else if (c == '}') {
+                if (inEnumConstants()) {
+                    enums--;
+                }
+                braces--;
+                tokens = 0;
+            } else if (c == ';' && parens <= 0) {
+                if (inEnumConstants()) {
+                    enums--;
+                }
+                tokens = 0;
+            } else {
+                if (c == '(') {
+                    parens++;
+                } else if (c == ')') {
+                    parens--;
+                }
+                push(at, at + 1);
+            }
+        }
+
+        private void push(int start, int end) {
+            if (kotlin) {
+                return;
+            }
+            if (tokens == tokenStart.length) {
+                tokenStart = grow(tokenStart, tokens);
+                tokenEnd = grow(tokenEnd, tokens);
+            }
+            tokenStart[tokens] = start;
+            tokenEnd[tokens] = end;
+            tokens++;
+        }
+
+        private static int[] grow(int[] values, int length) {
+            int[] grown = new int[length * 2];
+            System.arraycopy(values, 0, grown, 0, length);
+            return grown;
+        }
+
+        /// Whether the scan is in the list of an enum's constants, outside their arguments
+        /// and class bodies: every word followed by `(` there is a constant, a field.
+        private boolean inEnumConstants() {
+            return enums > 0 && enumBodies[enums * 2 - 2] == braces && enumBodies[enums * 2 - 1] == parens;
+        }
+
+        /// Whether the word after the last token is the member of a method reference
+        /// (`A::name`, `this::name`), a method or `new`: the name of nothing in this scope.
+        private boolean afterColons() {
+            return tokens >= 2 && isSymbol(tokens - 1, ':') && isSymbol(tokens - 2, ':')
+                    && tokenStart[tokens - 1] == tokenEnd[tokens - 2];
+        }
+
+        private boolean isSymbol(int k, char c) {
+            return k >= 0 && source.charAt(tokenStart[k]) == c;
+        }
+
+        private boolean isWord(int k) {
+            return k >= 0 && isIdentifierPart(source.charAt(tokenStart[k]));
+        }
+
+        /// Whether the Java word from `start` to `end` names a method, declared or called: the
+        /// word followed by `(` where a type's name cannot be. A type's name is followed by `(`
+        /// only after `new` (type arguments and annotations may come between), after `@`, after
+        /// `record`, in a record pattern (`case`, `instanceof`) and as an enum constant, which
+        /// is a field. Where the tokens since the statement began cannot settle it, the word
+        /// counts as a use: a name refused that was free costs a rename, while one allowed
+        /// that was taken costs the project's first build.
         private boolean isMethodName(int start, int end) {
-            int next = end;
-            while (next < source.length() && Character.isWhitespace(source.charAt(next))) {
-                next++;
-            }
-            if (next >= source.length() || source.charAt(next) != '(') {
+            int next = skipSpace(end);
+            if (next >= source.length() || source.charAt(next) != '(' || inEnumConstants()) {
                 return false;
             }
-            int before = start - 1;
-            while (before >= 0 && Character.isWhitespace(source.charAt(before))) {
-                before--;
+            int k = tokens - 1;
+            while (k >= 0) {
+                int at = tokenStart[k];
+                char t = source.charAt(at);
+                if (isIdentifierPart(t)) {
+                    int annotation = annotationAt(k);
+                    if (annotation < 0) {
+                        String word = source.substring(at, tokenEnd[k]);
+                        return !"new".equals(word) && !"record".equals(word) && !"case".equals(word)
+                                && !"instanceof".equals(word);
+                    }
+                    k = annotation - 1;
+                } else if (t == '@') {
+                    return false;
+                } else if (t == ')') {
+                    // An annotation's arguments, or a cast's or a condition's parenthesis.
+                    int open = matching(k, '(', ')');
+                    if (open < 0) {
+                        return false;
+                    }
+                    int annotation = isWord(open - 1) ? annotationAt(open - 1) : -1;
+                    if (annotation < 0) {
+                        return true;
+                    }
+                    k = annotation - 1;
+                } else if (t == '>' && !(isSymbol(k - 1, '-') && tokenEnd[k - 1] == at)) {
+                    // Type arguments, unless nothing opens them: then a comparison or a shift.
+                    int open = matching(k, '<', '>');
+                    if (open < 0) {
+                        return true;
+                    }
+                    k = open - 1;
+                } else {
+                    // A dot, an operator, `->`, `(` or `,`: a call.
+                    return true;
+                }
             }
-            if (before >= 0 && source.charAt(before) == '@') {
-                return false;
+            // The statement begins with it: a call.
+            return true;
+        }
+
+        /// The token of the `@` that opens the annotation named by the word at `k` (`@A`,
+        /// `@a.b.A`), or -1 when that word names no annotation.
+        private int annotationAt(int k) {
+            int first = k;
+            while (isSymbol(first - 1, '.') && isWord(first - 2)) {
+                first -= 2;
             }
-            int wordEnd = before + 1;
-            while (before >= 0 && isIdentifierPart(source.charAt(before))) {
-                before--;
+            return isSymbol(first - 1, '@') ? first - 1 : -1;
+        }
+
+        /// The token that opens the bracket closed at `k`, or -1 when the statement's tokens
+        /// do not hold it.
+        private int matching(int k, char open, char close) {
+            int depth = 0;
+            for (int j = k; j >= 0; j--) {
+                char t = source.charAt(tokenStart[j]);
+                if (t == close) {
+                    depth++;
+                } else if (t == open) {
+                    depth--;
+                    if (depth == 0) {
+                        return j;
+                    }
+                }
             }
-            String word = source.substring(before + 1, wordEnd);
-            return !"new".equals(word) && !"record".equals(word) && !"case".equals(word)
-                    && !"instanceof".equals(word);
+            return -1;
+        }
+
+        /// The index of the first code character at or after `from`, past white space and
+        /// comments.
+        private int skipSpace(int from) {
+            int i = from;
+            while (i < source.length()) {
+                if (Character.isWhitespace(source.charAt(i))) {
+                    i++;
+                } else if (source.startsWith("//", i)) {
+                    int end = source.indexOf('\n', i);
+                    i = end < 0 ? source.length() : end;
+                } else if (source.startsWith("/*", i)) {
+                    i = commentEnd(i + 2, source.length());
+                } else {
+                    return i;
+                }
+            }
+            return i;
         }
 
         /// The index just past the block comment whose text starts at `from`.

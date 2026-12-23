@@ -45,8 +45,9 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-24.04
-    # The build, and a wait of up to 100 minutes for a release that started meanwhile.
-    timeout-minutes: 150
+    # The build (45), a wait of up to 100 minutes for a release that started meanwhile,
+    # and the regeneration (10), with room for the setup steps around them.
+    timeout-minutes: 180
     env:
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -57,6 +58,12 @@ jobs:
       # which GitHub would paste into the shell program before bash parses it.
       TAG: ${{ inputs.tag }}
       MODULE: ${{ inputs.module }}
+      # What a release stages for a jar module, and what the build below must stage: each
+      # of these after "<artifact>-<tag>", with each of SIDECARS and without one. Every
+      # check of R2 here reads this list, so a version counts as published only when the
+      # whole of it is there.
+      PARTS: .pom .jar -sources.jar -javadoc.jar
+      SIDECARS: .asc .md5 .sha1 .sha256 .sha512
     steps:
       - name: Refuse anything but a module a complete release lacks
         env:
@@ -90,13 +97,18 @@ jobs:
           if [ "$code" = 200 ]; then
             # An earlier run published it and stopped before its metadata listed it. A
             # rerun finishes that run's work and no more: a rebuild's bytes could differ
-            # from what is published, so nothing is built or uploaded.
-            for f in "$artifact-$TAG.pom.asc" "$artifact-$TAG.jar" "$artifact-$TAG.jar.asc" "$artifact-$TAG.jar.sha1"; do
-              code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$TAG/$f?cb=$cb")
-              if [ "$code" != 200 ]; then
-                echo "$artifact $TAG is on R2 in part ($f: HTTP $code); a published version is immutable, so completing it is not this workflow's to do." >&2
-                exit 1
-              fi
+            # from what is published, so nothing is built or uploaded. The upload copies
+            # the files in no order, so the pom alone says nothing about the rest, and a
+            # version listed with a file missing stays listed.
+            for p in $PARTS; do
+              for s in "" $SIDECARS; do
+                f="$artifact-$TAG$p$s"
+                code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$TAG/$f?cb=$cb")
+                if [ "$code" != 200 ]; then
+                  echo "$artifact $TAG is on R2 in part ($f: HTTP $code); a published version is immutable, so completing it is not this workflow's to do." >&2
+                  exit 1
+                fi
+              done
             done
             if curl -s "$base/maven-metadata.xml?cb=$cb" | grep -q "<version>$TAG</version>"; then
               echo "$artifact $TAG is already on R2 and listed in its metadata; nothing to do." >&2
@@ -110,6 +122,10 @@ jobs:
             echo "Cannot tell whether $artifact $TAG is on R2 (HTTP $code)." >&2
             exit 1
           fi
+          # No pom, but other files of an upload that stopped may be there. The publish
+          # step below decides what that means, by the rule it applies to every release:
+          # a file without its .sha1 is completed, and a .sha1 the rebuild's bytes do not
+          # match is refused, as a published version is never replaced.
           echo "ok: release $TAG is complete and has no $artifact"
 
       # This workflow's own branch, for the R2 scripts and the Central mirror action.
@@ -168,6 +184,7 @@ jobs:
 
       - name: Build and stage the module at the release's version
         if: env.RESUME != '1'
+        timeout-minutes: 45
         working-directory: release/maven
         run: |
           # update-version.sh commits the version change and tags it, which needs an
@@ -179,9 +196,11 @@ jobs:
           mvn -B -gs "$RUNNER_TEMP/r2-repository.xml" deploy -Psign-artifacts \
             -Dgpg.passphrase="$MAVEN_GPG_PASSPHRASE" -pl "$MODULE" -DskipTests -DskipPublishing=true
           staged="$MODULE/target/central-staging/com/codenameone/$ARTIFACT/$TAG"
-          for f in "$ARTIFACT-$TAG.pom" "$ARTIFACT-$TAG.pom.asc" "$ARTIFACT-$TAG.jar" \
-                   "$ARTIFACT-$TAG.jar.asc" "$ARTIFACT-$TAG.jar.sha1"; do
-            [ -f "$staged/$f" ] || { echo "not staged: $staged/$f" >&2; exit 1; }
+          for p in $PARTS; do
+            for s in "" $SIDECARS; do
+              f="$ARTIFACT-$TAG$p$s"
+              [ -f "$staged/$f" ] || { echo "not staged: $staged/$f" >&2; exit 1; }
+            done
           done
           ls -l "$staged"
         env:
@@ -225,10 +244,13 @@ jobs:
         run: |
           cb="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           base="$R2_BASE_URL/com/codenameone/$ARTIFACT"
-          for f in "$TAG/$ARTIFACT-$TAG.pom" "$TAG/$ARTIFACT-$TAG.jar" "$TAG/$ARTIFACT-$TAG.jar.sha1"; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$f?cb=$cb")
-            [ "$code" = 200 ] || { echo "MISSING on R2: $f (HTTP $code)" >&2; exit 1; }
-            echo "ok: $f"
+          for p in $PARTS; do
+            for s in "" $SIDECARS; do
+              f="$TAG/$ARTIFACT-$TAG$p$s"
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$f?cb=$cb")
+              [ "$code" = 200 ] || { echo "MISSING on R2: $f (HTTP $code)" >&2; exit 1; }
+              echo "ok: $f"
+            done
           done
           curl -s "$base/maven-metadata.xml?cb=$cb" | grep -q "<version>$TAG</version>" \
             || { echo "maven-metadata.xml for $ARTIFACT does not list $TAG" >&2; exit 1; }

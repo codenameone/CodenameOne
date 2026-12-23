@@ -767,6 +767,25 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertTrue(ProjectNames.usesName("record start(int x) {}", "start"), "a record declaration");
         assertTrue(ProjectNames.usesName("Form start = f; start.show();", "start"), "a variable obscures the type");
         assertTrue(ProjectNames.usesName("val o = start()", "start", true), "in Kotlin a call may construct");
+        assertTrue(ProjectNames.usesName("Object o = new @Deprecated start();", "start"), "an annotated constructor call");
+        assertTrue(ProjectNames.usesName("Object o = new @a.B(1) start();", "start"), "an annotation with arguments before the type");
+        assertTrue(ProjectNames.usesName("Object o = new <String>start();", "start"), "a constructor's type arguments");
+        assertTrue(ProjectNames.usesName("Object o = new /* c */ start();", "start"), "a comment after new");
+        assertTrue(ProjectNames.usesName("Object o = new // c\n start();", "start"), "a line comment after new");
+        assertTrue(ProjectNames.usesName("enum E { A(1), start(2); int v; E(int v) { this.v = v; } }", "start"), "an enum constant is a field");
+        assertTrue(ProjectNames.usesName("enum E { @Deprecated start(1) }", "start"), "an annotated enum constant");
+        assertTrue(ProjectNames.usesName("enum E { A { enum F { B } }, start(1) }", "start"), "a constant after a nested enum");
+        assertTrue(ProjectNames.usesName("Object o = new @A({1}) start();", "start"), "a statement the tokens cannot settle counts");
+        assertFalse(ProjectNames.usesName("enum E { A(start()); }", "start"), "a call in a constant's arguments");
+        assertFalse(ProjectNames.usesName("enum E { A; void f() { start(); } }", "start"), "a call after the constants");
+        assertFalse(ProjectNames.usesName("void f() { for (int i = 0; i < 3; i++) start(); }", "start"), "a call after a for header");
+        assertFalse(ProjectNames.usesName("Runnable r = () -> start();", "start"), "a call in a lambda");
+        assertFalse(ProjectNames.usesName("List<String> l = Collections.<String>start();", "start"), "a call with type arguments");
+        assertFalse(ProjectNames.usesName("if (ok) start(); Object o = (Object) start();", "start"), "a call after a condition or a cast");
+        assertFalse(ProjectNames.usesName("List<List<String>> start() { return null; }", "start"), "a method returning a generic type");
+        assertFalse(ProjectNames.usesName("@Override public void start() {} int f() { return start /* c */ (); }", "start"), "a declaration and a return");
+        assertFalse(ProjectNames.usesName("Runnable r = this::start; Runnable s = A::start;", "start"), "a method reference");
+        assertTrue(ProjectNames.usesName("Supplier<Object> s = start::new;", "start"), "a constructor reference names the type");
         assertTrue(ProjectNames.usesName("String s = \"a\"; Log.p(s);", "Log"), "a name after a literal");
         // Kotlin: a string's templates are code, block comments nest, an import may end in a comment.
         assertTrue(ProjectNames.usesName("val s = \"${Log.x}\"", "Log", true), "a Kotlin template expression");
