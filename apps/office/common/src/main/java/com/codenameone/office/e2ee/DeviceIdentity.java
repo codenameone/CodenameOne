@@ -227,10 +227,14 @@ public final class DeviceIdentity {
         DeviceIdentity id = parse(s.get(slot(member)));
         if (id == null || !member.equals(id.member)) {
             // kept by a build that had one entry for every member: still this member's, it
-            // moves to its own entry and goes on being this device's identity
+            // moves to its own entry and goes on being this device's identity. The old entry
+            // goes once the move is kept -- left, it would hold a private key nothing reads
+            // for good, and answer again for this member if its own entry were ever lost
             DeviceIdentity shared = parse(s.get(STORAGE_ACCOUNT));
             if (shared != null && member.equals(shared.member)) {
-                shared.store();
+                if (shared.store()) {
+                    s.remove(STORAGE_ACCOUNT);
+                }
                 return shared;
             }
             id = generate(member);
@@ -249,6 +253,30 @@ public final class DeviceIdentity {
     public boolean store() {
         SecureStorage s = storage();
         return s != null && s.set(slot(member), serialize());
+    }
+
+    /// Forgets the identity kept for `member`, after its account was deleted. Signing out keeps
+    /// it: the device is still that account's, approved, when it signs in again.
+    ///
+    /// The entry is the device's identity for that address wherever it is used, so a Google
+    /// Drive or OneDrive account with the same address loses it too, and its encrypted sessions
+    /// make it a new device. Kept instead, the deleted account's private keys would stay on the
+    /// device for good, and an account registered again under the address would start out with
+    /// them. Secure storage may ask the person first, so call it off the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `member`: the deleted account
+    public static void forget(String member) {
+        SecureStorage s = storage();
+        if (s == null) {
+            return;
+        }
+        s.remove(slot(member));
+        DeviceIdentity shared = parse(s.get(STORAGE_ACCOUNT));
+        if (shared != null && member.equals(shared.member)) {
+            s.remove(STORAGE_ACCOUNT);
+        }
     }
 
     private static String slot(String member) {

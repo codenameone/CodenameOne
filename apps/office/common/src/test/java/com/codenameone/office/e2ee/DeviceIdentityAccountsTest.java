@@ -25,15 +25,21 @@ package com.codenameone.office.e2ee;
 import com.codename1.security.SecureStorage;
 import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.ui.Display;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.server.AccountUiAccess;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// A device signed in to one account and then another keeps both identities. It kept one:
 /// signing in to the second account overwrote the first's keys, and back in the first the
@@ -87,8 +93,66 @@ public class DeviceIdentityAccountsTest {
         kept.put("office.e2ee.identity", earlier);
         assertEquals(earlier, DeviceIdentity.loadOrCreate("ada@office.example").serialize(),
                 "an update made a stranger of the device");
+        assertNull(kept.get("office.e2ee.identity"),
+                "the old entry still holds a private key once the identity moved out of it");
         DeviceIdentity.loadOrCreate("grace@office.example");
         assertEquals(earlier, DeviceIdentity.loadOrCreate("ada@office.example").serialize(),
                 "a second account took the kept identity's place");
+    }
+
+    /// Deleting an account forgets the device's keys for it, and only for it; signing out
+    /// does not get here.
+    @Test
+    public void aDeletedAccountsKeysAreForgottenAndNoOtherAccounts() throws Exception {
+        String ada = DeviceIdentity.loadOrCreate("ada@office.example").serialize();
+        String grace = DeviceIdentity.loadOrCreate("grace@office.example").serialize();
+        final List<String> told = new ArrayList<String>();
+        Ask.setAnswers(new Answering(told));
+        try {
+            Display.getInstance().callSeriallyAndWait(() -> AccountUiAccess.deleted("ada@office.example"));
+        } finally {
+            Ask.setAnswers(null);
+        }
+        assertTrue(told.contains("Account deleted"), "the person was not told: " + told);
+        assertFalse(kept.containsKey("office.e2ee.identity.ada@office.example"),
+                "the deleted account's private keys are still on the device");
+        assertFalse(ada.equals(DeviceIdentity.loadOrCreate("ada@office.example").serialize()),
+                "an account registered again under the address got the deleted one's keys");
+        assertEquals(grace, DeviceIdentity.loadOrCreate("grace@office.example").serialize(),
+                "deleting one account took another's keys");
+    }
+
+    @Test
+    public void forgettingAnAccountAlsoClearsTheEntryAnEarlierBuildKeptItIn() {
+        kept.put("office.e2ee.identity", DeviceIdentity.generate("ada@office.example").serialize());
+        DeviceIdentity.forget("ada@office.example");
+        assertNull(kept.get("office.e2ee.identity"));
+        String grace = DeviceIdentity.generate("grace@office.example").serialize();
+        kept.put("office.e2ee.identity", grace);
+        DeviceIdentity.forget("ada@office.example");
+        assertEquals(grace, kept.get("office.e2ee.identity"), "another account's old entry was cleared");
+    }
+
+    private static final class Answering implements Ask.Answers {
+        private final List<String> told;
+
+        Answering(List<String> told) {
+            this.told = told;
+        }
+
+        @Override
+        public String value(String title) {
+            return null;
+        }
+
+        @Override
+        public int choice(String title, String[] labels) {
+            return -1;
+        }
+
+        @Override
+        public void told(String title, String text) {
+            told.add(title);
+        }
     }
 }

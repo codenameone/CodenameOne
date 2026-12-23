@@ -32,6 +32,11 @@ public final class AccountUiAccess {
         return AccountUi.refusal(code);
     }
 
+    /// What follows the server's answer that `user` is deleted.
+    public static void deleted(String user) {
+        AccountUi.deleted(user);
+    }
+
     /// The wording of the warning before a deletion.
     public static String warning(String user, String server) {
         return AccountUi.warning(user, server);

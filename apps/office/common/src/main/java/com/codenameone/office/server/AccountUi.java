@@ -25,6 +25,7 @@ package com.codenameone.office.server;
 import com.codename1.ui.CN;
 import com.codenameone.office.api.DeleteAccountDto;
 import com.codenameone.office.commands.Ask;
+import com.codenameone.office.e2ee.DeviceIdentity;
 
 /// Leaving a server: signing out of it, and deleting the account for good. Both are in
 /// Settings, Accounts, and both are commands, so a person finds them where the
@@ -112,6 +113,15 @@ public final class AccountUi {
         return "The server answered " + code + ". Your account was not deleted.";
     }
 
+    /// After the server deleted `user`: signed out, the device's keys for the account
+    /// forgotten, and the person told.
+    static void deleted(final String user) {
+        final String from = server();
+        left();
+        CN.invokeAndBlock(() -> DeviceIdentity.forget(user));
+        Ask.tell("Account deleted", user + " and everything it owned on " + from + " are gone.");
+    }
+
     /// Deletes the signed-in account after the person confirmed twice: once by reading
     /// what goes, once by typing their own address.
     public static void deleteAccount() {
@@ -141,9 +151,7 @@ public final class AccountUi {
             final int code = resp == null ? 0 : resp.getResponseCode();
             CN.callSerially(() -> {
                 if (code >= 200 && code < 300) {
-                    left();
-                    Ask.tell("Account deleted", user + " and everything it owned on " + server()
-                            + " are gone.");
+                    deleted(user);
                 } else {
                     Ask.tell("Account not deleted", refusal(code));
                 }
