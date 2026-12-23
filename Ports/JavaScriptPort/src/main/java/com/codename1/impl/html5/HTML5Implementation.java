@@ -2914,6 +2914,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     callSerially(new Runnable() {
                         @Override
                         public void run() {
+                            final Form pressed = getCurrentForm();
                             if (isEditing && editingSessionCount == sessionAtPress) {
                                 finishTextEditing();
                             }
@@ -2923,7 +2924,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             callSerially(new Runnable() {
                                 @Override
                                 public void run() {
-                                    nativeCallSerially(dispatchPress);
+                                    if (getCurrentForm() == pressed) {
+                                        nativeCallSerially(dispatchPress);
+                                    } else {
+                                        // The end of the edit opened a dialog, say about the text.
+                                        // This press was not meant for a button of it.
+                                        completePressInFlight(press);
+                                    }
                                 }
                             });
                         }
