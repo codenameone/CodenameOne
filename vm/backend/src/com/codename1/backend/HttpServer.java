@@ -1794,21 +1794,25 @@ public final class HttpServer {
 
         /// Writes the deferred value into `out`, through its encoder when it has one.
         void writeDeferredJson(ByteSink out) {
-            if (deferredEncoder != null) {
-                deferredEncoder.write(deferredJson, out);
-            } else {
-                Json.write(deferredJson, out);
+            // The application's code, and as long as its value is: a turn may end in it as
+            // it may in the handler.
+            boolean before = VirtualThread.sliced(true);
+            try {
+                if (deferredEncoder != null) {
+                    deferredEncoder.write(deferredJson, out);
+                } else {
+                    Json.write(deferredJson, out);
+                }
+            } finally {
+                VirtualThread.sliced(before);
             }
         }
 
         /// The deferred value as its own array, for the paths with no connection
         /// buffer to render into (HTTP/2 frames, serialising before a copy).
         byte[] deferredJsonBytes() {
-            if (deferredEncoder == null) {
-                return bytes(Json.write(deferredJson));
-            }
             ByteSink sink = new ByteSink(256);
-            deferredEncoder.write(deferredJson, sink);
+            writeDeferredJson(sink);
             byte[] out = new byte[sink.length()];
             System.arraycopy(sink.bytes(), 0, out, 0, out.length);
             return out;
@@ -3536,7 +3540,15 @@ public final class HttpServer {
             // shutdown breaks the connection in both directions, so a worker blocked
             // on it wakes exactly as before, but frees no number; drop() is the only
             // place a connection's descriptor is closed, and it closes it once.
-            ServerSocket.shutdown(fd);
+            //
+            // Under the map's own lock, which drop() takes to remove the number before it
+            // closes it: requests still run here, and one of them can end its connection
+            // and be given the number again for a socket of its own.
+            synchronized (liveConnections) {
+                if (liveConnections.containsKey(Integer.valueOf(fd))) {
+                    ServerSocket.shutdown(fd);
+                }
+            }
         }
         // Then give those workers a moment to notice and unwind. Freeing a session
         // while one is still inside it is the thing being avoided, so the sweep below
@@ -3851,11 +3863,22 @@ public final class HttpServer {
     /// The application's answer to a request, or null. The one place its handler is
     /// called, so that a long one shares its host; see VirtualThread.sliced.
     private Response handled(Request request) throws Exception {
-        VirtualThread.sliced(true);
+        boolean before = VirtualThread.sliced(true);
         try {
             return handler.handle(request);
         } finally {
-            VirtualThread.sliced(false);
+            VirtualThread.sliced(before);
+        }
+    }
+
+    /// Lets the application write a streamed body. A turn may end in it as it may in the
+    /// handler: an export can compute for as long before it writes anything.
+    private static void writeBody(BodyWriter writer, OutputStream output) throws IOException {
+        boolean before = VirtualThread.sliced(true);
+        try {
+            writer.writeTo(output);
+        } finally {
+            VirtualThread.sliced(before);
         }
     }
 
@@ -4247,11 +4270,11 @@ public final class HttpServer {
             return;
         }
         TASK_HOST.set(host);
-        VirtualThread.sliced(true);
+        boolean before = VirtualThread.sliced(true);
         try {
             task.run();
         } finally {
-            VirtualThread.sliced(false);
+            VirtualThread.sliced(before);
             TASK_HOST.set(null);
         }
     }
@@ -5555,12 +5578,6 @@ public final class HttpServer {
         }
     }
 
-    /// Give a connection its own copy of the host's read buffer.
-    ///
-    /// A no-op unless it is actually borrowing, which is what makes it cheap
-    /// enough to call at every park. The Request is re-pointed with it: its slices
-    /// name positions in the ARRAY, so copying the connection's reference alone
-    /// would leave the request reading the storage the copy was made to escape.
     /// Close connections whose deadline passed while they were parked.
     ///
     /// Swept on the poll timeout rather than per event: a connection making
@@ -5678,10 +5695,15 @@ public final class HttpServer {
         try {
             host.poller.add(fd, CONN_EVENTS);
         } catch (IOException err) {
+            boolean taken;
             synchronized (host.inbox) {
-                host.fresh.remove(key);
+                taken = !host.fresh.remove(key);
             }
-            throw err;
+            // The host may have looked in between. The connection is its own from then on,
+            // and it closes it at the deadline, as one that never says anything.
+            if (!taken) {
+                throw err;
+            }
         }
     }
 
@@ -5716,16 +5738,26 @@ public final class HttpServer {
     private void superviseHosts() {
         while (!hostsMayEnd) {
             VirtualThread.supervise(vtHosts.length);
-            for (int iter = 0 ; running && iter < vtHosts.length ; iter++) {
-                if (VirtualThread.overdue(iter)) {
-                    moveFresh(vtHosts[iter]);
-                    if (iter == 0) {
-                        acceptAll();
-                    }
-                }
+            try {
+                relieveHosts();
+            } catch (RuntimeException err) {
+                // Nothing is expected here. But without this thread no turn would end
+                // before its handler does, for as long as the server runs.
+                System.err.println("could not relieve a busy host: " + err);
             }
         }
         VirtualThread.supervise(0);     // leaves no loop asking whether its turn is over
+    }
+
+    private void relieveHosts() {
+        for (int iter = 0 ; running && iter < vtHosts.length ; iter++) {
+            if (VirtualThread.overdue(iter)) {
+                moveFresh(vtHosts[iter]);
+                if (iter == 0) {
+                    acceptAll();
+                }
+            }
+        }
     }
 
     /// Gives the connections `from` has not looked at yet to hosts that will.
@@ -6318,7 +6350,7 @@ public final class HttpServer {
                 read = true;
                 webSocketTurns.incrementAndGet();
                 SERVING_WS.set(Boolean.TRUE);
-                VirtualThread.sliced(true);
+                boolean before = VirtualThread.sliced(true);
                 try {
                     socket.pump();
                 } catch (IOException err) {
@@ -6329,7 +6361,7 @@ public final class HttpServer {
                     // hold it for the life of the connection, and stop() would
                     // wait out its whole drain window for a peer that has nothing
                     // to say.
-                    VirtualThread.sliced(false);
+                    VirtualThread.sliced(before);
                     SERVING_WS.set(null);
                     webSocketTurns.decrementAndGet();
                 }
@@ -8391,7 +8423,7 @@ public final class HttpServer {
                 if (startsLive()) {
                     goDirect();
                 }
-                response.bodyWriter.writeTo(this);
+                writeBody(response.bodyWriter, this);
                 if (overflowed) {
                     if (direct instanceof LiveOutput) {
                         ((LiveOutput) direct).complete();
@@ -13638,7 +13670,7 @@ public final class HttpServer {
                     conn.streamTakeover.direct = output;   // the sink feeds it
                     return;
                 }
-                response.bodyWriter.writeTo(output);
+                writeBody(response.bodyWriter, output);
                 output.complete();
             }
             return;

@@ -895,7 +895,7 @@ class BackendHttpIntegrationTest {
     }
 
     @Test
-    @DisplayName("handlers that compute share their host, and keep their own requests")
+    @DisplayName("handlers, JSON values and body writers that compute share their host")
     void busyHandlersShareTheirHost() throws Exception {
         BackendTestSupport.require(busyServer != null && busyPort != 0,
                 "the single-host server is not running");
@@ -904,10 +904,12 @@ class BackendHttpIntegrationTest {
         // them, and requests of other lengths in between, because the host reads all
         // of these into a buffer of its own, and one stopped in the middle keeps it.
         // They compute until told to stop, so a slow machine only takes longer.
+        String[] where = {"handler", "json", "stream"};
         List<Socket> busy = new ArrayList<>();
         try {
             for (int i = 0; i < 24; i++) {
-                busy.add(sendSpin(busyPort, "ms=60000&gate=busy", "busy-" + i));
+                busy.add(sendSpin(busyPort, "ms=60000&gate=busy&as=" + where[i % where.length],
+                        "busy-" + i + "."));
             }
             Thread.sleep(500);
             for (int i = 0; i < 5; i++) {
@@ -915,16 +917,19 @@ class BackendHttpIntegrationTest {
                 assertTrue(health != null && health.startsWith("HTTP/1.1 200"),
                         "/healthz must be answered while handlers compute; got: " + health);
             }
-            for (Socket s : busy) {
-                assertEquals(0, s.getInputStream().available(),
+            for (int i = 0; i < busy.size(); i++) {
+                if ("stream".equals(where[i % where.length])) {
+                    continue;           // its headers are on their way before it computes
+                }
+                assertEquals(0, busy.get(i).getInputStream().available(),
                         "a busy handler had already answered: it held the host until it was "
                         + "done, or found another request's bytes in its own");
             }
             getWithTimeout(busyPort, "/drip-release?gate=busy", 20000);
             for (int i = 0; i < busy.size(); i++) {
                 String answer = readAll(busy.get(i));
-                assertTrue(answer.startsWith("HTTP/1.1 200") && answer.contains("spun busy-" + i),
-                        "a sliced handler must keep its own request; got: " + answer);
+                assertTrue(answer.startsWith("HTTP/1.1 200") && answer.contains("spun busy-" + i + "."),
+                        "a sliced " + where[i % where.length] + " must keep its own request; got: " + answer);
             }
         } finally {
             for (Socket s : busy) {
@@ -970,6 +975,7 @@ class BackendHttpIntegrationTest {
         run.environment().put("CN1_DB_PATH", work.resolve("stop.db").toString());
         run.environment().put("CN1_WORKERS", "2");
         run.environment().put("CN1_HTTP_POLL_MODE", "3");
+        run.environment().put("CN1_STOP_MILLIS", "60000");
         run.redirectErrorStream(true);
         run.redirectOutput(work.resolve("stop-server.log").toFile());
         Process stopping = run.start();
@@ -988,8 +994,8 @@ class BackendHttpIntegrationTest {
                     assertTrue(s.getInputStream().read() >= 0, "no answer before the stop");
                 }
             }
-            try (Socket computing = sendSpin(stopPort, "ms=4000", "computing");
-                    Socket sleeping = sendGet(stopPort, "/sleep?ms=4000")) {
+            try (Socket computing = sendSpin(stopPort, "ms=8000", "computing");
+                    Socket sleeping = sendGet(stopPort, "/sleep?ms=8000")) {
                 sleeping.setSoTimeout(60000);
                 Thread.sleep(500);
                 stopping.destroy();
@@ -1004,8 +1010,8 @@ class BackendHttpIntegrationTest {
                 String slept = readAll(sleeping);
                 assertTrue(slept.contains("slept"), "got: " + slept);
             }
-            // PetServer allows ten seconds. An idle connection used to take them all.
-            assertTrue(stopping.waitFor(5, TimeUnit.SECONDS),
+            // The stop may take a minute. An idle connection used to take all of it.
+            assertTrue(stopping.waitFor(20, TimeUnit.SECONDS),
                     "the server must end once its last request is answered");
         } finally {
             for (Socket s : idle) {

@@ -1570,17 +1570,6 @@ JAVA_LONG com_codename1_backend_VirtualThread_createTaskImpl___long_int_R_long(C
     return (JAVA_LONG)(intptr_t)vt;
 }
 
-/* True once the connection is done with. False means it parked and is waiting
- * for its descriptor to become readable again. */
-/*
- * 0 finished, 1 parked waiting for its descriptor, 2 yielded but RUNNABLE.
- *
- * The third answer is the one that matters. A virtual thread that gave up its
- * host inside the collector's allocation backpressure is not waiting for bytes:
- * handing its descriptor to the poller waits for a client that is itself waiting
- * for the response this virtual thread still owes it, and neither side ever
- * moves. It has to go back on a run queue instead.
- */
 /*
  * TIME SLICES. A virtual thread stays on the host that accepted its connection, so a
  * handler that computes for a second held every connection of that host for a second --
@@ -1652,11 +1641,6 @@ JAVA_BOOLEAN com_codename1_backend_VirtualThread_overdueImpl___int_R_boolean(COD
 }
 
 /*
- * One look at every host, after waiting for one to be due: a slice while anything
- * runs, longer while nothing does. The wait for a turn that starts just as this goes to
- * sleep is bounded rather than excluded, which would cost every turn a full fence.
- */
-/*
  * One look at every host. Answers whether a turn is overdue, and leaves cn1VtSliceOver up
  * until the next look if one should end.
  *
@@ -1702,6 +1686,9 @@ static int cn1VtLook(int hosts, int* busy) {
  * otherwise after a few looks. Not after each: on the way back to Java this thread waits
  * for a collection that has begun, and the collection may be waiting for the very turn
  * that is about to be found overdue.
+ *
+ * A turn that starts just as this goes to sleep waits for the next look: that is bounded,
+ * and excluding it would cost every turn a full fence.
  */
 JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT hosts) {
     static int idleLooks = 0;
@@ -1752,13 +1739,17 @@ JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_T
     CN1_RESUME_THREAD;
 }
 
-/* Whether the end of a slice may end the calling virtual thread's turn. */
-JAVA_VOID com_codename1_backend_VirtualThread_slicedImpl___boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
+/* Whether the end of a slice may end the calling virtual thread's turn; answers what it
+ * was before. */
+JAVA_BOOLEAN com_codename1_backend_VirtualThread_slicedImpl___boolean_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
     struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
     struct cn1BackendVtArg* a = vt == 0 ? 0 : (struct cn1BackendVtArg*)cn1VirtualThreadArg(vt);
+    JAVA_BOOLEAN before = JAVA_FALSE;
     if(a != 0) {
+        before = a->sliced ? JAVA_TRUE : JAVA_FALSE;
         a->sliced = sliced;
     }
+    return before;
 }
 
 /*
@@ -1810,7 +1801,8 @@ JAVA_BOOLEAN com_codename1_backend_VirtualThread_overdueImpl___int_R_boolean(COD
 JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT hosts) {
 }
 
-JAVA_VOID com_codename1_backend_VirtualThread_slicedImpl___boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
+JAVA_BOOLEAN com_codename1_backend_VirtualThread_slicedImpl___boolean_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
+    return JAVA_FALSE;
 }
 
 static inline void cn1VtTurnBegins(void) {
@@ -1820,6 +1812,17 @@ static inline void cn1VtTurnEnds(void) {
 }
 #endif
 
+/* True once the connection is done with. False means it parked and is waiting
+ * for its descriptor to become readable again. */
+/*
+ * 0 finished, 1 parked waiting for its descriptor, 2 yielded but RUNNABLE.
+ *
+ * The third answer is the one that matters. A virtual thread that gave up its
+ * host inside the collector's allocation backpressure is not waiting for bytes:
+ * handing its descriptor to the poller waits for a client that is itself waiting
+ * for the response this virtual thread still owes it, and neither side ever
+ * moves. It has to go back on a run queue instead.
+ */
 JAVA_INT com_codename1_backend_VirtualThread_resumeImpl___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
     struct cn1VirtualThread* vt = (struct cn1VirtualThread*)(intptr_t)handle;
     if(vt == 0) {

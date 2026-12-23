@@ -22,9 +22,12 @@
  */
 package com.demo;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.codename1.backend.ByteSink;
 import com.codename1.backend.Db;
 import com.codename1.backend.DbPool;
 import com.codename1.backend.HttpServer;
@@ -97,7 +100,7 @@ public class PetServer {
         // needs the handler to be constructed: one holder breaks the cycle.
         final HttpServer[] serverRef = new HttpServer[1];
         final HttpServer server = HttpServer.start(null, port, 512, workers, new HttpServer.Handler() {
-            public HttpServer.Response handle(HttpServer.Request request) throws Exception {
+            public HttpServer.Response handle(final HttpServer.Request request) throws Exception {
                 String method = request.getMethod();
                 String target = request.getTarget();
                 // What the parser made of the body: text or bytes, its length, and
@@ -209,37 +212,26 @@ public class PetServer {
                 // on the host served meanwhile (see CN1_VT_SLICE_POLL). `pass` puts a
                 // plain loop of that many steps into each round, where nothing asks
                 // whether the turn is over. Answers how many rounds it took.
+                // `as` says where: in the handler, in the rendering of a JSON value or in
+                // the writer of a streamed body, which are the application's code as well.
                 if("/spin".equals(stripQuery(target))) {
-                    long until = System.currentTimeMillis()
-                            + Long.parseLong(request.queryParam("ms"));
-                    String gate = request.queryParam("gate");
-                    String pass = request.queryParam("pass");
-                    int steps = pass == null ? 0 : Integer.parseInt(pass);
-                    String id = request.getHeader("x-id");
-                    int rounds = 0;
-                    long sum = 1;
-                    while(System.currentTimeMillis() < until) {
-                        if(gate != null) {
-                            synchronized(DRIP_GATES) {
-                                if(DRIP_GATES.contains(gate)) {
-                                    break;
-                                }
+                    String as = request.queryParam("as");
+                    if("json".equals(as)) {
+                        return HttpServer.Response.jsonValue(200, new Json.Writable() {
+                            public void writeTo(ByteSink out) {
+                                Json.write(spin(request), out);
                             }
-                        }
-                        rounds++;
-                        for(int i = 0 ; i < steps ; i++) {
-                            sum = sum * 31 + i;
-                        }
-                        for(int i = 0 ; i < 200 ; i++) {
-                            String now = request.getHeader("x-id");
-                            if(!id.equals(now)) {
-                                return HttpServer.Response.text(500, id + " became " + now);
-                            }
-                        }
+                        });
                     }
-                    // The sum is in the answer so that its loop has to run.
-                    return HttpServer.Response.text(200,
-                            "spun " + id + " rounds=" + rounds + " sum=" + sum);
+                    if("stream".equals(as)) {
+                        return HttpServer.Response.stream(200, "text/plain",
+                                new HttpServer.BodyWriter() {
+                            public void writeTo(OutputStream out) throws IOException {
+                                out.write(spin(request).getBytes("UTF-8"));
+                            }
+                        });
+                    }
+                    return HttpServer.Response.text(200, spin(request));
                 }
                 // A query that keeps SQLite busy for seconds, on a pooled
                 // connection. BackendHttpIntegrationTest holds it in flight and
@@ -516,7 +508,7 @@ public class PetServer {
                 + (tls == null ? " (plaintext)" : " (TLS)"));
         Signals.onShutdown(new Runnable() {
             public void run() {
-                server.stop(10000);
+                server.stop(envInt("CN1_STOP_MILLIS", 10000));
                 if(pool != null) {
                     pool.close();
                 }
@@ -552,6 +544,38 @@ public class PetServer {
         Map out = new LinkedHashMap();
         out.put("error", message == null ? "bad request" : message);
         return Json.write(out);
+    }
+
+    /// The computing of /spin: "spun", unless another request's bytes turned up in this one.
+    private static String spin(HttpServer.Request request) {
+        long until = System.currentTimeMillis() + Long.parseLong(request.queryParam("ms"));
+        String gate = request.queryParam("gate");
+        String pass = request.queryParam("pass");
+        int steps = pass == null ? 0 : Integer.parseInt(pass);
+        String id = request.getHeader("x-id");
+        int rounds = 0;
+        long sum = 1;
+        while(System.currentTimeMillis() < until) {
+            if(gate != null) {
+                synchronized(DRIP_GATES) {
+                    if(DRIP_GATES.contains(gate)) {
+                        break;
+                    }
+                }
+            }
+            rounds++;
+            for(int i = 0 ; i < steps ; i++) {
+                sum = sum * 31 + i;
+            }
+            for(int i = 0 ; i < 200 ; i++) {
+                String now = request.getHeader("x-id");
+                if(!id.equals(now)) {
+                    return id + " became " + now;
+                }
+            }
+        }
+        // The sum is in the answer so that its loop has to run.
+        return "spun " + id + " rounds=" + rounds + " sum=" + sum;
     }
 
     private static int envInt(String name, int fallback) {

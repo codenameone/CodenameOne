@@ -99,7 +99,8 @@ public final class VirtualThread {
     public static void enterHost(int index) {
     }
 
-    public static void sliced(boolean value) {
+    public static boolean sliced(boolean value) {
+        return false;
     }
 
     public static void supervise(int hosts) {
