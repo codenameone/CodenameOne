@@ -64,6 +64,68 @@ class HtmlLayoutTest {
         laidOutAsChromeDoes("orders", 1, tmp);
     }
 
+    /// Two things before the part of a row that grows, and two after it, all keep their place.
+    @Test
+    void aRowKeepsAllThatIsBesideWhatGrows(@TempDir Path tmp) throws Exception {
+        laidOutAsChromeDoes("chat", 1, tmp);
+    }
+
+    /// A page taller than the phone is reached by scrolling, whatever lays it out.
+    @Test
+    void aGridThatFillsTheScreenScrolls() throws Exception {
+        Preview p = preview("../tall/grid.html");
+        assertTrue(scroller(p, "Card 10").contains(saying(p, "Card 1")));
+    }
+
+    /// Beside a menu, which stays where it is.
+    @Test
+    void aPaneBesideAMenuScrolls() throws Exception {
+        Preview p = preview("../tall/panes.html");
+        com.codename1.ui.Container pane = scroller(p, "Card 10");
+        assertTrue(pane.contains(saying(p, "Card 1")));
+        assertFalse(pane.contains(saying(p, "Files")));
+    }
+
+    /// The one container that scrolls to `words`, which are under the edge of the screen.
+    private static com.codename1.ui.Container scroller(Preview p, String words) {
+        double dp = com.codename1.ui.CN.convertToPixels(100f) * StyleStage.MM_PER_DP / 100;
+        int height = (int) Math.round(844 * dp);
+        p.snapshot((int) Math.round(390 * dp), height);
+        com.codename1.ui.Component end = saying(p, words);
+        assertTrue(end.getAbsoluteY() > height, words + " at " + end.getAbsoluteY() + " of " + height);
+        com.codename1.ui.Container scrolls = null;
+        for (com.codename1.ui.Container c = end.getParent(); c != null; c = c.getParent()) {
+            if (c.isScrollableY()) {
+                assertEquals(null, scrolls, "one container scrolls, not one in another");
+                scrolls = c;
+            }
+        }
+        assertTrue(scrolls != null, "nothing scrolls to " + words);
+        assertTrue(scrolls.getAbsoluteY() + scrolls.getScrollDimension().getHeight() >= end.getAbsoluteY() + end.getHeight());
+        return scrolls;
+    }
+
+    private static com.codename1.ui.Component saying(Preview p, String words) {
+        for (com.codename1.ui.Component c : p.components.values()) {
+            String said = c instanceof com.codename1.ui.Label ? ((com.codename1.ui.Label) c).getText()
+                    : c instanceof com.codename1.components.SpanLabel ? ((com.codename1.components.SpanLabel) c).getText() : null;
+            if (words.equals(said)) {
+                return c;
+            }
+        }
+        throw new AssertionError("no component says " + words);
+    }
+
+    private static Preview preview(String page) throws Exception {
+        Assumptions.assumeTrue(HtmlPrototypeReader.findChrome() != null, "no Chrome installed");
+        DesignImportService service = new DesignImportService();
+        Map<String, Object> open = new java.util.LinkedHashMap<String, Object>();
+        open.put("path", new File(HtmlLayoutTest.class.getResource("orbit/week/" + page).toURI()).getPath());
+        assertEquals(Boolean.TRUE, service.call("open", open).get("success"));
+        assertEquals(Boolean.TRUE, service.call("run", null).get("success"));
+        return Preview.build(service.getSession(), 390);
+    }
+
     /// The page leaves its free height above the button, so a shorter phone takes it from there.
     @Test
     void theButtonKeepsToTheBottomOfAShorterPhone() throws Exception {
@@ -95,25 +157,13 @@ class HtmlLayoutTest {
     /// The vertical middle, in dp, of the component saying `words` on a phone 844 dp high and
     /// on one of 667.
     private static double[] middles(String page, String words) throws Exception {
-        Assumptions.assumeTrue(HtmlPrototypeReader.findChrome() != null, "no Chrome installed");
-        DesignImportService service = new DesignImportService();
-        Map<String, Object> open = new java.util.LinkedHashMap<String, Object>();
-        open.put("path", new File(HtmlLayoutTest.class.getResource("orbit/week/" + page).toURI()).getPath());
-        assertEquals(Boolean.TRUE, service.call("open", open).get("success"));
-        assertEquals(Boolean.TRUE, service.call("run", null).get("success"));
-        Preview p = Preview.build(service.getSession(), 390);
+        Preview p = preview(page);
         double dp = com.codename1.ui.CN.convertToPixels(100f) * StyleStage.MM_PER_DP / 100;
         double[] middle = new double[2];
         for (int i = 0; i < 2; i++) {
             p.snapshot((int) Math.round(390 * dp), (int) Math.round((i == 0 ? 844 : 667) * dp));
-            for (com.codename1.ui.Component c : p.components.values()) {
-                String said = c instanceof com.codename1.ui.Label ? ((com.codename1.ui.Label) c).getText()
-                        : c instanceof com.codename1.components.SpanLabel ? ((com.codename1.components.SpanLabel) c).getText() : null;
-                if (words.equals(said)) {
-                    middle[i] = (c.getAbsoluteY() + c.getHeight() / 2.0) / dp;
-                }
-            }
-            assertTrue(middle[i] > 0, "no component says " + words);
+            com.codename1.ui.Component c = saying(p, words);
+            middle[i] = (c.getAbsoluteY() + c.getHeight() / 2.0) / dp;
         }
         return middle;
     }

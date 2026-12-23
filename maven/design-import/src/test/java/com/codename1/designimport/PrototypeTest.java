@@ -500,7 +500,7 @@ class PrototypeTest {
         }
         assertEquals(Arrays.asList("Home", "Order details", "Plans"), names);
         List<List<Map<String, Object>>> dumps = new ArrayList<List<Map<String, Object>>>();
-        for (String to : new String[]{"sub/ORDER-details.htm", "gone.html", "back"}) {
+        for (String to : new String[]{"./ORDER-details.htm", "../index.html", "back"}) {
             dumps.add(Collections.singletonList(HtmlPrototypeReader.parseJson("{\"w\":390,\"h\":844,\"bg\":4294967295,\"root\":{\"ch\":["
                     + "{\"t\":\"a\",\"href\":\"" + to + "\",\"x\":10,\"y\":10,\"w\":100,\"h\":40,\"s\":{\"bg\":4278190335}}]}}")));
         }
@@ -553,7 +553,10 @@ class PrototypeTest {
         assertEquals("2", run("Big", project, design, out)[0]);
         assertEquals("2", run("new", project, design, out)[0]);
         assertEquals("2", run("a", project, design, out, "--link", "x")[0]);
-        assertEquals("2", run("a", project, design, out, "--links", "/no/such/file")[0]);
+        String[] missing = run("a", project, design, out, "--links", "/no/such/file");
+        assertEquals("2", missing[0]);
+        // Said where the build tools show it, not on the error stream they keep quiet about.
+        assertTrue(missing[1].contains("no links file at"), missing[1]);
         assertEquals("2", run("a", new File(project, "none"), design, out)[0]);
         assertEquals("1", run("a", project, new File(project, "none.svg"), out)[0]);
         String[] r = run("a", project, design, out, "--links", write(new File(tmp.toFile(), "l.json"), "[1").getPath());

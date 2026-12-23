@@ -497,13 +497,14 @@ public final class HtmlPrototypeReader {
     }
 
     /// Turns the page an anchor names into the id of that page's artboard, and drops the
-    /// anchors to pages that are not here.
+    /// anchors to pages that are not here: `../index.html` is another folder's page, whatever
+    /// this one has of that name.
     private static void links(ArtNode n, List<File> pages) {
         String to = n.getAttribute("linkTarget");
         if (to != null && !"back".equals(to)) {
             String file;
             try {
-                file = URLDecoder.decode(to.substring(to.lastIndexOf('/') + 1), "UTF-8");
+                file = URLDecoder.decode(to.startsWith("./") ? to.substring(2) : to.startsWith("/") ? to.substring(1) : to, "UTF-8");
             } catch (IOException ex) {
                 file = to;
             } catch (IllegalArgumentException ex) {

@@ -164,8 +164,29 @@ final class LayoutStage {
         screen(root);
         freeHeight(root, root);
         room(root);
-        root.scrolls = root.layout == DNode.Layout.BOX_Y;
+        scroll(root);
         name(root);
+    }
+
+    /// Decides what scrolls when the window is lower than the screen: the container that fills
+    /// it, or each of the panes that share its width, a side menu and what it opens. A header or
+    /// a footer stays, and nothing scrolls inside what scrolls.
+    private static void scroll(DNode n) {
+        if (n.scrolls || !n.isContainer() || n.role == DNode.Role.BUTTON || n.layout == DNode.Layout.LAYERED) {
+            return;
+        }
+        boolean panes = n.layout == DNode.Layout.BORDER || n.layout == DNode.Layout.BOX_X
+                || n.layout == DNode.Layout.GRID && n.fixedColumns && n.columns >= n.children.size();
+        if (!panes) {
+            n.scrolls = true;
+            return;
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode c = n.children.get(i);
+            if (!"NORTH".equals(c.slot) && !"SOUTH".equals(c.slot)) {
+                scroll(c);
+            }
+        }
     }
 
     /// Splits a column where the page leaves its free height, so that it stays there on a
@@ -542,10 +563,8 @@ final class LayoutStage {
                 if (control && last && c.right() >= n.right() - 2 && c.w >= n.w * 0.4) {
                     n.layout = DNode.Layout.BORDER;
                     assignRowSlots(n, i);
-                    if (n.layout == DNode.Layout.BORDER) {
-                        // The row spans its column, or the control would have nothing to take.
-                        n.align = DNode.Align.FILL;
-                    }
+                    // The row spans its column, or the control would have nothing to take.
+                    n.align = DNode.Align.FILL;
                     break;
                 }
             }
@@ -557,14 +576,34 @@ final class LayoutStage {
 
     /// A row whose child at `grow` stretches: what comes before it goes west, after it east.
     private static void assignRowSlots(DNode n, int grow) {
-        List<DNode> ch = n.children;
-        if (ch.size() > 3 || grow == 0 && ch.size() == 3) {
-            n.layout = DNode.Layout.BOX_X;
+        List<DNode> ch = new ArrayList<DNode>(n.children);
+        n.children.clear();
+        side(n, ch.subList(0, grow), "WEST");
+        side(n, ch.subList(grow, grow + 1), "CENTER");
+        side(n, ch.subList(grow + 1, ch.size()), "EAST");
+    }
+
+    /// Adds `items` to a side of the row. A side holds one component, so several share a row of
+    /// their own there.
+    private static void side(DNode n, List<DNode> items, String slot) {
+        if (items.isEmpty()) {
             return;
         }
-        for (int i = 0; i < ch.size(); i++) {
-            ch.get(i).slot = i < grow ? "WEST" : i == grow ? "CENTER" : "EAST";
+        DNode d = items.get(0);
+        if (items.size() > 1) {
+            d = StructureStage.union(items, n.id + "-" + Text.lower(slot));
+            d.y = n.y + n.padding[0];
+            d.h = n.h - n.padding[0] - n.padding[2];
+            d.children.addAll(items);
+            d.layout = DNode.Layout.BOX_X;
+            d.gap = n.gap;
+            d.centerCross = n.centerCross;
+            d.reason = "what is beside the part of a row that grows";
+            d.before = items.get(0).before;
+            items.get(0).before = 0;
         }
+        d.slot = slot;
+        n.children.add(d);
     }
 
     /// Kits wrap a whole screen in one group. It paints nothing and holds everything, so its

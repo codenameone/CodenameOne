@@ -95,7 +95,8 @@ public final class DNode {
     public boolean centerAbsolute;
     /// For a box: the children together sit in the middle of it, along its axis.
     public boolean centerMain;
-    /// The container of a screen that scrolls and is held to the widest content.
+    /// Whether this scrolls when the window is lower than it: a screen's content, or one of
+    /// the panes that share its width.
     public boolean scrolls;
     /// For a grid: the design keeps these columns at any width, a row of equal parts.
     public boolean fixedColumns;

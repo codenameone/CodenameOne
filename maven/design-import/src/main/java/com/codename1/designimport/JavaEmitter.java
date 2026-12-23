@@ -123,7 +123,7 @@ final class JavaEmitter {
                 usesImages = true;
                 body.append("        background(").append(v).append(", ").append(Text.javaString(n.imageName)).append(");\n");
             }
-            boolean content = n.role == DNode.Role.SCREEN || n.scrolls;
+            boolean content = n.role == DNode.Role.SCREEN || n.scrolls && "CENTER".equals(n.slot);
             if (n.scrolls) {
                 body.append("        ").append(v).append(".setScrollableY(SCROLLABLE);\n");
             }
@@ -366,7 +366,7 @@ final class JavaEmitter {
         sb.append("    /// Content is never wider than this, and is centred when the screen is; 0 turns it off.\n");
         sb.append("    protected static final float MAX_CONTENT_WIDTH_MM = ")
                 .append(Text.num(session.contentCapDp() * StyleStage.MM_PER_DP)).append("f;\n");
-        sb.append("    /// The content column scrolls when it is taller than the screen.\n");
+        sb.append("    /// The content scrolls when it is taller than the screen.\n");
         sb.append("    protected static final boolean SCROLLABLE = ").append(session.scrollable).append(";\n");
         sb.append("    /// Grids keep their design cell width and gain or lose columns with the screen.\n");
         sb.append("    protected static final boolean ADAPTIVE_GRID = ").append(session.adaptiveGrid).append(";\n");
@@ -378,7 +378,7 @@ final class JavaEmitter {
         }
         sb.append('\n');
         sb.append(fields);
-        sb.append("    /// The container that scrolls and is held to MAX_CONTENT_WIDTH_MM.\n");
+        sb.append("    /// The container that is held to MAX_CONTENT_WIDTH_MM.\n");
         sb.append("    protected Container content;\n");
         sb.append("    private float arrangedWidthMm = -1;\n\n");
         sb.append("    public ").append(className).append("Base() {\n");

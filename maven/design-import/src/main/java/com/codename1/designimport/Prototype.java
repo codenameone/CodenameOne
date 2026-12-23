@@ -92,37 +92,37 @@ final class Prototype {
     static int main(DesignImportService service, String[] args, PrintStream out) {
         Map<String, String> o = DesignImportCli.options(args);
         if (o == null) {
-            return usage(null);
+            return usage(out, null);
         }
         for (String k : o.keySet()) {
             if (!OPTIONS.contains(k)) {
-                return usage("unknown option --" + k);
+                return usage(out, "unknown option --" + k);
             }
         }
         if (args.length % 2 != 0) {
-            return usage("no value for " + args[args.length - 1]);
+            return usage(out, "no value for " + args[args.length - 1]);
         }
         String name = o.get("prototype");
         if (!validName(name)) {
-            return usage("--prototype must be a lower case letter and up to 15 more letters or digits, and not a Java"
+            return usage(out, "--prototype must be a lower case letter and up to 15 more letters or digits, and not a Java"
                     + " word; not \"" + name + "\"");
         }
         if (o.get("project") == null || o.get("design") == null || o.get("out") == null) {
-            return usage("--project, --design and --out are needed");
+            return usage(out, "--project, --design and --out are needed");
         }
         File project = new File(o.get("project")).getAbsoluteFile();
         if (!project.isDirectory()) {
-            return usage("no project at " + project);
+            return usage(out, "no project at " + project);
         }
         String pkg = o.get("package") != null ? o.get("package") : ImportWizard.appPackage(project, project.getParentFile());
         if (pkg == null || !ImportSession.javaName(pkg, true)) {
-            return usage(pkg == null ? "--package is needed: the project's settings name none" : "not a Java package: " + pkg);
+            return usage(out, pkg == null ? "--package is needed: the project's settings name none" : "not a Java package: " + pkg);
         }
         Map<String, Object> links = null;
         if (o.get("links") != null) {
             File f = new File(o.get("links"));
             if (!f.isFile()) {
-                return usage("no links file at " + f);
+                return usage(out, "no links file at " + f);
             }
             try {
                 links = new JSONParser().parseJSON(new StringReader(read(f)));
@@ -149,9 +149,10 @@ final class Prototype {
         }
     }
 
-    private static int usage(String why) {
+    /// The reason goes where the results go, since the build tools show little of the other stream.
+    private static int usage(PrintStream out, String why) {
         if (why != null) {
-            System.err.println(why);
+            out.println("Design Import failed: " + why);
         }
         System.err.println(USAGE);
         return 2;
