@@ -2558,13 +2558,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
         defaultFont = (NativeFont)createFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_MEDIUM);
         graphics = new BufferedGraphics(this, getDisplayWidth(), getDisplayHeight());
         
-        // Normalize browser locale
+        // Normalize browser locale. A browser may name a language alone ("de"): that is its
+        // user's language as much as "de-DE" is, only the country is unknown.
         String blang = getBrowserLanguage();
-        if (blang == null || blang.indexOf("-") == -1) {
+        if (blang == null || blang.length() == 0) {
             blang = "en-US";
         }
-        String lang = blang.substring(0, blang.indexOf("-"));
-        String country = blang.substring(blang.indexOf("-")+1);
+        int dash = blang.indexOf("-");
+        String lang = dash < 0 ? blang : blang.substring(0, dash);
+        String country = dash < 0 ? "" : blang.substring(dash + 1);
         Locale.setDefault(new Locale(lang, country));
         final Display disp = Display.getInstance();
         String browserTz = null;
@@ -12558,6 +12560,23 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @JSBody(params={}, script="return navigator.language || navigator.browserLanguage")
     private static native String getBrowserLanguage();
     
+    // The language tag the browser accepts for a locale: with its country, else the language
+    // alone, else the browser's own. Intl throws for a tag that is malformed, and "de-" is one.
+    @JSBody(params={"language", "country"}, script="var tags = [language + '-' + country, language];"
+            + "for (var i = 0; i < tags.length; i++) {"
+            + " try { return Intl.getCanonicalLocales(tags[i])[0]; } catch (e) { }"
+            + "} return Intl.DateTimeFormat().resolvedOptions().locale;")
+    private static native String toLanguageTag(String language, String country);
+
+    // The twelve month names of a language, each on its own line, as they stand alone: many
+    // languages decline a month inside a date. The calendar is named because a Persian or a Saudi
+    // locale defaults to its own, whose months are not the ones a java.util.Date is asked about.
+    @JSBody(params={"tag", "style"}, script="var names = [], format = new Intl.DateTimeFormat("
+            + "tag, {month: style, calendar: 'gregory', timeZone: 'UTC'});"
+            + "for (var i = 0; i < 12; i++) { names.push(format.format(new Date(Date.UTC(2001, i, 15)))); }"
+            + "return names.join('\\n');")
+    private static native String monthNames(String tag, String style);
+
     @JSBody(params={}, script="try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch(e) { return null; }")
     private static native String detectTimezone();
    
@@ -12636,29 +12655,47 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return fmt;
                 }
                 
+                // What the browser said about the current locale. A date with a month in it asks
+                // for a name each time it is drawn.
+                private Locale knownLocale;
+                private String languageTag;
+                private String[] longMonths;
+                private String[] shortMonths;
+
                 @Override
                 public String getLongMonthName(Date date) {
-                    // The ParparVM Java API in vm/JavaAPI/src/java/text/SimpleDateFormat.java
-                    // only exposes the no-arg and single-String constructors; the
-                    // `(String, Locale)` overload isn't present in the minimal runtime
-                    // and trying to use it produces a ReferenceError at worker runtime.
-                    // Locale-sensitivity for month names flows through the getLocaleStr()
-                    // path above via JSDateFormat, so dropping the locale here only
-                    // affects the month-name fallback (English labels, matching the
-                    // default locale everywhere these tests run).
-                    java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MMMM");
-                    return fmt.format(date);
+                    String tag = getLocaleStr();
+                    if (longMonths == null) {
+                        longMonths = Util.split(monthNames(tag, "long"), "\n");
+                    }
+                    return longMonths[monthOf(date)];
                 }
 
                 @Override
                 public String getShortMonthName(Date date) {
-                    java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MMM");
-                    return fmt.format(date);
+                    String tag = getLocaleStr();
+                    if (shortMonths == null) {
+                        shortMonths = Util.split(monthNames(tag, "short"), "\n");
+                    }
+                    return shortMonths[monthOf(date)];
                 }
-                
+
+                private int monthOf(Date date) {
+                    java.util.Calendar c = java.util.Calendar.getInstance();
+                    c.setTime(date);
+                    return c.get(java.util.Calendar.MONTH);
+                }
+
                 private String getLocaleStr() {
+                    // The application's locale once it called setLocale, else the browser's.
                     Locale l = Locale.getDefault();
-                    return l.getLanguage()+"-"+l.getCountry();
+                    if (!l.equals(knownLocale)) {
+                        languageTag = toLanguageTag(l.getLanguage(), l.getCountry());
+                        longMonths = null;
+                        shortMonths = null;
+                        knownLocale = l;
+                    }
+                    return languageTag;
                 }
                 
                 public double parseDouble(String localeFormattedDecimal) {

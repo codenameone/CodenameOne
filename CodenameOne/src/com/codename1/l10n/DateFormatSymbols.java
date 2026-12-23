@@ -44,6 +44,9 @@ public class DateFormatSymbols implements Cloneable {
     private static final String L10N_ERA = "ERA_";
     static final String[] MONTHS = {"January", "February", "March", "April", "May", "June", "July", "August",
             "September", "October", "November", "December"};
+    // The end of each month's localization key; upper casing the names above depends on the locale.
+    private static final String[] MONTH_KEYS = {"JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY",
+            "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
     private static final String[] WEEKDAYS = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
             "Saturday"};
     private static final String[] AMPMS = {"AM", "PM"};
@@ -317,6 +320,12 @@ public class DateFormatSymbols implements Cloneable {
             throw new IllegalArgumentException("Expecting array size of 12");
         }
         shortMonths = newShortMonths;
+    }
+
+    /// The name the resource bundle gives a month, which wins over the platform's
+    /// name, or null when it has none.
+    String getBundleMonth(int month, boolean longName) {
+        return getLocalizedValue((longName ? L10N_MONTH_LONGNAME : L10N_MONTH_SHORTNAME) + MONTH_KEYS[month], null);
     }
 
     private String[] getPlatformLocalizedMonths() {

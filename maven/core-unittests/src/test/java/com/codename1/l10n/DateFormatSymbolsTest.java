@@ -137,4 +137,29 @@ class DateFormatSymbolsTest extends UITestBase {
         assertEquals("Jan", symbols.getShortMonths()[0]);
         assertEquals("Sep", symbols.getShortMonths()[8]);
     }
+
+    /// A formatted date, and so the wheel of a date picker, takes a month name
+    /// from the resource bundle before it asks the platform.
+    @Test
+    void formattedMonthsPreferTheResourceBundle() {
+        Hashtable<String, String> bundle = new Hashtable<String, String>();
+        bundle.put("MONTH_LONGNAME_MARCH", "Lenzmond");
+        bundle.put("MONTH_SHORTNAME_MARCH", "Lnz");
+        Calendar march = Calendar.getInstance();
+        march.set(Calendar.DAY_OF_MONTH, 4);
+        march.set(Calendar.MONTH, Calendar.MARCH);
+        Calendar may = Calendar.getInstance();
+        may.set(Calendar.DAY_OF_MONTH, 4);
+        may.set(Calendar.MONTH, Calendar.MAY);
+
+        SimpleDateFormat longNames = new SimpleDateFormat("d MMMM");
+        SimpleDateFormat shortNames = new SimpleDateFormat("d MMM");
+        String platformMay = longNames.format(may.getTime());
+        longNames.getDateFormatSymbols().setResourceBundle(bundle);
+        shortNames.getDateFormatSymbols().setResourceBundle(bundle);
+
+        assertEquals("4 Lenzmond", longNames.format(march.getTime()));
+        assertEquals("4 Lnz", shortNames.format(march.getTime()));
+        assertEquals(platformMay, longNames.format(may.getTime()), "a month without a key keeps the platform's name");
+    }
 }
