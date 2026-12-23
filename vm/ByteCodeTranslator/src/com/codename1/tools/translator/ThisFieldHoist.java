@@ -174,9 +174,13 @@ final class ThisFieldHoist {
     /// body reads it back from there at every use -- under `-fno-strict-aliasing` after
     /// every store, so `Arrays.fill(int[], int)` reloaded the slot, the length and the data
     /// pointer for each element and could never become a vector loop. A slot no ASTORE
-    /// writes holds the same argument for the whole call, so it is read once; the slot
-    /// itself stays assigned, which keeps the argument reachable. For an array argument the
-    /// length and element pointer are cached too, exactly as for a final array field.
+    /// writes holds the same argument for the whole call, so it is read once. That leaves
+    /// the argument exactly as reachable as before: in a framed method the slot is a precise
+    /// root and stays assigned, and in a frameless one -- where the slot is a plain C array
+    /// the optimizer may keep in registers -- the conservative stack scan finds the slot, the
+    /// hoisted copy or the cached element pointer, which resolves to its array as an interior
+    /// pointer. For an array argument the length and element pointer are cached too, exactly
+    /// as for a final array field.
     private static String hoistArgument(String body, StringBuilder decl, int slot, boolean array) {
         String slotRef = "locals[" + slot + "].data.o";
         if (body.indexOf(slotRef) < 0 || writesSlot(body, slotRef)) {
