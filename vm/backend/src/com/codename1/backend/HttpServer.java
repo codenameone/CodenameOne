@@ -7959,7 +7959,7 @@ public final class HttpServer {
             }
             for (Object each : kept) {
                 byte[] back = (byte[]) each;
-                if (buffer == back) {
+                if (buffer == back) { //NOPMD CompareObjectsWithEquals - whether it is this very array that went back
                     borrowed = true;    // what releaseBorrowed copies is what is unread
                     releaseBorrowed();
                 }
