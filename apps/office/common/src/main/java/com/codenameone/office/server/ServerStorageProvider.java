@@ -22,7 +22,9 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.io.Log;
 import com.codename1.io.Preferences;
+import com.codename1.io.Storage;
 import com.codename1.io.Util;
 import com.codename1.ui.CN;
 import com.codenameone.office.api.KeyApi;
@@ -48,6 +50,8 @@ import com.codenameone.office.e2ee.RecoveryKey;
 import com.codenameone.office.storage.FileEntry;
 import com.codenameone.office.storage.StorageProvider;
 
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -97,6 +101,14 @@ public final class ServerStorageProvider implements StorageProvider {
     private E2eeClient e2ee;
     // true while the identity is read off the EDT; EDT only
     private boolean e2eeLoading;
+    // the signed-in account the identity is read for, or null; it owns the outbox entries
+    private String account;
+    // an outbox entry already sent, by its entry: the open document still saves under it
+    private final Map<String, String> uploaded = new HashMap<String, String>();
+    // outbox entries being sent right now; a save meanwhile updates the entry, sent after
+    private final Set<String> uploading = new HashSet<String>();
+    private int outboxCount;
+    private Runnable keysReady;
     private final Set<String> sealed = new HashSet<String>();
     /// The documents the signed-in user owns, as the server's list and saves said.
     private final Set<String> owned = new HashSet<String>();
@@ -164,6 +176,7 @@ public final class ServerStorageProvider implements StorageProvider {
             // under the account: without one there is nothing to publish them as
             return;
         }
+        account = user;
         e2eeLoading = true;
         DeviceIdentity.loadOrCreateLater(user, id -> {
             e2eeLoading = false;
@@ -172,7 +185,168 @@ public final class ServerStorageProvider implements StorageProvider {
                 e2ee = new E2eeClient(id, new KeyApiExchange(keys, user), pins);
                 strictLegacyReaders(e2ee);
             }
+            drainOutbox();
         });
+    }
+
+    /// The outbox: a document created while this device's keys are still being read or
+    /// made. Making them is the first sign-in's work, and a keychain may ask the person
+    /// first; a new document saved meanwhile is kept on the device under this prefix in
+    /// [Storage] rather than waiting for them -- closing it or autosaving it waited with
+    /// no end when the keys were slow, or never came -- and is sent when they arrive, sealed.
+    /// Never unsealed: with no secure storage at all it goes up as any new document would.
+    /// Until then it is a file on this device like any local one.
+    static final String OUTBOX = "office-outbox-";
+
+    /// Whether this device's end-to-end keys are still being read or made. Never waits.
+    public boolean keysPending() {
+        return e2eeLoading;
+    }
+
+    /// Whether `id` is a document kept on this device until it can be sealed and sent.
+    public boolean isKept(String id) {
+        return isOutboxId(id) && !uploaded.containsKey(id);
+    }
+
+    /// The server's id for the document saved as `id`: `id` itself, the id an outbox entry
+    /// was sent as, or null while the document is still kept on this device.
+    public String serverIdOf(String id) {
+        return isOutboxId(id) ? uploaded.get(id) : id;
+    }
+
+    /// Runs `r` once the keys arrived and the outbox was sent, or now when nothing waits.
+    public void whenKeysReady(Runnable r) {
+        if (!e2eeLoading) {
+            r.run();
+            return;
+        }
+        keysReady = r;
+    }
+
+    private static boolean isOutboxId(String id) {
+        return id != null && id.startsWith(OUTBOX);
+    }
+
+    private static final class Kept {
+        final String account;
+        final String title;
+        final long time;
+        final byte[] data;
+
+        Kept(String account, String title, long time, byte[] data) {
+            this.account = account;
+            this.title = title;
+            this.time = time;
+            this.data = data;
+        }
+    }
+
+    private void keep(String entry, String title, byte[] data) throws IOException {
+        DataOutputStream out = new DataOutputStream(Storage.getInstance().createOutputStream(entry));
+        try {
+            out.writeUTF(account == null ? "" : account);
+            out.writeUTF(title == null ? "" : title);
+            out.writeLong(System.currentTimeMillis());
+            out.writeInt(data.length);
+            out.write(data);
+        } finally {
+            out.close();
+        }
+    }
+
+    private static Kept readKept(String entry) {
+        if (!Storage.getInstance().exists(entry)) {
+            return null;
+        }
+        try {
+            DataInputStream in = new DataInputStream(Storage.getInstance().createInputStream(entry));
+            try {
+                String account = in.readUTF();
+                String title = in.readUTF();
+                long time = in.readLong();
+                byte[] data = new byte[in.readInt()];
+                in.readFully(data);
+                return new Kept(account, title, time, data);
+            } finally {
+                in.close();
+            }
+        } catch (IOException ex) {
+            Log.e(ex);
+            return null;
+        }
+    }
+
+    // this account's outbox entries, oldest first
+    private List<String> keptEntries() {
+        List<String> out = new ArrayList<String>();
+        String[] all = Storage.getInstance().listEntries();
+        for (int i = 0; all != null && i < all.length; i++) {
+            if (isOutboxId(all[i]) && !uploaded.containsKey(all[i])) {
+                Kept k = readKept(all[i]);
+                if (k != null && k.account.equals(account == null ? "" : account)) {
+                    out.add(all[i]);
+                }
+            }
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    private String newOutboxEntry() {
+        // ordered by when it was made; the count tells apart two made in one millisecond
+        String stamp = Long.toString(System.currentTimeMillis());
+        while (stamp.length() < 15) {
+            stamp = "0" + stamp;
+        }
+        outboxCount++;
+        return OUTBOX + stamp + "-" + outboxCount;
+    }
+
+    private void sent(String entry, String id, byte[] data) {
+        uploaded.put(entry, id);
+        Storage.getInstance().deleteStorageFile(entry);
+        com.codenameone.office.search.LocalSearch search = com.codenameone.office.search.LocalSearch.get();
+        search.remove(entry);
+        try {
+            // searchable under the id it has now, as a save of it would have indexed it
+            search.update(id, com.codenameone.office.model.OfficeFile.read(data), isEndToEnd(id));
+        } catch (IOException ex) {
+            // a file with a password is indexed when it is opened, as any such file is
+            Log.e(ex);
+        }
+    }
+
+    // what was kept while the keys were made goes up now that they are here
+    void drainOutbox() {
+        for (String entry : keptEntries()) {
+            Kept k = readKept(entry);
+            if (k == null) {
+                continue;
+            }
+            uploading.add(entry);
+            try {
+                String id = save(null, k.title, k.data);
+                // saved again while it was on its way: that is the newer one, sent until
+                // what is kept is what the server has
+                Kept later = readKept(entry);
+                while (later != null && (!later.title.equals(k.title) || !java.util.Arrays.equals(later.data, k.data))) {
+                    k = later;
+                    id = save(id, k.title, k.data);
+                    later = readKept(entry);
+                }
+                sent(entry, id, k.data);
+            } catch (IOException ex) {
+                // kept, and sent on the next start
+                Log.e(ex);
+            } finally {
+                uploading.remove(entry);
+            }
+        }
+        Runnable r = keysReady;
+        keysReady = null;
+        if (r != null) {
+            r.run();
+        }
     }
 
     // the end-to-end client; work that needs it before the identity arrived waits for it
@@ -222,6 +396,12 @@ public final class ServerStorageProvider implements StorageProvider {
     ///
     /// true when only members' devices can read it
     public boolean isEndToEnd(String id) {
+        if (isOutboxId(id)) {
+            // kept on the device until it can be sealed: held as one already, so nothing of it
+            // goes to a cloud model meanwhile
+            String sentAs = uploaded.get(id);
+            return sentAs == null || sealed.contains(sentAs);
+        }
         return sealed.contains(id);
     }
 
@@ -235,12 +415,23 @@ public final class ServerStorageProvider implements StorageProvider {
                 out.add(new FileEntry(doc.id(), titleOf(doc), doc.updatedAt()));
             }
         }
+        for (String entry : keptEntries()) {
+            Kept k = readKept(entry);
+            if (k != null) {
+                out.add(new FileEntry(entry, k.title, k.time));
+            }
+        }
         return out;
     }
 
     /// Whether the signed-in user owns document `id`, as the server last said; false
     /// for a document this provider has not seen yet.
     public boolean isOwner(String id) {
+        if (isOutboxId(id)) {
+            // made here, by this account; the server's copy is its own once sent
+            String sentAs = uploaded.get(id);
+            return sentAs == null || owned.contains(sentAs);
+        }
         return id != null && owned.contains(id);
     }
 
@@ -271,7 +462,9 @@ public final class ServerStorageProvider implements StorageProvider {
             byte[] plain = c == null ? null : c.open(line, TITLE);
             if (plain == null) {
                 // a rotation since the key state was fetched: fetch it again
-                c = e2ee() == null ? null : e2ee().open(id);
+                // listing never waits for the keys: until they come it shows what it knows,
+                // and the list is shown again when they do (whenKeysReady)
+                c = e2eeLoading || e2ee == null ? null : e2ee.open(id);
                 plain = c == null ? null : c.open(line, TITLE);
                 if (c != null) {
                     titleCryptos.put(id, c);
@@ -310,6 +503,17 @@ public final class ServerStorageProvider implements StorageProvider {
 
     @Override
     public byte[] load(final String id) throws IOException {
+        if (isOutboxId(id)) {
+            String sentAs = uploaded.get(id);
+            if (sentAs != null) {
+                return load(sentAs);
+            }
+            Kept k = readKept(id);
+            if (k == null) {
+                throw new IOException("This document is no longer on this device");
+            }
+            return k.data;
+        }
         ContentDto c = await((a, d) -> a.content(id, d));
         if (c == null || c.data() == null) {
             throw new IOException("The server sent no content");
@@ -465,6 +669,24 @@ public final class ServerStorageProvider implements StorageProvider {
 
     @Override
     public String save(final String id, final String title, byte[] data) throws IOException {
+        if (isOutboxId(id)) {
+            String sentAs = uploaded.get(id);
+            if (sentAs != null) {
+                return save(sentAs, title, data);
+            }
+            if (e2eeLoading || uploading.contains(id)) {
+                keep(id, title, data);
+                return id;
+            }
+            String nid = save(null, title, data);
+            sent(id, nid, data);
+            return nid;
+        }
+        if (id == null && e2eeLoading) {
+            String entry = newOutboxEntry();
+            keep(entry, title, data);
+            return entry;
+        }
         DocumentDto doc;
         if (id == null && e2ee() != null) {
             publishOnce();
@@ -905,6 +1127,16 @@ public final class ServerStorageProvider implements StorageProvider {
 
     @Override
     public void delete(final String id) throws IOException {
+        if (isOutboxId(id)) {
+            String sentAs = uploaded.get(id);
+            if (sentAs != null) {
+                delete(sentAs);
+                return;
+            }
+            Storage.getInstance().deleteStorageFile(id);
+            com.codenameone.office.search.LocalSearch.get().remove(id);
+            return;
+        }
         this.<DocumentDto>await((a, d) -> a.delete(id, d));
         com.codenameone.office.search.LocalSearch.get().remove(id);
         sealed.remove(id);

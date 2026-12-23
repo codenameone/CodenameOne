@@ -273,14 +273,17 @@ public final class DeviceIdentity {
                 id = loadOrCreate(member);
             } catch (RuntimeException ex) {
                 Log.e(ex);
+            } finally {
+                // answered whatever happened, an Error included: whoever asked is never left
+                // waiting for an answer that does not come
+                final DeviceIdentity loaded = id;
+                CN.callSerially(() -> {
+                    List<Loaded> all = LOADING.remove(member);
+                    for (int i = 0; all != null && i < all.size(); i++) {
+                        all.get(i).loaded(loaded);
+                    }
+                });
             }
-            final DeviceIdentity loaded = id;
-            CN.callSerially(() -> {
-                List<Loaded> all = LOADING.remove(member);
-                for (int i = 0; all != null && i < all.size(); i++) {
-                    all.get(i).loaded(loaded);
-                }
-            });
         }, "office-identity").start();
     }
 

@@ -253,6 +253,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (d == null) {
             return true;
         }
+        if (d.writing) {
+            // a quit while a save is on its way quits once it is done, asking then
+            d.exitAfterWrite = true;
+            return false;
+        }
         if (d.asksBeforeLeaving()) {
             // the window's close button closed the window before the app was asked: it comes
             // back for the question
@@ -918,6 +923,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 : com.codename1.io.Preferences.get("office.storage", "local");
         if (storage instanceof com.codenameone.office.storage.SyncedFolderProvider) {
             watch(f, (com.codenameone.office.storage.SyncedFolderProvider) storage);
+        }
+        if (storage instanceof ServerStorageProvider && ((ServerStorageProvider) storage).keysPending()) {
+            // until this device's keys come, the list shows a new file kept on the device and
+            // an encrypted title it cannot open yet; it is shown again with what they open
+            final ServerStorageProvider p = (ServerStorageProvider) storage;
+            p.whenKeysReady(() -> {
+                if (storage == p && CN.getCurrentForm() == f) { //NOPMD CompareObjectsWithEquals - the same provider and form still showing
+                    showFiles();
+                }
+            });
         }
         HomeScreen.build(f, new HomeScreen.Host() {
             @Override
@@ -1793,6 +1808,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         /// Writes what is not written yet, before the file is closed or the app goes to
         /// the background. A failure is reported here, where the person can still act.
         boolean flush() {
+            if (writing) {
+                // not now: the write on its way would be nested in, and this could not
+                // return before it did
+                return false;
+            }
             if (pending != null) {
                 pending.cancel();
                 pending = null;
@@ -1864,6 +1884,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
 
         void save() {
+            if (writing) {
+                // a Save while a write is on its way is a Save after it
+                saveAfterWrite = true;
+                return;
+            }
             autoVersion("Saved", com.codenameone.office.model.VersionStore.SAVE);
             if (pending != null) {
                 pending.cancel();
@@ -1878,7 +1903,49 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
         }
 
+        // True while a write is on its way. A save to a server waits for the answer with the
+        // EDT still serving events, and an autosave or a tap on the back arrow that came
+        // meanwhile wrote again inside it: a save nested in a save, and a close that could
+        // return only after the save beneath it had -- which, with the keys never coming,
+        // was never. Nothing nests now; what was asked meanwhile runs when it is done.
+        private boolean writing;
+        // a close, or a Save, asked for while a write was on its way
+        private boolean closeAfterWrite;
+        private boolean saveAfterWrite;
+        // a quit asked for while a write was on its way
+        boolean exitAfterWrite;
+
         private void write(boolean interactive) throws IOException {
+            if (writing) {
+                // an autosave: the write on its way marks what was typed since as edited,
+                // and that is saved next
+                return;
+            }
+            writing = true;
+            try {
+                writeNow(interactive);
+            } finally {
+                writing = false;
+                if (exitAfterWrite) {
+                    exitAfterWrite = false;
+                    CN.callSerially(() -> {
+                        // asked again, as the menu asks: what was typed since is saved first
+                        if (Display.getInstance().requestExit()) {
+                            Display.getInstance().exitApplication();
+                        }
+                    });
+                } else if (closeAfterWrite) {
+                    closeAfterWrite = false;
+                    saveAfterWrite = false;
+                    CN.callSerially(this::close);
+                } else if (saveAfterWrite) {
+                    saveAfterWrite = false;
+                    CN.callSerially(this::save);
+                }
+            }
+        }
+
+        private void writeNow(boolean interactive) throws IOException {
             String t = shell.getTitle();
             if (t.length() > 0) {
                 file.setTitle(t);
@@ -1917,6 +1984,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 throw new IOException("this deck plays its clips from the file it was opened from; "
                         + "save it as .pptx or .odp");
             }
+            int before = editor.getEditState();
             byte[] content = editor.save();
             file.setPartData(file.getRoot().getId(), content);
             byte[] thumb = file.isConfirmIdentity() ? new byte[0]
@@ -1940,8 +2008,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 session[0].saved();
             }
             markSaved();
-            shell.setSaveStatus("Saved to " + storage.getName());
+            boolean kept = storage instanceof ServerStorageProvider
+                    && ((ServerStorageProvider) storage).isKept(fileId[0]);
+            // kept on the device while this device's encryption keys are made, and sent
+            // sealed when they are: the status says where the file is, not where it will be
+            shell.setSaveStatus(kept ? "Saved on this device; it goes to " + storage.getName()
+                    + " when encryption is set up" : "Saved to " + storage.getName());
             com.codenameone.office.ui.DocumentWindow.saved(form, localPath());
+            if (savedState != before) {
+                // typed while the save was on its way: not in what was sent, so still edited
+                savedState = before;
+                edited();
+            }
         }
 
         // the file as it is now, as a new file of the same storage; the open one keeps its id,
@@ -2118,8 +2196,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             });
         }
 
+        // the document's id on the server: none while it is kept on this device for its keys
         String serverId() {
-            return storage instanceof ServerStorageProvider ? fileId[0] : null;
+            return storage instanceof ServerStorageProvider
+                    ? ((ServerStorageProvider) storage).serverIdOf(fileId[0]) : null;
         }
 
         boolean ownsServerDocument() {
@@ -2169,6 +2249,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
 
         void close() {
+            if (closed) {
+                // left already: a close asked for while its own save was on its way
+                return;
+            }
+            if (writing) {
+                // leaves as soon as the save on its way is done, and saves what came since
+                closeAfterWrite = true;
+                shell.setSaveStatus("Saving...");
+                return;
+            }
             if (!flush()) {
                 return;
             }
@@ -2347,7 +2437,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 return new com.codenameone.office.workflow.ApprovalsUi.Doc() {
                     @Override
                     public String id() {
-                        return doc.fileId[0];
+                        // a workflow runs on the server's copy; none while it is kept on the device
+                        return doc.serverId();
                     }
 
                     @Override
@@ -2495,7 +2586,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             final DocumentView page = view;
             view.setEmbedListener((at, embedded) -> editEmbed(doc, page, embedded.state));
         }
+        // a document kept on this device until its keys exist is not on the server to edit live
         doc.live = id != null && storage instanceof ServerStorageProvider
+                && !((ServerStorageProvider) storage).isKept(id)
                 ? new LiveEditing(f, doc.shell.getLiveSlot(), editor, doc.session) : null;
         DocumentCrypto crypto = null;
         if (doc.live != null && storage instanceof ServerStorageProvider) {
