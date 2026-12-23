@@ -1074,6 +1074,24 @@ class DataGridTest extends UITestBase {
         assertEquals("B1", nodes.get(1).getChildren().get(1).getLabel(), "numbered rows name a cell as B1");
     }
 
+    // A sheet's row is read by the number beside it, filled or not, and each value once, on
+    // its cell. Named by its contents, row 2 became "Revenue" once B2 was typed into.
+    @FormTest
+    void aNumberedRowIsItsNumberAndItsValuesAreReadOnTheirCells() {
+        DataGrid g = show(new DataGrid(new DefaultTableModel(new String[]{"A", "B"}, new Object[][]{
+                {null, null},
+                {null, "Revenue"},
+        }, true)));
+        g.setRowNumbersVisible(true);
+        List<AccessibilityNode> nodes = g.getSemantics().getChildProvider().getAccessibilityChildren(g);
+        assertEquals("Row 1", nodes.get(1).getLabel());
+        AccessibilityNode filled = nodes.get(2);
+        assertEquals("Row 2", filled.getLabel());
+        assertNull(filled.getValue(), "the row does not read its cells' values again");
+        assertEquals("B2", filled.getChildren().get(1).getLabel());
+        assertEquals("Revenue", filled.getChildren().get(1).getValue());
+    }
+
     // A screen reader is told the grid's header and its visible rows, and a
     // row keeps its node through a sort.
     @FormTest

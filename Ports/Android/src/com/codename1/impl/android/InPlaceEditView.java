@@ -161,6 +161,23 @@ public class InPlaceEditView extends FrameLayout{
 
     }
 
+    // An edit that ends removes its editor, and Android hands the focus to this overlay, which
+    // has none of the application's key handling: a hardware keyboard then typed into nothing.
+    // A selected sheet cell took no key at all once any field had been edited, until something
+    // bound an editor again. While the overlay itself holds the focus, with no editor in it, its
+    // keys are the application's, as they are when the application's own view holds the focus.
+    // The focus itself is not moved: that restarts the input method between a field and the
+    // next one the keyboard's Next goes to.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        CodenameOneSurface surface = impl.myView;
+        View view = surface == null ? null : surface.getAndroidView();
+        if (isFocused() && view != null && view != this) {
+            return view.dispatchKeyEvent(event);
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
 
 
 

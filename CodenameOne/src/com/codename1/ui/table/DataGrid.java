@@ -351,8 +351,12 @@ public class DataGrid extends ScrollSurface {
                         .setBounds(new com.codename1.ui.geom.Rectangle(b[0], b[1], b[2], b[3])));
             }
             // a row with nothing in it is still a control a screen reader can activate, and one
-            // with no label is announced as nothing at all
-            row.setLabel(label.length() == 0 ? "Row " + (r + 1) : label.toString());
+            // with no label is announced as nothing at all. Where rows are numbered on screen the
+            // row is that number, as its header shows it: named by what it held, a sheet's row
+            // lost its number once a cell was filled, and every value was read twice, on the
+            // row and again on its cell, "Revenue" then "B2, Revenue".
+            boolean numbered = rowNumbers && !rows.isGroup(r);
+            row.setLabel(numbered || label.length() == 0 ? "Row " + (r + 1) : label.toString());
             // A row given no bounds took the grid's, and a screen reader's focus on any row
             // outlined the whole sheet.
             if (right > left && bottom > top) {
