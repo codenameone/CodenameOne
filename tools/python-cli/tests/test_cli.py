@@ -205,6 +205,13 @@ class ProjectTest(unittest.TestCase):
             gradle = project.Project(os.path.join(tmp, "server"))._build_gradle()
             self.assertIn("        java.srcDir('../../shared')\n", gradle)
             self.assertNotIn("assets", gradle)
+            # Compiled against the client's annotations, which ship nowhere.
+            server = project.Project(os.path.join(tmp, "server"))
+            self.assertIn("    compileOnly 'com.codenameone:codenameone-core:%s'\n" % server.codenameone_version, gradle)
+            self.assertIn("systemProp.cn1.backendOrm=true\n", server._gradle_properties(None))
+            self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\njava = ["shared"]\n')
+            self.assertNotIn("compileOnly", project.Project(tmp)._build_gradle())
+            self.assertNotIn("backendOrm", project.Project(tmp)._gradle_properties(None))
             self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\n')
             gradle = project.Project(tmp)._build_gradle()
             self.assertNotIn("cn1JavaImports", gradle)
