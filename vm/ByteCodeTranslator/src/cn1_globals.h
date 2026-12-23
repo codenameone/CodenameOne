@@ -411,6 +411,10 @@ struct clazz {
 // made immortal / removed from the heap table -- is registered before the GC can
 // encounter one of its instances.
 extern void cn1GcRegisterClazz(struct clazz* c);
+// Waits, up to 200ms and only while one is undelivered, for the collector's diagnostic
+// lines to reach stderr. exit() does this itself; a port that ends the process with _exit
+// calls it first.
+extern void cn1GcFlushDiagnostics(void);
 #define CN1_CLAZZ_REGISTER(cptr) do { \
         if((cptr) != 0 && __builtin_expect(!(cptr)->cn1ClazzRegistered, 0)) { \
             cn1GcRegisterClazz((cptr)); \

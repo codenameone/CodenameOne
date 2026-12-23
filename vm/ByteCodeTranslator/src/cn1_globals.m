@@ -17400,10 +17400,15 @@ static int cn1GcRtSignalReportDropped = 0;
 // nothing, so a full pipe drops the line whole and 0 is returned; the caller reports again.
 //
 // Both are made on first use, which in a healthy process is never: the only caller is the
-// real-time report below, which should never fire.
+// real-time report below, which should never fire. A start that fails (no descriptor or no
+// thread to be had) is tried again at the next report rather than giving up for the life of
+// the process, which is what pthread_once did: the line the RtCheck gate looks for could then
+// never appear.
 #if defined(__APPLE__) || defined(__linux__)
 static int cn1GcDiagFd[2] = {-1, -1};
-static pthread_once_t cn1GcDiagOnce = PTHREAD_ONCE_INIT;
+// 0 not started, 1 starting, 2 started. A caller that finds it starting drops its line rather
+// than wait for the other; the drop is reported again.
+static _Atomic int cn1GcDiagState = 0;
 // Bytes handed to the pipe, and bytes the copier has written out: the exit flush waits for
 // the second to catch up with the first.
 static long cn1GcDiagQueued = 0;
@@ -17440,8 +17445,14 @@ static void* cn1GcDiagCopy(void* unused) {
 // A line queued just before the process ends must still reach stderr: embedded-linux.yml's
 // RtCheck step reads it there, and a line lost at exit would make that gate blind. So exit
 // gives the copier up to 200ms to catch up -- and waits not at all when it already has.
+// exit() runs this from atexit, and System.exit is exit() (Runtime.exitImpl); a port that
+// leaves with _exit calls cn1GcFlushDiagnostics first (the Linux port's exitProcess). A
+// process killed by a signal ends without either, and a line still in the pipe is lost.
 static void cn1GcDiagFlushAtExit(void) {
     int i;
+    if(atomic_load_explicit(&cn1GcDiagState, memory_order_acquire) != 2) {
+        return;
+    }
     for(i = 0; i < 200; i++) {
         if(__atomic_load_n(&cn1GcDiagCopied, __ATOMIC_ACQUIRE)
                 >= __atomic_load_n(&cn1GcDiagQueued, __ATOMIC_ACQUIRE)) {
@@ -17454,27 +17465,29 @@ static void cn1GcDiagFlushAtExit(void) {
     }
 }
 
-static void cn1GcDiagStart(void) {
+// 1 when the pipe and its copier are running, 0 when they could not be made this time.
+static int cn1GcDiagStart(void) {
+    static int atexitRegistered = 0;
     int fds[2];
     pthread_attr_t attr;
     pthread_t copier;
     if(pipe(fds) != 0) {
-        return;
+        return 0;
     }
     if(fcntl(fds[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(fds[1], F_SETFD, FD_CLOEXEC) != 0
             || fcntl(fds[1], F_SETFL, fcntl(fds[1], F_GETFL) | O_NONBLOCK) != 0) {
         close(fds[0]);
         close(fds[1]);
-        return;
+        return 0;
     }
-    // Published before the copier starts, which reads the read end; the collector's own
-    // reads follow pthread_once, which orders them after this.
+    // Published before the copier starts, which reads the read end; every other read of
+    // either descriptor follows the release store of the state below.
     cn1GcDiagFd[0] = fds[0];
     if(pthread_attr_init(&attr) != 0) {
         cn1GcDiagFd[0] = -1;
         close(fds[0]);
         close(fds[1]);
-        return;
+        return 0;
     }
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
     if(pthread_create(&copier, &attr, cn1GcDiagCopy, NULL) != 0) {
@@ -17482,25 +17495,42 @@ static void cn1GcDiagStart(void) {
         cn1GcDiagFd[0] = -1;
         close(fds[0]);
         close(fds[1]);
-        return;
+        return 0;
     }
     pthread_attr_destroy(&attr);
-    atexit(cn1GcDiagFlushAtExit);
+    // Only the starting thread gets here, one at a time, so this needs no atomic. A failed
+    // registration only costs the exit flush; the line still goes out.
+    if(!atexitRegistered) {
+        atexitRegistered = atexit(cn1GcDiagFlushAtExit) == 0;
+    }
     cn1GcDiagFd[1] = fds[1];
+    return 1;
 }
 #endif
+
+void cn1GcFlushDiagnostics(void) {
+#if defined(__APPLE__) || defined(__linux__)
+    cn1GcDiagFlushAtExit();
+#endif
+}
 
 static int cn1GcWriteStderrNoWait(const char* line, int len) {
 #if defined(__APPLE__) || defined(__linux__)
     // Starting the copier allocates (pthread_create), and a thread still signal-frozen may
     // own the allocator's lock. The caller releases its own freeze first; this covers any
     // other. The line is dropped and reported at the next stop instead.
-    if(cn1GcDiagFd[1] < 0 && atomic_load_explicit(&cn1GcFreezeHeld, memory_order_relaxed) != 0) {
-        return 0;
-    }
-    pthread_once(&cn1GcDiagOnce, cn1GcDiagStart);
-    if(cn1GcDiagFd[1] < 0) {
-        return 0;
+    int state = atomic_load_explicit(&cn1GcDiagState, memory_order_acquire);
+    if(state != 2) {
+        int idle = 0;
+        if(state != 0 || atomic_load_explicit(&cn1GcFreezeHeld, memory_order_relaxed) != 0
+                || !atomic_compare_exchange_strong_explicit(&cn1GcDiagState, &idle, 1,
+                        memory_order_acq_rel, memory_order_acquire)) {
+            return 0;
+        }
+        atomic_store_explicit(&cn1GcDiagState, cn1GcDiagStart() ? 2 : 0, memory_order_release);
+        if(atomic_load_explicit(&cn1GcDiagState, memory_order_acquire) != 2) {
+            return 0;
+        }
     }
     // Counted before the write, so the exit flush can never miss a line already in the pipe.
     __atomic_add_fetch(&cn1GcDiagQueued, (long)len, __ATOMIC_RELEASE);
@@ -17719,6 +17749,12 @@ static void cn1GcSelfCheckThreadStack(struct ThreadLocalData* t, int stackSize) 
         cn1SelfChecked, cn1SelfUnmanaged, cn1SelfMiss);
 }
 #endif
+#else /* !CN1_CONSERVATIVE_GC_ROOTS */
+// The diagnostic pipe belongs to the forced stop, which needs conservative roots, so there is
+// nothing to flush. Defined anyway: cn1_globals.h declares it unconditionally and a port's
+// exit path calls it, so a build with -DCN1_DISABLE_CONSERVATIVE_GC_ROOTS must still link.
+void cn1GcFlushDiagnostics(void) {
+}
 #endif /* CN1_CONSERVATIVE_GC_ROOTS */
 
 // The memory limit of com.codename1.realtime; defined with the rest of it at the end.

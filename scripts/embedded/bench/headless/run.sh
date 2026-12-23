@@ -130,7 +130,15 @@ launch() {
     PORT=$PORT taskset -c $SERVER_CPUS "$@" >/tmp/server.log 2>&1 &
     pid=$!
     echo "$t0 $pid" >&"${POLLER[1]}"
-    read -r start <&"${POLLER[0]}" && [ "$start" != failed ]
+    if ! read -r -t 60 start <&"${POLLER[0]}"; then
+        # Running and never answering. Stopped here, so this is one failed row and not a
+        # job that waits out its own timeout; the poller then answers "failed", which is
+        # read so the next start reads its own answer.
+        stop_server $pid
+        read -r -t 30 start <&"${POLLER[0]}"
+        return 1
+    fi
+    [ "$start" != failed ]
 }
 
 # Stops a server and everything it started, and waits until it is gone.
