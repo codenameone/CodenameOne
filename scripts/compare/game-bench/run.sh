@@ -3,7 +3,8 @@
 #   scripts/compare/game-bench/run.sh [rounds] [duration_s]     (defaults 5, 60; podman or docker, arm64)
 # BENCH_ARMS and BENCH_NS narrow the arms and sizes (see bench.py); BENCH_CAPPED=1 runs the Codename
 # One arm at Display's default frame-rate lock instead of uncapped. All three are passed through, and
-# a run with any of them is a diagnostic: it writes build/diag/ instead of the published files.
+# a run with any of them, or with a duration other than 60 s, is a diagnostic: it writes build/diag/
+# instead of the published files.
 # Builds the image (all arms, Xvfb, Mesa software GL), runs the interleaved rounds privileged
 # (cold runs drop the page cache), then writes runs.jsonl, results.json and RESULTS.md.
 # The Codename One input is translated on the host first (see build-cn1.sh).
@@ -43,9 +44,9 @@ CTL=$(mktemp -d "$HERE/build/ctl.XXXX")
     then touch "$CTL/ack"; else touch "$CTL/fail"; fi; fi; sleep 0.05; done) & DROPPER=$!
 trap 'kill $DROPPER 2>/dev/null' EXIT
 OUT="$HERE"
-if [ -n "${BENCH_CAPPED:-}${BENCH_ARMS:-}${BENCH_NS:-}" ]; then
+if [ -n "${BENCH_CAPPED:-}${BENCH_ARMS:-}${BENCH_NS:-}" ] || [ "$DUR" != 60 ]; then
     OUT="$HERE/build/diag"; mkdir -p "$OUT"
-    echo "run.sh: BENCH_CAPPED/BENCH_ARMS/BENCH_NS set, a diagnostic run: writing $OUT" >&2
+    echo "run.sh: BENCH_CAPPED/BENCH_ARMS/BENCH_NS set or a duration other than 60 s, a diagnostic run: writing $OUT" >&2
 fi
 "$ENGINE" run --rm --privileged --platform linux/arm64 -e BENCH_DUR="$DUR" -e BENCH_CAPPED -e BENCH_ARMS -e BENCH_NS \
     -v "$HERE/bench.py:/w/bench.py:ro" -v "$HERE/cn1/BenchGame.java:/src/cn1.java:ro" -v "$HERE/libgdx/src/BenchGame.java:/src/gdx.java:ro" \

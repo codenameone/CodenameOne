@@ -21031,6 +21031,65 @@ void cn1StartupPhase(const char* name) {
     fprintf(stderr, "BENCH:PHASE-AT %-28s %8.1f ms\n", name, cn1MillisSinceProcessStart());
     fflush(stderr);
 }
+#elif defined(__linux__)
+/*
+ * The same instrument on Linux, where the kernel's record of process start is field 22
+ * of /proc/self/stat: clock ticks since boot, so 10ms at the usual USER_HZ of 100. That
+ * is coarse for a phase, so each line also carries the wall clock: a harness that noted
+ * when it started the process gets every phase to the microsecond, the dynamic loader's
+ * share before main included.
+ */
+#include <stdio.h>
+#include <string.h>
+static int cn1StartupPhasesOn(void) {
+    static int on = -1;
+    if(on < 0) {
+        on = getenv("CN1_STARTUP_PHASES") ? 1 : 0;
+    }
+    return on;
+}
+
+double cn1MillisSinceProcessStart(void) {
+    char buf[1024];
+    FILE* f = fopen("/proc/self/stat", "r");
+    if(f == 0) {
+        return -1.0;
+    }
+    size_t len = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[len] = 0;
+    // The command name is in parentheses and may hold spaces; the fields after it do not.
+    char* p = strrchr(buf, ')');
+    if(p == 0) {
+        return -1.0;
+    }
+    p++;
+    // Field 3 (state) follows the name; starttime is field 22, nineteen fields on.
+    for(int field = 3; field < 22 && p != 0; field++) {
+        p = strchr(p + 1, ' ');
+    }
+    if(p == 0) {
+        return -1.0;
+    }
+    unsigned long long startTicks = strtoull(p + 1, 0, 10);
+    long hz = sysconf(_SC_CLK_TCK);
+    struct timespec now;
+    if(hz <= 0 || clock_gettime(CLOCK_BOOTTIME, &now) != 0) {
+        return -1.0;
+    }
+    return now.tv_sec * 1000.0 + now.tv_nsec / 1e6 - startTicks * 1000.0 / hz;
+}
+
+void cn1StartupPhase(const char* name) {
+    if(!cn1StartupPhasesOn()) {
+        return;
+    }
+    struct timespec wall;
+    clock_gettime(CLOCK_REALTIME, &wall);
+    fprintf(stderr, "BENCH:PHASE-AT %-28s %8.1f ms epoch_ms=%.3f\n", name, cn1MillisSinceProcessStart(),
+            wall.tv_sec * 1000.0 + wall.tv_nsec / 1e6);
+    fflush(stderr);
+}
 #else
 void cn1StartupPhase(const char* name) { }
 #endif

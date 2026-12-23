@@ -25,10 +25,14 @@ unconfirmed = [r for r in rows if r['cold'] and r.get('cache_drop', 'done') != '
 pacing = meta.get('pacing', 'uncapped')
 # The full series: every arm, every size, the Codename One arm uncapped. Anything else is a diagnostic run, and the
 # hand-written lead and notes, which describe the full series, are not put in front of it.
-full = pacing == 'uncapped' and not meta.get('skipped') and tuple(meta.get('ns', (1000, 5000, 20000))) == (1000, 5000, 20000)
+full = (pacing == 'uncapped' and not meta.get('skipped') and tuple(meta.get('ns', (1000, 5000, 20000))) == (1000, 5000, 20000)
+        and meta.get('dur', 60) == 60)
+# Runs that did not end with status 0: a crash at exit leaves the RESULT line intact, so nothing else shows it.
+bad_exit = [r for r in rows if r.get('exit', 0) != 0]
 out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('skipped', []), 'median': {},
        'errors': [r for r in rows if 'error' in r], 'loads': meta.get('loads', []), 'pacing': pacing,
-       'full_series': full, 'unconfirmed_cache_drops': len(unconfirmed)}
+       'full_series': full, 'unconfirmed_cache_drops': len(unconfirmed),
+       'bad_exits': [{k: r.get(k) for k in ('framework', 'n', 'round', 'exit')} for r in bad_exit]}
 KEYS = ['f_p50', 'f_p99', 'f_max', 'f_over', 's_p50', 's_p99', 's_max', 's_over', 'frames', 'pss_kb', 'rss_kb', 'gc_count', 'gc_ms', 'gc_over', 'start_ms']
 for f in fws:
     for n in (1000, 5000, 20000):
@@ -77,6 +81,9 @@ if 'libgdx' in fws:
     for n in (1000, 5000, 20000):
         md.append('| %d | %s | %s | %s |' % (n, cell('libgdx', n, 'gc_count', 0), cell('libgdx', n, 'gc_ms', 0), cell('libgdx', n, 'gc_over', 0)))
 md.append('\nErrors: %d runs.' % len(out['errors']))
+if bad_exit:
+    md.append('Runs that did not exit with status 0 (a negative status is the signal): %s.' % ', '.join(
+        '%s N=%d round %s: %s' % (r['framework'], r['n'], r.get('round'), r['exit']) for r in bad_exit))
 if unconfirmed:
     md.append('Cold runs whose page cache drop was not confirmed, left out of the cold start: %d.' % len(unconfirmed))
 import os
@@ -85,6 +92,7 @@ def part(n): return open(os.path.join(d, n)).read() if os.path.exists(os.path.jo
 if full:
     open(sys.argv[3], 'w').write(part('lead.md') + '\n'.join(md) + '\n' + part('notes.md'))
 else:
-    open(sys.argv[3], 'w').write('**Diagnostic run** (pacing %s, arms %s, sizes %s): not the published series.\n\n'
-                                 % (pacing, ', '.join(meta.get('arms', fws)), ', '.join(str(n) for n in meta.get('ns', ())))
+    open(sys.argv[3], 'w').write('**Diagnostic run** (pacing %s, arms %s, sizes %s, %s s a run): not the published series.\n\n'
+                                 % (pacing, ', '.join(meta.get('arms', fws)), ', '.join(str(n) for n in meta.get('ns', ())),
+                                    meta.get('dur', '?'))
                                  + '\n'.join(md) + '\n')

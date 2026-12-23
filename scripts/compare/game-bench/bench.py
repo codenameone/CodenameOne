@@ -6,7 +6,7 @@ frame intervals, simulation-step time and (JVM) GC itself and prints one RESULT 
 time, memory (PSS/RSS of the whole process tree at first frame + 20 s, i.e. mid-run) and sizes. The N=1000 run
 of each arm is preceded by a page cache drop and gives the cold start; the others are warm. Whether that drop is
 known to have completed is recorded per run (cache_drop), and only a confirmed one counts as a cold start."""
-import json, os, re, signal, subprocess, sys, time
+import json, os, re, resource, signal, subprocess, sys, time
 
 N_LIST = tuple(int(x) for x in os.environ.get('BENCH_NS', '1000,5000,20000').split(','))
 DUR = int(os.environ.get('BENCH_DUR', '60'))
@@ -66,6 +66,12 @@ def drop_caches():
         if os.path.exists(a): os.remove(a)
     return ok
 
+def child_setup():
+    # Its own process group, so the whole tree can be killed; and no core dump for any arm, so a crash is
+    # recorded (exit) without a dump being written while the next run starts.
+    os.setsid()
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
 def run(name, n, cold):
     cmd = APPS[name][0]
     dropped = drop_caches() if cold else None
@@ -73,7 +79,7 @@ def run(name, n, cold):
     lf = open(log, 'w')
     env = dict(os.environ, BENCH_N=str(n), BENCH_DUR=str(DUR), WGPU_BACKEND='gl', LIBGL_ALWAYS_SOFTWARE='1')
     t0 = time.time()
-    pr = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env, preexec_fn=os.setsid)
+    pr = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env, preexec_fn=child_setup)
     res = {'framework': name, 'n': n, 'cold': cold}
     if cold: res['cache_drop'] = 'done' if dropped else 'unconfirmed'
     ff = None
@@ -92,6 +98,10 @@ def run(name, n, cold):
     res['pss_kb'], res['rss_kb'] = mem(tree(pr.pid)); res['procs'] = len(tree(pr.pid))
     end = time.time() + DUR + 60
     while time.time() < end and pr.poll() is None: time.sleep(0.2)
+    # How the arm ended by itself: 0, its exit status, or minus the signal that killed it (-11 is a segfault).
+    # A run still going at the deadline is killed below and recorded as such.
+    rc = pr.poll()
+    res['exit'] = rc if rc is not None else 'killed'
     m = re.search(r'RESULT (\{.*\})', open(log).read())
     if m: res.update(json.loads(m.group(1)))
     else: res['error'] = 'no RESULT: ' + open(log).read()[-300:].replace('\n', ' | ')

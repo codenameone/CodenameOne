@@ -44,6 +44,8 @@
 #include <string.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
+#include <time.h>
 #include <ucontext.h>
 #ifdef __GLIBC__
 #include <execinfo.h> /* backtrace() -- glibc only; musl has no execinfo.h */
@@ -72,6 +74,9 @@ static volatile int cn1CurrentModifiers = 0;
 static GtkWidget* cn1Window = 0;
 /* Set by initDisplay before publishing the GTK window. */
 static pthread_t cn1GtkThread;
+/* The exit handshake with the pump; see cn1PumpExitHandler. */
+static atomic_int cn1PumpInGtk;
+static atomic_int cn1PumpExiting;
 static GtkWidget* cn1DrawingArea = 0;
 static GtkWidget* cn1TitleHeader;
 static GtkWidget* cn1TitleCanvas;
@@ -676,6 +681,8 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_initDisplay___java_lang_String_in
         return;
     }
     cn1Initialized = 1;
+    /* Start-up attribution (CN1_STARTUP_PHASES; one cached getenv otherwise). */
+    cn1StartupPhase("initDisplay");
     /* Install the fault->exception handler before anything else (and before the
      * headless early-return below) so it is active for the CI screenshot run. */
     cn1LinuxInstallFaultHandlers();
@@ -703,7 +710,10 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_initDisplay___java_lang_String_in
      * it, verified with WebKitGTK 2.50 under Xvfb. Not overwritten when set, so
      * GDK_GL=... from the environment keeps working for anyone who needs it. */
     g_setenv("GDK_GL", "disable", FALSE);
+    /* This thread is in GTK from here until its first poll; see cn1PumpExitHandler. */
+    atomic_store(&cn1PumpInGtk, 1);
     gtk_init(0, 0);
+    cn1StartupPhase("gtk_init");
     cn1Window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(cn1Window), t);
     gtk_window_set_default_size(GTK_WINDOW(cn1Window), cn1DisplayWidth, cn1DisplayHeight);
@@ -770,6 +780,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_initDisplay___java_lang_String_in
     gtk_widget_show_all(cn1Window);
     gtk_widget_grab_focus(cn1DrawingArea);
     cn1WindowOpen = 1;
+    cn1StartupPhase("windowShown");
 }
 
 #include "cn1_linux_chrome.h"
@@ -1151,6 +1162,11 @@ static gboolean cn1QueueDrawIdle(gpointer data) {
 
 JAVA_VOID com_codename1_impl_linux_LinuxNative_flushGraphics___long_int_int_int_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG graphics, JAVA_INT x, JAVA_INT y, JAVA_INT width, JAVA_INT height) {
     (void) graphics;
+    static int cn1FirstFlushSeen;
+    if (!cn1FirstFlushSeen) {
+        cn1FirstFlushSeen = 1;
+        cn1StartupPhase("firstFlush");
+    }
     if (cn1WindowG.cr) {
         cairo_surface_flush(cn1WindowG.surface);
     }
@@ -1581,6 +1597,58 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_accessibilityEnd___int(CODENAME_O
     }
 }
 
+/* ---------------------------------------------------------------- exit handshake
+ *
+ * System.exit reaches C exit() on whichever thread called it, usually the EDT, and exit()
+ * runs the atexit handlers and then every shared library's destructors while the pump may
+ * still be inside an X call. libX11 frees its global lock in a destructor, so a pump in
+ * XSetErrorHandler (reached from GDK's event source) locked freed memory: a SIGSEGV after
+ * the application had finished, in two runs of three of a game that called System.exit
+ * from its frame callback.
+ *
+ * The pump is the only thread that calls into GTK or X; every other thread marshals through
+ * gdk_threads_add_idle, which touches only GLib's main context. So the exit handler waits
+ * for the pump to be outside GTK and keeps it out. The pump counts as inside from gtk_init
+ * on, except across its poll: dispatch, and drainInput's Java between two pumps (which can
+ * reach cn1LinuxRunOnMainAndWait's direct call), are both covered. It announces entry and
+ * then reads the exit flag; the handler raises the flag and then reads the announcement.
+ * Both are sequentially consistent, so one of the two always sees the other. The wait is bounded,
+ * because a GTK callback that runs a nested main loop (a modal dialog) never leaves; past
+ * the bound exit goes ahead as it did before. An exit on the pump thread, from a callback,
+ * waits for nothing. */
+/* The pump has seen the exit: it never enters GTK again and waits, parked, for the process
+ * to end. The flag never drops, so the loop does not end either. */
+static void cn1PumpParkForExit(void) {
+    atomic_store(&cn1PumpInGtk, 0);
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1PumpTs);
+    while (atomic_load(&cn1PumpExiting)) {
+        pause();
+    }
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1PumpTs);
+}
+
+static void cn1PumpEnterGtk(void) {
+    atomic_store(&cn1PumpInGtk, 1);
+    if (atomic_load(&cn1PumpExiting)) {
+        cn1PumpParkForExit();
+    }
+}
+
+static void cn1PumpExitHandler(void) {
+    int waitedMs = 0;
+    atomic_store(&cn1PumpExiting, 1);
+    if (pthread_equal(pthread_self(), cn1GtkThread)) {
+        return;
+    }
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1ExitTs);
+    while (atomic_load(&cn1PumpInGtk) && waitedMs < 1000) {
+        struct timespec oneMs = {0, 1000000L};
+        nanosleep(&oneMs, 0);
+        waitedMs++;
+    }
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1ExitTs);
+}
+
 JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_pumpMessages___R_boolean(CODENAME_ONE_THREAD_STATE) {
     /* Dispatch one main-context iteration, then return to Java's drainInput().
      * Draining GTK first and then blocking again strands the input just queued
@@ -1588,6 +1656,17 @@ JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_pumpMessages___R_boolean(CODEN
      * source can also keep that drain loop from returning at all. */
     if (!cn1WindowOpen) {
         return JAVA_FALSE;
+    }
+    /* Registered on the pump's first pass, not at gtk_init: atexit and __cxa_atexit
+     * handlers run latest registered first, so registering after init puts this one ahead
+     * of every handler GTK and the modules it loads at init registered. A module loaded
+     * later (an input method on first focus) still runs ahead of it; the library
+     * destructors, libX11's among them, always run after all of them. Only this thread
+     * calls pumpMessages, so the flag needs no synchronisation. */
+    static int cn1PumpExitRegistered;
+    if (!cn1PumpExitRegistered) {
+        cn1PumpExitRegistered = 1;
+        atexit(cn1PumpExitHandler);
     }
     /* Block for the next event so we are not a busy loop -- with this thread PARKED for
      * the wait and only the wait, as the Windows pump parks across GetMessage.
@@ -1606,6 +1685,9 @@ JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_pumpMessages___R_boolean(CODEN
      * bracketed. Dispatch runs with the thread active again. */
     {
         GMainContext* ctx = g_main_context_default();
+        /* Inside GTK everywhere but the poll; this is where an exit raised while the pump
+         * was dispatching or draining stops it. See cn1PumpExitHandler. */
+        cn1PumpEnterGtk();
         if (!g_main_context_acquire(ctx)) {
             /* Another thread owns the context; nothing of ours to dispatch. */
             g_usleep(1000);
@@ -1624,9 +1706,12 @@ JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_pumpMessages___R_boolean(CODEN
             count = g_main_context_query(ctx, maxPriority, &timeout, fds, capacity);
         }
         GPollFunc poll = g_main_context_get_poll_func(ctx);
+        /* The poll only waits on the descriptors: an exit need not wait for it. */
+        atomic_store(&cn1PumpInGtk, 0);
         CN1_YIELD_THREAD;
         poll(fds, (guint) count, timeout);
         CN1_RESUME_THREAD;
+        cn1PumpEnterGtk();
         if (g_main_context_check(ctx, maxPriority, fds, count)) {
             g_main_context_dispatch(ctx);
         }
