@@ -1,4 +1,4 @@
-# Game benchmark: Codename One vs libGDX vs Godot (GDScript and C#) vs Bevy
+# Game benchmark: Codename One vs libGDX vs Godot (C#) vs Bevy
 
 N rectangles (1k, 5k, 20k) bounce in a 1280x800 world; each step builds one small `Vec` per entity
 and counts AABB overlaps through a uniform grid. 60 s per run, 4 interleaved rounds, medians.
@@ -7,12 +7,10 @@ Every arm is set to run uncapped. Bevy is still paced by wgpu presenting through
 
 - Codename One: native Linux build, ParparVM, clang 19 without LTO. `Display.setNoSleep(true)` turns off its frame-rate lock.
 - libGDX: LWJGL3, OpenJDK 17, default G1.
-- Godot 4.3 with GDScript (`godot/main.gd`).
-- Godot 4.3 .NET with C# (`godot-cs/Main.cs`, .NET 8). It is the GDScript arm line for line, and `Vec` is a class, so it is a
-  heap allocation for the .NET GC.
+- Godot 4.3 .NET with C# (`godot-cs/Main.cs`, .NET 8). `Vec` is a class, so it is a heap allocation for the .NET GC.
 - Bevy 0.14: Rust, wgpu on the GL backend.
 
-Both Godot arms draw in `_draw`.
+The Godot arm draws in `_draw`.
 
 ParparVM's translator turns the step's `new Vec(...)` into a C struct local (scalar replacement), so the Codename One step allocates
 nothing. HotSpot's escape analysis can do the same for libGDX; Rust never heap-allocates it; .NET allocates it.
@@ -48,20 +46,18 @@ MonoGame, Unity (excluded).
     presentation, see above).
   - It had the most in every round at 1k and 5k, and in 3 of 4 rounds at 20k: in round 1 libGDX rendered 2,258 to its 2,117.
   - Median frame interval: 0.56, 2.62 and 12.39 ms, the lowest at every N. libGDX ran 3.90, 8.48 and 26.91 ms.
-  - Slowest frame: 250 to 263 ms at every N, the lowest of the five. The others ran 291 to 911 ms.
+  - Slowest frame: 250 to 263 ms at every N, the lowest of the four. The others ran 291 to 911 ms.
   - Share of frames over 16.7 ms, median per run: 0.8% at 1k, 7.5% at 5k and 38% at 20k. libGDX had 9.2%, 16% and 92%; Godot C#
     and Bevy 21% to 100%.
   - Frame-interval p99 was the lowest at 1k (13.1 ms against 71 to 220). At 5k it was level with libGDX (71.3 against 73.5 ms).
   - Frames include drawing: Codename One's own 2D path in software, against the engines' GL through Mesa llvmpipe. Nothing here
     ran on a GPU.
 - **Memory.** Mid-run PSS is 37.2 to 43.0 MB (medians), 37.1 to 44.3 MB across all runs.
-  - The others: libGDX 154-159 MB, Godot GDScript 172-196 MB, Godot C# 212-239 MB, Bevy 128-203 MB.
+  - The others: libGDX 154-159 MB, Godot C# 212-239 MB, Bevy 128-203 MB.
   - That is 3.0x (Bevy at 1k) to 6.4x (Godot C# at 20k) less.
 - **Footprint.** 7.1 MB unpacked, the smallest. libGDX is 13.1 MB plus a JDK, Bevy 40.0 MB.
-  - Godot's editor binaries were used as the runtime: 98.8 MB, and 153.8 MB with the .NET assemblies but without the .NET
-    runtime itself. So no Godot size is charted.
-- **Godot GDScript** is 68x to 155x slower than Codename One in the median step: 4.64 ms vs 0.03 ms at 1k, 95.6 ms vs 1.40 ms at
-  20k. Every one of its 5k and 20k frames was over budget.
+  - Godot's .NET editor binary was used as the runtime: 153.8 MB with the .NET assemblies but without the .NET runtime itself.
+    So no Godot size is charted.
 
 ## Where Codename One loses
 
@@ -89,9 +85,9 @@ MonoGame, Unity (excluded).
   - At the default frame-rate lock, in a separate 4x60 series, the 20k p99 was 23.3 ms and the slowest step 168 ms. See the notes.
 - **Start.**
   - Cold start, the first run of each round at N=1000 after a host page cache drop: Bevy 1547 ms median, Codename One 2088 ms.
-    Bevy was lower in rounds 1 to 3, Codename One in round 4. libGDX took 3971 ms, Godot C# 5929 ms and Godot GDScript 9032 ms.
-  - Warm start to the first frame (the N=5000 runs): Bevy 298 ms, Codename One 353 ms. Bevy was lower in rounds 1 to 3. The others
-    took 1105 to 1685 ms.
+    Bevy was lower in rounds 1 to 3, Codename One in round 4. libGDX took 3971 ms and Godot C# 5929 ms.
+  - Warm start to the first frame (the N=5000 runs): Bevy 298 ms, Codename One 353 ms. Bevy was lower in rounds 1 to 3. libGDX took
+    1491 ms and Godot C# 1685 ms.
 - **Frame-interval p99 at 20k:** Godot C# 160 ms against Codename One's 171 ms.
 
 ## What this does and does not say about GC
@@ -107,107 +103,109 @@ A `-DCN1_GC_CONFORM` build of the Codename One arm in the same container charges
 
 So Codename One's tail is not its collector, and libGDX's slow frames did not line up with its collections. Godot C# records only a
 count of collections, not when they ran, so this says nothing either way about its tail.
-# Game benchmark: Codename One vs libGDX vs Godot vs Bevy
+# Game benchmark: Codename One vs libGDX vs Godot (C#) vs Bevy
+
+Codename One pacing: uncapped (Display.setNoSleep(true)).
 
 Median over interleaved rounds. Ratio columns are arm / Codename One: above 1x the arm has the larger value, which is the
 worse one in every table except frames rendered.
 
 ### Frame interval p99 (ms)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 13.14 | 71.25 | 95.13 | 77.38 | 219.93 | 5.4x | 7.2x | 5.9x | 16.7x |
-| 5000 | 71.32 | 73.46 | 136.48 | 138.59 | 256.26 | 1.0x | 1.9x | 1.9x | 3.6x |
-| 20000 | 171.13 | 205.45 | 510.41 | 160.08 | 250.82 | 1.2x | 3.0x | 0.9x | 1.5x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 13.14 | 71.25 | 77.38 | 219.93 | 5.4x | 5.9x | 16.7x |
+| 5000 | 71.32 | 73.46 | 138.59 | 256.26 | 1.0x | 1.9x | 3.6x |
+| 20000 | 171.13 | 205.45 | 160.08 | 250.82 | 1.2x | 0.9x | 1.5x |
 
 ### Frame interval max (ms)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 250.14 | 750.65 | 353.63 | 491.91 | 854.17 | 3.0x | 1.4x | 2.0x | 3.4x |
-| 5000 | 253.22 | 549.96 | 405.43 | 291.16 | 795.94 | 2.2x | 1.6x | 1.1x | 3.1x |
-| 20000 | 262.92 | 911.42 | 841.02 | 878.79 | 649.37 | 3.5x | 3.2x | 3.3x | 2.5x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 250.14 | 750.65 | 491.91 | 854.17 | 3.0x | 2.0x | 3.4x |
+| 5000 | 253.22 | 549.96 | 291.16 | 795.94 | 2.2x | 1.1x | 3.1x |
+| 20000 | 262.92 | 911.42 | 878.79 | 649.37 | 3.5x | 3.3x | 2.5x |
 
 ### Frame interval p50 (ms)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 0.56 | 3.90 | 15.85 | 10.61 | 33.16 | 7.0x | 28.3x | 18.9x | 59.2x |
-| 5000 | 2.62 | 8.48 | 34.82 | 16.42 | 42.73 | 3.2x | 13.3x | 6.3x | 16.3x |
-| 20000 | 12.39 | 26.91 | 163.93 | 44.72 | 63.72 | 2.2x | 13.2x | 3.6x | 5.1x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 0.56 | 3.90 | 10.61 | 33.16 | 7.0x | 18.9x | 59.2x |
+| 5000 | 2.62 | 8.48 | 16.42 | 42.73 | 3.2x | 6.3x | 16.3x |
+| 20000 | 12.39 | 26.91 | 44.72 | 63.72 | 2.2x | 3.6x | 5.1x |
 
 ### Frames over 16.7 ms (count in the run)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 366 | 668 | 1127 | 846 | 1342 | 1.8x | 3.1x | 2.3x | 3.7x |
-| 5000 | 688 | 747 | 1417 | 1155 | 1067 | 1.1x | 2.1x | 1.7x | 1.6x |
-| 20000 | 813 | 1420 | 318 | 1139 | 787 | 1.7x | 0.4x | 1.4x | 1.0x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 366 | 668 | 846 | 1342 | 1.8x | 2.3x | 3.7x |
+| 5000 | 688 | 747 | 1155 | 1067 | 1.1x | 1.7x | 1.6x |
+| 20000 | 813 | 1420 | 1139 | 787 | 1.7x | 1.4x | 1.0x |
 
 ### Frames rendered in the run
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 47409 | 7578 | 2814 | 4151 | 1410 | 0.2x | 0.06x | 0.09x | 0.03x |
-| 5000 | 9435 | 4895 | 1417 | 2382 | 1073 | 0.5x | 0.2x | 0.3x | 0.1x |
-| 20000 | 2073 | 1628 | 318 | 1139 | 788 | 0.8x | 0.2x | 0.5x | 0.4x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 47409 | 7578 | 4151 | 1410 | 0.2x | 0.09x | 0.03x |
+| 5000 | 9435 | 4895 | 2382 | 1073 | 0.5x | 0.3x | 0.1x |
+| 20000 | 2073 | 1628 | 1139 | 788 | 0.8x | 0.5x | 0.4x |
 
 ### Simulation step p50 (ms, in-app)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 0.030 | 0.105 | 4.640 | 0.105 | 0.095 | 3.5x | 154.7x | 3.5x | 3.2x |
-| 5000 | 0.190 | 0.410 | 18.515 | 0.410 | 0.350 | 2.2x | 97.4x | 2.2x | 1.8x |
-| 20000 | 1.400 | 3.090 | 95.555 | 3.205 | 2.260 | 2.2x | 68.3x | 2.3x | 1.6x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 0.030 | 0.105 | 0.105 | 0.095 | 3.5x | 3.5x | 3.2x |
+| 5000 | 0.190 | 0.410 | 0.410 | 0.350 | 2.2x | 2.2x | 1.8x |
+| 20000 | 1.400 | 3.090 | 3.205 | 2.260 | 2.2x | 2.3x | 1.6x |
 
 ### Simulation step p99 (ms)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 0.455 | 2.550 | 20.140 | 1.020 | 1.345 | 5.6x | 44.3x | 2.2x | 3.0x |
-| 5000 | 7.430 | 6.460 | 66.715 | 2.910 | 3.890 | 0.9x | 9.0x | 0.4x | 0.5x |
-| 20000 | 61.860 | 30.890 | 327.485 | 14.970 | 21.380 | 0.5x | 5.3x | 0.2x | 0.3x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 0.455 | 2.550 | 1.020 | 1.345 | 5.6x | 2.2x | 3.0x |
+| 5000 | 7.430 | 6.460 | 2.910 | 3.890 | 0.9x | 0.4x | 0.5x |
+| 20000 | 61.860 | 30.890 | 14.970 | 21.380 | 0.5x | 0.2x | 0.3x |
 
 ### Simulation step max (ms)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 82.99 | 148.03 | 108.82 | 16.11 | 16.20 | 1.8x | 1.3x | 0.2x | 0.2x |
-| 5000 | 155.00 | 103.63 | 138.63 | 58.24 | 24.12 | 0.7x | 0.9x | 0.4x | 0.2x |
-| 20000 | 149.05 | 119.58 | 658.63 | 84.48 | 84.03 | 0.8x | 4.4x | 0.6x | 0.6x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 82.99 | 148.03 | 16.11 | 16.20 | 1.8x | 0.2x | 0.2x |
+| 5000 | 155.00 | 103.63 | 58.24 | 24.12 | 0.7x | 0.4x | 0.2x |
+| 20000 | 149.05 | 119.58 | 84.48 | 84.03 | 0.8x | 0.6x | 0.6x |
 
 ### Steps over 16.7 ms (count)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 22 | 8 | 44 | 1 | 1 | 0.4x | 2.0x | 0.02x | 0.02x |
-| 5000 | 42 | 12 | 556 | 3 | 2 | 0.3x | 13.2x | 0.06x | 0.04x |
-| 20000 | 91 | 30 | 319 | 13 | 13 | 0.3x | 3.5x | 0.1x | 0.1x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 22 | 8 | 1 | 1 | 0.4x | 0.02x | 0.02x |
+| 5000 | 42 | 12 | 3 | 2 | 0.3x | 0.06x | 0.04x |
+| 20000 | 91 | 30 | 13 | 13 | 0.3x | 0.1x | 0.1x |
 
 ### PSS mid-run (MB)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 43.0 | 159.3 | 171.7 | 211.9 | 127.9 | 3.7x | 4.0x | 4.9x | 3.0x |
-| 5000 | 37.8 | 154.4 | 177.7 | 220.2 | 144.7 | 4.1x | 4.7x | 5.8x | 3.8x |
-| 20000 | 37.2 | 154.8 | 195.6 | 238.9 | 203.2 | 4.2x | 5.3x | 6.4x | 5.5x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 43.0 | 159.3 | 211.9 | 127.9 | 3.7x | 4.9x | 3.0x |
+| 5000 | 37.8 | 154.4 | 220.2 | 144.7 | 4.1x | 5.8x | 3.8x |
+| 20000 | 37.2 | 154.8 | 238.9 | 203.2 | 4.2x | 6.4x | 5.5x |
 
 ### RSS mid-run (MB)
 
-| N | codenameone | libgdx | godot-gdscript | godot-csharp | bevy | libgdx / CN1 | godot-gdscript / CN1 | godot-csharp / CN1 | bevy / CN1 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1000 | 46.2 | 183.1 | 195.7 | 237.0 | 149.4 | 4.0x | 4.2x | 5.1x | 3.2x |
-| 5000 | 41.0 | 178.1 | 201.8 | 245.3 | 166.2 | 4.3x | 4.9x | 6.0x | 4.1x |
-| 20000 | 40.3 | 178.6 | 219.6 | 264.1 | 224.7 | 4.4x | 5.4x | 6.5x | 5.6x |
+| N | codenameone | libgdx | godot-csharp | bevy | libgdx / CN1 | godot-csharp / CN1 | bevy / CN1 |
+|---|---|---|---|---|---|---|---|
+| 1000 | 46.2 | 183.1 | 237.0 | 149.4 | 4.0x | 5.1x | 3.2x |
+| 5000 | 41.0 | 178.1 | 245.3 | 166.2 | 4.3x | 6.0x | 4.1x |
+| 20000 | 40.3 | 178.6 | 264.1 | 224.7 | 4.4x | 6.5x | 5.6x |
 
 ### Start, size, code
 
-| | codenameone | libgdx | godot-gdscript | godot-csharp | bevy |
-|---|---|---|---|---|---|
-| First run of round, N=1000, after a page cache drop (ms) | 2088 | 3971 | 9032 | 5929 | 1547 |
-| Warm start to first frame (ms, N=5000 runs) | 353 | 1491 | 1105 | 1685 | 298 |
-| Distributable (MB, unpacked) | 7.1 | 13.1 | 98.8 | 153.8 | 40.0 |
-| App code (non-blank lines) | 155 | 139 | 125 | 162 | 122 |
+| | codenameone | libgdx | godot-csharp | bevy |
+|---|---|---|---|---|
+| First run of round, N=1000, after a confirmed page cache drop (ms) | 2088 | 3971 | 5929 | 1547 |
+| Warm start to first frame (ms, N=5000 runs) | 353 | 1491 | 1685 | 298 |
+| Distributable (MB, unpacked) | 7.1 | 13.1 | 153.8 | 40.0 |
+| App code (non-blank lines) | 155 | 139 | 162 | 122 |
 
 ### libGDX JVM GC (median per run)
 
@@ -323,8 +321,8 @@ Errors: 0 runs.
     of times while llvmpipe drew.
 - **Collision pair counts** differ between arms because floats and bounces round slightly differently; this is not a correctness
   comparison.
-- **Godot C# build.** Godot C# runs from the .NET editor binary, as GDScript runs from the plain one, so the editor loads the Debug
-  build of the C# assembly. `bench.csproj` compiles that build with `Optimize=true`. Its `gc_count` is `GC.CollectionCount(0)`,
+- **Godot C# build.** Godot C# runs from the .NET editor binary, so the editor loads the Debug build of the C#
+  assembly. `bench.csproj` compiles that build with `Optimize=true`. Its `gc_count` is `GC.CollectionCount(0)`,
   gen0 collections.
 - **Not measured:**
   - MonoGame (not built for this run) and Unity (excluded).

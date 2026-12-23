@@ -103,8 +103,8 @@
     of times while llvmpipe drew.
 - **Collision pair counts** differ between arms because floats and bounces round slightly differently; this is not a correctness
   comparison.
-- **Godot C# build.** Godot C# runs from the .NET editor binary, as GDScript runs from the plain one, so the editor loads the Debug
-  build of the C# assembly. `bench.csproj` compiles that build with `Optimize=true`. Its `gc_count` is `GC.CollectionCount(0)`,
+- **Godot C# build.** Godot C# runs from the .NET editor binary, so the editor loads the Debug build of the C#
+  assembly. `bench.csproj` compiles that build with `Optimize=true`. Its `gc_count` is `GC.CollectionCount(0)`,
   gen0 collections.
 - **Not measured:**
   - MonoGame (not built for this run) and Unity (excluded).

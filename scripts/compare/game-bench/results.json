@@ -2,7 +2,6 @@
  "frameworks": [
   "codenameone",
   "libgdx",
-  "godot-gdscript",
   "godot-csharp",
   "bevy"
  ],
@@ -14,10 +13,6 @@
   "libgdx": {
    "unpacked_bytes": 13777262,
    "loc": 139
-  },
-  "godot-gdscript": {
-   "unpacked_bytes": 103604344,
-   "loc": 125
   },
   "godot-csharp": {
    "unpacked_bytes": 161243266,
@@ -536,232 +531,6 @@
    "cold_start_ms": 3971.0,
    "warm_start_ms": 1491.0
   },
-  "godot-gdscript": {
-   "1000": {
-    "f_p50": {
-     "median": 15.85,
-     "min": 9.13,
-     "max": 23.22,
-     "runs": 4
-    },
-    "f_p99": {
-     "median": 95.13,
-     "min": 84.59,
-     "max": 227.92,
-     "runs": 4
-    },
-    "f_max": {
-     "median": 353.626,
-     "min": 299.812,
-     "max": 1034.229,
-     "runs": 4
-    },
-    "f_over": {
-     "median": 1127.0,
-     "min": 597,
-     "max": 1410,
-     "runs": 4
-    },
-    "s_p50": {
-     "median": 4.64,
-     "min": 2.9,
-     "max": 6.15,
-     "runs": 4
-    },
-    "s_p99": {
-     "median": 20.14,
-     "min": 11.5,
-     "max": 53.19,
-     "runs": 4
-    },
-    "s_max": {
-     "median": 108.81800000000001,
-     "min": 92.709,
-     "max": 192.12,
-     "runs": 4
-    },
-    "s_over": {
-     "median": 43.5,
-     "min": 25,
-     "max": 84,
-     "runs": 4
-    },
-    "frames": {
-     "median": 2814.0,
-     "min": 1463,
-     "max": 4601,
-     "runs": 4
-    },
-    "pss_kb": {
-     "median": 175770.0,
-     "min": 175646,
-     "max": 199658,
-     "runs": 4
-    },
-    "rss_kb": {
-     "median": 200368.0,
-     "min": 200244,
-     "max": 224244,
-     "runs": 4
-    },
-    "start_ms": {
-     "median": 9031.5,
-     "min": 3364,
-     "max": 37561,
-     "runs": 4
-    }
-   },
-   "5000": {
-    "f_p50": {
-     "median": 34.815,
-     "min": 30.31,
-     "max": 118.27,
-     "runs": 4
-    },
-    "f_p99": {
-     "median": 136.48,
-     "min": 110.67,
-     "max": 551.44,
-     "runs": 4
-    },
-    "f_max": {
-     "median": 405.434,
-     "min": 165.82,
-     "max": 1351.91,
-     "runs": 4
-    },
-    "f_over": {
-     "median": 1416.5,
-     "min": 410,
-     "max": 1687,
-     "runs": 4
-    },
-    "s_p50": {
-     "median": 18.515,
-     "min": 14.58,
-     "max": 42.4,
-     "runs": 4
-    },
-    "s_p99": {
-     "median": 66.715,
-     "min": 52.17,
-     "max": 349.44,
-     "runs": 4
-    },
-    "s_max": {
-     "median": 138.6345,
-     "min": 111.804,
-     "max": 825.88,
-     "runs": 4
-    },
-    "s_over": {
-     "median": 555.5,
-     "min": 411,
-     "max": 1318,
-     "runs": 4
-    },
-    "frames": {
-     "median": 1416.5,
-     "min": 410,
-     "max": 1687,
-     "runs": 4
-    },
-    "pss_kb": {
-     "median": 182010.0,
-     "min": 180641,
-     "max": 182522,
-     "runs": 4
-    },
-    "rss_kb": {
-     "median": 206608.0,
-     "min": 205236,
-     "max": 207100,
-     "runs": 4
-    },
-    "start_ms": {
-     "median": 1104.5,
-     "min": 598,
-     "max": 9376,
-     "runs": 4
-    }
-   },
-   "20000": {
-    "f_p50": {
-     "median": 163.93,
-     "min": 153.8,
-     "max": 518.72,
-     "runs": 4
-    },
-    "f_p99": {
-     "median": 510.405,
-     "min": 408.29,
-     "max": 1000,
-     "runs": 4
-    },
-    "f_max": {
-     "median": 841.0245,
-     "min": 444.834,
-     "max": 1233.027,
-     "runs": 4
-    },
-    "f_over": {
-     "median": 317.5,
-     "min": 111,
-     "max": 333,
-     "runs": 4
-    },
-    "s_p50": {
-     "median": 95.555,
-     "min": 78.6,
-     "max": 318.71,
-     "runs": 4
-    },
-    "s_p99": {
-     "median": 327.485,
-     "min": 267.94,
-     "max": 706.96,
-     "runs": 4
-    },
-    "s_max": {
-     "median": 658.6344999999999,
-     "min": 358.294,
-     "max": 808.859,
-     "runs": 4
-    },
-    "s_over": {
-     "median": 318.5,
-     "min": 112,
-     "max": 334,
-     "runs": 4
-    },
-    "frames": {
-     "median": 317.5,
-     "min": 111,
-     "max": 333,
-     "runs": 4
-    },
-    "pss_kb": {
-     "median": 200282.0,
-     "min": 200146,
-     "max": 212174,
-     "runs": 4
-    },
-    "rss_kb": {
-     "median": 224874.0,
-     "min": 224744,
-     "max": 236772,
-     "runs": 4
-    },
-    "start_ms": {
-     "median": 1098.5,
-     "min": 674,
-     "max": 3071,
-     "runs": 4
-    }
-   },
-   "cold_start_ms": 9031.5,
-   "warm_start_ms": 1104.5
-  },
   "godot-csharp": {
    "1000": {
     "f_p50": {
@@ -1267,5 +1036,9 @@
     "7.99"
    ]
   }
- ]
+ ],
+ "pacing": "uncapped",
+ "full_series": true,
+ "unconfirmed_cache_drops": 0,
+ "bad_exits": []
 }

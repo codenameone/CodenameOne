@@ -512,7 +512,6 @@ charts:
     series:
       - {slug: cn1, values: [155.00, 149.05, 0.19, 1.40]}
       - {slug: libgdx, values: [103.63, 119.58, 0.41, 3.09]}
-      - {slug: godot, label: Godot (GDScript), values: [138.63, 658.63, 18.515, 95.555]}
       - {slug: godot, label: Godot (C#), values: [58.24, 84.48, 0.41, 3.205]}
       - {slug: bevy, own_page: true, values: [24.12, 84.03, 0.35, 2.26]}
   - id: game-start-size
@@ -527,7 +526,6 @@ charts:
     series:
       - {slug: cn1, values: [2088, 7.1]}
       - {slug: libgdx, values: [3971, 13.1]}
-      - {slug: godot, label: Godot (GDScript), values: [9032, null]}
       - {slug: godot, label: Godot (C#), values: [5929, null]}
       - {slug: bevy, values: [1547, 40.0]}
   - id: python-startup
