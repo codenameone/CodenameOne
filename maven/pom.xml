@@ -145,6 +145,7 @@
         <module>javac</module>
         <module>code-model</module>
         <module>db-model</module>
+        <module>ui-model</module>
         <!-- The hardening engine builds before the plugin so the plugin's
              generate-resources step can embed its shaded standalone jar as a
              classpath resource. The engine is invoked as a forked process, never

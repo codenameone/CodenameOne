@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI diff</title>
+<style>
+:root { color-scheme: light dark; --bg: #fbfbfc; --card: #fff; --text: #1c1d21; --soft: #63666f; --line: #dfe1e6; --on: #2456c9; --new: #18794e; --gone: #b42318; --warn: #8a5a00; }
+@media (prefers-color-scheme: dark) { :root { --bg: #141518; --card: #1d1f23; --text: #ececf0; --soft: #a2a5ae; --line: #33363d; --on: #8ab0ff; --new: #6cd4a0; --gone: #ff9a8f; --warn: #f0c36a; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+header, main { max-width: 1180px; margin: 0 auto; padding: 20px 16px; }
+h1 { font-size: 20px; margin: 0; } h2 { font-size: 17px; margin: 0; }
+p { margin: 4px 0; color: var(--soft); }
+nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+button, nav a { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
+button[aria-pressed=true] { border-color: var(--on); color: var(--on); }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.pair { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+figure { margin: 0; flex: 1 1 300px; min-width: 0; } figcaption { color: var(--soft); font-size: 13px; margin-bottom: 4px; }
+.shot { position: relative; overflow: hidden; display: inline-block; max-width: 100%; border: 1px solid var(--line); line-height: 0; }
+.shot img { max-width: 100%; max-height: 80vh; display: block; }
+.shot .top { position: absolute; inset: 0; }
+.box { position: absolute; border: 2px solid #ff2d55; border-radius: 3px; pointer-events: none; }
+input[type=range] { width: 100%; max-width: 520px; }
+ul { list-style: none; margin: 12px 0 0; padding: 0; } li { padding: 6px 0; border-top: 1px solid var(--line); }
+li.follows { padding-left: 20px; } code { font: 12px ui-monospace, monospace; color: var(--soft); overflow-wrap: anywhere; }
+.state { font-size: 12px; font-weight: 600; } .approved { color: var(--new); } .rejected, .reopened { color: var(--gone); } .new, .unstable { color: var(--warn); }
+</style>
+</head>
+<body>
+<header><h1>UI diff</h1><p id="about"></p><nav id="nav"></nav></header>
+<main id="main"></main>
+<script>
+"use strict";
+const report = /*REPORT*/null;
+const $ = (tag, props, ...children) => {
+  const e = Object.assign(document.createElement(tag), props || {});
+  e.append(...children);
+  return e;
+};
+// An assistant's verdict says so when its name does not.
+const who = v => v.by + (v.role === "agent" && v.by !== "agent" ? " (agent)" : "");
+const different = s => ["changed", "added", "removed"].includes(s.state);
+const causes = Object.fromEntries(report.causes.map(c => [c.id, c]));
+const shown = report.screens.filter(different);
+document.getElementById("about").textContent = report.against + " against " + report.base + ": "
+  + shown.length + " of " + report.screens.length + " screens differ" + (report.note ? ". Note: " + report.note : "");
+
+function picture(shot, side, boxes, size) {
+  const holder = $("div", { className: "shot" });
+  const img = $("img", { src: shot[side], alt: side });
+  img.onload = () => boxes.forEach(b => {
+    const d = $("div", { className: "box" });
+    d.style.cssText = `left:${100 * b[0] / img.naturalWidth}%;top:${100 * b[1] / img.naturalHeight}%;`
+      + `width:${100 * b[2] / img.naturalWidth}%;height:${100 * b[3] / img.naturalHeight}%`;
+    holder.append(d);
+  });
+  holder.append(img);
+  return holder;
+}
+
+function view(screen, variant, mode, picked) {
+  const shot = screen.shots[variant];
+  const boxes = side => screen.changes.filter(c => picked ? c.id === picked : !c.unstable && !c.follows)
+    .map(c => (c.seen[variant] || {})[side]).filter(Boolean);
+  const pair = $("div", { className: "pair" });
+  if (mode === "slider" && shot.before && shot.after) {
+    const holder = picture(shot, "before", []);
+    const top = $("img", { src: shot.after, alt: "after", className: "top" });
+    holder.append(top);
+    const range = $("input", { type: "range", min: 0, max: 100, value: 50, ariaLabel: "How much of the new picture to show" });
+    range.oninput = () => { top.style.clipPath = `inset(0 0 0 ${range.value}%)`; };
+    range.oninput();
+    pair.append($("figure", {}, $("figcaption", { textContent: "Before on the left, after on the right" }), range, holder));
+  } else if (mode === "difference" && shot.diff) {
+    pair.append($("figure", {}, $("figcaption", { textContent: "What differs" }), picture(shot, "diff", [])));
+  } else {
+    for (const side of ["before", "after"]) {
+      if (shot[side]) pair.append($("figure", {}, $("figcaption", { textContent: side === "before" ? "Before" : "After" }),
+        picture(shot, side, boxes(side))));
+    }
+  }
+  return pair;
+}
+
+for (const screen of shown) {
+  const section = $("section", { id: "s-" + screen.name });
+  let variant = screen.variants.find(v => screen.shots[v].fraction > 0) || screen.variants[0];
+  let mode = "side by side", picked = null;
+  const stage = $("div"), bar = $("div", { className: "bar" });
+  const draw = () => {
+    stage.replaceChildren(variant ? view(screen, variant, mode, picked) : "");
+    for (const b of bar.children) b.ariaPressed = String(b.value === variant || b.value === mode);
+  };
+  for (const v of screen.variants) bar.append($("button", { value: v, textContent: v.replace(/-(?=[^-]*$)/, ", "), onclick: () => { variant = v; draw(); } }));
+  // A new form that cannot be shown has a reason and no picture.
+  for (const m of variant ? ["side by side", "slider", "difference"] : []) bar.append($("button", { value: m, textContent: m, onclick: () => { mode = m; draw(); } }));
+  const list = $("ul");
+  for (const c of screen.changes) {
+    const state = c.unstable ? "unstable" : c.review.state;
+    const row = $("li", { className: c.follows ? "follows" : "" }, $("span", { className: "state " + state, textContent: state + " " }), c.summary + " ");
+    const boxed = screen.variants.filter(v => c.seen[v] && (c.seen[v].before || c.seen[v].after));
+    if (boxed.length) {
+      // Not every change is there in every size and mode.
+      row.append($("button", { textContent: "Show", onclick: () => {
+        const here = boxed.includes(variant);
+        picked = here && picked === c.id ? null : c.id;
+        variant = here ? variant : boxed[0];
+        mode = "side by side";
+        draw();
+      } }));
+    }
+    row.append($("br"), $("code", { textContent: [c.id, ...c.causes.map(i => causes[i].text)].join("  ") }));
+    for (const e of c.review.log) row.append($("p", { textContent: `${e.verdict} by ${who(e)}${e.reason ? ": " + e.reason : ""}` }));
+    list.append(row);
+  }
+  section.append($("h2", { textContent: screen.name + " " }), $("p", { textContent: screen.state + (screen.reason ? ": " + screen.reason : "") }), bar, stage, list);
+  document.getElementById("main").append(section);
+  document.getElementById("nav").append($("a", { href: "#s-" + screen.name, textContent: screen.name }));
+  draw();
+}
+const verdicts = (title, all) => {
+  if (!all.length) return;
+  const list = $("ul");
+  for (const g of all) list.append($("li", { textContent: `${g.screen}: ${g.what} (${g.verdict} by ${who(g)}${g.reason ? ": " + g.reason : ""})` }));
+  document.getElementById("main").append($("section", {}, $("h2", { textContent: title }), list));
+};
+verdicts("Rejected, not checked this time", report.unchecked);
+verdicts("No longer there", report.resolved);
+const rest = report.screens.filter(s => !different(s));
+if (rest.length) {
+  const list = $("ul");
+  for (const s of rest) list.append($("li", { textContent: `${s.name}: ${s.state}${s.reason ? " (" + s.reason + ")" : ""}` }));
+  document.getElementById("main").append($("section", {}, $("h2", { textContent: "Other screens" }), list));
+}
+</script>
+</body>
+</html>
