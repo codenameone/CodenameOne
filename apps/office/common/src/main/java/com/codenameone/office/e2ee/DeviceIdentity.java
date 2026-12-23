@@ -37,6 +37,10 @@ import java.util.Map;
 /// One device's keys: an Ed25519 signing key and a hybrid KEM key pair. The private
 /// halves never leave the device; [#publicKeys()] is what the server publishes.
 public final class DeviceIdentity {
+    // Where the identities are kept: one entry per member, so a device signed in to two
+    // accounts in turn keeps both. The bare name is where every member's identity once went,
+    // the one overwriting the other: signing in to a second account threw away the first's
+    // keys, and back in that account the device was a stranger to its own documents.
     private static final String STORAGE_ACCOUNT = "office.e2ee.identity";
 
     /// Receives an identity read from secure storage off the EDT.
@@ -220,8 +224,15 @@ public final class DeviceIdentity {
         if (s == null) {
             return null;
         }
-        DeviceIdentity id = parse(s.get(STORAGE_ACCOUNT));
+        DeviceIdentity id = parse(s.get(slot(member)));
         if (id == null || !member.equals(id.member)) {
+            // kept by a build that had one entry for every member: still this member's, it
+            // moves to its own entry and goes on being this device's identity
+            DeviceIdentity shared = parse(s.get(STORAGE_ACCOUNT));
+            if (shared != null && member.equals(shared.member)) {
+                shared.store();
+                return shared;
+            }
             id = generate(member);
             // keys this device cannot keep are worse than none: they are published as this
             // device's, documents are sealed for them, and the next start makes others that
@@ -237,7 +248,11 @@ public final class DeviceIdentity {
 
     public boolean store() {
         SecureStorage s = storage();
-        return s != null && s.set(STORAGE_ACCOUNT, serialize());
+        return s != null && s.set(slot(member), serialize());
+    }
+
+    private static String slot(String member) {
+        return STORAGE_ACCOUNT + "." + member;
     }
 
     private static SecureStorage storage() {
