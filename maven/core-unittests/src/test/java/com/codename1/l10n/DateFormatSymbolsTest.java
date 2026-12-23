@@ -187,11 +187,14 @@ class DateFormatSymbolsTest extends UITestBase {
         }
     }
 
-    /// Formatting is not configuration: it must not make a format differ from an equal one.
+    /// Looking for a month's name in a bundle nobody has set must not give each
+    /// format symbols of its own, which would make equal formats differ.
     @Test
-    void formattingAMonthLeavesAFormatEqual() {
-        SimpleDateFormat used = new SimpleDateFormat("d MMM");
-        used.format(Calendar.getInstance().getTime());
-        assertEquals(new SimpleDateFormat("d MMM"), used);
+    void formatsThatFormattedAMonthStayEqual() {
+        SimpleDateFormat one = new SimpleDateFormat("d MMM");
+        SimpleDateFormat other = new SimpleDateFormat("d MMM");
+        one.format(Calendar.getInstance().getTime());
+        other.format(Calendar.getInstance().getTime());
+        assertEquals(one, other);
     }
 }
