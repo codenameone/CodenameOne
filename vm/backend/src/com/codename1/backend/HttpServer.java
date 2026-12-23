@@ -6150,6 +6150,9 @@ public final class HttpServer {
         conn.buffer = EMPTY_BODY;
         conn.pos = 0;
         conn.releaseIdleMemory();
+        // A buffer kept because this request was stopped in the middle goes back now, and not
+        // when the session ends, which can be hours from here.
+        conn.returnKept();
 
         try {
             writeHandshakeResponse(conn, WebSocketHandshake.accept(key), subprotocol,

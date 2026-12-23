@@ -1593,6 +1593,8 @@ struct cn1VtHost {
     unsigned refused;   /* the host's: the turn that was asked to end and could not */
     char apart[44];     /* one cache line each */
 };
+/* One table, and one supervisor: only one server of a process runs on virtual threads at a
+ * time (HttpServer.VT_SLOT_TAKEN), and any other runs on a pool, which has no hosts. */
 static struct cn1VtHost cn1VtHosts[CN1_VT_MAX_HOSTS] __attribute__((aligned(64)));
 static __thread struct cn1VtHost* cn1VtThisHost = 0;
 static __thread unsigned cn1VtThisTurn = 0;
