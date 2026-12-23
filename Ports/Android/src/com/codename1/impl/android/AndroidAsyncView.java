@@ -491,6 +491,12 @@ public class AndroidAsyncView extends ViewGroup implements CodenameOneSurface {
     }
 
     @Override
+    public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+        // see CodenameOneView.takeKeyBeforeInputMethod
+        return CodenameOneView.takeKeyBeforeInputMethod(this, event) || super.onKeyPreIme(keyCode, event);
+    }
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (InPlaceEditView.isEditing() || InPlaceEditView.isEditStarting()) {
             return cn1View.onKeyWhileEditing(true, keyCode, event);

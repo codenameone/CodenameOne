@@ -195,6 +195,21 @@ public class InPlaceEditView extends FrameLayout{
         return super.dispatchKeyEvent(event);
     }
 
+    // The same keys, before the input method sees them (see
+    // CodenameOneView.takeKeyBeforeInputMethod): an edit that opens while the overlay holds the
+    // focus moves the input method to the editor, and a key still waiting for its answer then was
+    // lost. This runs only while the overlay itself is focused; an editor in it has its own.
+    @Override
+    public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+        CodenameOneSurface surface = impl.myView;
+        View view = surface == null ? null : surface.getAndroidView();
+        if (isFocused() && view != null && view != this
+                && CodenameOneView.takeKeyBeforeInputMethod(view, event)) {
+            return true;
+        }
+        return super.onKeyPreIme(keyCode, event);
+    }
+
 
 
 

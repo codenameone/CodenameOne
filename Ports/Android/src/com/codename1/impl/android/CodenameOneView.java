@@ -604,6 +604,29 @@ public class CodenameOneView {
         }
     }
 
+    /// Offers a hardware key to the rendering surface before the input method sees it; the
+    /// `View.onKeyPreIme` of every view that hands its keys to this one calls it. Returns true
+    /// when the surface took the key.
+    ///
+    /// With no editor bound the surface tells the input method there is no text to type into
+    /// (`TYPE_NULL`), and the input method hands every key back -- asynchronously: the key waits
+    /// in the input method's queue while later keys arrive. A key that opens an editor moves the
+    /// focus to it and the input method follows, and a key still waiting at that moment was kept
+    /// by the input method and never typed. Gboard lost one letter of six typed in a burst onto
+    /// a search field, about one launch in four. Taken here, the key gets the answer the input
+    /// method would have given, without the wait, and in the order the keys arrived.
+    ///
+    /// A key the surface declines (a modifier, a volume key) goes on as before: through the input
+    /// method, back to the surface, which declines it again, and to the platform's fallback.
+    /// Declining has no effect, so offering it twice changes nothing. A bound pure editor needs
+    /// the input method for every key, and a system key is the platform's to route.
+    static boolean takeKeyBeforeInputMethod(View view, KeyEvent event) {
+        if (event.isSystem() || AndroidImplementation.hasActiveInputClient()) {
+            return false;
+        }
+        return event.dispatch(view, view.getKeyDispatcherState(), view);
+    }
+
     public boolean onKeyUpDown(boolean down, int keyCode, KeyEvent event) {
         // Capture the raw Android keycode before translation so we can ask the
         // KeyEvent for the unicode mapping (event.getUnicodeChar expects the
