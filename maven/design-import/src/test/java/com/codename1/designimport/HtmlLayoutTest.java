@@ -104,6 +104,31 @@ class HtmlLayoutTest {
         assertTrue(c.getScrollDimension().getHeight() > c.getHeight() && c.contains(saying(p, "Card 1")));
     }
 
+    /// What stays at the top and the bottom of a page may not cover what is between them, nor may
+    /// what is between them be something that does not scroll.
+    @Test
+    void allOfAPageIsReachedOnALowerPhone() throws Exception {
+        for (String page : new String[]{"index.html", "done.html", "../orders/index.html", "../tall/free.html",
+            "../tall/layers.html", "../tall/margins.html", "../tall/narrow.html"}) {
+            Reach.everything(service(page).getSession());
+        }
+    }
+
+    /// What takes the height a page leaves is as wide as it is in the page.
+    @Test
+    void whatGrowsInAColumnKeepsItsWidth() throws Exception {
+        assertEquals(16 + 14, left("../tall/margins.html"), 3);
+        assertEquals(45 + 14, left("../tall/narrow.html"), 3);
+    }
+
+    private static double left(String page) throws Exception {
+        Preview p = preview(page);
+        double dp = com.codename1.ui.CN.convertToPixels(100f) * StyleStage.MM_PER_DP / 100;
+        p.hideScrollBars();
+        p.snapshot((int) Math.round(390 * dp), (int) Math.round(844 * dp));
+        return saying(p, "Card 1").getAbsoluteX() / dp;
+    }
+
     /// A bar whose tabs share its width around a button of a fixed one: every tab is a component
     /// of the bar, about where the browser has it.
     @Test
@@ -167,6 +192,19 @@ class HtmlLayoutTest {
         service.getSession().override("n" + (Integer.parseInt(text.id.substring(1)) - 1)).uiid = "Heading";
         assertEquals(Boolean.TRUE, service.call("run", null).get("success"));
         assertEquals("Heading", said(service.getSession().variants.get(0).root, "One less thing").uiid);
+    }
+
+    /// The text's own settings are used and the heading's added to them.
+    @Test
+    void whatWasSavedForAHeadingIsAddedToItsTexts() throws Exception {
+        DesignImportService service = service("done.html");
+        DNode text = said(service.getSession().variants.get(0).root, "One less thing");
+        service.getSession().override("n" + (Integer.parseInt(text.id.substring(1)) - 1)).uiid = "Heading";
+        service.getSession().override(text.id).align = DNode.Align.RIGHT;
+        assertEquals(Boolean.TRUE, service.call("run", null).get("success"));
+        text = said(service.getSession().variants.get(0).root, "One less thing");
+        assertEquals("Heading", text.uiid);
+        assertEquals(DNode.Align.RIGHT, text.align);
     }
 
     private static DNode said(DNode n, String words) {

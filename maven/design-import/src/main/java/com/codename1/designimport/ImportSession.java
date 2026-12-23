@@ -73,6 +73,35 @@ public final class ImportSession {
         /// empty. It is raised as an issue on every run until the flag is cleared, so an LLM
         /// driving the import over MCP sees it as well.
         public String flag;
+
+        /// Takes over what another node's override sets and this one does not, once and for
+        /// all: a value cleared here later does not come back from there.
+        void take(Override o) {
+            takeLayout(o);
+            role = role == null ? o.role : role;
+            align = align == null ? o.align : align;
+            uiid = uiid == null ? o.uiid : uiid;
+            fieldName = fieldName == null ? o.fieldName : fieldName;
+            excluded = excluded == null ? o.excluded : excluded;
+            rasterize = rasterize == null ? o.rasterize : rasterize;
+            flag = flag == null ? o.flag : flag;
+            o.role = null;
+            o.align = null;
+            o.uiid = null;
+            o.fieldName = null;
+            o.excluded = null;
+            o.rasterize = null;
+            o.flag = null;
+        }
+
+        void takeLayout(Override o) {
+            layout = layout == null ? o.layout : layout;
+            columns = columns == null ? o.columns : columns;
+            gap = gap == null ? o.gap : gap;
+            o.layout = null;
+            o.columns = null;
+            o.gap = null;
+        }
     }
 
     private final ArtDocument document;

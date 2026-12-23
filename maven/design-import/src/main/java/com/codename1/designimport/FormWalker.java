@@ -112,6 +112,10 @@ final class FormWalker {
                 } else if ("CENTER".equals(slot) && index > 0 && n.layout == DNode.Layout.BORDER
                         && !"NORTH".equals(n.children.get(index - 1).slot)) {
                     m[3] = ch.before;
+                } else if ("CENTER".equals(slot) && ch.grow && !inRow(n) && ch.w < n.w - n.padding[1] - n.padding[3] - 2) {
+                    // What grows in a column keeps its margins there.
+                    m[3] = ch.x - n.x - n.padding[3];
+                    m[1] = n.right() - n.padding[1] - ch.right();
                 }
                 if (index > 0 && ("SOUTH".equals(slot) || "NORTH".equals(n.children.get(index - 1).slot))) {
                     m[0] = ch.before;

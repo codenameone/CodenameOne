@@ -339,9 +339,9 @@ final class TreeBuilder {
             t.source = c.source;
             t.freeBefore = c.freeBefore;
             ImportSession.Override o = session.overrides.get(c.id);
-            if (o != null && !session.overrides.containsKey(t.id)) {
+            if (o != null) {
                 // Saved while the element was a node of its own.
-                session.overrides.put(t.id, o);
+                session.override(t.id).take(o);
             }
             d.children.set(i, t);
         }

@@ -90,6 +90,19 @@ final class UserSettings {
                 layout(e.getKey(), l, e.getValue());
             }
         }
+        for (DNode n : all) {
+            // A group of the import's own can be set too.
+            if (!layers.contains(n.id) && n.children.size() > 1) {
+                List<String> in = new ArrayList<String>();
+                for (DNode c : n.children) {
+                    in.add(c.id);
+                }
+                gap(n.id);
+                if (layers.containsAll(in)) {
+                    layout(n.id, DNode.Layout.FLOW, in);
+                }
+            }
+        }
         for (String id : inColumns) {
             for (DNode.Align a : DNode.Align.values()) {
                 align(id, a);

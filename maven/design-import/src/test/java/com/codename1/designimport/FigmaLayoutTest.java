@@ -192,6 +192,102 @@ class FigmaLayoutTest {
         assertTrue(kept(screen) > 20);
     }
 
+    /// A column's free height is where the design has it: an empty layer takes it, or it is
+    /// between its children, or before them.
+    @Test
+    void theButtonIsAtTheBottomOfTheScreen() throws Exception {
+        String words = at(text("words", 24), 60);
+        String go = at(chip("go", 24, 342), 784);
+        String[] screens = {
+            body("", words, "{'id':'space','type':'FRAME','name':'Space','fills':[],'layoutGrow':1," + box(24, 116, 342, 652) + ",'children':[]}", go),
+            body("'primaryAxisAlignItems':'SPACE_BETWEEN',", words, go),
+        };
+        for (String screen : screens) {
+            Map<String, double[]> placed = place(screen, 390);
+            assertEquals(60, placed.get("words")[2], 12);
+            assertEquals(784, placed.get("go")[2], 12);
+        }
+        Map<String, double[]> end = place(body("'primaryAxisAlignItems':'MAX',", at(text("words", 24), 728), go), 390);
+        assertEquals(728, end.get("words")[2], 12);
+        assertEquals(784, end.get("go")[2], 12);
+    }
+
+    /// A list that takes the height left and has its rows in its own middle.
+    @Test
+    void whatGrowsHasItsRowsWhereTheDesignHasThem() throws Exception {
+        String words = at(chip("words", 24, 342), 60);
+        String go = at(chip("go", 24, 342), 784);
+        for (int width : new int[]{342, 240}) {
+            String list = "{'id':'list','type':'FRAME','name':'List','fills':[],'layoutMode':'VERTICAL','itemSpacing':8,'layoutGrow':1,"
+                    + "'primaryAxisAlignItems':'CENTER'," + box(24, 116, width, 652) + ",'children':["
+                    + at(chip("l1", 24, 100), 398) + "," + at(chip("l2", 24, 100), 446) + "]}";
+            Map<String, double[]> placed = place(body("", words, list, go), 390);
+            assertEquals(398, placed.get("l1")[2], 12, "rows in the middle of a list " + width + " wide");
+            assertEquals(446, placed.get("l2")[2], 12);
+            assertEquals(784, placed.get("go")[2], 12);
+        }
+        // Nothing in it, and nothing to place.
+        assertFalse(place(body("'primaryAxisAlignItems':'CENTER',"), 390).containsKey("go"));
+    }
+
+    /// What stays at the top and the bottom leaves a lower phone room for what scrolls.
+    @Test
+    void allOfAScreenIsReachedOnALowerPhone() throws Exception {
+        String[] rows = new String[11];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = at(chip("row" + i, 24, 342), 60 + i * 56);
+        }
+        String content = "{'id':'content','type':'FRAME','name':'Content','fills':[],'layoutMode':'VERTICAL','itemSpacing':16,"
+                + "'layoutSizingHorizontal':'FILL'," + box(24, 60, 342, 600) + ",'children':[" + String.join(",", rows) + "]}";
+        String space = "{'id':'space','type':'FRAME','name':'Space','fills':[],'layoutGrow':1," + box(24, 676, 342, 92) + ",'children':[]}";
+        String go = at(chip("go", 24, 342), 784);
+        StringBuilder terms = new StringBuilder("Terms");
+        for (int i = 0; i < 150; i++) {
+            terms.append(" word").append(i);
+        }
+        String text = text("terms", 24).replace("'Word'", "'" + terms + "'").replace(box(24, 0, 34, 40), "'layoutGrow':1," + box(24, 100, 342, 660));
+        for (String screen : new String[]{body("", content, space, go), body("", content, space), body("", at(text("title", 24), 60), text, go),
+            body("'primaryAxisAlignItems':'MAX',", rows)}) {
+            File f = design(screen);
+            try {
+                Reach.everything(open(f).getSession());
+            } finally {
+                f.delete();
+            }
+        }
+    }
+
+    /// A list that takes the height left between a title and a button, and is narrower than they are.
+    @Test
+    void whatGrowsInAColumnKeepsItsWidth() throws Exception {
+        String list = "{'id':'list','type':'FRAME','name':'List','fills':[],'layoutMode':'VERTICAL','itemSpacing':8,'layoutGrow':1,"
+                + "'layoutSizingHorizontal':'FIXED'," + box(75, 116, 240, 652) + ",'children':[" + at(chip("l1", 75, 240), 116) + "]}";
+        String screen = body("'counterAxisAlignItems':'CENTER',", at(text("words", 178), 60), list, at(chip("go", 145, 100), 784));
+        assertAt(place(screen, 390), "l1", 75, "go", 145);
+        Map<String, double[]> wide = place(screen, 600);
+        assertAt(wide, "go", 250);
+        assertEquals(100, wide.get("go")[1], 6, "a button at the bottom is no wider on a wider screen");
+    }
+
+    /// A frame as big as the screen becomes the screen, with what the user set for the frame.
+    @Test
+    void whatIsSetForAFrameThatBecomesTheScreenIsKept() throws Exception {
+        String column = body("", at(chip("a", 24, 342), 60), at(chip("b", 24, 342), 116));
+        double[] a = place(column, 390, "node", "body", "gap", 60).get("a");
+        double[] b = place(column, 390, "node", "body", "gap", 60).get("b");
+        assertEquals(60, b[2] - a[2] - a[3], 2);
+    }
+
+    private static String body(String more, String... children) {
+        return "{'id':'body','type':'FRAME','name':'Body','fills':[],'layoutMode':'VERTICAL','itemSpacing':16,'paddingLeft':24,"
+                + "'paddingRight':24,'paddingTop':60,'paddingBottom':20," + more + box(0, 0, 390, 844) + ",'children':["
+                + String.join(",", children) + "]}";
+    }
+
+    private static String at(String layer, int y) {
+        return layer.replace("'y':0", "'y':" + y);
+    }
+
     private static int kept(String column) throws Exception {
         File f = design(column);
         try {
