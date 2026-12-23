@@ -149,6 +149,22 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
     // Whether a node is the field the native editor shows over, while it does. That editor is a
     // view of its own, the one a screen reader reads, types into and echoes what is typed in, so
     // the field's node beside it was the same field read twice, as two edit boxes.
+    // What the field's own node is read by after its text -- its hint, or its name when it has
+    // none -- for the native editor that stands in for it while it is edited. That editor knows
+    // only what was set on the field itself, so a field named by its placeholder or by a label
+    // beside it lost its name the moment it was edited: "Rectangle, edit box", not which field.
+    static String fieldName(AccessibilityTreeSnapshot tree, com.codename1.ui.Component field) {
+        if (tree == null || field == null) {
+            return null;
+        }
+        for (AccessibilityNodeSnapshot node : tree.getNodes().values()) {
+            if (node.getComponent() == field) {
+                return node.getHint() != null ? node.getHint() : node.getLabel();
+            }
+        }
+        return null;
+    }
+
     private static boolean isCovered(AccessibilityTreeSnapshot tree, Long id, com.codename1.ui.Component edited) {
         if (edited == null) {
             return false;

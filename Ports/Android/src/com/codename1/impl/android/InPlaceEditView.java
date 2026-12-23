@@ -2324,10 +2324,19 @@ public class InPlaceEditView extends FrameLayout{
         @Override
         public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            // read after the text, as the field's own node reads it when it is not being edited
-            if (Build.VERSION.SDK_INT >= 26 && accessibilityName != null
+            // read after the text, as the field's own node reads it when it is not being edited;
+            // that node is left out of the tree while this editor stands in for it, so its name
+            // is taken from there, whatever named it
+            if (Build.VERSION.SDK_INT >= 26
                     && (info.getHintText() == null || info.getHintText().length() == 0)) {
-                info.setHintText(accessibilityName);
+                String name = mTextArea == null ? null
+                        : AndroidAccessibilityProvider.fieldName(impl.getAccessibilityTreeSnapshot(), mTextArea);
+                if (name == null || name.length() == 0) {
+                    name = accessibilityName;
+                }
+                if (name != null && name.length() > 0 && !name.equals(String.valueOf(getText()))) {
+                    info.setHintText(name);
+                }
             }
         }
 
