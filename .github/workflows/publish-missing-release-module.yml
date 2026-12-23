@@ -78,10 +78,13 @@ jobs:
         with:
           path: ci
       # The release's sources: the module must match the transpiler and plugin it shipped with.
+      # Nothing here pushes, and update-version.sh commits and tags in this checkout, so
+      # its token is not kept where that commit could ever be pushed with it.
       - uses: actions/checkout@v6
         with:
           ref: refs/tags/${{ inputs.tag }}
           path: release
+          persist-credentials: false
 
       - name: Set up JDK 17 and the signing key
         uses: actions/setup-java@v5
@@ -123,6 +126,10 @@ jobs:
       - name: Build and stage the module at the release's version
         working-directory: release/maven
         run: |
+          # update-version.sh commits the version change and tags it, which needs an
+          # identity; the runner has none. Local to this throwaway checkout, never pushed.
+          git config user.name "GitHub Actions Bot"
+          git config user.email "github-actions@codenameone.com"
           bash update-version.sh "$TAG"
           export GPG_TTY=$(tty)
           mvn -B -gs "$RUNNER_TEMP/r2-repository.xml" deploy -Psign-artifacts \
