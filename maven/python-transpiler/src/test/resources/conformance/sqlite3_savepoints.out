@@ -1,0 +1,33 @@
+start False
+savepoint 0 True
+dml 0 True
+released 0 False
+savepoint 1 True
+dml 1 True
+released 1 False
+savepoint 2 True
+dml 2 True
+released 2 False
+kept by the release [(0,), (1,), (2,)]
+inner released True
+outer released False
+released through False
+rolled back to True (0,)
+released after rollback to False
+quoted False
+bracketed False
+implicit True
+inside implicit True
+committed False
+commit ends it False
+rollback ends it False (0,)
+a fresh one True
+and its release False
+refused OperationalError
+still open True
+closed False
+cursor True -1 None
+cursor released False
+isolation None True
+isolation None released False
+[0, 1, 2, 10, 30, 40, 50]

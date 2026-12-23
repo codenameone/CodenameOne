@@ -207,7 +207,38 @@ def _first_word(sql: str) -> str:
     return sql[i:j].upper()
 
 
-_QUERY_WORDS = ("SELECT", "PRAGMA", "WITH", "VALUES", "EXPLAIN")
+def _savepoint_name(stmt: str) -> str:
+    """The savepoint a SAVEPOINT, RELEASE or ROLLBACK TO names: the statement's
+    last token, unquoted, and folded the way SQLite compares savepoint names
+    (sqlite3StrICmp, ASCII letters only)."""
+    s = stmt.rstrip()
+    while s.endswith(";"):
+        s = s[:-1].rstrip()
+    if not s:
+        return ""
+    last = s[-1]
+    if last == "]":
+        name = s[s.rfind("[") + 1:-1]
+    elif last == '"' or last == "'" or last == "`":
+        i = len(s) - 2
+        while i >= 0:
+            if s[i] == last:
+                if i > 0 and s[i - 1] == last:
+                    # A doubled quote is one quote of the name.
+                    i -= 2
+                    continue
+                break
+            i -= 1
+        name = s[i + 1:-1].replace(last + last, last)
+    else:
+        i = len(s)
+        while i > 0 and (s[i - 1].isalnum() or s[i - 1] == "_" or s[i - 1] == "$" or ord(s[i - 1]) > 127):
+            i -= 1
+        name = s[i:]
+    return "".join(chr(ord(c) - 32) if "a" <= c <= "z" else c for c in name)
+
+
+_QUERY_WORDS =("SELECT", "PRAGMA", "WITH", "VALUES", "EXPLAIN")
 _DML_WORDS = ("INSERT", "UPDATE", "DELETE", "REPLACE")
 _PLAIN = (int, float, str, bytes)
 
@@ -244,9 +275,15 @@ def _kind(stmt: str):
             control = 2
         elif word == "ROLLBACK" and "TO" not in upper.split():
             control = 3
+        elif word == "SAVEPOINT":
+            control = 4
+        elif word == "RELEASE":
+            control = 5
+        elif word == "ROLLBACK":
+            control = 6
         else:
             control = 0
-        # (returns rows, transaction control 0-3, DML, DDL, INSERT/REPLACE, a query word)
+        # (returns rows, transaction control 0-6, DML, DDL, INSERT/REPLACE, a query word)
         k = (query, control, word in _DML_WORDS, word in ("CREATE", "DROP", "ALTER"),
              word in ("INSERT", "REPLACE"), word in _QUERY_WORDS)
         _KINDS[stmt] = k
@@ -631,8 +668,10 @@ class Cursor:
                 conn._begin()
             elif control == 2:
                 conn._commit_raw()
-            else:
+            elif control == 3:
                 conn._rollback_raw()
+            else:
+                conn._savepoint(control, stmt, bound)
             self.description = None
             self.rowcount = -1
             return
@@ -778,6 +817,9 @@ class Connection:
         self.text_factory = str
         self.total_changes = 0
         self.in_transaction = False
+        # The names of the open savepoints, outermost first, while a SAVEPOINT
+        # opened the transaction; None otherwise (see _savepoint).
+        self._savepoints = None
         self._isolation_level = isolation_level
         self._autocommit = autocommit
         self._decltypes = {}
@@ -847,6 +889,7 @@ class Connection:
         except OSError as e:
             raise _engine_error(e) from None
         self.in_transaction = False
+        self._savepoints = None
 
     def _rollback_raw(self):
         if not self.in_transaction:
@@ -856,6 +899,49 @@ class Connection:
         except OSError as e:
             raise _engine_error(e) from None
         self.in_transaction = False
+        self._savepoints = None
+
+    def _savepoint(self, control, stmt, bound):
+        # SAVEPOINT, RELEASE and ROLLBACK TO run as written, and in_transaction
+        # follows what they did to the engine, which is what CPython's reads
+        # (sqlite3_get_autocommit): a savepoint outside a transaction opens
+        # one, and releasing the savepoint that opened it commits it. Kept as
+        # a flag, a savepoint left it False, so the next INSERT or UPDATE got
+        # an implicit BEGIN inside the open transaction and the engine refused
+        # it -- SQLAlchemy's Session.begin_nested() on a session with nothing
+        # written yet. These statements never get a plan (they are control),
+        # so the fast path, which keeps no names, never runs one.
+        try:
+            _cn1sql.run(self._handle, stmt, bound, False)
+        except OSError as e:
+            raise _engine_error(e) from None
+        name = _savepoint_name(stmt)
+        opened = self._savepoints
+        if control == 4:
+            if not self.in_transaction:
+                self.in_transaction = True
+                self._savepoints = [name]
+            elif opened is not None:
+                opened.append(name)
+            return
+        if opened is None:
+            # Inside a transaction a BEGIN opened, no release ends it.
+            return
+        i = len(opened) - 1
+        while i >= 0 and opened[i] != name:
+            i -= 1
+        if i < 0:
+            return
+        if control == 5:
+            # A release takes the savepoints inside it too; the outermost
+            # one's commits the transaction it opened.
+            del opened[i:]
+            if not opened:
+                self.in_transaction = False
+                self._savepoints = None
+        else:
+            # ROLLBACK TO keeps the savepoint it names, and drops the ones inside it.
+            del opened[i + 1:]
 
     def _declared(self, stmt):
         """The declared column types of the one table a query reads from."""

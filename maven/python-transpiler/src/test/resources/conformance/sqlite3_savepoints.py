@@ -1,0 +1,103 @@
+import sqlite3
+
+# A savepoint outside a transaction opens one: SQLite starts it, and CPython's
+# in_transaction reads the engine, so it says so. The DML inside it must not
+# get an implicit BEGIN, and releasing the savepoint that opened the
+# transaction commits it. SQLAlchemy's Session.begin_nested() is this shape.
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE t(x)")
+print("start", con.in_transaction)
+for i in range(3):
+    # The same texts every time, as SQLAlchemy sends them.
+    con.execute("SAVEPOINT sa_savepoint_1")
+    print("savepoint", i, con.in_transaction)
+    con.execute("INSERT INTO t VALUES (?)", (i,))
+    con.execute("UPDATE t SET x = x WHERE x = ?", (i,))
+    print("dml", i, con.in_transaction)
+    con.execute("RELEASE SAVEPOINT sa_savepoint_1")
+    print("released", i, con.in_transaction)
+con.rollback()
+print("kept by the release", con.execute("SELECT x FROM t ORDER BY x").fetchall())
+
+# Nested: only the outermost release ends the transaction.
+con.execute("SAVEPOINT a")
+con.execute("SAVEPOINT b")
+con.execute("INSERT INTO t VALUES (10)")
+con.execute("RELEASE b")
+print("inner released", con.in_transaction)
+con.execute("RELEASE SAVEPOINT a")
+print("outer released", con.in_transaction)
+
+# Releasing an outer savepoint releases the ones inside it.
+con.execute("SAVEPOINT a")
+con.execute("SAVEPOINT b")
+con.execute("SAVEPOINT c")
+con.execute("RELEASE a")
+print("released through", con.in_transaction)
+
+# ROLLBACK TO keeps the savepoint and the transaction.
+con.execute("SAVEPOINT a")
+con.execute("INSERT INTO t VALUES (20)")
+con.execute("SAVEPOINT b")
+con.execute("ROLLBACK TO a")
+print("rolled back to", con.in_transaction, con.execute("SELECT count(*) FROM t WHERE x = 20").fetchone())
+con.execute("ROLLBACK TRANSACTION TO SAVEPOINT a")
+con.execute("RELEASE a")
+print("released after rollback to", con.in_transaction)
+
+# Names compare without case, quoted or not.
+con.execute('SAVEPOINT "Mixed Name"')
+con.execute("INSERT INTO t VALUES (30)")
+con.execute('RELEASE "mixed name"')
+print("quoted", con.in_transaction)
+con.execute("SAVEPOINT [Br]")
+con.execute("RELEASE br ;")
+print("bracketed", con.in_transaction)
+
+# Inside a transaction someone else began, a release never ends it.
+con.execute("INSERT INTO t VALUES (40)")
+print("implicit", con.in_transaction)
+con.execute("SAVEPOINT s")
+con.execute("RELEASE s")
+print("inside implicit", con.in_transaction)
+con.commit()
+print("committed", con.in_transaction)
+
+# A commit or rollback ends a transaction a savepoint opened, savepoints and all.
+con.execute("SAVEPOINT x")
+con.execute("INSERT INTO t VALUES (50)")
+con.commit()
+print("commit ends it", con.in_transaction)
+con.execute("SAVEPOINT y")
+con.execute("INSERT INTO t VALUES (60)")
+con.rollback()
+print("rollback ends it", con.in_transaction, con.execute("SELECT count(*) FROM t WHERE x = 60").fetchone())
+con.execute("SAVEPOINT y")
+print("a fresh one", con.in_transaction)
+con.execute("RELEASE y")
+print("and its release", con.in_transaction)
+
+# A name that is not open: the engine refuses, and nothing changes.
+con.execute("SAVEPOINT p")
+try:
+    con.execute("RELEASE q")
+except sqlite3.OperationalError as e:
+    print("refused", type(e).__name__)
+print("still open", con.in_transaction)
+con.execute("RELEASE p")
+print("closed", con.in_transaction)
+
+# Through a cursor, and with isolation_level None (no implicit BEGIN at all).
+cur = con.cursor()
+cur.execute("SAVEPOINT c1")
+print("cursor", con.in_transaction, cur.rowcount, cur.description)
+cur.execute("RELEASE c1")
+print("cursor released", con.in_transaction)
+auto = sqlite3.connect(":memory:", isolation_level=None)
+auto.execute("CREATE TABLE u(x)")
+auto.execute("SAVEPOINT z")
+print("isolation None", auto.in_transaction)
+auto.execute("INSERT INTO u VALUES (1)")
+auto.execute("RELEASE z")
+print("isolation None released", auto.in_transaction)
+print(sorted(r[0] for r in con.execute("SELECT x FROM t")))
