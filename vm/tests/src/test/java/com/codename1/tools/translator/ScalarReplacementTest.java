@@ -148,6 +148,17 @@ class ScalarReplacementTest {
     }
 
     /**
+     * An argument reassigned on one path only: replacing its slot would have the other path
+     * read and write a struct that was never initialized instead of the caller's object.
+     */
+    @Test
+    void reassignedArgumentStaysOnTheHeap() throws Exception {
+        String argument = cFunctionBody(translateHost(true), "_argument___");
+        assertFalse(argument.contains("scalar-replaced"),
+                "an argument slot holds the caller's object on the path that skips the store, was:\n" + argument);
+    }
+
+    /**
      * javac reuses a local slot once a variable's scope ends; an int stored into the slot the
      * value object used is a different C variable and must not cost the scalar replacement.
      */
@@ -374,6 +385,30 @@ class ScalarReplacementTest {
         reused.visitInsn(Opcodes.IRETURN);
         reused.visitMaxs(3, 3);
         reused.visitEnd();
+
+        // int argument(boolean c, SrValue p) { if (c) p = new SrValue(1); p.x = p.x + 1; return p.x; }
+        // One store to the slot and no read before it in instruction order, but the slot is an
+        // argument, assigned on entry: with c false every use is the caller's object.
+        MethodVisitor argument = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "argument", "(ZL" + VALUE_CLASS + ";)I", null, null);
+        Label keep = new Label();
+        argument.visitCode();
+        argument.visitVarInsn(Opcodes.ILOAD, 0);
+        argument.visitJumpInsn(Opcodes.IFEQ, keep);
+        newValueConst(argument, Opcodes.ICONST_1);
+        argument.visitVarInsn(Opcodes.ASTORE, 1);
+        argument.visitLabel(keep);
+        argument.visitVarInsn(Opcodes.ALOAD, 1);
+        argument.visitVarInsn(Opcodes.ALOAD, 1);
+        argument.visitFieldInsn(Opcodes.GETFIELD, VALUE_CLASS, "x", "I");
+        argument.visitInsn(Opcodes.ICONST_1);
+        argument.visitInsn(Opcodes.IADD);
+        argument.visitFieldInsn(Opcodes.PUTFIELD, VALUE_CLASS, "x", "I");
+        argument.visitVarInsn(Opcodes.ALOAD, 1);
+        argument.visitFieldInsn(Opcodes.GETFIELD, VALUE_CLASS, "x", "I");
+        argument.visitInsn(Opcodes.IRETURN);
+        argument.visitMaxs(3, 2);
+        argument.visitEnd();
 
         MethodVisitor ternary = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 "ternary", "(Z)I", null, null);

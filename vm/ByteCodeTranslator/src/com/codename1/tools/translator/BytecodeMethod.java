@@ -274,20 +274,21 @@ public class BytecodeMethod implements SignatureSet {
         this.disableNullAndArrayBoundsChecks = disableNullAndArrayBoundsChecks;
     }
 
+    /// The local slots the method's arguments arrive in: `this` for an instance method, then
+    /// one per argument and two per long or double.
+    private int argumentSlotCount() {
+        int argSlots = staticMethod ? 0 : 1;
+        for(ByteCodeMethodArg arg : arguments) {
+            argSlots += arg.isDoubleOrLong() ? 2 : 1;
+        }
+        return argSlots;
+    }
+
     private boolean checkBarebone() {
         if(synchronizedMethod || nativeMethod || hasExceptionHandlingOrMethodCalls() || localVariables.size() > 0) {
             return false;
         }
-        int argSlots = 0;
-        if(!staticMethod) {
-            argSlots++;
-        }
-        for(ByteCodeMethodArg arg : arguments) {
-            argSlots++;
-            if(arg.isDoubleOrLong()) {
-                argSlots++;
-            }
-        }
+        int argSlots = argumentSlotCount();
         if(maxLocals > argSlots) {
             return false;
         }
@@ -5444,6 +5445,15 @@ public class BytecodeMethod implements SignatureSet {
                 continue;
             }
             int localN = ((VarOp) st).getIndex();
+            // Not a slot an argument arrives in. srValidateLocalUses refuses a read that comes
+            // before the store in instruction order, which proves the store comes first on every
+            // path only for an ordinary local: the verifier rejects a read of one that some path
+            // leaves unassigned. An argument is assigned on entry, so after
+            // `if (c) p = new Vec(1, 2); return p.x;` the read with c false is the caller's
+            // object, and replacing the slot would read (or write) a struct never initialized.
+            if (localN < argumentSlotCount()) {
+                continue;
+            }
 
             // Analyze the constructor into an ordered param->field map.
             String[] members = new String[0];

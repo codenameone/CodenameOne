@@ -17550,8 +17550,13 @@ static int cn1GcWriteStderrNoWait(const char* line, int len) {
     }
     // Counted before the write, so the exit flush can never miss a line already in the pipe.
     __atomic_add_fetch(&cn1GcDiagQueued, (long)len, __ATOMIC_RELEASE);
-    if(write(cn1GcDiagFd[1], line, (size_t)len) != (ssize_t)len) {
-        __atomic_sub_fetch(&cn1GcDiagQueued, (long)len, __ATOMIC_RELEASE);
+    ssize_t written = write(cn1GcDiagFd[1], line, (size_t)len);
+    if(written != (ssize_t)len) {
+        // Uncount only what the pipe refused. A line longer than PIPE_BUF can go in part (one
+        // shorter never does, and the only caller's are), and the copier counts the part that
+        // went; uncounting the whole line would leave the exit flush short by that part for
+        // the rest of the run, and return before a later line was delivered.
+        __atomic_sub_fetch(&cn1GcDiagQueued, (long)(written > 0 ? len - written : len), __ATOMIC_RELEASE);
         return 0;
     }
     return 1;
