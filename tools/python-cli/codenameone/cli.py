@@ -157,13 +157,22 @@ def cmd_new(args):
 
 
 def _new_full_stack(args, target, package):
-    """The Python edition of a full-stack template: an app, its server and the contract they share."""
-    fullstack.create(args.template, project.class_name(os.path.basename(args.name)), package, target,
-                     quiet=args.quiet)
+    """The Python edition of a full-stack template: an app, its server and the
+    contract they share. pip projects (the app, and its server in server/) when
+    the site's generator writes them, a Maven project when it writes only that."""
+    layout = fullstack.create(args.template, project.class_name(os.path.basename(args.name)), package, target,
+                              quiet=args.quiet)
     print("Created %s" % target)
     print("")
     shown = os.path.relpath(target)
-    print("  cd %s" % (target if shown.startswith("..") else shown))
+    shown = target if shown.startswith("..") else shown
+    print("  cd %s" % shown)
+    if layout == "pip":
+        print("  cn1 run              # the app, in the simulator")
+        print("")
+        print("  cd %s" % os.path.join(shown, "server"))
+        print("  cn1 run              # its server, in a second terminal")
+        return 0
     print("  ./run-server.sh      # the server (.\\run-server.bat on Windows)")
     print("  ./run.sh             # the app, in the simulator, in a second terminal (.\\run.bat on Windows)")
     if os.path.isdir(os.path.join(target, "python-backend")):
