@@ -786,6 +786,10 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertFalse(ProjectNames.usesName("@Override public void start() {} int f() { return start /* c */ (); }", "start"), "a declaration and a return");
         assertFalse(ProjectNames.usesName("Runnable r = this::start; Runnable s = A::start;", "start"), "a method reference");
         assertTrue(ProjectNames.usesName("Supplier<Object> s = start::new;", "start"), "a constructor reference names the type");
+        assertTrue(ProjectNames.usesName("String s = \"\"\"\n  a \\\"\"\" b\n  \"\"\"; Object o = new start();", "start"),
+                "a text block's escaped quotes do not end it");
+        assertFalse(ProjectNames.usesName("String s = \"\"\"\n  \\\"\"\" new start()\n  \"\"\";", "start"),
+                "a text block holds text");
         assertTrue(ProjectNames.usesName("String s = \"a\"; Log.p(s);", "Log"), "a name after a literal");
         // Kotlin: a string's templates are code, block comments nest, an import may end in a comment.
         assertTrue(ProjectNames.usesName("val s = \"${Log.x}\"", "Log", true), "a Kotlin template expression");

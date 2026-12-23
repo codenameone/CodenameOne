@@ -327,8 +327,10 @@ public final class ProjectNames {
         /// Whether the Java word from `start` to `end` names a method, declared or called: the
         /// word followed by `(` where a type's name cannot be. A type's name is followed by `(`
         /// only after `new` (type arguments and annotations may come between), after `@`, after
-        /// `record`, in a record pattern (`case`, `instanceof`) and as an enum constant, which
-        /// is a field. Where the tokens since the statement began cannot settle it, the word
+        /// `record`, as an enum constant, which is a field, and in a record pattern. Patterns are
+        /// Java 21 and a generated project compiles at 17 or lower, so only the outermost is
+        /// read (`case`, `instanceof`), not one nested in another's parenthesis. Where the
+        /// tokens since the statement began cannot settle it, the word
         /// counts as a use: a name refused that was free costs a rename, while one allowed
         /// that was taken costs the project's first build.
         private boolean isMethodName(int start, int end) {
@@ -453,8 +455,18 @@ public final class ProjectNames {
                 if (!raw) {
                     return quotedEnd(source, start);
                 }
-                int end = source.indexOf("\"\"\"", start + 3);
-                return end < 0 ? to : end + 3;
+                // A text block takes escapes: \""" is a quote and two more inside it.
+                int i = start + 3;
+                while (i < to) {
+                    if (source.charAt(i) == '\\') {
+                        i += 2;
+                    } else if (source.startsWith("\"\"\"", i)) {
+                        return i + 3;
+                    } else {
+                        i++;
+                    }
+                }
+                return to;
             }
             int i = start + (raw ? 3 : 1);
             while (i < to) {
