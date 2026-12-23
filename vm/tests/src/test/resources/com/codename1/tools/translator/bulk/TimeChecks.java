@@ -516,17 +516,32 @@ public final class TimeChecks {
         }
     }
 
+    /// Against the same conversions at a fixed offset, in turns: the machine's speed and its other
+    /// work are in both. Asking the C library, which means switching the process's zone, took two
+    /// thousand times as long as the fixed offset, and the table takes six times as long.
     private static void zoneConversionsAreLookups() {
         ZoneId[] zones = {ZoneId.of("America/New_York"), ZoneId.of("Europe/Berlin")};
+        ZoneId[] fixed = {ZoneOffset.ofHours(-5), ZoneOffset.ofHours(1)};
+        long lookups = Long.MAX_VALUE;
+        long additions = Long.MAX_VALUE;
+        for (int round = 0; round < 7; round++) {
+            additions = Math.min(additions, convert(fixed));
+            lookups = Math.min(lookups, convert(zones));
+        }
+        Bulk.expect(lookups < additions * 100, "zone conversions took " + lookups + " ns, " + additions + " at a fixed offset");
+    }
+
+    /// The nanoseconds 4000 conversions take.
+    private static long convert(ZoneId[] zones) {
         long[] starts = {1704067200L, 1735689600L, 1767225600L};
         long hours = 0;
         long began = System.nanoTime();
-        for (int i = 0; i < 20000; i++) {
+        for (int i = 0; i < 4000; i++) {
             hours += Instant.ofEpochSecond(starts[i % 3] + i * 600L).atZone(zones[i & 1]).getHour();
         }
-        long millis = (System.nanoTime() - began) / 1000000L;
+        long took = System.nanoTime() - began;
         Bulk.expect(hours > 0, "the conversions ran");
-        Bulk.expect(millis < 5000, "20000 zone conversions took " + millis + " ms");
+        return took;
     }
 
     private static void durationsAreTheJdks() {
