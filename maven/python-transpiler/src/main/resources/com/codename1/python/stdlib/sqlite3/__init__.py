@@ -1169,6 +1169,11 @@ class Connection:
 
     def commit(self):
         self._check()
+        # With autocommit True, commit() and rollback() do nothing, as CPython's
+        # do: a transaction that a BEGIN or a SAVEPOINT opened is the SQL's to
+        # end. The context manager calls them, so it leaves it open too.
+        if self._autocommit is True:
+            return
         if self.in_transaction:
             self._commit_raw()
         if self._autocommit is False:
@@ -1176,6 +1181,8 @@ class Connection:
 
     def rollback(self):
         self._check()
+        if self._autocommit is True:
+            return
         if self.in_transaction:
             self._rollback_raw()
         if self._autocommit is False:

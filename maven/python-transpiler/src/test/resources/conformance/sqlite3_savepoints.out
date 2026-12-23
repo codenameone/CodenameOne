@@ -80,4 +80,8 @@ failed script -1 (('x', None, None, None, None, None, None),) (2,)
 executescript() argument must be str, not int
 execute() argument 1 must be str, not int
 closed cursor -1
+autocommit keeps the savepoint True
+autocommit False 0
+autocommit keeps BEGIN True
+autocommit False 0
 [0, 1, 2, 10, 30, 40, 50, 72, 90, 91, 92, 93, 500, 600, 601, 700, 801, 802]

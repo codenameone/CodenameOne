@@ -242,4 +242,25 @@ try:
     gone.execute("SELECT 1")
 except sqlite3.ProgrammingError:
     print("closed cursor", gone.rowcount)
+# With autocommit True, commit(), rollback() and the context manager leave a
+# transaction alone, whether a SAVEPOINT or a BEGIN opened it.
+auto = sqlite3.connect(":memory:", autocommit=True)
+auto.execute("CREATE TABLE a(v)")
+auto.execute("SAVEPOINT s")
+auto.execute("INSERT INTO a VALUES (1)")
+auto.commit()
+auto.rollback()
+with auto:
+    auto.execute("INSERT INTO a VALUES (2)")
+print("autocommit keeps the savepoint", auto.in_transaction)
+auto.execute("ROLLBACK TO s")
+auto.execute("RELEASE s")
+print("autocommit", auto.in_transaction, auto.execute("SELECT count(*) FROM a").fetchone()[0])
+auto.execute("BEGIN")
+auto.execute("INSERT INTO a VALUES (3)")
+auto.commit()
+print("autocommit keeps BEGIN", auto.in_transaction)
+auto.execute("ROLLBACK")
+print("autocommit", auto.in_transaction, auto.execute("SELECT count(*) FROM a").fetchone()[0])
+auto.close()
 print(sorted(r[0] for r in con.execute("SELECT x FROM t")))
