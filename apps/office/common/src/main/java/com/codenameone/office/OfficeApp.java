@@ -247,6 +247,39 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
     }
 
+    // The name of a file in the app's home whose content is a port number. Only a
+    // development build reads it: the app then serves its own MCP on that loopback port,
+    // so an agent can read and drive a phone or simulator build the way it drives the
+    // desktop simulator. Nothing writes it; a person who wants this puts it there (on the
+    // iOS simulator, in the app's data container).
+    static final String AGENT_PORT_FILE = "office-agent-port";
+
+    private static void startAgentPort() {
+        if (!Display.getInstance().isDebuggableBuild() || CN.isDesktop()) {
+            // a desktop build has the MCP menu and cn1:agent for this
+            return;
+        }
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String path = fs.getAppHomePath() + AGENT_PORT_FILE;
+        if (!fs.exists(path)) {
+            return;
+        }
+        try {
+            java.io.InputStream in = fs.openInputStream(path);
+            byte[] text;
+            try {
+                text = com.codename1.io.Util.readInputStream(in);
+            } finally {
+                in.close();
+            }
+            int port = Integer.parseInt(new String(text, "UTF-8").trim());
+            com.codename1.mcp.MCP.startSocketServer(port);
+            com.codename1.io.Log.p("Agent MCP on loopback port " + port, com.codename1.io.Log.INFO);
+        } catch (IOException | NumberFormatException ex) {
+            com.codename1.io.Log.e(ex);
+        }
+    }
+
     // final: the exit gate built in the constructor calls it
     final boolean mayExit() {
         OpenDoc d = openDoc;
@@ -274,6 +307,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         enableTooltips();
         // a large workbook opens when there is memory for it, not at core's fixed million
         PartEditors.sizeCellLimit();
+        startAgentPort();
         // the window's close button, Cmd-Q, the Dock's Quit and the app menu's Quit all ask
         // here first: an open file with unsaved changes gets Save / Don't Save / Cancel
         Display.getInstance().removeExitRequestListener(exitGate);
