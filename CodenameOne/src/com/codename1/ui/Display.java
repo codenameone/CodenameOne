@@ -418,8 +418,11 @@ public final class Display extends CN1Constants {
     private EventDispatcher virtualKeyboardListeners;
     private int lastSizeChangeEventWH = -1;
     private DebugRunnable currentEdtContext;
-    private int previousKeyPressed;
-    private int lastKeyPressed;
+    /// The keys pressed and not yet released, oldest first, which `#keyReleased(int)` lets
+    /// through. A form shown or an edit started empties it: a release whose press came before
+    /// that belongs to what was there before.
+    private final int[] heldKeyCodes = new int[HELD_KEYS];
+    private int heldKeyCount;
     /// Offset of the dimensions in the size-change packet currently queued, or -1.
     /// A newer size overwrites it rather than queueing behind it.
     private int lastSizeChangeOffset = -1;
@@ -463,6 +466,9 @@ public final class Display extends CN1Constants {
     /// silent -- the lookup returns -1 and the setter no-ops -- so the window simply
     /// behaves as though the drag never happened.
     private static final int TRACKED_KEY_PRESSES = 33;
+
+    /// How many keys `#heldKeyCodes` remembers: more than two hands hold down at once.
+    private static final int HELD_KEYS = 12;
 
     /// Key codes currently held, paired with `#keyPressTargets` by index.
     private final int[] keyPressCodes = new int[TRACKED_KEY_PRESSES];
@@ -2659,6 +2665,12 @@ public final class Display extends CN1Constants {
         }
         cancelAllKeyRepeats();
         cancelAllLongPresses();
+        if (current != null && !multiKeyMode) {
+            // The release filter forgets the keys held when a form is shown (heldKeyCount,
+            // below), so the releases of those this form saw go down are dropped. Kept, their
+            // records took the next press of the same key to this form after it was gone.
+            forgetKeyPressesFor(current);
+        }
         current = newForm;
         impl.setCurrentForm(current);
         current.setVisible(true);
@@ -2672,8 +2684,7 @@ public final class Display extends CN1Constants {
         } else {
             repaint(current);
         }
-        lastKeyPressed = 0;
-        previousKeyPressed = 0;
+        heldKeyCount = 0;
         newForm.onShowCompletedImpl();
         AccessibilityManager.getInstance().invalidate(newForm,
                 AccessibilityManager.CHANGE_STRUCTURE | AccessibilityManager.CHANGE_PANE);
@@ -2786,8 +2797,7 @@ public final class Display extends CN1Constants {
         f.scrollComponentToVisible(cmp);
         Component.setDisableSmoothScrolling(false);
         cancelAllKeyRepeats();
-        lastKeyPressed = 0;
-        previousKeyPressed = 0;
+        heldKeyCount = 0;
         impl.editStringImpl(cmp, maxSize, constraint, text, initiatingKeycode);
         if (cmp instanceof TextArea && ((TextArea) cmp).selectAllOnEdit) {
             // asked for before the editor existed (TextArea.selectAll): the editor has just
@@ -3150,8 +3160,46 @@ public final class Display extends CN1Constants {
             // until a matching release arrived, and kept typing when none did.
             disarmKeyRepeatOnly(windowId);
         }
-        previousKeyPressed = lastKeyPressed;
-        lastKeyPressed = keyCode;
+        if (windowId == 0) {
+            // a window's releases are not filtered (keyReleasedImpl), so its presses would only
+            // crowd out the main form's
+            holdKey(keyCode);
+        }
+    }
+
+    // Keys go down and up on the platform's input thread and the EDT empties the list, so
+    // every index below comes from one read of the count: a clear in between cannot index
+    // outside the array, and leaves at worst one stale code, as the two codes this replaced
+    // could.
+    private void holdKey(int keyCode) {
+        int[] held = heldKeyCodes;
+        int n = Math.min(heldKeyCount, held.length);
+        for (int i = 0; i < n; i++) {
+            if (held[i] == keyCode) {
+                // the platform's own repeat presses it again without a release
+                return;
+            }
+        }
+        if (n == held.length) {
+            // more keys down than hands hold: a release went elsewhere, and the oldest is it
+            System.arraycopy(held, 1, held, 0, n - 1);
+            n--;
+        }
+        held[n] = keyCode;
+        heldKeyCount = n + 1;
+    }
+
+    private boolean releaseHeldKey(int keyCode) {
+        int[] held = heldKeyCodes;
+        int n = Math.min(heldKeyCount, held.length);
+        for (int i = 0; i < n; i++) {
+            if (held[i] == keyCode) {
+                System.arraycopy(held, i + 1, held, i, n - i - 1);
+                heldKeyCount = n - 1;
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Pushes a key release event with the given keycode into Codename One
@@ -3165,21 +3213,15 @@ public final class Display extends CN1Constants {
             return;
         }
         if (!multiKeyMode) {
-            // this can happen when traversing from the native form to the current form
-            // caused by a keypress
-            // We need the previous key press for Codename One issue 108 which can occur when typing into
-            // text field rapidly and pressing two buttons at once. Originally I had a patch
-            // here specifically to the native edit but that patch doesn't work properly for
-            // all native phone bugs (e.g. incoming phone call rejected and the key release is
-            // sent to the java application).
-            if (keyCode != lastKeyPressed) {
-                if (keyCode != previousKeyPressed) {
-                    return;
-                } else {
-                    previousKeyPressed = 0;
-                }
-            } else {
-                lastKeyPressed = 0;
+            // A release whose press this form never saw is dropped: one that follows a press
+            // on the native editor or the previous form, or a phone call rejected with a key
+            // whose release the platform hands the application. Every key still down is let
+            // through, since typing quickly overlaps keys (Codename One issue 108). This
+            // remembered only the last two pressed, so a third key down dropped the release
+            // of the first, and a field that opens its editor on a release opened on the
+            // second letter and lost the first.
+            if (!releaseHeldKey(keyCode)) {
+                return;
             }
         }
         addSingleArgumentEvent(KEY_RELEASED, keyCode);
