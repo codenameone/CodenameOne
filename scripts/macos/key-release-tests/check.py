@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+# SPDX-License-Identifier: GPL-2.0-only WITH Classpath-exception-2.0
 """Local macOS test: a key is released with the code its press was delivered with.
 
 Compiles METALView.m's own CN1MacKeyCode, keyDown: and keyUp: into contract.m and feeds

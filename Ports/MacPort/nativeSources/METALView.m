@@ -2716,16 +2716,16 @@ static NSUInteger cn1ActiveEdge(NSRange sel, NSUInteger anchor) {
 
 - (void)keyUp:(NSEvent *)event {
     cn1CurrentModifiers = cn1ModifiersOf(event);
-    if ([[self cn1ConsumedKeys] containsIndex:event.keyCode]) {
-        [[self cn1ConsumedKeys] removeIndex:event.keyCode];
-        return;
-    }
     // Taken before anything can return, so a release that is not delivered
     // leaves nothing behind for the next one.
     int pressed = 0;
     if (event.keyCode < CN1_MAC_KEY_SLOTS) {
         pressed = pressedCodes[event.keyCode];
         pressedCodes[event.keyCode] = 0;
+    }
+    if ([[self cn1ConsumedKeys] containsIndex:event.keyCode]) {
+        [[self cn1ConsumedKeys] removeIndex:event.keyCode];
+        return;
     }
     if (!self.cn1InputEnabled) {
         return;
