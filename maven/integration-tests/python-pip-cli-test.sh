@@ -152,13 +152,15 @@ cd "$WORKDIR"
 cd hello-server
 "$CN1" run > "$WORKDIR/run-server.log" 2>&1 &
 pid=$!
-for i in $(seq 1 150); do out=$(curl -s localhost:8080/fib/10 || true); [ -n "$out" ] && break; sleep 2; done
-pkill -P $pid 2>/dev/null || true; kill $pid 2>/dev/null || true; pkill -f "hello-server/.cn1" 2>/dev/null || true
+for i in $(seq 1 150); do out=$(curl -s --max-time 10 localhost:8080/fib/10 || true); [ -n "$out" ] && break; sleep 2; done
+# The server is the Gradle daemon's child, not cn1's: it goes by its class path,
+# this run's own, so a run of this test in another checkout keeps its server.
+pkill -P $pid 2>/dev/null || true; kill $pid 2>/dev/null || true; pkill -f "$WORKDIR/hello-server/.cn1" 2>/dev/null || true
 echo "$out" | grep -q '"fib":"55"' || { cat "$WORKDIR/run-server.log"; fail "the server did not answer under cn1 run: $out"; }
 "$CN1" build > "$WORKDIR/build-server.log" 2>&1 || { cat "$WORKDIR/build-server.log"; fail "cn1 build (server)"; }
 PORT=9000 ./dist/hello-server > "$WORKDIR/native-server.log" 2>&1 &
 pid=$!
-for i in $(seq 1 30); do out=$(curl -s localhost:9000/fib/20 || true); [ -n "$out" ] && break; sleep 1; done
+for i in $(seq 1 30); do out=$(curl -s --max-time 10 localhost:9000/fib/20 || true); [ -n "$out" ] && break; sleep 1; done
 kill $pid 2>/dev/null || true
 echo "$out" | grep -q '"fib":"6765"' || { cat "$WORKDIR/native-server.log"; fail "the native server did not answer: $out"; }
 
@@ -198,9 +200,13 @@ TEMPLATES="${CN1_PIP_TEMPLATES:-bastion ledge}"
 if [ "$TEMPLATES" = all ]; then
   TEMPLATES=$("$CN1" new --list-templates | awk '{print $1}')
 fi
-port=18600
+# A port the OS picks: a fixed one may be held by another process, which would
+# answer the probe meant for the server, or by this test in another checkout.
+free_port() {
+  python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()'
+}
 for t in $TEMPLATES; do
-  port=$((port + 1))
+  port=$(free_port)
   echo "== $t, a pip full-stack project"
   cd "$WORKDIR"
   "$CN1" new "pip-$t" --template "$t" --package "com.acme.pip$t" > "$WORKDIR/new-$t.log" 2>&1 \
@@ -245,12 +251,12 @@ PY
   done
   code=000
   if [ -n "$up" ]; then
-    code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/" || true)
+    code=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/" || true)
     # What the first request ran (a template's scheduled jobs run before one) reaches the log.
     sleep 2
   fi
   # The server is the Gradle daemon's child, not cn1's: it goes by its class path.
-  pkill -P $pid 2>/dev/null || true; kill $pid 2>/dev/null || true; pkill -f "pip-$t/server/.cn1" 2>/dev/null || true
+  pkill -P $pid 2>/dev/null || true; kill $pid 2>/dev/null || true; pkill -f "$P/server/.cn1" 2>/dev/null || true
   wait $pid 2>/dev/null || true
   [ -n "$up" ] || { tail -80 "$log"; fail "the $t server did not start under cn1 run"; }
   # Not every server routes / (a 404, or a 401 for a signed-in one); a 5xx is a failure.
