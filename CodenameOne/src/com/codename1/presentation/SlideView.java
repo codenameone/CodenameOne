@@ -468,7 +468,8 @@ public class SlideView extends Container {
         return addAndSelect(e);
     }
 
-    /// Adds a text box and starts editing it.
+    /// Adds a text box and starts editing it, its placeholder text selected so that what is
+    /// typed replaces it.
     ///
     /// #### Returns
     ///
@@ -480,7 +481,10 @@ public class SlideView extends Container {
                 .withFont(p.theme.minorFont), Paragraph.LEFT);
         addAndSelect(ShapeElement.textBox(id, p.width / 4, p.height / 2 - 30, p.width / 2, 60,
                 f));
-        beginTextEdit(id);
+        if (beginTextEdit(id)) {
+            // the caret went in before the placeholder, and typing went in front of it
+            textEdit.view.selectAll();
+        }
         return id;
     }
 

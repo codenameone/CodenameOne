@@ -97,4 +97,16 @@ class SlideViewEditingTest extends UITestBase {
         assertEquals("Quarterly review", m.getSlide(0).title());
         assertFalse(v.beginTextEdit("e4"), "a picture has no text");
     }
+
+    @FormTest
+    void typingIntoANewTextBoxReplacesItsPlaceholder() {
+        PresentationModel m = new PresentationModel(Decks.everything());
+        SlideView v = shown(m);
+        String id = v.addTextBox();
+        assertNotNull(v.getTextEditor(), "a new text box opens for typing");
+        v.getTextEditor().typeText("Agenda");
+        v.endTextEdit();
+        ShapeElement box = (ShapeElement) m.getSlide(0).find(id);
+        assertEquals("Agenda", box.text.plainText(), "the first keystroke replaces the box's placeholder text");
+    }
 }
