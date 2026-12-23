@@ -1195,6 +1195,12 @@ public final class StdModules {
                 || !(handle instanceof Long)) {
             return null;
         }
+        // Autocommit False with no transaction open: a COMMIT in the SQL ended it, or the engine
+        // refused the BEGIN after a failed commit. The module's path tells the two apart (it
+        // begins before the statement in the second case only), which this one cannot.
+        if (isFalse(autocommit) && isFalse(inTransaction)) {
+            return null;
+        }
         // Read in place, a list's storage included: nothing here keeps or changes it.
         // A small tuple keeps its items in fields, and arr() would allocate an
         // array to copy them into; get(i) reads them where they are.

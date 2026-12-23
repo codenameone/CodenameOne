@@ -85,3 +85,12 @@ autocommit False 0
 autocommit keeps BEGIN True
 autocommit False 0
 [0, 1, 2, 10, 30, 40, 50, 72, 90, 91, 92, 93, 500, 600, 601, 700, 801, 802]
+savepoint commit False 1
+next insert True
+rolled back False 1
+savepoint rollback False 0
+next insert True
+rolled back False 0
+savepoint commit failed IntegrityError
+after rollback False 0
+committed False 1

@@ -264,3 +264,39 @@ auto.execute("ROLLBACK")
 print("autocommit", auto.in_transaction, auto.execute("SELECT count(*) FROM a").fetchone()[0])
 auto.close()
 print(sorted(r[0] for r in con.execute("SELECT x FROM t")))
+
+# A transaction a SAVEPOINT opened is ended by commit() and rollback() under
+# the legacy mode, as one an implicit BEGIN opened is: the server's Database
+# never began it, so it ends in SQL there. A commit that fails keeps it.
+for end in ("commit", "rollback"):
+    sp = sqlite3.connect(":memory:")
+    sp.execute("CREATE TABLE t(x)")
+    sp.execute("SAVEPOINT a")
+    sp.execute("INSERT INTO t VALUES (1)")
+    if end == "commit":
+        sp.commit()
+    else:
+        sp.rollback()
+    print("savepoint", end, sp.in_transaction, sp.execute("SELECT count(*) FROM t").fetchone()[0])
+    sp.execute("INSERT INTO t VALUES (2)")
+    print("next insert", sp.in_transaction)
+    sp.rollback()
+    print("rolled back", sp.in_transaction, sp.execute("SELECT count(*) FROM t").fetchone()[0])
+    sp.close()
+fk = sqlite3.connect(":memory:", autocommit=True)
+fk.execute("PRAGMA foreign_keys=ON")
+fk.execute("CREATE TABLE p(id INTEGER PRIMARY KEY)")
+fk.execute("CREATE TABLE k(pid INTEGER REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED)")
+fk.autocommit = sqlite3.LEGACY_TRANSACTION_CONTROL
+fk.execute("SAVEPOINT a")
+fk.execute("INSERT INTO k VALUES (5)")
+try:
+    fk.commit()
+except sqlite3.IntegrityError as e:
+    print("savepoint commit failed", type(e).__name__)
+fk.rollback()
+print("after rollback", fk.in_transaction, fk.execute("SELECT count(*) FROM k").fetchone()[0])
+fk.execute("INSERT INTO p VALUES (1)")
+fk.commit()
+print("committed", fk.in_transaction, fk.execute("SELECT count(*) FROM p").fetchone()[0])
+fk.close()

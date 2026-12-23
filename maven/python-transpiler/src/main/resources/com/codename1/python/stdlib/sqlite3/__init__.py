@@ -811,6 +811,8 @@ class Cursor:
 
     def _run(self, stmt, names, parameters, many, script=False):
         conn = self.connection
+        if conn._begin_pending:
+            conn._resume()
         # Cleared before anything can fail, binding included, so a failure
         # leaves what _clear does (written out: this runs for every row).
         self.description = None
@@ -997,6 +999,9 @@ class Connection:
         self.text_factory = str
         self._total_changes = 0
         self._in_transaction = False
+        # Set when, under autocommit False, the engine refused the BEGIN that
+        # follows a failed commit: the next statement takes it (see _resume).
+        self._begin_pending = False
         # The names of the open savepoints, outermost first, while a SAVEPOINT
         # opened the transaction; None otherwise (see _savepoint).
         self._savepoints = None
@@ -1065,6 +1070,7 @@ class Connection:
             raise ValueError("autocommit must be True, False, or sqlite3.LEGACY_TRANSACTION_CONTROL")
         # The mode first, as CPython sets it: a commit that fails leaves it True.
         self._autocommit = value
+        self._begin_pending = False
         if value is True and self._in_transaction:
             self._commit_raw()
         elif value is False and not self._in_transaction:
@@ -1103,12 +1109,22 @@ class Connection:
                     try:
                         self._begin()
                     except Error:
-                        # Refused too: in_transaction says none is open, and the
-                        # commit's error is the one raised.
-                        pass
+                        # Refused too (on Android a BEGIN is EXCLUSIVE, and another
+                        # connection may hold the lock): the commit's error is the
+                        # one raised, and the next statement begins instead.
+                        self._begin_pending = True
             raise failed from None
         self._in_transaction = False
         self._savepoints = None
+
+    def _resume(self):
+        # The BEGIN refused after a failed commit, taken before the next statement,
+        # commit() or rollback(): the mode always has a transaction open, and with
+        # none an INSERT would commit on its own. Refused again, it is raised, and
+        # the statement waits for the one after.
+        if self._autocommit is False and not self._in_transaction:
+            self._begin()
+        self._begin_pending = False
 
     def _rollback_raw(self):
         if not self._in_transaction:
@@ -1214,6 +1230,8 @@ class Connection:
         if self._autocommit is True:
             return
         if self._autocommit is False:
+            if self._begin_pending:
+                self._resume()
             # COMMIT and then BEGIN, as CPython runs them. The COMMIT runs even
             # with no transaction open -- a COMMIT in the SQL ended it -- so that
             # case raises, and nothing begins (a commit that failed began the
@@ -1228,6 +1246,8 @@ class Connection:
         if self._autocommit is True:
             return
         if self._autocommit is False:
+            if self._begin_pending:
+                self._resume()
             # As commit() does: ROLLBACK, refused with none open, then BEGIN.
             self._rollback_raw()
             self._begin()
