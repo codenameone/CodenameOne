@@ -258,8 +258,9 @@ final class JavaScriptPwa {
         }
         File worker = new File(app, "worker.js");
         if (worker.isFile()) {
-            for (String script : JavaScriptCacheBusting.importedScripts(read(worker))) {
-                String name = script.substring(0, script.indexOf("?v="));
+            // Every import, not only the versioned ones a prefetch is written for.
+            for (String script : JavaScriptCacheBusting.localImports(read(worker))) {
+                String name = script;
                 while (name.startsWith("./")) name = name.substring(2);
                 out.add(decoded(name));
             }

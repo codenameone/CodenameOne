@@ -213,13 +213,15 @@ class JavaScriptPwaTest {
         // One pattern per kind of file the app cannot start offline without, each of which
         // matches nothing else: a script of the page's own, one in a folder, its stylesheet,
         // a stylesheet whose name the page writes as an entity, a worker import (named with a
-        // space, which the bundle's paths URL-encode) and a file the build prefetches.
+        // space, which the bundle's paths URL-encode), one the build leaves unversioned (a
+        // name with two dots) and a file the build prefetches.
         String[][] cases = {
             {"browser_*.js", "browser_bridge.js"},
             {"js/**", "js/fontmetrics.js"},
             {"style.*", "style.css"},
             {"a&*", "a&b.css"},
             {"my *", "my app.js"},
+            {"vendor*.js", "vendor..min.js"},
             {"assets/*.res", "assets/theme.res"},
         };
         for (String[] c : cases) {
@@ -230,11 +232,12 @@ class JavaScriptPwaTest {
             put(app.toPath().resolve("style.css"), "body{}");
             put(app.toPath().resolve("a&b.css"), "p{}");
             put(app.toPath().resolve("my app.js"), "self.mine = 1;");
+            put(app.toPath().resolve("vendor..min.js"), "self.vendor = 1;");
             put(app.toPath().resolve("index.html"), "<!doctype html><html><head><title>App</title>"
                     + "<link rel=\"stylesheet\" href=\"./style.css\"><link rel=\"stylesheet\" href=\"a&amp;b.css\">"
                     + "<script src=\"js/fontmetrics.js\"></script>"
                     + "</head><body><script src=\"browser_bridge.js\"></script></body></html>");
-            put(app.toPath().resolve("worker.js"), "importScripts('translated_app.js', './my app.js');");
+            put(app.toPath().resolve("worker.js"), "importScripts('translated_app.js', './my app.js', 'vendor..min.js');");
             BuildRequest request = request();
             request.putArgument("javascript.prefetch", "assets/theme.res");
             request.putArgument("javascript.pwa.precacheExclude", c[0]);
@@ -249,11 +252,12 @@ class JavaScriptPwaTest {
         Files.createDirectories(app.toPath().resolve("assets/video"));
         put(app.toPath().resolve("assets/video/intro.mp4"), "video");
         put(app.toPath().resolve("assets/a&b.ttf"), "font");
+        put(app.toPath().resolve("assets/100%.ttf"), "font");
         // The page warms the video itself; a prefetch is a hint, so leaving it out is fine.
         put(app.toPath().resolve("index.html"), "<!doctype html><html><head><title>App</title>"
                 + "<link rel=\"prefetch\" href=\"assets/video/intro.mp4\"></head><body>app</body></html>");
         BuildRequest request = request();
-        request.putArgument("javascript.prefetch", "assets/a&b.ttf");
+        request.putArgument("javascript.prefetch", "assets/a&b.ttf, assets/100%.ttf");
         // Both patterns match the video: each counts as matching something.
         request.putArgument("javascript.pwa.precacheExclude", "assets/video/**, assets/video/*.mp4");
         JavaScriptPwa.write(app, request);
@@ -262,6 +266,9 @@ class JavaScriptPwaTest {
         // An ampersand in a file name is an entity in the attribute, never a raw one.
         assertTrue(html.contains("href=\"assets/a&amp;b.ttf?v="), html);
         assertFalse(html.contains("href=\"assets/a&b.ttf"), html);
+        // A percent sign is the file's own, never an escape: the URL the precache list names.
+        assertTrue(html.contains("href=\"assets/100%25.ttf?v="), html);
+        assertTrue(read(new File(app, "sw.js")).contains("assets/100%25.ttf"));
     }
 
     @Test void aPrefetchIsCheckedWhateverThePageAndInItsExactCase() throws Exception {

@@ -98,7 +98,10 @@ public final class ProjectNames {
     /// Whether Java `source` uses `name` as an identifier of its own scope: a type it names or
     /// declares, an annotation, the type an import brings in. A name after a dot (`x.Name`,
     /// `java.util.Name` outside an import) belongs to another scope and does not count, and
-    /// neither do comments, string literals or the package declaration.
+    /// neither do comments, string literals or the package declaration. Nor does a Java
+    /// method's name, declared or called (`void start()`, `start()`): methods have a namespace
+    /// of their own, so a class may share one's name. A variable still counts, as it obscures
+    /// a type of its name: where both are in scope, `start.x()` reads the variable.
     public static boolean usesName(String source, String name) {
         return usesName(source, name, false);
     }
@@ -209,7 +212,8 @@ public final class ProjectNames {
                     } else if (length == 7 && source.startsWith("package", start)) {
                         statement = 2;
                     } else if (length == name.length() && source.startsWith(name, start)) {
-                        if (statement == 1 ? endsImport(source, i) : statement == 0 && !afterDot(source, start)) {
+                        if (statement == 1 ? endsImport(source, i)
+                                : statement == 0 && !afterDot(source, start) && !(!kotlin && isMethodName(start, i))) {
                             return true;
                         }
                     }
@@ -218,6 +222,34 @@ public final class ProjectNames {
                 }
             }
             return false;
+        }
+
+        /// Whether the Java word from `start` to `end` names a method: a call or a declaration,
+        /// the word followed by `(`. Not after `new` (a constructor), `@` (an annotation),
+        /// `record` (its declaration) or `case` and `instanceof` (a record pattern), which name
+        /// a type. In Kotlin `start()` may construct a class, so this is asked of Java only.
+        private boolean isMethodName(int start, int end) {
+            int next = end;
+            while (next < source.length() && Character.isWhitespace(source.charAt(next))) {
+                next++;
+            }
+            if (next >= source.length() || source.charAt(next) != '(') {
+                return false;
+            }
+            int before = start - 1;
+            while (before >= 0 && Character.isWhitespace(source.charAt(before))) {
+                before--;
+            }
+            if (before >= 0 && source.charAt(before) == '@') {
+                return false;
+            }
+            int wordEnd = before + 1;
+            while (before >= 0 && isIdentifierPart(source.charAt(before))) {
+                before--;
+            }
+            String word = source.substring(before + 1, wordEnd);
+            return !"new".equals(word) && !"record".equals(word) && !"case".equals(word)
+                    && !"instanceof".equals(word);
         }
 
         /// The index just past the block comment whose text starts at `from`.

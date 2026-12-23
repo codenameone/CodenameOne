@@ -154,25 +154,6 @@ body.cn1-initializr-dark {
     opacity: 0;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .cn1-loader-mark-turn,
-    .cn1-loader-mark-body,
-    .cn1-loader-mark-corner,
-    .cn1-loader-progress-bar {
-      animation: none;
-    }
-    .cn1-loader-mark-body {
-      stroke-dashoffset: 0;
-    }
-    .cn1-loader-progress-bar {
-      width: 100%;
-      opacity: 0.6;
-    }
-    .cn1-loader-fact {
-      transition: none;
-    }
-  }
-
   .cn1-loader-progress {
     width: min(340px, 75vw);
     height: 9px;
@@ -224,6 +205,26 @@ body.cn1-initializr-page-body .main {
   height: calc(100dvh - var(--cn1-initializr-header-height, 76px));
   overflow: hidden;
 }
+
+  /* Last, so it wins over the rules above at the same specificity. */
+  @media (prefers-reduced-motion: reduce) {
+    .cn1-loader-mark-turn,
+    .cn1-loader-mark-body,
+    .cn1-loader-mark-corner,
+    .cn1-loader-progress-bar {
+      animation: none;
+    }
+    .cn1-loader-mark-body {
+      stroke-dashoffset: 0;
+    }
+    .cn1-loader-progress-bar {
+      width: 100%;
+      opacity: 0.6;
+    }
+    .cn1-loader-fact {
+      transition: none;
+    }
+  }
 </style>
 
 {{- $cn1InitializrBeacon := resources.Get "js/cn1-initializr-beacon.js" | minify | fingerprint }}

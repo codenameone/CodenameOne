@@ -152,6 +152,30 @@ final class JavaScriptCacheBusting {
         return out;
     }
 
+    /// Every script of this bundle that `worker` imports, as written and without its query:
+    /// versioned or not. A name [#versioned] leaves as it is, such as `vendor..min.js`, is
+    /// still one the worker cannot start without.
+    static List<String> localImports(String worker) {
+        List<String> out = new ArrayList<String>();
+        Matcher m = IMPORT_SCRIPTS.matcher(worker);
+        while (m.find()) {
+            Matcher q = QUOTED.matcher(m.group(1));
+            while (q.find()) {
+                String path = q.group(2);
+                int end = path.length();
+                int query = path.indexOf('?');
+                int fragment = path.indexOf('#');
+                if (query >= 0) end = query;
+                if (fragment >= 0 && fragment < end) end = fragment;
+                path = path.substring(0, end);
+                if (!path.isEmpty() && path.indexOf(':') < 0 && !path.startsWith("/")) {
+                    out.add(path);
+                }
+            }
+        }
+        return out;
+    }
+
     /// Adds a `<link rel="prefetch">` to `html`'s head for each worker import (the URL the
     /// worker asks for) and each `fetched` path (under the bundle version, the URL the port asks
     /// for). Both fill the HTTP cache, which the worker reads, so its import finds the script
@@ -175,7 +199,7 @@ final class JavaScriptCacheBusting {
         }
         for (String p : fetched) {
             // The port fetches these and loads fonts through FontFace, both in CORS mode.
-            appendPrefetch(html, links, p + "?v=" + version, " crossorigin");
+            appendPrefetch(html, links, urlPath(p) + "?v=" + version, " crossorigin");
         }
         if (links.length() == 0) {
             return html;
@@ -274,6 +298,18 @@ final class JavaScriptCacheBusting {
             return;
         }
         links.append("<link rel=\"prefetch\" ").append(attr).append(mode).append(">\n");
+    }
+
+    /// A bundle path, named as the file is, as a relative URL: a file may be named `100%.ttf`,
+    /// which written as it is reads as an escape. Encoded as the precache list encodes the
+    /// bundle's paths (`File.toURI`), so both name the file by one URL. [#bundlePaths] has
+    /// refused a `:`, so the first segment never reads as a scheme.
+    private static String urlPath(String path) {
+        try {
+            return new java.net.URI(null, null, path, null).toASCIIString();
+        } catch (java.net.URISyntaxException e) {
+            return path;
+        }
     }
 
     /// `value` as the text of a double-quoted HTML attribute: a file may be named `a&b.ttf` or

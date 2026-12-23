@@ -229,6 +229,9 @@ async function choose(name, page, press, logs, { face, at, options, pick, result
   const shows = await span(page, face);
   check(!!shows, `${name}: the Picker shows its value`);
   const target = await span(page, at);
+  // A press target that is not on the screen is a failure too: a caller that ignores the
+  // result would otherwise test nothing and pass.
+  check(!shows || !!target, `${name}: what the press lands on (${at}) is on the screen`);
   if (!shows || !target) {
     return null;
   }

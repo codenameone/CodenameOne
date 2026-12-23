@@ -139,9 +139,13 @@ fi
 # first build failed on it while the rest of this script passed
 # (publish-missing-release-module.yml published it afterwards). None of the
 # templates this builds is Python, so it is checked whatever TEMPLATE was asked for.
-code="$(curl -s -o /dev/null -w '%{http_code}' \
-    "$REPO/com/codenameone/codenameone-python-runtime/$PINNED/codenameone-python-runtime-$PINNED.pom?cb=$cb")"
-[ "$code" = 200 ] || fail "the Initializr offers Python projects at $PINNED, but codenameone-python-runtime $PINNED is not on $REPO (HTTP $code)"
+# The jar as well as the pom: a build downloads both, and an upload that stopped part
+# way can leave the pom without it.
+for ext in pom jar; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' \
+      "$REPO/com/codenameone/codenameone-python-runtime/$PINNED/codenameone-python-runtime-$PINNED.$ext?cb=$cb")"
+  [ "$code" = 200 ] || fail "the Initializr offers Python projects at $PINNED, but codenameone-python-runtime-$PINNED.$ext is not on $REPO (HTTP $code)"
+done
 log "codenameone-python-runtime $PINNED is published"
 
 rm -rf "$WORK"

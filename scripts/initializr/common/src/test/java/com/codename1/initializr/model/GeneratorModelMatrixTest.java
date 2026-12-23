@@ -759,6 +759,14 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertFalse(ProjectNames.usesName("package com.Log.app;", "Log"), "the package declaration");
         assertFalse(ProjectNames.usesName("LogView v = new XLog();", "Log"), "part of a longer name");
         assertTrue(ProjectNames.usesName("@Override void a() {}", "Override"), "an annotation");
+        assertFalse(ProjectNames.usesName("class A { void start() { start (); } }", "start"),
+                "a Java method's name, declared and called");
+        assertTrue(ProjectNames.usesName("Object o = new start();", "start"), "a constructor names the type");
+        assertTrue(ProjectNames.usesName("@start(1) class A {}", "start"), "an annotation with arguments");
+        assertTrue(ProjectNames.usesName("if (o instanceof start(int x)) {}", "start"), "a record pattern");
+        assertTrue(ProjectNames.usesName("record start(int x) {}", "start"), "a record declaration");
+        assertTrue(ProjectNames.usesName("Form start = f; start.show();", "start"), "a variable obscures the type");
+        assertTrue(ProjectNames.usesName("val o = start()", "start", true), "in Kotlin a call may construct");
         assertTrue(ProjectNames.usesName("String s = \"a\"; Log.p(s);", "Log"), "a name after a literal");
         // Kotlin: a string's templates are code, block comments nest, an import may end in a comment.
         assertTrue(ProjectNames.usesName("val s = \"${Log.x}\"", "Log", true), "a Kotlin template expression");
